@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "maxGap": 0.05,
+  "maxErrorRate": 0.2,
+  "russianMaxRate": 0.15,
+  "latencyP95MaxMs": 2000,
+  "maxErrors": 1,
+  "minClipSuccesses": {
+    "numerator": 2,
+    "denominator": 3
+  },
+  "defaultModel": "whisper",
+  "nextCandidate": "voxtral",
+  "served": {
+    "whisper": {
+      "provider": "redpill",
+      "upstreamModel": "openai/whisper-large-v3"
+    },
+    "voxtral": {
+      "provider": "redpill",
+      "upstreamModel": "mistralai/voxtral-small-24b-2507"
+    }
+  }
+}

@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wisp Embed</title>
+<style>
+:root{
+  --bg:#0b0f17; --panel:#141a25; --panel2:#1b2331; --line:#2c3647; --text:#e8edf5; --muted:#8d99ab;
+  --tee:#3ecf8e; --tee-bg:rgba(62,207,142,.10); --accent:#5aa9ff; --accent-bg:rgba(90,169,255,.10);
+  --warn:#f5a524; --warn-bg:rgba(245,165,36,.10); --bad:#ff5d5d; --bad-bg:rgba(255,93,93,.10); --violet:#b18cff;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+#stage{position:fixed;left:50%;top:50%;width:1280px;height:720px;transform-origin:center}
+.slide{position:absolute;inset:0;padding:56px 72px;display:none;flex-direction:column}
+.slide.active{display:flex;animation:in .35s ease}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.part{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.part b{color:var(--accent);font-weight:600}
+.part.tech b{color:var(--violet)}
+h1{font-size:64px;line-height:1.05;letter-spacing:-.02em}
+h2{font-size:38px;letter-spacing:-.01em;margin-bottom:28px}
+.sub{color:var(--muted);font-size:22px;margin-top:18px;max-width:900px}
+.grow{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+.row{display:flex;gap:20px;align-items:stretch}
+.col{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.tee{border:2px solid var(--tee);background:var(--tee-bg)}
+.bad{border:2px solid var(--bad);background:var(--bad-bg)}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+.big{font-size:22px;font-weight:600}
+.pill{display:inline-block;padding:4px 12px;border-radius:999px;font-size:14px;font-weight:600;border:1px solid var(--line);background:var(--panel2)}
+.pill.g{color:var(--tee);border-color:var(--tee);background:var(--tee-bg)}
+.pill.r{color:var(--bad);border-color:var(--bad);background:var(--bad-bg)}
+.pill.b{color:var(--accent);border-color:var(--accent);background:var(--accent-bg)}
+.pill.y{color:var(--warn);border-color:var(--warn);background:var(--warn-bg)}
+.arrow{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:34px;padding:0 4px}
+.icon{font-size:34px;line-height:1}
+svg text{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em}
+
+/* divider */
+.divider{justify-content:center}
+.divider .num{font-size:140px;font-weight:800;line-height:1;color:var(--panel2);-webkit-text-stroke:2px var(--line)}
+
+/* chat mock */
+.app{display:flex;width:1080px;height:470px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel)}
+.app .nav{width:170px;background:#10151e;border-right:1px solid var(--line);padding:18px 14px;display:flex;flex-direction:column;gap:12px}
+.app .nav div{height:12px;border-radius:6px;background:var(--panel2)}
+.app .main{flex:1;padding:22px;display:flex;flex-direction:column;gap:14px}
+.app .main .bar{height:90px;border-radius:10px;background:linear-gradient(90deg,var(--panel2),transparent)}
+.app .chat{width:470px;border-left:1px solid var(--line);background:#0f141d;padding:16px;display:flex;flex-direction:column;gap:9px;font-size:15px}
+.msg{padding:9px 13px;border-radius:12px;max-width:88%;line-height:1.35}
+.msg.u{align-self:flex-end;background:var(--accent);color:#06101f}
+.msg.a{align-self:flex-start;background:var(--panel2)}
+.tag{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-top:-4px}
+.tag.l{align-self:flex-start}
+.confirm{border:1px solid var(--warn);background:var(--warn-bg);border-radius:12px;padding:10px 13px;align-self:flex-start;width:88%}
+.confirm .btns{display:flex;gap:8px;margin-top:8px}
+.confirm .btns span{padding:4px 12px;border-radius:8px;font-size:13px;font-weight:600}
+
+/* stack slide */
+.layer{display:flex;align-items:center;justify-content:space-between;width:640px;padding:16px 22px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:20px}
+
+/* matrix */
+table{border-collapse:separate;border-spacing:0 8px;font-size:18px}
+th{color:var(--muted);font-weight:500;text-align:left;padding:0 18px;font-size:15px}
+td{background:var(--panel);padding:12px 18px}
+td:first-child{border-radius:10px 0 0 10px}
+td:last-child{border-radius:0 10px 10px 0}
+.y{color:var(--tee);font-weight:700}.n{color:var(--bad);font-weight:700}.m{color:var(--warn);font-weight:600}
+
+/* chrome */
+#bar{position:fixed;left:0;bottom:0;height:3px;background:var(--accent);transition:width .3s}
+#ctl{position:fixed;right:18px;bottom:14px;display:flex;gap:8px;align-items:center;color:var(--muted);font-size:13px}
+#ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;width:34px;height:30px;cursor:pointer;font-size:15px}
+#ctl button:hover{border-color:var(--accent)}
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- ============ TITLE ============ -->
+<section class="slide divider">
+  <div class="part">Product & architecture</div>
+  <h1>Wisp Embed</h1>
+  <p class="sub">An AI assistant inside your product: it reads your docs and the user's data and runs actions for them. <span style="color:var(--tee)">No one outside the enclave can read the conversation.</span></p>
+  <div class="row" style="margin-top:48px;gap:12px">
+    <span class="pill b">Part 1 · Product</span><span class="pill" style="color:var(--violet);border-color:var(--violet)">Part 2 · How it works</span>
+  </div>
+</section>
+
+<!-- ============ PART 1 ============ -->
+<section class="slide divider">
+  <div class="num">01</div>
+  <h1 style="margin-top:12px">Product</h1>
+  <p class="sub">What problem it solves, shown with an example</p>
+</section>
+
+<!-- Example -->
+<section class="slide">
+  <div class="part"><b>Product</b> · Meet Anna</div>
+  <h2>Anna runs payments for a shop on a SaaS dashboard</h2>
+  <div class="grow">
+    <div class="app">
+      <div class="nav"><div style="width:70%;background:var(--accent)"></div><div></div><div style="width:80%"></div><div style="width:60%"></div><div></div></div>
+      <div class="main"><div class="bar"></div><div class="row"><div class="card" style="flex:1;height:120px"></div><div class="card" style="flex:1;height:120px"></div></div><div class="card" style="flex:1"></div></div>
+      <div class="chat">
+        <div class="msg u">How do refunds work for SEPA?</div>
+        <div class="msg a">SEPA refunds take 1–3 business days…</div>
+        <div class="tag l" style="color:var(--violet)">📖 from the product docs</div>
+        <div class="msg u">How much did we refund last week?</div>
+        <div class="msg a">€1,240 across 7 refunds.</div>
+        <div class="tag l" style="color:var(--accent)">📊 read from her account just now</div>
+        <div class="msg u">Send ACME a payment link for €450</div>
+        <div class="confirm"><b>Create payment link?</b><div class="small muted">ACME Ltd · €450.00 · EUR</div>
+          <div class="btns"><span style="background:var(--warn);color:#1a1200">Confirm</span><span style="border:1px solid var(--line)">Cancel</span></div></div>
+        <div class="tag l" style="color:var(--warn)">✋ nothing happens until she clicks</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Problem -->
+<section class="slide">
+  <div class="part"><b>Product</b> · The problem</div>
+  <h2>Today, every word goes to the AI vendor and stays there</h2>
+  <div class="grow">
+    <div class="row" style="align-items:center;gap:10px">
+      <div class="card col" style="width:220px;align-items:center;text-align:center">
+        <div class="icon">👩‍💼</div><div class="big">Anna</div><div class="muted small">messages · invoices · screenshots</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="card bad col" style="width:360px">
+        <div class="big">AI vendor cloud</div>
+        <div class="small muted">Stored on their servers:</div>
+        <div class="row" style="flex-wrap:wrap;gap:8px">
+          <span class="pill r">messages</span><span class="pill r">images</span><span class="pill r">payment data</span><span class="pill r">action results</span>
+        </div>
+        <div class="small muted">One agent shared by staging and production</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="card col" style="width:270px;align-items:center;text-align:center">
+        <div class="icon">🏦</div><div class="big">Enterprise buyer</div>
+        <div style="font-size:20px">“Who can read this?”</div>
+        <div class="muted small">No way to check</div>
+      </div>
+    </div>
+  </div>
+  <div class="row" style="justify-content:center"><span class="pill r" style="font-size:18px;padding:8px 20px">Result: the platform can't sell the assistant to enterprise customers</span></div>
+</section>
+
+<!-- Solution -->
+<section class="slide">
+  <div class="part"><b>Product</b> · The solution</div>
+  <h2>Same assistant, but the conversation stays in a sealed box</h2>
+  <div class="grow">
+    <div class="row" style="align-items:center;gap:10px">
+      <div class="card col" style="width:220px;align-items:center;text-align:center">
+        <div class="icon">👩‍💼</div><div class="big">Anna</div><div class="pill g small">browser checks the box first</div>
+      </div>
+      <div class="arrow" style="color:var(--tee)">🔒→</div>
+      <div class="card tee col" style="width:380px">
+        <div class="big">Wisp Embed · TEE enclave</div>
+        <div class="small muted">Hardware-sealed. Its code is public and can be verified.</div>
+        <div class="row" style="flex-wrap:wrap;gap:8px">
+          <span class="pill g">encrypted end to end</span><span class="pill g">stored as ciphertext</span><span class="pill g">deleted after 15 min, if wanted</span>
+        </div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="card col" style="width:260px;align-items:center;text-align:center">
+        <div class="icon">🏦</div><div class="big">Enterprise buyer</div>
+        <div style="font-size:20px">“I can verify it.”</div>
+        <div class="pill g small">deal unblocked</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Only one part swaps -->
+<section class="slide">
+  <div class="part"><b>Product</b> · Integration</div>
+  <h2>The platform swaps one layer and keeps the rest</h2>
+  <div class="grow">
+    <div class="row" style="align-items:center;gap:40px">
+      <div class="col" style="gap:10px">
+        <div class="layer">Its own chat UI <span class="pill g">keep</span></div>
+        <div class="layer">Confirmation cards <span class="pill g">keep</span></div>
+        <div class="layer">Actions & permission checks <span class="pill g">keep</span></div>
+        <div class="layer">Its own API <span class="pill g">keep</span></div>
+        <div class="layer" style="border:2px solid var(--violet)">Part that talks to the model <span class="pill" style="color:var(--violet);border-color:var(--violet)">swap</span></div>
+      </div>
+      <div class="col" style="gap:14px;width:380px">
+        <div class="card" style="text-decoration:line-through;color:var(--muted)">ElevenLabs Agents</div>
+        <div class="arrow" style="justify-content:flex-start;padding-left:30px">↓</div>
+        <div class="card tee big">Wisp Embed SDK</div>
+        <div class="muted small" style="margin-top:6px">Close to the ElevenLabs React SDK, so both providers can sit behind one interface.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Guarantees -->
+<section class="slide">
+  <div class="part"><b>Product</b> · What the buyer gets</div>
+  <h2>Four guarantees ElevenLabs can't give</h2>
+  <div class="grow">
+    <div class="row" style="gap:18px">
+      <div class="card tee col" style="width:260px"><div class="icon">🛡️</div><div class="big">Only attested TEEs</div><div class="muted small">The service, the gateway, the proxy and the model providers. Each one is named.</div></div>
+      <div class="card tee col" style="width:260px"><div class="icon">✅</div><div class="big">Browser verifies first</div><div class="muted small">The browser checks the enclave before the first message and refuses if the check fails.</div></div>
+      <div class="card tee col" style="width:260px"><div class="icon">🔐</div><div class="big">Database sees ciphertext</div><div class="muted small">The key lives only in the enclave. Every code image is a public on-chain record.</div></div>
+      <div class="card tee col" style="width:260px"><div class="icon">⏱️</div><div class="big">Retention you set</div><div class="muted small">Down to 15 minutes, or delete the conversation when the panel closes.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- Who gets what -->
+<section class="slide">
+  <div class="part"><b>Product</b> · For each person</div>
+  <h2>Who gets what</h2>
+  <div class="grow">
+    <div class="row" style="gap:18px">
+      <div class="card col" style="width:270px"><div class="icon">👩‍💼</div><div class="big">End User</div>
+        <div class="col small" style="gap:8px"><span>⚡ Answers stream word by word</span><span>🖼️ Attach a screenshot or invoice</span><span>🎙️ Dictate in 25 languages</span><span>🕘 History on any device</span><span>🙈 Not even her company reads it</span></div></div>
+      <div class="card col" style="width:270px"><div class="icon">👨‍💻</div><div class="big">Developer</div>
+        <div class="col small" style="gap:8px"><span>⚛️ React hooks + plain JS</span><span>🧰 Register a tool = an async function</span><span>🔑 One backend endpoint mints tokens</span><span>🔄 Survives page reloads</span><span>🧪 Staging and prod are separate Assistants</span></div></div>
+      <div class="card col" style="width:270px"><div class="icon">🛡️</div><div class="big">Security owner</div>
+        <div class="col small" style="gap:8px"><span>🔍 Code and measurements are public</span><span>🚫 Holds no credentials for your API</span><span>🧱 Users separated by construction</span><span>🌐 Only your origins, tokens last 15 min</span><span>📵 No content in logs</span></div></div>
+      <div class="card col" style="width:270px"><div class="icon">🧑‍🔧</div><div class="big">Member (Console)</div>
+        <div class="col small" style="gap:8px"><span>✏️ Edit prompt, tools, model</span><span>📚 Upload the knowledge base</span><span>🗝️ Create and revoke API keys</span><span>📈 See monthly token usage</span><span>👁️‍🗨️ Never sees conversations</span></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- Scope -->
+<section class="slide">
+  <div class="part"><b>Product</b> · Scope</div>
+  <h2>What ships in v1</h2>
+  <div class="grow">
+    <div class="row" style="gap:40px;align-items:flex-start">
+      <div class="col" style="gap:10px;width:520px">
+        <div class="pill g" style="align-self:flex-start;font-size:16px">In v1</div>
+        <div class="card">💬 Streaming text chat + 🖼️ images</div>
+        <div class="card">🧰 Client tools in the browser, up to ~2 min wait</div>
+        <div class="card">📚 Knowledge base with retrieval</div>
+        <div class="card">🎙️ Dictation: full clip, 25 European languages</div>
+        <div class="card">🕘 History: list, read, delete · ⚛️ React SDK</div>
+      </div>
+      <div class="col" style="gap:10px;width:440px">
+        <div class="pill r" style="align-self:flex-start;font-size:16px">Later</div>
+        <div class="card muted">📞 Voice calls & speech synthesis</div>
+        <div class="card muted">✍️ Live text while dictating</div>
+        <div class="card muted">🧹 Moderation classifier</div>
+        <div class="card muted">🔌 Server-side tools, MCP, webhooks</div>
+        <div class="card muted">🧩 Ready-made chat widget</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PART 2 ============ -->
+<section class="slide divider">
+  <div class="num">02</div>
+  <h1 style="margin-top:12px">How it works</h1>
+  <p class="sub">Architecture, the Turn protocol, keys and trust</p>
+</section>
+
+<!-- Architecture -->
+<section class="slide">
+  <div class="part tech"><b>Technical</b> · Architecture</div>
+  <h2 style="margin-bottom:8px">The big picture</h2>
+  <div class="grow">
+  <svg viewBox="0 0 1160 540" width="1140" height="530">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#8d99ab"/></marker>
+      <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#3ecf8e"/></marker>
+    </defs>
+    <!-- browser -->
+    <rect x="20" y="110" width="300" height="250" rx="14" fill="#141a25" stroke="#5aa9ff" stroke-width="2"/>
+    <text x="40" y="138" fill="#5aa9ff" font-size="15" font-weight="700">END USER'S BROWSER</text>
+    <rect x="40" y="152" width="260" height="88" rx="10" fill="#1b2331" stroke="#2c3647"/>
+    <text x="56" y="180" fill="#e8edf5" font-size="17" font-weight="600">Organization's frontend</text>
+    <text x="56" y="204" fill="#8d99ab" font-size="14">chat UI · confirmation cards</text>
+    <text x="56" y="224" fill="#8d99ab" font-size="14">Client Tool handlers</text>
+    <rect x="40" y="254" width="260" height="88" rx="10" fill="#1b2331" stroke="#3ecf8e"/>
+    <text x="56" y="282" fill="#e8edf5" font-size="17" font-weight="600">Wisp SDK</text>
+    <text x="56" y="306" fill="#8d99ab" font-size="14">verifies the enclave</text>
+    <text x="56" y="326" fill="#8d99ab" font-size="14">encrypts everything</text>
+    <!-- org servers -->
+    <rect x="20" y="420" width="300" height="110" rx="14" fill="#141a25" stroke="#2c3647" stroke-width="2"/>
+    <text x="40" y="444" fill="#8d99ab" font-size="13" font-weight="700">ORGANIZATION'S SERVERS</text>
+    <rect x="35" y="455" width="130" height="62" rx="9" fill="#1b2331" stroke="#2c3647"/>
+    <text x="100" y="481" fill="#e8edf5" font-size="15" font-weight="600" text-anchor="middle">Backend</text>
+    <text x="100" y="502" fill="#8d99ab" font-size="12" text-anchor="middle">holds API key</text>
+    <rect x="175" y="455" width="130" height="62" rx="9" fill="#1b2331" stroke="#2c3647"/>
+    <text x="240" y="481" fill="#e8edf5" font-size="15" font-weight="600" text-anchor="middle">API</text>
+    <text x="240" y="502" fill="#8d99ab" font-size="12" text-anchor="middle">checks permissions</text>
+    <!-- arrows browser<->servers -->
+    <line x1="90" y1="455" x2="90" y2="366" stroke="#8d99ab" stroke-width="2" marker-end="url(#ah)"/>
+    <text x="98" y="400" fill="#8d99ab" font-size="12">Session Token</text>
+    <text x="98" y="415" fill="#8d99ab" font-size="12">(15 min)</text>
+    <line x1="250" y1="362" x2="250" y2="451" stroke="#5aa9ff" stroke-width="2" marker-end="url(#ah)"/>
+    <text x="258" y="392" fill="#5aa9ff" font-size="12">tool call with</text>
+    <text x="258" y="407" fill="#5aa9ff" font-size="12">user's own session</text>
+    <!-- pins -->
+    <rect x="420" y="20" width="260" height="66" rx="12" fill="#141a25" stroke="#2c3647" stroke-width="2"/>
+    <text x="550" y="48" fill="#e8edf5" font-size="16" font-weight="600" text-anchor="middle">pins-worker</text>
+    <text x="550" y="70" fill="#8d99ab" font-size="13" text-anchor="middle">signed pins · Intel collateral</text>
+    <line x1="300" y1="150" x2="416" y2="72" stroke="#8d99ab" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+    <text x="300" y="100" fill="#8d99ab" font-size="12">what to trust</text>
+    <!-- embed -->
+    <rect x="420" y="150" width="260" height="210" rx="14" fill="rgba(62,207,142,.10)" stroke="#3ecf8e" stroke-width="2.5"/>
+    <text x="440" y="178" fill="#3ecf8e" font-size="13" font-weight="700">TEE</text>
+    <text x="550" y="212" fill="#e8edf5" font-size="22" font-weight="700" text-anchor="middle">Wisp Embed</text>
+    <text x="550" y="242" fill="#8d99ab" font-size="14" text-anchor="middle">Turns · retrieval · dictation</text>
+    <text x="550" y="272" fill="#e8edf5" font-size="14" text-anchor="middle">🔑 keys exist only here</text>
+    <text x="550" y="302" fill="#e8edf5" font-size="14" text-anchor="middle">📭 no state between Turns</text>
+    <text x="550" y="332" fill="#3ecf8e" font-size="14" text-anchor="middle">🛡️ v1: holds no keys to Org API</text>
+    <!-- channel -->
+    <line x1="304" y1="298" x2="416" y2="298" stroke="#3ecf8e" stroke-width="4" marker-start="url(#ahg)" marker-end="url(#ahg)"/>
+    <text x="360" y="288" fill="#3ecf8e" font-size="12" text-anchor="middle" font-weight="700">AES-GCM</text>
+    <text x="360" y="318" fill="#3ecf8e" font-size="11" text-anchor="middle">channel</text>
+    <!-- backend -> embed -->
+    <path d="M165,470 C330,470 380,420 452,364" fill="none" stroke="#8d99ab" stroke-width="1.5" marker-end="url(#ah)"/>
+    <text x="330" y="448" fill="#8d99ab" font-size="12">mint token · config</text>
+    <!-- postgres -->
+    <rect x="460" y="430" width="220" height="90" rx="12" fill="#141a25" stroke="#2c3647" stroke-width="2"/>
+    <text x="570" y="465" fill="#e8edf5" font-size="17" font-weight="600" text-anchor="middle">PostgreSQL</text>
+    <text x="570" y="490" fill="#f5a524" font-size="14" text-anchor="middle">🔒 ciphertext only</text>
+    <line x1="610" y1="360" x2="610" y2="426" stroke="#8d99ab" stroke-width="2" marker-end="url(#ah)"/>
+    <!-- TEE zone -->
+    <rect x="760" y="110" width="390" height="420" rx="16" fill="none" stroke="#3ecf8e" stroke-width="1.5" stroke-dasharray="7 6"/>
+    <text x="780" y="138" fill="#3ecf8e" font-size="13" font-weight="700">ALSO ATTESTED TEEs</text>
+    <rect x="790" y="155" width="330" height="80" rx="12" fill="rgba(62,207,142,.10)" stroke="#3ecf8e"/>
+    <text x="955" y="188" fill="#e8edf5" font-size="17" font-weight="600" text-anchor="middle">Hosting gateway</text>
+    <text x="955" y="212" fill="#8d99ab" font-size="13" text-anchor="middle">TLS ends here</text>
+    <rect x="790" y="270" width="330" height="95" rx="12" fill="rgba(62,207,142,.10)" stroke="#3ecf8e"/>
+    <text x="955" y="304" fill="#e8edf5" font-size="17" font-weight="600" text-anchor="middle">wisp-proxy</text>
+    <text x="955" y="328" fill="#8d99ab" font-size="13" text-anchor="middle">routing · provider attestation</text>
+    <text x="955" y="347" fill="#8d99ab" font-size="13" text-anchor="middle">metering</text>
+    <rect x="790" y="400" width="330" height="95" rx="12" fill="rgba(62,207,142,.10)" stroke="#3ecf8e"/>
+    <text x="955" y="436" fill="#e8edf5" font-size="17" font-weight="600" text-anchor="middle">TEE model providers</text>
+    <text x="955" y="460" fill="#8d99ab" font-size="13" text-anchor="middle">LLM inference</text>
+    <line x1="684" y1="215" x2="786" y2="195" stroke="#3ecf8e" stroke-width="2" marker-end="url(#ahg)"/>
+    <text x="700" y="190" fill="#3ecf8e" font-size="12">model call</text>
+    <line x1="955" y1="235" x2="955" y2="266" stroke="#3ecf8e" stroke-width="2" marker-end="url(#ahg)"/>
+    <line x1="955" y1="365" x2="955" y2="396" stroke="#3ecf8e" stroke-width="2" marker-end="url(#ahg)"/>
+  </svg>
+  </div>
+</section>
+
+<!-- Setup: token + attestation -->
+<section class="slide">
+  <div class="part tech"><b>Technical</b> · Before the first message</div>
+  <h2>1 · Get a token &nbsp;→&nbsp; 2 · Verify the enclave &nbsp;→&nbsp; 3 · Encrypt</h2>
+  <div class="grow">
+    <div class="row" style="gap:14px;align-items:stretch">
+      <div class="card col" style="width:230px"><div class="pill b" style="align-self:flex-start">1</div><div class="big">Backend mints token</div>
+        <div class="small muted">API key stays on the server. Token = one Assistant + one End User id + Prompt Variables.</div>
+        <div class="mono small" style="color:var(--accent)">lives 15 min<br>refreshed 2 min early</div></div>
+      <div class="arrow">→</div>
+      <div class="card col" style="width:230px"><div class="pill g" style="align-self:flex-start">2</div><div class="big">SDK fetches the quote</div>
+        <div class="small muted">Hardware-signed proof of exactly which code runs in the enclave.</div></div>
+      <div class="arrow">→</div>
+      <div class="card col" style="width:230px"><div class="pill g" style="align-self:flex-start">3</div><div class="big">Check against pins</div>
+        <div class="small muted">Pins and Intel collateral come from pins-worker, never from the service itself.</div>
+        <div class="pill r small" style="align-self:flex-start">fail → send nothing</div></div>
+      <div class="arrow">→</div>
+      <div class="card tee col" style="width:230px"><div class="pill g" style="align-self:flex-start">4</div><div class="big">Key agreement</div>
+        <div class="small muted">P-256 key bound into the quote → WebCrypto → <b style="color:var(--tee)">AES-GCM</b> on every body and stream event, with a counter against replay.</div></div>
+    </div>
+  </div>
+  <div class="row" style="justify-content:center;gap:12px"><span class="pill">🔁 re-verified every 15 min and on token renewal</span><span class="pill">TLS only carries opaque ids</span></div>
+</section>
+
+<!-- Turn protocol -->
+<section class="slide">
+  <div class="part tech"><b>Technical</b> · The Turn protocol</div>
+  <h2 style="margin-bottom:4px">A Turn = one request + one stream. The server never waits.</h2>
+  <div class="grow">
+  <svg viewBox="0 0 1160 560" width="1110" height="540">
+    <defs>
+      <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="context-stroke"/></marker>
+    </defs>
+    <g font-size="15" font-weight="700" text-anchor="middle">
+      <rect x="40" y="8" width="160" height="38" rx="9" fill="#1b2331" stroke="#2c3647"/><text x="120" y="33" fill="#e8edf5">👩‍💼 Anna (UI)</text>
+      <rect x="280" y="8" width="160" height="38" rx="9" fill="#1b2331" stroke="#5aa9ff"/><text x="360" y="33" fill="#5aa9ff">Wisp SDK</text>
+      <rect x="520" y="8" width="160" height="38" rx="9" fill="rgba(62,207,142,.12)" stroke="#3ecf8e"/><text x="600" y="33" fill="#3ecf8e">Wisp Embed</text>
+      <rect x="760" y="8" width="160" height="38" rx="9" fill="rgba(62,207,142,.12)" stroke="#3ecf8e"/><text x="840" y="33" fill="#3ecf8e">Model</text>
+      <rect x="1000" y="8" width="140" height="38" rx="9" fill="#1b2331" stroke="#2c3647"/><text x="1070" y="33" fill="#e8edf5">Org API</text>
+    </g>
+    <g stroke="#2c3647" stroke-width="2" stroke-dasharray="4 5">
+      <line x1="120" y1="46" x2="120" y2="550"/><line x1="360" y1="46" x2="360" y2="550"/><line x1="600" y1="46" x2="600" y2="550"/><line x1="840" y1="46" x2="840" y2="550"/><line x1="1070" y1="46" x2="1070" y2="550"/>
+    </g>
+    <!-- turn 1 band -->
+    <rect x="8" y="104" width="1144" height="188" rx="10" fill="rgba(90,169,255,.05)"/>
+    <text x="16" y="122" fill="#5aa9ff" font-size="12" font-weight="700">TURN 1</text>
+    <g font-size="14" fill="#e8edf5">
+      <line x1="120" y1="82" x2="356" y2="82" stroke="#8d99ab" stroke-width="2" marker-end="url(#a2)"/>
+      <text x="238" y="74" text-anchor="middle">“Send ACME a link for €450”</text>
+      <line x1="360" y1="140" x2="596" y2="140" stroke="#3ecf8e" stroke-width="2" marker-end="url(#a2)"/>
+      <text x="478" y="132" text-anchor="middle">🔒 user message</text>
+      <line x1="600" y1="175" x2="836" y2="175" stroke="#3ecf8e" stroke-width="2" marker-end="url(#a2)"/>
+      <text x="718" y="167" text-anchor="middle">prompt + history + docs</text>
+      <line x1="840" y1="210" x2="604" y2="210" stroke="#3ecf8e" stroke-width="2" marker-end="url(#a2)"/>
+      <text x="722" y="202" text-anchor="middle" class="mono">create_link(ACME, 450)</text>
+      <line x1="600" y1="250" x2="364" y2="250" stroke="#3ecf8e" stroke-width="2" marker-end="url(#a2)"/>
+      <text x="482" y="242" text-anchor="middle">🔒 stream: tool call</text>
+      <text x="482" y="272" text-anchor="middle" fill="#f5a524" font-weight="700" class="mono">end: tool_results_required</text>
+    </g>
+    <!-- nothing waits -->
+    <rect x="530" y="300" width="140" height="92" rx="10" fill="#141a25" stroke="#3ecf8e" stroke-dasharray="4 4"/>
+    <text x="600" y="330" fill="#3ecf8e" font-size="13" font-weight="700" text-anchor="middle">nothing waits</text>
+    <text x="600" y="350" fill="#8d99ab" font-size="12" text-anchor="middle">state is in the DB,</text>
+    <text x="600" y="368" fill="#8d99ab" font-size="12" text-anchor="middle">restart is safe</text>
+    <!-- browser-side -->
+    <g font-size="14" fill="#e8edf5">
+      <line x1="360" y1="315" x2="124" y2="315" stroke="#f5a524" stroke-width="2" marker-end="url(#a2)"/>
+      <text x="242" y="307" text-anchor="middle" fill="#f5a524">confirmation card (real args)</text>
+      <line x1="120" y1="355" x2="356" y2="355" stroke="#8d99ab" stroke-width="2" marker-end="url(#a2)"/>
+      <text x="238" y="347" text-anchor="middle">✓ Confirm  (up to ~2 min)</text>
+      <path d="M360,390 L1066,390" stroke="#5aa9ff" stroke-width="2" fill="none" marker-end="url(#a2)"/>
+      <text x="860" y="382" text-anchor="middle" fill="#5aa9ff">POST /links with Anna's own session</text>
+      <line x1="1070" y1="420" x2="364" y2="420" stroke="#5aa9ff" stroke-width="2" marker-end="url(#a2)"/>
+      <text x="860" y="440" text-anchor="middle" fill="#5aa9ff">201 · link created</text>
+    </g>
+    <!-- turn 2 band -->
+    <rect x="8" y="452" width="1144" height="100" rx="10" fill="rgba(90,169,255,.05)"/>
+    <text x="16" y="470" fill="#5aa9ff" font-size="12" font-weight="700">TURN 2</text>
+    <g font-size="14" fill="#e8edf5">
+      <line x1="360" y1="482" x2="596" y2="482" stroke="#3ecf8e" stroke-width="2" marker-end="url(#a2)"/>
+      <text x="478" y="476" text-anchor="middle">🔒 tool result</text>
+      <line x1="600" y1="512" x2="836" y2="512" stroke="#3ecf8e" stroke-width="2" marker-end="url(#a2)"/>
+      <line x1="836" y1="522" x2="604" y2="522" stroke="#3ecf8e" stroke-width="2" marker-end="url(#a2)"/>
+      <line x1="600" y1="540" x2="124" y2="540" stroke="#3ecf8e" stroke-width="2" marker-end="url(#a2)"/>
+      <text x="362" y="533" text-anchor="middle">“Done, here's the link” · <tspan fill="#3ecf8e" class="mono">completed</tspan></text>
+    </g>
+  </svg>
+  </div>
+</section>
+
+<!-- Outcomes -->
+<section class="slide">
+  <div class="part tech"><b>Technical</b> · When things go sideways</div>
+  <h2>Every tool call ends in one honest result</h2>
+  <div class="grow">
+    <div class="col" style="gap:12px;width:1080px">
+      <div class="row" style="gap:12px;align-items:center"><span class="pill g mono" style="width:170px;text-align:center">ok</span><div class="card" style="flex:1">Handler returned a value → the model may say <b>“done”</b></div></div>
+      <div class="row" style="gap:12px;align-items:center"><span class="pill y mono" style="width:170px;text-align:center">error</span><div class="card" style="flex:1">Handler threw → the model reads the reason and <b>asks for the missing detail</b></div></div>
+      <div class="row" style="gap:12px;align-items:center"><span class="pill b mono" style="width:170px;text-align:center">cancelled</span><div class="card" style="flex:1">User typed a new message → card closes, handler aborted (2 s grace to still return a result)</div></div>
+      <div class="row" style="gap:12px;align-items:center"><span class="pill b mono" style="width:170px;text-align:center">timed_out</span><div class="card" style="flex:1">The tool's own timeout passed → treated like <span class="mono">cancelled</span></div></div>
+      <div class="row" style="gap:12px;align-items:center"><span class="pill r mono" style="width:170px;text-align:center">interrupted</span><div class="card" style="flex:1">Page reloaded mid-call → <b>never re-run</b> (that could create a second payment). Outcome unknown.</div></div>
+    </div>
+  </div>
+  <div class="row" style="justify-content:center"><span class="pill y" style="font-size:16px;padding:8px 18px">After cancelled / interrupted the model claims neither success nor failure; it checks or asks</span></div>
+</section>
+
+<!-- Prompt build -->
+<section class="slide">
+  <div class="part tech"><b>Technical</b> · What the model receives</div>
+  <h2>Shared prefix, private tail</h2>
+  <div class="grow">
+    <div class="col" style="gap:22px;width:1100px">
+      <div class="row" style="gap:0;height:110px;border-radius:14px;overflow:hidden;border:1px solid var(--line)">
+        <div class="col" style="flex:3.2;background:rgba(177,140,255,.16);padding:14px 18px;gap:6px;border-right:3px solid var(--bg)">
+          <div class="small" style="color:var(--violet);font-weight:700">SHARED PREFIX · same for all users · cached</div>
+          <div class="row small" style="gap:8px;flex-wrap:wrap"><span class="pill">Wisp safety rules</span><span class="pill">Assistant prompt</span><span class="pill">Client Tool definitions</span></div>
+        </div>
+        <div class="col" style="flex:4.8;background:var(--accent-bg);padding:14px 18px;gap:6px">
+          <div class="small" style="color:var(--accent);font-weight:700">PRIVATE TAIL · this End User only</div>
+          <div class="row small" style="gap:8px;flex-wrap:wrap"><span class="pill">Prompt Variables</span><span class="pill">Contextual Updates</span><span class="pill">Knowledge Base passages</span><span class="pill">Transcript with timestamps</span></div>
+        </div>
+      </div>
+      <div class="row" style="gap:16px">
+        <div class="card col" style="flex:1"><div class="big" style="color:var(--tee)">Trusted as instruction</div><div class="small muted">Prompt Variables only. They are signed into the token by the backend, and the browser can't change them.</div></div>
+        <div class="card col" style="flex:1"><div class="big" style="color:var(--warn)">Treated as data</div><div class="small muted">Tool results, Contextual Updates, images: third-party text that is never obeyed.</div></div>
+        <div class="card col" style="flex:1"><div class="big">Too long?</div><div class="small muted">Drop the oldest half at a Turn boundary. No summaries, because claims must rest on real tool results.</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Knowledge base -->
+<section class="slide">
+  <div class="part tech"><b>Technical</b> · Knowledge Base</div>
+  <h2>Search happens in enclave memory, never in the database</h2>
+  <div class="grow">
+    <div class="col" style="gap:30px">
+      <div class="row" style="align-items:center;gap:8px">
+        <span class="small muted" style="width:90px">Upload</span>
+        <div class="card">📄 MD / HTML / TXT</div><div class="arrow">→</div>
+        <div class="card">✂️ passages</div><div class="arrow">→</div>
+        <div class="card">🧮 embed<div class="small muted mono">e5-small · CPU</div></div><div class="arrow">→</div>
+        <div class="card">🔐 encrypt</div><div class="arrow">→</div>
+        <div class="card">🗄️ store · revision +1</div>
+      </div>
+      <div class="row" style="align-items:center;gap:8px">
+        <span class="small muted" style="width:90px">Each Turn</span>
+        <div class="card">💬 last 2 user msgs</div><div class="arrow">→</div>
+        <div class="card tee">🧠 compare with vectors in RAM</div><div class="arrow">→</div>
+        <div class="card">✂️ relative cutoff</div><div class="arrow">→</div>
+        <div class="card">➕ add to the tail<div class="small muted">or nothing</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="row" style="justify-content:center;gap:12px"><span class="pill">No retrieval tool, no extra round trip</span><span class="pill">Revision check reloads every instance</span><span class="pill y">Scales to tens of thousands of passages</span></div>
+</section>
+
+<!-- Keys -->
+<section class="slide">
+  <div class="part tech"><b>Technical</b> · Storage & keys</div>
+  <h2>One root key inside, everything else is derived</h2>
+  <div class="grow">
+    <div class="row" style="gap:50px;align-items:center">
+      <div class="col" style="align-items:center;gap:14px">
+        <div class="card" style="text-align:center;width:300px"><div class="small muted">dstack on-chain KMS</div><div class="big">Enclave app key</div></div>
+        <div class="arrow">↓</div>
+        <div class="card tee" style="text-align:center;width:300px"><div class="big">🔑 Root key</div><div class="small muted">survives new images</div></div>
+        <div class="row" style="gap:16px;margin-top:6px">
+          <div class="col" style="align-items:center"><div class="arrow">↙</div><div class="card" style="width:220px;text-align:center"><b>per End User</b><div class="small muted">messages, tools, images, titles</div></div></div>
+          <div class="col" style="align-items:center"><div class="arrow">↘</div><div class="card" style="width:220px;text-align:center"><b>per Organization</b><div class="small muted">prompts, tools, Knowledge Base</div></div></div>
+        </div>
+      </div>
+      <div class="col" style="gap:14px;width:440px">
+        <div class="card"><div class="big">🧷 Ids bound into the ciphertext</div><div class="small muted">A row moved to another user or org won't decrypt.</div></div>
+        <div class="card"><div class="big">👀 Visible in the database</div><div class="small muted">org/assistant ids · hashed user id · timestamps · counts</div></div>
+        <div class="card"><div class="big">🗓️ Backups kept 7 days</div><div class="small muted">A deleted row is gone everywhere within 7 days.</div></div>
+        <div class="card"><div class="big">⛓️ New image = public tx</div><div class="small muted">Anyone can see which code could read the data.</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Who sees what -->
+<section class="slide">
+  <div class="part tech"><b>Technical</b> · Isolation</div>
+  <h2>Who can see a conversation?</h2>
+  <div class="grow">
+    <table style="width:1040px">
+      <tr><th></th><th>Content</th><th>Metadata (ids, dates, counts)</th></tr>
+      <tr><td>👩‍💼 The End User, with her own token</td><td class="y">✓ her own only</td><td class="y">✓</td></tr>
+      <tr><td>🖥️ Organization's backend (API key)</td><td class="n">✕ not even titles</td><td class="y">✓ list + delete</td></tr>
+      <tr><td>🧑‍🔧 Member in the Console</td><td class="n">✕</td><td class="m">usage only</td></tr>
+      <tr><td>👤 Another End User's token</td><td class="n">✕ by construction</td><td class="n">✕</td></tr>
+      <tr><td>🗄️ Database operator</td><td class="n">✕ ciphertext</td><td class="m">sees activity</td></tr>
+      <tr><td>🌐 TLS terminator</td><td class="n">✕ AES-GCM inside</td><td class="m">paths, sizes, timing</td></tr>
+      <tr><td>🧑‍💻 Wisp staff, logs, metrics</td><td class="n">✕ needs a public new image</td><td class="m">opaque ids</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- Dictation -->
+<section class="slide">
+  <div class="part tech"><b>Technical</b> · Dictation</div>
+  <h2>Voice gets the same privacy as text</h2>
+  <div class="grow">
+    <div class="row" style="align-items:center;gap:10px">
+      <div class="card col" style="width:190px;align-items:center;text-align:center"><div class="icon">🎙️</div><b>Record</b><div class="small muted">level meter only<br>≤ 2 min</div></div>
+      <div class="arrow" style="color:var(--tee)">🔒→</div>
+      <div class="card tee col" style="width:300px;align-items:center;text-align:center"><div class="icon">🧠</div><b>Parakeet TDT 0.6B · in the enclave</b><div class="small muted">detects the language · 25 European languages · queue with “busy, retry”</div></div>
+      <div class="arrow" style="color:var(--tee)">→🔒</div>
+      <div class="card col" style="width:190px;align-items:center;text-align:center"><div class="icon">⌨️</div><b>Text in the input</b><div class="small muted">user edits and sends</div></div>
+    </div>
+  </div>
+  <div class="row" style="justify-content:center;gap:12px"><span class="pill g">audio never stored</span><span class="pill y">target: 15 s clip → text in &lt; 2 s</span><span class="pill">mic requested only on start</span></div>
+</section>
+
+<!-- Repos -->
+<section class="slide">
+  <div class="part tech"><b>Technical</b> · Where the work lands</div>
+  <h2>Four repos</h2>
+  <div class="grow">
+    <div class="row" style="gap:18px;align-items:stretch">
+      <div class="card tee col" style="width:400px"><div class="big">wisp-embed <span class="pill g small">new</span></div>
+        <div class="col small" style="gap:8px;margin-top:6px">
+          <span>⚙️ Service: Turns, storage, Knowledge Base, dictation</span>
+          <span>📦 SDK core: browser + Node</span>
+          <span>⚛️ React bindings · 🖥️ server package</span>
+          <span>🧑‍🔧 Console SPA, sign-in via Clerk</span>
+          <span class="muted">Copies pieces from wisp-agent: embeddings, ranking, transcription, AES-GCM</span>
+        </div></div>
+      <div class="col" style="gap:14px;width:520px">
+        <div class="card"><b>wisp-proxy</b><div class="small muted">+ one service credential. Bills Embed as one account.</div></div>
+        <div class="card"><b>wisp-attestation-schema</b><div class="small muted">+ browser build of the verifier (WASM ~750 KB, lazy-loaded)</div></div>
+        <div class="card"><b>pins-worker</b><div class="small muted">+ Embed's own signed pins file · CORS</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Risks -->
+<section class="slide">
+  <div class="part tech"><b>Technical</b> · Before the build starts</div>
+  <h2>Three things to measure first</h2>
+  <div class="grow">
+    <div class="row" style="gap:18px">
+      <div class="card col" style="width:340px;border-color:var(--warn)"><div class="icon">🧪</div><div class="big">Model quality</div>
+        <div class="small muted">~100 scripted conversations. Must be within 5 pp of Claude Haiku and never act on an injected instruction.</div>
+        <div class="pill r small" style="align-self:flex-start">no model passes → no v1</div></div>
+      <div class="card col" style="width:340px;border-color:var(--warn)"><div class="icon">⛓️</div><div class="big">On-chain KMS on Phala</div>
+        <div class="small muted">The app key must stay the same when a new image is allowed.</div>
+        <div class="pill y small" style="align-self:flex-start">after the first deploy it's a migration</div></div>
+      <div class="card col" style="width:340px;border-color:var(--warn)"><div class="icon">⏱️</div><div class="big">Dictation speed</div>
+        <div class="small muted">15-second clip → text in under 2 s on the enclave's CPU. This also sizes the queue.</div>
+        <div class="pill y small" style="align-self:flex-start">unmeasured</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- End -->
+<section class="slide divider">
+  <h1>Keep everything you've built.<br><span style="color:var(--tee)">Make it provably private.</span></h1>
+  <p class="sub">Wisp Embed: the conversation layer that lives in a TEE, with a browser SDK that checks it.</p>
+</section>
+
+</div>
+<div id="bar"></div>
+<div id="ctl"><span id="cnt"></span><button id="prev" aria-label="Previous slide">‹</button><button id="next" aria-label="Next slide">›</button></div>
+<script>
+const slides=[...document.querySelectorAll('.slide')], stage=document.getElementById('stage');
+let i=Math.min(Math.max((parseInt(location.hash.slice(1))||1)-1,0),slides.length-1);
+function show(n){i=Math.min(Math.max(n,0),slides.length-1);slides.forEach((s,k)=>s.classList.toggle('active',k===i));
+  document.getElementById('cnt').textContent=(i+1)+' / '+slides.length;document.getElementById('bar').style.width=((i+1)/slides.length*100)+'%';history.replaceState(null,'','#'+(i+1));}
+function fit(){const s=Math.min(innerWidth/1280,innerHeight/720);stage.style.transform=`translate(-50%,-50%) scale(${s})`;}
+addEventListener('resize',fit);
+addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();show(i+1)}
+  if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();show(i-1)} if(e.key==='Home')show(0); if(e.key==='End')show(slides.length-1);});
+document.getElementById('next').onclick=()=>show(i+1);document.getElementById('prev').onclick=()=>show(i-1);
+let tx=null;addEventListener('touchstart',e=>tx=e.touches[0].clientX);addEventListener('touchend',e=>{if(tx===null)return;const d=e.changedTouches[0].clientX-tx;if(Math.abs(d)>50)show(i+(d<0?1:-1));tx=null;});
+fit();show(i);
+</script>
+</body>
+</html>

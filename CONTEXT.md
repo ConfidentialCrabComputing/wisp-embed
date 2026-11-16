@@ -1,0 +1,63 @@
+# Wisp Embed
+
+An assistant that companies embed in their own web product for their signed-in users, processed only inside attested TEEs. Its terms are deliberately not the Runtime's: one Runtime is one owner, while here thousands of unrelated End Users share one service.
+
+## Language
+
+### Parties
+
+**Organization**:
+A company that embeds the assistant in its product.
+_Avoid_: customer, tenant, client, account
+
+**Member**:
+A person of an Organization who signs in to the Console. Never an End User, even when the same person is both.
+_Avoid_: admin, user, operator
+
+**End User**:
+A person signed in to the Organization's product who talks to an Assistant, known to Wisp Embed only by an opaque id.
+_Avoid_: user, customer, merchant
+
+**Console**:
+The web application where Members configure their Organization. It never shows Conversations.
+_Avoid_: dashboard, admin panel
+
+### Configuration
+
+**Assistant**:
+One configured assistant of an Organization, one per environment: its prompt template, Client Tools, Knowledge Base, model, limits, retention and allowed origins.
+_Avoid_: agent, bot, widget, environment
+
+**Client Tool**:
+A tool the model may call, defined on an Assistant and executed by the Organization's code in the End User's browser.
+_Avoid_: action, function, server tool
+
+**Knowledge Base**:
+An Assistant's documents, from which passages are retrieved for each user message.
+_Avoid_: docs, corpus, knowledge folder
+
+**Prompt Variable**:
+A named value the Organization's backend puts into a Session Token for a declared slot of the prompt template; the only End-User-specific text trusted as instruction.
+_Avoid_: dynamic variable, client variable
+
+### Conversation
+
+**Session Token**:
+A short-lived credential for one End User and one Assistant, minted by the Organization's backend.
+_Avoid_: session, conversation token, JWT
+
+**Conversation**:
+One thread of messages between one End User and one Assistant. It lasts until it is deleted.
+_Avoid_: session, chat, thread
+
+**Turn**:
+One request from the browser and the streamed answer to it, ending when the model has finished or needs Client Tool results.
+_Avoid_: run, round
+
+**Contextual Update**:
+Text the browser adds to a Conversation that the model reads as data and does not answer.
+_Avoid_: context, background message
+
+**Retention**:
+How long a Conversation is kept after its last message before it is deleted.
+_Avoid_: TTL, expiry

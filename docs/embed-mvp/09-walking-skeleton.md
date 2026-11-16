@@ -1,0 +1,14 @@
+# 09: Walking skeleton: one streamed Turn from SDK to model and back
+
+**What to build:** the first end-to-end path through the new `wisp-embed` repo. The repo holds the service, the framework-free SDK core and room for the Console, and imports nothing from the Runtime at run time. One Assistant is preconfigured with a fixed prompt. The SDK core sends a user message. The service builds the model request, calls the model through wisp-proxy with the service credential (a fake model in tests, reused from wisp-agent's fakes), and answers with a server-sent event stream: sequence-numbered text deltas and one terminal event, `completed` or `failed`. The service keeps no state in memory between Turns, and this skeleton has no persistence. A real PostgreSQL is wired into the test harness from the start. This ticket also lays down the main test seam: the SDK against the in-process service with a fake model and real PostgreSQL. The `/v1` event vocabulary of wisp-agent is the starting point for the stream.
+
+**Blocked by:** None (can start immediately).
+
+**Status:** ready-for-agent
+
+- [ ] An SDK-level test sends a message and observes the streamed deltas and a `completed` terminal event.
+- [ ] A model failure yields a `failed` terminal event.
+- [ ] Events carry increasing sequence numbers.
+- [ ] Logs, metrics and traces carry no message content, enforced by a test that inspects log output for a sent marker string.
+- [ ] Paths and headers carry only opaque ids.
+- [ ] The service starts against a configured wisp-proxy URL and service credential.

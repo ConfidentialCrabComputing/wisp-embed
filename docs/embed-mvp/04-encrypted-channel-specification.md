@@ -1,0 +1,12 @@
+# 04: Encrypted channel specification with test vectors
+
+**What to build:** a written specification of the application-layer channel between the SDK (browser or Node) and the Embed enclave, with test vectors, written before any implementation (see ADR 0001). The enclave derives a P-256 key-agreement key from its application key and binds that key's hash into the quote's report data. The client verifies the quote, agrees a channel key through WebCrypto, and from then on every request body and every stream event is encrypted with AES-GCM under a per-channel counter that defeats replay.
+
+**Blocked by:** None (can start immediately).
+
+**Status:** ready-for-agent
+
+- [ ] The spec covers how the key is derived and bound into report data, the handshake and nonce freshness, the KDF, framing for request bodies and for SSE events, counter and replay rules, channel lifetime and re-handshake, and error cases.
+- [ ] It says which parts are visible to whoever terminates TLS (paths, headers, sizes, timing) and requires that these carry only opaque ids.
+- [ ] Test vectors with fixed keys and nonces cover the handshake, request encryption, stream event encryption and a rejected replay.
+- [ ] Every primitive is available in browser WebCrypto and in Node.

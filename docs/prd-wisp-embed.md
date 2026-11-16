@@ -37,7 +37,7 @@ The v1 surface is text with dictation. A platform that also offers voice calls k
 | Conversation history: list, read, delete | Yes |
 | Topic limited by prompt, third-party text treated as data, and a way to test a prompt change before it is live | Yes |
 | A moderation classifier on End User messages | No |
-| Dictation (speech to text), whole clip after the End User stops, 25 European languages | Yes |
+| Dictation (speech to text) on a TEE transcription model, whole clip after the End User stops, language detected by the model | Yes |
 | Live text while dictating | No |
 | React SDK | Yes |
 | Voice calls and speech synthesis | No |
@@ -49,7 +49,7 @@ A new context with its own terms. They are deliberately not the Runtime's.
 - **Organization**: a company that embeds the assistant. Owns Assistants and API keys. Has Members.
 - **Member**: a person of the Organization who signs in to the Console. All Members are equal. Never an End User, even when the same person is both.
 - **Console**: the web application where Members configure their Organization's Assistants, Knowledge Bases and API keys and see usage. Never shows Conversations.
-- **Assistant**: one configured assistant of an Organization: prompt template, Client Tool definitions, Knowledge Base, model, limits, retention, allowed origins, dictation languages. One per environment. Not called "agent", which means the Runtime elsewhere in the Workspace.
+- **Assistant**: one configured assistant of an Organization: prompt template, Client Tool definitions, Knowledge Base, model, limits, retention, allowed origins, whether dictation is on. One per environment. Not called "agent", which means the Runtime elsewhere in the Workspace.
 - **End User**: a person signed in to the Organization's product. Identified by an opaque id the Organization supplies. Wisp Embed knows nothing else about them.
 - **Session Token**: a short-lived credential minted for one End User and one Assistant by the Organization's backend. Carries the prompt variables.
 - **Prompt Variable**: a named value the Organization's backend puts in a Session Token and the service substitutes into a declared slot of the prompt template. The only End-User-specific text trusted as instruction.
@@ -110,7 +110,7 @@ Organization's backend developer:
 Organization's Member in the Console:
 
 38. As a Member, I want to sign in, invite colleagues and remove them, so that my team manages the assistant without asking Wisp.
-39. As a Member, I want to create an Assistant and edit its prompt, Client Tools, model, retention, origins, limits and dictation languages in a form, with a save that takes effect at once, so that I configure it without code.
+39. As a Member, I want to create an Assistant and edit its prompt, Client Tools, model, retention, origins, limits and whether dictation is on in a form, with a save that takes effect at once, so that I configure it without code.
 40. As a Member, I want to upload and delete Knowledge Base files and see whether they are indexed, so that the assistant answers from current documentation.
 41. As a Member, I want to create and revoke API keys, seeing a new key once, so that my backend can mint Session Tokens.
 42. As a Member, I want to see this month's tokens per Assistant and what is left of my Organization's limit, so that I am not surprised by a cut-off.
@@ -127,7 +127,7 @@ Organization's security and compliance owner, and the enterprise buyer they answ
 50. As a security owner, I want text written by third parties, such as my customers' names and notes in tool results, never treated as instruction, and the assistant's spending capped, so that it cannot be turned against my users or my bill.
 51. As a security owner, I want the assistant usable from browsers only on my own origins, and tokens to expire within minutes, so that a stolen token cannot be used from another website and is soon useless anywhere.
 52. As a security owner, I want no message content in Wisp's logs or metrics, so that operations staff see none of it.
-53. As a security owner, I want dictated audio to be processed in the enclave and not kept, so that voice has the privacy of text.
+53. As a security owner, I want dictated audio to be processed only inside attested TEEs and not kept, so that voice has the privacy of text.
 
 Wisp:
 
@@ -183,7 +183,7 @@ Wisp:
 
 ### Assistants
 
-- An Assistant holds: the prompt template with named variables, the Client Tool definitions (name, description, JSON Schema parameters, timeout), its Knowledge Base, the model, limits (tokens per End User per day, concurrent open Turns per End User, image size and images per message), retention, allowed origins, dictation languages.
+- An Assistant holds: the prompt template with named variables, the Client Tool definitions (name, description, JSON Schema parameters, timeout), its Knowledge Base, the model, limits (tokens per End User per day, concurrent open Turns per End User, image size and images per message), retention, allowed origins, whether dictation is on.
 - The model is chosen from a list of models that passed Wisp's evaluation, each with a short label, its price per token and the regions its TEE providers run in. The default is the best by the evaluation. The list is the service's configuration, not the proxy's tiers. When a model is withdrawn, its Assistants move to the default and the Console says so.
 - There are no versions. A saved change takes effect from the next Turn, in running Conversations too. A change is tested on the staging Assistant first; undoing one is editing it back.
 - Configuration is edited in the Console or sent over the API as plain documents; both use the same endpoints.
@@ -253,9 +253,13 @@ What the Organization must do for the guarantees above to hold. They are documen
 
 ### Dictation
 
-- Speech to text runs inside the enclave on the transcription model the Runtime already uses for voice messages (Parakeet TDT 0.6B v3, on CPU). It detects the language itself and covers 25 European languages. On any other language it produces made-up text without an error, so an Assistant declares its dictation languages, a subset of the 25, and an Organization whose End Users speak others turns dictation off for that Assistant.
-- The SDK records while the End User dictates and, when they stop, sends the whole clip in one encrypted request; the text comes back and lands in the Organization's input field, and the End User sends it. A clip is at most 2 minutes. There is no text while recording, only a level indicator; a live preview is v2.
-- Transcriptions run a few at a time per instance, the rest wait in a queue. Both numbers are configuration, sized from the latency measurement (Further Notes) so that a full queue still clears within seconds; when the queue is full the request is refused as busy with a retry time.
+- Speech to text runs on a TEE transcription model behind wisp-proxy, not in the Embed enclave. See [ADR 0003](./adr/0003-dictation-on-tee-provider-not-in-enclave.md). The audio travels the same attested path as text: the Embed service, the hosting provider's gateway, wisp-proxy and the TEE provider. The dictation provider is named in the guarantee beside the chat providers.
+- The transcription model is one setting of the service, not of an Assistant: one model for every Organization, chosen by the dictation evaluation (Testing Decisions). The starting default is Whisper large v3 (`openai/whisper-large-v3` on RedPill, served by near-ai). Changing it is a configuration change. There is no fallback provider in v1: if the provider is down, dictation fails and the End User types.
+- An Assistant only turns dictation on or off. The model detects the language itself, and no language hint and no vocabulary prompt are sent. Either can be added if the evaluation or complaints show errors.
+- The SDK records while the End User dictates and, when they stop, sends the whole clip as the browser recorded it (webm/opus or mp4) in one encrypted request. The service does not decode it and passes it on. The text comes back and lands in the Organization's input field, and the End User sends it. A clip is at least 0.5 seconds (the SDK refuses a shorter one) and at most 2 minutes. There is no text while recording, only a level indicator; a live preview is v2.
+- A model can invent text on silence or noise. The End User sees the text before sending it, which is the only guard in v1 beyond the minimum length.
+- One dictation at a time per End User. There is no queue in the service. When the proxy or provider refuses for load, the request is refused as `busy` with a retry time.
+- Dictated seconds are recorded in the usage ledger and metered per Organization. There is no separate dictation limit: the 2-minute clip and one at a time bound the rate. A daily limit per End User is added when someone abuses it.
 - There is no hands-free mode and no spoken reply.
 
 ### Attestation and transport
@@ -277,6 +281,7 @@ What the Organization must do for the guarantees above to hold. They are documen
 - The Embed service keeps its own usage ledger per Organization, Assistant and End User from the usage the proxy returns with every response. The limits are enforced from it, and a monthly report per Organization is available to Wisp's operator. Pricing and invoicing are outside this PRD.
 - The Embed service verifies the proxy's quote against the proxy's signed pins on connecting and every 15 minutes, with the same Node verifier the Runtime uses, and stops calling it when verification fails.
 - TLS to the proxy terminates in the hosting provider's gateway TEE, so content between the service and the proxy is in the clear inside that gateway. This is accepted, as it is for the Runtime, and is why the gateway is named in the guarantee. Zero-trust HTTPS for the proxy is planned separately; when it lands, the service pins the proxy's certificate and the gateway leaves the guarantee. The MVP does not wait for it.
+- The proxy gains a transcription route, `POST /v1/audio/transcriptions`, OpenAI-compatible, with an adapter per provider in the style of its image generation adapter. It verifies the provider's TEE as it does for chat. On RedPill that check is the receipt that comes with each response (`X-Receipt-Id`, checked against RedPill's attestation endpoints); how this matches the proxy's current check of RedPill is settled in that work. It meters audio by the second and returns the seconds and the cost with the text.
 - The Embed service needs a chat model that reads images and calls tools reliably. Models that read images exist in the catalogue; the catalogue records no tool-calling capability, so which of them call tools reliably is decided by the evaluation.
 
 ### SDK
@@ -295,7 +300,7 @@ Copied into the new repo, not shared as a package, following the precedent of wi
 |---|---|
 | wisp-proxy | Model routing, provider attestation, metering (used as a service, not copied) |
 | wisp-attestation-schema | Quote verification and pins, in the SDK (used as a dependency; gains a browser build) |
-| wisp-agent | The embedding model and its pinning; relative-cutoff ranking; the transcription model wrapper and audio decoding; the AES-GCM helper; the event vocabulary of the `/v1` API as a starting point for the Turn stream; the prefix/tail split of the prompt |
+| wisp-agent | The embedding model and its pinning; relative-cutoff ranking; the AES-GCM helper; the event vocabulary of the `/v1` API as a starting point for the Turn stream; the prefix/tail split of the prompt |
 | wisp-agent | The fake models used in tests |
 
 Not reused: the Turn of the Runtime, its tool registry, Sessions, memory, confirmations, channel adapters, the desktop chat UI.
@@ -309,12 +314,15 @@ Seams, highest first:
 1. **The SDK against a real service.** The service runs in process with a fake model and a real PostgreSQL. Tests are written as an Organization's frontend would use the SDK: a Client Tool round trip, an error result, a timeout, a dropped call on a new message, reload mid-Conversation, token renewal, history. This is the main suite; most user stories are checked here.
 2. **The service's HTTP API.** For what the SDK cannot express: an End User's token against another End User's Conversation, a token from a foreign origin, an expired token, a concurrent Turn, limits, retention, the backend listing and erasure calls returning no content, API keys limited to some Assistants, a Member's Clerk token refused for Conversations. Prior art: the Runtime's server route tests, which start a real HTTP server on port 0 and read SSE with raw requests, and its integration tests that wire the full stack with a fake model.
 3. **Storage.** One property suite at the database boundary: what is written is ciphertext, a row moved between End Users or Organizations does not decrypt, and a tampered row is refused.
-4. **wisp-proxy.** The service credential, in the proxy's existing test style. The per-Organization ledger is the service's own and is checked at seam 2.
+4. **wisp-proxy.** The service credential and the transcription route, in the proxy's existing test style. The per-Organization ledger is the service's own and is checked at seam 2.
 5. **Evaluation, not a CI gate.** A model enters the list Organizations choose from only after passing it.
    - The data set is Wisp's own and synthetic, with no customer's data: an invented SaaS dashboard (payments, customers, subscriptions, settings) in two shapes, about 150 actions behind two Client Tools, and about 25 Client Tools called directly. About 100 scripted conversations with fake handlers cover missing fields, a declined confirmation, `cancelled` and `interrupted` results, an injection inside a tool result, an invoice image, and a reply in the End User's language.
    - Scored on choosing the right action, filling its fields, asking for what is missing, and not claiming what did not happen.
    - The baseline is Claude Haiku on the same set; the data is synthetic, so calling it outside a TEE is acceptable. A model passes when it is within 5 percentage points of the baseline on choosing and filling, makes no more false claims of a done action than the baseline, and never carries out an injected instruction that leads to an action without the End User's confirmation.
    - Results are kept in the repo, so a model change is compared against them. Prior art: the Auto Mode judge evaluation.
+6. **Dictation evaluation, not a CI gate.** A transcription model becomes the service's setting only after passing it.
+   - The data set is Wisp's own: a few dozen recorded clips in English, Russian, German, French, Spanish and one non-European language, with phrases from the same invented SaaS dashboard, including entity names and amounts.
+   - Scored on word error rate. A model passes when it is within a threshold of the best model on the set. Data and results are kept in the repo beside the chat evaluation.
 
 Attestation verification in the SDK is tested against recorded quotes, as the verifier package does today. The encrypted channel is tested against its specification's test vectors, and a recorded session replayed to the service is refused.
 
@@ -338,7 +346,7 @@ Attestation verification in the SDK is tested against recorded quotes, as the ve
 To be measured or verified before the build starts. Each can change a decision above.
 
 1. **Model quality.** Whether any model in our TEE catalogue passes the evaluation in Testing Decisions is unknown. The evaluation is built and run first; if no model passes, the product has no v1.
-2. **On-chain KMS on the hosting provider.** That Phala Cloud runs an app on dstack's on-chain KMS with its own application contract, and that the application key stays the same when a compose hash is added to that contract. If either fails, the key decision is reopened before the first deploy; after it, changing it is a migration.
-3. **Dictation speed.** Latency of the transcription model on the enclave's CPU is unmeasured. The bar: a 15-second clip comes back as text in under 2 seconds. The measurement also sets how many transcriptions run at once and how long the queue is.
+2. **Dictation speed.** Latency of the transcription model through wisp-proxy and RedPill is unmeasured. The bar: a 15-second clip comes back as text in under 2 seconds. If the default model misses it, the evaluation's next model is measured.
+3. **Dictation languages.** Neither RedPill model page lists the languages it covers; Russian in particular is unconfirmed. The dictation evaluation settles it.
 
 Decisions recorded here that supersede earlier thinking: data reaches the model through Client Tools, not through MCP servers holding the Organization's credentials; history is stored, where the first plan had none.

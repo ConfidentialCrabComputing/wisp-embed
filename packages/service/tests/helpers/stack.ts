@@ -1,4 +1,6 @@
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { turnPath } from "@wisp-embed/protocol/turn";
 import { createConversation } from "@wisp-embed/sdk/conversation";
 import type { Conversation } from "@wisp-embed/sdk/conversation";
@@ -6,7 +8,7 @@ import type { ServiceConfig } from "../../src/config.js";
 import type { LogRecord, LogSink } from "../../src/log.js";
 import { startService } from "../../src/service.js";
 import type { RunningService } from "../../src/service.js";
-import { createTestAssistant, createTestOrganization, operatorToken, testModel } from "./api.js";
+import { createTestAssistant, createTestOrganization, operatorToken } from "./api.js";
 import type { TestAssistant, TestOrganization } from "./api.js";
 import { clientID, startFakeProxy } from "./fakeProxy.js";
 import type { FakeProxy } from "./fakeProxy.js";
@@ -14,6 +16,17 @@ import type { FakeProxy } from "./fakeProxy.js";
 export const databaseURL = process.env.TEST_DATABASE_URL ?? "postgres://wisp:wisp@127.0.0.1:5441/wisp_embed";
 
 export const rootKey = randomBytes(32);
+
+export const fixtureCataloguePath = fileURLToPath(new URL("../fixtures/catalogue.json", import.meta.url));
+
+interface CatalogueFile {
+  verdict: string;
+  models: Record<string, unknown>[];
+}
+
+export function fixtureCatalogue(): CatalogueFile {
+  return JSON.parse(readFileSync(fixtureCataloguePath, "utf8")) as CatalogueFile;
+}
 
 export interface Stack {
   fake: FakeProxy;
@@ -38,7 +51,7 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     port: 0,
     databaseURL,
     proxyURL: fake.url,
-    model: testModel,
+    modelCataloguePath: fixtureCataloguePath,
     oidcIssuer: fake.url,
     oidcClientID: clientID,
     proxyRefreshToken: fake.initialRefreshToken,

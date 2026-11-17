@@ -1,30 +1,25 @@
-import { randomBytes } from "node:crypto";
 import { readdirSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrate, migrationLockID } from "../../src/migrate.js";
-import { databaseURL } from "../helpers/stack.js";
+import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
 
-const admin = new pg.Pool({ connectionString: databaseURL, max: 1 });
-const databaseName = `wisp_embed_schema_${randomBytes(6).toString("hex")}`;
-const freshURL = new URL(databaseURL);
-freshURL.pathname = `/${databaseName}`;
+const fresh = isolatedDatabase("wisp_embed_schema");
 let database: pg.Pool;
 
 beforeAll(async () => {
-  await admin.query(`CREATE DATABASE ${databaseName}`);
-  database = new pg.Pool({ connectionString: freshURL.toString(), max: 4 });
+  await fresh.create();
+  database = new pg.Pool({ connectionString: fresh.url, max: 4 });
 });
 
 afterAll(async () => {
   await database.end();
-  await admin.query(`DROP DATABASE ${databaseName}`);
-  await admin.end();
+  await fresh.drop();
 });
 
 describe("the database schema", () => {
   it("applies each migration exactly once when instances migrate concurrently", async () => {
-    const freshDatabase = freshURL.toString();
+    const freshDatabase = fresh.url;
     const applied = await Promise.all([migrate(freshDatabase), migrate(freshDatabase), migrate(freshDatabase)]);
     const migrations = readdirSync(new URL("../../migrations", import.meta.url)).sort();
     expect(applied.flat().sort()).toEqual(migrations);
@@ -35,7 +30,7 @@ describe("the database schema", () => {
     const holder = await database.connect();
     await holder.query("SELECT pg_advisory_lock($1)", [migrationLockID]);
     let settled = false;
-    const waiting = migrate(freshURL.toString()).finally(() => {
+    const waiting = migrate(fresh.url).finally(() => {
       settled = true;
     });
     await new Promise((resolve) => setTimeout(resolve, 5_500));
@@ -46,7 +41,7 @@ describe("the database schema", () => {
   });
 
   it("puts a non-null Organization id on every domain table", async () => {
-    await migrate(freshURL.toString());
+    await migrate(fresh.url);
     const { rows } = await database.query<{ table_name: string; is_nullable: string | null; data_type: string | null }>(
       `SELECT t.table_name, c.is_nullable, c.data_type
          FROM information_schema.tables t

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Catalogue } from "./catalogue.js";
 import { isUnique, nameSchema, storedText } from "./fieldSchemas.js";
 
 const maxTemplateBytes = 32 * 1024;
@@ -59,7 +60,7 @@ const limitsSchema = z.strictObject({
 const assistantDocumentSchema = z.strictObject({
   name: nameSchema,
   prompt: promptSchema,
-  model: z.string().min(1),
+  model: z.string().min(1).optional(),
   limits: limitsSchema,
   retentionMinutes: z.int().min(15).max(5_256_000),
   allowedOrigins: z
@@ -69,8 +70,17 @@ const assistantDocumentSchema = z.strictObject({
   dictation: z.boolean(),
 });
 
-export type AssistantDocument = z.output<typeof assistantDocumentSchema>;
+export type AssistantDocument = Omit<z.output<typeof assistantDocumentSchema>, "model"> & { model: string };
 
-export function documentSchemaFor(model: string) {
-  return assistantDocumentSchema.refine((document) => document.model === model, { message: "The model is not available", path: ["model"] });
+export function documentSchemaFor(catalogue: Catalogue, purpose: "create" | "replace") {
+  return assistantDocumentSchema
+    .superRefine((document, context) => {
+      if (document.model === undefined && purpose === "replace") {
+        context.addIssue({ code: "custom", message: "The model is required when replacing an Assistant", path: ["model"] });
+      }
+      if (document.model !== undefined && !catalogue.find(document.model)) {
+        context.addIssue({ code: "custom", message: "The model is not in the catalogue", path: ["model"] });
+      }
+    })
+    .transform((document): AssistantDocument => ({ ...document, model: document.model ?? catalogue.defaultModel.modelID }));
 }

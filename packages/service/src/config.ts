@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -23,7 +24,7 @@ const environmentSchema = z.object({
   PORT: z.coerce.number().int().min(0).max(65535).default(8787),
   DATABASE_URL: z.string().min(1),
   PROXY_URL: endpoint,
-  MODEL: z.string().min(1),
+  MODEL_CATALOGUE_PATH: z.string().min(1).default(fileURLToPath(new URL("../catalogue.json", import.meta.url))),
   OIDC_ISSUER: endpoint,
   OIDC_CLIENT_ID: z.string().min(1),
   PROXY_REFRESH_TOKEN: z.string().min(1),
@@ -41,7 +42,7 @@ export interface ServiceConfig {
   port: number;
   databaseURL: string;
   proxyURL: string;
-  model: string;
+  modelCataloguePath: string;
   oidcIssuer: string;
   oidcClientID: string;
   proxyRefreshToken: string;
@@ -63,7 +64,7 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     port: values.PORT,
     databaseURL: values.DATABASE_URL,
     proxyURL: values.PROXY_URL,
-    model: values.MODEL,
+    modelCataloguePath: values.MODEL_CATALOGUE_PATH,
     oidcIssuer: values.OIDC_ISSUER,
     oidcClientID: values.OIDC_CLIENT_ID,
     proxyRefreshToken: values.PROXY_REFRESH_TOKEN,

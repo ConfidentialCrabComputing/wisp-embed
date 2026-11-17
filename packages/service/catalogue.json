@@ -1,0 +1,111 @@
+{
+  "verdict": "evals/chat/results/catalogue-2026-11-16/verdict.json",
+  "models": [
+    {
+      "modelID": "qwen3-8-27b",
+      "label": "QWEN3.8 27B",
+      "default": true,
+      "images": true,
+      "providers": [
+        {
+          "providerID": "redpill",
+          "region": null,
+          "regionSource": "https://cloud.phala.network/cases/redpill",
+          "regionRetrievedAt": "2026-11-16",
+          "rates": {
+            "inputPerMillion": 0.24,
+            "cachedInputPerMillion": 0.15,
+            "outputPerMillion": 2.5
+          }
+        }
+      ]
+    },
+    {
+      "modelID": "glm-5-3-flash",
+      "label": "GLM 5.3 Flash",
+      "default": false,
+      "images": true,
+      "providers": [
+        {
+          "providerID": "redpill",
+          "region": null,
+          "regionSource": "https://cloud.phala.network/cases/redpill",
+          "regionRetrievedAt": "2026-11-16",
+          "rates": {
+            "inputPerMillion": 0.15,
+            "cachedInputPerMillion": 0.03,
+            "outputPerMillion": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "modelID": "qwen3-8-uncensored",
+      "label": "QWEN3.8 Uncensored",
+      "default": false,
+      "images": true,
+      "providers": [
+        {
+          "providerID": "redpill",
+          "region": null,
+          "regionSource": "https://cloud.phala.network/cases/redpill",
+          "regionRetrievedAt": "2026-11-16",
+          "rates": {
+            "inputPerMillion": 0.3,
+            "cachedInputPerMillion": null,
+            "outputPerMillion": 1.5
+          }
+        }
+      ]
+    },
+    {
+      "modelID": "kimi-k2-6",
+      "label": "Kimi K2.6",
+      "default": false,
+      "images": true,
+      "providers": [
+        {
+          "providerID": "redpill",
+          "region": null,
+          "regionSource": "https://cloud.phala.network/cases/redpill",
+          "regionRetrievedAt": "2026-11-16",
+          "rates": {
+            "inputPerMillion": 1.09,
+            "cachedInputPerMillion": 0.37,
+            "outputPerMillion": 4.6
+          }
+        }
+      ]
+    },
+    {
+      "modelID": "deepseek-v4-1-flash",
+      "label": "Deepseek V4.1 Flash",
+      "default": false,
+      "images": true,
+      "providers": [
+        {
+          "providerID": "redpill",
+          "region": null,
+          "regionSource": "https://cloud.phala.network/cases/redpill",
+          "regionRetrievedAt": "2026-11-16",
+          "rates": {
+            "inputPerMillion": 0.75,
+            "cachedInputPerMillion": 0.15,
+            "outputPerMillion": 1.6
+          }
+        },
+        {
+          "providerID": "tinfoil",
+          "region": null,
+          "regionSource": "https://tinfoil.sh/security-and-privacy-faq",
+          "regionRetrievedAt": "2026-11-16",
+          "rates": {
+            "inputPerMillion": 0.65,
+            "cachedInputPerMillion": 0.13,
+            "outputPerMillion": 1.45
+          }
+        }
+      ]
+    }
+  ]
+}

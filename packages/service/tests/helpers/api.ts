@@ -3,8 +3,6 @@ import { operatorTokenHeader } from "../../src/authentication.js";
 
 export const operatorToken = "operator-token-for-tests-0123456789abcdef";
 
-export const testModel = "fake-model";
-
 export interface APIResponse<T> {
   status: number;
   headers: Headers;
@@ -33,6 +31,7 @@ export interface TestAssistant {
   createdAt: string;
   updatedAt: string;
   document: Record<string, unknown>;
+  modelWithdrawal: { previousModelID: string; movedAt: string } | null;
 }
 
 export interface CallOptions {
@@ -67,7 +66,7 @@ export function testDocument(overrides: Record<string, unknown> = {}): Record<st
   return {
     name: "dashboard-staging",
     prompt: { template: "You help the user of the {{plan}} plan.", variables: ["plan"] },
-    model: testModel,
+    model: "fake-model",
     limits: { tokensPerEndUserPerDay: 100_000, concurrentTurnsPerEndUser: 2 },
     retentionMinutes: 60,
     allowedOrigins: ["https://app.example.com"],

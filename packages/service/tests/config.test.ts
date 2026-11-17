@@ -4,7 +4,6 @@ import { parseConfig } from "../src/config.js";
 const environment = {
   DATABASE_URL: "postgres://localhost/embed",
   PROXY_URL: "https://proxy.example/",
-  MODEL: "qwen3-8-27b",
   OIDC_ISSUER: "https://clerk.example",
   OIDC_CLIENT_ID: "client",
   PROXY_REFRESH_TOKEN: "secret-refresh-token",
@@ -18,7 +17,7 @@ describe("parseConfig", () => {
       port: 8787,
       databaseURL: "postgres://localhost/embed",
       proxyURL: "https://proxy.example",
-      model: "qwen3-8-27b",
+      modelCataloguePath: expect.stringMatching(/packages\/service\/catalogue\.json$/),
       oidcIssuer: "https://clerk.example",
       oidcClientID: "client",
       proxyRefreshToken: "secret-refresh-token",
@@ -41,7 +40,9 @@ describe("parseConfig", () => {
     expect(() => parseConfig(invalid[0] ?? {})).toThrow("Invalid or missing environment variables: PROXY_URL");
     expect(() => parseConfig(invalid[1] ?? {})).toThrow("OIDC_ISSUER");
     expect(() => parseConfig(invalid[2] ?? {})).toThrow("PROXY_URL");
-    expect(() => parseConfig({ ...environment, PROXY_REFRESH_TOKEN: undefined, MODEL: "" })).toThrow("Invalid or missing environment variables: MODEL, PROXY_REFRESH_TOKEN");
+    expect(() => parseConfig({ ...environment, PROXY_REFRESH_TOKEN: undefined, MODEL_CATALOGUE_PATH: "" })).toThrow(
+      "Invalid or missing environment variables: MODEL_CATALOGUE_PATH, PROXY_REFRESH_TOKEN",
+    );
     expect(() => parseConfig({ ...environment, ROOT_KEY: "ab".repeat(31), OPERATOR_TOKEN: "short", ALLOW_UNAUTHENTICATED_TURNS: "yes" })).toThrow(
       "Invalid or missing environment variables: ROOT_KEY, OPERATOR_TOKEN, ALLOW_UNAUTHENTICATED_TURNS",
     );

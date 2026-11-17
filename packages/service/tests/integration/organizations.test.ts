@@ -2,10 +2,11 @@ import { randomBytes, randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../src/app.js";
+import { loadCatalogue } from "../../src/catalogue.js";
 import { startService } from "../../src/service.js";
 import { call, operatorToken } from "../helpers/api.js";
 import type { TestOrganization } from "../helpers/api.js";
-import { serviceConfig, startStack } from "../helpers/stack.js";
+import { fixtureCataloguePath, serviceConfig, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 const organizationsPath = "/v1/operator/organizations";
@@ -82,7 +83,7 @@ describe("the operator path", () => {
   it("keeps sign-up closed: the only route that creates an Organization is the operator's, and no operator token disables it", async () => {
     const pool = new pg.Pool();
     const proxy = { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1, bearer: async () => "" };
-    const app = createApp({ pool, verifierKey: randomBytes(32), operatorToken, model: "m", allowUnauthenticatedTurns: true, proxy }, () => undefined);
+    const app = createApp({ pool, verifierKey: randomBytes(32), operatorToken, catalogue: loadCatalogue(fixtureCataloguePath), allowUnauthenticatedTurns: true, proxy }, () => undefined);
     await pool.end();
     const routes = app.routes.filter((route) => route.method !== "ALL").map((route) => `${route.method} ${route.path}`);
     expect([...new Set(routes)]).toEqual([
@@ -96,6 +97,7 @@ describe("the operator path", () => {
       "POST /v1/api-keys",
       "GET /v1/api-keys",
       "DELETE /v1/api-keys/:keyID",
+      "GET /v1/models",
       "POST /v1/assistants/:assistantID/turns",
     ]);
     const closed = await startService(serviceConfig(stack.fake, { operatorToken: undefined }), () => undefined);

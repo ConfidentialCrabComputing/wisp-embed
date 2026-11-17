@@ -2,14 +2,14 @@ import { sseFrame } from "@wisp-embed/protocol/sse";
 import { turnRequestSchema } from "@wisp-embed/protocol/turn";
 import type { TurnFailureReason } from "@wisp-embed/protocol/turn";
 import type { Hono } from "hono";
-import type { AssistantDocument } from "./assistantDocument.js";
-import { findDocumentForTurn } from "./assistants.js";
+import { findDocumentForTurn, reconcileWithdrawnModels } from "./assistants.js";
+import type { Catalogue } from "./catalogue.js";
 import type { Queryable } from "./database.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
 import type { Outcome } from "./log.js";
 import { streamModel, TurnFailure } from "./modelStream.js";
-import type { ModelSettings } from "./modelStream.js";
+import type { ModelCall, ProxySettings } from "./modelStream.js";
 
 const turnRoute = "/v1/assistants/:assistantID/turns";
 
@@ -46,10 +46,10 @@ function sseResponse(produce: (send: Send, signal: AbortSignal) => Promise<void>
   });
 }
 
-async function runTurn(settings: ModelSettings, prompt: string, text: string, send: Send, signal: AbortSignal): Promise<Outcome> {
+async function runTurn(call: ModelCall, prompt: string, text: string, send: Send, signal: AbortSignal): Promise<Outcome> {
   let outcome: Outcome = "completed";
   try {
-    for await (const delta of streamModel(settings, [{ role: "system", content: prompt }, { role: "user", content: text }], signal)) {
+    for await (const delta of streamModel(call, [{ role: "system", content: prompt }, { role: "user", content: text }], signal)) {
       await send({ kind: "text.delta", text: delta });
     }
     await send({ kind: "turn.completed" });
@@ -68,13 +68,13 @@ async function runTurn(settings: ModelSettings, prompt: string, text: string, se
   return outcome;
 }
 
-export function registerTurnRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; proxy: Omit<ModelSettings, "model"> }): void {
+export function registerTurnRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; catalogue: Catalogue; proxy: ProxySettings }): void {
   app.post(turnRoute, http.limitBody(turnRoute), async (context) => {
     const assistantID = parseUUID(context.req.param("assistantID"));
-    let document: AssistantDocument | undefined;
-    if (assistantID) {
-      document = await findDocumentForTurn(dependencies.pool, assistantID);
+    if (!assistantID) {
+      return http.fail(context, turnRoute, 404, "assistantNotFound");
     }
+    const document = await findDocumentForTurn(dependencies.pool, assistantID);
     if (!document) {
       return http.fail(context, turnRoute, 404, "assistantNotFound");
     }
@@ -85,10 +85,15 @@ export function registerTurnRoute(app: Hono<Environment>, http: Http, dependenci
     if (request instanceof Response) {
       return request;
     }
-    const settings = { ...dependencies.proxy, model: document.model };
+    let model = dependencies.catalogue.find(document.model);
+    if (!model) {
+      await reconcileWithdrawnModels(dependencies.pool, dependencies.catalogue, assistantID);
+      model = dependencies.catalogue.defaultModel;
+    }
+    const call = { proxy: dependencies.proxy, model };
     const prompt = document.prompt.template;
     return sseResponse(async (send, signal) => {
-      http.record(context, turnRoute, 200, await runTurn(settings, prompt, request.message.text, send, signal));
+      http.record(context, turnRoute, 200, await runTurn(call, prompt, request.message.text, send, signal));
     });
   });
 }

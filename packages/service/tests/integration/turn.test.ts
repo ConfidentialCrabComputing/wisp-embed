@@ -35,14 +35,14 @@ describe("a Turn from the SDK through the service to the model", () => {
     expect(stack.logs).toEqual([{ route: "/v1/assistants/:assistantID/turns", status: 200, durationMs: expect.any(Number), outcome: "completed" }]);
   });
 
-  it("calls wisp-proxy with a valid Wisp user JWT, the configured model, temperature 0, streaming and usage", async () => {
+  it("calls wisp-proxy with a valid Wisp user JWT, the Assistant's model pinned to its first evaluated provider, temperature 0, streaming and usage", async () => {
     stack = await startStack();
     await send("Hi");
     const chat = stack.fake.requests.find((request) => request.path === "/v1/chat/completions");
     expect(chat?.authValid).toBe(true);
     expect(chat?.headers["content-type"]).toBe("application/json");
     expect(JSON.parse(chat?.body ?? "{}")).toEqual({
-      model: "fake-model",
+      model: "fake-a:fixed:fake-model",
       messages: [
         { role: "system", content: "You help the user of the {{plan}} plan." },
         { role: "user", content: "Hi" },
@@ -72,6 +72,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     ["html", "modelUnavailable", "proxyRejected"],
     ["noMetadata", "modelFailed", "metadataInvalid"],
     ["badMetadata", "modelFailed", "metadataInvalid"],
+    ["partialMetadata", "modelFailed", "metadataInvalid"],
     ["otherModel", "modelMismatch", "modelMismatch"],
     ["malformedChunk", "modelFailed", "streamMalformed"],
     ["inBandError", "modelFailed", "streamMalformed"],
@@ -98,6 +99,12 @@ describe("a Turn from the SDK through the service to the model", () => {
     expect(outcome).toEqual({ status: "completed" });
     expect(events.filter((event) => event.kind !== "text.delta")).toEqual([{ seq: events.length, kind: "turn.completed" }]);
     expect(stack.logs.map((record) => record.outcome)).toEqual(["completed"]);
+  });
+
+  it("fails as unreachable once no evaluated provider can be reached", async () => {
+    stack = await startStack({ proxyURL: "http://127.0.0.1:1" });
+    expect((await send("Hi")).outcome).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(stack.logs.map((record) => record.outcome)).toEqual(["proxyUnreachable"]);
   });
 
   it("refuses a resolved_model other than the configured one instead of accepting the proxy's default", async () => {

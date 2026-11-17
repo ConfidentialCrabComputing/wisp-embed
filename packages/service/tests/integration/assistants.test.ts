@@ -54,6 +54,7 @@ describe("Assistant documents", () => {
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
       document: { ...testDocument({ name: "dashboard-prod" }), limits: { tokensPerEndUserPerDay: 100_000, concurrentTurnsPerEndUser: 2, imageBytes: 2_097_152, imagesPerMessage: 5 } },
+      modelWithdrawal: null,
     });
     expect(await call(stack.service.url, "GET", itemPath(created.assistantID), { key: stack.key })).toMatchObject({ status: 200, body: created });
     const listed = await call<{ assistants: TestAssistant[] }>(stack.service.url, "GET", "/v1/assistants", { key: stack.key });
@@ -77,7 +78,7 @@ describe("Assistant documents", () => {
     expect(invalid.status).toBe(400);
     expect(invalid.body.issues.map((issue) => issue.path)).toEqual(["retentionMinutes", "model"]);
     const wrongModel = await call<{ issues: { path: string }[] }>(stack.service.url, "POST", "/v1/assistants", { key: stack.key, body: testDocument({ model: "unlisted" }) });
-    expect(wrongModel.body.issues).toEqual([{ path: "model", message: "The model is not available" }]);
+    expect(wrongModel.body.issues).toEqual([{ path: "model", message: "The model is not in the catalogue" }]);
     const partial = await call(stack.service.url, "PUT", itemPath(stack.assistant.assistantID), { key: stack.key, body: { name: "only a name" } });
     expect(partial.status).toBe(400);
     expect((await call(stack.service.url, "PUT", itemPath(stack.assistant.assistantID), { key: stack.key, rawBody: "not json" })).status).toBe(400);

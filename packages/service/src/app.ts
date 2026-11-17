@@ -5,17 +5,19 @@ import { registerAssistantRoutes } from "./assistantRoutes.js";
 import { createHttp } from "./http.js";
 import type { Environment } from "./http.js";
 import type { LogSink } from "./log.js";
-import type { ModelSettings } from "./modelStream.js";
+import { registerModelRoutes } from "./modelRoutes.js";
 import { registerOperatorRoutes } from "./operatorRoutes.js";
+import type { Catalogue } from "./catalogue.js";
+import type { ProxySettings } from "./modelStream.js";
 import { registerTurnRoute } from "./turnRoute.js";
 
 export interface AppDependencies {
   pool: pg.Pool;
   verifierKey: Buffer;
   operatorToken: string | undefined;
-  model: string;
+  catalogue: Catalogue;
   allowUnauthenticatedTurns: boolean;
-  proxy: Omit<ModelSettings, "model">;
+  proxy: ProxySettings;
 }
 
 export function createApp(dependencies: AppDependencies, log: LogSink): Hono<Environment> {
@@ -28,6 +30,7 @@ export function createApp(dependencies: AppDependencies, log: LogSink): Hono<Env
   registerOperatorRoutes(app, http, dependencies);
   registerAssistantRoutes(app, http, dependencies);
   registerAPIKeyRoutes(app, http, dependencies);
+  registerModelRoutes(app, http, dependencies);
   if (dependencies.allowUnauthenticatedTurns) {
     registerTurnRoute(app, http, dependencies);
   }

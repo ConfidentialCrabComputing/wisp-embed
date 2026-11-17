@@ -2,6 +2,8 @@ import { serve } from "@hono/node-server";
 import type { AddressInfo } from "node:net";
 import { verifierPurpose } from "./apiKeys.js";
 import { createApp } from "./app.js";
+import { reconcileWithdrawnModels } from "./assistants.js";
+import { loadCatalogue } from "./catalogue.js";
 import type { ServiceConfig } from "./config.js";
 import { createPool } from "./database.js";
 import { stderrSink } from "./log.js";
@@ -16,6 +18,7 @@ export interface RunningService {
 }
 
 export async function startService(config: ServiceConfig, log: LogSink = stderrSink): Promise<RunningService> {
+  const catalogue = loadCatalogue(config.modelCataloguePath);
   const pool = createPool(config.databaseURL);
   try {
     await pool.query("SELECT 1");
@@ -25,9 +28,10 @@ export async function startService(config: ServiceConfig, log: LogSink = stderrS
   }
   try {
     await migrate(config.databaseURL);
+    await reconcileWithdrawnModels(pool, catalogue, null);
   } catch {
     await pool.end();
-    throw new Error("The database schema could not be migrated");
+    throw new Error("The database could not be migrated and reconciled with the model catalogue");
   }
   const auth = createProxyAuth({ issuer: config.oidcIssuer, clientID: config.oidcClientID, refreshToken: config.proxyRefreshToken });
   const app = createApp(
@@ -35,7 +39,7 @@ export async function startService(config: ServiceConfig, log: LogSink = stderrS
       pool,
       verifierKey: deriveKey(config.rootKey, verifierPurpose),
       operatorToken: config.operatorToken,
-      model: config.model,
+      catalogue,
       allowUnauthenticatedTurns: config.allowUnauthenticatedTurns,
       proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer },
     },

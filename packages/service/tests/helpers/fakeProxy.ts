@@ -13,6 +13,7 @@ export type Scenario =
   | "html"
   | "noMetadata"
   | "badMetadata"
+  | "partialMetadata"
   | "otherModel"
   | "malformedChunk"
   | "inBandError"
@@ -21,7 +22,10 @@ export type Scenario =
   | "holdAfterDone"
   | "stall"
   | "noFinish"
-  | "noDone";
+  | "noDone"
+  | "badRequest"
+  | "redirect"
+  | "otherProvider";
 
 export interface RecordedRequest {
   method: string;
@@ -38,7 +42,7 @@ export interface FakeProxy {
   issued: string[];
   disconnects: () => number;
   initialRefreshToken: string;
-  set: (options: { scenario?: Scenario; deltas?: string[]; identityTokenSeconds?: number; tokenHangs?: boolean }) => void;
+  set: (options: { scenario?: Scenario; deltas?: string[]; identityTokenSeconds?: number; tokenHangs?: boolean; failingProviders?: string[]; unreachableProviders?: string[] }) => void;
   revokeChain: () => void;
   close: () => Promise<void>;
 }
@@ -61,8 +65,8 @@ function chunk(content: string | null, finishReason: string | null = null): Fram
   return { data: { choices: [{ index: 0, delta: { content }, finish_reason: finishReason }] } };
 }
 
-function streamFrames(scenario: Scenario, model: string, deltas: string[]): Frame[] {
-  const metadata: Frame = { event: "metadata", data: { resolved_provider: "fake", resolved_model: model } };
+function streamFrames(scenario: Scenario, provider: string, model: string, deltas: string[]): Frame[] {
+  const metadata: Frame = { event: "metadata", data: { resolved_provider: provider, resolved_model: model } };
   const text = deltas.map((delta) => chunk(delta));
   const finish = chunk(null, "stop");
   const usage: Frame = { data: { usage: { prompt_tokens: 10, completion_tokens: 2 } } };
@@ -72,7 +76,9 @@ function streamFrames(scenario: Scenario, model: string, deltas: string[]): Fram
     holdAfterDone: [metadata, ...text, finish, usage, { data: "[DONE]" }],
     noMetadata: [...text, finish, { data: "[DONE]" }],
     badMetadata: [{ event: "metadata", data: `not json ${errorMarker}` }, ...text, finish, { data: "[DONE]" }],
-    otherModel: [{ event: "metadata", data: { resolved_provider: "fake", resolved_model: "proxy-default-model" } }, ...text, finish, { data: "[DONE]" }],
+    otherModel: [{ event: "metadata", data: { resolved_provider: provider, resolved_model: "proxy-default-model" } }, ...text, finish, { data: "[DONE]" }],
+    partialMetadata: [{ event: "metadata", data: { resolved_provider: provider } }, ...text, finish, { data: "[DONE]" }],
+    otherProvider: [{ event: "metadata", data: { resolved_provider: "unevaluated", resolved_model: model } }, ...text, finish, { data: "[DONE]" }],
     malformedChunk: [metadata, ...text, { data: { choices: `broken ${errorMarker}` } }, finish, { data: "[DONE]" }],
     inBandError: [metadata, ...text, finish, { data: { error: { message: `upstream died ${errorMarker}` } } }, { data: "[DONE]" }],
     noFinish: [metadata, ...text, { data: "[DONE]" }],
@@ -98,6 +104,8 @@ export async function startFakeProxy(): Promise<FakeProxy> {
   let deltas = ["Hello", " world"];
   let identityTokenSeconds = 3600;
   let tokenHangs = false;
+  let failingProviders: string[] = [];
+  let unreachableProviders: string[] = [];
   let disconnects = 0;
   let url = "";
 
@@ -128,7 +136,24 @@ export async function startFakeProxy(): Promise<FakeProxy> {
       response.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: `bad token ${errorMarker}` }));
       return;
     }
-    if (scenario === "unavailable") {
+    const [provider = "", mode = "", model = ""] = String((JSON.parse(recorded.body) as { model?: unknown }).model).split(":");
+    if (mode !== "fixed") {
+      response.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: "the service must pin a provider" }));
+      return;
+    }
+    if (unreachableProviders.includes(provider)) {
+      response.socket?.destroy();
+      return;
+    }
+    if (scenario === "redirect") {
+      response.writeHead(307, { location: `${url}/elsewhere` }).end();
+      return;
+    }
+    if (scenario === "badRequest") {
+      response.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: `bad request ${errorMarker}` }));
+      return;
+    }
+    if (scenario === "unavailable" || failingProviders.includes(provider)) {
       response.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error: `upstream exploded ${errorMarker}` }));
       return;
     }
@@ -136,14 +161,13 @@ export async function startFakeProxy(): Promise<FakeProxy> {
       response.writeHead(200, { "content-type": "text/html" }).end(`<p>${errorMarker}</p>`);
       return;
     }
-    const model = String((JSON.parse(recorded.body) as { model?: unknown }).model);
     response.writeHead(200, { "content-type": "text/event-stream" });
     response.on("close", () => {
       if (!response.writableFinished) {
         disconnects += 1;
       }
     });
-    for (const entry of streamFrames(scenario, model, deltas)) {
+    for (const entry of streamFrames(scenario, provider, model, deltas)) {
       response.write(frame(entry));
     }
     if (scenario === "dropMidStream" || scenario === "dropAfterDone") {
@@ -185,6 +209,8 @@ export async function startFakeProxy(): Promise<FakeProxy> {
       deltas = options.deltas ?? deltas;
       identityTokenSeconds = options.identityTokenSeconds ?? identityTokenSeconds;
       tokenHangs = options.tokenHangs ?? tokenHangs;
+      failingProviders = options.failingProviders ?? failingProviders;
+      unreachableProviders = options.unreachableProviders ?? unreachableProviders;
     },
     revokeChain() {
       currentRefreshToken = null;

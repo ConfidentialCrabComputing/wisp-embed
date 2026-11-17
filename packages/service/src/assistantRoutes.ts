@@ -3,6 +3,7 @@ import type pg from "pg";
 import { documentSchemaFor } from "./assistantDocument.js";
 import { createAssistant, deleteAssistant, listAssistants, readAssistant, replaceAssistant } from "./assistants.js";
 import { requireKey } from "./authentication.js";
+import type { Catalogue } from "./catalogue.js";
 import type { KeyAccess } from "./authentication.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
@@ -11,9 +12,10 @@ const collectionRoute = "/v1/assistants";
 const itemRoute = "/v1/assistants/:assistantID";
 const maxDocumentBytes = 256 * 1024;
 
-export function registerAssistantRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; model: string }): void {
+export function registerAssistantRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; catalogue: Catalogue }): void {
   const { pool, verifierKey } = dependencies;
-  const schema = documentSchemaFor(dependencies.model);
+  const createSchema = documentSchemaFor(dependencies.catalogue, "create");
+  const replaceSchema = documentSchemaFor(dependencies.catalogue, "replace");
   const requireAccess = (route: string, access: KeyAccess) => requireKey(http, pool, verifierKey, route, access);
   const withAssistantID = async <T>(context: AppContext, use: (assistantID: string) => Promise<T>): Promise<T | undefined> => {
     const assistantID = parseUUID(context.req.param("assistantID") ?? "");
@@ -24,7 +26,7 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
   };
 
   app.post(collectionRoute, requireAccess(collectionRoute, "fullAccess"), http.limitBody(collectionRoute, maxDocumentBytes), async (context) => {
-    const document = await http.readBody(context, collectionRoute, schema);
+    const document = await http.readBody(context, collectionRoute, createSchema);
     if (document instanceof Response) {
       return document;
     }
@@ -41,7 +43,7 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     return http.reply(context, itemRoute, 200, "completed", assistant);
   });
   app.put(itemRoute, requireAccess(itemRoute, "anyKey"), http.limitBody(itemRoute, maxDocumentBytes), async (context) => {
-    const document = await http.readBody(context, itemRoute, schema);
+    const document = await http.readBody(context, itemRoute, replaceSchema);
     if (document instanceof Response) {
       return document;
     }

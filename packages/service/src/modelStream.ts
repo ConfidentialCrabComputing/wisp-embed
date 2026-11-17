@@ -1,14 +1,19 @@
 import { readSSE } from "@wisp-embed/protocol/sse";
 import type { TurnFailureReason } from "@wisp-embed/protocol/turn";
 import { z } from "zod";
+import type { CatalogueModel } from "./catalogue.js";
 import type { Outcome } from "./log.js";
 import { ProxyAuthRefusedError } from "./proxyAuth.js";
 
-export interface ModelSettings {
+export interface ProxySettings {
   proxyURL: string;
-  model: string;
   stallTimeoutMs: number;
   bearer: () => Promise<string>;
+}
+
+export interface ModelCall {
+  proxy: ProxySettings;
+  model: CatalogueModel;
 }
 
 export interface ModelMessage {
@@ -25,7 +30,7 @@ export class TurnFailure extends Error {
   }
 }
 
-const metadataSchema = z.looseObject({ resolved_model: z.string() });
+const metadataSchema = z.looseObject({ resolved_provider: z.string(), resolved_model: z.string() });
 
 const chunkSchema = z.looseObject({
   error: z.never().optional(),
@@ -57,44 +62,70 @@ function untilAborted(signal: AbortSignal): Promise<never> {
   return aborted;
 }
 
-async function openStream(settings: ModelSettings, messages: ModelMessage[], signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+interface OpenedStream {
+  body: ReadableStream<Uint8Array>;
+  providerID: string;
+}
+
+/*
+ * Opens the proxy stream on the first evaluated provider of the model that
+ * answers, pinning each pair as "<provider>:fixed:<model>" so the proxy never
+ * routes the prompt to a pair Wisp did not evaluate. Only a failure before the
+ * stream starts (unreachable proxy or a 5xx) moves on to the next provider;
+ * each attempt starts a fresh stall window through onAttempt.
+ */
+async function openStream(call: ModelCall, messages: ModelMessage[], signal: AbortSignal, onAttempt: () => void): Promise<OpenedStream> {
   let authorization: string;
   try {
-    authorization = await Promise.race([settings.bearer(), untilAborted(signal)]);
+    authorization = await Promise.race([call.proxy.bearer(), untilAborted(signal)]);
   } catch (error) {
     if (error instanceof ProxyAuthRefusedError) {
       throw new TurnFailure("modelUnavailable", "proxyAuthRefused");
     }
     throw new TurnFailure("modelUnavailable", "proxyAuthFailed");
   }
-  let response: Response;
-  try {
-    response = await fetch(`${settings.proxyURL}/v1/chat/completions`, {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "text/event-stream", "x-wisp-proxy-auth": authorization },
-      body: JSON.stringify({ model: settings.model, messages, temperature: 0, stream: true, stream_options: { include_usage: true } }),
-      redirect: "error",
-      signal,
-    });
-  } catch {
-    throw new TurnFailure("modelUnavailable", "proxyUnreachable");
-  }
-  if (!response.ok || !response.body || !isEventStream(response)) {
+  const unreachable = new TurnFailure("modelUnavailable", "proxyUnreachable");
+  const rejected = new TurnFailure("modelUnavailable", "proxyRejected");
+  let failure = rejected;
+  for (const { providerID } of call.model.providers) {
+    onAttempt();
+    let response: Response;
+    try {
+      response = await fetch(`${call.proxy.proxyURL}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "text/event-stream", "x-wisp-proxy-auth": authorization },
+        body: JSON.stringify({ model: `${providerID}:fixed:${call.model.modelID}`, messages, temperature: 0, stream: true, stream_options: { include_usage: true } }),
+        redirect: "manual",
+        signal,
+      });
+    } catch {
+      failure = unreachable;
+      if (signal.aborted) {
+        throw failure;
+      }
+      continue;
+    }
+    if (response.ok && response.body && isEventStream(response)) {
+      return { body: response.body, providerID };
+    }
     await response.body?.cancel().catch(() => undefined);
-    throw new TurnFailure("modelUnavailable", "proxyRejected");
+    failure = rejected;
+    if (response.status < 500) {
+      throw failure;
+    }
   }
-  return response.body;
+  throw failure;
 }
 
 /*
  * Streams the text of one model call through wisp-proxy. The first event must
- * be the proxy's metadata naming the configured model; a reply counts only
+ * be the proxy's metadata naming the pinned provider and model; a reply counts only
  * with a finish reason and [DONE], after which the stream is read to its end
  * so the proxy does not see a disconnect; a break or stall after both no
  * longer fails the reply. Every failure before then, including a stall longer
  * than stallTimeoutMs, becomes a TurnFailure with a fixed outcome.
  */
-export async function* streamModel(settings: ModelSettings, messages: ModelMessage[], signal: AbortSignal): AsyncGenerator<string> {
+export async function* streamModel(call: ModelCall, messages: ModelMessage[], signal: AbortSignal): AsyncGenerator<string> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal.addEventListener("abort", abort);
@@ -105,7 +136,7 @@ export async function* streamModel(settings: ModelSettings, messages: ModelMessa
     timer = setTimeout(() => {
       stalled = true;
       controller.abort();
-    }, settings.stallTimeoutMs);
+    }, call.proxy.stallTimeoutMs);
   };
   const attributeFailure = (fallback: TurnFailure) => {
     if (signal.aborted) {
@@ -118,9 +149,9 @@ export async function* streamModel(settings: ModelSettings, messages: ModelMessa
   };
   try {
     restartStallTimer();
-    let body: ReadableStream<Uint8Array>;
+    let opened: OpenedStream;
     try {
-      body = await openStream(settings, messages, controller.signal);
+      opened = await openStream(call, messages, controller.signal, restartStallTimer);
     } catch (error) {
       throw attributeFailure(error as TurnFailure);
     }
@@ -128,14 +159,14 @@ export async function* streamModel(settings: ModelSettings, messages: ModelMessa
     let finishReasonSeen = false;
     let doneSeen = false;
     try {
-      for await (const event of readSSE(body)) {
+      for await (const event of readSSE(opened.body)) {
         restartStallTimer();
         if (!metadataSeen) {
           const metadata = metadataSchema.safeParse(parseJSON(event.data));
           if (event.event !== "metadata" || !metadata.success) {
             throw new TurnFailure("modelFailed", "metadataInvalid");
           }
-          if (metadata.data.resolved_model !== settings.model) {
+          if (metadata.data.resolved_model !== call.model.modelID || metadata.data.resolved_provider !== opened.providerID) {
             throw new TurnFailure("modelMismatch", "modelMismatch");
           }
           metadataSeen = true;

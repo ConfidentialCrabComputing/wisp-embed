@@ -46,7 +46,8 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     const refreshTokens = [stack.fake.initialRefreshToken, ...stack.fake.issued];
     const bearers = stack.fake.requests.map((request) => String(request.headers["x-wisp-proxy-auth"] ?? "").slice("Bearer ".length)).filter(Boolean);
     expect(stack.fake.issued).toHaveLength(scenarios.length);
-    expect(bearers.length).toBe(scenarios.length);
+    const secondProviderAfterUnavailable = 1;
+    expect(bearers.length).toBe(scenarios.length + secondProviderAfterUnavailable);
     const output = captured.join("\n");
     expect(output).toContain('"outcome":"completed"');
     for (const secret of [userMarker, replyMarker, errorMarker, ...refreshTokens, ...bearers]) {

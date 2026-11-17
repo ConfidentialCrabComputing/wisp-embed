@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { documentSchemaFor } from "../src/assistantDocument.js";
+import { loadCatalogue } from "../src/catalogue.js";
 import { testDocument } from "./helpers/api.js";
+import { fixtureCataloguePath } from "./helpers/stack.js";
 
-const schema = documentSchemaFor("fake-model");
+const catalogue = loadCatalogue(fixtureCataloguePath);
+const schema = documentSchemaFor(catalogue, "create");
+const replaceSchema = documentSchemaFor(catalogue, "replace");
 
 function issuesOf(document: Record<string, unknown>): string[] {
   const parsed = schema.safeParse(document);
@@ -28,7 +32,15 @@ describe("the Assistant document", () => {
     expect(issuesOf(testDocument({ clientTools: [] }))).toEqual([': Unrecognized key: "clientTools"']);
     const { dictation: _dictation, ...withoutDictation } = testDocument();
     expect(issuesOf(withoutDictation)).toEqual(["dictation: Invalid input: expected boolean, received undefined"]);
-    expect(issuesOf(testDocument({ model: "other-model" }))).toEqual(["model: The model is not available"]);
+    expect(issuesOf(testDocument({ model: "other-model" }))).toEqual(["model: The model is not in the catalogue"]);
+  });
+
+  it("stores the default model when a new document names none, and requires a model on replace", () => {
+    const { model: _model, ...withoutModel } = testDocument();
+    expect(schema.parse(withoutModel).model).toBe("fake-model");
+    expect(schema.parse(testDocument({ model: "fake-other" })).model).toBe("fake-other");
+    expect(replaceSchema.safeParse(withoutModel).error?.issues.map((issue) => issue.message)).toEqual(["The model is required when replacing an Assistant"]);
+    expect(replaceSchema.parse(testDocument({ model: "fake-other" })).model).toBe("fake-other");
   });
 
   it("requires declared variables and template slots to match exactly", () => {

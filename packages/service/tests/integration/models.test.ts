@@ -1,0 +1,224 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createConversation } from "@wisp-embed/sdk/conversation";
+import type { Conversation } from "@wisp-embed/sdk/conversation";
+import pg from "pg";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { loadCatalogue, publicModel } from "../../src/catalogue.js";
+import { startService } from "../../src/service.js";
+import type { RunningService } from "../../src/service.js";
+import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument } from "../helpers/api.js";
+import type { TestAssistant } from "../helpers/api.js";
+import { startFakeProxy } from "../helpers/fakeProxy.js";
+import type { FakeProxy, Scenario } from "../helpers/fakeProxy.js";
+import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
+import { fixtureCatalogue, fixtureCataloguePath, serviceConfig } from "../helpers/stack.js";
+
+const database = isolatedDatabase("wisp_embed_models");
+const fixture = fixtureCatalogue();
+const directory = mkdtempSync(join(tmpdir(), "models-"));
+
+let isolated: pg.Pool;
+let fake: FakeProxy;
+let services: RunningService[] = [];
+
+beforeAll(async () => {
+  await database.create();
+  isolated = new pg.Pool({ connectionString: database.url, max: 2 });
+});
+
+afterAll(async () => {
+  await isolated.end();
+  await database.drop();
+});
+
+beforeEach(async () => {
+  fake = await startFakeProxy();
+});
+
+afterEach(async () => {
+  for (const service of services) {
+    await service.close();
+  }
+  services = [];
+  await fake.close();
+});
+
+function catalogueOf(modelIDs: string[], defaultModelID: string): string {
+  const path = join(directory, `${modelIDs.join("-")}-${defaultModelID}.json`);
+  const models = modelIDs.map((modelID) => ({ ...fixture.models[0], modelID, label: modelID, default: modelID === defaultModelID }));
+  writeFileSync(path, JSON.stringify({ verdict: fixture.verdict, models }));
+  return path;
+}
+
+async function startOn(modelCataloguePath: string): Promise<RunningService> {
+  const service = await startService(serviceConfig(fake, { databaseURL: database.url, modelCataloguePath }), () => undefined);
+  services.push(service);
+  return service;
+}
+
+async function stop(service: RunningService): Promise<void> {
+  services = services.filter((entry) => entry !== service);
+  await service.close();
+}
+
+function pinnedModels(): string[] {
+  return fake.requests.filter((request) => request.path === "/v1/chat/completions").map((request) => String((JSON.parse(request.body) as { model: string }).model));
+}
+
+function read(service: RunningService, key: string, assistantID: string): Promise<TestAssistant> {
+  return call<TestAssistant>(service.url, "GET", `/v1/assistants/${assistantID}`, { key }).then((response) => response.body);
+}
+
+describe("the model catalogue at startup", () => {
+  it("refuses to start on an invalid catalogue", async () => {
+    const path = join(directory, "two-defaults.json");
+    writeFileSync(path, JSON.stringify({ ...fixture, models: fixture.models.map((model) => ({ ...model, default: true })) }));
+    await expect(startService(serviceConfig(fake, { databaseURL: database.url, modelCataloguePath: path }), () => undefined)).rejects.toThrow(
+      "The model catalogue is invalid: models: Exactly one model must be the default",
+    );
+  });
+
+  it("leaves an Assistant on its model when the default changes", async () => {
+    const before = await startOn(fixtureCataloguePath);
+    const { key } = (await createTestOrganization(before.url)).bootstrapKey;
+    const { model: _model, ...withoutModel } = testDocument();
+    const { assistantID } = await createTestAssistant(before.url, key, withoutModel);
+    await stop(before);
+    const after = await startOn(catalogueOf(["fake-model", "fake-other"], "fake-other"));
+    const kept = await read(after, key, assistantID);
+    expect([kept.document.model, kept.modelWithdrawal]).toEqual(["fake-model", null]);
+  });
+});
+
+describe("the models API", () => {
+  it("lists the catalogue to any API key, without provenance", async () => {
+    const service = await startOn(fixtureCataloguePath);
+    const organization = await createTestOrganization(service.url);
+    const assistant = await createTestAssistant(service.url, organization.bootstrapKey.key);
+    const scoped = await createTestKey(service.url, organization.bootstrapKey.key, { name: "scoped", assistantIDs: [assistant.assistantID] });
+    const expected = { models: loadCatalogue(fixtureCataloguePath).models.map(publicModel) };
+    for (const key of [organization.bootstrapKey.key, scoped.key]) {
+      const response = await call(service.url, "GET", "/v1/models", { key });
+      expect([response.status, response.body]).toEqual([200, expected]);
+      expect(JSON.stringify(response.body)).not.toContain("example.com");
+    }
+    expect((await call(service.url, "GET", "/v1/models")).status).toBe(401);
+  });
+});
+
+describe("an Assistant's model", () => {
+  it("is the default when a new Assistant names none, must be listed, and must be named on replace", async () => {
+    const service = await startOn(fixtureCataloguePath);
+    const { key } = (await createTestOrganization(service.url)).bootstrapKey;
+    const { model: _model, ...withoutModel } = testDocument();
+    const created = await createTestAssistant(service.url, key, withoutModel);
+    expect(created.document.model).toBe("fake-model");
+    expect((await createTestAssistant(service.url, key, testDocument({ model: "fake-other" }))).document.model).toBe("fake-other");
+    const refusals = [
+      await call(service.url, "POST", "/v1/assistants", { key, body: testDocument({ model: "unlisted" }) }),
+      await call(service.url, "PUT", `/v1/assistants/${created.assistantID}`, { key, body: testDocument({ model: "unlisted" }) }),
+      await call(service.url, "PUT", `/v1/assistants/${created.assistantID}`, { key, body: withoutModel }),
+    ];
+    expect(refusals.map((response) => [response.status, response.body])).toEqual([
+      [400, { error: "invalidRequest", issues: [{ path: "model", message: "The model is not in the catalogue" }] }],
+      [400, { error: "invalidRequest", issues: [{ path: "model", message: "The model is not in the catalogue" }] }],
+      [400, { error: "invalidRequest", issues: [{ path: "model", message: "The model is required when replacing an Assistant" }] }],
+    ]);
+  });
+
+  it("moves to the default when its model is withdrawn, serves the default on the next Turn, and reports the move until a save", async () => {
+    const before = await startOn(fixtureCataloguePath);
+    const { key } = (await createTestOrganization(before.url)).bootstrapKey;
+    const { assistantID } = await createTestAssistant(before.url, key, testDocument({ model: "fake-other" }));
+    await stop(before);
+    const withoutOther = catalogueOf(["fake-model"], "fake-model");
+    const after = await startOn(withoutOther);
+    const moved = await read(after, key, assistantID);
+    expect(moved.document.model).toBe("fake-model");
+    expect(moved.modelWithdrawal).toEqual({ previousModelID: "fake-other", movedAt: expect.any(String) });
+    expect(await createConversation({ serviceURL: after.url, assistantID }).sendMessage("Hi")).toEqual({ status: "completed" });
+    expect(pinnedModels()).toEqual(["fake-a:fixed:fake-model"]);
+    const saved = await call<TestAssistant>(after.url, "PUT", `/v1/assistants/${assistantID}`, { key, body: moved.document });
+    expect([saved.status, saved.body.modelWithdrawal, saved.body.document.model]).toEqual([200, null, "fake-model"]);
+    await stop(after);
+    const again = await startOn(withoutOther);
+    expect((await read(again, key, assistantID)).modelWithdrawal).toBeNull();
+  });
+
+  it("keeps the first notice when the model it was moved to is withdrawn as well", async () => {
+    const first = await startOn(catalogueOf(["base", "one", "two"], "base"));
+    const { key } = (await createTestOrganization(first.url)).bootstrapKey;
+    const { assistantID } = await createTestAssistant(first.url, key, testDocument({ model: "one" }));
+    await stop(first);
+    const second = await startOn(catalogueOf(["base", "two"], "two"));
+    const once = await read(second, key, assistantID);
+    expect([once.document.model, once.modelWithdrawal?.previousModelID]).toEqual(["two", "one"]);
+    await stop(second);
+    const third = await startOn(catalogueOf(["base"], "base"));
+    const twice = await read(third, key, assistantID);
+    expect([twice.document.model, twice.modelWithdrawal]).toEqual(["base", once.modelWithdrawal]);
+  });
+
+  it("is reconciled before a Turn when another instance stored a model this catalogue does not list", async () => {
+    const service = await startOn(fixtureCataloguePath);
+    const { key } = (await createTestOrganization(service.url)).bootstrapKey;
+    const { assistantID } = await createTestAssistant(service.url, key);
+    await isolated.query("UPDATE assistants SET document = jsonb_set(document, '{model}', '\"retired\"') WHERE assistant_id = $1", [assistantID]);
+    expect(await createConversation({ serviceURL: service.url, assistantID }).sendMessage("Hi")).toEqual({ status: "completed" });
+    expect(pinnedModels()).toEqual(["fake-a:fixed:fake-model"]);
+    expect((await read(service, key, assistantID)).modelWithdrawal?.previousModelID).toBe("retired");
+  });
+});
+
+describe("pinned providers", () => {
+  async function conversation(): Promise<Conversation> {
+    const service = await startOn(fixtureCataloguePath);
+    const { key } = (await createTestOrganization(service.url)).bootstrapKey;
+    const { assistantID } = await createTestAssistant(service.url, key);
+    return createConversation({ serviceURL: service.url, assistantID });
+  }
+
+  it("moves on to the next evaluated provider when one fails before its stream starts", async () => {
+    fake.set({ failingProviders: ["fake-a"] });
+    expect(await (await conversation()).sendMessage("Hi")).toEqual({ status: "completed" });
+    expect(pinnedModels()).toEqual(["fake-a:fixed:fake-model", "fake-b:fixed:fake-model"]);
+  });
+
+  it("moves on to the next evaluated provider when the connection for one fails", async () => {
+    fake.set({ unreachableProviders: ["fake-a"] });
+    expect(await (await conversation()).sendMessage("Hi")).toEqual({ status: "completed" });
+    expect(pinnedModels()).toEqual(["fake-a:fixed:fake-model", "fake-b:fixed:fake-model"]);
+  });
+
+  it("fails when every evaluated provider fails, and never moves on after a client error", async () => {
+    const opened = await conversation();
+    fake.set({ failingProviders: ["fake-a", "fake-b"] });
+    expect(await opened.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(pinnedModels()).toHaveLength(2);
+    fake.set({ failingProviders: [], scenario: "badRequest" });
+    expect(await opened.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(pinnedModels()).toHaveLength(3);
+  });
+
+  it("never moves on once a stream has started, after a metadata mismatch or after a redirect", async () => {
+    const opened = await conversation();
+    const expected: [Scenario, unknown][] = [
+      ["dropMidStream", { status: "failed", reason: "modelFailed" }],
+      ["noFinish", { status: "failed", reason: "modelFailed" }],
+      ["otherModel", { status: "failed", reason: "modelMismatch" }],
+      ["redirect", { status: "failed", reason: "modelUnavailable" }],
+    ];
+    for (const [index, [scenario, outcome]] of expected.entries()) {
+      fake.set({ scenario });
+      expect(await opened.sendMessage("Hi"), scenario).toEqual(outcome);
+      expect(pinnedModels(), scenario).toHaveLength(index + 1);
+    }
+  });
+
+  it("fails a stream that the proxy says another provider served", async () => {
+    fake.set({ scenario: "otherProvider" });
+    expect(await (await conversation()).sendMessage("Hi")).toEqual({ status: "failed", reason: "modelMismatch" });
+  });
+});

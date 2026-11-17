@@ -1,0 +1,22 @@
+{
+  "name": "@wisp-embed/protocol",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./turn": "./src/turn.ts",
+    "./sse": "./src/sse.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^4.1.12",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

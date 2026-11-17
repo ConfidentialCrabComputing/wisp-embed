@@ -1,0 +1,183 @@
+import type { TurnEvent } from "@wisp-embed/protocol/turn";
+import { createConversation } from "@wisp-embed/sdk/conversation";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { preconfiguredAssistant } from "../../src/assistants.js";
+import { startService } from "../../src/service.js";
+import type { Scenario } from "../helpers/fakeProxy.js";
+import { postTurn, rawFrames, serviceConfig, startStack, waitFor } from "../helpers/stack.js";
+import type { Stack } from "../helpers/stack.js";
+
+let stack: Stack | undefined;
+
+afterEach(async () => {
+  await stack?.close();
+  stack = undefined;
+});
+
+async function send(text: string): Promise<{ events: TurnEvent[]; outcome: unknown }> {
+  const events: TurnEvent[] = [];
+  const outcome = await stack?.conversation.sendMessage(text, { onEvent: (event) => events.push(event) });
+  return { events, outcome };
+}
+
+describe("a Turn from the SDK through the service to the model", () => {
+  it("streams numbered text deltas and exactly one completed event", async () => {
+    stack = await startStack();
+    stack.fake.set({ deltas: ["Hello", " there", "!"] });
+    const { events, outcome } = await send("Hi");
+    expect(outcome).toEqual({ status: "completed" });
+    expect(events).toEqual([
+      { seq: 1, kind: "text.delta", text: "Hello" },
+      { seq: 2, kind: "text.delta", text: " there" },
+      { seq: 3, kind: "text.delta", text: "!" },
+      { seq: 4, kind: "turn.completed" },
+    ]);
+    expect(stack.logs).toEqual([{ route: "/v1/assistants/:assistantID/turns", status: 200, durationMs: expect.any(Number), outcome: "completed" }]);
+  });
+
+  it("calls wisp-proxy with a valid Wisp user JWT, the configured model, temperature 0, streaming and usage", async () => {
+    stack = await startStack();
+    await send("Hi");
+    const chat = stack.fake.requests.find((request) => request.path === "/v1/chat/completions");
+    expect(chat?.authValid).toBe(true);
+    expect(chat?.headers["content-type"]).toBe("application/json");
+    expect(JSON.parse(chat?.body ?? "{}")).toEqual({
+      model: "fake-model",
+      messages: [
+        { role: "system", content: preconfiguredAssistant.prompt },
+        { role: "user", content: "Hi" },
+      ],
+      temperature: 0,
+      stream: true,
+      stream_options: { include_usage: true },
+    });
+  });
+
+  it("numbers each Turn from 1 and copies the number to the SSE id", async () => {
+    stack = await startStack();
+    await send("first");
+    const response = await postTurn(stack.service.url, JSON.stringify({ message: { text: "second" } }));
+    expect(response.headers.get("content-type")).toBe("text/event-stream");
+    expect(response.headers.get("cache-control")).toBe("no-cache, no-transform");
+    const frames = rawFrames(await response.text());
+    expect(frames.map((frame) => [frame.eventID, frame.event.seq])).toEqual([
+      ["1", 1],
+      ["2", 2],
+      ["3", 3],
+    ]);
+  });
+
+  const failures: [Scenario, string, string][] = [
+    ["unavailable", "modelUnavailable", "proxyRejected"],
+    ["html", "modelUnavailable", "proxyRejected"],
+    ["noMetadata", "modelFailed", "metadataInvalid"],
+    ["badMetadata", "modelFailed", "metadataInvalid"],
+    ["otherModel", "modelMismatch", "modelMismatch"],
+    ["malformedChunk", "modelFailed", "streamMalformed"],
+    ["inBandError", "modelFailed", "streamMalformed"],
+    ["dropMidStream", "modelFailed", "streamBroken"],
+    ["stall", "modelFailed", "stalled"],
+    ["noFinish", "modelFailed", "streamIncomplete"],
+    ["noDone", "modelFailed", "streamIncomplete"],
+  ];
+
+  it.each(failures)("ends a %s model call with one failed event (%s)", async (scenario, reason, outcome) => {
+    stack = await startStack();
+    stack.fake.set({ scenario });
+    const { events, outcome: result } = await send("Hi");
+    expect(result).toEqual({ status: "failed", reason });
+    const terminals = events.filter((event) => event.kind !== "text.delta");
+    expect(terminals).toEqual([{ seq: events.length, kind: "turn.failed", failure: { reason } }]);
+    expect(stack.logs.map((record) => record.outcome)).toEqual([outcome]);
+  });
+
+  it("refuses a resolved_model other than the configured one instead of accepting the proxy's default", async () => {
+    stack = await startStack();
+    stack.fake.set({ scenario: "otherModel", deltas: ["from the default model"] });
+    const { events } = await send("Hi");
+    expect(events.filter((event) => event.kind === "text.delta")).toEqual([]);
+  });
+
+  it("refreshes an expired id_token before the next proxy call with the rotated refresh token", async () => {
+    stack = await startStack();
+    expect((await send("one")).outcome).toEqual({ status: "completed" });
+    expect((await send("two")).outcome).toEqual({ status: "completed" });
+    expect(stack.fake.grants).toEqual([stack.fake.initialRefreshToken]);
+    const later = Date.now() + 2 * 3600 * 1000;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    expect((await send("three")).outcome).toEqual({ status: "completed" });
+    vi.restoreAllMocks();
+    expect(stack.fake.grants).toHaveLength(2);
+    expect(stack.fake.grants[1]).not.toBe(stack.fake.initialRefreshToken);
+    expect(stack.fake.requests.filter((request) => request.path === "/v1/chat/completions").every((request) => request.authValid)).toBe(true);
+  });
+
+  it("shares one grant between concurrent Turns", async () => {
+    stack = await startStack();
+    const outcomes = await Promise.all([send("a"), send("b"), send("c")]);
+    expect(outcomes.map((entry) => entry.outcome)).toEqual([{ status: "completed" }, { status: "completed" }, { status: "completed" }]);
+    expect(stack.fake.grants).toHaveLength(1);
+  });
+
+  it("fails Turns once the refresh token is refused, without asking again", async () => {
+    stack = await startStack();
+    stack.fake.revokeChain();
+    expect((await send("one")).outcome).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect((await send("two")).outcome).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(stack.fake.grants).toHaveLength(1);
+    expect(stack.logs.map((record) => record.outcome)).toEqual(["proxyAuthFailed", "proxyAuthFailed"]);
+  });
+
+  it("aborts the model call when the browser goes away", async () => {
+    stack = await startStack({ stallTimeoutMs: 10_000 });
+    stack.fake.set({ scenario: "stall" });
+    const controller = new AbortController();
+    const pending = stack.conversation.sendMessage("Hi", { signal: controller.signal, onEvent: () => controller.abort() });
+    expect(await pending).toEqual({ status: "failed", reason: "connectionLost" });
+    await waitFor(() => stack?.logs.length === 1);
+    expect(stack.logs.map((record) => record.outcome)).toEqual(["clientDisconnected"]);
+    await waitFor(() => stack?.fake.disconnects() === 1);
+    expect(stack.fake.disconnects()).toBe(1);
+  });
+
+  it("bounds a hanging token refresh by the stall timeout", async () => {
+    stack = await startStack();
+    stack.fake.set({ tokenHangs: true });
+    const started = performance.now();
+    expect((await send("Hi")).outcome).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(performance.now() - started).toBeLessThan(5_000);
+    expect(stack.logs.map((record) => record.outcome)).toEqual(["stalled"]);
+  });
+
+  it("refuses to start on a port already in use and releases PostgreSQL", async () => {
+    stack = await startStack();
+    const port = Number(new URL(stack.service.url).port);
+    await expect(startService(serviceConfig(stack.fake, { port }), () => undefined)).rejects.toThrow("could not listen");
+  });
+
+  it("answers an unknown Assistant with 404 and an invalid message with 400 before opening a stream", async () => {
+    stack = await startStack();
+    const unknown = createConversation({ serviceURL: stack.service.url, assistantID: "nobody" });
+    expect(await unknown.sendMessage("Hi")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 404 });
+    expect(await stack.conversation.sendMessage("")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 400 });
+    expect(await stack.conversation.sendMessage("é".repeat(8193))).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 400 });
+    const huge = await postTurn(stack.service.url, "x".repeat(70_000));
+    expect(huge.status).toBe(413);
+    const unknownRoute = await fetch(`${stack.service.url}/v1/other`);
+    expect(unknownRoute.status).toBe(404);
+    expect(stack.fake.requests).toEqual([]);
+    expect(stack.logs.map((record) => [record.status, record.outcome])).toEqual([
+      [404, "assistantNotFound"],
+      [400, "invalidRequest"],
+      [400, "invalidRequest"],
+      [413, "payloadTooLarge"],
+      [404, "routeNotFound"],
+    ]);
+  });
+
+  it("refuses to start when PostgreSQL is unreachable", async () => {
+    stack = await startStack();
+    const unreachable = serviceConfig(stack.fake, { databaseURL: "postgres://wisp:wisp@127.0.0.1:1/none" });
+    await expect(startService(unreachable, () => undefined)).rejects.toThrow("The database is unreachable");
+  });
+});

@@ -10,6 +10,21 @@ export default tseslint.config(
       "no-ternary": "error",
       "@typescript-eslint/no-explicit-any": "error",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+      "no-restricted-imports": ["error", { patterns: [{ group: ["*wisp-agent*"], message: "Wisp Embed imports nothing from the Runtime." }] }],
+    },
+  },
+  {
+    files: ["packages/protocol/**/*.ts", "packages/sdk/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            { group: ["*wisp-agent*"], message: "Wisp Embed imports nothing from the Runtime." },
+            { group: ["node:*"], message: "The protocol and the SDK run in browsers." },
+          ],
+        },
+      ],
     },
   },
 );

@@ -1,0 +1,22 @@
+name: wisp-embed
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: wisp-embed-postgres
+    environment:
+      POSTGRES_USER: wisp
+      POSTGRES_PASSWORD: wisp
+      POSTGRES_DB: wisp_embed
+    ports:
+      - "127.0.0.1:5441:5432"
+    volumes:
+      - wisp-embed-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wisp -d wisp_embed"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  wisp-embed-pgdata:

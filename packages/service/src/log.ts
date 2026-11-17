@@ -1,0 +1,30 @@
+export type Outcome =
+  | "completed"
+  | "assistantNotFound"
+  | "invalidRequest"
+  | "payloadTooLarge"
+  | "routeNotFound"
+  | "internalError"
+  | "proxyAuthFailed"
+  | "proxyUnreachable"
+  | "proxyRejected"
+  | "modelMismatch"
+  | "metadataInvalid"
+  | "streamMalformed"
+  | "streamBroken"
+  | "streamIncomplete"
+  | "stalled"
+  | "clientDisconnected";
+
+export interface LogRecord {
+  route: string;
+  status: number;
+  durationMs: number;
+  outcome: Outcome;
+}
+
+export type LogSink = (record: LogRecord) => void;
+
+export const stderrSink: LogSink = (record) => {
+  process.stderr.write(`${JSON.stringify(record)}\n`);
+};

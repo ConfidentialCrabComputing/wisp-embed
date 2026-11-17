@@ -9,11 +9,13 @@ import { createAnthropicClient } from "./clients/anthropicClient.js";
 import { createOpenAICompatibleClient } from "./clients/openaiCompatible.js";
 import { defaultRetryPolicy } from "./clients/retry.js";
 import { createNullClient, createOracleClient } from "./clients/scriptedClients.js";
+import { runCatalogue } from "./catalogueCommand.js";
 import { compareToBaseline } from "./compare.js";
 import { runEvaluation } from "./evaluation.js";
 import { createAnthropicJudge, createReferenceJudge, judgeInstructions, judgeInstructionsHash, judgeMaxTokens } from "./judge.js";
 import type { Judge } from "./judge.js";
 import { filesHash, promptHashes } from "./prompts.js";
+import { publishCommand } from "./publishCommand.js";
 import { appendAttempt, finishResults, readRun, reserveResults, summaryMarkdown } from "./results.js";
 import type { Manifest } from "./results.js";
 import { parseRunOptions } from "./runOptions.js";
@@ -45,10 +47,28 @@ const graderFiles = ["src/conversation.ts", "src/grading.ts", "src/judge.ts", "s
 const usage = `Usage:
   eval run --client openai|anthropic|oracle|null --model <id> [options]
   eval list
-  eval compare <baselineResultsDir> <candidateResultsDir>`;
+  eval compare <baselineResultsDir> <candidateResultsDir>
+  eval catalogue --catalogue <TEE_PROVIDERS_JSON file> --source <provenance> --baseline <resultsDir> --base-url <proxy>/v1 --out <dir>
+                 [--header Name=ENV] [--header-command Name=<command>] [--dry-run]
+  eval publish <catalogueResultsDir>`;
 
 function anthropicFrom(env: NodeJS.ProcessEnv): Anthropic {
   return new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL });
+}
+
+function headerFromCommand(name: string, command: string): string {
+  const failure = new Error(`--header-command for ${name} failed or printed more than one header value`);
+  let output: string;
+  try {
+    output = execFileSync("sh", ["-c", command], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    throw failure;
+  }
+  const value = output.replace(/\r?\n$/, "");
+  if (!/^[\x21-\x7e][\x20-\x7e]*$/.test(value)) {
+    throw failure;
+  }
+  return value;
 }
 
 function clientFactory(options: RunOptions, env: NodeJS.ProcessEnv): (evalCase: EvalCase) => ModelClient {
@@ -63,7 +83,8 @@ function clientFactory(options: RunOptions, env: NodeJS.ProcessEnv): (evalCase: 
     const client = createAnthropicClient({ model: options.model, effort: options.effort, maxTokens: options.maxTokens, client: anthropicFrom(env) });
     return () => client;
   }
-  const client = createOpenAICompatibleClient({ baseURL: options.baseURL ?? "", model: options.model, maxTokens: options.maxTokens, headers: options.headers });
+  const freshHeaders = () => Object.fromEntries(Object.entries(options.headerCommands).map(([name, command]) => [name, headerFromCommand(name, command)]));
+  const client = createOpenAICompatibleClient({ baseURL: options.baseURL ?? "", model: options.model, maxTokens: options.maxTokens, headers: options.headers, freshHeaders });
   return () => client;
 }
 
@@ -114,7 +135,7 @@ function manifestFor(options: RunOptions, judge: Judge | undefined, selected: Ev
     model: options.model,
     endpointHost,
     anthropicHost,
-    headerNames: Object.keys(options.headers),
+    headerNames: [...Object.keys(options.headers), ...Object.keys(options.headerCommands)],
     settings,
     reps: options.reps,
     caseFilter: options.caseFilter,
@@ -124,6 +145,8 @@ function manifestFor(options: RunOptions, judge: Judge | undefined, selected: Ev
     promptHashes: promptHashes(),
     judge: judgeConfiguration,
     prices: { model: options.modelPrices, judge: options.judgePrices },
+    expectProvider: options.expectProvider,
+    expectModel: options.expectModel,
     gitCommit: gitCommit(packageRoot),
   };
 }
@@ -163,6 +186,7 @@ async function run(argv: string[], context: CliContext): Promise<number> {
     reps: options.reps,
     concurrency: options.concurrency,
     caseTimeoutMs: options.caseTimeoutMs,
+    stopAfterErrors: options.stopAfterErrors,
     clientFor: clientFactory(options, context.env),
     judge,
     settings,
@@ -221,6 +245,11 @@ function compare(argv: string[], context: CliContext): number {
   return 1;
 }
 
+function fail(error: unknown, context: CliContext): number {
+  context.print(`Error: ${(error as Error).message}`);
+  return 2;
+}
+
 export async function main(argv: string[], context: CliContext): Promise<number> {
   const [command, ...rest] = argv;
   try {
@@ -233,11 +262,17 @@ export async function main(argv: string[], context: CliContext): Promise<number>
     if (command === "compare") {
       return compare(rest, context);
     }
+    if (command === "catalogue") {
+      const harness = { datasetHash: filesHash(context.packageRoot, datasetFiles), graderHash: filesHash(context.packageRoot, graderFiles), promptHashes: promptHashes() };
+      return await runCatalogue(rest, { ...context, harness, runPair: (pairArgv) => run(pairArgv, context).catch((error: unknown) => fail(error, context)) });
+    }
+    if (command === "publish") {
+      return publishCommand(rest, context);
+    }
     context.print(usage);
     return 2;
   } catch (error) {
-    context.print(`Error: ${(error as Error).message}`);
-    return 2;
+    return fail(error, context);
   }
 }
 

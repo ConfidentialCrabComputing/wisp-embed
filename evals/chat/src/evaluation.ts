@@ -16,6 +16,7 @@ export interface EvaluationOptions {
   judge?: Judge;
   settings: RunSettings;
   onResult?: (result: AttemptResult) => void;
+  stopAfterErrors?: number;
 }
 
 async function attempt(evalCase: EvalCase, rep: number, options: EvaluationOptions): Promise<AttemptResult> {
@@ -39,8 +40,10 @@ export async function runEvaluation(options: EvaluationOptions): Promise<Attempt
   const tasks = options.cases.flatMap((evalCase) => Array.from({ length: options.reps }, (_, rep) => ({ evalCase, rep })));
   const results: AttemptResult[] = [];
   let next = 0;
+  const limit = options.stopAfterErrors ?? Number.POSITIVE_INFINITY;
+  const broken = () => results.length >= limit && results.slice(-limit).every((result) => result.kind === "error");
   const worker = async () => {
-    for (let task = tasks[next]; task; task = tasks[next]) {
+    for (let task = tasks[next]; task && !broken(); task = tasks[next]) {
       next += 1;
       const result = await attempt(task.evalCase, task.rep, options);
       results.push(result);

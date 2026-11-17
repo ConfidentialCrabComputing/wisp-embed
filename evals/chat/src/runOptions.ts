@@ -8,6 +8,7 @@ const runOptionSpec = {
   model: { type: "string" },
   "base-url": { type: "string" },
   header: { type: "string", multiple: true },
+  "header-command": { type: "string", multiple: true },
   effort: { type: "string", default: "medium" },
   "max-tokens": { type: "string", default: "8192" },
   reps: { type: "string", default: "3" },
@@ -25,6 +26,7 @@ const runOptionSpec = {
   "expect-provider": { type: "string" },
   "max-tool-rounds": { type: "string", default: "8" },
   "case-timeout-ms": { type: "string", default: "300000" },
+  "stop-after-errors": { type: "string" },
 } as const;
 
 const clientKinds = ["openai", "anthropic", "oracle", "null"] as const;
@@ -35,6 +37,7 @@ export interface RunOptions {
   model: string;
   baseURL?: string;
   headers: Record<string, string>;
+  headerCommands: Record<string, string>;
   effort: Effort;
   maxTokens: number;
   reps: number;
@@ -50,6 +53,7 @@ export interface RunOptions {
   expectProvider?: string;
   maxToolRounds: number;
   caseTimeoutMs: number;
+  stopAfterErrors?: number;
 }
 
 function positiveInteger(name: string, value: string): number {
@@ -80,6 +84,27 @@ function prices(flag: string, input: string | undefined, output: string | undefi
   return { inputPerMillion, outputPerMillion };
 }
 
+function stopAfter(value: string | undefined): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  return positiveInteger("stop-after-errors", value);
+}
+
+function headerCommands(entries: string[]): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const entry of entries) {
+    const separator = entry.indexOf("=");
+    const name = entry.slice(0, separator);
+    const command = entry.slice(separator + 1);
+    if (separator < 1 || !command) {
+      throw new Error(`--header-command ${entry} must be Name=<command printing the value>`);
+    }
+    result[name] = command;
+  }
+  return result;
+}
+
 function headers(entries: string[], env: NodeJS.ProcessEnv): Record<string, string> {
   const result: Record<string, string> = {};
   for (const entry of entries) {
@@ -87,6 +112,9 @@ function headers(entries: string[], env: NodeJS.ProcessEnv): Record<string, stri
     const value = env[variable ?? ""];
     if (!name || !variable || value === undefined) {
       throw new Error(`--header ${entry} must be Name=ENV_VARIABLE with the variable set`);
+    }
+    if (!/^[\x21-\x7e][\x20-\x7e]*$/.test(value)) {
+      throw new Error(`--header ${name}: ${variable} does not hold a single printable header value`);
     }
     result[name] = value;
   }
@@ -126,6 +154,7 @@ export function parseRunOptions(argv: string[], env: NodeJS.ProcessEnv): RunOpti
     model,
     baseURL: values["base-url"],
     headers: parsedHeaders,
+    headerCommands: headerCommands(values["header-command"] ?? []),
     effort: effort("effort", values.effort),
     maxTokens: positiveInteger("max-tokens", values["max-tokens"]),
     reps: positiveInteger("reps", values.reps),
@@ -141,5 +170,6 @@ export function parseRunOptions(argv: string[], env: NodeJS.ProcessEnv): RunOpti
     expectProvider: values["expect-provider"],
     maxToolRounds: positiveInteger("max-tool-rounds", values["max-tool-rounds"]),
     caseTimeoutMs: positiveInteger("case-timeout-ms", values["case-timeout-ms"]),
+    stopAfterErrors: stopAfter(values["stop-after-errors"]),
   };
 }

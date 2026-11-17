@@ -1,0 +1,31 @@
+{
+  "labels": {
+    "qwen3-8-27b": "QWEN3.8 27B",
+    "glm-5-3-flash": "GLM 5.3 Flash",
+    "qwen3-8-uncensored": "QWEN3.8 Uncensored",
+    "kimi-k2-6": "Kimi K2.6",
+    "deepseek-v4-1-flash": "Deepseek V4.1 Flash"
+  },
+  "regions": {
+    "redpill": {
+      "region": null,
+      "source": "https://cloud.phala.network/cases/redpill",
+      "retrievedAt": "2026-11-16"
+    },
+    "tinfoil": {
+      "region": null,
+      "source": "https://tinfoil.sh/security-and-privacy-faq",
+      "retrievedAt": "2026-11-16"
+    }
+  },
+  "excludedPairs": [
+    {
+      "pairID": "nearai:glm-5-3-flash",
+      "reference": "Not served in production: the wisp-proxy deployment evaluated here (release v1.0.33, appId 366d10ef) answered 503 \"Requested provider or model not available\" to every nearai:fixed:* request on 2026-11-16 and 2026-11-17 (see pairs/nearai/glm-5-3-flash); the proxy returns it when the provider is absent from the catalogue it loaded at boot, so ordinary routing never reaches this pair."
+    },
+    {
+      "pairID": "nearai:qwen3-8-27b",
+      "reference": "Not served in production: the wisp-proxy deployment evaluated here (release v1.0.33, appId 366d10ef) answered 503 \"Requested provider or model not available\" to nearai:fixed:qwen3-8-27b on 2026-11-17, like every other nearai:fixed:* request; the proxy returns it when the provider is absent from the catalogue it loaded at boot, so ordinary routing never reaches this pair."
+    }
+  ]
+}

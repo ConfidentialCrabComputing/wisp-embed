@@ -34,7 +34,7 @@ export function sleep(milliseconds: number, signal: AbortSignal): Promise<void> 
   });
 }
 
-export const defaultRetryPolicy: RetryPolicy = { maxAttempts: 3, baseDelayMs: 1000, sleep, random: Math.random };
+export const defaultRetryPolicy: RetryPolicy = { maxAttempts: 6, baseDelayMs: 2000, sleep, random: Math.random };
 
 function delayFor(error: InfraError, attempt: number, policy: RetryPolicy): number {
   if (error.retryAfterMs !== undefined) {

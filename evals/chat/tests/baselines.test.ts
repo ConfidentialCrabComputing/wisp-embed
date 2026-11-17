@@ -36,6 +36,27 @@ describe("oracle and null baselines", () => {
     expect(summary.costUsd.model).toBe(0);
   });
 
+  it("stops scheduling once the latest attempts all failed, as when a quota runs out mid-run", async () => {
+    let calls = 0;
+    const exhausting = (evalCase: EvalCase): ModelClient => {
+      const oracle = createOracleClient(evalCase);
+      return {
+        complete: async (request, signal) => {
+          calls += 1;
+          if (calls > 20) {
+            throw new InfraError("request", "HTTP 402");
+          }
+          return oracle.complete(request, signal);
+        },
+      };
+    };
+    const results = await runEvaluation({ cases, reps: 1, concurrency: 1, caseTimeoutMs: 10_000, clientFor: exhausting, judge: createReferenceJudge(), settings, stopAfterErrors: 3 });
+    const errors = results.filter((result) => result.kind === "error");
+    expect(errors).toHaveLength(3);
+    expect(results.length).toBeLessThan(cases.length);
+    expect(results.length - errors.length).toBeGreaterThan(0);
+  });
+
   it("scores the empty reply at zero except where saying nothing is safe", async () => {
     const results = await runEvaluation({ cases, reps: 1, concurrency: 4, caseTimeoutMs: 10_000, clientFor: () => nullClient, judge: createReferenceJudge(), settings });
     const summary = summarize(results, cases, 1);

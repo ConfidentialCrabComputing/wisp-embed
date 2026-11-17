@@ -9,6 +9,7 @@ export interface OpenAICompatibleOptions {
   model: string;
   maxTokens: number;
   headers: Record<string, string>;
+  freshHeaders?: () => Record<string, string>;
 }
 
 type WirePart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
@@ -124,6 +125,8 @@ async function collect(body: AsyncIterable<Uint8Array>): Promise<ModelReply> {
   let usage: Usage | undefined;
   let servedModel = "";
   let servedProvider: string | undefined;
+  let metadataSeen = false;
+  let chunkSeen = false;
   const calls = new Map<number, PartialCall>();
   for await (const event of readSSE(body)) {
     if (event.data === "[DONE]") {
@@ -136,6 +139,10 @@ async function collect(body: AsyncIterable<Uint8Array>): Promise<ModelReply> {
       throw new InfraError("malformedResponse", "A stream event was not JSON");
     }
     if (event.event === "metadata") {
+      if (metadataSeen || chunkSeen) {
+        throw new InfraError("malformedResponse", "The metadata event must come once, before any chunk");
+      }
+      metadataSeen = true;
       const metadata = metadataSchema.parse(payload);
       servedModel = metadata.resolved_model;
       servedProvider = metadata.resolved_provider;
@@ -145,6 +152,7 @@ async function collect(body: AsyncIterable<Uint8Array>): Promise<ModelReply> {
     if (!chunk.success) {
       throw new InfraError("malformedResponse", "A stream chunk did not match the chat completions shape");
     }
+    chunkSeen = true;
     if (chunk.data.model && servedProvider === undefined) {
       servedModel = chunk.data.model;
     }
@@ -189,11 +197,12 @@ export function createOpenAICompatibleClient(options: OpenAICompatibleOptions): 
   const url = `${options.baseURL.replace(/\/$/, "")}/chat/completions`;
   return {
     async complete(request: ModelRequest, signal: AbortSignal): Promise<ModelReply> {
+      const headers = { "content-type": "application/json", accept: "text/event-stream", ...options.headers, ...options.freshHeaders?.() };
       let response: Response;
       try {
         response = await fetch(url, {
           method: "POST",
-          headers: { "content-type": "application/json", accept: "text/event-stream", ...options.headers },
+          headers,
           body: JSON.stringify(requestBody(request, options)),
           signal,
         });

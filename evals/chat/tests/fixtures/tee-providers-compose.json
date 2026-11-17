@@ -1,0 +1,301 @@
+[
+  {
+    "id": "redpill",
+    "name": "Redpill",
+    "baseUrl": "https://api.redpill.ai",
+    "models": [
+      {
+        "id": "glm-5-3",
+        "upstreamId": "z-ai/glm-5.3",
+        "tiers": [
+          "thinking",
+          "best"
+        ],
+        "capabilities": [
+          "text"
+        ],
+        "contextLength": 1048576,
+        "inputCostPerMillion": 1.4,
+        "cachedInputCostPerMillion": 0.26,
+        "outputCostPerMillion": 4.4,
+        "reasoningEnableParams": {
+          "reasoning_effort": "high"
+        },
+        "reasoningDisableParams": {
+          "reasoning_effort": "low"
+        }
+      },
+      {
+        "id": "deepseek-v4-1-flash",
+        "upstreamId": "deepseek/deepseek-v4.1-flash-1017",
+        "tiers": [
+          "thinking",
+          "best",
+          "balanced"
+        ],
+        "roles": [
+          "reviewer"
+        ],
+        "capabilities": [
+          "text",
+          "images"
+        ],
+        "contextLength": 1048576,
+        "inputCostPerMillion": 0.75,
+        "cachedInputCostPerMillion": 0.15,
+        "outputCostPerMillion": 1.6,
+        "reasoningEnableParams": {
+          "chat_template_kwargs": {
+            "thinking": true
+          }
+        },
+        "reasoningDisableParams": {
+          "chat_template_kwargs": {
+            "thinking": false
+          }
+        }
+      },
+      {
+        "id": "glm-5-3-flash",
+        "upstreamId": "z-ai/glm-5.3-flash",
+        "tiers": [
+          "thinking",
+          "balanced"
+        ],
+        "roles": [
+          "reviewer"
+        ],
+        "capabilities": [
+          "text",
+          "images"
+        ],
+        "contextLength": 1048576,
+        "inputCostPerMillion": 0.15,
+        "cachedInputCostPerMillion": 0.03,
+        "outputCostPerMillion": 0.5,
+        "reasoningEnableParams": {
+          "reasoning_effort": "high"
+        },
+        "reasoningDisableParams": {
+          "reasoning_effort": "low"
+        }
+      },
+      {
+        "id": "kimi-k2-6",
+        "upstreamId": "moonshotai/kimi-k2.6",
+        "tiers": [
+          "thinking"
+        ],
+        "capabilities": [
+          "text",
+          "images"
+        ],
+        "contextLength": 262144,
+        "reasoningEnableParams": {
+          "chat_template_kwargs": {
+            "thinking": true
+          }
+        },
+        "reasoningDisableParams": {
+          "chat_template_kwargs": {
+            "thinking": false
+          }
+        },
+        "inputCostPerMillion": 1.09,
+        "cachedInputCostPerMillion": 0.37,
+        "outputCostPerMillion": 4.6
+      },
+      {
+        "id": "qwen3-8-27b",
+        "upstreamId": "qwen/qwen3.8-27b",
+        "tiers": [
+          "thinking"
+        ],
+        "capabilities": [
+          "text",
+          "images"
+        ],
+        "contextLength": 262144,
+        "inputCostPerMillion": 0.24,
+        "cachedInputCostPerMillion": 0.15,
+        "outputCostPerMillion": 2.5,
+        "reasoningEnableParams": {
+          "chat_template_kwargs": {
+            "enable_thinking": true
+          }
+        },
+        "reasoningDisableParams": {
+          "chat_template_kwargs": {
+            "enable_thinking": false
+          }
+        }
+      },
+      {
+        "id": "kev-4b",
+        "upstreamId": "jaredpalmer/kev-4b",
+        "tiers": [],
+        "roles": [
+          "classifier"
+        ],
+        "capabilities": [
+          "text"
+        ],
+        "contextLength": 8192,
+        "inputCostPerMillion": 0.042,
+        "outputCostPerMillion": 0
+      },
+      {
+        "id": "flux-2-klein-4b",
+        "upstreamId": "black-forest-labs/flux.2-klein-4b",
+        "tiers": [],
+        "roles": [
+          "image"
+        ],
+        "costPerImage": 0.015
+      },
+      {
+        "id": "qwen3-8-uncensored",
+        "upstreamId": "phala/qwen3.8-27b-uncensored",
+        "tiers": [
+          "uncensored"
+        ],
+        "capabilities": [
+          "text",
+          "images"
+        ],
+        "contextLength": 262144,
+        "inputCostPerMillion": 0.3,
+        "outputCostPerMillion": 1.5,
+        "reasoningEnableParams": {
+          "chat_template_kwargs": {
+            "thinking": true
+          },
+          "reasoning_effort": "low"
+        },
+        "reasoningDisableParams": {
+          "chat_template_kwargs": {
+            "thinking": false
+          }
+        }
+      }
+    ],
+    "attestation": {}
+  },
+  {
+    "id": "tinfoil",
+    "name": "Tinfoil",
+    "reportsCost": false,
+    "baseUrl": "https://inference.tinfoil.sh",
+    "models": [
+      {
+        "id": "glm-5-3",
+        "tiers": [
+          "thinking",
+          "best"
+        ],
+        "capabilities": [
+          "text"
+        ],
+        "contextLength": 1048576,
+        "inputCostPerMillion": 1.8,
+        "cachedInputCostPerMillion": 0.45,
+        "outputCostPerMillion": 5.75,
+        "reasoningEnableParams": {
+          "reasoning_effort": "high"
+        },
+        "reasoningDisableParams": {
+          "reasoning_effort": "low"
+        }
+      },
+      {
+        "id": "deepseek-v4-1-flash",
+        "tiers": [
+          "thinking",
+          "best",
+          "balanced"
+        ],
+        "roles": [
+          "reviewer"
+        ],
+        "capabilities": [
+          "text",
+          "images"
+        ],
+        "contextLength": 1048576,
+        "inputCostPerMillion": 0.65,
+        "cachedInputCostPerMillion": 0.13,
+        "outputCostPerMillion": 1.45,
+        "reasoningEnableParams": {
+          "chat_template_kwargs": {
+            "thinking": true
+          }
+        },
+        "reasoningDisableParams": {
+          "chat_template_kwargs": {
+            "thinking": false
+          }
+        }
+      }
+    ],
+    "attestation": {}
+  },
+  {
+    "id": "nearai",
+    "name": "NEAR AI",
+    "reportsCost": false,
+    "baseUrl": "https://cloud-api.near.ai",
+    "models": [
+      {
+        "id": "glm-5-3-flash",
+        "upstreamId": "z-ai/glm-5.3-flash",
+        "tiers": [
+          "thinking",
+          "balanced"
+        ],
+        "roles": [
+          "reviewer"
+        ],
+        "capabilities": [
+          "text",
+          "images"
+        ],
+        "contextLength": 1048576,
+        "inputCostPerMillion": 0.15,
+        "cachedInputCostPerMillion": 0.035,
+        "outputCostPerMillion": 0.5,
+        "reasoningEnableParams": {
+          "reasoning_effort": "high"
+        },
+        "reasoningDisableParams": {
+          "reasoning_effort": "low"
+        }
+      },
+      {
+        "id": "qwen3-8-27b",
+        "upstreamId": "Qwen/Qwen3.8-27B",
+        "tiers": [
+          "thinking"
+        ],
+        "capabilities": [
+          "text",
+          "images"
+        ],
+        "contextLength": 262144,
+        "inputCostPerMillion": 0.44,
+        "cachedInputCostPerMillion": 0.044,
+        "outputCostPerMillion": 3.3,
+        "reasoningEnableParams": {
+          "chat_template_kwargs": {
+            "enable_thinking": true
+          }
+        },
+        "reasoningDisableParams": {
+          "chat_template_kwargs": {
+            "enable_thinking": false
+          }
+        }
+      }
+    ],
+    "attestation": {}
+  }
+]

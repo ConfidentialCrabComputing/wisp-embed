@@ -22,6 +22,8 @@ export interface Manifest {
   promptHashes: Record<string, string>;
   judge: { model: string; effort: Effort; maxTokens: number; instructions: string; instructionsHash: string } | null;
   prices: { model?: Prices; judge?: Prices };
+  expectProvider?: string;
+  expectModel?: string;
   gitCommit: string;
   outcome?: Pick<Summary, "scoredAttempts" | "errorAttempts" | "latencyMs" | "modelUsage" | "judgeUsage" | "costUsd">;
 }

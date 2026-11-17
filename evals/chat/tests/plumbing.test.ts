@@ -67,6 +67,15 @@ describe("withRetry", () => {
     expect(work).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps retrying a failing provider for longer than the proxy's 30-second down window", async () => {
+    const { defaultRetryPolicy } = await import("../src/clients/retry.js");
+    const sleep = vi.fn(async () => undefined);
+    const work = vi.fn(async () => Promise.reject(new InfraError("server", "502")));
+    await expect(withRetry(work, { ...defaultRetryPolicy, sleep, random: () => 0 }, signal)).rejects.toMatchObject({ kind: "server" });
+    const waited = sleep.mock.calls.reduce((total, entry) => total + Number((entry as unknown[])[0]), 0);
+    expect(waited).toBeGreaterThan(30_000);
+  });
+
   it("aborts a pending backoff", async () => {
     const { sleep } = await import("../src/clients/retry.js");
     const controller = new AbortController();

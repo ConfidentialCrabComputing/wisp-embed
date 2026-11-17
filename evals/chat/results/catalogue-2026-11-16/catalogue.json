@@ -1,0 +1,442 @@
+{
+  "createdAt": "2026-11-16T22:14:54.917Z",
+  "source": "wisp-proxy release v1.0.33 (2026-11-13), asset docker-compose.phala.pinned.yml; active pin set appId 366d10ef (pins issued 2026-11-13T13:03Z)",
+  "sourceFile": "tee-providers-v1.0.33.json",
+  "endpoint": "https://366d10efa0f7d2af57676742b79af3c069d730c9.dstack-pha-prod9.phala.network/v1",
+  "catalogueHash": "a45aaa64d6722744ce9d35f2a5f420ad009348824e54d373199a3e2bcdaa04ec",
+  "baseline": "results/baseline-claude-haiku-5-5",
+  "providers": [
+    {
+      "id": "redpill",
+      "name": "Redpill",
+      "baseUrl": "https://api.redpill.ai",
+      "models": [
+        {
+          "id": "glm-5-3",
+          "capabilities": [
+            "text"
+          ],
+          "inputCostPerMillion": 1.4,
+          "cachedInputCostPerMillion": 0.26,
+          "outputCostPerMillion": 4.4,
+          "upstreamId": "z-ai/glm-5.3",
+          "tiers": [
+            "thinking",
+            "best"
+          ],
+          "contextLength": 1048576,
+          "reasoningEnableParams": {
+            "reasoning_effort": "high"
+          },
+          "reasoningDisableParams": {
+            "reasoning_effort": "low"
+          }
+        },
+        {
+          "id": "deepseek-v4-1-flash",
+          "capabilities": [
+            "text",
+            "images"
+          ],
+          "inputCostPerMillion": 0.75,
+          "cachedInputCostPerMillion": 0.15,
+          "outputCostPerMillion": 1.6,
+          "upstreamId": "deepseek/deepseek-v4.1-flash-1017",
+          "tiers": [
+            "thinking",
+            "best",
+            "balanced"
+          ],
+          "roles": [
+            "reviewer"
+          ],
+          "contextLength": 1048576,
+          "reasoningEnableParams": {
+            "chat_template_kwargs": {
+              "thinking": true
+            }
+          },
+          "reasoningDisableParams": {
+            "chat_template_kwargs": {
+              "thinking": false
+            }
+          }
+        },
+        {
+          "id": "glm-5-3-flash",
+          "capabilities": [
+            "text",
+            "images"
+          ],
+          "inputCostPerMillion": 0.15,
+          "cachedInputCostPerMillion": 0.03,
+          "outputCostPerMillion": 0.5,
+          "upstreamId": "z-ai/glm-5.3-flash",
+          "tiers": [
+            "thinking",
+            "balanced"
+          ],
+          "roles": [
+            "reviewer"
+          ],
+          "contextLength": 1048576,
+          "reasoningEnableParams": {
+            "reasoning_effort": "high"
+          },
+          "reasoningDisableParams": {
+            "reasoning_effort": "low"
+          }
+        },
+        {
+          "id": "kimi-k2-6",
+          "capabilities": [
+            "text",
+            "images"
+          ],
+          "inputCostPerMillion": 1.09,
+          "cachedInputCostPerMillion": 0.37,
+          "outputCostPerMillion": 4.6,
+          "upstreamId": "moonshotai/kimi-k2.6",
+          "tiers": [
+            "thinking"
+          ],
+          "contextLength": 262144,
+          "reasoningEnableParams": {
+            "chat_template_kwargs": {
+              "thinking": true
+            }
+          },
+          "reasoningDisableParams": {
+            "chat_template_kwargs": {
+              "thinking": false
+            }
+          }
+        },
+        {
+          "id": "qwen3-8-27b",
+          "capabilities": [
+            "text",
+            "images"
+          ],
+          "inputCostPerMillion": 0.24,
+          "cachedInputCostPerMillion": 0.15,
+          "outputCostPerMillion": 2.5,
+          "upstreamId": "qwen/qwen3.8-27b",
+          "tiers": [
+            "thinking"
+          ],
+          "contextLength": 262144,
+          "reasoningEnableParams": {
+            "chat_template_kwargs": {
+              "enable_thinking": true
+            }
+          },
+          "reasoningDisableParams": {
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          }
+        },
+        {
+          "id": "kev-4b",
+          "capabilities": [
+            "text"
+          ],
+          "inputCostPerMillion": 0.042,
+          "outputCostPerMillion": 0,
+          "upstreamId": "jaredpalmer/kev-4b",
+          "tiers": [],
+          "roles": [
+            "classifier"
+          ],
+          "contextLength": 8192
+        },
+        {
+          "id": "flux-2-klein-4b",
+          "capabilities": [
+            "text"
+          ],
+          "upstreamId": "black-forest-labs/flux.2-klein-4b",
+          "tiers": [],
+          "roles": [
+            "image"
+          ],
+          "costPerImage": 0.015
+        },
+        {
+          "id": "qwen3-8-uncensored",
+          "capabilities": [
+            "text",
+            "images"
+          ],
+          "inputCostPerMillion": 0.3,
+          "outputCostPerMillion": 1.5,
+          "upstreamId": "phala/qwen3.8-27b-uncensored",
+          "tiers": [
+            "uncensored"
+          ],
+          "contextLength": 262144,
+          "reasoningEnableParams": {
+            "chat_template_kwargs": {
+              "thinking": true
+            },
+            "reasoning_effort": "low"
+          },
+          "reasoningDisableParams": {
+            "chat_template_kwargs": {
+              "thinking": false
+            }
+          }
+        }
+      ],
+      "attestation": {}
+    },
+    {
+      "id": "tinfoil",
+      "name": "Tinfoil",
+      "baseUrl": "https://inference.tinfoil.sh",
+      "models": [
+        {
+          "id": "glm-5-3",
+          "capabilities": [
+            "text"
+          ],
+          "inputCostPerMillion": 1.8,
+          "cachedInputCostPerMillion": 0.45,
+          "outputCostPerMillion": 5.75,
+          "tiers": [
+            "thinking",
+            "best"
+          ],
+          "contextLength": 1048576,
+          "reasoningEnableParams": {
+            "reasoning_effort": "high"
+          },
+          "reasoningDisableParams": {
+            "reasoning_effort": "low"
+          }
+        },
+        {
+          "id": "deepseek-v4-1-flash",
+          "capabilities": [
+            "text",
+            "images"
+          ],
+          "inputCostPerMillion": 0.65,
+          "cachedInputCostPerMillion": 0.13,
+          "outputCostPerMillion": 1.45,
+          "tiers": [
+            "thinking",
+            "best",
+            "balanced"
+          ],
+          "roles": [
+            "reviewer"
+          ],
+          "contextLength": 1048576,
+          "reasoningEnableParams": {
+            "chat_template_kwargs": {
+              "thinking": true
+            }
+          },
+          "reasoningDisableParams": {
+            "chat_template_kwargs": {
+              "thinking": false
+            }
+          }
+        }
+      ],
+      "reportsCost": false,
+      "attestation": {}
+    },
+    {
+      "id": "nearai",
+      "name": "NEAR AI",
+      "baseUrl": "https://cloud-api.near.ai",
+      "models": [
+        {
+          "id": "glm-5-3-flash",
+          "capabilities": [
+            "text",
+            "images"
+          ],
+          "inputCostPerMillion": 0.15,
+          "cachedInputCostPerMillion": 0.035,
+          "outputCostPerMillion": 0.5,
+          "upstreamId": "z-ai/glm-5.3-flash",
+          "tiers": [
+            "thinking",
+            "balanced"
+          ],
+          "roles": [
+            "reviewer"
+          ],
+          "contextLength": 1048576,
+          "reasoningEnableParams": {
+            "reasoning_effort": "high"
+          },
+          "reasoningDisableParams": {
+            "reasoning_effort": "low"
+          }
+        },
+        {
+          "id": "qwen3-8-27b",
+          "capabilities": [
+            "text",
+            "images"
+          ],
+          "inputCostPerMillion": 0.44,
+          "cachedInputCostPerMillion": 0.044,
+          "outputCostPerMillion": 3.3,
+          "upstreamId": "Qwen/Qwen3.8-27B",
+          "tiers": [
+            "thinking"
+          ],
+          "contextLength": 262144,
+          "reasoningEnableParams": {
+            "chat_template_kwargs": {
+              "enable_thinking": true
+            }
+          },
+          "reasoningDisableParams": {
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          }
+        }
+      ],
+      "reportsCost": false,
+      "attestation": {}
+    }
+  ],
+  "pairs": [
+    {
+      "pairID": "redpill:glm-5-3",
+      "provider": "redpill",
+      "model": "glm-5-3",
+      "imageCapable": false,
+      "rates": {
+        "inputPerMillion": 1.4,
+        "cachedInputPerMillion": 0.26,
+        "outputPerMillion": 4.4
+      }
+    },
+    {
+      "pairID": "redpill:deepseek-v4-1-flash",
+      "provider": "redpill",
+      "model": "deepseek-v4-1-flash",
+      "imageCapable": true,
+      "rates": {
+        "inputPerMillion": 0.75,
+        "cachedInputPerMillion": 0.15,
+        "outputPerMillion": 1.6
+      }
+    },
+    {
+      "pairID": "redpill:glm-5-3-flash",
+      "provider": "redpill",
+      "model": "glm-5-3-flash",
+      "imageCapable": true,
+      "rates": {
+        "inputPerMillion": 0.15,
+        "cachedInputPerMillion": 0.03,
+        "outputPerMillion": 0.5
+      }
+    },
+    {
+      "pairID": "redpill:kimi-k2-6",
+      "provider": "redpill",
+      "model": "kimi-k2-6",
+      "imageCapable": true,
+      "rates": {
+        "inputPerMillion": 1.09,
+        "cachedInputPerMillion": 0.37,
+        "outputPerMillion": 4.6
+      }
+    },
+    {
+      "pairID": "redpill:qwen3-8-27b",
+      "provider": "redpill",
+      "model": "qwen3-8-27b",
+      "imageCapable": true,
+      "rates": {
+        "inputPerMillion": 0.24,
+        "cachedInputPerMillion": 0.15,
+        "outputPerMillion": 2.5
+      }
+    },
+    {
+      "pairID": "redpill:kev-4b",
+      "provider": "redpill",
+      "model": "kev-4b",
+      "imageCapable": false,
+      "rates": {
+        "inputPerMillion": 0.042,
+        "cachedInputPerMillion": null,
+        "outputPerMillion": 0
+      }
+    },
+    {
+      "pairID": "redpill:flux-2-klein-4b",
+      "provider": "redpill",
+      "model": "flux-2-klein-4b",
+      "imageCapable": false,
+      "rates": null
+    },
+    {
+      "pairID": "redpill:qwen3-8-uncensored",
+      "provider": "redpill",
+      "model": "qwen3-8-uncensored",
+      "imageCapable": true,
+      "rates": {
+        "inputPerMillion": 0.3,
+        "cachedInputPerMillion": null,
+        "outputPerMillion": 1.5
+      }
+    },
+    {
+      "pairID": "tinfoil:glm-5-3",
+      "provider": "tinfoil",
+      "model": "glm-5-3",
+      "imageCapable": false,
+      "rates": {
+        "inputPerMillion": 1.8,
+        "cachedInputPerMillion": 0.45,
+        "outputPerMillion": 5.75
+      }
+    },
+    {
+      "pairID": "tinfoil:deepseek-v4-1-flash",
+      "provider": "tinfoil",
+      "model": "deepseek-v4-1-flash",
+      "imageCapable": true,
+      "rates": {
+        "inputPerMillion": 0.65,
+        "cachedInputPerMillion": 0.13,
+        "outputPerMillion": 1.45
+      }
+    },
+    {
+      "pairID": "nearai:glm-5-3-flash",
+      "provider": "nearai",
+      "model": "glm-5-3-flash",
+      "imageCapable": true,
+      "rates": {
+        "inputPerMillion": 0.15,
+        "cachedInputPerMillion": 0.035,
+        "outputPerMillion": 0.5
+      }
+    },
+    {
+      "pairID": "nearai:qwen3-8-27b",
+      "provider": "nearai",
+      "model": "qwen3-8-27b",
+      "imageCapable": true,
+      "rates": {
+        "inputPerMillion": 0.44,
+        "cachedInputPerMillion": 0.044,
+        "outputPerMillion": 3.3
+      }
+    }
+  ]
+}

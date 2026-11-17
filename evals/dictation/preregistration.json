@@ -13,10 +13,12 @@
   "nextCandidate": "voxtral",
   "served": {
     "whisper": {
+      "modelID": "whisper-large-v3",
       "provider": "redpill",
       "upstreamModel": "openai/whisper-large-v3"
     },
     "voxtral": {
+      "modelID": null,
       "provider": "redpill",
       "upstreamModel": "mistralai/voxtral-small-24b-2507"
     }

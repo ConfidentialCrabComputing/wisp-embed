@@ -14,7 +14,7 @@ const preregistrationSchema = z.strictObject({
   latencyP95MaxMs: z.number().positive(),
   maxErrors: z.number().int().nonnegative(),
   minClipSuccesses: z.strictObject({ numerator: z.number().int().positive(), denominator: z.number().int().positive() }),
-  served: z.record(z.string(), z.strictObject({ provider: z.string().min(1), upstreamModel: z.string().min(1) })),
+  served: z.record(z.string(), z.strictObject({ modelID: z.string().min(1).nullable(), provider: z.string().min(1), upstreamModel: z.string().min(1) })),
   defaultModel: z.string().min(1),
   nextCandidate: z.string().min(1),
 });

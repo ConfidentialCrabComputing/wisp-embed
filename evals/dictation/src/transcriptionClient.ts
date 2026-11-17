@@ -36,6 +36,7 @@ interface RetryPolicy {
 }
 
 export interface ServedIdentity {
+  modelID: string;
   provider: string;
   upstreamModel: string;
 }
@@ -92,7 +93,7 @@ async function failureOf(response: Response): Promise<InfraError> {
 
 async function attempt(options: ProxyOptions, clip: Clip, audio: Uint8Array<ArrayBuffer>, signal: AbortSignal): Promise<Omit<Transcription, "attempts">> {
   const form = new FormData();
-  form.append("model", options.model);
+  form.append("model", options.expected.modelID);
   form.append("file", new Blob([audio], { type: `audio/${clip.container}` }), `audio.${clip.container}`);
   const startedAt = performance.now();
   let response: Response;
@@ -120,8 +121,8 @@ async function attempt(options: ProxyOptions, clip: Clip, audio: Uint8Array<Arra
     throw new InfraError("malformedResponse", "The response did not match the transcription shape");
   }
   const expected = options.expected;
-  if (parsed.model !== options.model || parsed.provider !== expected.provider || parsed.upstreamModel !== expected.upstreamModel) {
-    throw new InfraError("servedModelMismatch", `Expected ${options.model} (${expected.provider} ${expected.upstreamModel}), got ${parsed.model} (${parsed.provider} ${parsed.upstreamModel})`);
+  if (parsed.model !== expected.modelID || parsed.provider !== expected.provider || parsed.upstreamModel !== expected.upstreamModel) {
+    throw new InfraError("servedModelMismatch", `Expected ${expected.modelID} (${expected.provider} ${expected.upstreamModel}), got ${parsed.model} (${parsed.provider} ${parsed.upstreamModel})`);
   }
   if (parsed.usage.seconds <= 0 || Math.abs(parsed.usage.seconds - clip.durationSeconds) > Math.max(2, clip.durationSeconds * 0.25)) {
     throw new InfraError("usageMismatch", `Billed ${parsed.usage.seconds} s for a ${clip.durationSeconds} s clip`);

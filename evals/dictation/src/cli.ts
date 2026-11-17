@@ -92,10 +92,14 @@ async function run(argv: string[], context: CliContext): Promise<number> {
   if (values.client === "oracle" || values.client === "null") {
     client = createScriptedClient(values.client);
   } else if (values.client === "proxy" && values.model && values["base-url"] && values.location && values["route-version"]) {
-    const expected = preregistration.served[values.model];
-    if (!expected) {
+    const served = preregistration.served[values.model];
+    if (!served) {
       throw new Error(`--model must be one of the preregistered models: ${Object.keys(preregistration.served).join(", ")}`);
     }
+    if (served.modelID === null) {
+      throw new Error(`${values.model} is not served by the proxy yet: preregistration.json gives it no modelID`);
+    }
+    const expected = { ...served, modelID: served.modelID };
     client = createProxyClient({ baseURL: values["base-url"], model: values.model, expected, headers, retry: { baseDelayMs: 1000, sleep: context.sleep } });
   } else {
     throw new Error("--client proxy needs --model, --base-url, --location and --route-version");

@@ -28,10 +28,13 @@ export function audioHash(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-const upstreamModels: Record<string, string> = { whisper: "openai/whisper-large-v3", voxtral: "mistralai/voxtral-small-24b-2507" };
+const upstreamModels = new Map([
+  ["whisper-large-v3", "openai/whisper-large-v3"],
+  ["voxtral-test", "mistralai/voxtral-small-24b-2507"],
+]);
 
 export function transcript(text: string, model: string, seconds = 3): ProxyReply {
-  const upstreamModel = upstreamModels[model] ?? model;
+  const upstreamModel = upstreamModels.get(model) ?? model;
   return { status: 200, body: JSON.stringify({ text, model, provider: "redpill", upstreamModel, usage: { seconds, cost: seconds * 0.0001 } }) };
 }
 
@@ -52,7 +55,10 @@ export async function startFakeProxy(reply: (request: ProxyRequest, count: numbe
     }
     const request: ProxyRequest = { headers: req.headers, path: req.url ?? "", model: String(form.get("model")), fileName, audioHash: audioHash(bytes) };
     requests.push(request);
-    const answer = reply(request, requests.length);
+    let answer: ProxyReply = { status: 400, body: JSON.stringify({ error: "model must name a transcription model.", code: "invalid_request" }) };
+    if (upstreamModels.has(request.model)) {
+      answer = reply(request, requests.length);
+    }
     if (answer.delayMs) {
       await new Promise((resolve) => setTimeout(resolve, answer.delayMs));
     }

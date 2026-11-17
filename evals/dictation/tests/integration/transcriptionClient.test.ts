@@ -18,7 +18,7 @@ const clip: Clip = {
   provenance: { kind: "synthetic-tts", tool: "say", consent: "not applicable" },
 };
 const audio = new Uint8Array([26, 69, 223, 163, 1, 2, 3]);
-const whisper = { provider: "redpill", upstreamModel: "openai/whisper-large-v3" };
+const whisper = { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3" };
 const sleeps: number[] = [];
 let proxy: FakeProxy | undefined;
 
@@ -29,7 +29,7 @@ afterEach(async () => {
 });
 
 async function clientFor(replies: ProxyReply[]) {
-  proxy = await startFakeProxy((_, count) => replies[Math.min(count, replies.length) - 1] ?? transcript("", "whisper"));
+  proxy = await startFakeProxy((_, count) => replies[Math.min(count, replies.length) - 1] ?? transcript("", "whisper-large-v3"));
   return createProxyClient({
     baseURL: `${proxy.baseURL}/`,
     model: "whisper",
@@ -47,12 +47,12 @@ async function failure(promise: Promise<unknown>): Promise<InfraError> {
 
 describe("createProxyClient", () => {
   it("posts the clip as multipart with the auth header and parses the transcript", async () => {
-    const client = await clientFor([transcript("Create a payment link.", "whisper", 3)]);
+    const client = await clientFor([transcript("Create a payment link.", "whisper-large-v3", 3)]);
     const result = await client.transcribe(clip, audio, AbortSignal.timeout(5000), 3);
-    expect(result).toMatchObject({ text: "Create a payment link.", servedModel: "whisper", provider: "redpill", upstreamModel: "openai/whisper-large-v3", seconds: 3, attempts: 1 });
+    expect(result).toMatchObject({ text: "Create a payment link.", servedModel: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", seconds: 3, attempts: 1 });
     expect(result.cost).toBeCloseTo(0.0003);
     expect(result.latencyMs).toBeGreaterThanOrEqual(0);
-    expect(proxy?.requests[0]).toMatchObject({ path: "/v1/audio/transcriptions", model: "whisper", fileName: "audio.webm" });
+    expect(proxy?.requests[0]).toMatchObject({ path: "/v1/audio/transcriptions", model: "whisper-large-v3", fileName: "audio.webm" });
     expect(proxy?.requests[0]?.headers["x-wisp-proxy-auth"]).toBe("Bearer token");
   });
 
@@ -60,7 +60,7 @@ describe("createProxyClient", () => {
     const client = await clientFor([
       { status: 429, body: JSON.stringify({ error: "busy", code: "busy" }), headers: { "retry-after": "2" } },
       { status: 502, body: JSON.stringify({ error: "upstream", code: "upstream_error" }) },
-      transcript("ok", "whisper"),
+      transcript("ok", "whisper-large-v3"),
     ]);
     const result = await client.transcribe(clip, audio, AbortSignal.timeout(5000), 3);
     expect(result.attempts).toBe(3);
@@ -89,9 +89,9 @@ describe("createProxyClient", () => {
       [{ status: 400, body: JSON.stringify({ code: "invalid_file" }) }, "request"],
       [{ status: 200, body: "{not json" }, "malformedResponse"],
       [{ status: 200, body: JSON.stringify({ text: "hi" }) }, "malformedResponse"],
-      [transcript("hi", "voxtral"), "servedModelMismatch"],
-      [transcript("hi", "whisper", 30), "usageMismatch"],
-      [transcript("hi", "whisper", 0), "usageMismatch"],
+      [transcript("hi", "voxtral-test"), "servedModelMismatch"],
+      [transcript("hi", "whisper-large-v3", 30), "usageMismatch"],
+      [transcript("hi", "whisper-large-v3", 0), "usageMismatch"],
     ];
     for (const [reply, kind] of cases) {
       const client = await clientFor([reply]);
@@ -103,23 +103,33 @@ describe("createProxyClient", () => {
   });
 
   it("reports an aborted request as a timeout", async () => {
-    const client = await clientFor([{ ...transcript("late", "whisper"), delayMs: 500 }]);
+    const client = await clientFor([{ ...transcript("late", "whisper-large-v3"), delayMs: 500 }]);
     expect((await failure(client.transcribe(clip, audio, AbortSignal.timeout(50), 3))).kind).toBe("timeout");
   });
 
   it("treats an unexpected provider or upstream model as a routing mismatch", async () => {
-    proxy = await startFakeProxy(() => transcript("hi", "whisper"));
+    proxy = await startFakeProxy(() => transcript("hi", "whisper-large-v3"));
     const options = { baseURL: proxy.baseURL, model: "whisper", headers: {}, retry: { baseDelayMs: 1, sleep: async () => undefined } };
-    const expected = createProxyClient({ ...options, expected: { provider: "redpill", upstreamModel: "openai/whisper-large-v3" } });
+    const expected = createProxyClient({ ...options, expected: whisper });
     expect((await expected.transcribe(clip, audio, AbortSignal.timeout(5000), 1)).upstreamModel).toBe("openai/whisper-large-v3");
-    const otherModel = createProxyClient({ ...options, expected: { provider: "redpill", upstreamModel: "openai/whisper-small" } });
+    const otherModel = createProxyClient({ ...options, expected: { ...whisper, upstreamModel: "openai/whisper-small" } });
     expect((await failure(otherModel.transcribe(clip, audio, AbortSignal.timeout(5000), 3))).kind).toBe("servedModelMismatch");
-    const otherProvider = createProxyClient({ ...options, expected: { provider: "tinfoil", upstreamModel: "openai/whisper-large-v3" } });
-    expect((await failure(otherProvider.transcribe(clip, audio, AbortSignal.timeout(5000), 3))).message).toMatch(/got whisper \(redpill openai\/whisper-large-v3\)/);
+    const otherProvider = createProxyClient({ ...options, expected: { ...whisper, provider: "tinfoil" } });
+    expect((await failure(otherProvider.transcribe(clip, audio, AbortSignal.timeout(5000), 3))).message).toMatch(/got whisper-large-v3 \(redpill openai\/whisper-large-v3\)/);
+  });
+
+  it("sends the proxy's catalogue model id, because the route refuses a candidate's short name", async () => {
+    proxy = await startFakeProxy(() => transcript("hi", "whisper-large-v3"));
+    const options = { baseURL: proxy.baseURL, model: "whisper", headers: {}, retry: { baseDelayMs: 1, sleep: async () => undefined } };
+    const byName = createProxyClient({ ...options, expected: { ...whisper, modelID: "whisper" } });
+    expect(await failure(byName.transcribe(clip, audio, AbortSignal.timeout(5000), 3))).toMatchObject({ kind: "request", message: "HTTP 400 invalid_request" });
+    const byID = createProxyClient({ ...options, expected: whisper });
+    expect(await byID.transcribe(clip, audio, AbortSignal.timeout(5000), 1)).toMatchObject({ servedModel: "whisper-large-v3", upstreamModel: "openai/whisper-large-v3" });
+    expect(proxy.requests.map((request) => request.model)).toEqual(["whisper", "whisper-large-v3"]);
   });
 
   it("refuses redirects so the auth header never leaves the proxy", async () => {
-    const elsewhere = await startFakeProxy(() => transcript("leaked", "whisper"));
+    const elsewhere = await startFakeProxy(() => transcript("leaked", "whisper-large-v3"));
     const client = await clientFor([{ status: 307, body: "", headers: { location: `${elsewhere.baseURL}/steal` } }]);
     expect((await failure(client.transcribe(clip, audio, AbortSignal.timeout(5000), 1))).kind).toBe("network");
     expect(elsewhere.requests).toHaveLength(0);

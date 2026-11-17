@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -24,6 +24,17 @@ afterEach(async () => {
 function context(): CliContext & { output: string[] } {
   const output: string[] = [];
   return { env: { PROXY_TOKEN: "Bearer secret" }, print: (text) => output.push(text), packageRoot, sleep: async () => undefined, output };
+}
+
+function packageServingVoxtral(): string {
+  const root = mkdtempSync(path.join(tmpdir(), "dictation-package-"));
+  for (const entry of ["data", "src"]) {
+    symlinkSync(path.join(packageRoot, entry), path.join(root, entry));
+  }
+  const preregistration = JSON.parse(readFileSync(path.join(packageRoot, "preregistration.json"), "utf8")) as { served: Record<string, { modelID: string | null }> };
+  preregistration.served = { ...preregistration.served, voxtral: { ...preregistration.served.voxtral, modelID: "voxtral-test" } };
+  writeFileSync(path.join(root, "preregistration.json"), JSON.stringify(preregistration));
+  return root;
 }
 
 function outDirectory(): string {
@@ -55,20 +66,22 @@ describe("eval run", () => {
     expect(summaryOf(blank)).toMatchObject({ measuredErrors: 2, errors: { byKind: { emptyTranscript: 2 } } });
   });
 
-  it("runs both candidates through the proxy and writes a verdict", async () => {
+  it("runs both candidates through the proxy under their catalogue ids and writes a verdict", async () => {
     proxy = await startFakeProxy(echo);
+    const servingVoxtral = { ...context(), packageRoot: packageServingVoxtral() };
     const runs = [outDirectory(), outDirectory()];
     for (const [index, model] of ["whisper", "voxtral"].entries()) {
       const args = ["run", "--model", model, "--base-url", proxy.baseURL, "--header", "X-Wisp-Proxy-Auth=PROXY_TOKEN", "--location", "eu-west", "--route-version", "abc123", "--reps", "1", "--latency-runs", "2", "--out", runs[index] ?? ""];
-      expect(await main(args, context())).toBe(0);
+      expect(await main(args, servingVoxtral)).toBe(0);
     }
+    expect([...new Set(proxy.requests.map((request) => request.model))]).toEqual(["whisper-large-v3", "voxtral-test"]);
     expect(proxy.requests[0]?.headers["x-wisp-proxy-auth"]).toBe("Bearer secret");
     const runManifest = JSON.parse(readFileSync(path.join(runs[0] ?? "", "manifest.json"), "utf8")) as Record<string, unknown>;
     expect(runManifest).toMatchObject({ routeVersion: "abc123", timeoutMs: 30000, accuracyAttempts: 3, model: "whisper", endpoint: proxy.baseURL, headerNames: ["X-Wisp-Proxy-Auth"], synthetic: true, normalizationVersion: 1 });
     expect(JSON.stringify(runManifest)).not.toContain("secret");
     const verdictFile = path.join(path.dirname(runs[0] ?? ""), "verdict");
     const output = context();
-    expect(await main(["verdict", ...runs, "--out", verdictFile], output)).toBe(0);
+    expect(await main(["verdict", ...runs, "--out", verdictFile], { ...output, packageRoot: servingVoxtral.packageRoot })).toBe(0);
     expect(output.output.join("\n")).toContain("# Dictation verdict: confirm whisper");
     expect(readFileSync(verdictFile, "utf8")).toContain("# Dictation verdict");
     expect(JSON.parse(readFileSync(`${verdictFile}.json`, "utf8"))).toMatchObject({ decision: "confirm", provisional: true });
@@ -119,6 +132,7 @@ describe("eval argument handling", () => {
       [["run", "--client", "proxy"], /needs --model, --base-url, --location and --route-version/],
       [["run", "--model", "openai/whisper-large-v3", "--base-url", "https://proxy.example", "--location", "eu", "--route-version", "v1"], /--model must be one of the preregistered models: whisper, voxtral/],
       [["run", "--model", "whisper", "--base-url", "http://proxy.example", "--location", "eu", "--route-version", "v1"], /must use https/],
+      [["run", "--model", "voxtral", "--base-url", "https://proxy.example", "--location", "eu", "--route-version", "v1"], /voxtral is not served by the proxy yet: preregistration.json gives it no modelID/],
       [["run", "--client", "oracle", "--label", "../escape"], /--label may only contain/],
       [["run", "--client", "oracle", "--reps", "0"], /--reps must be a positive integer/],
       [["run", "--client", "oracle", "--header", "X-Auth=MISSING"], /must be Name=ENV_VARIABLE/],

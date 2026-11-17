@@ -1,22 +1,11 @@
-import { tokenExpired } from "@wisp-embed/protocol/sessionToken";
-import { readSSE } from "@wisp-embed/protocol/sse";
-import { knownKinds, sequencedEventSchema, turnEventSchema, turnPath } from "@wisp-embed/protocol/turn";
-import type { TurnEvent, TurnFailureReason } from "@wisp-embed/protocol/turn";
-import { createTokenKeeper } from "./sessionTokens.js";
-import type { GetSessionToken } from "./sessionTokens.js";
-
-export type LocalFailureReason = "requestRejected" | "connectionLost" | "protocolError" | "unauthenticated";
-
-export type TurnOutcome =
-  | { status: "completed" }
-  | { status: "failed"; reason: TurnFailureReason | LocalFailureReason; httpStatus?: number };
-
-export interface ConversationOptions {
-  serviceURL: string;
-  assistantID: string;
-  getSessionToken: GetSessionToken;
-  fetch?: typeof fetch;
-}
+import { conversationPath, conversationRecordSchema } from "@wisp-embed/protocol/conversation";
+import type { ConversationRecord } from "@wisp-embed/protocol/conversation";
+import { turnPath } from "@wisp-embed/protocol/turn";
+import type { OpenTurn, TurnEvent } from "@wisp-embed/protocol/turn";
+import { anySignal, expectOK, isResponse, parsed, failureOf, RequestFailed } from "./transport.js";
+import type { Transport } from "./transport.js";
+import { connectionLost, readTurn } from "./turnStream.js";
+import type { TurnOutcome } from "./turnStream.js";
 
 export interface SendOptions {
   onEvent?: (event: TurnEvent) => void;
@@ -24,116 +13,106 @@ export interface SendOptions {
 }
 
 export interface Conversation {
+  conversationID: string;
   sendMessage: (text: string, options?: SendOptions) => Promise<TurnOutcome>;
-  close: () => void;
+  read: () => Promise<ConversationRecord>;
 }
 
-const connectionLost: TurnOutcome = { status: "failed", reason: "connectionLost" };
-const unauthenticated: TurnOutcome = { status: "failed", reason: "unauthenticated" };
-const protocolError: TurnOutcome = { status: "failed", reason: "protocolError" };
+const firstPollMs = 500;
+const longestPollMs = 2_000;
+const readTimeoutMs = 10_000;
 
-function parseJSON(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
+function failedOutcome(failure: RequestFailed): TurnOutcome {
+  return { status: "failed", reason: failure.reason, httpStatus: failure.httpStatus };
+}
+
+function isRetryable(failure: RequestFailed): boolean {
+  return failure.reason === "connectionLost" || (failure.httpStatus ?? 0) >= 500;
+}
+
+function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(resolve, milliseconds);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+  });
 }
 
 /*
- * Reads one Turn's stream until its terminal event. Sequence numbers must
- * strictly increase and equal the SSE id; unknown kinds are skipped so a newer
- * service stays readable. A stream that ends or breaks before the terminal
- * event is a lost connection; errors thrown by onEvent reach the caller.
+ * Waits for the stored outcome of a Turn whose stream was lost: re-reads the
+ * Conversation while that Turn still holds it, and resolves from its terminal
+ * entry. A Turn that let go without one, a deleted Conversation, another
+ * refusal, the caller's abort, a closed client or the lease's expiry, by the
+ * browser's clock, end the wait; lost connections and 5xx answers are read
+ * again. Each read and pause stays within ten seconds and the lease. Nothing
+ * is resent.
  */
-async function readTurn(body: ReadableStream<Uint8Array>, onEvent: SendOptions["onEvent"]): Promise<TurnOutcome> {
-  const frames = readSSE(body);
-  let lastSeq = 0;
-  try {
-    for (;;) {
-      let next: IteratorResult<{ data: string; eventID?: string }>;
-      try {
-        next = await frames.next();
-      } catch {
-        return connectionLost;
+async function recover(read: (signal?: AbortSignal) => Promise<ConversationRecord>, started: OpenTurn, closing: AbortSignal, signal: AbortSignal | undefined): Promise<TurnOutcome> {
+  const leaseEndsAt = Date.parse(started.expiresAt);
+  const stopped = anySignal(closing, signal);
+  for (let wait = firstPollMs; ; wait = Math.min(wait * 2, longestPollMs)) {
+    const left = leaseEndsAt - Date.now();
+    if (stopped.aborted || left <= 0) {
+      return connectionLost;
+    }
+    let record: ConversationRecord | undefined;
+    try {
+      record = await read(anySignal(AbortSignal.timeout(Math.min(readTimeoutMs, left)), signal));
+    } catch (error) {
+      if (!(error instanceof RequestFailed)) {
+        throw error;
       }
-      if (next.done) {
-        return connectionLost;
-      }
-      const payload = parseJSON(next.value.data);
-      const sequenced = sequencedEventSchema.safeParse(payload);
-      if (!sequenced.success || sequenced.data.seq <= lastSeq || next.value.eventID !== String(sequenced.data.seq)) {
-        return protocolError;
-      }
-      lastSeq = sequenced.data.seq;
-      if (!knownKinds.includes(sequenced.data.kind)) {
-        continue;
-      }
-      const event = turnEventSchema.safeParse(payload);
-      if (!event.success) {
-        return protocolError;
-      }
-      onEvent?.(event.data);
-      if (event.data.kind === "turn.completed") {
-        return { status: "completed" };
-      }
-      if (event.data.kind === "turn.failed") {
-        return { status: "failed", reason: event.data.failure.reason };
+      if (!isRetryable(error)) {
+        return failedOutcome(error);
       }
     }
-  } finally {
-    await frames.return(undefined);
+    const terminal = record?.entries.find((entry) => entry.turnID === started.turnID && entry.kind !== "endUserMessage");
+    if (terminal?.kind === "assistantMessage") {
+      return { status: "completed", text: terminal.text };
+    }
+    if (terminal?.kind === "turnFailed") {
+      return { status: "failed", reason: terminal.reason };
+    }
+    if (record && record.openTurn?.turnID !== started.turnID) {
+      return connectionLost;
+    }
+    await pause(Math.min(wait, leaseEndsAt - Date.now()), stopped);
   }
 }
 
-async function isTokenExpired(response: Response): Promise<boolean> {
-  const body = parseJSON(await response.text().catch(() => ""));
-  return typeof body === "object" && body !== null && "error" in body && body.error === tokenExpired;
-}
-
-export function createConversation(options: ConversationOptions): Conversation {
-  const url = `${options.serviceURL.replace(/\/$/, "")}${turnPath(options.assistantID)}`;
-  const fetcher = options.fetch ?? globalThis.fetch;
-  const keeper = createTokenKeeper(options.getSessionToken);
-  const post = async (token: string, text: string, signal: AbortSignal | undefined): Promise<Response | undefined> => {
-    try {
-      return await fetcher(url, {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "text/event-stream" },
-        body: JSON.stringify({ message: { text } }),
-        credentials: "omit",
-        signal,
-      });
-    } catch {
-      return undefined;
-    }
+export function createConversationHandle(transport: Transport, assistantID: string, conversationID: string): Conversation {
+  const read = async (signal?: AbortSignal): Promise<ConversationRecord> => {
+    const response = await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "GET", signal }), 200);
+    return parsed(response, conversationRecordSchema);
   };
   return {
-    async sendMessage(text, sendOptions = {}) {
-      let token = await keeper.usable();
-      if (!token) {
-        return unauthenticated;
+    conversationID,
+    read: () => read(),
+    sendMessage: async (text, options = {}) => {
+      const answer = await transport.send(turnPath(assistantID, conversationID), {
+        method: "POST",
+        body: JSON.stringify({ message: { text } }),
+        accept: "text/event-stream",
+        signal: options.signal,
+      });
+      if (!isResponse(answer) || !answer.ok || !answer.body) {
+        return failedOutcome(await failureOf(answer));
       }
-      let response = await post(token, text, sendOptions.signal);
-      if (response?.status === 401 && (await isTokenExpired(response))) {
-        token = await keeper.afterExpired(token);
-        if (!token) {
-          return unauthenticated;
-        }
-        response = await post(token, text, sendOptions.signal);
+      const streamed = await readTurn(answer.body, options.onEvent);
+      if (streamed.started) {
+        return recover(read, streamed.started, transport.closing, options.signal);
       }
-      if (!response) {
-        return connectionLost;
-      }
-      if (!response.ok || !response.body) {
-        await response.body?.cancel().catch(() => undefined);
-        if (response.status === 401) {
-          return { ...unauthenticated, httpStatus: 401 };
-        }
-        return { status: "failed", reason: "requestRejected", httpStatus: response.status };
-      }
-      return readTurn(response.body, sendOptions.onEvent);
+      return streamed.outcome;
     },
-    close: () => keeper.close(),
   };
 }

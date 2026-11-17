@@ -1,0 +1,47 @@
+import { z } from "zod";
+import { openTurnSchema, turnFailureReasons } from "./turn.js";
+
+export const createdConversationSchema = z.object({ conversationID: z.string().min(1), createdAt: z.string() });
+
+const conversationSummarySchema = z.object({
+  conversationID: z.string().min(1),
+  title: z.string().nullable(),
+  createdAt: z.string(),
+  lastMessageAt: z.string(),
+});
+
+export const conversationPageSchema = z.object({
+  conversations: z.array(conversationSummarySchema),
+  nextCursor: z.string().optional(),
+});
+
+export type ConversationPage = z.infer<typeof conversationPageSchema>;
+
+const entryBase = { sequence: z.int().positive(), turnID: z.string().min(1), createdAt: z.string() };
+
+export const entrySchema = z.discriminatedUnion("kind", [
+  z.object({ ...entryBase, kind: z.literal("endUserMessage"), text: z.string() }),
+  z.object({ ...entryBase, kind: z.literal("assistantMessage"), text: z.string() }),
+  z.object({ ...entryBase, kind: z.literal("turnFailed"), reason: z.enum(turnFailureReasons) }),
+]);
+
+export type Entry = z.infer<typeof entrySchema>;
+
+export const conversationRecordSchema = z.object({
+  conversationID: z.string().min(1),
+  title: z.string().nullable(),
+  createdAt: z.string(),
+  lastMessageAt: z.string().nullable(),
+  openTurn: openTurnSchema.nullable(),
+  entries: z.array(entrySchema),
+});
+
+export type ConversationRecord = z.infer<typeof conversationRecordSchema>;
+
+export function conversationsPath(assistantID: string): string {
+  return `/v1/assistants/${encodeURIComponent(assistantID)}/conversations`;
+}
+
+export function conversationPath(assistantID: string, conversationID: string): string {
+  return `${conversationsPath(assistantID)}/${encodeURIComponent(conversationID)}`;
+}

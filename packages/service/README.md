@@ -1,6 +1,6 @@
 # Wisp Embed service
 
-Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), and one streamed Turn per request (ticket 09).
+Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), and one streamed Turn per request (ticket 09).
 
 ## Operator
 
@@ -105,23 +105,70 @@ The Organization's backend mints a Session Token for one End User of one Assista
   - It checks again before every request, because background tabs delay timers.
   - It retries once after `tokenExpired`. When it cannot get a usable token, it reports `unauthenticated`.
 
+## Conversations
+
+Every browser route below takes `Authorization: Bearer wst_…`. It reaches only the Conversations of the token's Organization, Assistant and End User; anything else gets the same 404 `conversationNotFound`.
+
+| Route | Answer |
+|---|---|
+| `POST /v1/assistants/{assistantID}/conversations` | 201 `{conversationID, createdAt}` |
+| `GET /v1/assistants/{assistantID}/conversations?cursor=` | `{conversations: [{conversationID, title, createdAt, lastMessageAt}], nextCursor?}` |
+| `GET /v1/assistants/{assistantID}/conversations/{conversationID}` | `{conversationID, title, createdAt, lastMessageAt, openTurn, entries}` |
+| `DELETE /v1/assistants/{assistantID}/conversations/{conversationID}` | 204 |
+| `POST /v1/assistants/{assistantID}/conversations/{conversationID}/turns` | the Turn, as server-sent events |
+
+- **Listing:**
+  - Newest message first, 20 per page, with an opaque keyset cursor.
+  - A Conversation with no message yet is left out.
+  - The listing is not a snapshot: a Conversation that gets a new message while you page moves to the top, so refresh from the first page.
+- **Entries:** `endUserMessage {text}`, `assistantMessage {text}` and `turnFailed {reason}`, in order, each with its `sequence`, `turnID` and `createdAt`. A partial answer is never stored.
+- **Titles:**
+  - The first message's opening (60 characters) is the title at once.
+  - After the first completed exchange, the model is asked for a 3 to 6 word title in the background, bounded to 30 seconds. It never delays the Turn, and the provisional title stays when that call fails.
+- **Storage:**
+  - Conversation content goes through one codec (`entryCodec.ts`), stored as bytes, which ticket 14 replaces with encryption.
+  - The End User id is stored as given until ticket 14 hashes it.
+  - Every entry row carries its Organization, enforced by a composite foreign key.
+- **Retention:** a Conversation that never got a message has no `lastMessageAt`, so ticket 20's sweep must also look at `createdAt`.
+
 ## Turns
 
-`POST /v1/assistants/{assistantID}/turns` takes `Authorization: Bearer wst_…` and `{"message":{"text":"..."}}`, and answers with server-sent events.
+`POST /v1/assistants/{assistantID}/conversations/{conversationID}/turns` takes `{"message":{"text":"..."}}`.
+- **One Turn at a time:**
+  - Accepting a Turn takes the Conversation's lease, in PostgreSQL, under a row lock, together with the End User's message. A second Turn gets 409 `turnInProgress`.
+  - The lease ends `TURN_TIMEOUT_MS` + 30 s after it was taken, so a Turn left by a crashed process stops blocking the Conversation.
+- **Outcome before the terminal event:** the answer, or the failure, is committed and the lease released in one transaction, and only then is the terminal event sent.
+  - A Conversation deleted during its Turn stores nothing and gets no terminal event.
+  - The Turn that takes over an expired lease first stores `turnFailed` `turnExpired` for the Turn that held it, so every message has an outcome. When that earlier Turn finishes later, it stores nothing more and gets `turn.failed` `turnExpired`.
+- **Disconnects:**
+  - The model call runs on, bounded by `TURN_TIMEOUT_MS`, after the browser leaves. A browser that lets more than 1 MB pile up is detached the same way.
+  - There is no stream resume. The SDK re-reads the Conversation while the Turn still holds it, and returns the stored outcome. It never resends the message.
+- **Model request:** the unexpanded template, the Prompt Variables message, every earlier completed exchange (`user` then `assistant`, oldest first), then the new message. Ticket 17 adds timestamps and the context window.
 - **Credentials:** a missing, forged or tampered token, a token for another Assistant, or an API key gets 401 `unauthenticated`. An expired token gets 401 `tokenExpired`.
   - An authentic token loads the Assistant (404 once it is deleted) only during its life and for five minutes after.
   - Older ones are refused without any database lookup.
 - **Origins:** a request with an `Origin` must come from one of the Assistant's `allowedOrigins`, exactly, otherwise 403 `originNotAllowed` (`null` included). A request without `Origin` comes from a script, not a browser, and is accepted.
-- **CORS:** only this route has CORS. The preflight answers an allowed origin asking for `POST` with `authorization` and `content-type`. Every response carries `Vary: Origin`. Once the origin is allowed, every response also carries `Access-Control-Allow-Origin`, errors included, so the SDK can read `tokenExpired`. Credentials (cookies) are never allowed.
+- **CORS:** only the browser routes have CORS. Each preflight answers an allowed origin asking for that route's methods with `authorization` and `content-type`. Every response carries `Vary: Origin`. Once the origin is allowed, every response also carries `Access-Control-Allow-Origin`, errors included, so the SDK can read `tokenExpired`. Credentials (cookies) are never allowed.
 - **Header size:** the largest valid token is about 13 KB in `Authorization`, so the service accepts headers up to 32 KB. Before deployment, verify that the gateway in front of the service accepts the same, and that its access logs redact `Authorization`.
 - Each Turn reads the Assistant's current document, so a saved change applies from the next Turn.
-- The template is sent unexpanded as the system message.
 - **Model and provider:** the service pins the model to one evaluated provider at a time (`<provider>:fixed:<model>`), in catalogue order. It moves on to the next provider only when the proxy is unreachable or answers 5xx before the stream starts. Each attempt gets its own `STALL_TIMEOUT_MS`, and an attempt that stays silent longer ends the Turn. The proxy's `metadata` event must name exactly that provider and model, or the Turn fails, so no prompt ever reaches a pair that was not evaluated.
-- Each event's `seq` starts at 1 for every Turn and is copied to the SSE `id`.
-- `text.delta` events come first, then exactly one terminal event:
-  - `turn.completed`;
-  - `turn.failed`, with `failure.reason` set to `modelUnavailable`, `modelMismatch` or `modelFailed`.
+- **Events:** each `seq` starts at 1 for every Turn and is copied to the SSE `id`.
+  - `turn.started {turnID, expiresAt}` comes first.
+  - Then `text.delta` events.
+  - Then exactly one terminal event: `turn.completed`, or `turn.failed` with `failure.reason` set to `modelUnavailable`, `modelMismatch`, `modelFailed` or `turnExpired`.
 - A body not sent as `application/json` gets a 415 and an invalid body a 400, both before any stream opens.
+
+## SDK
+
+```ts
+const client = createAssistantClient({ serviceURL, assistantID, getSessionToken });
+const conversation = await client.createConversation();
+await conversation.sendMessage("Hi", { onEvent });   // { status: "completed", text } or { status: "failed", reason }
+await client.listConversations({ cursor });
+await client.openConversation(conversationID).read();
+await client.deleteConversation(conversationID);
+client.close();
+```
 
 ## Running
 
@@ -140,6 +187,7 @@ pnpm --filter @wisp-embed/service start
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | Clerk issuer and OAuth client of the dedicated Wisp user, as in wisp-agent. |
 | `PROXY_REFRESH_TOKEN` | That user's refresh token. |
 | `HOST`, `PORT`, `STALL_TIMEOUT_MS` | Defaults `127.0.0.1`, `8787` and `60000` (longest silence of the model stream before the Turn fails). |
+| `TURN_TIMEOUT_MS` | Longest whole model call of a Turn; default `300000`. The Turn's lease ends 30 s later. |
 
 Clerk rotates the refresh token on every refresh, and reusing an old one revokes the whole Clerk session.
 - `PROXY_REFRESH_TOKEN` therefore only seeds the first refresh; the rotated token stays in memory.

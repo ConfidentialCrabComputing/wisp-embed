@@ -1,9 +1,9 @@
+import { conversationPath, conversationsPath } from "@wisp-embed/protocol/conversation";
 import { sessionTokenPath } from "@wisp-embed/protocol/sessionToken";
 import { turnPath } from "@wisp-embed/protocol/turn";
-import { createConversation } from "@wisp-embed/sdk/conversation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { call, testDocument } from "../helpers/api.js";
-import { postTurn, startStack, tokenSource } from "../helpers/stack.js";
+import { createConversationFor, modelRequests, postTurn, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 const allowed = "https://app.example.com";
@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 function turnURL(assistantID: string): string {
-  return `${stack.service.url}${turnPath(assistantID)}`;
+  return `${stack.service.url}${turnPath(assistantID, stack.conversation.conversationID)}`;
 }
 
 function preflight(origin: string, method = "POST", headers = "authorization, content-type"): Promise<Response> {
@@ -31,12 +31,11 @@ async function turnFrom(origin: string | undefined, body = JSON.stringify({ mess
   if (origin !== undefined) {
     headers.origin = origin;
   }
-  return postTurn(stack.service.url, stack.assistant.assistantID, body, await stack.token(), headers);
+  return postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), body, await stack.token(), headers);
 }
 
 function variableMessages(): string[] {
-  return stack.fake.requests
-    .filter((request) => request.path === "/v1/chat/completions")
+  return modelRequests(stack.fake)
     .map((request) => (JSON.parse(request.body) as { messages: { content: string }[] }).messages[1]?.content ?? "");
 }
 
@@ -55,6 +54,18 @@ describe("allowed origins and CORS", () => {
     const streamed = await turnFrom(allowed);
     expect([streamed.status, streamed.headers.get("access-control-allow-origin"), streamed.headers.get("vary")]).toEqual([200, allowed, "Origin"]);
     await streamed.text();
+  });
+
+  it("answers preflights on the Conversation routes with their own methods", async () => {
+    const ask = (path: string, method: string) =>
+      fetch(`${stack.service.url}${path}`, { method: "OPTIONS", headers: { origin: allowed, "access-control-request-method": method, "access-control-request-headers": "authorization" } });
+    const collection = await ask(conversationsPath(stack.assistant.assistantID), "POST");
+    const item = await ask(conversationPath(stack.assistant.assistantID, stack.conversation.conversationID), "DELETE");
+    const refused = await ask(conversationPath(stack.assistant.assistantID, stack.conversation.conversationID), "POST");
+    expect([collection.status, item.status]).toEqual([204, 204]);
+    expect([collection.headers.get("access-control-allow-methods"), item.headers.get("access-control-allow-methods")]).toEqual(["GET, POST", "GET, DELETE"]);
+    expect([collection.headers.get("access-control-allow-origin"), item.headers.get("access-control-allow-origin")]).toEqual([allowed, allowed]);
+    expect(refused.headers.get("access-control-allow-origin")).toBeNull();
   });
 
   it("gives disallowed preflights no permissive header", async () => {
@@ -89,9 +100,9 @@ describe("allowed origins and CORS", () => {
     const token = await stack.token();
     const now = Date.now();
     vi.spyOn(Date, "now").mockReturnValue(now + 16 * 60 * 1000);
-    const expired = await postTurn(stack.service.url, stack.assistant.assistantID, "{}", token, { origin: allowed });
+    const expired = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "{}", token, { origin: allowed });
     expect([expired.status, expired.headers.get("access-control-allow-origin"), await expired.json()]).toEqual([401, allowed, { error: "tokenExpired" }]);
-    const foreign = await postTurn(stack.service.url, stack.assistant.assistantID, "{}", token, { origin: "https://evil.example" });
+    const foreign = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "{}", token, { origin: "https://evil.example" });
     expect([foreign.status, foreign.headers.get("access-control-allow-origin")]).toEqual([403, null]);
   });
 });
@@ -100,14 +111,14 @@ describe("Prompt Variables", () => {
   it("cannot be sent by the browser: a Turn body carrying variables is refused", async () => {
     const response = await turnFrom(undefined, JSON.stringify({ message: { text: "Hi" }, promptVariables: { plan: "free" } }));
     expect(response.status).toBe(400);
-    expect(stack.fake.requests.filter((request) => request.path === "/v1/chat/completions")).toEqual([]);
+    expect(modelRequests(stack.fake)).toEqual([]);
   });
 
   it("come only from the token: changed variables reach the next Turn after a renewal", async () => {
-    expect(await stack.conversation.sendMessage("first")).toEqual({ status: "completed" });
+    expect(await stack.conversation.sendMessage("first")).toMatchObject({ status: "completed" });
     stack.promptVariables.plan = "enterprise";
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + 14 * 60 * 1000);
-    expect(await stack.conversation.sendMessage("second")).toEqual({ status: "completed" });
+    expect(await stack.conversation.sendMessage("second")).toMatchObject({ status: "completed" });
     expect(variableMessages()).toEqual(['Prompt Variables of this conversation, as JSON: {"plan":"pro"}', 'Prompt Variables of this conversation, as JSON: {"plan":"enterprise"}']);
     const sent = stack.sdkRequests.filter((request) => request.url.endsWith("/turns"));
     expect(sent.map((request) => request.body)).toEqual([JSON.stringify({ message: { text: "first" } }), JSON.stringify({ message: { text: "second" } })]);
@@ -116,20 +127,20 @@ describe("Prompt Variables", () => {
   it("resolves an omitted variable named like an Object property to an empty value", async () => {
     const prompt = { template: "You help {{constructor}} with {{toString}}.", variables: ["constructor", "toString"] };
     await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ prompt }) });
-    const conversation = createConversation({ serviceURL: stack.service.url, assistantID: stack.assistant.assistantID, getSessionToken: tokenSource(stack.service.url, stack.key, stack.assistant.assistantID) });
-    expect(await conversation.sendMessage("Hi")).toEqual({ status: "completed" });
-    conversation.close();
+    const { client, conversation } = await createConversationFor(stack.service.url, stack.key, stack.assistant.assistantID);
+    expect(await conversation.sendMessage("Hi")).toMatchObject({ status: "completed" });
+    client.close();
     expect(variableMessages()).toEqual(['Prompt Variables of this conversation, as JSON: {"constructor":"","toString":""}']);
   });
 
   it("resolves a declared variable the token omits to an empty value, and ignores one no longer declared", async () => {
-    const conversation = createConversation({ serviceURL: stack.service.url, assistantID: stack.assistant.assistantID, getSessionToken: tokenSource(stack.service.url, stack.key, stack.assistant.assistantID) });
-    expect(await conversation.sendMessage("Hi")).toEqual({ status: "completed" });
-    expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "completed" });
+    const { client, conversation } = await createConversationFor(stack.service.url, stack.key, stack.assistant.assistantID);
+    expect(await conversation.sendMessage("Hi")).toMatchObject({ status: "completed" });
+    expect(await stack.conversation.sendMessage("Hi")).toMatchObject({ status: "completed" });
     const prompt = { template: "You help {{name}}.", variables: ["name"] };
     await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ prompt }) });
-    expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "completed" });
-    conversation.close();
+    expect(await stack.conversation.sendMessage("Hi")).toMatchObject({ status: "completed" });
+    client.close();
     expect(variableMessages()).toEqual([
       'Prompt Variables of this conversation, as JSON: {"plan":""}',
       'Prompt Variables of this conversation, as JSON: {"plan":"pro"}',
@@ -154,7 +165,9 @@ describe("the largest valid token", () => {
       cookie: `session=${"c".repeat(3000)}`,
     };
     expect(mint.body.token.length + JSON.stringify(browserHeaders).length).toBeGreaterThan(16 * 1024);
-    const response = await postTurn(stack.service.url, stack.assistant.assistantID, JSON.stringify({ message: { text: "Hi" } }), mint.body.token, browserHeaders);
+    const opened = await fetch(`${stack.service.url}${conversationsPath(stack.assistant.assistantID)}`, { method: "POST", headers: { authorization: `Bearer ${mint.body.token}`, ...browserHeaders } });
+    const { conversationID } = (await opened.json()) as { conversationID: string };
+    const response = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, conversationID), JSON.stringify({ message: { text: "Hi" } }), mint.body.token, browserHeaders);
     expect(response.status).toBe(200);
     expect(await response.text()).toContain("turn.completed");
   });

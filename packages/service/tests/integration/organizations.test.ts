@@ -83,7 +83,7 @@ describe("the operator path", () => {
   it("keeps sign-up closed: the only route that creates an Organization is the operator's, and no operator token disables it", async () => {
     const pool = new pg.Pool();
     const proxy = { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1, bearer: async () => "" };
-    const app = createApp({ pool, verifierKey: randomBytes(32), operatorToken, sessionTokenKey: randomBytes(32), catalogue: loadCatalogue(fixtureCataloguePath), proxy }, () => undefined);
+    const app = createApp({ pool, verifierKey: randomBytes(32), operatorToken, sessionTokenKey: randomBytes(32), catalogue: loadCatalogue(fixtureCataloguePath), proxy, turnTimeoutMs: 1000 }, () => undefined);
     await pool.end();
     const routes = app.routes.filter((route) => route.method !== "ALL").map((route) => `${route.method} ${route.path}`);
     expect([...new Set(routes)]).toEqual([
@@ -99,8 +99,14 @@ describe("the operator path", () => {
       "DELETE /v1/api-keys/:keyID",
       "GET /v1/models",
       "POST /v1/assistants/:assistantID/session-tokens",
-      "OPTIONS /v1/assistants/:assistantID/turns",
-      "POST /v1/assistants/:assistantID/turns",
+      "OPTIONS /v1/assistants/:assistantID/conversations",
+      "OPTIONS /v1/assistants/:assistantID/conversations/:conversationID",
+      "POST /v1/assistants/:assistantID/conversations",
+      "GET /v1/assistants/:assistantID/conversations",
+      "GET /v1/assistants/:assistantID/conversations/:conversationID",
+      "DELETE /v1/assistants/:assistantID/conversations/:conversationID",
+      "OPTIONS /v1/assistants/:assistantID/conversations/:conversationID/turns",
+      "POST /v1/assistants/:assistantID/conversations/:conversationID/turns",
     ]);
     const closed = await startService(serviceConfig(stack.fake, { operatorToken: undefined }), () => undefined);
     try {

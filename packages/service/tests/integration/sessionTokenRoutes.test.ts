@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 
 function turn(token: string, assistantID = stack.assistant.assistantID): Promise<Response> {
-  return postTurn(stack.service.url, assistantID, JSON.stringify({ message: { text: "Hi" } }), token);
+  return postTurn(stack.service.url, turnPath(assistantID, stack.conversation.conversationID), JSON.stringify({ message: { text: "Hi" } }), token);
 }
 
 describe("minting a Session Token", () => {
@@ -78,7 +78,7 @@ describe("Turns with a Session Token", () => {
     const middle = Math.floor(token.length / 2);
     const tampered = `${token.slice(0, middle)}${["A", "B"].find((character) => character !== token[middle])}${token.slice(middle + 1)}`;
     const attempts = [
-      await fetch(`${stack.service.url}${turnPath(stack.assistant.assistantID)}`, { method: "POST", body: JSON.stringify({ message: { text: "Hi" } }) }),
+      await fetch(`${stack.service.url}${turnPath(stack.assistant.assistantID, stack.conversation.conversationID)}`, { method: "POST", body: JSON.stringify({ message: { text: "Hi" } }) }),
       await turn(`wst_${"A".repeat(120)}`),
       await turn(sealSessionToken(randomBytes(32), { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserID, promptVariables: {} }, Math.floor(Date.now() / 1000)).token),
       await turn(tampered),

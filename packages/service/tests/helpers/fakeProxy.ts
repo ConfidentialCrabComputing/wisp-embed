@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { titlePrompt } from "../../src/titles.js";
 import { signJWT, verifyJWT } from "./jwt.js";
 
 export const clientID = "embed-test-client";
@@ -14,6 +15,7 @@ export type Scenario =
   | "noMetadata"
   | "badMetadata"
   | "partialMetadata"
+  | "lengthLimited"
   | "otherModel"
   | "malformedChunk"
   | "inBandError"
@@ -42,7 +44,7 @@ export interface FakeProxy {
   issued: string[];
   disconnects: () => number;
   initialRefreshToken: string;
-  set: (options: { scenario?: Scenario; deltas?: string[]; identityTokenSeconds?: number; tokenHangs?: boolean; failingProviders?: string[]; unreachableProviders?: string[] }) => void;
+  set: (options: { scenario?: Scenario; deltas?: string[]; identityTokenSeconds?: number; tokenHangs?: boolean; failingProviders?: string[]; unreachableProviders?: string[]; frameDelayMs?: number; titleDeltas?: string[]; titleFailure?: "cutShort" | "slow" }) => void;
   revokeChain: () => void;
   close: () => Promise<void>;
 }
@@ -65,6 +67,10 @@ function chunk(content: string | null, finishReason: string | null = null): Fram
   return { data: { choices: [{ index: 0, delta: { content }, finish_reason: finishReason }] } };
 }
 
+export function isTitleRequest(body: string): boolean {
+  return body.includes(JSON.stringify(titlePrompt).slice(1, -1));
+}
+
 function streamFrames(scenario: Scenario, provider: string, model: string, deltas: string[]): Frame[] {
   const metadata: Frame = { event: "metadata", data: { resolved_provider: provider, resolved_model: model } };
   const text = deltas.map((delta) => chunk(delta));
@@ -77,6 +83,7 @@ function streamFrames(scenario: Scenario, provider: string, model: string, delta
     noMetadata: [...text, finish, { data: "[DONE]" }],
     badMetadata: [{ event: "metadata", data: `not json ${errorMarker}` }, ...text, finish, { data: "[DONE]" }],
     otherModel: [{ event: "metadata", data: { resolved_provider: provider, resolved_model: "proxy-default-model" } }, ...text, finish, { data: "[DONE]" }],
+    lengthLimited: [metadata, ...text, chunk(null, "length"), { data: "[DONE]" }],
     partialMetadata: [{ event: "metadata", data: { resolved_provider: provider } }, ...text, finish, { data: "[DONE]" }],
     otherProvider: [{ event: "metadata", data: { resolved_provider: "unevaluated", resolved_model: model } }, ...text, finish, { data: "[DONE]" }],
     malformedChunk: [metadata, ...text, { data: { choices: `broken ${errorMarker}` } }, finish, { data: "[DONE]" }],
@@ -106,6 +113,9 @@ export async function startFakeProxy(): Promise<FakeProxy> {
   let tokenHangs = false;
   let failingProviders: string[] = [];
   let unreachableProviders: string[] = [];
+  let frameDelayMs = 0;
+  let titleFailure: "cutShort" | "slow" | undefined;
+  let titleDeltas: string[] | undefined;
   let disconnects = 0;
   let url = "";
 
@@ -167,14 +177,37 @@ export async function startFakeProxy(): Promise<FakeProxy> {
         disconnects += 1;
       }
     });
-    for (const entry of streamFrames(scenario, provider, model, deltas)) {
+    const title = isTitleRequest(recorded.body);
+    let frames = streamFrames(scenario, provider, model, deltas);
+    let delayMs = frameDelayMs;
+    if (title && titleDeltas) {
+      frames = streamFrames(scenario, provider, model, titleDeltas);
+    }
+    if (title && titleFailure === "cutShort") {
+      frames = streamFrames("lengthLimited", provider, model, ["Never stored"]);
+    }
+    if (title && titleFailure === "slow") {
+      frames = streamFrames(scenario, provider, model, Array.from({ length: 30 }, () => "word "));
+      delayMs = 100;
+    }
+    void writeFrames(response, frames, scenario, delayMs);
+  }
+
+  async function writeFrames(response: ServerResponse, frames: Frame[], requestScenario: Scenario, delayMs: number): Promise<void> {
+    for (const entry of frames) {
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+      if (response.destroyed) {
+        return;
+      }
       response.write(frame(entry));
     }
-    if (scenario === "dropMidStream" || scenario === "dropAfterDone") {
+    if (requestScenario === "dropMidStream" || requestScenario === "dropAfterDone") {
       setTimeout(() => response.socket?.destroy(), 50);
       return;
     }
-    if (scenario !== "stall" && scenario !== "holdAfterDone") {
+    if (requestScenario !== "stall" && requestScenario !== "holdAfterDone") {
       response.end();
     }
   }
@@ -211,6 +244,9 @@ export async function startFakeProxy(): Promise<FakeProxy> {
       tokenHangs = options.tokenHangs ?? tokenHangs;
       failingProviders = options.failingProviders ?? failingProviders;
       unreachableProviders = options.unreachableProviders ?? unreachableProviders;
+      frameDelayMs = options.frameDelayMs ?? frameDelayMs;
+      titleFailure = options.titleFailure ?? titleFailure;
+      titleDeltas = options.titleDeltas ?? titleDeltas;
     },
     revokeChain() {
       currentRefreshToken = null;

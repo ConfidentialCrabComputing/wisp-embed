@@ -17,7 +17,7 @@ export interface ModelCall {
 }
 
 export interface ModelMessage {
-  role: "system" | "user";
+  role: "system" | "user" | "assistant";
   content: string;
 }
 
@@ -140,7 +140,7 @@ export async function* streamModel(call: ModelCall, messages: ModelMessage[], si
   };
   const attributeFailure = (fallback: TurnFailure) => {
     if (signal.aborted) {
-      return new TurnFailure("modelFailed", "clientDisconnected");
+      return new TurnFailure("modelFailed", "turnTimedOut");
     }
     if (stalled) {
       return new TurnFailure("modelFailed", "stalled");
@@ -190,6 +190,9 @@ export async function* streamModel(call: ModelCall, messages: ModelMessage[], si
           restartStallTimer();
         }
         if (choice?.finish_reason) {
+          if (choice.finish_reason !== "stop") {
+            throw new TurnFailure("modelFailed", "streamIncomplete");
+          }
           finishReasonSeen = true;
         }
       }

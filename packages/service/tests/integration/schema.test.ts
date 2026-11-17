@@ -50,7 +50,7 @@ describe("the database schema", () => {
         WHERE t.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND t.table_name <> 'schema_migrations'
         ORDER BY t.table_name`,
     );
-    expect(rows.map((row) => row.table_name)).toEqual(["api_keys", "assistants", "organizations"]);
+    expect(rows.map((row) => row.table_name)).toEqual(["api_keys", "assistants", "conversation_entries", "conversations", "organizations"]);
     expect(rows.filter((row) => row.is_nullable !== "NO" || row.data_type !== "uuid")).toEqual([]);
   });
 });

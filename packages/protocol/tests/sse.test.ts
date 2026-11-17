@@ -22,12 +22,18 @@ async function collect(parts: string[]) {
 }
 
 describe("readSSE", () => {
-  it("reads ids, named events, comments and multi-line data across split chunks and line endings", async () => {
+  it("reads ids, named events, comments and multi-line data across split chunks and line endings, and drops an event the stream ends inside", async () => {
     expect(await collect([": keep-alive\r\n\r\nid: 1\r\ndata: {\"a\"", ":1}\r\n\r\nevent: metadata\rdata: x\r\rid: 2\ndata: one\ndata: two\n\n", "data: last"])).toEqual([
       { event: "message", eventID: "1", data: '{"a":1}' },
       { event: "metadata", data: "x" },
       { event: "message", eventID: "2", data: "one\ntwo" },
-      { event: "message", data: "last" },
+    ]);
+  });
+
+  it("dispatches a last event closed by carriage returns only", async () => {
+    expect(await collect(["data: a\r\r", "data: [DONE]\r\r"])).toEqual([
+      { event: "message", data: "a" },
+      { event: "message", data: "[DONE]" },
     ]);
   });
 

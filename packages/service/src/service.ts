@@ -42,6 +42,7 @@ export async function startService(config: ServiceConfig, log: LogSink = stderrS
       sessionTokenKey: deriveKey(config.rootKey, sessionTokenPurpose),
       operatorToken: config.operatorToken,
       catalogue,
+      turnTimeoutMs: config.turnTimeoutMs,
       proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer },
     },
     log,

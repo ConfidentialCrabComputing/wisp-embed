@@ -13,11 +13,15 @@ export const turnRequestSchema = z.strictObject({
   }),
 });
 
-const turnFailureReasons = ["modelUnavailable", "modelMismatch", "modelFailed"] as const;
+export const turnFailureReasons = ["modelUnavailable", "modelMismatch", "modelFailed", "turnExpired"] as const;
 
 export type TurnFailureReason = (typeof turnFailureReasons)[number];
 
 const sequenced = { seq: z.number().int().positive() };
+
+export const openTurnSchema = z.object({ turnID: z.string().min(1), expiresAt: z.iso.datetime() });
+export type OpenTurn = z.infer<typeof openTurnSchema>;
+const turnStartedSchema = z.object({ ...sequenced, kind: z.literal("turn.started"), ...openTurnSchema.shape });
 
 const textDeltaSchema = z.object({ ...sequenced, kind: z.literal("text.delta"), text: z.string() });
 
@@ -29,14 +33,14 @@ const turnFailedSchema = z.object({
   failure: z.object({ reason: z.enum(turnFailureReasons) }),
 });
 
-export const turnEventSchema = z.discriminatedUnion("kind", [textDeltaSchema, turnCompletedSchema, turnFailedSchema]);
+export const turnEventSchema = z.discriminatedUnion("kind", [turnStartedSchema, textDeltaSchema, turnCompletedSchema, turnFailedSchema]);
 
 export type TurnEvent = z.infer<typeof turnEventSchema>;
 
 export const sequencedEventSchema = z.object({ ...sequenced, kind: z.string() });
 
-export const knownKinds: readonly string[] = ["text.delta", "turn.completed", "turn.failed"];
+export const knownKinds: readonly string[] = ["turn.started", "text.delta", "turn.completed", "turn.failed"];
 
-export function turnPath(assistantID: string): string {
-  return `/v1/assistants/${encodeURIComponent(assistantID)}/turns`;
+export function turnPath(assistantID: string, conversationID: string): string {
+  return `/v1/assistants/${encodeURIComponent(assistantID)}/conversations/${encodeURIComponent(conversationID)}/turns`;
 }

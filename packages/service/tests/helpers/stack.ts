@@ -1,19 +1,19 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { turnPath } from "@wisp-embed/protocol/turn";
 import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
-import { createConversation } from "@wisp-embed/sdk/conversation";
-import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
+import { createAssistantClient } from "@wisp-embed/sdk/client";
+import type { AssistantClient } from "@wisp-embed/sdk/client";
 import type { Conversation } from "@wisp-embed/sdk/conversation";
+import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
 import type { ServiceConfig } from "../../src/config.js";
 import type { LogRecord, LogSink } from "../../src/log.js";
 import { startService } from "../../src/service.js";
 import type { RunningService } from "../../src/service.js";
 import { createTestAssistant, createTestOrganization, operatorToken } from "./api.js";
 import type { TestAssistant, TestOrganization } from "./api.js";
-import { clientID, startFakeProxy } from "./fakeProxy.js";
-import type { FakeProxy } from "./fakeProxy.js";
+import { clientID, isTitleRequest, startFakeProxy } from "./fakeProxy.js";
+import type { FakeProxy, RecordedRequest } from "./fakeProxy.js";
 
 export const databaseURL = process.env.TEST_DATABASE_URL ?? "postgres://wisp:wisp@127.0.0.1:5441/wisp_embed";
 
@@ -37,8 +37,9 @@ export interface Stack {
   key: string;
   assistant: TestAssistant;
   logs: LogRecord[];
+  client: AssistantClient;
   conversation: Conversation;
-  sdkRequests: { url: string; headers: string; body: string }[];
+  sdkRequests: { url: string; headers: string; body: string; responseHeaders: string }[];
   promptVariables: Record<string, string>;
   token: () => Promise<string>;
   close: () => Promise<void>;
@@ -64,14 +65,24 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     oidcClientID: clientID,
     proxyRefreshToken: fake.initialRefreshToken,
     stallTimeoutMs: 300,
+    turnTimeoutMs: 20_000,
     rootKey,
     operatorToken,
     ...overrides,
   };
 }
 
-export function postTurn(serviceURL: string, assistantID: string, body: string, token: string, headers: Record<string, string> = {}): Promise<Response> {
-  return fetch(`${serviceURL}${turnPath(assistantID)}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...headers }, body });
+export function postTurn(serviceURL: string, path: string, body: string, token: string, headers: Record<string, string> = {}): Promise<Response> {
+  return fetch(`${serviceURL}${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...headers }, body });
+}
+
+export function modelRequests(fake: FakeProxy): RecordedRequest[] {
+  return fake.requests.filter((request) => request.path === "/v1/chat/completions" && !isTitleRequest(request.body));
+}
+
+export async function createConversationFor(serviceURL: string, apiKey: string, assistantID: string): Promise<{ client: AssistantClient; conversation: Conversation }> {
+  const client = createAssistantClient({ serviceURL, assistantID, getSessionToken: tokenSource(serviceURL, apiKey, assistantID) });
+  return { client, conversation: await client.createConversation() };
 }
 
 export function tokenSource(serviceURL: string, apiKey: string, assistantID: string): () => Promise<SessionToken> {
@@ -103,12 +114,18 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: L
   logs.length = 0;
   const sdkRequests: Stack["sdkRequests"] = [];
   const recordingFetch: typeof fetch = async (input, init) => {
-    sdkRequests.push({ url: String(input), headers: JSON.stringify(init?.headers ?? {}), body: String(init?.body ?? "") });
-    return fetch(input, init);
+    const recorded = { url: String(input), headers: JSON.stringify(init?.headers ?? {}), body: String(init?.body ?? ""), responseHeaders: "" };
+    sdkRequests.push(recorded);
+    const response = await fetch(input, init);
+    recorded.responseHeaders = JSON.stringify(Object.fromEntries(response.headers));
+    return response;
   };
   const promptVariables: Record<string, string> = { plan: "pro" };
   const mint = () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID: assistant.assistantID, endUserID, promptVariables });
-  const conversation = createConversation({ serviceURL: service.url, assistantID: assistant.assistantID, getSessionToken: mint, fetch: recordingFetch });
+  const client = createAssistantClient({ serviceURL: service.url, assistantID: assistant.assistantID, getSessionToken: mint, fetch: recordingFetch });
+  const conversation = await client.createConversation();
+  logs.length = 0;
+  sdkRequests.length = 0;
   return {
     fake,
     service,
@@ -116,20 +133,21 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: L
     key,
     assistant,
     logs,
+    client,
     conversation,
     sdkRequests,
     promptVariables,
     token: async () => (await mint()).token,
     close: async () => {
-      conversation.close();
+      client.close();
       await service.close();
       await fake.close();
     },
   };
 }
 
-export async function waitFor(check: () => boolean): Promise<void> {
-  for (let tries = 0; tries < 100 && !check(); tries += 1) {
+export async function waitFor(check: () => boolean | Promise<boolean>): Promise<void> {
+  for (let tries = 0; tries < 100 && !(await check()); tries += 1) {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 }

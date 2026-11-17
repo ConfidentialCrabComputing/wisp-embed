@@ -2,99 +2,123 @@ import { sseFrame } from "@wisp-embed/protocol/sse";
 import { turnRequestSchema } from "@wisp-embed/protocol/turn";
 import type { TurnFailureReason } from "@wisp-embed/protocol/turn";
 import type { Hono } from "hono";
-import type { AssistantDocument } from "./assistantDocument.js";
+import type pg from "pg";
 import { reconcileWithdrawnModels } from "./assistants.js";
-import { preflight, requireSessionToken, varyOnOrigin } from "./browserAccess.js";
+import { preflight, requireSessionToken, scopeOf, varyOnOrigin } from "./browserAccess.js";
 import type { Catalogue } from "./catalogue.js";
-import type { Queryable } from "./database.js";
+import { acceptTurn, settleTurn } from "./conversations.js";
+import type { Settlement } from "./conversations.js";
+import type { EntryContent } from "./entryCodec.js";
+import { parseUUID } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
 import type { Outcome } from "./log.js";
 import { streamModel, TurnFailure } from "./modelStream.js";
 import type { ModelCall, ModelMessage, ProxySettings } from "./modelStream.js";
+import { assembleRequest } from "./requestAssembly.js";
+import { provisionalTitle, titleConversation } from "./titles.js";
 
-const turnRoute = "/v1/assistants/:assistantID/turns";
+const turnRoute = "/v1/assistants/:assistantID/conversations/:conversationID/turns";
+const maxQueuedBytes = 1024 * 1024;
+const maxAnswerBytes = 1024 * 1024;
+const leaseMarginSeconds = 30;
 
 type UnsequencedEvent =
+  | { kind: "turn.started"; turnID: string; expiresAt: string }
   | { kind: "text.delta"; text: string }
   | { kind: "turn.completed" }
   | { kind: "turn.failed"; failure: { reason: TurnFailureReason } };
 
-type Send = (event: UnsequencedEvent) => Promise<void>;
+type Send = (event: UnsequencedEvent) => void;
 
 const encoder = new TextEncoder();
 
 /*
- * Answers with a server-sent event stream fed by produce. Each send waits
- * until the browser has taken the previous frames, so a slow reader slows the
- * model stream instead of filling memory. A browser that goes away cancels
- * the stream, which aborts the signal given to produce.
+ * Answers with a server-sent event stream fed by produce, without ever making
+ * produce wait for the browser: frames are queued in order, and a browser that
+ * leaves or lets more than 1 MB pile up is detached. The Turn itself carries
+ * on, so its outcome is stored whatever happens to the connection.
  */
-function sseResponse(produce: (send: Send, signal: AbortSignal) => Promise<void>): Response {
-  const controller = new AbortController();
-  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+function sseResponse(produce: (send: Send) => Promise<void>): Response {
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>({}, new ByteLengthQueuingStrategy({ highWaterMark: maxQueuedBytes }));
   const writer = writable.getWriter();
-  writer.closed.catch(() => controller.abort());
-  let seq = 0;
-  const send: Send = async (event) => {
-    seq += 1;
-    await writer.write(encoder.encode(sseFrame(String(seq), JSON.stringify({ seq, ...event })))).catch(() => controller.abort());
+  let detached = false;
+  const detach = () => {
+    if (!detached) {
+      detached = true;
+      void writer.abort().catch(() => undefined);
+    }
   };
-  void produce(send, controller.signal)
+  writer.closed.catch(detach);
+  let seq = 0;
+  const send: Send = (event) => {
+    seq += 1;
+    if (detached) {
+      return;
+    }
+    void writer.write(encoder.encode(sseFrame(String(seq), JSON.stringify({ seq, ...event })))).catch(detach);
+    if ((writer.desiredSize ?? 0) < 0) {
+      detach();
+    }
+  };
+  void produce(send)
     .catch(() => undefined)
-    .finally(() => writer.close().catch(() => undefined));
+    .finally(() => {
+      if (!detached) {
+        void writer.close().catch(() => undefined);
+      }
+    });
   return new Response(readable, {
     headers: { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" },
   });
 }
 
-function variableValue(promptVariables: Record<string, string>, name: string): string {
-  if (!Object.hasOwn(promptVariables, name)) {
-    return "";
-  }
-  return promptVariables[name] ?? "";
-}
+type ModelResult = { content: EntryContent; outcome: Outcome };
 
-function turnMessages(document: AssistantDocument, promptVariables: Record<string, string>, text: string): ModelMessage[] {
-  const messages: ModelMessage[] = [{ role: "system", content: document.prompt.template }];
-  if (document.prompt.variables.length > 0) {
-    const resolved = Object.fromEntries(document.prompt.variables.map((name) => [name, variableValue(promptVariables, name)]));
-    messages.push({ role: "system", content: `Prompt Variables of this conversation, as JSON: ${JSON.stringify(resolved)}` });
-  }
-  messages.push({ role: "user", content: text });
-  return messages;
-}
-
-async function runTurn(call: ModelCall, messages: ModelMessage[], send: Send, signal: AbortSignal): Promise<Outcome> {
-  let outcome: Outcome = "completed";
+async function runModel(call: ModelCall, messages: ModelMessage[], send: Send, timeoutMs: number): Promise<ModelResult> {
+  let text = "";
+  let answerBytes = 0;
   try {
-    for await (const delta of streamModel(call, messages, signal)) {
-      await send({ kind: "text.delta", text: delta });
+    for await (const delta of streamModel(call, messages, AbortSignal.timeout(timeoutMs))) {
+      text += delta;
+      answerBytes += Buffer.byteLength(delta, "utf8");
+      if (answerBytes > maxAnswerBytes) {
+        throw new TurnFailure("modelFailed", "answerTooLong");
+      }
+      send({ kind: "text.delta", text: delta });
     }
-    await send({ kind: "turn.completed" });
+    return { content: { kind: "assistantMessage", text }, outcome: "completed" };
   } catch (error) {
-    let reason: TurnFailureReason = "modelFailed";
-    outcome = "internalError";
     if (error instanceof TurnFailure) {
-      reason = error.reason;
-      outcome = error.outcome;
+      return { content: { kind: "turnFailed", reason: error.reason }, outcome: error.outcome };
     }
-    await send({ kind: "turn.failed", failure: { reason } });
+    return { content: { kind: "turnFailed", reason: "modelFailed" }, outcome: "internalError" };
   }
-  if (signal.aborted) {
-    return "clientDisconnected";
+}
+
+function turnEnding(settlement: Settlement, result: ModelResult): { terminal?: UnsequencedEvent; outcome: Outcome } {
+  if (settlement === "deleted") {
+    return { outcome: "conversationDeleted" };
   }
-  return outcome;
+  if (settlement === "expired") {
+    return { terminal: { kind: "turn.failed", failure: { reason: "turnExpired" } }, outcome: "turnExpired" };
+  }
+  if (result.content.kind === "turnFailed") {
+    return { terminal: { kind: "turn.failed", failure: { reason: result.content.reason } }, outcome: result.outcome };
+  }
+  return { terminal: { kind: "turn.completed" }, outcome: result.outcome };
 }
 
 export function registerTurnRoute(
   app: Hono<Environment>,
   http: Http,
-  dependencies: { pool: Queryable; sessionTokenKey: Buffer; catalogue: Catalogue; proxy: ProxySettings },
+  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; catalogue: Catalogue; proxy: ProxySettings; turnTimeoutMs: number },
 ): void {
-  app.options(turnRoute, preflight(http, dependencies, turnRoute));
+  const { pool, catalogue } = dependencies;
+  const leaseSeconds = Math.ceil(dependencies.turnTimeoutMs / 1000) + leaseMarginSeconds;
+  app.options(turnRoute, preflight(http, dependencies, turnRoute, ["POST"]));
   app.post(turnRoute, varyOnOrigin, requireSessionToken(http, dependencies, turnRoute), http.limitBody(turnRoute), async (context) => {
-    const { claims, assistant } = context.get("admission");
-    const document = assistant.document;
+    const admission = context.get("admission");
+    const scope = scopeOf(admission);
     if ((context.req.header("content-type") ?? "").split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
       return http.fail(context, turnRoute, 415, "unsupportedMediaType");
     }
@@ -102,15 +126,42 @@ export function registerTurnRoute(
     if (request instanceof Response) {
       return request;
     }
-    let model = dependencies.catalogue.find(document.model);
+    const conversationID = parseUUID(context.req.param("conversationID"));
+    if (!conversationID) {
+      return http.fail(context, turnRoute, 404, "conversationNotFound");
+    }
+    const document = admission.assistant.document;
+    let model = catalogue.find(document.model);
     if (!model) {
-      await reconcileWithdrawnModels(dependencies.pool, dependencies.catalogue, assistant.assistantID);
-      model = dependencies.catalogue.defaultModel;
+      await reconcileWithdrawnModels(pool, catalogue, admission.assistant.assistantID);
+      model = catalogue.defaultModel;
+    }
+    const accepted = await acceptTurn(pool, scope, conversationID, { text: request.message.text, provisionalTitle: provisionalTitle(request.message.text), leaseSeconds });
+    if (accepted.state === "notFound") {
+      return http.fail(context, turnRoute, 404, "conversationNotFound");
+    }
+    if (accepted.state === "busy") {
+      return http.fail(context, turnRoute, 409, "turnInProgress");
     }
     const call = { proxy: dependencies.proxy, model };
-    const messages = turnMessages(document, claims.promptVariables, request.message.text);
-    return sseResponse(async (send, signal) => {
-      http.record(context, turnRoute, 200, await runTurn(call, messages, send, signal));
+    const messages = assembleRequest(document, admission.claims.promptVariables, accepted.history, request.message.text);
+    const firstExchange = !accepted.history.some((entry) => entry.content.kind === "assistantMessage");
+    return sseResponse(async (send) => {
+      send({ kind: "turn.started", turnID: accepted.turnID, expiresAt: accepted.expiresAt });
+      const result = await runModel(call, messages, send, dependencies.turnTimeoutMs);
+      const settlement = await settleTurn(pool, scope, conversationID, accepted.turnID, result.content).catch(() => undefined);
+      if (!settlement) {
+        http.record(context, turnRoute, 200, "internalError");
+        return;
+      }
+      const ending = turnEnding(settlement, result);
+      if (ending.terminal) {
+        send(ending.terminal);
+      }
+      http.record(context, turnRoute, 200, ending.outcome);
+      if (settlement === "stored" && firstExchange && result.content.kind === "assistantMessage") {
+        void titleConversation(pool, scope, conversationID, call, { question: request.message.text, answer: result.content.text });
+      }
     });
   });
 }

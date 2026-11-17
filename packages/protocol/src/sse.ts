@@ -46,8 +46,11 @@ export async function* readSSE(body: ReadableStream<Uint8Array>): AsyncGenerator
   const decoder = new TextDecoder();
   let buffer = "";
   try {
-    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-      buffer = normalizeLineEndings(buffer + decoder.decode(chunk.value, { stream: true }), false);
+    let done = false;
+    while (!done) {
+      const chunk = await reader.read();
+      done = chunk.done;
+      buffer = normalizeLineEndings(buffer + decoder.decode(chunk.value, { stream: !done }), done);
       let boundary = buffer.indexOf("\n\n");
       while (boundary >= 0) {
         const parsed = parseEvent(buffer.slice(0, boundary));
@@ -57,10 +60,6 @@ export async function* readSSE(body: ReadableStream<Uint8Array>): AsyncGenerator
         }
         boundary = buffer.indexOf("\n\n");
       }
-    }
-    const rest = parseEvent(normalizeLineEndings(buffer + decoder.decode(), true).trim());
-    if (rest) {
-      yield rest;
     }
   } finally {
     await reader.cancel().catch(() => undefined);

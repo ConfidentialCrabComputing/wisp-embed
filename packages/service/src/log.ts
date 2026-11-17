@@ -9,6 +9,12 @@ export type Outcome =
   | "tokenExpired"
   | "originNotAllowed"
   | "preflightRefused"
+  | "conversationNotFound"
+  | "turnInProgress"
+  | "turnExpired"
+  | "conversationDeleted"
+  | "turnTimedOut"
+  | "answerTooLong"
   | "invalidRequest"
   | "payloadTooLarge"
   | "unsupportedMediaType"
@@ -23,8 +29,7 @@ export type Outcome =
   | "streamMalformed"
   | "streamBroken"
   | "streamIncomplete"
-  | "stalled"
-  | "clientDisconnected";
+  | "stalled";
 
 export interface LogRecord {
   route: string;

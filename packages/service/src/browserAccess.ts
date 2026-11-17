@@ -4,6 +4,7 @@ import type { AssistantDocument } from "./assistantDocument.js";
 import { findDocument, readAssistant } from "./assistants.js";
 import type { StoredAssistant } from "./assistants.js";
 import type { Queryable } from "./database.js";
+import type { ConversationScope } from "./entryCodec.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import { verifySessionToken } from "./sessionTokens.js";
@@ -12,6 +13,10 @@ import type { SessionTokenClaims } from "./sessionTokens.js";
 export interface Admission {
   claims: SessionTokenClaims;
   assistant: StoredAssistant;
+}
+
+export function scopeOf(admission: Admission): ConversationScope {
+  return { organizationID: admission.claims.organizationID, assistantID: admission.claims.assistantID, endUserID: admission.claims.endUserID };
 }
 
 const allowedRequestHeaders = ["authorization", "content-type"];
@@ -37,7 +42,7 @@ function presentedToken(context: AppContext): string {
   return presented;
 }
 
-export function preflight(http: Http, dependencies: { pool: Queryable }, route: string) {
+export function preflight(http: Http, dependencies: { pool: Queryable }, route: string, methods: string[]) {
   const preflightRoute = `${route} (preflight)`;
   return async (context: Context<Environment>) => {
     const origin = context.req.header("origin");
@@ -53,7 +58,7 @@ export function preflight(http: Http, dependencies: { pool: Queryable }, route: 
     const allowed =
       origin !== undefined &&
       document?.allowedOrigins.includes(origin) === true &&
-      context.req.header("access-control-request-method") === "POST" &&
+      methods.includes(context.req.header("access-control-request-method") ?? "") &&
       requestedHeaders.every((name) => allowedRequestHeaders.includes(name));
     if (!allowed) {
       http.record(context, preflightRoute, 403, "preflightRefused");
@@ -62,7 +67,7 @@ export function preflight(http: Http, dependencies: { pool: Queryable }, route: 
     http.record(context, preflightRoute, 204, "completed");
     return context.body(null, 204, {
       "access-control-allow-origin": origin,
-      "access-control-allow-methods": "POST",
+      "access-control-allow-methods": methods.join(", "),
       "access-control-allow-headers": allowedRequestHeaders.join(", "),
       "access-control-max-age": "600",
       vary: preflightVary,

@@ -20,6 +20,6 @@ describe("turn events", () => {
   });
 
   it("keeps the Assistant id a single path segment", () => {
-    expect(turnPath("a/b c")).toBe("/v1/assistants/a%2Fb%20c/turns");
+    expect(turnPath("a/b c", "d/e")).toBe("/v1/assistants/a%2Fb%20c/conversations/d%2Fe/turns");
   });
 });

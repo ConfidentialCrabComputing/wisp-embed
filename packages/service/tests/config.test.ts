@@ -22,6 +22,7 @@ describe("parseConfig", () => {
       oidcClientID: "client",
       proxyRefreshToken: "secret-refresh-token",
       stallTimeoutMs: 60000,
+      turnTimeoutMs: 300000,
       rootKey: Buffer.alloc(32, 0xab),
       operatorToken: undefined,
     });

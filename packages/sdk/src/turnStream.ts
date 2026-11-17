@@ -1,0 +1,71 @@
+import { readSSE } from "@wisp-embed/protocol/sse";
+import { knownKinds, sequencedEventSchema, turnEventSchema } from "@wisp-embed/protocol/turn";
+import type { OpenTurn, TurnEvent, TurnFailureReason } from "@wisp-embed/protocol/turn";
+import { jsonOf } from "./transport.js";
+import type { LocalFailureReason } from "./transport.js";
+
+export type TurnOutcome = { status: "completed"; text: string } | { status: "failed"; reason: TurnFailureReason | LocalFailureReason; httpStatus?: number };
+
+export const connectionLost: TurnOutcome = { status: "failed", reason: "connectionLost" };
+const protocolError: TurnOutcome = { status: "failed", reason: "protocolError" };
+
+/*
+ * Reads one Turn's stream until its terminal event, gathering the answer's
+ * text. Sequence numbers must strictly increase and equal the SSE id; unknown
+ * kinds are skipped so a newer service stays readable. A stream that ends or
+ * breaks before the terminal event is a lost connection, reported with the
+ * Turn it had started so the caller can recover the stored outcome; errors
+ * thrown by onEvent reach the caller.
+ */
+export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((event: TurnEvent) => void) | undefined): Promise<{ outcome: TurnOutcome; started?: OpenTurn }> {
+  const frames = readSSE(body);
+  let lastSeq = 0;
+  let text = "";
+  let started: OpenTurn | undefined;
+  try {
+    for (;;) {
+      let next: IteratorResult<{ data: string; eventID?: string }>;
+      try {
+        next = await frames.next();
+      } catch {
+        return { outcome: connectionLost, started };
+      }
+      if (next.done) {
+        return { outcome: connectionLost, started };
+      }
+      const payload = jsonOf(next.value.data);
+      const sequenced = sequencedEventSchema.safeParse(payload);
+      if (!sequenced.success || sequenced.data.seq <= lastSeq || next.value.eventID !== String(sequenced.data.seq)) {
+        return { outcome: protocolError };
+      }
+      lastSeq = sequenced.data.seq;
+      if (!knownKinds.includes(sequenced.data.kind)) {
+        continue;
+      }
+      const event = turnEventSchema.safeParse(payload);
+      if (!event.success) {
+        return { outcome: protocolError };
+      }
+      const startsNow = event.data.kind === "turn.started";
+      const alreadyStarted = started !== undefined;
+      if (startsNow === alreadyStarted) {
+        return { outcome: protocolError };
+      }
+      onEvent?.(event.data);
+      if (event.data.kind === "turn.started") {
+        started = { turnID: event.data.turnID, expiresAt: event.data.expiresAt };
+      }
+      if (event.data.kind === "text.delta") {
+        text += event.data.text;
+      }
+      if (event.data.kind === "turn.completed") {
+        return { outcome: { status: "completed", text } };
+      }
+      if (event.data.kind === "turn.failed") {
+        return { outcome: { status: "failed", reason: event.data.failure.reason } };
+      }
+    }
+  } finally {
+    await frames.return(undefined);
+  }
+}

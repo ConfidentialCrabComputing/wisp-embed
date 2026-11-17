@@ -4,7 +4,7 @@ import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
-import { databaseURL, startStack } from "../helpers/stack.js";
+import { databaseURL, modelRequests, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
@@ -40,8 +40,7 @@ function statusForDeclaredLength(path: string, bytes: number): Promise<number> {
 }
 
 function systemPrompts(): string[] {
-  return stack.fake.requests
-    .filter((request) => request.path === "/v1/chat/completions")
+  return modelRequests(stack.fake)
     .map((request) => (JSON.parse(request.body) as { messages: { content: string }[] }).messages[0]?.content ?? "");
 }
 
@@ -138,15 +137,15 @@ describe("Assistant documents", () => {
 
 describe("Turns use the current Assistant document", () => {
   it("sends a replaced prompt on the next Turn of an existing SDK conversation", async () => {
-    expect(await stack.conversation.sendMessage("first")).toEqual({ status: "completed" });
+    expect(await stack.conversation.sendMessage("first")).toMatchObject({ status: "completed" });
     const prompt = { template: "You now answer as {{role}} for {{plan}}.", variables: ["role", "plan"] };
     expect((await call(stack.service.url, "PUT", itemPath(stack.assistant.assistantID), { key: stack.key, body: testDocument({ prompt }) })).status).toBe(200);
-    expect(await stack.conversation.sendMessage("second")).toEqual({ status: "completed" });
+    expect(await stack.conversation.sendMessage("second")).toMatchObject({ status: "completed" });
     expect(systemPrompts()).toEqual(["You help the user of the {{plan}} plan.", "You now answer as {{role}} for {{plan}}."]);
   });
 
   it("answers the next Turn of a deleted Assistant with 404, although the conversation's token is still valid", async () => {
-    expect(await stack.conversation.sendMessage("first")).toEqual({ status: "completed" });
+    expect(await stack.conversation.sendMessage("first")).toMatchObject({ status: "completed" });
     expect((await call(stack.service.url, "DELETE", itemPath(stack.assistant.assistantID), { key: stack.key })).status).toBe(204);
     expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 404 });
   });

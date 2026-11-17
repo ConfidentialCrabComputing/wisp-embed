@@ -5,7 +5,8 @@
   "exports": {
     "./turn": "./src/turn.ts",
     "./sse": "./src/sse.ts",
-    "./sessionToken": "./src/sessionToken.ts"
+    "./sessionToken": "./src/sessionToken.ts",
+    "./conversation": "./src/conversation.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

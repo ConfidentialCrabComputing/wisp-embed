@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type pg from "pg";
 import { registerAPIKeyRoutes } from "./apiKeyRoutes.js";
 import { registerAssistantRoutes } from "./assistantRoutes.js";
+import { registerConversationRoutes } from "./conversationRoutes.js";
 import { createHttp } from "./http.js";
 import type { Environment } from "./http.js";
 import type { LogSink } from "./log.js";
@@ -19,6 +20,7 @@ export interface AppDependencies {
   operatorToken: string | undefined;
   catalogue: Catalogue;
   proxy: ProxySettings;
+  turnTimeoutMs: number;
 }
 
 export function createApp(dependencies: AppDependencies, log: LogSink): Hono<Environment> {
@@ -33,6 +35,7 @@ export function createApp(dependencies: AppDependencies, log: LogSink): Hono<Env
   registerAPIKeyRoutes(app, http, dependencies);
   registerModelRoutes(app, http, dependencies);
   registerSessionTokenRoutes(app, http, dependencies);
+  registerConversationRoutes(app, http, dependencies);
   registerTurnRoute(app, http, dependencies);
   app.notFound((context) => http.fail(context, "unmatched", 404, "routeNotFound"));
   app.onError((_error, context) => http.fail(context, "unknown", 500, "internalError"));

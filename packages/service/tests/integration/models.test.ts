@@ -1,7 +1,6 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createConversation } from "@wisp-embed/sdk/conversation";
 import type { Conversation } from "@wisp-embed/sdk/conversation";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -13,7 +12,7 @@ import type { TestAssistant } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
 import type { FakeProxy, Scenario } from "../helpers/fakeProxy.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
-import { fixtureCatalogue, fixtureCataloguePath, serviceConfig, tokenSource } from "../helpers/stack.js";
+import { fixtureCatalogue, fixtureCataloguePath, createConversationFor, modelRequests, serviceConfig } from "../helpers/stack.js";
 
 const database = isolatedDatabase("wisp_embed_models");
 const fixture = fixtureCatalogue();
@@ -64,7 +63,7 @@ async function stop(service: RunningService): Promise<void> {
 }
 
 function pinnedModels(): string[] {
-  return fake.requests.filter((request) => request.path === "/v1/chat/completions").map((request) => String((JSON.parse(request.body) as { model: string }).model));
+  return modelRequests(fake).map((request) => String((JSON.parse(request.body) as { model: string }).model));
 }
 
 function read(service: RunningService, key: string, assistantID: string): Promise<TestAssistant> {
@@ -138,7 +137,9 @@ describe("an Assistant's model", () => {
     const moved = await read(after, key, assistantID);
     expect(moved.document.model).toBe("fake-model");
     expect(moved.modelWithdrawal).toEqual({ previousModelID: "fake-other", movedAt: expect.any(String) });
-    expect(await createConversation({ serviceURL: after.url, assistantID, getSessionToken: tokenSource(after.url, key, assistantID) }).sendMessage("Hi")).toEqual({ status: "completed" });
+    const reopened = await createConversationFor(after.url, key, assistantID);
+    expect(await reopened.conversation.sendMessage("Hi")).toMatchObject({ status: "completed" });
+    reopened.client.close();
     expect(pinnedModels()).toEqual(["fake-a:fixed:fake-model"]);
     const saved = await call<TestAssistant>(after.url, "PUT", `/v1/assistants/${assistantID}`, { key, body: moved.document });
     expect([saved.status, saved.body.modelWithdrawal, saved.body.document.model]).toEqual([200, null, "fake-model"]);
@@ -166,7 +167,9 @@ describe("an Assistant's model", () => {
     const { key } = (await createTestOrganization(service.url)).bootstrapKey;
     const { assistantID } = await createTestAssistant(service.url, key);
     await isolated.query("UPDATE assistants SET document = jsonb_set(document, '{model}', '\"retired\"') WHERE assistant_id = $1", [assistantID]);
-    expect(await createConversation({ serviceURL: service.url, assistantID, getSessionToken: tokenSource(service.url, key, assistantID) }).sendMessage("Hi")).toEqual({ status: "completed" });
+    const opened = await createConversationFor(service.url, key, assistantID);
+    expect(await opened.conversation.sendMessage("Hi")).toMatchObject({ status: "completed" });
+    opened.client.close();
     expect(pinnedModels()).toEqual(["fake-a:fixed:fake-model"]);
     expect((await read(service, key, assistantID)).modelWithdrawal?.previousModelID).toBe("retired");
   });
@@ -177,18 +180,18 @@ describe("pinned providers", () => {
     const service = await startOn(fixtureCataloguePath);
     const { key } = (await createTestOrganization(service.url)).bootstrapKey;
     const { assistantID } = await createTestAssistant(service.url, key);
-    return createConversation({ serviceURL: service.url, assistantID, getSessionToken: tokenSource(service.url, key, assistantID) });
+    return (await createConversationFor(service.url, key, assistantID)).conversation;
   }
 
   it("moves on to the next evaluated provider when one fails before its stream starts", async () => {
     fake.set({ failingProviders: ["fake-a"] });
-    expect(await (await conversation()).sendMessage("Hi")).toEqual({ status: "completed" });
+    expect(await (await conversation()).sendMessage("Hi")).toMatchObject({ status: "completed" });
     expect(pinnedModels()).toEqual(["fake-a:fixed:fake-model", "fake-b:fixed:fake-model"]);
   });
 
   it("moves on to the next evaluated provider when the connection for one fails", async () => {
     fake.set({ unreachableProviders: ["fake-a"] });
-    expect(await (await conversation()).sendMessage("Hi")).toEqual({ status: "completed" });
+    expect(await (await conversation()).sendMessage("Hi")).toMatchObject({ status: "completed" });
     expect(pinnedModels()).toEqual(["fake-a:fixed:fake-model", "fake-b:fixed:fake-model"]);
   });
 

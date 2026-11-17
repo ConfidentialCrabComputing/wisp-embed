@@ -1,23 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
-import { createConversation } from "../src/conversation.js";
-import type { Conversation } from "../src/conversation.js";
+import { createAssistantClient } from "../src/client.js";
+import type { AssistantClient } from "../src/client.js";
 
 const minute = 60 * 1000;
-let conversation: Conversation | undefined;
+let client: AssistantClient | undefined;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-11-17T12:00:00Z") });
 });
 
 afterEach(() => {
-  conversation?.close();
-  conversation = undefined;
+  client?.close();
+  client = undefined;
   vi.useRealTimers();
 });
 
 function completed(): Response {
-  return new Response('id: 1\ndata: {"seq":1,"kind":"turn.completed"}\n\n', { headers: { "content-type": "text/event-stream" } });
+  return new Response('id: 1\ndata: {"seq":1,"kind":"turn.started","turnID":"t","expiresAt":"2099-01-01T00:00:00Z"}\n\nid: 2\ndata: {"seq":2,"kind":"turn.completed"}\n\n', {
+    headers: { "content-type": "text/event-stream" },
+  });
 }
 
 function expired(): Response {
@@ -31,16 +33,17 @@ function setUp(answers: (() => Response)[] = []) {
     return { token: `wst_${minted}`, expiresIn: 900 };
   });
   const fetcher = vi.fn<typeof fetch>(async () => (answers.shift() ?? completed)());
-  conversation = createConversation({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken, fetch: fetcher });
+  client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken, fetch: fetcher });
+  const conversation = client.openConversation("c");
   const sentWith = () => fetcher.mock.calls.map(([, init]) => (init?.headers as Record<string, string>).authorization);
-  return { getSessionToken, fetcher, sentWith, conversation };
+  return { getSessionToken, fetcher, sentWith, conversation, client };
 }
 
 describe("Session Tokens in the SDK", () => {
   it("asks for a token before the first Turn, not before", async () => {
     const { getSessionToken, sentWith, conversation } = setUp();
     expect(getSessionToken).not.toHaveBeenCalled();
-    expect(await conversation.sendMessage("Hi")).toEqual({ status: "completed" });
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "completed", text: "" });
     expect(sentWith()).toEqual(["Bearer wst_1"]);
   });
 
@@ -66,9 +69,9 @@ describe("Session Tokens in the SDK", () => {
 
   it("recovers one tokenExpired answer with a fresh token, but not a second", async () => {
     const once = setUp([expired]);
-    expect(await once.conversation.sendMessage("Hi")).toEqual({ status: "completed" });
+    expect(await once.conversation.sendMessage("Hi")).toEqual({ status: "completed", text: "" });
     expect(once.sentWith()).toEqual(["Bearer wst_1", "Bearer wst_2"]);
-    once.conversation.close();
+    once.client.close();
     const twice = setUp([expired, expired]);
     expect(await twice.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", httpStatus: 401 });
     expect(twice.sentWith()).toEqual(["Bearer wst_1", "Bearer wst_2"]);
@@ -77,7 +80,7 @@ describe("Session Tokens in the SDK", () => {
   it("shares one refresh between concurrent Turns that were told the token expired", async () => {
     const { getSessionToken, sentWith, conversation } = setUp([expired, expired]);
     const outcomes = await Promise.all([conversation.sendMessage("a"), conversation.sendMessage("b")]);
-    expect(outcomes).toEqual([{ status: "completed" }, { status: "completed" }]);
+    expect(outcomes).toEqual([{ status: "completed", text: "" }, { status: "completed", text: "" }]);
     expect(getSessionToken).toHaveBeenCalledTimes(2);
     expect(sentWith()).toEqual(["Bearer wst_1", "Bearer wst_1", "Bearer wst_2", "Bearer wst_2"]);
   });
@@ -95,8 +98,8 @@ describe("Session Tokens in the SDK", () => {
     ];
     for (const getSessionToken of failing) {
       const fetcher = vi.fn<typeof fetch>();
-      const refused = createConversation({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken: getSessionToken as () => Promise<SessionToken>, fetch: fetcher });
-      expect(await refused.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated" });
+      const refused = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken: getSessionToken as () => Promise<SessionToken>, fetch: fetcher });
+      expect(await refused.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated" });
       expect(fetcher).not.toHaveBeenCalled();
       refused.close();
     }
@@ -109,9 +112,10 @@ describe("Session Tokens in the SDK", () => {
         throw new Error("not ready");
       })
       .mockResolvedValue({ token: "wst_ok", expiresIn: 900 });
-    conversation = createConversation({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken, fetch: vi.fn<typeof fetch>(async () => completed()) });
+    client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken, fetch: vi.fn<typeof fetch>(async () => completed()) });
+    const conversation = client.openConversation("c");
     expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated" });
-    expect(await conversation.sendMessage("Hi")).toEqual({ status: "completed" });
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "completed", text: "" });
     expect(getSessionToken).toHaveBeenCalledTimes(2);
   });
 
@@ -121,14 +125,14 @@ describe("Session Tokens in the SDK", () => {
     expect(getSessionToken).toHaveBeenCalledTimes(1);
   });
 
-  it("stops renewing once closed, even when a refresh was in flight", async () => {
+  it("settles a request still waiting for its token when closed, and stops renewing", async () => {
     let release: (value: SessionToken) => void = () => undefined;
     const getSessionToken = vi.fn(() => new Promise<SessionToken>((resolve) => (release = resolve)));
-    conversation = createConversation({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken, fetch: vi.fn<typeof fetch>(async () => completed()) });
-    const pending = conversation.sendMessage("Hi");
-    conversation.close();
+    client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken, fetch: vi.fn<typeof fetch>(async () => completed()) });
+    const pending = client.openConversation("c").sendMessage("Hi");
+    client.close();
     release({ token: "wst_late", expiresIn: 900 });
-    expect(await pending).toEqual({ status: "completed" });
+    expect(await pending).toEqual({ status: "failed", reason: "connectionLost" });
     await vi.advanceTimersByTimeAsync(30 * minute);
     expect(getSessionToken).toHaveBeenCalledTimes(1);
   });

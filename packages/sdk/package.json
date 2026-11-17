@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./conversation": "./src/conversation.ts"
+    "./client": "./src/client.ts",
+    "./conversation": "./src/conversation.ts",
+    "./turnStream": "./src/turnStream.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

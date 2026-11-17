@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createConversation } from "../src/conversation.js";
-import type { Conversation } from "../src/conversation.js";
+import { createAssistantClient } from "../src/client.js";
+import type { AssistantClient } from "../src/client.js";
 
-const opened: Conversation[] = [];
+const opened: AssistantClient[] = [];
 
 afterEach(() => {
-  for (const conversation of opened.splice(0)) {
-    conversation.close();
+  for (const client of opened.splice(0)) {
+    client.close();
   }
 });
 
@@ -35,39 +35,44 @@ function event(seq: number, rest: Record<string, unknown>): Frame {
   return { eventID: String(seq), data: { seq, ...rest } };
 }
 
+const started = event(1, { kind: "turn.started", turnID: "t", expiresAt: "2099-01-01T00:00:00Z" });
+
 function conversationAnswering(response: () => Response | Promise<Response>) {
   const fetcher = vi.fn<typeof fetch>(async () => response());
-  const conversation = createConversation({ serviceURL: "https://embed.example/", assistantID: "a b", getSessionToken, fetch: fetcher });
-  opened.push(conversation);
-  return { fetcher, conversation };
+  const client = createAssistantClient({ serviceURL: "https://embed.example/", assistantID: "a b", getSessionToken, fetch: fetcher });
+  opened.push(client);
+  return { fetcher, conversation: client.openConversation("c") };
 }
 
-describe("createConversation", () => {
+describe("a Conversation", () => {
   it("posts the message to the Assistant's Turn route and reports events until completed", async () => {
-    const { fetcher, conversation } = conversationAnswering(() => sse([event(1, { kind: "text.delta", text: "Hi" }), event(2, { kind: "turn.completed" })]));
+    const { fetcher, conversation } = conversationAnswering(() => sse([started, event(2, { kind: "text.delta", text: "Hi" }), event(3, { kind: "turn.completed" })]));
     const onEvent = vi.fn();
-    expect(await conversation.sendMessage("Hello", { onEvent })).toEqual({ status: "completed" });
+    expect(await conversation.sendMessage("Hello", { onEvent })).toEqual({ status: "completed", text: "Hi" });
     expect(onEvent.mock.calls.map(([received]) => received)).toEqual([
-      { seq: 1, kind: "text.delta", text: "Hi" },
-      { seq: 2, kind: "turn.completed" },
+      { seq: 1, kind: "turn.started", turnID: "t", expiresAt: "2099-01-01T00:00:00Z" },
+      { seq: 2, kind: "text.delta", text: "Hi" },
+      { seq: 3, kind: "turn.completed" },
     ]);
     const [url, init] = fetcher.mock.calls[0] ?? [];
-    expect(url).toBe("https://embed.example/v1/assistants/a%20b/turns");
+    expect(url).toBe("https://embed.example/v1/assistants/a%20b/conversations/c/turns");
     expect(init).toMatchObject({ method: "POST", credentials: "omit", body: JSON.stringify({ message: { text: "Hello" } }) });
     expect(init?.headers).toEqual({ authorization: "Bearer wst_test", "content-type": "application/json", accept: "text/event-stream" });
   });
 
   it("reports a failed Turn with its reason and skips unknown kinds", async () => {
     const { conversation } = conversationAnswering(() =>
-      sse([event(1, { kind: "tool.call", name: "x" }), event(2, { kind: "turn.failed", failure: { reason: "modelFailed" } })]),
+      sse([started, event(2, { kind: "tool.call", name: "x" }), event(3, { kind: "turn.failed", failure: { reason: "modelFailed" } })]),
     );
     expect(await conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "modelFailed" });
   });
 
   it("treats broken numbering, a mismatched id, bad JSON or a malformed known event as a protocol error", async () => {
     const streams: Frame[][] = [
-      [event(2, { kind: "text.delta", text: "a" }), event(2, { kind: "turn.completed" })],
-      [{ eventID: "9", data: { seq: 1, kind: "turn.completed" } }],
+      [started, event(3, { kind: "text.delta", text: "a" }), event(3, { kind: "turn.completed" })],
+      [started, { eventID: "9", data: { seq: 2, kind: "turn.completed" } }],
+      [event(1, { kind: "text.delta", text: "before the start" })],
+      [started, event(2, { kind: "turn.started", turnID: "u", expiresAt: "2099-01-01T00:00:00Z" })],
       [{ data: { seq: 1, kind: "turn.completed" } }],
       [{ eventID: "1", data: "not json" }],
       [event(1, { kind: "text.delta" })],
@@ -79,14 +84,13 @@ describe("createConversation", () => {
   });
 
   it("reports a lost connection when the stream ends early, breaks or never starts", async () => {
-    const ended = conversationAnswering(() => sse([event(1, { kind: "text.delta", text: "a" })]));
+    const ended = conversationAnswering(() => sse([]));
     expect(await ended.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "connectionLost" });
     const broken = conversationAnswering(
       () =>
         new Response(
           new ReadableStream({
             start(controller) {
-              controller.enqueue(new TextEncoder().encode('id: 1\ndata: {"seq":1,"kind":"text.delta","text":"a"}\n\n'));
               controller.error(new Error("reset"));
             },
           }),
@@ -103,7 +107,7 @@ describe("createConversation", () => {
   });
 
   it("lets an error thrown by onEvent reach the caller", async () => {
-    const { conversation } = conversationAnswering(() => sse([event(1, { kind: "turn.completed" })]));
+    const { conversation } = conversationAnswering(() => sse([started, event(2, { kind: "turn.completed" })]));
     await expect(
       conversation.sendMessage("Hello", {
         onEvent: () => {
@@ -114,10 +118,10 @@ describe("createConversation", () => {
   });
 
   it("uses the global fetch by default", async () => {
-    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(sse([event(1, { kind: "turn.completed" })]));
-    const conversation = createConversation({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken });
-    opened.push(conversation);
-    expect(await conversation.sendMessage("Hello")).toEqual({ status: "completed" });
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(sse([started, event(2, { kind: "turn.completed" })]));
+    const client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken });
+    opened.push(client);
+    expect(await client.openConversation("c").sendMessage("Hello")).toEqual({ status: "completed", text: "" });
     expect(spy).toHaveBeenCalledOnce();
     spy.mockRestore();
   });

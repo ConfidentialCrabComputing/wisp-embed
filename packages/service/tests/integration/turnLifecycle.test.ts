@@ -1,0 +1,198 @@
+import { turnPath } from "@wisp-embed/protocol/turn";
+import { createAssistantClient } from "@wisp-embed/sdk/client";
+import pg from "pg";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
+import { databaseURL, modelRequests, postTurn, startStack, tokenSource, waitFor } from "../helpers/stack.js";
+import type { Stack } from "../helpers/stack.js";
+
+const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
+let stack: Stack;
+
+beforeEach(async () => {
+  stack = await startStack();
+});
+
+afterEach(async () => {
+  await stack.close();
+});
+
+afterAll(async () => {
+  await database.end();
+});
+
+async function entryKinds(conversationID: string): Promise<string[]> {
+  const { rows } = await database.query<{ kind: string }>("SELECT kind FROM conversation_entries WHERE conversation_id = $1 ORDER BY sequence", [conversationID]);
+  return rows.map((row) => row.kind);
+}
+
+async function untilModelCalled(): Promise<void> {
+  await waitFor(() => modelRequests(stack.fake).length > 0);
+}
+
+function cuttingFetch(): typeof fetch {
+  return async (input, init) => {
+    const response = await fetch(input, init);
+    if (!String(input).endsWith("/turns") || !response.body) {
+      return response;
+    }
+    const reader = response.body.getReader();
+    let sawDelta = false;
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (sawDelta) {
+          await reader.cancel();
+          controller.error(new Error("network dropped"));
+          return;
+        }
+        const { value, done } = await reader.read();
+        if (done) {
+          controller.close();
+          return;
+        }
+        sawDelta = new TextDecoder().decode(value).includes("text.delta");
+        controller.enqueue(value);
+      },
+    });
+    return new Response(body, { status: response.status, headers: response.headers });
+  };
+}
+
+describe("one Turn at a time", () => {
+  it("refuses a second concurrent Turn on the same Conversation", async () => {
+    stack.fake.set({ frameDelayMs: 60 });
+    const first = stack.conversation.sendMessage("first");
+    await untilModelCalled();
+    expect(await stack.conversation.sendMessage("second")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409 });
+    expect(await first).toMatchObject({ status: "completed" });
+    expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage"]);
+  });
+
+  it("lets exactly one of five simultaneous Turns in", async () => {
+    stack.fake.set({ frameDelayMs: 30 });
+    const outcomes = await Promise.all(Array.from({ length: 5 }, (_unused, index) => stack.conversation.sendMessage(`attempt ${index}`)));
+    expect(outcomes.filter((outcome) => outcome.status === "completed")).toHaveLength(1);
+    expect(outcomes.filter((outcome) => outcome.status === "failed" && outcome.httpStatus === 409)).toHaveLength(4);
+    expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage"]);
+    expect(modelRequests(stack.fake)).toHaveLength(1);
+  });
+
+  it("recovers a lease left by a crashed request once it expires, and not before", async () => {
+    const conversationID = stack.conversation.conversationID;
+    await database.query("UPDATE conversations SET turn_id = gen_random_uuid(), turn_expires_at = now() + interval '1 minute' WHERE conversation_id = $1", [conversationID]);
+    expect(await stack.conversation.sendMessage("blocked")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409 });
+    await database.query("UPDATE conversations SET turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [conversationID]);
+    expect(await stack.conversation.sendMessage("after the crash")).toMatchObject({ status: "completed" });
+    expect(await entryKinds(conversationID)).toEqual(["turnFailed", "endUserMessage", "assistantMessage"]);
+  });
+});
+
+describe("bounds of a Turn", () => {
+  it("holds the lease for TURN_TIMEOUT_MS plus 30 seconds", async () => {
+    stack.fake.set({ frameDelayMs: 60 });
+    const pending = stack.conversation.sendMessage("Hi");
+    await untilModelCalled();
+    const { rows } = await database.query<{ seconds: number }>("SELECT extract(epoch FROM turn_expires_at - now())::float AS seconds FROM conversations WHERE conversation_id = $1", [
+      stack.conversation.conversationID,
+    ]);
+    expect(rows[0]?.seconds).toBeGreaterThan(48);
+    expect(rows[0]?.seconds).toBeLessThanOrEqual(50);
+    await pending;
+  });
+
+  it("fails a model call that outlasts TURN_TIMEOUT_MS, an answer over 1 MB, and one cut short by its length", async () => {
+    const short = await startStack({ turnTimeoutMs: 150 });
+    try {
+      short.fake.set({ frameDelayMs: 100 });
+      expect(await short.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelFailed" });
+      expect(short.logs.map((record) => record.outcome)).toEqual(["turnTimedOut"]);
+    } finally {
+      await short.close();
+    }
+    stack.fake.set({ deltas: ["é".repeat(300_000), "é".repeat(300_000)] });
+    expect(await stack.conversation.sendMessage("Long")).toEqual({ status: "failed", reason: "modelFailed" });
+    stack.fake.set({ scenario: "lengthLimited", deltas: ["Half an"] });
+    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(stack.logs.map((record) => record.outcome)).toEqual(["answerTooLong", "streamIncomplete"]);
+    expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "turnFailed", "endUserMessage", "turnFailed"]);
+  });
+});
+
+describe("the stored outcome", () => {
+  it("is committed before its terminal event reaches the browser, completed or failed, even when the commit is slow", async () => {
+    const fresh = isolatedDatabase("wisp_embed_ordering");
+    await fresh.create();
+    const slow = await startStack({ databaseURL: fresh.url });
+    const direct = new pg.Pool({ connectionString: fresh.url, max: 1 });
+    try {
+      await direct.query("CREATE FUNCTION slow_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.5); RETURN NULL; END $$");
+      await direct.query(
+        "CREATE CONSTRAINT TRIGGER slow_commit AFTER INSERT ON conversation_entries DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.kind <> 'endUserMessage') EXECUTE FUNCTION slow_commit()",
+      );
+      const storedWhenSeen = async (terminal: string): Promise<string[]> => {
+        const response = await postTurn(slow.service.url, turnPath(slow.assistant.assistantID, slow.conversation.conversationID), JSON.stringify({ message: { text: "Hi" } }), await slow.token());
+        const reader = response.body?.getReader();
+        let received = "";
+        while (reader && !received.includes(terminal)) {
+          const chunk = await reader.read();
+          if (chunk.done) {
+            break;
+          }
+          received += new TextDecoder().decode(chunk.value);
+        }
+        const { rows } = await direct.query<{ kind: string }>("SELECT kind FROM conversation_entries ORDER BY sequence");
+        await reader?.cancel();
+        expect(received).toContain(terminal);
+        return rows.map((row) => row.kind);
+      };
+      expect(await storedWhenSeen("turn.completed")).toEqual(["endUserMessage", "assistantMessage"]);
+      slow.fake.set({ scenario: "unavailable" });
+      expect(await storedWhenSeen("turn.failed")).toEqual(["endUserMessage", "assistantMessage", "endUserMessage", "turnFailed"]);
+    } finally {
+      await direct.end();
+      await slow.close();
+      await fresh.drop();
+    }
+  });
+
+  it("is recovered by the SDK after a mid-stream disconnect, from one model call", async () => {
+    stack.fake.set({ deltas: ["one", " two", " three"], frameDelayMs: 40 });
+    const client = createAssistantClient({
+      serviceURL: stack.service.url,
+      assistantID: stack.assistant.assistantID,
+      getSessionToken: tokenSource(stack.service.url, stack.key, stack.assistant.assistantID),
+      fetch: cuttingFetch(),
+    });
+    const conversation = await client.createConversation();
+    const events: string[] = [];
+    expect(await conversation.sendMessage("Hi", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "completed", text: "one two three" });
+    expect(events).toEqual(["turn.started", "text.delta"]);
+    expect(modelRequests(stack.fake)).toHaveLength(1);
+    client.close();
+  });
+
+  it("is never written once the Conversation was deleted during its Turn", async () => {
+    stack.fake.set({ frameDelayMs: 60 });
+    const pending = stack.conversation.sendMessage("Hi");
+    await untilModelCalled();
+    await stack.client.deleteConversation(stack.conversation.conversationID);
+    expect(await pending).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 404 });
+    await waitFor(() => stack.logs.some((record) => record.outcome === "conversationDeleted"));
+    const { rowCount } = await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [stack.conversation.conversationID]);
+    expect(rowCount).toBe(0);
+    expect(await entryKinds(stack.conversation.conversationID)).toEqual([]);
+  });
+
+  it("records a Turn whose expired lease another Turn took over as expired, once, and leaves the new Turn alone", async () => {
+    stack.fake.set({ frameDelayMs: 60 });
+    const slow = stack.conversation.sendMessage("slow");
+    await untilModelCalled();
+    await database.query("UPDATE conversations SET turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [stack.conversation.conversationID]);
+    const takeover = stack.conversation.sendMessage("takeover");
+    expect(await slow).toEqual({ status: "failed", reason: "turnExpired" });
+    expect(await takeover).toMatchObject({ status: "completed" });
+    const { entries } = await stack.conversation.read();
+    expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "turnFailed", "endUserMessage", "assistantMessage"]);
+    expect([entries[1]?.turnID, entries[3]?.turnID]).toEqual([entries[0]?.turnID, entries[2]?.turnID]);
+  });
+});

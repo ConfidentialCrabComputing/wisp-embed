@@ -1,9 +1,9 @@
+import { turnPath } from "@wisp-embed/protocol/turn";
 import type { TurnEvent } from "@wisp-embed/protocol/turn";
-import { createConversation } from "@wisp-embed/sdk/conversation";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startService } from "../../src/service.js";
 import type { Scenario } from "../helpers/fakeProxy.js";
-import { postTurn, rawFrames, serviceConfig, startStack, tokenSource, waitFor } from "../helpers/stack.js";
+import { modelRequests, postTurn, rawFrames, serviceConfig, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 let stack: Stack | undefined;
@@ -24,20 +24,21 @@ describe("a Turn from the SDK through the service to the model", () => {
     stack = await startStack();
     stack.fake.set({ deltas: ["Hello", " there", "!"] });
     const { events, outcome } = await send("Hi");
-    expect(outcome).toEqual({ status: "completed" });
+    expect(outcome).toEqual({ status: "completed", text: "Hello there!" });
     expect(events).toEqual([
-      { seq: 1, kind: "text.delta", text: "Hello" },
-      { seq: 2, kind: "text.delta", text: " there" },
-      { seq: 3, kind: "text.delta", text: "!" },
-      { seq: 4, kind: "turn.completed" },
+      { seq: 1, kind: "turn.started", turnID: expect.any(String), expiresAt: expect.any(String) },
+      { seq: 2, kind: "text.delta", text: "Hello" },
+      { seq: 3, kind: "text.delta", text: " there" },
+      { seq: 4, kind: "text.delta", text: "!" },
+      { seq: 5, kind: "turn.completed" },
     ]);
-    expect(stack.logs).toEqual([{ route: "/v1/assistants/:assistantID/turns", status: 200, durationMs: expect.any(Number), outcome: "completed" }]);
+    expect(stack.logs).toEqual([{ route: "/v1/assistants/:assistantID/conversations/:conversationID/turns", status: 200, durationMs: expect.any(Number), outcome: "completed" }]);
   });
 
   it("calls wisp-proxy with a valid Wisp user JWT, the Assistant's model pinned to its first evaluated provider, temperature 0, streaming and usage", async () => {
     stack = await startStack();
     await send("Hi");
-    const chat = stack.fake.requests.find((request) => request.path === "/v1/chat/completions");
+    const chat = modelRequests(stack.fake)[0];
     expect(chat?.authValid).toBe(true);
     expect(chat?.headers["content-type"]).toBe("application/json");
     expect(JSON.parse(chat?.body ?? "{}")).toEqual({
@@ -56,7 +57,7 @@ describe("a Turn from the SDK through the service to the model", () => {
   it("numbers each Turn from 1 and copies the number to the SSE id", async () => {
     stack = await startStack();
     await send("first");
-    const response = await postTurn(stack.service.url, stack.assistant.assistantID, JSON.stringify({ message: { text: "second" } }), await stack.token());
+    const response = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), JSON.stringify({ message: { text: "second" } }), await stack.token());
     expect(response.headers.get("content-type")).toBe("text/event-stream");
     expect(response.headers.get("cache-control")).toBe("no-cache, no-transform");
     const frames = rawFrames(await response.text());
@@ -64,6 +65,7 @@ describe("a Turn from the SDK through the service to the model", () => {
       ["1", 1],
       ["2", 2],
       ["3", 3],
+      ["4", 4],
     ]);
   });
 
@@ -87,7 +89,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     stack.fake.set({ scenario });
     const { events, outcome: result } = await send("Hi");
     expect(result).toEqual({ status: "failed", reason });
-    const terminals = events.filter((event) => event.kind !== "text.delta");
+    const terminals = events.filter((event) => event.kind === "turn.completed" || event.kind === "turn.failed");
     expect(terminals).toEqual([{ seq: events.length, kind: "turn.failed", failure: { reason } }]);
     expect(stack.logs.map((record) => record.outcome)).toEqual([outcome]);
   });
@@ -96,8 +98,8 @@ describe("a Turn from the SDK through the service to the model", () => {
     stack = await startStack();
     stack.fake.set({ scenario });
     const { events, outcome } = await send("Hi");
-    expect(outcome).toEqual({ status: "completed" });
-    expect(events.filter((event) => event.kind !== "text.delta")).toEqual([{ seq: events.length, kind: "turn.completed" }]);
+    expect(outcome).toEqual({ status: "completed", text: "Hello world" });
+    expect(events.filter((event) => event.kind === "turn.completed" || event.kind === "turn.failed")).toEqual([{ seq: events.length, kind: "turn.completed" }]);
     expect(stack.logs.map((record) => record.outcome)).toEqual(["completed"]);
   });
 
@@ -116,22 +118,23 @@ describe("a Turn from the SDK through the service to the model", () => {
 
   it("refreshes an expired id_token before the next proxy call with the rotated refresh token", async () => {
     stack = await startStack();
-    expect((await send("one")).outcome).toEqual({ status: "completed" });
-    expect((await send("two")).outcome).toEqual({ status: "completed" });
+    expect((await send("one")).outcome).toMatchObject({ status: "completed" });
+    expect((await send("two")).outcome).toMatchObject({ status: "completed" });
     expect(stack.fake.grants).toEqual([stack.fake.initialRefreshToken]);
     const later = Date.now() + 2 * 3600 * 1000;
     vi.spyOn(Date, "now").mockReturnValue(later);
-    expect((await send("three")).outcome).toEqual({ status: "completed" });
+    expect((await send("three")).outcome).toMatchObject({ status: "completed" });
     vi.restoreAllMocks();
     expect(stack.fake.grants).toHaveLength(2);
     expect(stack.fake.grants[1]).not.toBe(stack.fake.initialRefreshToken);
     expect(stack.fake.requests.filter((request) => request.path === "/v1/chat/completions").every((request) => request.authValid)).toBe(true);
   });
 
-  it("shares one grant between concurrent Turns", async () => {
+  it("shares one grant between concurrent Turns of different Conversations", async () => {
     stack = await startStack();
-    const outcomes = await Promise.all([send("a"), send("b"), send("c")]);
-    expect(outcomes.map((entry) => entry.outcome)).toEqual([{ status: "completed" }, { status: "completed" }, { status: "completed" }]);
+    const conversations = [stack.conversation, await stack.client.createConversation(), await stack.client.createConversation()];
+    const outcomes = await Promise.all(conversations.map((conversation) => conversation.sendMessage("Hi")));
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(["completed", "completed", "completed"]);
     expect(stack.fake.grants).toHaveLength(1);
   });
 
@@ -144,16 +147,18 @@ describe("a Turn from the SDK through the service to the model", () => {
     expect(stack.logs.map((record) => record.outcome)).toEqual(["proxyAuthRefused", "proxyAuthRefused"]);
   });
 
-  it("aborts the model call when the browser goes away", async () => {
-    stack = await startStack({ stallTimeoutMs: 10_000 });
-    stack.fake.set({ scenario: "stall" });
+  it("finishes and stores the Turn when the browser goes away", async () => {
+    stack = await startStack();
+    stack.fake.set({ deltas: ["Still", " answered"], frameDelayMs: 60 });
     const controller = new AbortController();
     const pending = stack.conversation.sendMessage("Hi", { signal: controller.signal, onEvent: () => controller.abort() });
     expect(await pending).toEqual({ status: "failed", reason: "connectionLost" });
     await waitFor(() => stack?.logs.length === 1);
-    expect(stack.logs.map((record) => record.outcome)).toEqual(["clientDisconnected"]);
-    await waitFor(() => stack?.fake.disconnects() === 1);
-    expect(stack.fake.disconnects()).toBe(1);
+    expect(stack.logs.map((record) => record.outcome)).toEqual(["completed"]);
+    expect(stack.fake.disconnects()).toBe(0);
+    const record = await stack.conversation.read();
+    expect(record.entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);
+    expect(record.entries[1]).toMatchObject({ text: "Still answered" });
   });
 
   it("bounds a hanging token refresh by the stall timeout", async () => {
@@ -173,16 +178,15 @@ describe("a Turn from the SDK through the service to the model", () => {
 
   it("refuses a token on another Assistant's path, a body not sent as JSON with 415 and an invalid message with 400 before opening a stream", async () => {
     stack = await startStack();
-    const elsewhere = createConversation({ serviceURL: stack.service.url, assistantID: "nobody", getSessionToken: tokenSource(stack.service.url, stack.key, stack.assistant.assistantID) });
-    expect(await elsewhere.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", httpStatus: 401 });
-    elsewhere.close();
+    const elsewhere = await postTurn(stack.service.url, turnPath("nobody", stack.conversation.conversationID), JSON.stringify({ message: { text: "Hi" } }), await stack.token());
+    expect([elsewhere.status, await elsewhere.json()]).toEqual([401, { error: "unauthenticated" }]);
     expect(await stack.conversation.sendMessage("")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 400 });
     expect(await stack.conversation.sendMessage("é".repeat(8193))).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 400 });
-    const huge = await postTurn(stack.service.url, stack.assistant.assistantID, "x".repeat(70_000), await stack.token());
+    const huge = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "x".repeat(70_000), await stack.token());
     expect(huge.status).toBe(413);
     const message = JSON.stringify({ message: { text: "Hi" } });
-    expect((await postTurn(stack.service.url, stack.assistant.assistantID, message, await stack.token(), { "content-type": "text/plain" })).status).toBe(415);
-    expect((await postTurn(stack.service.url, stack.assistant.assistantID, message, await stack.token(), { "content-type": "application/jsonp" })).status).toBe(415);
+    expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), message, await stack.token(), { "content-type": "text/plain" })).status).toBe(415);
+    expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), message, await stack.token(), { "content-type": "application/jsonp" })).status).toBe(415);
     const unknownRoute = await fetch(`${stack.service.url}/v1/other`);
     expect(unknownRoute.status).toBe(404);
     expect(stack.fake.requests).toEqual([]);

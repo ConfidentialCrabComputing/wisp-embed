@@ -13,7 +13,7 @@ import type { TestAssistant } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
 import type { FakeProxy, Scenario } from "../helpers/fakeProxy.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
-import { fixtureCatalogue, fixtureCataloguePath, serviceConfig } from "../helpers/stack.js";
+import { fixtureCatalogue, fixtureCataloguePath, serviceConfig, tokenSource } from "../helpers/stack.js";
 
 const database = isolatedDatabase("wisp_embed_models");
 const fixture = fixtureCatalogue();
@@ -138,7 +138,7 @@ describe("an Assistant's model", () => {
     const moved = await read(after, key, assistantID);
     expect(moved.document.model).toBe("fake-model");
     expect(moved.modelWithdrawal).toEqual({ previousModelID: "fake-other", movedAt: expect.any(String) });
-    expect(await createConversation({ serviceURL: after.url, assistantID }).sendMessage("Hi")).toEqual({ status: "completed" });
+    expect(await createConversation({ serviceURL: after.url, assistantID, getSessionToken: tokenSource(after.url, key, assistantID) }).sendMessage("Hi")).toEqual({ status: "completed" });
     expect(pinnedModels()).toEqual(["fake-a:fixed:fake-model"]);
     const saved = await call<TestAssistant>(after.url, "PUT", `/v1/assistants/${assistantID}`, { key, body: moved.document });
     expect([saved.status, saved.body.modelWithdrawal, saved.body.document.model]).toEqual([200, null, "fake-model"]);
@@ -166,7 +166,7 @@ describe("an Assistant's model", () => {
     const { key } = (await createTestOrganization(service.url)).bootstrapKey;
     const { assistantID } = await createTestAssistant(service.url, key);
     await isolated.query("UPDATE assistants SET document = jsonb_set(document, '{model}', '\"retired\"') WHERE assistant_id = $1", [assistantID]);
-    expect(await createConversation({ serviceURL: service.url, assistantID }).sendMessage("Hi")).toEqual({ status: "completed" });
+    expect(await createConversation({ serviceURL: service.url, assistantID, getSessionToken: tokenSource(service.url, key, assistantID) }).sendMessage("Hi")).toEqual({ status: "completed" });
     expect(pinnedModels()).toEqual(["fake-a:fixed:fake-model"]);
     expect((await read(service, key, assistantID)).modelWithdrawal?.previousModelID).toBe("retired");
   });
@@ -177,7 +177,7 @@ describe("pinned providers", () => {
     const service = await startOn(fixtureCataloguePath);
     const { key } = (await createTestOrganization(service.url)).bootstrapKey;
     const { assistantID } = await createTestAssistant(service.url, key);
-    return createConversation({ serviceURL: service.url, assistantID });
+    return createConversation({ serviceURL: service.url, assistantID, getSessionToken: tokenSource(service.url, key, assistantID) });
   }
 
   it("moves on to the next evaluated provider when one fails before its stream starts", async () => {

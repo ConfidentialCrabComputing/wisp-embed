@@ -1,8 +1,11 @@
+import { tokenExpired } from "@wisp-embed/protocol/sessionToken";
 import { readSSE } from "@wisp-embed/protocol/sse";
 import { knownKinds, sequencedEventSchema, turnEventSchema, turnPath } from "@wisp-embed/protocol/turn";
 import type { TurnEvent, TurnFailureReason } from "@wisp-embed/protocol/turn";
+import { createTokenKeeper } from "./sessionTokens.js";
+import type { GetSessionToken } from "./sessionTokens.js";
 
-export type LocalFailureReason = "requestRejected" | "connectionLost" | "protocolError";
+export type LocalFailureReason = "requestRejected" | "connectionLost" | "protocolError" | "unauthenticated";
 
 export type TurnOutcome =
   | { status: "completed" }
@@ -11,6 +14,7 @@ export type TurnOutcome =
 export interface ConversationOptions {
   serviceURL: string;
   assistantID: string;
+  getSessionToken: GetSessionToken;
   fetch?: typeof fetch;
 }
 
@@ -21,9 +25,11 @@ export interface SendOptions {
 
 export interface Conversation {
   sendMessage: (text: string, options?: SendOptions) => Promise<TurnOutcome>;
+  close: () => void;
 }
 
 const connectionLost: TurnOutcome = { status: "failed", reason: "connectionLost" };
+const unauthenticated: TurnOutcome = { status: "failed", reason: "unauthenticated" };
 const protocolError: TurnOutcome = { status: "failed", reason: "protocolError" };
 
 function parseJSON(text: string): unknown {
@@ -80,27 +86,54 @@ async function readTurn(body: ReadableStream<Uint8Array>, onEvent: SendOptions["
   }
 }
 
+async function isTokenExpired(response: Response): Promise<boolean> {
+  const body = parseJSON(await response.text().catch(() => ""));
+  return typeof body === "object" && body !== null && "error" in body && body.error === tokenExpired;
+}
+
 export function createConversation(options: ConversationOptions): Conversation {
   const url = `${options.serviceURL.replace(/\/$/, "")}${turnPath(options.assistantID)}`;
   const fetcher = options.fetch ?? globalThis.fetch;
+  const keeper = createTokenKeeper(options.getSessionToken);
+  const post = async (token: string, text: string, signal: AbortSignal | undefined): Promise<Response | undefined> => {
+    try {
+      return await fetcher(url, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "text/event-stream" },
+        body: JSON.stringify({ message: { text } }),
+        credentials: "omit",
+        signal,
+      });
+    } catch {
+      return undefined;
+    }
+  };
   return {
     async sendMessage(text, sendOptions = {}) {
-      let response: Response;
-      try {
-        response = await fetcher(url, {
-          method: "POST",
-          headers: { "content-type": "application/json", accept: "text/event-stream" },
-          body: JSON.stringify({ message: { text } }),
-          signal: sendOptions.signal,
-        });
-      } catch {
+      let token = await keeper.usable();
+      if (!token) {
+        return unauthenticated;
+      }
+      let response = await post(token, text, sendOptions.signal);
+      if (response?.status === 401 && (await isTokenExpired(response))) {
+        token = await keeper.afterExpired(token);
+        if (!token) {
+          return unauthenticated;
+        }
+        response = await post(token, text, sendOptions.signal);
+      }
+      if (!response) {
         return connectionLost;
       }
       if (!response.ok || !response.body) {
-        await response.body?.cancel();
+        await response.body?.cancel().catch(() => undefined);
+        if (response.status === 401) {
+          return { ...unauthenticated, httpStatus: 401 };
+        }
         return { status: "failed", reason: "requestRejected", httpStatus: response.status };
       }
       return readTurn(response.body, sendOptions.onEvent);
     },
+    close: () => keeper.close(),
   };
 }

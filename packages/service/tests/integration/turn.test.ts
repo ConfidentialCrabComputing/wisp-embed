@@ -1,10 +1,9 @@
-import { turnPath } from "@wisp-embed/protocol/turn";
 import type { TurnEvent } from "@wisp-embed/protocol/turn";
 import { createConversation } from "@wisp-embed/sdk/conversation";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startService } from "../../src/service.js";
 import type { Scenario } from "../helpers/fakeProxy.js";
-import { postTurn, rawFrames, serviceConfig, startStack, waitFor } from "../helpers/stack.js";
+import { postTurn, rawFrames, serviceConfig, startStack, tokenSource, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 let stack: Stack | undefined;
@@ -45,6 +44,7 @@ describe("a Turn from the SDK through the service to the model", () => {
       model: "fake-a:fixed:fake-model",
       messages: [
         { role: "system", content: "You help the user of the {{plan}} plan." },
+        { role: "system", content: 'Prompt Variables of this conversation, as JSON: {"plan":"pro"}' },
         { role: "user", content: "Hi" },
       ],
       temperature: 0,
@@ -56,7 +56,7 @@ describe("a Turn from the SDK through the service to the model", () => {
   it("numbers each Turn from 1 and copies the number to the SSE id", async () => {
     stack = await startStack();
     await send("first");
-    const response = await postTurn(stack.service.url, stack.assistant.assistantID, JSON.stringify({ message: { text: "second" } }));
+    const response = await postTurn(stack.service.url, stack.assistant.assistantID, JSON.stringify({ message: { text: "second" } }), await stack.token());
     expect(response.headers.get("content-type")).toBe("text/event-stream");
     expect(response.headers.get("cache-control")).toBe("no-cache, no-transform");
     const frames = rawFrames(await response.text());
@@ -171,23 +171,23 @@ describe("a Turn from the SDK through the service to the model", () => {
     await expect(startService(serviceConfig(stack.fake, { port }), () => undefined)).rejects.toThrow("could not listen");
   });
 
-  it("answers an unknown Assistant with 404, a body not sent as JSON with 415 and an invalid message with 400 before opening a stream", async () => {
+  it("refuses a token on another Assistant's path, a body not sent as JSON with 415 and an invalid message with 400 before opening a stream", async () => {
     stack = await startStack();
-    const unknown = createConversation({ serviceURL: stack.service.url, assistantID: "nobody" });
-    expect(await unknown.sendMessage("Hi")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 404 });
+    const elsewhere = createConversation({ serviceURL: stack.service.url, assistantID: "nobody", getSessionToken: tokenSource(stack.service.url, stack.key, stack.assistant.assistantID) });
+    expect(await elsewhere.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", httpStatus: 401 });
+    elsewhere.close();
     expect(await stack.conversation.sendMessage("")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 400 });
     expect(await stack.conversation.sendMessage("é".repeat(8193))).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 400 });
-    const huge = await postTurn(stack.service.url, stack.assistant.assistantID, "x".repeat(70_000));
+    const huge = await postTurn(stack.service.url, stack.assistant.assistantID, "x".repeat(70_000), await stack.token());
     expect(huge.status).toBe(413);
-    const plain = await fetch(`${stack.service.url}${turnPath(stack.assistant.assistantID)}`, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ message: { text: "Hi" } }) });
-    expect(plain.status).toBe(415);
-    const jsonp = await fetch(`${stack.service.url}${turnPath(stack.assistant.assistantID)}`, { method: "POST", headers: { "content-type": "application/jsonp" }, body: JSON.stringify({ message: { text: "Hi" } }) });
-    expect(jsonp.status).toBe(415);
+    const message = JSON.stringify({ message: { text: "Hi" } });
+    expect((await postTurn(stack.service.url, stack.assistant.assistantID, message, await stack.token(), { "content-type": "text/plain" })).status).toBe(415);
+    expect((await postTurn(stack.service.url, stack.assistant.assistantID, message, await stack.token(), { "content-type": "application/jsonp" })).status).toBe(415);
     const unknownRoute = await fetch(`${stack.service.url}/v1/other`);
     expect(unknownRoute.status).toBe(404);
     expect(stack.fake.requests).toEqual([]);
     expect(stack.logs.map((record) => [record.status, record.outcome])).toEqual([
-      [404, "assistantNotFound"],
+      [401, "unauthenticated"],
       [400, "invalidRequest"],
       [400, "invalidRequest"],
       [413, "payloadTooLarge"],

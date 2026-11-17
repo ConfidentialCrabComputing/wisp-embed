@@ -4,7 +4,7 @@ import { isUnique, nameSchema, storedText } from "./fieldSchemas.js";
 
 const maxTemplateBytes = 32 * 1024;
 const variableName = "[a-z][A-Za-z0-9]{0,63}";
-const variableNamePattern = new RegExp(`^${variableName}$`);
+export const variableNamePattern = new RegExp(`^${variableName}$`);
 const slotPattern = new RegExp(`(?<!\\{)\\{\\{(${variableName})\\}\\}(?!\\})`, "g");
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const hostnamePattern = /^[a-z0-9.-]+$|^\[[0-9a-f:.]+\]$/;

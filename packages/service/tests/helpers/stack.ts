@@ -2,7 +2,9 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { turnPath } from "@wisp-embed/protocol/turn";
+import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
 import { createConversation } from "@wisp-embed/sdk/conversation";
+import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
 import type { Conversation } from "@wisp-embed/sdk/conversation";
 import type { ServiceConfig } from "../../src/config.js";
 import type { LogRecord, LogSink } from "../../src/log.js";
@@ -36,9 +38,15 @@ export interface Stack {
   assistant: TestAssistant;
   logs: LogRecord[];
   conversation: Conversation;
-  sdkRequests: { url: string; headers: string }[];
+  sdkRequests: { url: string; headers: string; body: string }[];
+  promptVariables: Record<string, string>;
+  token: () => Promise<string>;
   close: () => Promise<void>;
 }
+
+export const endUserID = "end-user-7c1e";
+
+const mintRoute = "/v1/assistants/:assistantID/session-tokens";
 
 export interface RawFrame {
   eventID: string;
@@ -58,13 +66,16 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     stallTimeoutMs: 300,
     rootKey,
     operatorToken,
-    allowUnauthenticatedTurns: true,
     ...overrides,
   };
 }
 
-export function postTurn(serviceURL: string, assistantID: string, body: string): Promise<Response> {
-  return fetch(`${serviceURL}${turnPath(assistantID)}`, { method: "POST", headers: { "content-type": "application/json" }, body });
+export function postTurn(serviceURL: string, assistantID: string, body: string, token: string, headers: Record<string, string> = {}): Promise<Response> {
+  return fetch(`${serviceURL}${turnPath(assistantID)}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...headers }, body });
+}
+
+export function tokenSource(serviceURL: string, apiKey: string, assistantID: string): () => Promise<SessionToken> {
+  return () => mintSessionToken({ serviceURL, apiKey, assistantID, endUserID });
 }
 
 export function rawFrames(body: string): RawFrame[] {
@@ -80,17 +91,24 @@ export function rawFrames(body: string): RawFrame[] {
 export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: LogSink): Promise<Stack> {
   const fake = await startFakeProxy();
   const logs: LogRecord[] = [];
-  const service = await startService(serviceConfig(fake, overrides), log ?? ((record) => logs.push(record)));
+  const collect: LogSink = (record) => {
+    if (record.route !== mintRoute) {
+      logs.push(record);
+    }
+  };
+  const service = await startService(serviceConfig(fake, overrides), log ?? collect);
   const organization = await createTestOrganization(service.url);
   const key = organization.bootstrapKey.key;
   const assistant = await createTestAssistant(service.url, key);
   logs.length = 0;
   const sdkRequests: Stack["sdkRequests"] = [];
   const recordingFetch: typeof fetch = async (input, init) => {
-    sdkRequests.push({ url: String(input), headers: JSON.stringify(init?.headers ?? {}) });
+    sdkRequests.push({ url: String(input), headers: JSON.stringify(init?.headers ?? {}), body: String(init?.body ?? "") });
     return fetch(input, init);
   };
-  const conversation = createConversation({ serviceURL: service.url, assistantID: assistant.assistantID, fetch: recordingFetch });
+  const promptVariables: Record<string, string> = { plan: "pro" };
+  const mint = () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID: assistant.assistantID, endUserID, promptVariables });
+  const conversation = createConversation({ serviceURL: service.url, assistantID: assistant.assistantID, getSessionToken: mint, fetch: recordingFetch });
   return {
     fake,
     service,
@@ -100,7 +118,10 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: L
     logs,
     conversation,
     sdkRequests,
+    promptVariables,
+    token: async () => (await mint()).token,
     close: async () => {
+      conversation.close();
       await service.close();
       await fake.close();
     },

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stderrSink } from "../../src/log.js";
+import { createConversation } from "@wisp-embed/sdk/conversation";
+import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
 import { call, operatorToken, secretOf, testDocument } from "../helpers/api.js";
 import type { CallOptions, CreatedKey, TestAssistant } from "../helpers/api.js";
 import { errorMarker } from "../helpers/fakeProxy.js";
@@ -62,7 +64,7 @@ describe("content and credentials stay out of logs, paths, headers and the brows
   it("sends the browser only numbered events, never an upstream body, usage or token", async () => {
     for (const scenario of scenarios) {
       stack.fake.set({ scenario, deltas: ["Sure"] });
-      const response = await postTurn(stack.service.url, stack.assistant.assistantID, JSON.stringify({ message: { text: "Hi" } }));
+      const response = await postTurn(stack.service.url, stack.assistant.assistantID, JSON.stringify({ message: { text: "Hi" } }), await stack.token());
       const body = await response.text();
       const events = rawFrames(body).map((frame) => frame.event);
       expect(events.map((event) => event.seq)).toEqual(events.map((_event, index) => index + 1));
@@ -97,7 +99,7 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     await request("GET", "/v1/assistants", { key: `${scoped.body.key.slice(0, -1)}0` });
     for (const scenario of scenarios) {
       stack.fake.set({ scenario, deltas: ["Sure"] });
-      const turn = await postTurn(stack.service.url, assistant.body.assistantID, JSON.stringify({ message: { text: "Hi" } }));
+      const turn = await postTurn(stack.service.url, assistant.body.assistantID, JSON.stringify({ message: { text: "Hi" } }), (await mintSessionToken({ serviceURL: stack.service.url, apiKey: stack.key, assistantID: assistant.body.assistantID, endUserID: "leak-test", promptVariables: { plan: "basic" } })).token);
       await turn.text();
       visible.push(`POST /v1/assistants/${assistant.body.assistantID}/turns ${JSON.stringify([...turn.headers])}`);
     }
@@ -116,6 +118,53 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     expect(JSON.stringify(stack.fake.requests.map((proxyRequest) => [proxyRequest.path, proxyRequest.headers]))).not.toContain(promptMarker);
     for (const secret of secrets) {
       expect(proxySeen).not.toContain(secret);
+    }
+  });
+
+  it("keeps Session Tokens, End User ids and Prompt Variables out of outputs, URLs and headers", async () => {
+    const endUserMarker = "MARKER-END-USER-31ab";
+    const variableName = "markerVariable7f2c";
+    const variableMarker = "MARKER-VARIABLE-5d0e";
+    const prompt = { template: `You help on {{${variableName}}}.`, variables: [variableName] };
+    const assistant = await call<TestAssistant>(stack.service.url, "POST", "/v1/assistants", { key: stack.key, body: testDocument({ prompt }) });
+    const seen: string[] = [];
+    const presented: string[] = [];
+    const recording: typeof fetch = async (input, init) => {
+      const response = await fetch(input, init);
+      const headers = { ...(init?.headers as Record<string, string>) };
+      if (headers.authorization?.startsWith("Bearer wst_")) {
+        presented.push(headers.authorization.slice("Bearer ".length));
+      }
+      delete headers.authorization;
+      seen.push(`${String(input)} ${JSON.stringify(headers)} ${JSON.stringify([...response.headers])}`);
+      return response;
+    };
+    const getSessionToken = () =>
+      mintSessionToken({ serviceURL: stack.service.url, apiKey: stack.key, assistantID: assistant.body.assistantID, endUserID: endUserMarker, promptVariables: { [variableName]: variableMarker }, fetch: recording });
+    const conversation = createConversation({ serviceURL: stack.service.url, assistantID: assistant.body.assistantID, getSessionToken, fetch: recording });
+    for (const scenario of ["reply", "unavailable", "inBandError"] as const) {
+      stack.fake.set({ scenario });
+      await conversation.sendMessage("Hi");
+    }
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 14 * 60 * 1000);
+    await conversation.sendMessage("after a renewal");
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 16 * 60 * 1000);
+    const expiredAnswer = await postTurn(stack.service.url, assistant.body.assistantID, "{}", [...new Set(presented)][1] ?? "", { origin: "https://app.example.com" });
+    expect([expiredAnswer.status, expiredAnswer.headers.get("access-control-allow-origin")]).toEqual([401, "https://app.example.com"]);
+    seen.push(`${JSON.stringify([...expiredAnswer.headers])} ${await expiredAnswer.text()}`);
+    conversation.close();
+    expect(new Set(presented).size).toBe(2);
+    const output = captured.join("\n");
+    for (const secret of [...presented, endUserMarker, variableName, variableMarker]) {
+      expect(output).not.toContain(secret);
+      expect(seen.join("\n")).not.toContain(secret);
+      expect(JSON.stringify(stack.fake.requests.map((request) => [request.path, request.headers]))).not.toContain(secret);
+    }
+    const proxyBodies = JSON.stringify(stack.fake.requests.map((request) => request.body));
+    expect(proxyBodies).toContain(variableMarker);
+    expect(proxyBodies).not.toContain(endUserMarker);
+    for (const token of presented) {
+      expect(proxyBodies).not.toContain(token);
     }
   });
 });

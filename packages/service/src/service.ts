@@ -11,6 +11,7 @@ import type { LogSink } from "./log.js";
 import { migrate } from "./migrate.js";
 import { createProxyAuth } from "./proxyAuth.js";
 import { deriveKey } from "./rootKey.js";
+import { sessionTokenPurpose } from "./sessionTokens.js";
 
 export interface RunningService {
   url: string;
@@ -38,14 +39,14 @@ export async function startService(config: ServiceConfig, log: LogSink = stderrS
     {
       pool,
       verifierKey: deriveKey(config.rootKey, verifierPurpose),
+      sessionTokenKey: deriveKey(config.rootKey, sessionTokenPurpose),
       operatorToken: config.operatorToken,
       catalogue,
-      allowUnauthenticatedTurns: config.allowUnauthenticatedTurns,
       proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer },
     },
     log,
   );
-  const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port });
+  const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port, serverOptions: { maxHeaderSize: 32 * 1024 } });
   try {
     await new Promise<void>((resolve, reject) => {
       server.once("listening", resolve);

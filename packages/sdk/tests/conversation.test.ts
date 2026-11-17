@@ -1,5 +1,16 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createConversation } from "../src/conversation.js";
+import type { Conversation } from "../src/conversation.js";
+
+const opened: Conversation[] = [];
+
+afterEach(() => {
+  for (const conversation of opened.splice(0)) {
+    conversation.close();
+  }
+});
+
+const getSessionToken = async () => ({ token: "wst_test", expiresIn: 900 });
 
 type Frame = { eventID?: string; data: unknown };
 
@@ -26,7 +37,9 @@ function event(seq: number, rest: Record<string, unknown>): Frame {
 
 function conversationAnswering(response: () => Response | Promise<Response>) {
   const fetcher = vi.fn<typeof fetch>(async () => response());
-  return { fetcher, conversation: createConversation({ serviceURL: "https://embed.example/", assistantID: "a b", fetch: fetcher }) };
+  const conversation = createConversation({ serviceURL: "https://embed.example/", assistantID: "a b", getSessionToken, fetch: fetcher });
+  opened.push(conversation);
+  return { fetcher, conversation };
 }
 
 describe("createConversation", () => {
@@ -40,7 +53,8 @@ describe("createConversation", () => {
     ]);
     const [url, init] = fetcher.mock.calls[0] ?? [];
     expect(url).toBe("https://embed.example/v1/assistants/a%20b/turns");
-    expect(init).toMatchObject({ method: "POST", body: JSON.stringify({ message: { text: "Hello" } }) });
+    expect(init).toMatchObject({ method: "POST", credentials: "omit", body: JSON.stringify({ message: { text: "Hello" } }) });
+    expect(init?.headers).toEqual({ authorization: "Bearer wst_test", "content-type": "application/json", accept: "text/event-stream" });
   });
 
   it("reports a failed Turn with its reason and skips unknown kinds", async () => {
@@ -101,7 +115,8 @@ describe("createConversation", () => {
 
   it("uses the global fetch by default", async () => {
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(sse([event(1, { kind: "turn.completed" })]));
-    const conversation = createConversation({ serviceURL: "https://embed.example", assistantID: "a" });
+    const conversation = createConversation({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken });
+    opened.push(conversation);
     expect(await conversation.sendMessage("Hello")).toEqual({ status: "completed" });
     expect(spy).toHaveBeenCalledOnce();
     spy.mockRestore();

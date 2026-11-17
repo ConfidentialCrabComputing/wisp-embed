@@ -96,7 +96,7 @@ export async function reconcileWithdrawnModels(db: Queryable, catalogue: Catalog
   );
 }
 
-export async function findDocumentForTurn(db: Queryable, assistantID: string): Promise<AssistantDocument | undefined> {
+export async function findDocument(db: Queryable, assistantID: string): Promise<AssistantDocument | undefined> {
   const { rows } = await db.query<{ document: AssistantDocument }>("SELECT document FROM assistants WHERE assistant_id = $1", [assistantID]);
   return rows[0]?.document;
 }

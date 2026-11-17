@@ -1,6 +1,6 @@
 # Wisp Embed service
 
-Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), and one streamed Turn per request (ticket 09).
+Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), and one streamed Turn per request (ticket 09).
 
 ## Operator
 
@@ -30,6 +30,7 @@ These routes carry prompts, so ADR 0001 puts them behind the encrypted channel (
 | `GET /v1/api-keys` | `{apiKeys: [{keyID, name, assistantIDs, createdAt, lastUsedAt}]}` |
 | `DELETE /v1/api-keys/{keyID}` | 204: the key is refused from its next request on. 409 for the Organization's last key that reaches every Assistant. |
 | `GET /v1/models` | `{models: [{modelID, label, default, images, price, regions}]}`, for any key |
+| `POST /v1/assistants/{assistantID}/session-tokens` `{endUserID, promptVariables?}` | 201 `{token, expiresAt, expiresIn}`, for a key that reaches the Assistant |
 
 - A key with `assistantIDs` reaches only those Assistants. Without them, it reaches all of the Organization's Assistants.
 - Only a key that reaches all Assistants may create Assistants and create, list or revoke keys. A limited key gets 403.
@@ -86,9 +87,33 @@ So a database row cannot be forged, moved to another Organization or widened wit
   - When the model it was moved to is withdrawn in turn, the notice keeps the model the Organization chose.
   - A replace clears the notice. A Turn on such an Assistant reconciles it first, so a model written by an older instance is never served.
 
+## Session Tokens
+
+The Organization's backend mints a Session Token for one End User of one Assistant with `mintSessionToken` from `@wisp-embed/server/sessionTokens` (or the route above), and hands only the token to its browser. The browser SDK takes a callback that fetches one, never an API key.
+
+- **Format:** the token is opaque, `wst_` + AES-256-GCM over the Organization, Assistant, End User id, Prompt Variables, issue and expiry times. The key is derived from `ROOT_KEY` for this purpose alone. It lives 15 minutes and is checked without the database.
+- **Minting:**
+  - The End User id is 1 to 256 characters.
+  - Prompt Variables are strings, every name declared by the template, at most 8 KB as serialized JSON.
+  - Refusals never repeat a value.
+- **Trust assumption (MVP):** an API key mints for any End User id it names. The Organization's backend can therefore act as any of its End Users. Proving the End User's identity to Wisp needs a design the PRD does not have.
+- **Prompt Variables at a Turn:** they come only from the token presented for that Turn. The browser cannot set or change them.
+  - They follow the unexpanded template as a second system message, `Prompt Variables of this conversation, as JSON: {...}`. Ticket 17 decides the final shape of that tail.
+  - A declared variable the token lacks is empty, and one the template no longer declares is ignored.
+- **The SDK:**
+  - It fetches a token before the first Turn and renews it two minutes before expiry, counted from when the browser received it.
+  - It checks again before every request, because background tabs delay timers.
+  - It retries once after `tokenExpired`. When it cannot get a usable token, it reports `unauthenticated`.
+
 ## Turns
 
-`POST /v1/assistants/{assistantID}/turns` takes `{"message":{"text":"..."}}` and answers with server-sent events.
+`POST /v1/assistants/{assistantID}/turns` takes `Authorization: Bearer wst_…` and `{"message":{"text":"..."}}`, and answers with server-sent events.
+- **Credentials:** a missing, forged or tampered token, a token for another Assistant, or an API key gets 401 `unauthenticated`. An expired token gets 401 `tokenExpired`.
+  - An authentic token loads the Assistant (404 once it is deleted) only during its life and for five minutes after.
+  - Older ones are refused without any database lookup.
+- **Origins:** a request with an `Origin` must come from one of the Assistant's `allowedOrigins`, exactly, otherwise 403 `originNotAllowed` (`null` included). A request without `Origin` comes from a script, not a browser, and is accepted.
+- **CORS:** only this route has CORS. The preflight answers an allowed origin asking for `POST` with `authorization` and `content-type`. Every response carries `Vary: Origin`. Once the origin is allowed, every response also carries `Access-Control-Allow-Origin`, errors included, so the SDK can read `tokenExpired`. Credentials (cookies) are never allowed.
+- **Header size:** the largest valid token is about 13 KB in `Authorization`, so the service accepts headers up to 32 KB. Before deployment, verify that the gateway in front of the service accepts the same, and that its access logs redact `Authorization`.
 - Each Turn reads the Assistant's current document, so a saved change applies from the next Turn.
 - The template is sent unexpanded as the system message.
 - **Model and provider:** the service pins the model to one evaluated provider at a time (`<provider>:fixed:<model>`), in catalogue order. It moves on to the next provider only when the proxy is unreachable or answers 5xx before the stream starts. Each attempt gets its own `STALL_TIMEOUT_MS`, and an attempt that stays silent longer ends the Turn. The proxy's `metadata` event must name exactly that provider and model, or the Turn fails, so no prompt ever reaches a pair that was not evaluated.
@@ -96,9 +121,7 @@ So a database row cannot be forged, moved to another Organization or widened wit
 - `text.delta` events come first, then exactly one terminal event:
   - `turn.completed`;
   - `turn.failed`, with `failure.reason` set to `modelUnavailable`, `modelMismatch` or `modelFailed`.
-- An unknown Assistant gets a 404, a body not sent as `application/json` a 415 and an invalid body a 400, all before any stream opens.
-
-The route has no authentication until Session Tokens (ticket 12). It exists only when `ALLOW_UNAUTHENTICATED_TURNS=true`, which is for local development and tests.
+- A body not sent as `application/json` gets a 415 and an invalid body a 400, both before any stream opens.
 
 ## Running
 
@@ -110,9 +133,8 @@ pnpm --filter @wisp-embed/service start
 | Variable | Meaning |
 |---|---|
 | `DATABASE_URL` | PostgreSQL. At boot the service checks it with `SELECT 1` and applies `migrations/*.sql` under an advisory lock, waiting as long as another instance migrates. |
-| `ROOT_KEY` | 64 hex characters. The API key verifiers derive from it, so changing it invalidates every key. |
+| `ROOT_KEY` | 64 hex characters. API key verifiers and Session Tokens derive from it, so changing it invalidates every key and token. |
 | `OPERATOR_TOKEN` | At least 32 characters; unset closes the operator routes. |
-| `ALLOW_UNAUTHENTICATED_TURNS` | `true` opens the unauthenticated Turn route; default `false`. |
 | `PROXY_URL` | wisp-proxy origin, https (http only on loopback). |
 | `MODEL_CATALOGUE_PATH` | The model catalogue; defaults to `catalogue.json` next to this README. |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | Clerk issuer and OAuth client of the dedicated Wisp user, as in wisp-agent. |

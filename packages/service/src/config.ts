@@ -34,7 +34,6 @@ const environmentSchema = z.object({
     .regex(/^[0-9a-fA-F]{64}$/)
     .transform((value) => Buffer.from(value, "hex")),
   OPERATOR_TOKEN: z.string().min(32).optional(),
-  ALLOW_UNAUTHENTICATED_TURNS: z.enum(["true", "false"]).default("false"),
 });
 
 export interface ServiceConfig {
@@ -49,7 +48,6 @@ export interface ServiceConfig {
   stallTimeoutMs: number;
   rootKey: Buffer;
   operatorToken: string | undefined;
-  allowUnauthenticatedTurns: boolean;
 }
 
 export function parseConfig(environment: Record<string, string | undefined>): ServiceConfig {
@@ -71,6 +69,5 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     stallTimeoutMs: values.STALL_TIMEOUT_MS,
     rootKey: values.ROOT_KEY,
     operatorToken: values.OPERATOR_TOKEN,
-    allowUnauthenticatedTurns: values.ALLOW_UNAUTHENTICATED_TURNS === "true",
   };
 }

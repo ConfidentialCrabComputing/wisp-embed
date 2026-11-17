@@ -2,10 +2,9 @@ import { randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { startService } from "../../src/service.js";
 import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
-import { databaseURL, postTurn, serviceConfig, startStack } from "../helpers/stack.js";
+import { databaseURL, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
@@ -146,19 +145,9 @@ describe("Turns use the current Assistant document", () => {
     expect(systemPrompts()).toEqual(["You help the user of the {{plan}} plan.", "You now answer as {{role}} for {{plan}}."]);
   });
 
-  it("answers the next Turn of a deleted Assistant with 404", async () => {
+  it("answers the next Turn of a deleted Assistant with 404, although the conversation's token is still valid", async () => {
+    expect(await stack.conversation.sendMessage("first")).toEqual({ status: "completed" });
     expect((await call(stack.service.url, "DELETE", itemPath(stack.assistant.assistantID), { key: stack.key })).status).toBe(204);
     expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 404 });
-  });
-
-  it("serves no Turn at all unless unauthenticated Turns are explicitly allowed", async () => {
-    const locked = await startService(serviceConfig(stack.fake, { allowUnauthenticatedTurns: false }), () => undefined);
-    try {
-      const response = await postTurn(locked.url, stack.assistant.assistantID, JSON.stringify({ message: { text: "Hi" } }));
-      expect([response.status, await response.json()]).toEqual([404, { error: "routeNotFound" }]);
-      expect(stack.fake.requests).toEqual([]);
-    } finally {
-      await locked.close();
-    }
   });
 });

@@ -3,9 +3,10 @@ import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
 import type { Principal } from "./apiKeys.js";
+import type { Admission } from "./browserAccess.js";
 import type { LogSink, Outcome } from "./log.js";
 
-export type Environment = { Variables: { started: number; principal: Principal } };
+export type Environment = { Variables: { started: number; principal: Principal; admission: Admission } };
 
 export type AppContext = Context<Environment>;
 

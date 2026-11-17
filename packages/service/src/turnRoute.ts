@@ -2,14 +2,15 @@ import { sseFrame } from "@wisp-embed/protocol/sse";
 import { turnRequestSchema } from "@wisp-embed/protocol/turn";
 import type { TurnFailureReason } from "@wisp-embed/protocol/turn";
 import type { Hono } from "hono";
-import { findDocumentForTurn, reconcileWithdrawnModels } from "./assistants.js";
+import type { AssistantDocument } from "./assistantDocument.js";
+import { reconcileWithdrawnModels } from "./assistants.js";
+import { preflight, requireSessionToken, varyOnOrigin } from "./browserAccess.js";
 import type { Catalogue } from "./catalogue.js";
 import type { Queryable } from "./database.js";
-import { parseUUID } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
 import type { Outcome } from "./log.js";
 import { streamModel, TurnFailure } from "./modelStream.js";
-import type { ModelCall, ProxySettings } from "./modelStream.js";
+import type { ModelCall, ModelMessage, ProxySettings } from "./modelStream.js";
 
 const turnRoute = "/v1/assistants/:assistantID/turns";
 
@@ -46,10 +47,27 @@ function sseResponse(produce: (send: Send, signal: AbortSignal) => Promise<void>
   });
 }
 
-async function runTurn(call: ModelCall, prompt: string, text: string, send: Send, signal: AbortSignal): Promise<Outcome> {
+function variableValue(promptVariables: Record<string, string>, name: string): string {
+  if (!Object.hasOwn(promptVariables, name)) {
+    return "";
+  }
+  return promptVariables[name] ?? "";
+}
+
+function turnMessages(document: AssistantDocument, promptVariables: Record<string, string>, text: string): ModelMessage[] {
+  const messages: ModelMessage[] = [{ role: "system", content: document.prompt.template }];
+  if (document.prompt.variables.length > 0) {
+    const resolved = Object.fromEntries(document.prompt.variables.map((name) => [name, variableValue(promptVariables, name)]));
+    messages.push({ role: "system", content: `Prompt Variables of this conversation, as JSON: ${JSON.stringify(resolved)}` });
+  }
+  messages.push({ role: "user", content: text });
+  return messages;
+}
+
+async function runTurn(call: ModelCall, messages: ModelMessage[], send: Send, signal: AbortSignal): Promise<Outcome> {
   let outcome: Outcome = "completed";
   try {
-    for await (const delta of streamModel(call, [{ role: "system", content: prompt }, { role: "user", content: text }], signal)) {
+    for await (const delta of streamModel(call, messages, signal)) {
       await send({ kind: "text.delta", text: delta });
     }
     await send({ kind: "turn.completed" });
@@ -68,16 +86,15 @@ async function runTurn(call: ModelCall, prompt: string, text: string, send: Send
   return outcome;
 }
 
-export function registerTurnRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; catalogue: Catalogue; proxy: ProxySettings }): void {
-  app.post(turnRoute, http.limitBody(turnRoute), async (context) => {
-    const assistantID = parseUUID(context.req.param("assistantID"));
-    if (!assistantID) {
-      return http.fail(context, turnRoute, 404, "assistantNotFound");
-    }
-    const document = await findDocumentForTurn(dependencies.pool, assistantID);
-    if (!document) {
-      return http.fail(context, turnRoute, 404, "assistantNotFound");
-    }
+export function registerTurnRoute(
+  app: Hono<Environment>,
+  http: Http,
+  dependencies: { pool: Queryable; sessionTokenKey: Buffer; catalogue: Catalogue; proxy: ProxySettings },
+): void {
+  app.options(turnRoute, preflight(http, dependencies, turnRoute));
+  app.post(turnRoute, varyOnOrigin, requireSessionToken(http, dependencies, turnRoute), http.limitBody(turnRoute), async (context) => {
+    const { claims, assistant } = context.get("admission");
+    const document = assistant.document;
     if ((context.req.header("content-type") ?? "").split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
       return http.fail(context, turnRoute, 415, "unsupportedMediaType");
     }
@@ -87,13 +104,13 @@ export function registerTurnRoute(app: Hono<Environment>, http: Http, dependenci
     }
     let model = dependencies.catalogue.find(document.model);
     if (!model) {
-      await reconcileWithdrawnModels(dependencies.pool, dependencies.catalogue, assistantID);
+      await reconcileWithdrawnModels(dependencies.pool, dependencies.catalogue, assistant.assistantID);
       model = dependencies.catalogue.defaultModel;
     }
     const call = { proxy: dependencies.proxy, model };
-    const prompt = document.prompt.template;
+    const messages = turnMessages(document, claims.promptVariables, request.message.text);
     return sseResponse(async (send, signal) => {
-      http.record(context, turnRoute, 200, await runTurn(call, prompt, request.message.text, send, signal));
+      http.record(context, turnRoute, 200, await runTurn(call, messages, send, signal));
     });
   });
 }

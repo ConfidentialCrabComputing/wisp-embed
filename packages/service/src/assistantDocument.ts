@@ -1,0 +1,76 @@
+import { z } from "zod";
+import { isUnique, nameSchema, storedText } from "./fieldSchemas.js";
+
+const maxTemplateBytes = 32 * 1024;
+const variableName = "[a-z][A-Za-z0-9]{0,63}";
+const variableNamePattern = new RegExp(`^${variableName}$`);
+const slotPattern = new RegExp(`(?<!\\{)\\{\\{(${variableName})\\}\\}(?!\\})`, "g");
+const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const hostnamePattern = /^[a-z0-9.-]+$|^\[[0-9a-f:.]+\]$/;
+const encoder = new TextEncoder();
+
+function isCanonicalOrigin(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.origin !== value || !hostnamePattern.test(url.hostname)) {
+    return false;
+  }
+  return url.protocol === "https:" || (url.protocol === "http:" && loopbackHosts.has(url.hostname));
+}
+
+const promptSchema = z
+  .strictObject({
+    template: storedText(maxTemplateBytes).refine((template) => encoder.encode(template).byteLength <= maxTemplateBytes, { message: "The template is longer than 32 KB" }),
+    variables: z.array(z.string().regex(variableNamePattern, { message: "A variable name is a camelCase word of at most 64 characters" })).max(50),
+  })
+  .superRefine((prompt, context) => {
+    const slots = [...prompt.template.matchAll(slotPattern)].map((match) => match[1] ?? "");
+    const declared = new Set(prompt.variables);
+    const issue = (message: string, path: string) => context.addIssue({ code: "custom", message, path: [path] });
+    if (!isUnique(prompt.variables)) {
+      issue("A variable is declared twice", "variables");
+    }
+    if (prompt.template.replace(slotPattern, "").includes("{{")) {
+      issue("A slot is written {{variableName}}", "template");
+    }
+    if (slots.some((slot) => !declared.has(slot))) {
+      issue("The template uses a variable that is not declared", "template");
+    }
+    if (prompt.variables.some((variable) => !slots.includes(variable))) {
+      issue("A declared variable does not appear in the template", "variables");
+    }
+  });
+
+const limitsSchema = z.strictObject({
+  tokensPerEndUserPerDay: z.int().min(1).max(1_000_000_000),
+  concurrentTurnsPerEndUser: z.int().min(1).max(100),
+  imageBytes: z
+    .int()
+    .min(1)
+    .max(10 * 1024 * 1024)
+    .default(2 * 1024 * 1024),
+  imagesPerMessage: z.int().min(0).max(20).default(5),
+});
+
+const assistantDocumentSchema = z.strictObject({
+  name: nameSchema,
+  prompt: promptSchema,
+  model: z.string().min(1),
+  limits: limitsSchema,
+  retentionMinutes: z.int().min(15).max(5_256_000),
+  allowedOrigins: z
+    .array(z.string().refine(isCanonicalOrigin, { message: "An origin is written exactly as https://host[:port], or http on localhost" }))
+    .max(50)
+    .refine(isUnique, { message: "An origin is listed twice" }),
+  dictation: z.boolean(),
+});
+
+export type AssistantDocument = z.output<typeof assistantDocumentSchema>;
+
+export function documentSchemaFor(model: string) {
+  return assistantDocumentSchema.refine((document) => document.model === model, { message: "The model is not available", path: ["model"] });
+}

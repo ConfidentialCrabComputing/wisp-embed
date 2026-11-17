@@ -8,6 +8,7 @@ const environment = {
   OIDC_ISSUER: "https://clerk.example",
   OIDC_CLIENT_ID: "client",
   PROXY_REFRESH_TOKEN: "secret-refresh-token",
+  ROOT_KEY: "ab".repeat(32),
 };
 
 describe("parseConfig", () => {
@@ -22,8 +23,13 @@ describe("parseConfig", () => {
       oidcClientID: "client",
       proxyRefreshToken: "secret-refresh-token",
       stallTimeoutMs: 60000,
+      rootKey: Buffer.alloc(32, 0xab),
+      operatorToken: undefined,
+      allowUnauthenticatedTurns: false,
     });
     expect(parseConfig({ ...environment, PROXY_URL: "http://127.0.0.1:9000", PORT: "0", STALL_TIMEOUT_MS: "500" })).toMatchObject({ proxyURL: "http://127.0.0.1:9000", port: 0, stallTimeoutMs: 500 });
+    const operatorToken = "o".repeat(32);
+    expect(parseConfig({ ...environment, OPERATOR_TOKEN: operatorToken, ALLOW_UNAUTHENTICATED_TURNS: "true" })).toMatchObject({ operatorToken, allowUnauthenticatedTurns: true });
   });
 
   it("names the invalid variables without echoing their values", () => {
@@ -36,6 +42,9 @@ describe("parseConfig", () => {
     expect(() => parseConfig(invalid[1] ?? {})).toThrow("OIDC_ISSUER");
     expect(() => parseConfig(invalid[2] ?? {})).toThrow("PROXY_URL");
     expect(() => parseConfig({ ...environment, PROXY_REFRESH_TOKEN: undefined, MODEL: "" })).toThrow("Invalid or missing environment variables: MODEL, PROXY_REFRESH_TOKEN");
+    expect(() => parseConfig({ ...environment, ROOT_KEY: "ab".repeat(31), OPERATOR_TOKEN: "short", ALLOW_UNAUTHENTICATED_TURNS: "yes" })).toThrow(
+      "Invalid or missing environment variables: ROOT_KEY, OPERATOR_TOKEN, ALLOW_UNAUTHENTICATED_TURNS",
+    );
     expect(() => parseConfig({ ...environment, PROXY_URL: "not a url secret-refresh-token" })).toThrow(/^Invalid or missing environment variables: PROXY_URL$/);
     expect(() => parseConfig({ ...environment, PROXY_URL: "//user:secret-refresh-token@proxy.example" })).toThrow(/^Invalid or missing environment variables: PROXY_URL$/);
     expect(() => parseConfig({ ...environment, OIDC_ISSUER: "" })).toThrow(/^Invalid or missing environment variables: OIDC_ISSUER$/);

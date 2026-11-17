@@ -1,19 +1,26 @@
+import { randomBytes } from "node:crypto";
 import { turnPath } from "@wisp-embed/protocol/turn";
 import { createConversation } from "@wisp-embed/sdk/conversation";
 import type { Conversation } from "@wisp-embed/sdk/conversation";
-import { preconfiguredAssistant } from "../../src/assistants.js";
 import type { ServiceConfig } from "../../src/config.js";
 import type { LogRecord, LogSink } from "../../src/log.js";
 import { startService } from "../../src/service.js";
 import type { RunningService } from "../../src/service.js";
+import { createTestAssistant, createTestOrganization, operatorToken, testModel } from "./api.js";
+import type { TestAssistant, TestOrganization } from "./api.js";
 import { clientID, startFakeProxy } from "./fakeProxy.js";
 import type { FakeProxy } from "./fakeProxy.js";
 
 export const databaseURL = process.env.TEST_DATABASE_URL ?? "postgres://wisp:wisp@127.0.0.1:5441/wisp_embed";
 
+export const rootKey = randomBytes(32);
+
 export interface Stack {
   fake: FakeProxy;
   service: RunningService;
+  organization: TestOrganization;
+  key: string;
+  assistant: TestAssistant;
   logs: LogRecord[];
   conversation: Conversation;
   sdkRequests: { url: string; headers: string }[];
@@ -31,17 +38,20 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     port: 0,
     databaseURL,
     proxyURL: fake.url,
-    model: "fake-model",
+    model: testModel,
     oidcIssuer: fake.url,
     oidcClientID: clientID,
     proxyRefreshToken: fake.initialRefreshToken,
     stallTimeoutMs: 300,
+    rootKey,
+    operatorToken,
+    allowUnauthenticatedTurns: true,
     ...overrides,
   };
 }
 
-export function postTurn(serviceURL: string, body: string): Promise<Response> {
-  return fetch(`${serviceURL}${turnPath(preconfiguredAssistant.assistantID)}`, { method: "POST", headers: { "content-type": "application/json" }, body });
+export function postTurn(serviceURL: string, assistantID: string, body: string): Promise<Response> {
+  return fetch(`${serviceURL}${turnPath(assistantID)}`, { method: "POST", headers: { "content-type": "application/json" }, body });
 }
 
 export function rawFrames(body: string): RawFrame[] {
@@ -58,15 +68,22 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: L
   const fake = await startFakeProxy();
   const logs: LogRecord[] = [];
   const service = await startService(serviceConfig(fake, overrides), log ?? ((record) => logs.push(record)));
+  const organization = await createTestOrganization(service.url);
+  const key = organization.bootstrapKey.key;
+  const assistant = await createTestAssistant(service.url, key);
+  logs.length = 0;
   const sdkRequests: Stack["sdkRequests"] = [];
   const recordingFetch: typeof fetch = async (input, init) => {
     sdkRequests.push({ url: String(input), headers: JSON.stringify(init?.headers ?? {}) });
     return fetch(input, init);
   };
-  const conversation = createConversation({ serviceURL: service.url, assistantID: preconfiguredAssistant.assistantID, fetch: recordingFetch });
+  const conversation = createConversation({ serviceURL: service.url, assistantID: assistant.assistantID, fetch: recordingFetch });
   return {
     fake,
     service,
+    organization,
+    key,
+    assistant,
     logs,
     conversation,
     sdkRequests,

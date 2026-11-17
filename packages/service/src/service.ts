@@ -1,11 +1,14 @@
 import { serve } from "@hono/node-server";
 import type { AddressInfo } from "node:net";
+import { verifierPurpose } from "./apiKeys.js";
+import { createApp } from "./app.js";
 import type { ServiceConfig } from "./config.js";
 import { createPool } from "./database.js";
 import { stderrSink } from "./log.js";
 import type { LogSink } from "./log.js";
+import { migrate } from "./migrate.js";
 import { createProxyAuth } from "./proxyAuth.js";
-import { createApp } from "./turnRoute.js";
+import { deriveKey } from "./rootKey.js";
 
 export interface RunningService {
   url: string;
@@ -20,8 +23,24 @@ export async function startService(config: ServiceConfig, log: LogSink = stderrS
     await pool.end();
     throw new Error("The database is unreachable");
   }
+  try {
+    await migrate(config.databaseURL);
+  } catch {
+    await pool.end();
+    throw new Error("The database schema could not be migrated");
+  }
   const auth = createProxyAuth({ issuer: config.oidcIssuer, clientID: config.oidcClientID, refreshToken: config.proxyRefreshToken });
-  const app = createApp({ proxyURL: config.proxyURL, model: config.model, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer }, log);
+  const app = createApp(
+    {
+      pool,
+      verifierKey: deriveKey(config.rootKey, verifierPurpose),
+      operatorToken: config.operatorToken,
+      model: config.model,
+      allowUnauthenticatedTurns: config.allowUnauthenticatedTurns,
+      proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer },
+    },
+    log,
+  );
   const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port });
   try {
     await new Promise<void>((resolve, reject) => {

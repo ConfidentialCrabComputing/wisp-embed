@@ -14,6 +14,10 @@ _Avoid_: customer, tenant, client, account
 A person of an Organization who signs in to the Console. Never an End User, even when the same person is both.
 _Avoid_: admin, user, operator
 
+**Operator**:
+Wisp's own staff, who create Organizations and set their monthly token limit. Never a Member.
+_Avoid_: admin, superuser
+
 **End User**:
 A person signed in to the Organization's product who talks to an Assistant, known to Wisp Embed only by an opaque id.
 _Avoid_: user, customer, merchant

@@ -28,6 +28,12 @@ const environmentSchema = z.object({
   OIDC_CLIENT_ID: z.string().min(1),
   PROXY_REFRESH_TOKEN: z.string().min(1),
   STALL_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+  ROOT_KEY: z
+    .string()
+    .regex(/^[0-9a-fA-F]{64}$/)
+    .transform((value) => Buffer.from(value, "hex")),
+  OPERATOR_TOKEN: z.string().min(32).optional(),
+  ALLOW_UNAUTHENTICATED_TURNS: z.enum(["true", "false"]).default("false"),
 });
 
 export interface ServiceConfig {
@@ -40,6 +46,9 @@ export interface ServiceConfig {
   oidcClientID: string;
   proxyRefreshToken: string;
   stallTimeoutMs: number;
+  rootKey: Buffer;
+  operatorToken: string | undefined;
+  allowUnauthenticatedTurns: boolean;
 }
 
 export function parseConfig(environment: Record<string, string | undefined>): ServiceConfig {
@@ -59,5 +68,8 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     oidcClientID: values.OIDC_CLIENT_ID,
     proxyRefreshToken: values.PROXY_REFRESH_TOKEN,
     stallTimeoutMs: values.STALL_TIMEOUT_MS,
+    rootKey: values.ROOT_KEY,
+    operatorToken: values.OPERATOR_TOKEN,
+    allowUnauthenticatedTurns: values.ALLOW_UNAUTHENTICATED_TURNS === "true",
   };
 }

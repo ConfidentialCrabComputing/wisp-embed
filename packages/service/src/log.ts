@@ -1,6 +1,11 @@
 export type Outcome =
   | "completed"
   | "assistantNotFound"
+  | "organizationNotFound"
+  | "apiKeyNotFound"
+  | "lastFullAccessKey"
+  | "unauthenticated"
+  | "forbidden"
   | "invalidRequest"
   | "payloadTooLarge"
   | "unsupportedMediaType"

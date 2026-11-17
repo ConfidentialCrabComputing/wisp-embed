@@ -1,11 +1,13 @@
 import { sseFrame } from "@wisp-embed/protocol/sse";
 import { turnRequestSchema } from "@wisp-embed/protocol/turn";
 import type { TurnFailureReason } from "@wisp-embed/protocol/turn";
-import { Hono } from "hono";
-import type { Context } from "hono";
-import { bodyLimit } from "hono/body-limit";
-import { findAssistant } from "./assistants.js";
-import type { LogSink, Outcome } from "./log.js";
+import type { Hono } from "hono";
+import type { AssistantDocument } from "./assistantDocument.js";
+import { findDocumentForTurn } from "./assistants.js";
+import type { Queryable } from "./database.js";
+import { parseUUID } from "./fieldSchemas.js";
+import type { Environment, Http } from "./http.js";
+import type { Outcome } from "./log.js";
 import { streamModel, TurnFailure } from "./modelStream.js";
 import type { ModelSettings } from "./modelStream.js";
 
@@ -66,41 +68,27 @@ async function runTurn(settings: ModelSettings, prompt: string, text: string, se
   return outcome;
 }
 
-type Environment = { Variables: { started: number } };
-
-export function createApp(settings: ModelSettings, log: LogSink): Hono<Environment> {
-  const app = new Hono<Environment>();
-  const logger = (context: Context<Environment>, route: string) => (status: number, outcome: Outcome) => {
-    const started = context.get("started") ?? performance.now();
-    log({ route, status, durationMs: Math.round(performance.now() - started), outcome });
-  };
-  const reject = (context: Context<Environment>, route: string, status: 400 | 404 | 413 | 415 | 500, outcome: Outcome) => {
-    logger(context, route)(status, outcome);
-    return context.json({ error: outcome }, status);
-  };
-  app.use(async (context, next) => {
-    context.set("started", performance.now());
-    await next();
-  });
-  const tooLarge = (context: Context<Environment>) => reject(context, turnRoute, 413, "payloadTooLarge");
-  app.post(turnRoute, bodyLimit({ maxSize: 64 * 1024, onError: tooLarge }), async (context) => {
-    const assistant = findAssistant(context.req.param("assistantID"));
-    if (!assistant) {
-      return reject(context, turnRoute, 404, "assistantNotFound");
+export function registerTurnRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; proxy: Omit<ModelSettings, "model"> }): void {
+  app.post(turnRoute, http.limitBody(turnRoute), async (context) => {
+    const assistantID = parseUUID(context.req.param("assistantID"));
+    let document: AssistantDocument | undefined;
+    if (assistantID) {
+      document = await findDocumentForTurn(dependencies.pool, assistantID);
+    }
+    if (!document) {
+      return http.fail(context, turnRoute, 404, "assistantNotFound");
     }
     if ((context.req.header("content-type") ?? "").split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
-      return reject(context, turnRoute, 415, "unsupportedMediaType");
+      return http.fail(context, turnRoute, 415, "unsupportedMediaType");
     }
-    const request = turnRequestSchema.safeParse(await context.req.json().catch(() => undefined));
-    if (!request.success) {
-      return reject(context, turnRoute, 400, "invalidRequest");
+    const request = await http.readBody(context, turnRoute, turnRequestSchema);
+    if (request instanceof Response) {
+      return request;
     }
-    const finish = logger(context, turnRoute);
+    const settings = { ...dependencies.proxy, model: document.model };
+    const prompt = document.prompt.template;
     return sseResponse(async (send, signal) => {
-      finish(200, await runTurn(settings, assistant.prompt, request.data.message.text, send, signal));
+      http.record(context, turnRoute, 200, await runTurn(settings, prompt, request.message.text, send, signal));
     });
   });
-  app.notFound((context) => reject(context, "unmatched", 404, "routeNotFound"));
-  app.onError((_error, context) => reject(context, "unknown", 500, "internalError"));
-  return app;
 }

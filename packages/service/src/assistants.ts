@@ -1,16 +1,75 @@
-export interface Assistant {
+import { randomUUID } from "node:crypto";
+import type { Principal } from "./apiKeys.js";
+import type { AssistantDocument } from "./assistantDocument.js";
+import { insertedRow } from "./database.js";
+import type { Queryable } from "./database.js";
+
+type Scope = Pick<Principal, "organizationID" | "assistantIDs">;
+
+export interface StoredAssistant {
   assistantID: string;
-  prompt: string;
+  createdAt: string;
+  updatedAt: string;
+  document: AssistantDocument;
 }
 
-export const preconfiguredAssistant: Assistant = {
-  assistantID: "skeleton",
-  prompt: "You are a helpful assistant embedded in a web application. Reply in the language of the user's message.",
-};
+interface AssistantRow {
+  assistant_id: string;
+  document: AssistantDocument;
+  created_at: Date;
+  updated_at: Date;
+}
 
-export function findAssistant(assistantID: string): Assistant | undefined {
-  if (assistantID === preconfiguredAssistant.assistantID) {
-    return preconfiguredAssistant;
-  }
-  return undefined;
+const columns = "assistant_id, document, created_at, updated_at";
+const inScope = "organization_id = $1 AND ($2::uuid[] IS NULL OR assistant_id = ANY($2::uuid[]))";
+
+function toAssistant(row: AssistantRow): StoredAssistant {
+  return { assistantID: row.assistant_id, createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString(), document: row.document };
+}
+
+export async function createAssistant(db: Queryable, organizationID: string, document: AssistantDocument): Promise<StoredAssistant> {
+  const result = await db.query<AssistantRow>(`INSERT INTO assistants (assistant_id, organization_id, document) VALUES ($1, $2, $3) RETURNING ${columns}`, [
+    randomUUID(),
+    organizationID,
+    document,
+  ]);
+  return toAssistant(insertedRow(result));
+}
+
+export async function listAssistants(db: Queryable, scope: Scope): Promise<StoredAssistant[]> {
+  const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE ${inScope} ORDER BY created_at, assistant_id`, [scope.organizationID, scope.assistantIDs]);
+  return rows.map(toAssistant);
+}
+
+export async function readAssistant(db: Queryable, scope: Scope, assistantID: string): Promise<StoredAssistant | undefined> {
+  const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE ${inScope} AND assistant_id = $3`, [scope.organizationID, scope.assistantIDs, assistantID]);
+  return rows.map(toAssistant)[0];
+}
+
+export async function replaceAssistant(db: Queryable, scope: Scope, assistantID: string, document: AssistantDocument): Promise<StoredAssistant | undefined> {
+  const { rows } = await db.query<AssistantRow>(`UPDATE assistants SET document = $4, updated_at = now() WHERE ${inScope} AND assistant_id = $3 RETURNING ${columns}`, [
+    scope.organizationID,
+    scope.assistantIDs,
+    assistantID,
+    document,
+  ]);
+  return rows.map(toAssistant)[0];
+}
+
+export async function deleteAssistant(db: Queryable, scope: Scope, assistantID: string): Promise<boolean> {
+  const { rowCount } = await db.query(`DELETE FROM assistants WHERE ${inScope} AND assistant_id = $3`, [scope.organizationID, scope.assistantIDs, assistantID]);
+  return rowCount === 1;
+}
+
+export async function allInOrganization(db: Queryable, organizationID: string, assistantIDs: string[]): Promise<boolean> {
+  const { rows } = await db.query<{ found: number }>("SELECT count(*)::int AS found FROM assistants WHERE organization_id = $1 AND assistant_id = ANY($2::uuid[])", [
+    organizationID,
+    assistantIDs,
+  ]);
+  return rows[0]?.found === assistantIDs.length;
+}
+
+export async function findDocumentForTurn(db: Queryable, assistantID: string): Promise<AssistantDocument | undefined> {
+  const { rows } = await db.query<{ document: AssistantDocument }>("SELECT document FROM assistants WHERE assistant_id = $1", [assistantID]);
+  return rows[0]?.document;
 }

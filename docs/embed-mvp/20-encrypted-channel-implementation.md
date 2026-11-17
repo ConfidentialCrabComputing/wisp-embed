@@ -1,8 +1,8 @@
-# 21: Encrypted channel in the service and the SDK core
+# 20: Encrypted channel in the service and the SDK core
 
 **What to build:** the channel from the specification, built into the service and into the framework-free SDK core, so it works the same in a browser and in Node (the server package). The browser and the Organization's backend send every request body, and receive every stream event, through it. That includes Turns, history, Contextual Updates, token minting (it carries Prompt Variables), Assistant configuration and Knowledge Base documents. The frontend developer writes no code for it. In this ticket the enclave key is derived from the local root key, and its quote binding arrives with attestation.
 
-**Blocked by:** 04 (Encrypted channel specification), 09 (Walking skeleton).
+**Blocked by:** 03 (Encrypted channel specification), 08 (Walking skeleton).
 
 **Status:** ready-for-agent
 

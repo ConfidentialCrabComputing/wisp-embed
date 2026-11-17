@@ -1,8 +1,8 @@
-# 13: Stored Conversations and End User history
+# 12: Stored Conversations and End User history
 
 **What to build:** Conversations live in PostgreSQL and can be continued until they are deleted. A Turn's outcome is stored before its terminal event is sent. A browser that lost the stream reads the Conversation again and carries on; there is no stream resume. Only one Turn at a time runs per Conversation, and a concurrent one is refused. Under their own Session Token, an End User lists their Conversations on the Assistant (paged, newest first, with titles), reads one, and deletes one, through the SDK. A title is generated from the first exchange. One End User's token can never reach another End User's Conversation. This is enforced by construction: every query is scoped by the token's Organization, Assistant and End User. Content is stored in the clear in this ticket; encryption comes in the next.
 
-**Blocked by:** 12 (Session Tokens, Prompt Variables and allowed origins).
+**Blocked by:** 11 (Session Tokens, Prompt Variables and allowed origins).
 
 **Status:** ready-for-agent
 

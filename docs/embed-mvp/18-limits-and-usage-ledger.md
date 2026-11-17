@@ -1,8 +1,8 @@
-# 19: Limits and usage ledger
+# 18: Limits and usage ledger
 
 **What to build:** the service keeps its own usage ledger per Organization, Assistant and End User, built from the usage wisp-proxy returns with every response, and enforces limits from it. The limits are tokens per End User per day and concurrent open Turns per End User (both settings of the Assistant), and tokens per Organization per month (set by Wisp). Hitting any of them refuses the Turn with the terminal event `limit` and a retry time. No Turn outcome ends the Conversation. Wisp's operator can get a monthly report per Organization. The SDK exposes a `limit` outcome that the Organization can turn into a clear message for the End User.
 
-**Blocked by:** 13 (Stored Conversations and End User history).
+**Blocked by:** 12 (Stored Conversations and End User history).
 
 **Status:** ready-for-agent
 

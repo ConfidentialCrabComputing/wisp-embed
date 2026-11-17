@@ -1,8 +1,8 @@
-# 27: React SDK
+# 26: React SDK
 
 **What to build:** React bindings on the framework-free core, with no UI components. A provider plus three hooks. The conversation hook gives status, messages, the streamed reply, send message (with or without images), send Contextual Update, history (list, open, continue, delete) and capabilities. The client tool hook registers a handler by name with its abort signal. The dictation hook gives recording state, input level and final text. Names and shapes follow the ElevenLabs React SDK wherever the concept is the same, so an Organization can put both providers behind one interface. Statuses include `limit`, unavailable and `attestation_failed`, so the Organization can show clear messages. The core stays usable without React.
 
-**Blocked by:** 16 (Dropped, timed-out and interrupted calls), 26 (Dictation end to end).
+**Blocked by:** 15 (Dropped, timed-out and interrupted calls), 25 (Dictation end to end).
 
 **Status:** ready-for-agent
 

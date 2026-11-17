@@ -1,8 +1,8 @@
-# 22: Service attestation and SDK verification
+# 21: Service attestation and SDK verification
 
 **What to build:** the service exposes its attestation quote, as the proxy does, with the hash of its channel key-agreement key bound into the report data. Before the first Turn, the SDK verifies the quote with the attestation verifier (browser build in the browser, Node build in the server package) against the Embed service's signed pins from pins-worker, using collateral fetched through pins-worker and never from the Embed service. It verifies again every 15 minutes and on every Session Token renewal, each time with a fresh nonce. If verification fails, the SDK refuses to send. A failure mid-Conversation stops sending and sets the status `attestation_failed`. Verification can be turned off only on a page served from localhost, for development against a service running outside a TEE.
 
-**Blocked by:** 21 (Encrypted channel implementation), 02 (Browser build of the attestation verifier), 03 (pins-worker: Embed pins and PCCS proxy).
+**Blocked by:** 20 (Encrypted channel implementation), 01 (Browser build of the attestation verifier), 02 (pins-worker: Embed pins and PCCS proxy).
 
 **Status:** ready-for-agent
 

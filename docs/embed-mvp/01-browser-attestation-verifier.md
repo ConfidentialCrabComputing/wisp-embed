@@ -1,4 +1,4 @@
-# 02: Browser build of the attestation verifier
+# 01: Browser build of the attestation verifier
 
 **What to build:** wisp-attestation-schema ships a build of its quote verifier and pins checks that runs in a browser. Today it loads its WASM through `node:fs` and uses `node:crypto`. The browser build uses neither, and fetches its WASM (about 750 KB) only when verification is first requested, so it never loads with the Organization's page. The verifier also refuses Intel collateral that is past its next-update time. If dcap-qvl 0.2.6 already does this, confirm and test it; if not, add it.
 

@@ -1,8 +1,8 @@
-# 14: Encryption at rest
+# 13: Encryption at rest
 
 **What to build:** all content is encrypted inside the service before it is written, so the database operator sees only ciphertext. Keys are derived from the root key: one per End User for their Conversations (messages, tool calls and results, images, title), and one per Organization for its prompts, Client Tool definitions and Knowledge Bases. There is no key table. The Organization, Assistant, End User and Conversation ids are bound into each ciphertext as associated data, so a row moved to another owner does not decrypt. The End User id is stored only as a keyed hash. In the clear remain only Organization and Assistant ids, the keyed hash, timestamps and message counts. The AES-GCM helper is copied from wisp-agent.
 
-**Blocked by:** 13 (Stored Conversations and End User history).
+**Blocked by:** 12 (Stored Conversations and End User history).
 
 **Status:** ready-for-agent
 

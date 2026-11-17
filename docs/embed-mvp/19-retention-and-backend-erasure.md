@@ -1,8 +1,8 @@
-# 20: Retention and backend erasure
+# 19: Retention and backend erasure
 
 **What to build:** each Assistant sets a retention period, 15 minutes at minimum and never zero. A Conversation is deleted, ended or not, once that period has passed since its last message. An End User's delete through the SDK takes effect at once, which lets an Organization that wants nothing kept delete on panel close. With an API key, the Organization's backend lists a named End User's Conversations on an Assistant as metadata only (ids, dates, message counts, never content or titles) and deletes them, to honour an erasure request. The API offers no path by which an Organization obtains Conversation content.
 
-**Blocked by:** 14 (Encryption at rest).
+**Blocked by:** 13 (Encryption at rest).
 
 **Status:** ready-for-agent
 

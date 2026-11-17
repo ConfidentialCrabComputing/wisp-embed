@@ -1,4 +1,4 @@
-# 17: Request assembly: Contextual Updates, prefix and tail, timestamps, third-party framing, context window
+# 16: Request assembly: Contextual Updates, prefix and tail, timestamps, third-party framing, context window
 
 **What to build:** the service builds each model request so that it is cache-friendly and safe against third-party text.
 
@@ -9,7 +9,7 @@
 - **Model settings.** Temperature is zero.
 - **Context window.** When the transcript outgrows the model's context, the oldest half is dropped at a Turn boundary, never between a tool call and its result. The full transcript stays stored. There is no compaction.
 
-**Blocked by:** 15 (Client Tool round trip).
+**Blocked by:** 14 (Client Tool round trip).
 
 **Status:** ready-for-agent
 

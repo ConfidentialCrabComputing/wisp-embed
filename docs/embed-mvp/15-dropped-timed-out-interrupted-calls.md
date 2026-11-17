@@ -1,4 +1,4 @@
-# 16: Dropped, timed-out and interrupted Client Tool calls
+# 15: Dropped, timed-out and interrupted Client Tool calls
 
 **What to build:** the SDK handles every way a waiting call can end without a normal result, so the End User is never left with a stale card and the model is never misinformed.
 
@@ -8,7 +8,7 @@
 
 The service's own part of the prompt tells the model that after `cancelled`, `timed_out` or `interrupted` it claims neither success nor failure, and either checks with a reading action or asks the End User.
 
-**Blocked by:** 15 (Client Tool round trip).
+**Blocked by:** 14 (Client Tool round trip).
 
 **Status:** ready-for-agent
 

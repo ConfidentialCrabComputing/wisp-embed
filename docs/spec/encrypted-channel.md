@@ -234,24 +234,33 @@ The enclave decides every channel error except `counter_replayed` before it reco
 
 | What the client sees | Was the request executed? | What the client does |
 |---|---|---|
-| `counter_too_old` | No | Seal again under a fresh counter and send. |
-| `unknown_channel` | No | Handshake, seal under the new channel and send. |
-| `bad_frame` | No | Handshake, seal under the new channel and send, once. |
+| `counter_too_old` | Unknown | Idempotent method: seal again under a fresh counter and send. Any other method: do not resend. Report `request_rejected`. |
+| `unknown_channel` | Unknown | Handshake. Idempotent method: seal under the new channel and send. Any other method: do not resend. Report `request_rejected`. |
+| `bad_frame` | Unknown | Handshake. Idempotent method: seal under the new channel and send, once. Any other method: do not resend. Report `request_rejected`. |
 | `counter_replayed` | A copy of this frame was accepted earlier | Do not resend. Report `response_lost`. |
 | Connection lost, timeout or `5xx` before any frame opened | Unknown | Do not resend. Report `response_lost`. |
 | `busy` | No | Do not resend. Report `busy` to the caller with the time from `Retry-After`, so the interface can say when to try again. The SDK does not wait and sets no timer. For `busy` on the handshake route see section 9. |
 | `too_large` | No | Do not resend. Report `too_large` to the caller. |
 | Any failure after one frame opened | Yes | Do not resend. Report `stream_broken`. |
 
-A request is resent at most twice, then reported as `channel_failed`. No request is ever resent after a frame of its response has opened. After `response_lost` the caller decides: a Turn is not retried, the SDK reads the Conversation again.
+Once a request has been sent, the channel resends it by itself only when its inner `method` is idempotent: GET, HEAD, PUT or DELETE (RFC 9110, section 9.2.2). For any other method, `counter_too_old`, `unknown_channel` and `bad_frame` end the request with the error `request_rejected`, a code of its own, so that the caller can tell it from `response_lost`. The answer is "unknown" for these three codes because the enclave no longer remembers a counter below the window (section 8.3), and because all three are in the clear (section 8.4). Opening a new channel for the following requests does not depend on the method. The inner API MUST keep to the rule this relies on: a GET, HEAD, PUT or DELETE route is safe to run twice.
+
+An idempotent request is resent at most twice, then reported as `channel_failed`. No request is ever resent after a frame of its response has opened.
+
+A Turn is not idempotent, and the SDK handles it above the channel. The Turn request carries a message id that the SDK generated, and the Conversation read returns it.
+
+- After `request_rejected` the SDK reads the Conversation with a new request, on the new channel where one was opened. That answer is sealed, so it can be trusted. If the message is not there, the SDK sends the Turn again, once. If it is there, the SDK carries on from what it read.
+- After `response_lost` the SDK never resends a Turn. The request may still be on its way, so a read that does not show the message proves nothing. The SDK reads the Conversation again and carries on from what is there.
 
 ### 8.3 Why two rejection codes
 
-A counter older than the window was never executed. A duplicate is different: an honest client never reuses a counter, so a duplicate means some copy of the frame was already accepted, for instance after an intermediary retried the POST. The rejection therefore has two codes, and the client resends on only one of them.
+A counter older than the window says nothing about execution: the enclave no longer remembers whether it accepted that counter. The window sequence in section 12 shows it: counter 5 is accepted, and after counter 2000 the same counter gets `counter_too_old`. A duplicate is different: an honest client never reuses a counter, so a duplicate means some copy of the frame was already accepted, for instance after an intermediary retried the POST. The rejection therefore has two codes: after `counter_replayed` the client never resends, and after `counter_too_old` it resends an idempotent request only (section 8.2).
 
 ### 8.4 What the rejection does not guarantee
 
-Channel errors are in the clear and unauthenticated. An active attacker where TLS terminates can deliver a request, drop its response and answer `counter_too_old` or `unknown_channel` in its place; the client then sends the request again and it runs twice. The attacker cannot read, change or forge a request, and cannot replay one by itself. Delivery under an active attacker is at-least-once, and an operation that must not run twice needs an idempotency key inside the seal, which v1 does not define.
+Channel errors are in the clear and unauthenticated. Whoever terminates TLS can deliver a request, drop its response and answer `counter_too_old`, `unknown_channel` or `bad_frame` in its place. This is why the channel resends only idempotent requests by itself (section 8.2). That party cannot read, change or forge a request, and cannot replay one by itself.
+
+One duplicate remains. Whoever terminates TLS can hold a Turn back, answer `unknown_channel` in its place, wait for the SDK to read the Conversation and resend, and then deliver the first copy, so the Turn runs twice. It costs a duplicated message and usage counted twice; nothing is read or changed. The same party can already drop all traffic. A unique constraint on the message id in the Conversation store would close this too; v1 does not require it.
 
 ## 9. Channel lifetime
 
@@ -284,7 +293,7 @@ Content-Type: application/json
 | `unknown_channel` | 404 | tunnel | No such channel: never existed, expired, or erased. |
 | `bad_frame` | 400 | tunnel | Shorter than 20 bytes, did not open, or bad padding or payload layout. |
 | `too_large` | 413 | tunnel | Plaintext over `MAX_REQUEST`. |
-| `counter_too_old` | 409 | tunnel | Counter below the window; not executed. |
+| `counter_too_old` | 409 | tunnel | Counter below the window. |
 | `counter_replayed` | 409 | tunnel | Counter already accepted. |
 
 The enclave gives the same `bad_frame` for every way a frame can be malformed. Everything the application has to say, including authentication failures, limits and validation errors, is a sealed response with its own status in `head`.

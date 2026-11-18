@@ -137,5 +137,58 @@
         }
       ]
     }
+  },
+  "padding": {
+    "note": "lengths in bytes; padded_plaintext_length is len(u32(pad_len) ‖ payload ‖ padding), before sealing",
+    "request": [
+      {
+        "payload_length": 0,
+        "padded_plaintext_length": 256
+      },
+      {
+        "payload_length": 252,
+        "padded_plaintext_length": 256
+      },
+      {
+        "payload_length": 253,
+        "padded_plaintext_length": 512
+      },
+      {
+        "payload_length": 508,
+        "padded_plaintext_length": 512
+      },
+      {
+        "payload_length": 509,
+        "padded_plaintext_length": 1024
+      }
+    ],
+    "stream_event": [
+      {
+        "payload_length": 1,
+        "padded_plaintext_length": 64
+      },
+      {
+        "payload_length": 60,
+        "padded_plaintext_length": 64
+      },
+      {
+        "payload_length": 61,
+        "padded_plaintext_length": 128
+      },
+      {
+        "payload_length": 124,
+        "padded_plaintext_length": 128
+      },
+      {
+        "payload_length": 125,
+        "padded_plaintext_length": 192
+      }
+    ],
+    "rejected_plaintext": {
+      "note": "64 bytes of opened plaintext whose pad_len is 61, one more than len(plaintext) - 4",
+      "plaintext": "0000003d000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "pad_len": 61,
+      "result": "bad_frame"
+    }
   }
 }

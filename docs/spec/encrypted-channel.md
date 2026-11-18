@@ -268,13 +268,13 @@ A Turn is not idempotent, and the SDK handles it above the channel. The Turn req
 - After `response_lost` the SDK never resends a Turn. The request may still be on its way, so a read that does not show the message proves nothing. The SDK reads the Conversation again and carries on from what is there.
 - After `stream_broken` the SDK acts on a Turn as after `response_lost`, whether a frame had opened or not: it never resends, and reads the Conversation.
 
-Carrying on from a read means the following. The Conversation read returns the message id of the Turn that is running on the Conversation, when one is. The Turn has ended when the read shows its message id and does not name it as running; another Turn running on the Conversation (one started from another tab of the same End User) does not change that.
+Carrying on from a read means the following. The Conversation read returns the message id of the Turn that is running on the Conversation, when one is. The Turn has ended when the read shows its message id and does not name it as running; another Turn running on the Conversation (one started from another tab of the same End User) does not change that. This definition relies on the service never showing the message id of a Turn that has not ended without naming it as running.
 
 - If the read shows the message id and the Turn has ended, the SDK shows what the Turn stored.
-- If the read shows the message id and names it as the running Turn, the SDK reports the Turn as unfinished and reads the Conversation again every 2 seconds until a read no longer names its own message id as running, then shows what is stored. The SDK waits only while the running id is its own. The service ends the wait; the client has no timeout for it.
+- If the read shows the message id and names it as the running Turn, the SDK reports the Turn as unfinished and reads the Conversation again every 2 seconds until a read no longer names its own message id as running, then shows what is stored. The SDK waits only while the running id is its own. A read of the wait that no longer shows the message id at all (the Conversation was deleted from another tab) no longer names it as running either: the wait ends and the SDK shows what is stored. The service ends the wait; the client has no timeout for it.
 - A read of the wait that does not complete ends the wait. The caller gets the error of that read.
-- After `response_lost` or `stream_broken`, a read that does not show the message id ends the recovery: the caller gets `response_lost` or `stream_broken`, the error that led to the read. The SDK does not resend and does not read again.
-- The same when that read does not complete: the caller gets the error that led to the read, not the error of the read. After `request_rejected` the bound below already says this.
+- After `response_lost` or `stream_broken`, the first read, the one the SDK makes right after the error, ends the recovery when it does not show the message id: the caller gets `response_lost` or `stream_broken`, the error that led to the read. The SDK does not resend and does not read again.
+- The same when the first read does not complete: the caller gets the error that led to the read, not the error of the read. After `request_rejected` the bound below already says this.
 - The wait sends no Turn, so the bound below is unchanged.
 
 The resend is bounded. Without the bound, whoever terminates TLS could answer `unknown_channel` to every copy, hold them all and deliver them one after another.

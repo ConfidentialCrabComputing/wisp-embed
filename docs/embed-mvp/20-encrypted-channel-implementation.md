@@ -11,3 +11,4 @@
 - [ ] A recorded session replayed to the service is refused.
 - [ ] An observer of the HTTP traffic in a test sees no message content, prompt or Prompt Variable.
 - [ ] Works in a browser test environment and in Node.
+- [ ] An SDK test: after an enclave restart the next Turn is delivered once, and the caller is shown no error.

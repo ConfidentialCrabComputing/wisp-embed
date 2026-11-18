@@ -111,7 +111,7 @@ The nonce sits at bytes 32..63, where the proxy's quote has it, so the verifier'
 Before deriving any key the client MUST check all of the following, and on any failure discard the handshake and send nothing:
 
 1. The body parses as the JSON of section 3.2 with every field present, `v` is 1, `channel_id` is 16 bytes and `enclave_key` is exactly 65 bytes starting with `0x04` and a valid point on P-256.
-2. The quote verifies against the Embed pins with the attestation verifier (Intel signature, TCB, RTMR3 replay, compose hash, pinned identity), with collateral that did not come from the Embed service.
+2. The quote verifies against the Embed pins with the attestation verifier (Intel signature, TCB, RTMR3 replay, compose hash, pinned identity), with collateral that did not come from the Embed service. The client fetches the Embed pins from pins-worker again for every handshake, with the HTTP cache bypassed (`cache: 'no-store'` in `fetch`), uses them for that handshake only and never keeps them. Pins kept from an earlier handshake would fail the pinned identity of an enclave deployed since, which is a verification failure and stops the SDK instance for good (section 9). The collateral keeps the caching pins-worker gives it.
 3. `report_data[32..64]` equals the `nonce` this client generated for this handshake.
 4. `report_data[0..32]` equals `SHA-256(LABEL_KEY ‖ enclave_key)`. With verification on, the client does this check by passing that expected key hash to the attestation verifier, which compares it with `report_data[0..32]` itself, as it compares the nonce of check 3. The client then does not compare the bytes of either check on its own. It does so only with verification off (below).
 

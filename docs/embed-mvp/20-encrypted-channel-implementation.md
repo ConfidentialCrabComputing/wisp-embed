@@ -28,6 +28,7 @@
   - a response in flight on a channel finishes after another request on that channel was answered `bad_frame` (sections 8.2 and 9);
   - after a channel was replaced, `unknown_channel` for an idempotent request sent on the old one leaves the new channel in use: the request is resent on it and no handshake is made (section 8.2);
   - two requests made at once without a channel make one handshake (section 9);
+  - on a page whose referrer policy is `unsafe-url`, neither the handshake request nor a tunnel request carries a `Referer` header or a cookie (section 11);
   - a stream that ends before FIN yields `stream_broken` (section 7);
   - a response on which no byte arrives for `IDLE_MAX` (45 s) after its headers is aborted and yields `stream_broken`, and a response that carries only comment lines stays open (section 7);
   - a response body larger than `MAX_EVENT` is reassembled exactly from several frames, and is not handed to the caller when the last frame is missing (section 7);

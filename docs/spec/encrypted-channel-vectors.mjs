@@ -183,6 +183,23 @@ async function build() {
   tampered[tampered.length - 1] ^= 0x01;
   await assert.rejects(open(e.kC2E, reqCounter, 0, tampered.slice(4)), /bad_frame/);
 
+  // Padding boundaries: lengths only, through the functions the frames above use.
+  const paddingCases = (paddedLen, expected) =>
+    expected.map(([payloadLength, want]) => {
+      const payload = new Uint8Array(payloadLength);
+      const plaintext = pad(payload, paddedLen(payloadLength));
+      assert.equal(plaintext.length, want, `padded length for a payload of ${payloadLength}`);
+      assert.deepEqual(unpad(plaintext), payload);
+      return { payload_length: payloadLength, padded_plaintext_length: plaintext.length };
+    });
+  const requestPadding = paddingCases(requestPaddedLen, [[0, 256], [252, 256], [253, 512], [508, 512], [509, 1024]]);
+  const eventPadding = paddingCases(eventPaddedLen, [[1, 64], [60, 64], [61, 128], [124, 128], [125, 192]]);
+
+  // pad_len one more than the plaintext can hold; the largest that fits still opens.
+  const oversizedPad = cat(u32(61), new Uint8Array(60));
+  assert.throws(() => unpad(oversizedPad), /bad_frame/);
+  assert.equal(unpad(cat(u32(60), new Uint8Array(60))).length, 0);
+
   const decide = makeWindow();
   const window = [0, 1, 1, 5, 3, 3, 2000, 976, 975, 5, 2000, 2001].map((counter) => ({ counter, result: decide(counter) }));
 
@@ -252,6 +269,17 @@ async function build() {
         note: "authenticated counters in arrival order on one fresh channel, with the enclave's decision for each",
         size: WINDOW,
         sequence: window,
+      },
+    },
+    padding: {
+      note: "lengths in bytes; padded_plaintext_length is len(u32(pad_len) ‖ payload ‖ padding), before sealing",
+      request: requestPadding,
+      stream_event: eventPadding,
+      rejected_plaintext: {
+        note: "64 bytes of opened plaintext whose pad_len is 61, one more than len(plaintext) - 4",
+        plaintext: hex(oversizedPad),
+        pad_len: 61,
+        result: "bad_frame",
       },
     },
   };

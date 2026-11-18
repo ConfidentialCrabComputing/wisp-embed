@@ -13,6 +13,7 @@
 - [ ] Works in a browser test environment and in Node.
 - [ ] The fake quote source returns a TDX-layout quote carrying the report data of section 3.3, and with verification off the SDK refuses a handshake whose quote carries another nonce or key hash.
 - [ ] A cross-origin request answered with `busy` lets the SDK read the code and `Retry-After`.
+- [ ] A `busy` with `Retry-After: 3600` reaches the caller with a retry time of 60 s. With the date form, a fraction, a sign or no header, it reaches the caller with no retry time (section 10).
 - [ ] The vectors check bytes, not behaviour. These tests run against the service:
   - the same frame sent twice concurrently is executed once (section 8.1);
   - a frame that does not open leaves the window unchanged: its counter is still accepted afterwards (section 8.1);
@@ -20,6 +21,9 @@
   - a response in flight when its channel passes `LIFETIME` runs to its end (section 9).
 - [ ] And these against the SDK core:
   - a non-idempotent request answered with `counter_too_old`, `unknown_channel` or `bad_frame` is not resent by the channel and ends as `request_rejected` (section 8.2);
+  - after `unknown_channel` or `bad_frame` on a non-idempotent request no handshake leaves the SDK, and the caller's next request makes one (section 8.2);
+  - an idempotent request answered with `unknown_channel` or `bad_frame` is resent on a new channel, opened by that resend (section 8.2);
+  - an idempotent request answered with `counter_too_old`, `unknown_channel` or `bad_frame` on every send is sent three times in total and ends as `channel_failed` (section 8.2);
   - a stream that ends before FIN yields `stream_broken` (section 7);
   - a response body larger than `MAX_EVENT` is reassembled exactly from several frames, and is not handed to the caller when the last frame is missing (section 7);
   - a request sent before a channel rotation finishes on the old channel (section 9).

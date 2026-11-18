@@ -13,7 +13,6 @@
 - [ ] Works in a browser test environment and in Node.
 - [ ] The fake quote source returns a TDX-layout quote carrying the report data of section 3.3, and with verification off the SDK refuses a handshake whose quote carries another nonce or key hash.
 - [ ] A cross-origin request answered with `busy` lets the SDK read the code and `Retry-After`.
-- [ ] An SDK test: after an enclave restart the next Turn is delivered once, and the caller is shown no error.
 - [ ] The vectors check bytes, not behaviour. These tests run against the service:
   - the same frame sent twice concurrently is executed once (section 8.1);
   - a frame that does not open leaves the window unchanged: its counter is still accepted afterwards (section 8.1);

@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done — see `docs/spec/encrypted-channel.md`
 
-- [ ] The spec covers how the key is derived and bound into report data, the handshake and nonce freshness, the KDF, framing for request bodies and for SSE events, counter and replay rules, channel lifetime and re-handshake, and error cases.
-- [ ] It says which parts are visible to whoever terminates TLS (paths, headers, sizes, timing) and requires that these carry only opaque ids.
-- [ ] Test vectors with fixed keys and nonces cover the handshake, request encryption, stream event encryption and a rejected replay.
-- [ ] Every primitive is available in browser WebCrypto and in Node.
+- [x] The spec covers how the key is derived and bound into report data, the handshake and nonce freshness, the KDF, framing for request bodies and for SSE events, counter and replay rules, channel lifetime and re-handshake, and error cases.
+- [x] It says which parts are visible to whoever terminates TLS (paths, headers, sizes, timing) and requires that these carry only opaque ids.
+- [x] Test vectors with fixed keys and nonces cover the handshake, request encryption, stream event encryption and a rejected replay.
+- [x] Every primitive is available in browser WebCrypto and in Node.

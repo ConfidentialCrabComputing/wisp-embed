@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done — wisp-attestation-schema 0.3.0 (PR #6)
 
-- [ ] The same recorded quotes the Node tests use verify in a browser test environment with the same results.
-- [ ] The browser build imports nothing from `node:*`.
-- [ ] The WASM is fetched lazily, on the first verification call.
-- [ ] A TCB Info past its signed `nextUpdate` is refused in both the Node and browser builds, with a test.
-- [ ] The Node build and its current consumers (wisp-agent and others) are unaffected.
+- [x] The same recorded quotes the Node tests use verify in a browser test environment with the same results.
+- [x] The browser build imports nothing from `node:*`.
+- [x] The WASM is fetched lazily, on the first verification call.
+- [x] A TCB Info past its signed `nextUpdate` is refused in both the Node and browser builds, with a test.
+- [x] The Node build and its current consumers (wisp-agent and others) are unaffected.

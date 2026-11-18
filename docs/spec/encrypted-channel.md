@@ -1,0 +1,322 @@
+# Encrypted channel, protocol v1
+
+The application-layer channel between the SDK core (browser or Node) and the Embed enclave. The decisions behind it are in [ADR 0001](../adr/0001-application-layer-channel-not-tls-binding.md); this document makes them byte-exact.
+
+Test vectors: [`encrypted-channel-vectors.json`](./encrypted-channel-vectors.json), generated and checked by [`encrypted-channel-vectors.mjs`](./encrypted-channel-vectors.mjs) (`node docs/spec/encrypted-channel-vectors.mjs`). An implementation conforms when it reproduces every value in that file.
+
+MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
+
+## 1. Notation and primitives
+
+- `‖` is concatenation. `u32(n)` is `n` as 4 bytes, big-endian. `utf8(s)` is the UTF-8 bytes of `s`.
+- `b64u(x)` is base64url without padding (RFC 4648 §5). Every binary value in JSON, in a URL or in an SSE line uses it, except `quote` and `event_log`, which keep the encodings of the proxy's `/attestation`.
+- A **public key** is always the 65-byte uncompressed P-256 point, `0x04 ‖ X ‖ Y`.
+
+| Primitive | Use | WebCrypto | Node |
+|---|---|---|---|
+| ECDH on P-256 | key agreement | `generateKey`, `importKey('raw')`, `deriveBits` with `{name:'ECDH'}` | `crypto.subtle`, or `createECDH('prime256v1')` |
+| HKDF-SHA-256 (RFC 5869) | key schedule | `deriveBits` with `{name:'HKDF'}` | `crypto.subtle`, or `hkdfSync` |
+| AES-256-GCM, 12-byte nonce, 16-byte tag | sealing | `encrypt` / `decrypt` with `{name:'AES-GCM', tagLength:128}` | `crypto.subtle`, or `createCipheriv('aes-256-gcm')` |
+| SHA-256 | key hash | `digest` | `crypto.subtle`, or `createHash` |
+| Random bytes | nonce, channel id | `getRandomValues` | `crypto.getRandomValues` |
+
+Nothing else is used. The vector script computes everything through `crypto.subtle` and cross-checks it against `node:crypto`.
+
+Constants:
+
+| Name | Value |
+|---|---|
+| `LABEL_KEY` | `utf8("wisp-embed/channel/v1/key")` |
+| `LABEL_KDF` | `utf8("wisp-embed/channel/v1/kdf")` |
+| `WINDOW` | 1024 |
+| `REFRESH` | 900 s: the client opens a new channel when its channel is this old |
+| `LIFETIME` | 1800 s: the enclave accepts no new request on a channel older than this |
+| `COALESCE` | 50 ms |
+| `MAX_REQUEST` | 2^25 bytes of padded plaintext (32 MiB) |
+| `MAX_EVENT` | 2^20 bytes of padded plaintext (1 MiB) |
+
+## 2. Routes
+
+There are two public routes and no others.
+
+| Route | Body | Response |
+|---|---|---|
+| `POST /v1/handshake` | JSON, in the clear (section 3) | JSON, in the clear |
+| `POST /v1/c/{channelId}` | one sealed request frame (section 6) | a stream of sealed frames (section 7) |
+
+`{channelId}` is `b64u(channel_id)`, 22 characters. Both routes answer CORS preflight for any origin and never use cookies or HTTP authentication.
+
+## 3. Handshake
+
+### 3.1 Request
+
+The client generates, for this handshake only, 32 random bytes `nonce` and a P-256 key pair, and sends:
+
+```
+POST /v1/handshake
+Content-Type: application/json
+
+{"v":1,"nonce":"<b64u, 32 bytes>","client_key":"<b64u, 65 bytes>"}
+```
+
+The private key is created non-extractable (`extractable: false`) and never leaves the client.
+
+### 3.2 Enclave
+
+The enclave MUST, for every handshake:
+
+1. Reject the request with `bad_handshake` unless `v` is 1, `nonce` is exactly 32 bytes and `client_key` is a valid point on P-256 (importing it checks this).
+2. Generate a fresh P-256 key pair and 16 random bytes `channel_id`. The key is never derived from the application key and never reused.
+3. Request a fresh quote whose report data is the 64 bytes of section 3.3.
+4. Derive the channel keys (section 4), then erase the private key and the shared secret. Only the two channel keys, the channel id, the creation time and the replay window (section 8) are kept, in memory only.
+
+```
+200
+Content-Type: application/json
+
+{"v":1,
+ "channel_id":"<b64u, 16 bytes>",
+ "enclave_key":"<b64u, 65 bytes>",
+ "quote":"<base64 TDX quote>",
+ "event_log":"<base64 of the event log JSON>",
+ "info":{"compose_hash":"<hex>","app_compose":"<string>"}}
+```
+
+`quote`, `event_log` and `info` have the meaning and encoding they have in the proxy's `/attestation` response. `info.tcb_info` is not sent: the verifier does not need it, and it was most of the 80 KB.
+
+### 3.3 Report data
+
+```
+key_hash    = SHA-256(LABEL_KEY ‖ enclave_key)        32 bytes
+report_data = key_hash ‖ nonce                         64 bytes
+```
+
+The nonce sits at bytes 32..63, where the proxy's quote has it, so the verifier's nonce check is shared. Bytes 0..31 are a hash here and a zero-padded address in a proxy quote, so one cannot pass for the other.
+
+### 3.4 Client
+
+Before deriving any key the client MUST check all of the following, and on any failure discard the handshake and send nothing:
+
+1. `v` is 1, `channel_id` is 16 bytes and `enclave_key` is a valid point on P-256.
+2. The quote verifies against the Embed pins with the attestation verifier (Intel signature, TCB, RTMR3 replay, compose hash, pinned identity), with collateral that did not come from the Embed service.
+3. `report_data[32..64]` equals the `nonce` this client generated for this handshake.
+4. `report_data[0..32]` equals `SHA-256(LABEL_KEY ‖ enclave_key)`.
+
+A nonce is used for one handshake. A quote is never accepted for a nonce the client did not just generate, which is what makes it fresh; the client keeps no list of old nonces.
+
+The handshake messages are not authenticated in themselves. Whoever alters `client_key`, `channel_id` or `enclave_key` in transit ends up with keys the client does not share (section 4 binds all three), and the first sealed frame fails. An altered `enclave_key` or `nonce` already fails check 3 or 4.
+
+## 4. Key schedule
+
+```
+shared = ECDH(own private key, peer public key)        32 bytes, the X coordinate
+okm    = HKDF-SHA-256(ikm  = shared,
+                      salt = nonce,
+                      info = LABEL_KDF ‖ channel_id ‖ client_key ‖ enclave_key,
+                      L    = 64)
+k_c2e  = okm[0..32]     AES-256-GCM key, client to enclave
+k_e2c  = okm[32..64]    AES-256-GCM key, enclave to client
+```
+
+`info` is 25 + 16 + 65 + 65 = 171 bytes. Keys are imported non-extractable.
+
+## 5. Sealing
+
+### 5.1 Padding
+
+Every plaintext is padded before it is sealed:
+
+```
+plaintext = u32(pad_len) ‖ payload ‖ pad_len zero bytes
+```
+
+- **Request:** `len(plaintext)` is the smallest power of two that is at least `4 + len(payload)` and at least 256.
+- **Stream event:** `len(plaintext)` is the smallest multiple of 64 that is at least `4 + len(payload)`.
+
+The receiver MUST reject the frame as `bad_frame` when the plaintext is shorter than 4 bytes or `pad_len > len(plaintext) - 4`. It does not inspect the padding bytes.
+
+### 5.2 Nonce and AEAD
+
+```
+gcm_nonce = u32(0) ‖ u32(counter) ‖ u32(seq)            12 bytes
+sealed    = AES-256-GCM(key, gcm_nonce, plaintext)      ciphertext ‖ 16-byte tag
+```
+
+There is no additional authenticated data: the channel id, both public keys and the direction are bound through the key, and the counter and sequence through the nonce.
+
+- A request uses `k_c2e`, its own `counter` and `seq = 0`.
+- Frame `seq` of the response to request `counter` uses `k_e2c`, that `counter` and `seq`.
+
+A `(key, counter, seq)` triple is never used twice. The client MUST NOT send two different frames under one counter, and MUST open a new channel before its counter would pass 2^32 − 1.
+
+## 6. Request
+
+```
+POST /v1/c/{channelId}
+Content-Type: application/octet-stream
+
+u32(counter) ‖ sealed
+```
+
+The payload inside the seal is an ordinary HTTP request for the enclave's normal router:
+
+```
+payload = u32(len(head)) ‖ head ‖ body
+head    = utf8 of JSON {"method": "...", "path": "...", "headers": {"name": "value", ...}}
+```
+
+- `path` includes the query string. Header names are lower-case. `body` is the raw request body and may be empty or binary.
+- Credentials of every kind (Session Token, API key, Clerk token) travel in `headers`, never outside the seal.
+- The enclave gives the router the outer request's `Origin` as the request's origin and ignores an `origin` in `headers`. The origin check defends against other websites in an honest browser, and only the browser can vouch for it.
+- A plaintext over `MAX_REQUEST` is refused with `too_large` before it is read.
+
+The first counter on a channel is 0. The client takes a new counter for every frame it seals, in increasing order; frames may arrive in any order.
+
+## 7. Response
+
+A request the enclave accepts is always answered with `200` and `Content-Type: text/event-stream`. The status of the inner request is inside the seal. Each sealed frame is one SSE event with a single `data` line:
+
+```
+data: <b64u(sealed)>\n\n
+```
+
+No `event`, `id` or `retry` field is used. The enclave MAY send SSE comment lines (`:\n\n`) to keep the connection open; the client ignores them. Any other line is a `bad_frame`.
+
+The payload inside each seal:
+
+```
+payload, seq = 0:  flags ‖ u32(len(head)) ‖ head ‖ body
+payload, seq > 0:  flags ‖ body
+head             = utf8 of JSON {"status": 200, "headers": {"name": "value", ...}}
+flags            = 1 byte; bit 0 (0x01) is FIN; every other bit MUST be 0
+```
+
+- `seq` is not sent. The first frame is 0 and each next one is one more; the client opens frame *n* with `seq = n`. A lost, repeated or reordered frame therefore fails to open.
+- The inner response body is the concatenation of every frame's `body`. The frame with FIN is the last. A response without a stream is one frame with FIN.
+- For a Turn the inner body is the Turn's own event stream (`content-type: text/event-stream` in `head`), and its terminal event is in the FIN frame.
+- **Coalescing:** the enclave buffers the inner body and seals a frame when `COALESCE` has passed since the first buffered byte, or when the response ends. It never seals one frame per text delta.
+- A plaintext is at most `MAX_EVENT`; a longer body is split over frames.
+
+The client MUST treat each of these as the error `stream_broken` and discard everything after it: a frame that does not open, a flags byte with an unknown bit, a `head` that does not parse, and a stream that ends before a FIN frame. What it received before the break stays valid. The enclave signals a failure of its own mid-response the same way, by ending the stream without FIN; application errors are ordinary sealed responses.
+
+## 8. Counters and replay
+
+### 8.1 Enclave
+
+Per channel the enclave keeps `highest`, the highest counter accepted, and a bitmap of which of the `WINDOW` counters below it were accepted. For a frame with counter `c`:
+
+1. If `c < highest − WINDOW`, reject with `counter_too_old`.
+2. If `c == highest`, or `c` is in the window and already accepted, reject with `counter_replayed`.
+3. Open the frame. If it does not open, reject with `bad_frame` and leave the window unchanged, so that a forged frame cannot burn a counter.
+4. Check 1 and 2 again and record `c` as accepted, in one step with no other frame in between. Only then pass the request to the router.
+
+A request is executed at most once per counter. On a fresh channel `highest` is unset and every counter is above it.
+
+### 8.2 Client
+
+| What the client sees | Was the request executed? | What the client does |
+|---|---|---|
+| `counter_too_old` | No | Seal again under a fresh counter and send. |
+| `unknown_channel` | No | Handshake, seal under the new channel and send. |
+| `bad_frame` | No | Handshake, seal under the new channel and send, once. |
+| `counter_replayed` | A copy of this frame was accepted earlier | Do not resend. Report `response_lost`. |
+| Connection lost, timeout or `5xx` before any frame opened | Unknown | Do not resend. Report `response_lost`. |
+| Any failure after one frame opened | Yes | Do not resend. Report `stream_broken`. |
+
+A request is resent at most twice, then reported as `channel_failed`. No request is ever resent after a frame of its response has opened. After `response_lost` the caller decides: a Turn is not retried, the SDK reads the Conversation again.
+
+### 8.3 Why two rejection codes
+
+A counter older than the window was never executed. A duplicate is different: an honest client never reuses a counter, so a duplicate means some copy of the frame was already accepted, for instance after an intermediary retried the POST. The rejection therefore has two codes, and the client resends on only one of them.
+
+### 8.4 What the rejection does not guarantee
+
+Channel errors are in the clear and unauthenticated. An active attacker where TLS terminates can deliver a request, drop its response and answer `counter_too_old` or `unknown_channel` in its place; the client then sends the request again and it runs twice. The attacker cannot read, change or forge a request, and cannot replay one by itself. Delivery under an active attacker is at-least-once, and an operation that must not run twice needs an idempotency key inside the seal, which v1 does not define.
+
+## 9. Channel lifetime
+
+- A channel belongs to one SDK instance and lives in the memory of one enclave instance. Nothing about it is stored.
+- The client opens a new channel when its current one is `REFRESH` old, when the Session Token is renewed, and after `unknown_channel` or `bad_frame`. Every new channel is a full handshake with a fresh nonce, key and quote, so re-verification and re-keying are one step. If the handshake or its verification fails, the client stops sending (`attestation_failed`).
+- Requests already sent on the old channel finish there; new requests use the new one.
+- The enclave answers `unknown_channel` to a new request on a channel older than `LIFETIME`, and erases its keys once its last response has ended. A response in flight at `LIFETIME` runs to its end.
+- The enclave MAY erase any channel at any time (restart, memory limit). The client learns of it through `unknown_channel`.
+- There is no resumption and no rekeying inside a channel.
+
+## 10. Channel errors
+
+Channel errors are the only responses of the tunnel that are in the clear. They carry no detail beyond the code:
+
+```
+Content-Type: application/json
+
+{"error":"<code>"}
+```
+
+| Code | Status | Route | Meaning |
+|---|---|---|---|
+| `bad_handshake` | 400 | handshake | Malformed body, wrong `v`, wrong lengths, invalid point. |
+| `attestation_unavailable` | 503 | handshake | The enclave could not produce a quote. |
+| `busy` | 429 | both | Rate limit; `Retry-After` says when. The handshake costs a quote and MUST be rate-limited. |
+| `unknown_channel` | 404 | tunnel | No such channel: never existed, expired, or erased. |
+| `bad_frame` | 400 | tunnel | Shorter than 20 bytes, did not open, or bad padding or payload layout. |
+| `too_large` | 413 | tunnel | Plaintext over `MAX_REQUEST`. |
+| `counter_too_old` | 409 | tunnel | Counter below the window; not executed. |
+| `counter_replayed` | 409 | tunnel | Counter already accepted. |
+
+The enclave gives the same `bad_frame` for every way a frame can be malformed. Everything the application has to say, including authentication failures, limits and validation errors, is a sealed response with its own status in `head`.
+
+## 11. What the TLS terminator sees
+
+TLS may terminate outside the enclave. Whoever terminates it sees exactly this, and an implementation MUST NOT add to it:
+
+| Visible | Content |
+|---|---|
+| Paths | `/v1/handshake` and `/v1/c/{channelId}`. No query string, ever. |
+| Channel id | 16 random bytes, new for every handshake, linked to nothing. |
+| Handshake bodies | Two public keys, a nonce, the quote and the public attestation data. |
+| Request headers | What the transport adds (`Content-Type`, `Content-Length`, `Origin`, `User-Agent` and the like). No `Authorization`, no cookie, no custom header. |
+| Response headers | `Content-Type`, `Cache-Control: no-store`, CORS headers, `Retry-After` on `busy`. |
+| Sizes | Padded: a request as a power of two plus 20 bytes, a stream event as a multiple of 64 plus 16 bytes, base64url-encoded. |
+| Events and timing | The number of frames of a response and when each was sent, no finer than `COALESCE`. |
+| Channel errors | The codes of section 10. |
+| Network | The client's IP address, and through `Origin` the site the SDK runs on. |
+
+Never visible: credentials, Organization, Assistant, End User and Conversation ids, operation names, inner status codes, prompts, messages, tool calls and results, audio, documents.
+
+Rules that keep it so:
+
+- Ids on the two routes are opaque: the channel id is the only one, and it is random.
+- The SDK sends tunnel requests with `credentials: 'omit'` and `referrerPolicy: 'no-referrer'`, and sets no header but `Content-Type`.
+- `Origin` cannot be withheld by a browser. It names the Organization's site to the TLS terminator; this is the one tenant-identifying value outside the seal. The server package sends none.
+- The enclave writes nothing from inside a seal to logs, metrics or traces, and no channel key.
+
+Size and timing still show the rough kind of a call: a two-megabyte request followed by one small frame looks like a dictation.
+
+## 12. Test vectors
+
+All values are in [`encrypted-channel-vectors.json`](./encrypted-channel-vectors.json), hex unless the field name says otherwise.
+
+| Section of the file | Covers | Inputs |
+|---|---|---|
+| `handshake` | Request body, key hash, report data, ECDH secret, HKDF salt, info and output, both keys | Client scalar `01..20`, enclave scalar `21..40`, nonce `a0..bf`, channel id `c0..cf` |
+| `request` | Head, payload, padding to 256, nonce, the HTTP body | Counter 7 |
+| `response` | Three stream frames (head, two coalesced deltas, terminal with FIN), each with payload, padding, nonce, frame and SSE line | The response to counter 7 |
+| `rejected` | The same request frame sent twice (`counter_replayed`), a tampered frame (`bad_frame`), a stream frame opened out of order, and a sequence of counters with the window's decision for each | |
+
+The keys every implementation must reach:
+
+```
+key_hash = 2b710d23fb4490276e5736f1735744c3da130133265a41f43a76d00b7d375dc3
+k_c2e    = a0214d86f5238759fac7750e11cdb832b6351f656692426d3f1c8491c4fd3ccb
+k_e2c    = 85ca4cfc176a2446ba600156d002f31a96d8ad4509da8667182c75078d73af83
+```
+
+The window sequence, in arrival order on a fresh channel:
+
+| Counter | 0 | 1 | 1 | 5 | 3 | 3 | 2000 | 976 | 975 | 5 | 2000 | 2001 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Decision | ok | ok | replayed | ok | ok | replayed | ok | ok | too old | too old | replayed | ok |
+
+The quote itself has no vector, since only a TEE can produce one. Its report data does, and quote verification is tested against recorded quotes in wisp-attestation-schema.
+
+Private scalars appear in the vectors only. A real key is generated, never imported.

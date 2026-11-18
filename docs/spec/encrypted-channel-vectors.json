@@ -1,0 +1,141 @@
+{
+  "spec": "docs/spec/encrypted-channel.md",
+  "encoding": "hex unless a field name ends in _utf8, _b64u or _sse",
+  "handshake": {
+    "client_private_d": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "client_key": "04515c3d6eb9e396b904d3feca7f54fdcd0cc1e997bf375dca515ad0a6c3b4035f4536be3a50f318fbf9a5475902a221502bef0d57e08c53b2cc0a56f17d9f9354",
+    "enclave_private_d": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+    "enclave_key": "041f140146bfb1b251f84f4ddbe0d4cdcfd77afd984a9520e35794021f8312bb9eec995a08b1fa7704df3dcc0b50a9665263fb7711f95f9f8a449c5096e47c892b",
+    "nonce": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+    "channel_id": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+    "channel_id_b64u": "wMHCw8TFxsfIycrLzM3Ozw",
+    "request_body_utf8": "{\"v\":1,\"nonce\":\"oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8\",\"client_key\":\"BFFcPW6545a5BNP-yn9U_c0MwemXvzddylFa0KbDtANfRTa-OlDzGPv5pUdZAqIhUCvvDVfgjFOyzApW8X2fk1Q\"}",
+    "key_hash": "2b710d23fb4490276e5736f1735744c3da130133265a41f43a76d00b7d375dc3",
+    "report_data": "2b710d23fb4490276e5736f1735744c3da130133265a41f43a76d00b7d375dc3a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+    "ecdh_shared_secret": "4fe243908f378aa1c2a69538822e6ed908c3225d8692575507c649901245150a",
+    "hkdf_salt": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+    "hkdf_info": "776973702d656d6265642f6368616e6e656c2f76312f6b6466c0c1c2c3c4c5c6c7c8c9cacbcccdcecf04515c3d6eb9e396b904d3feca7f54fdcd0cc1e997bf375dca515ad0a6c3b4035f4536be3a50f318fbf9a5475902a221502bef0d57e08c53b2cc0a56f17d9f9354041f140146bfb1b251f84f4ddbe0d4cdcfd77afd984a9520e35794021f8312bb9eec995a08b1fa7704df3dcc0b50a9665263fb7711f95f9f8a449c5096e47c892b",
+    "hkdf_okm": "a0214d86f5238759fac7750e11cdb832b6351f656692426d3f1c8491c4fd3ccb85ca4cfc176a2446ba600156d002f31a96d8ad4509da8667182c75078d73af83",
+    "k_c2e": "a0214d86f5238759fac7750e11cdb832b6351f656692426d3f1c8491c4fd3ccb",
+    "k_e2c": "85ca4cfc176a2446ba600156d002f31a96d8ad4509da8667182c75078d73af83"
+  },
+  "request": {
+    "counter": 7,
+    "head_utf8": "{\"method\":\"POST\",\"path\":\"/v1/conversations/cnv_01/turns\",\"headers\":{\"authorization\":\"Bearer test-session-token\",\"content-type\":\"application/json\"}}",
+    "body_utf8": "{\"message\":{\"text\":\"What is my balance?\"}}",
+    "payload": "000000937b226d6574686f64223a22504f5354222c2270617468223a222f76312f636f6e766572736174696f6e732f636e765f30312f7475726e73222c2268656164657273223a7b22617574686f72697a6174696f6e223a2242656172657220746573742d73657373696f6e2d746f6b656e222c22636f6e74656e742d74797065223a226170706c69636174696f6e2f6a736f6e227d7d7b226d657373616765223a7b2274657874223a2257686174206973206d792062616c616e63653f227d7d",
+    "padded_plaintext_length": 256,
+    "padded_plaintext": "0000003b000000937b226d6574686f64223a22504f5354222c2270617468223a222f76312f636f6e766572736174696f6e732f636e765f30312f7475726e73222c2268656164657273223a7b22617574686f72697a6174696f6e223a2242656172657220746573742d73657373696f6e2d746f6b656e222c22636f6e74656e742d74797065223a226170706c69636174696f6e2f6a736f6e227d7d7b226d657373616765223a7b2274657874223a2257686174206973206d792062616c616e63653f227d7d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "gcm_nonce": "000000000000000700000000",
+    "http_body": "00000007aecd6890c8681bf357733091033e6d2ad6913880be38848b210dd5c90318fe1d90e42e2023976ca6e317f50dbc777870d823732e1fba3484907f732b578b20aabd48c3a3b6790ca57dd1c698f76b8cbe5d3742d65a2f9feac2155ce125004ff0c086fd8765d1bddbd6dc8e50e19142b02b011cc08807b8342654497cfda48a5954e0e6d8e693b5b334beb72d252cc3a27ff2000b9c70c4648fc51fa61c9874d910bd8da4a1de30481f2a166692149b987c2b671907ceba49e1c318e0e2912f959f26941d967fcaf70486a5e9315169c40deede462c8b0e72730e15f3b2cfa65b47af19a9b903884880ce48e193632a9a29b64bc71cc3fe260a454b944dddbb30b65306016889f2df83e76dd5b03fa1d1"
+  },
+  "response": {
+    "request_counter": 7,
+    "frames": [
+      {
+        "seq": 0,
+        "flags": 0,
+        "head_utf8": "{\"status\":200,\"headers\":{\"content-type\":\"text/event-stream\"}}",
+        "payload": "000000003d7b22737461747573223a3230302c2268656164657273223a7b22636f6e74656e742d74797065223a22746578742f6576656e742d73747265616d227d7d",
+        "padded_plaintext_length": 128,
+        "padded_plaintext": "0000003a000000003d7b22737461747573223a3230302c2268656164657273223a7b22636f6e74656e742d74797065223a22746578742f6576656e742d73747265616d227d7d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "gcm_nonce": "000000000000000700000000",
+        "frame": "fc61d45c92f55a34061d40b6008c2d018ba5e432cf8bfb184cae471b8b363b89fd8825b3d6369aa6c7a93fd88408416afe7d54a5ab137ef3fd1b1ccc36d551e5d49df87079b66d5810eaf024c56a406390bac9dde3493b170cc15441ab0c59e598a694a34644fcd797b7dde5c6373e818ca8e4b81283419ab9b7b1189804380eed532b6b3c9997e2f105d911b5359836",
+        "sse": "data: _GHUXJL1WjQGHUC2AIwtAYul5DLPi_sYTK5HG4s2O4n9iCWz1jaapsepP9iECEFq_n1UpasTfvP9GxzMNtVR5dSd-HB5tm1YEOrwJMVqQGOQusnd40k7FwzBVEGrDFnlmKaUo0ZE_NeXt93lxjc-gYyo5LgSg0GaubexGJgEOA7tUytrPJmX4vEF2RG1NZg2\n\n"
+      },
+      {
+        "seq": 1,
+        "flags": 0,
+        "content_utf8": "event: delta\ndata: {\"seq\":1,\"text\":\"Your balance\"}\n\nevent: delta\ndata: {\"seq\":2,\"text\":\" is 42 EUR.\"}\n\n",
+        "payload": "006576656e743a2064656c74610a646174613a207b22736571223a312c2274657874223a22596f75722062616c616e6365227d0a0a6576656e743a2064656c74610a646174613a207b22736571223a322c2274657874223a22206973203432204555522e227d0a0a",
+        "padded_plaintext_length": 128,
+        "padded_plaintext": "00000014006576656e743a2064656c74610a646174613a207b22736571223a312c2274657874223a22596f75722062616c616e6365227d0a0a6576656e743a2064656c74610a646174613a207b22736571223a322c2274657874223a22206973203432204555522e227d0a0a0000000000000000000000000000000000000000",
+        "gcm_nonce": "000000000000000700000001",
+        "frame": "1ea785d918c10d5dff1e0d105203a7521dd54b952490dd6f4600e9ace29b9c55560414660ccffdd247a7355c4249d04488f5be40043f562837acbacfde5039820d784c27c990ba4e6b085e15c3f6135fab443deb05a7d1266da67f84d88696ebc25feabff59c600d25772169d1d367aefec76cca590bf614468e47a8240e7e1571af5491dfb9ae8a5581449223001e1c",
+        "sse": "data: HqeF2RjBDV3_Hg0QUgOnUh3VS5UkkN1vRgDprOKbnFVWBBRmDM_90kenNVxCSdBEiPW-QAQ_Vig3rLrP3lA5gg14TCfJkLpOawheFcP2E1-rRD3rBafRJm2mf4TYhpbrwl_qv_WcYA0ldyFp0dNnrv7HbMpZC_YURo5HqCQOfhVxr1SR37muilWBRJIjAB4c\n\n"
+      },
+      {
+        "seq": 2,
+        "flags": 1,
+        "content_utf8": "event: end\ndata: {\"seq\":3,\"reason\":\"completed\"}\n\n",
+        "payload": "016576656e743a20656e640a646174613a207b22736571223a332c22726561736f6e223a22636f6d706c65746564227d0a0a",
+        "padded_plaintext_length": 64,
+        "padded_plaintext": "0000000a016576656e743a20656e640a646174613a207b22736571223a332c22726561736f6e223a22636f6d706c65746564227d0a0a00000000000000000000",
+        "gcm_nonce": "000000000000000700000002",
+        "frame": "b040a6460d81b55ab99b1b346272e3e3e7fe25b4063a77f5b6d661072014a4b6714ff7b6758082cdf4d0ede136d430af593a6b1462f97e2d86137a4098bc8a7e9895151facf2e692abb36388d4196148",
+        "sse": "data: sECmRg2BtVq5mxs0YnLj4-f-JbQGOnf1ttZhByAUpLZxT_e2dYCCzfTQ7eE21DCvWTprFGL5fi2GE3pAmLyKfpiVFR-s8uaSq7NjiNQZYUg\n\n"
+      }
+    ]
+  },
+  "rejected": {
+    "replayed_frame": {
+      "note": "request.http_body sent a second time on the same channel",
+      "http_body": "00000007aecd6890c8681bf357733091033e6d2ad6913880be38848b210dd5c90318fe1d90e42e2023976ca6e317f50dbc777870d823732e1fba3484907f732b578b20aabd48c3a3b6790ca57dd1c698f76b8cbe5d3742d65a2f9feac2155ce125004ff0c086fd8765d1bddbd6dc8e50e19142b02b011cc08807b8342654497cfda48a5954e0e6d8e693b5b334beb72d252cc3a27ff2000b9c70c4648fc51fa61c9874d910bd8da4a1de30481f2a166692149b987c2b671907ceba49e1c318e0e2912f959f26941d967fcaf70486a5e9315169c40deede462c8b0e72730e15f3b2cfa65b47af19a9b903884880ce48e193632a9a29b64bc71cc3fe260a454b944dddbb30b65306016889f2df83e76dd5b03fa1d1",
+      "first": "accept",
+      "second": "counter_replayed"
+    },
+    "tampered_frame": {
+      "note": "request.http_body with the last bit flipped, sent on a fresh channel state",
+      "http_body": "00000007aecd6890c8681bf357733091033e6d2ad6913880be38848b210dd5c90318fe1d90e42e2023976ca6e317f50dbc777870d823732e1fba3484907f732b578b20aabd48c3a3b6790ca57dd1c698f76b8cbe5d3742d65a2f9feac2155ce125004ff0c086fd8765d1bddbd6dc8e50e19142b02b011cc08807b8342654497cfda48a5954e0e6d8e693b5b334beb72d252cc3a27ff2000b9c70c4648fc51fa61c9874d910bd8da4a1de30481f2a166692149b987c2b671907ceba49e1c318e0e2912f959f26941d967fcaf70486a5e9315169c40deede462c8b0e72730e15f3b2cfa65b47af19a9b903884880ce48e193632a9a29b64bc71cc3fe260a454b944dddbb30b65306016889f2df83e76dd5b03fa1d0",
+      "result": "bad_frame"
+    },
+    "reordered_stream_frame": {
+      "note": "response.frames[2].frame opened where seq 1 is expected",
+      "result": "bad_frame"
+    },
+    "window": {
+      "note": "authenticated counters in arrival order on one fresh channel, with the enclave's decision for each",
+      "size": 1024,
+      "sequence": [
+        {
+          "counter": 0,
+          "result": "accept"
+        },
+        {
+          "counter": 1,
+          "result": "accept"
+        },
+        {
+          "counter": 1,
+          "result": "counter_replayed"
+        },
+        {
+          "counter": 5,
+          "result": "accept"
+        },
+        {
+          "counter": 3,
+          "result": "accept"
+        },
+        {
+          "counter": 3,
+          "result": "counter_replayed"
+        },
+        {
+          "counter": 2000,
+          "result": "accept"
+        },
+        {
+          "counter": 976,
+          "result": "accept"
+        },
+        {
+          "counter": 975,
+          "result": "counter_too_old"
+        },
+        {
+          "counter": 5,
+          "result": "counter_too_old"
+        },
+        {
+          "counter": 2000,
+          "result": "counter_replayed"
+        },
+        {
+          "counter": 2001,
+          "result": "accept"
+        }
+      ]
+    }
+  }
+}

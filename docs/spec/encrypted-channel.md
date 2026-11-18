@@ -254,7 +254,11 @@ Channel errors are in the clear and unauthenticated. An active attacker where TL
 ## 9. Channel lifetime
 
 - A channel belongs to one SDK instance and lives in the memory of one enclave instance. Nothing about it is stored.
-- The client opens a new channel when its current one is `REFRESH` old, when the Session Token is renewed, and after `unknown_channel` or `bad_frame`. Every new channel is a full handshake with a fresh nonce, key and quote, so re-verification and re-keying are one step. If the handshake or its verification fails, the client stops sending (`attestation_failed`).
+- The client opens a new channel when its current one is `REFRESH` old, when the Session Token is renewed, and after `unknown_channel` or `bad_frame`. Every new channel is a full handshake with a fresh nonce, key and quote, so re-verification and re-keying are one step.
+- A handshake can fail in two ways, and the client acts differently on each. Nothing is sealed without a verified channel in either case.
+  - **Verification failed** (any check of section 3.4): the client stops sending for good and reports `attestation_failed`.
+  - **The handshake did not complete** (connection lost, timeout, `5xx`, `busy`, `attestation_unavailable`, `bad_handshake`): the request that needed the channel is reported as `channel_failed`. The next request tries the handshake again, but not before the time in `Retry-After` when one was given; a request made before that time is reported as `channel_failed` without a handshake. The client does not retry in the background.
+- The client sends no new request on a channel that is `REFRESH` old, also while a new handshake cannot complete. It does not fall back to the old channel, so no request is sealed under a verification older than `REFRESH`.
 - Requests already sent on the old channel finish there; new requests use the new one.
 - The enclave answers `unknown_channel` to a new request on a channel older than `LIFETIME`, and erases its keys once its last response has ended. A response in flight at `LIFETIME` runs to its end.
 - The enclave MAY erase any channel at any time (restart, memory limit). The client learns of it through `unknown_channel`.

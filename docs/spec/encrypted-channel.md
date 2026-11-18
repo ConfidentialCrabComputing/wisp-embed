@@ -212,6 +212,8 @@ Per channel the enclave keeps `highest`, the highest counter accepted, and a bit
 
 A request is executed at most once per counter. On a fresh channel `highest` is unset and every counter is above it.
 
+The enclave decides every channel error except `counter_replayed` before it records the counter, so a request it rejects with one of them was not executed. This describes an honest enclave: channel errors are unauthenticated (section 8.4).
+
 ### 8.2 Client
 
 | What the client sees | Was the request executed? | What the client does |
@@ -221,6 +223,8 @@ A request is executed at most once per counter. On a fresh channel `highest` is 
 | `bad_frame` | No | Handshake, seal under the new channel and send, once. |
 | `counter_replayed` | A copy of this frame was accepted earlier | Do not resend. Report `response_lost`. |
 | Connection lost, timeout or `5xx` before any frame opened | Unknown | Do not resend. Report `response_lost`. |
+| `busy` | No | Do not resend. Report `busy` to the caller with the time from `Retry-After`, so the interface can say when to try again. The SDK does not wait and sets no timer. For `busy` on the handshake route see section 9. |
+| `too_large` | No | Do not resend. Report `too_large` to the caller. |
 | Any failure after one frame opened | Yes | Do not resend. Report `stream_broken`. |
 
 A request is resent at most twice, then reported as `channel_failed`. No request is ever resent after a frame of its response has opened. After `response_lost` the caller decides: a Turn is not retried, the SDK reads the Conversation again.

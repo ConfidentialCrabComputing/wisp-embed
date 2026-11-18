@@ -245,12 +245,19 @@ The enclave decides every channel error except `counter_replayed` before it reco
 
 Once a request has been sent, the channel resends it by itself only when its inner `method` is idempotent: GET, HEAD, PUT or DELETE (RFC 9110, section 9.2.2). For any other method, `counter_too_old`, `unknown_channel` and `bad_frame` end the request with the error `request_rejected`, a code of its own, so that the caller can tell it from `response_lost`. The answer is "unknown" for these three codes because the enclave no longer remembers a counter below the window (section 8.3), and because all three are in the clear (section 8.4). Opening a new channel for the following requests does not depend on the method. The inner API MUST keep to the rule this relies on: a GET, HEAD, PUT or DELETE route is safe to run twice.
 
-An idempotent request is resent at most twice, then reported as `channel_failed`. No request is ever resent after a frame of its response has opened.
+An idempotent request is resent at most twice, then reported as `channel_failed`. When the handshake that a resend needs does not complete, the request ends as `channel_failed` (section 9). No request is ever resent after a frame of its response has opened.
 
 A Turn is not idempotent, and the SDK handles it above the channel. The Turn request carries a message id that the SDK generated, and the Conversation read returns it.
 
-- After `request_rejected` the SDK reads the Conversation with a new request, on the new channel where one was opened. That answer is sealed, so it can be trusted. If the message is not there, the SDK sends the Turn again, once. If it is there, the SDK carries on from what it read.
+- After `request_rejected` on the first send of a Turn the SDK reads the Conversation with a new request, on the new channel where one was opened. That answer is sealed, so it can be trusted. If the message is not there, the SDK sends the Turn again, once. If it is there, the SDK carries on from what it read.
 - After `response_lost` the SDK never resends a Turn. The request may still be on its way, so a read that does not show the message proves nothing. The SDK reads the Conversation again and carries on from what is there.
+
+The resend is bounded. Without the bound, whoever terminates TLS could answer `unknown_channel` to every copy, hold them all and deliver them one after another.
+
+- A Turn is sent at most twice in total, both times with the same message id.
+- The second send happens only after a Conversation read that completed, that is, a sealed answer that opened, and that does not contain that message id.
+- If the read does not complete, for whatever reason (`channel_failed` because the new handshake did not complete, `response_lost`, `stream_broken`), the SDK does not resend. The caller gets `request_rejected` for the Turn.
+- If the second send also ends in `request_rejected`, the caller gets `request_rejected`. There is no second read-and-resend.
 
 ### 8.3 Why two rejection codes
 

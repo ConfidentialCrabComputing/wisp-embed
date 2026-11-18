@@ -109,7 +109,7 @@ The nonce sits at bytes 32..63, where the proxy's quote has it, so the verifier'
 
 Before deriving any key the client MUST check all of the following, and on any failure discard the handshake and send nothing:
 
-1. `v` is 1, `channel_id` is 16 bytes and `enclave_key` is exactly 65 bytes starting with `0x04` and a valid point on P-256.
+1. The body parses as the JSON of section 3.2 with every field present, `v` is 1, `channel_id` is 16 bytes and `enclave_key` is exactly 65 bytes starting with `0x04` and a valid point on P-256.
 2. The quote verifies against the Embed pins with the attestation verifier (Intel signature, TCB, RTMR3 replay, compose hash, pinned identity), with collateral that did not come from the Embed service.
 3. `report_data[32..64]` equals the `nonce` this client generated for this handshake.
 4. `report_data[0..32]` equals `SHA-256(LABEL_KEY ‖ enclave_key)`. The client does this check by passing that expected key hash to the attestation verifier, which compares it with `report_data[0..32]` itself. The client does not compare the bytes on its own.
@@ -267,7 +267,7 @@ One duplicate remains. Whoever terminates TLS can hold a Turn back, answer `unkn
 - A channel belongs to one SDK instance and lives in the memory of one enclave instance. Nothing about it is stored.
 - The client opens a new channel when its current one is `REFRESH` old, when the Session Token is renewed, and after `unknown_channel` or `bad_frame`. Every new channel is a full handshake with a fresh nonce, key and quote, so re-verification and re-keying are one step.
 - A handshake can fail in two ways, and the client acts differently on each. Nothing is sealed without a verified channel in either case.
-  - **Verification failed** (any check of section 3.4): the client stops sending for good and reports `attestation_failed`.
+  - **Verification failed** (any check of section 3.4, which includes a `200` whose body is not a handshake response: a captive portal's page, a gateway's error page, a missing field): the client stops sending for good and reports `attestation_failed`.
   - **The handshake did not complete** (connection lost, timeout, `5xx`, `busy`, `attestation_unavailable`, `bad_handshake`): the request that needed the channel is reported as `channel_failed`. The next request tries the handshake again, but not before the time in `Retry-After` when one was given; a request made before that time is reported as `channel_failed` without a handshake. The client does not retry in the background.
 - The client sends no new request on a channel that is `REFRESH` old, also while a new handshake cannot complete. It does not fall back to the old channel, so no request is sealed under a verification older than `REFRESH`.
 - Requests already sent on the old channel finish there; new requests use the new one.

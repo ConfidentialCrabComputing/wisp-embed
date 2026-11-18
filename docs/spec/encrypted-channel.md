@@ -223,12 +223,12 @@ Per channel the enclave keeps `highest`, the highest counter accepted, and a bit
 
 1. If `c < highest − WINDOW`, reject with `counter_too_old`.
 2. If `c == highest`, or `c` is in the window and already accepted, reject with `counter_replayed`.
-3. Open the frame. If it does not open, reject with `bad_frame` and leave the window unchanged, so that a forged frame cannot burn a counter.
+3. Open the frame and check its padding (section 5.1) and its payload layout (section 6). If the frame does not open, or the padding or the layout is bad, reject with `bad_frame` and leave the window unchanged, so that a forged or malformed frame cannot burn a counter.
 4. Check 1 and 2 again and record `c` as accepted, in one step with no other frame in between. Only then pass the request to the router.
 
 A request is executed at most once per counter. On a fresh channel `highest` is unset and every counter is above it.
 
-The enclave decides every channel error except `counter_replayed` before it records the counter, so a request it rejects with one of them was not executed. This describes an honest enclave: channel errors are unauthenticated (section 8.4).
+The enclave decides every channel error except `counter_replayed` before it records the counter, so the delivery of a frame it rejects with one of them did not execute the request. That says nothing about an earlier delivery under the same counter, which may have been accepted and executed (section 8.3). This describes an honest enclave: channel errors are unauthenticated (section 8.4).
 
 ### 8.2 Client
 
@@ -238,9 +238,9 @@ The enclave decides every channel error except `counter_replayed` before it reco
 | `unknown_channel` | Unknown | Handshake. Idempotent method: seal under the new channel and send. Any other method: do not resend. Report `request_rejected`. |
 | `bad_frame` | Unknown | Handshake. Idempotent method: seal under the new channel and send, once. Any other method: do not resend. Report `request_rejected`. |
 | `counter_replayed` | A copy of this frame was accepted earlier | Do not resend. Report `response_lost`. |
-| Connection lost, timeout or `5xx` before any frame opened | Unknown | Do not resend. Report `response_lost`. |
-| `busy` | No | Do not resend. Report `busy` to the caller with the time from `Retry-After`, so the interface can say when to try again. The SDK does not wait and sets no timer. For `busy` on the handshake route see section 9. |
-| `too_large` | No | Do not resend. Report `too_large` to the caller. |
+| Connection lost, timeout, or any other error status (a `5xx`, a gateway's `403`), before any frame opened | Unknown | Do not resend. Report `response_lost`. |
+| `busy` | No, for an honest enclave (section 8.1) | Do not resend. Report `busy` to the caller with the time from `Retry-After`, so the interface can say when to try again. The SDK does not wait and sets no timer. For `busy` on the handshake route see section 9. |
+| `too_large` | No, for an honest enclave (section 8.1) | Do not resend. Report `too_large` to the caller. |
 | Any failure after one frame opened | Yes | Do not resend. Report `stream_broken`. |
 
 Once a request has been sent, the channel resends it by itself only when its inner `method` is idempotent: GET, HEAD, PUT or DELETE (RFC 9110, section 9.2.2). For any other method, `counter_too_old`, `unknown_channel` and `bad_frame` end the request with the error `request_rejected`, a code of its own, so that the caller can tell it from `response_lost`. The answer is "unknown" for these three codes because the enclave no longer remembers a counter below the window (section 8.3), and because all three are in the clear (section 8.4). Opening a new channel for the following requests does not depend on the method. The inner API MUST keep to the rule this relies on: a GET, HEAD, PUT or DELETE route is safe to run twice.
@@ -260,7 +260,11 @@ A counter older than the window says nothing about execution: the enclave no lon
 
 Channel errors are in the clear and unauthenticated. Whoever terminates TLS can deliver a request, drop its response and answer `counter_too_old`, `unknown_channel` or `bad_frame` in its place. This is why the channel resends only idempotent requests by itself (section 8.2). That party cannot read, change or forge a request, and cannot replay one by itself.
 
-One duplicate remains. Whoever terminates TLS can hold a Turn back, answer `unknown_channel` in its place, wait for the SDK to read the Conversation and resend, and then deliver the first copy, so the Turn runs twice. It costs a duplicated message and usage counted twice; nothing is read or changed. The same party can already drop all traffic. A unique constraint on the message id in the Conversation store would close this too; v1 does not require it.
+Three things remain that whoever terminates TLS can still do. All three are accepted for v1; the same party can already drop all traffic.
+
+- **Duplicate a Turn through the resend.** Hold a Turn back, answer `unknown_channel` in its place, wait for the SDK to read the Conversation and resend, and then deliver the first copy, so the Turn runs twice. It costs a duplicated message and usage counted twice; nothing is read or changed. A unique constraint on the message id in the Conversation store would close this case; v1 does not require it.
+- **Duplicate a Turn through `busy` or `too_large`.** Deliver a Turn and answer `busy` or `too_large` in its place. The caller is told the Turn did not run, the End User sends the message again under a new message id, and it runs twice. This can be repeated on every attempt. The cost is the same as in the first case: duplicated messages and usage counted twice; nothing is read or changed.
+- **Deliver late.** Hold any request back and deliver it later, and so after requests the client sent after it, for as long as the channel is younger than `LIFETIME` and the counter is not below the window. A held PUT delivered late overwrites a newer one. The caller of a resent idempotent request is not told that a copy is still outstanding.
 
 ## 9. Channel lifetime
 

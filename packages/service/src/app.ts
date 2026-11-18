@@ -6,6 +6,8 @@ import { registerConversationRoutes } from "./conversationRoutes.js";
 import { createHttp } from "./http.js";
 import type { Environment } from "./http.js";
 import type { LogSink } from "./log.js";
+import type { Keyring } from "./rootKey.js";
+import { StoredDataIntegrityError } from "./sealedBox.js";
 import { registerModelRoutes } from "./modelRoutes.js";
 import { registerOperatorRoutes } from "./operatorRoutes.js";
 import { registerSessionTokenRoutes } from "./sessionTokenRoutes.js";
@@ -17,6 +19,7 @@ export interface AppDependencies {
   pool: pg.Pool;
   verifierKey: Buffer;
   sessionTokenKey: Buffer;
+  keyring: Keyring;
   operatorToken: string | undefined;
   catalogue: Catalogue;
   proxy: ProxySettings;
@@ -38,6 +41,11 @@ export function createApp(dependencies: AppDependencies, log: LogSink): Hono<Env
   registerConversationRoutes(app, http, dependencies);
   registerTurnRoute(app, http, dependencies);
   app.notFound((context) => http.fail(context, "unmatched", 404, "routeNotFound"));
-  app.onError((_error, context) => http.fail(context, "unknown", 500, "internalError"));
+  app.onError((error, context) => {
+    if (error instanceof StoredDataIntegrityError) {
+      return http.fail(context, "unknown", 500, "storedDataIntegrity");
+    }
+    return http.fail(context, "unknown", 500, "internalError");
+  });
   return app;
 }

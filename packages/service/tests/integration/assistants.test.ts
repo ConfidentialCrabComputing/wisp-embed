@@ -108,8 +108,9 @@ describe("Assistant documents", () => {
       expect([foreign.status, foreign.body], method).toEqual([404, { error: "assistantNotFound" }]);
       expect([missing.status, missing.body], method).toEqual([foreign.status, foreign.body]);
     }
-    const { rows } = await database.query<{ organization_id: string; name: string }>("SELECT organization_id, document->>'name' AS name FROM assistants WHERE assistant_id = $1", [stack.assistant.assistantID]);
-    expect(rows).toEqual([{ organization_id: stack.organization.organizationID, name: "dashboard-staging" }]);
+    const { rows } = await database.query<{ organization_id: string; updated_at: Date }>("SELECT organization_id, updated_at FROM assistants WHERE assistant_id = $1", [stack.assistant.assistantID]);
+    expect(rows).toEqual([{ organization_id: stack.organization.organizationID, updated_at: new Date(stack.assistant.updatedAt) }]);
+    expect((await call<TestAssistant>(stack.service.url, "GET", target, { key: stack.key })).body.document.name).toBe("dashboard-staging");
   });
 
   it("refuses a scoped key outside its scope exactly as for an unknown Assistant, and serves it inside", async () => {

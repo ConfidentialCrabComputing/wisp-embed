@@ -2,7 +2,6 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Conversation } from "@wisp-embed/sdk/conversation";
-import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadCatalogue, publicModel } from "../../src/catalogue.js";
 import { startService } from "../../src/service.js";
@@ -18,17 +17,14 @@ const database = isolatedDatabase("wisp_embed_models");
 const fixture = fixtureCatalogue();
 const directory = mkdtempSync(join(tmpdir(), "models-"));
 
-let isolated: pg.Pool;
 let fake: FakeProxy;
 let services: RunningService[] = [];
 
 beforeAll(async () => {
   await database.create();
-  isolated = new pg.Pool({ connectionString: database.url, max: 2 });
 });
 
 afterAll(async () => {
-  await isolated.end();
   await database.drop();
 });
 
@@ -164,9 +160,9 @@ describe("an Assistant's model", () => {
 
   it("is reconciled before a Turn when another instance stored a model this catalogue does not list", async () => {
     const service = await startOn(fixtureCataloguePath);
+    const other = await startOn(catalogueOf(["fake-model", "retired"], "fake-model"));
     const { key } = (await createTestOrganization(service.url)).bootstrapKey;
-    const { assistantID } = await createTestAssistant(service.url, key);
-    await isolated.query("UPDATE assistants SET document = jsonb_set(document, '{model}', '\"retired\"') WHERE assistant_id = $1", [assistantID]);
+    const { assistantID } = await createTestAssistant(other.url, key, testDocument({ model: "retired" }));
     const opened = await createConversationFor(service.url, key, assistantID);
     expect(await opened.conversation.sendMessage("Hi")).toMatchObject({ status: "completed" });
     opened.client.close();

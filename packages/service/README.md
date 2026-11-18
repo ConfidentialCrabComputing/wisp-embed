@@ -1,6 +1,6 @@
 # Wisp Embed service
 
-Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), and one streamed Turn per request (ticket 09).
+Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), and one streamed Turn per request (ticket 09).
 
 ## Operator
 
@@ -93,7 +93,7 @@ The Organization's backend mints a Session Token for one End User of one Assista
 
 - **Format:** the token is opaque, `wst_` + AES-256-GCM over the Organization, Assistant, End User id, Prompt Variables, issue and expiry times. The key is derived from `ROOT_KEY` for this purpose alone. It lives 15 minutes and is checked without the database.
 - **Minting:**
-  - The End User id is 1 to 256 characters.
+  - The End User id is 1 to 256 characters of well-formed Unicode, so no two ids share a hash.
   - Prompt Variables are strings, every name declared by the template, at most 8 KB as serialized JSON.
   - Refusals never repeat a value.
 - **Trust assumption (MVP):** an API key mints for any End User id it names. The Organization's backend can therefore act as any of its End Users. Proving the End User's identity to Wisp needs a design the PRD does not have.
@@ -125,11 +125,36 @@ Every browser route below takes `Authorization: Bearer wst_…`. It reaches only
 - **Titles:**
   - The first message's opening (60 characters) is the title at once.
   - After the first completed exchange, the model is asked for a 3 to 6 word title in the background, bounded to 30 seconds. It never delays the Turn, and the provisional title stays when that call fails.
-- **Storage:**
-  - Conversation content goes through one codec (`entryCodec.ts`), stored as bytes, which ticket 14 replaces with encryption.
-  - The End User id is stored as given until ticket 14 hashes it.
-  - Every entry row carries its Organization, enforced by a composite foreign key.
+- **Storage:** sealed as described in [Encryption at rest](#encryption-at-rest). Every entry row carries its Organization, enforced by a composite foreign key.
 - **Retention:** a Conversation that never got a message has no `lastMessageAt`, so ticket 20's sweep must also look at `createdAt`.
+
+## Encryption at rest
+
+Everything an Organization or an End User writes is sealed inside the service before PostgreSQL sees it.
+
+- **Sealed:**
+  - Under the End User's key: every entry (its kind, its Turn and its content) and the title with its state. The title is sealed from the Conversation's creation, empty until the first message, so even an empty Conversation is bound to its owner, and a Turn authenticates it before writing anything.
+  - Under the Organization's key: the Assistant document with its model withdrawal notice, the Organization's name and each API key's name.
+- **In the clear:**
+  - Organization, Assistant, Conversation and Turn ids, and the keyed End User hash.
+  - Timestamps, including the open Turn's lease expiry, and entry positions, which give the message count.
+  - The monthly token limit, and each API key's verifier and Assistant list.
+- **Keys:** HKDF-SHA-256 from `ROOT_KEY`, under the salt `wisp-embed/storage-keys/v1` and versioned, length-prefixed labels. There is no key table and no cache: keys are derived for each request, so a restart with the same root reads everything back.
+  - **End User hash:** HMAC-SHA-256 over the Organization and the End User id. The same id in two Organizations gets unrelated hashes. The raw id never reaches PostgreSQL, not even as a query parameter.
+  - **End User key:** one per Organization and End User hash.
+  - **Organization key:** one per Organization.
+- **Format:** AES-256-GCM, stored as `version (1 byte) | nonce (12, random) | tag (16) | ciphertext`. The associated data binds the format version, the purpose and the record's identity:
+  - an entry: the Organization, Assistant, End User hash, Conversation and position;
+  - a title: the same without the position;
+  - an Assistant document: the Organization and Assistant;
+  - an Organization name: the Organization;
+  - an API key name: the Organization and key id.
+- **Refusal:** a record that fails authentication, has another version or length, or opens to content of the wrong shape answers 500 `{error: "storedDataIntegrity"}`. Never 404, never a plaintext fallback, and nothing more in the answer or the logs. A record moved to another position, Conversation, End User, Assistant, Organization or purpose is refused this way.
+  - At boot, the model reconciliation skips an Assistant that fails this check, so the service still starts; every read of it is refused.
+  - A Turn refuses an expired lease whose own message is not the Conversation's last entry, since no Turn wrote it.
+  - Deleting a Conversation does not open it, so erasure always works. Anyone who can write the database can delete rows anyway.
+- **Migration:** `004` refuses to run on a database that already holds an Organization, since SQL cannot seal plaintext. Recreate a local database instead.
+- **Production root:** ticket 30 supplies it from the on-chain KMS.
 
 ## Turns
 
@@ -180,7 +205,7 @@ pnpm --filter @wisp-embed/service start
 | Variable | Meaning |
 |---|---|
 | `DATABASE_URL` | PostgreSQL. At boot the service checks it with `SELECT 1` and applies `migrations/*.sql` under an advisory lock, waiting as long as another instance migrates. |
-| `ROOT_KEY` | 64 hex characters. API key verifiers and Session Tokens derive from it, so changing it invalidates every key and token. |
+| `ROOT_KEY` | 64 hex characters. API key verifiers, Session Tokens and every stored ciphertext derive from it, so changing it invalidates every key and token and leaves stored content unreadable. |
 | `OPERATOR_TOKEN` | At least 32 characters; unset closes the operator routes. |
 | `PROXY_URL` | wisp-proxy origin, https (http only on loopback). |
 | `MODEL_CATALOGUE_PATH` | The model catalogue; defaults to `catalogue.json` next to this README. |

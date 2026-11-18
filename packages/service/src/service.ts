@@ -10,7 +10,7 @@ import { stderrSink } from "./log.js";
 import type { LogSink } from "./log.js";
 import { migrate } from "./migrate.js";
 import { createProxyAuth } from "./proxyAuth.js";
-import { deriveKey } from "./rootKey.js";
+import { createKeyring, deriveKey } from "./rootKey.js";
 import { sessionTokenPurpose } from "./sessionTokens.js";
 
 export interface RunningService {
@@ -20,6 +20,7 @@ export interface RunningService {
 
 export async function startService(config: ServiceConfig, log: LogSink = stderrSink): Promise<RunningService> {
   const catalogue = loadCatalogue(config.modelCataloguePath);
+  const keyring = createKeyring(config.rootKey);
   const pool = createPool(config.databaseURL);
   try {
     await pool.query("SELECT 1");
@@ -29,7 +30,7 @@ export async function startService(config: ServiceConfig, log: LogSink = stderrS
   }
   try {
     await migrate(config.databaseURL);
-    await reconcileWithdrawnModels(pool, catalogue, null);
+    await reconcileWithdrawnModels(pool, keyring, catalogue);
   } catch {
     await pool.end();
     throw new Error("The database could not be migrated and reconciled with the model catalogue");
@@ -40,6 +41,7 @@ export async function startService(config: ServiceConfig, log: LogSink = stderrS
       pool,
       verifierKey: deriveKey(config.rootKey, verifierPurpose),
       sessionTokenKey: deriveKey(config.rootKey, sessionTokenPurpose),
+      keyring,
       operatorToken: config.operatorToken,
       catalogue,
       turnTimeoutMs: config.turnTimeoutMs,

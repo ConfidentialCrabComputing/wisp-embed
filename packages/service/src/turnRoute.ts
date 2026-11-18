@@ -3,8 +3,8 @@ import { turnRequestSchema } from "@wisp-embed/protocol/turn";
 import type { TurnFailureReason } from "@wisp-embed/protocol/turn";
 import type { Hono } from "hono";
 import type pg from "pg";
-import { reconcileWithdrawnModels } from "./assistants.js";
-import { preflight, requireSessionToken, scopeOf, varyOnOrigin } from "./browserAccess.js";
+import { reconcileWithdrawnModel } from "./assistants.js";
+import { preflight, requireSessionToken, varyOnOrigin } from "./browserAccess.js";
 import type { Catalogue } from "./catalogue.js";
 import { acceptTurn, settleTurn } from "./conversations.js";
 import type { Settlement } from "./conversations.js";
@@ -15,6 +15,7 @@ import type { Outcome } from "./log.js";
 import { streamModel, TurnFailure } from "./modelStream.js";
 import type { ModelCall, ModelMessage, ProxySettings } from "./modelStream.js";
 import { assembleRequest } from "./requestAssembly.js";
+import type { Keyring } from "./rootKey.js";
 import { provisionalTitle, titleConversation } from "./titles.js";
 
 const turnRoute = "/v1/assistants/:assistantID/conversations/:conversationID/turns";
@@ -111,14 +112,14 @@ function turnEnding(settlement: Settlement, result: ModelResult): { terminal?: U
 export function registerTurnRoute(
   app: Hono<Environment>,
   http: Http,
-  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; catalogue: Catalogue; proxy: ProxySettings; turnTimeoutMs: number },
+  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; catalogue: Catalogue; proxy: ProxySettings; turnTimeoutMs: number },
 ): void {
   const { pool, catalogue } = dependencies;
   const leaseSeconds = Math.ceil(dependencies.turnTimeoutMs / 1000) + leaseMarginSeconds;
   app.options(turnRoute, preflight(http, dependencies, turnRoute, ["POST"]));
   app.post(turnRoute, varyOnOrigin, requireSessionToken(http, dependencies, turnRoute), http.limitBody(turnRoute), async (context) => {
     const admission = context.get("admission");
-    const scope = scopeOf(admission);
+    const { scope } = admission;
     if ((context.req.header("content-type") ?? "").split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
       return http.fail(context, turnRoute, 415, "unsupportedMediaType");
     }
@@ -133,7 +134,7 @@ export function registerTurnRoute(
     const document = admission.assistant.document;
     let model = catalogue.find(document.model);
     if (!model) {
-      await reconcileWithdrawnModels(pool, catalogue, admission.assistant.assistantID);
+      await reconcileWithdrawnModel(pool, dependencies.keyring, catalogue, admission.assistant.assistantID);
       model = catalogue.defaultModel;
     }
     const accepted = await acceptTurn(pool, scope, conversationID, { text: request.message.text, provisionalTitle: provisionalTitle(request.message.text), leaseSeconds });

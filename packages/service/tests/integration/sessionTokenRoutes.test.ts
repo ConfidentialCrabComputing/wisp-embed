@@ -34,13 +34,15 @@ describe("minting a Session Token", () => {
     expect((await turn(minted.token)).status).toBe(200);
   });
 
-  it("refuses long End User ids, undeclared variables and variables over 8 KB", async () => {
+  it("refuses long or ill-formed End User ids, undeclared variables and variables over 8 KB", async () => {
     const mint = (body: unknown) => call(stack.service.url, "POST", sessionTokenPath(stack.assistant.assistantID), { key: stack.key, body });
     expect((await mint({ endUserID: "😀".repeat(256) })).status).toBe(201);
     expect((await mint({ endUserID: "x".repeat(256), promptVariables: { plan: "é".repeat(4090) } })).status).toBe(201);
     const refusals = [
       await mint({ endUserID: "😀".repeat(257) }),
       await mint({ endUserID: "" }),
+      await mint({ endUserID: "\uD800" }),
+      await mint({ endUserID: "user\uDC00" }),
       await mint({ endUserID: "user", promptVariables: { role: "admin" } }),
       await mint({ endUserID: "user", promptVariables: { plan: "é".repeat(4091) } }),
       await mint({ endUserID: "user", promptVariables: { plan: 3 } }),
@@ -49,7 +51,7 @@ describe("minting a Session Token", () => {
       await mint({ endUserID: "user", promptVariables: ["plan"] }),
       await mint({ promptVariables: {} }),
     ];
-    expect(refusals.map((response) => response.status)).toEqual([400, 400, 400, 400, 400, 400, 400, 400, 400]);
+    expect(refusals.map((response) => response.status)).toEqual([400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400]);
     expect(JSON.stringify(refusals.map((response) => response.body))).not.toContain("admin");
     expect(JSON.stringify(refusals.map((response) => response.body))).not.toContain("markerVariable9a1b");
   });

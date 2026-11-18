@@ -4,19 +4,18 @@ import type { AssistantDocument } from "./assistantDocument.js";
 import { findDocument, readAssistant } from "./assistants.js";
 import type { StoredAssistant } from "./assistants.js";
 import type { Queryable } from "./database.js";
+import { conversationScope } from "./entryCodec.js";
 import type { ConversationScope } from "./entryCodec.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
+import type { Keyring } from "./rootKey.js";
 import { verifySessionToken } from "./sessionTokens.js";
 import type { SessionTokenClaims } from "./sessionTokens.js";
 
 export interface Admission {
   claims: SessionTokenClaims;
   assistant: StoredAssistant;
-}
-
-export function scopeOf(admission: Admission): ConversationScope {
-  return { organizationID: admission.claims.organizationID, assistantID: admission.claims.assistantID, endUserID: admission.claims.endUserID };
+  scope: ConversationScope;
 }
 
 const allowedRequestHeaders = ["authorization", "content-type"];
@@ -42,7 +41,7 @@ function presentedToken(context: AppContext): string {
   return presented;
 }
 
-export function preflight(http: Http, dependencies: { pool: Queryable }, route: string, methods: string[]) {
+export function preflight(http: Http, dependencies: { pool: Queryable; keyring: Keyring }, route: string, methods: string[]) {
   const preflightRoute = `${route} (preflight)`;
   return async (context: Context<Environment>) => {
     const origin = context.req.header("origin");
@@ -53,7 +52,7 @@ export function preflight(http: Http, dependencies: { pool: Queryable }, route: 
     const assistantID = parseUUID(context.req.param("assistantID") ?? "");
     let document: AssistantDocument | undefined;
     if (assistantID && origin !== undefined) {
-      document = await findDocument(dependencies.pool, assistantID);
+      document = await findDocument(dependencies.pool, dependencies.keyring, assistantID);
     }
     const allowed =
       origin !== undefined &&
@@ -82,7 +81,7 @@ export function preflight(http: Http, dependencies: { pool: Queryable }, route: 
  * response, errors and the event stream included, carries the CORS headers
  * an allowed origin needs, so the SDK can read a tokenExpired answer.
  */
-export function requireSessionToken(http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer }, route: string): MiddlewareHandler<Environment> {
+export function requireSessionToken(http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring }, route: string): MiddlewareHandler<Environment> {
   return async (context, next) => {
     const verification = verifySessionToken(dependencies.sessionTokenKey, presentedToken(context), Math.floor(Date.now() / 1000));
     if (verification.state === "invalid" || verification.claims.assistantID !== parseUUID(context.req.param("assistantID") ?? "")) {
@@ -92,7 +91,7 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
       return http.fail(context, route, 401, tokenExpired);
     }
     const { claims } = verification;
-    const assistant = await readAssistant(dependencies.pool, { organizationID: claims.organizationID, assistantIDs: null }, claims.assistantID);
+    const assistant = await readAssistant(dependencies.pool, dependencies.keyring, { organizationID: claims.organizationID, assistantIDs: null }, claims.assistantID);
     if (!assistant) {
       return http.fail(context, route, 404, "assistantNotFound");
     }
@@ -103,7 +102,7 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
     if (verification.state === "expired") {
       return allowOrigin(http.fail(context, route, 401, tokenExpired), origin);
     }
-    context.set("admission", { claims, assistant });
+    context.set("admission", { claims, assistant, scope: conversationScope(dependencies.keyring, claims) });
     await next();
     allowOrigin(context.res, origin);
   };

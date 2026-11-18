@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { inTransaction, insertedRow } from "./database.js";
 import type { Queryable } from "./database.js";
-import { decodeEntry, decodeTitle, encodeEntry, encodeTitle } from "./entryCodec.js";
+import { openEntry, openTitle, sealEntry, sealTitle } from "./entryCodec.js";
 import type { ConversationScope, EntryContent } from "./entryCodec.js";
+import { StoredDataIntegrityError } from "./sealedBox.js";
 
 export interface StoredEntry {
   sequence: number;
@@ -44,7 +45,7 @@ export interface ConversationListing {
 
 interface ConversationRow {
   conversation_id: string;
-  title: Buffer | null;
+  title: Buffer;
   created_at: Date;
   last_message_at: Date | null;
   position: string | null;
@@ -54,15 +55,13 @@ interface ConversationRow {
 
 interface EntryRow {
   sequence: number;
-  turn_id: string;
-  kind: string;
   content: Buffer;
   created_at: Date;
 }
 
-const inScope = "organization_id = $1 AND assistant_id = $2 AND end_user_id = $3";
+const inScope = "organization_id = $1 AND assistant_id = $2 AND end_user_hash = $3";
 const conversationInScope = `${inScope} AND conversation_id = $4`;
-const joinedInScope = "c.organization_id = $1 AND c.assistant_id = $2 AND c.end_user_id = $3 AND c.conversation_id = $4";
+const joinedInScope = "c.organization_id = $1 AND c.assistant_id = $2 AND c.end_user_hash = $3 AND c.conversation_id = $4";
 const joinEntries = "e.conversation_id = c.conversation_id AND e.organization_id = c.organization_id";
 const conversationColumns = "conversation_id, title, created_at, last_message_at, last_message_at::text AS position, turn_id, turn_expires_at";
 const leaseActive = "coalesce(turn_expires_at > now(), false) AS lease_active";
@@ -70,20 +69,21 @@ const leaseActive = "coalesce(turn_expires_at > now(), false) AS lease_active";
 type LeasedRow = ConversationRow & { lease_active: boolean };
 const selectInScope = `SELECT ${conversationColumns}, ${leaseActive} FROM conversations WHERE ${conversationInScope}`;
 
-function scopeParameters(scope: ConversationScope): string[] {
-  return [scope.organizationID, scope.assistantID, scope.endUserID];
+function scopeParameters(scope: ConversationScope): (string | Buffer)[] {
+  return [scope.organizationID, scope.assistantID, scope.endUserHash];
 }
 
 function titleOf(scope: ConversationScope, row: ConversationRow): string | null {
-  if (!row.title) {
+  const { state, title } = openTitle({ ...scope, conversationID: row.conversation_id }, row.title);
+  if (state === "untitled") {
     return null;
   }
-  return decodeTitle({ ...scope, conversationID: row.conversation_id }, row.title);
+  return title;
 }
 
 async function entriesOf(db: Queryable, scope: ConversationScope, conversationID: string): Promise<StoredEntry[]> {
   const { rows } = await db.query<EntryRow>(
-    `SELECT e.sequence, e.turn_id, e.kind, e.content, e.created_at
+    `SELECT e.sequence, e.content, e.created_at
        FROM conversation_entries e JOIN conversations c ON ${joinEntries}
       WHERE ${joinedInScope}
       ORDER BY e.sequence`,
@@ -91,9 +91,8 @@ async function entriesOf(db: Queryable, scope: ConversationScope, conversationID
   );
   return rows.map((row) => ({
     sequence: row.sequence,
-    turnID: row.turn_id,
     createdAt: row.created_at.toISOString(),
-    content: decodeEntry({ ...scope, conversationID, sequence: row.sequence }, row.kind, row.content),
+    ...openEntry({ ...scope, conversationID, sequence: row.sequence }, row.content),
   }));
 }
 
@@ -106,11 +105,10 @@ async function appendEntry(db: Queryable, scope: ConversationScope, conversation
       [...scopeParameters(scope), conversationID],
     ),
   );
-  const encoded = encodeEntry({ ...scope, conversationID, sequence }, content);
   await db.query(
-    `INSERT INTO conversation_entries (conversation_id, sequence, organization_id, turn_id, kind, content)
-     SELECT conversation_id, $5, organization_id, $6, $7, $8 FROM conversations WHERE ${conversationInScope}`,
-    [...scopeParameters(scope), conversationID, sequence, turnID, encoded.kind, encoded.content],
+    `INSERT INTO conversation_entries (conversation_id, sequence, organization_id, content)
+     SELECT conversation_id, $5, organization_id, $6 FROM conversations WHERE ${conversationInScope}`,
+    [...scopeParameters(scope), conversationID, sequence, sealEntry({ ...scope, conversationID, sequence }, { turnID, content })],
   );
 }
 
@@ -120,9 +118,10 @@ async function lockConversation(db: Queryable, scope: ConversationScope, convers
 }
 
 export async function createConversation(db: Queryable, scope: ConversationScope): Promise<{ conversationID: string; createdAt: string }> {
+  const conversationID = randomUUID();
   const result = await db.query<{ conversation_id: string; created_at: Date }>(
-    "INSERT INTO conversations (conversation_id, organization_id, assistant_id, end_user_id) VALUES ($4, $1, $2, $3) RETURNING conversation_id, created_at",
-    [...scopeParameters(scope), randomUUID()],
+    "INSERT INTO conversations (conversation_id, organization_id, assistant_id, end_user_hash, title) VALUES ($4, $1, $2, $3, $5) RETURNING conversation_id, created_at",
+    [...scopeParameters(scope), conversationID, sealTitle({ ...scope, conversationID }, { state: "untitled", title: "" })],
   );
   const row = insertedRow(result);
   return { conversationID: row.conversation_id, createdAt: row.created_at.toISOString() };
@@ -183,11 +182,13 @@ export async function deleteConversation(db: Queryable, scope: ConversationScope
 }
 
 /*
- * Opens a Turn: under a row lock, refuses a Conversation whose lease is still
- * live, records a Turn whose lease expired as turnExpired, then takes the
- * lease, stamps the activity time, keeps the provisional title given for a
- * first message and appends the End User's message, all in one transaction.
- * The history returned is what came before this message.
+ * Opens a Turn: under a row lock, authenticates the Conversation's sealed
+ * title, refuses a Conversation whose lease is still live, records a Turn
+ * whose lease expired as turnExpired only when its own message is the last
+ * entry (a lease without one was not written by a Turn), then takes the
+ * lease, stamps the activity time, titles an untitled Conversation with the
+ * provisional title given and appends the End User's message, all in one
+ * transaction. The history returned is what came before this message.
  */
 export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, turn: { text: string; provisionalTitle: string; leaseSeconds: number }): Promise<Acceptance> {
   const { text, provisionalTitle, leaseSeconds } = turn;
@@ -196,20 +197,26 @@ export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conver
     if (!row) {
       return { state: "notFound" };
     }
+    let title = row.title;
+    if (openTitle({ ...scope, conversationID }, row.title).state === "untitled") {
+      title = sealTitle({ ...scope, conversationID }, { state: "provisional", title: provisionalTitle });
+    }
     if (row.lease_active) {
       return { state: "busy" };
     }
     if (row.turn_id) {
+      const last = (await entriesOf(client, scope, conversationID)).at(-1);
+      if (last?.turnID !== row.turn_id || last.content.kind !== "endUserMessage") {
+        throw new StoredDataIntegrityError();
+      }
       await appendEntry(client, scope, conversationID, row.turn_id, { kind: "turnFailed", reason: "turnExpired" });
     }
     const turnID = randomUUID();
-    const provisional = encodeTitle({ ...scope, conversationID }, provisionalTitle);
     const leased = await client.query<{ turn_expires_at: Date }>(
       `UPDATE conversations
-          SET turn_id = $5, turn_expires_at = now() + make_interval(secs => $6), last_message_at = now(),
-              title = coalesce(title, $7), title_state = coalesce(title_state, 'provisional')
+          SET turn_id = $5, turn_expires_at = now() + make_interval(secs => $6), last_message_at = now(), title = $7
         WHERE ${conversationInScope} RETURNING turn_expires_at`,
-      [...scopeParameters(scope), conversationID, turnID, leaseSeconds, provisional],
+      [...scopeParameters(scope), conversationID, turnID, leaseSeconds, title],
     );
     const history = await entriesOf(client, scope, conversationID);
     await appendEntry(client, scope, conversationID, turnID, { kind: "endUserMessage", text });
@@ -240,10 +247,14 @@ export async function settleTurn(pool: pg.Pool, scope: ConversationScope, conver
   });
 }
 
-export async function setGeneratedTitle(db: Queryable, scope: ConversationScope, conversationID: string, title: string): Promise<void> {
-  await db.query(`UPDATE conversations SET title = $5, title_state = 'generated' WHERE ${conversationInScope} AND title_state = 'provisional'`, [
-    ...scopeParameters(scope),
-    conversationID,
-    encodeTitle({ ...scope, conversationID }, title),
-  ]);
+export async function setGeneratedTitle(pool: pg.Pool, scope: ConversationScope, conversationID: string, title: string): Promise<void> {
+  const context = { ...scope, conversationID };
+  await inTransaction(pool, async (client) => {
+    const { rows } = await client.query<{ title: Buffer }>(`SELECT title FROM conversations WHERE ${conversationInScope} FOR UPDATE`, [...scopeParameters(scope), conversationID]);
+    const sealed = rows[0]?.title;
+    if (!sealed || openTitle(context, sealed).state !== "provisional") {
+      return;
+    }
+    await client.query(`UPDATE conversations SET title = $5 WHERE ${conversationInScope}`, [...scopeParameters(scope), conversationID, sealTitle(context, { state: "generated", title })]);
+  });
 }

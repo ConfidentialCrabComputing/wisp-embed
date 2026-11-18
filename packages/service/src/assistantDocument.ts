@@ -70,7 +70,9 @@ const assistantDocumentSchema = z.strictObject({
   dictation: z.boolean(),
 });
 
-export type AssistantDocument = Omit<z.output<typeof assistantDocumentSchema>, "model"> & { model: string };
+export const storedDocumentSchema = assistantDocumentSchema.required({ model: true });
+
+export type AssistantDocument = z.output<typeof storedDocumentSchema>;
 
 export function documentSchemaFor(catalogue: Catalogue, purpose: "create" | "replace") {
   return assistantDocumentSchema

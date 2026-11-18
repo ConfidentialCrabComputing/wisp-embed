@@ -7,6 +7,7 @@ import { allInOrganization } from "./assistants.js";
 import { requireKey } from "./authentication.js";
 import { isUnique, nameSchema, uuidSchema } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
+import type { Keyring } from "./rootKey.js";
 
 const collectionRoute = "/v1/api-keys";
 const itemRoute = "/v1/api-keys/:keyID";
@@ -22,8 +23,8 @@ const createSchema = z.strictObject({
     .default(null),
 });
 
-export function registerAPIKeyRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer }): void {
-  const { pool, verifierKey } = dependencies;
+export function registerAPIKeyRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring }): void {
+  const { pool, verifierKey, keyring } = dependencies;
   const requireFullAccess = (route: string) => requireKey(http, pool, verifierKey, route, "fullAccess");
   app.post(collectionRoute, requireFullAccess(collectionRoute), http.limitBody(collectionRoute), async (context) => {
     const request = await http.readBody(context, collectionRoute, createSchema);
@@ -34,10 +35,10 @@ export function registerAPIKeyRoutes(app: Hono<Environment>, http: Http, depende
     if (request.assistantIDs && !(await allInOrganization(pool, organizationID, request.assistantIDs))) {
       return http.invalid(context, collectionRoute, [{ path: "assistantIDs", message: "An Assistant is not in this Organization" }]);
     }
-    return http.reply(context, collectionRoute, 201, "completed", await createAPIKey(pool, verifierKey, { organizationID, ...request }));
+    return http.reply(context, collectionRoute, 201, "completed", await createAPIKey(pool, dependencies, { organizationID, ...request }));
   });
   app.get(collectionRoute, requireFullAccess(collectionRoute), async (context) => {
-    return http.reply(context, collectionRoute, 200, "completed", { apiKeys: await listAPIKeys(pool, context.get("principal").organizationID) });
+    return http.reply(context, collectionRoute, 200, "completed", { apiKeys: await listAPIKeys(pool, keyring, context.get("principal").organizationID) });
   });
   app.delete(itemRoute, requireFullAccess(itemRoute), async (context) => {
     const keyID = context.req.param("keyID");

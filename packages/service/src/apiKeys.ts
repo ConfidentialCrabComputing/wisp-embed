@@ -2,6 +2,10 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type pg from "pg";
 import { insertedRow, inTransaction } from "./database.js";
 import type { Queryable } from "./database.js";
+import { apiKeyNameData } from "./recordData.js";
+import { lengthPrefixed } from "./rootKey.js";
+import type { Keyring } from "./rootKey.js";
+import { openText, sealText } from "./sealedBox.js";
 
 export const verifierPurpose = "wisp-embed/api-key-verifier/v1";
 
@@ -24,13 +28,18 @@ interface APIKeyRecord {
   lastUsedAt: string | null;
 }
 
+export interface CredentialKeys {
+  verifierKey: Buffer;
+  keyring: Keyring;
+}
+
 export interface CreatedAPIKey extends APIKeyRecord {
   key: string;
 }
 
 interface APIKeyRow {
   key_id: string;
-  name: string;
+  name: Buffer;
   assistant_ids: string[] | null;
   created_at: Date;
   last_used_at: Date | null;
@@ -38,21 +47,14 @@ interface APIKeyRow {
 
 const recordColumns = "key_id, name, assistant_ids::text[] AS assistant_ids, created_at, last_used_at";
 
-function toRecord(row: APIKeyRow): APIKeyRecord {
+function toRecord(keyring: Keyring, organizationID: string, row: APIKeyRow): APIKeyRecord {
   return {
     keyID: row.key_id,
-    name: row.name,
+    name: openText(keyring.organizationKey(organizationID), row.name, apiKeyNameData(organizationID, row.key_id)),
     assistantIDs: row.assistant_ids,
     createdAt: row.created_at.toISOString(),
     lastUsedAt: row.last_used_at?.toISOString() ?? null,
   };
-}
-
-function lengthPrefixed(value: string): Buffer {
-  const bytes = Buffer.from(value, "utf8");
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(bytes.length);
-  return Buffer.concat([length, bytes]);
 }
 
 export function isKeyID(value: string): boolean {
@@ -66,7 +68,7 @@ export function verifierOf(verifierKey: Buffer, binding: Principal, secret: stri
   }
   const hmac = createHmac("sha256", verifierKey);
   for (const field of [binding.keyID, binding.organizationID, ...reach, secret]) {
-    hmac.update(lengthPrefixed(field));
+    hmac.update(lengthPrefixed([field]));
   }
   return hmac.digest();
 }
@@ -85,17 +87,18 @@ export function parseKey(presented: string): { keyID: string; secret: string } |
 
 export async function createAPIKey(
   db: Queryable,
-  verifierKey: Buffer,
+  keys: CredentialKeys,
   request: { organizationID: string; name: string; assistantIDs: string[] | null },
 ): Promise<CreatedAPIKey> {
+  const { verifierKey, keyring } = keys;
   const keyID = randomBytes(16).toString("base64url");
   const secret = randomBytes(32).toString("base64url");
   const verifier = verifierOf(verifierKey, { keyID, organizationID: request.organizationID, assistantIDs: request.assistantIDs }, secret);
   const result = await db.query<APIKeyRow>(
     `INSERT INTO api_keys (key_id, organization_id, name, assistant_ids, verifier) VALUES ($1, $2, $3, $4, $5) RETURNING ${recordColumns}`,
-    [keyID, request.organizationID, request.name, request.assistantIDs, verifier],
+    [keyID, request.organizationID, sealText(keyring.organizationKey(request.organizationID), request.name, apiKeyNameData(request.organizationID, keyID)), request.assistantIDs, verifier],
   );
-  return { ...toRecord(insertedRow(result)), key: `${prefix}${keyID}_${secret}` };
+  return { ...toRecord(keyring, request.organizationID, insertedRow(result)), key: `${prefix}${keyID}_${secret}` };
 }
 
 export async function authenticate(db: Queryable, verifierKey: Buffer, presented: string): Promise<Principal | undefined> {
@@ -124,9 +127,9 @@ export async function recordUse(db: Queryable, principal: Principal): Promise<bo
   return rowCount === 1;
 }
 
-export async function listAPIKeys(db: Queryable, organizationID: string): Promise<APIKeyRecord[]> {
+export async function listAPIKeys(db: Queryable, keyring: Keyring, organizationID: string): Promise<APIKeyRecord[]> {
   const { rows } = await db.query<APIKeyRow>(`SELECT ${recordColumns} FROM api_keys WHERE organization_id = $1 ORDER BY created_at, key_id`, [organizationID]);
-  return rows.map(toRecord);
+  return rows.map((row) => toRecord(keyring, organizationID, row));
 }
 
 export type Revocation = "revoked" | "apiKeyNotFound" | "lastFullAccessKey";

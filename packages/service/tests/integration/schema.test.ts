@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrate, migrationLockID } from "../../src/migrate.js";
@@ -52,5 +52,29 @@ describe("the database schema", () => {
     );
     expect(rows.map((row) => row.table_name)).toEqual(["api_keys", "assistants", "conversation_entries", "conversations", "organizations"]);
     expect(rows.filter((row) => row.is_nullable !== "NO" || row.data_type !== "uuid")).toEqual([]);
+  });
+
+  it("refuses to seal a database that already holds plaintext, and leaves it as it was", async () => {
+    const plaintext = isolatedDatabase("wisp_embed_plaintext");
+    await plaintext.create();
+    const direct = new pg.Pool({ connectionString: plaintext.url, max: 1 });
+    try {
+      const directory = new URL("../../migrations/", import.meta.url);
+      const before = readdirSync(directory)
+        .filter((name) => name < "004")
+        .sort();
+      await direct.query("CREATE TABLE schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())");
+      for (const name of before) {
+        await direct.query(readFileSync(new URL(name, directory), "utf8"));
+        await direct.query("INSERT INTO schema_migrations (name) VALUES ($1)", [name]);
+      }
+      await direct.query("INSERT INTO organizations (organization_id, name, monthly_token_limit) VALUES (gen_random_uuid(), 'Plaintext', 1)");
+      await expect(migrate(plaintext.url)).rejects.toThrow("Encryption at rest cannot convert stored plaintext: recreate this database before migrating");
+      expect((await direct.query("SELECT name FROM organizations")).rows).toEqual([{ name: "Plaintext" }]);
+      expect((await direct.query<{ name: string }>("SELECT name FROM schema_migrations ORDER BY name")).rows.map((row) => row.name)).toEqual(before);
+    } finally {
+      await direct.end();
+      await plaintext.drop();
+    }
   });
 });

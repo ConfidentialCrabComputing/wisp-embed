@@ -1,11 +1,15 @@
 import { turnFailureReasons } from "@wisp-embed/protocol/turn";
-import type { TurnFailureReason } from "@wisp-embed/protocol/turn";
 import { z } from "zod";
+import { entryData, titleData } from "./recordData.js";
+import type { Keyring } from "./rootKey.js";
+import { openJSON, sealJSON } from "./sealedBox.js";
+import type { SessionTokenClaims } from "./sessionTokens.js";
 
 export interface ConversationScope {
   organizationID: string;
   assistantID: string;
-  endUserID: string;
+  endUserHash: Buffer;
+  endUserKey: Buffer;
 }
 
 export interface TitleContext extends ConversationScope {
@@ -16,31 +20,40 @@ export interface EntryContext extends TitleContext {
   sequence: number;
 }
 
-export type EntryContent = { kind: "endUserMessage"; text: string } | { kind: "assistantMessage"; text: string } | { kind: "turnFailed"; reason: TurnFailureReason };
+const entryPayloadSchema = z.strictObject({
+  turnID: z.uuid(),
+  content: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("endUserMessage"), text: z.string() }),
+    z.strictObject({ kind: z.literal("assistantMessage"), text: z.string() }),
+    z.strictObject({ kind: z.literal("turnFailed"), reason: z.enum(turnFailureReasons) }),
+  ]),
+});
 
-const contentSchemas = {
-  endUserMessage: z.strictObject({ text: z.string() }),
-  assistantMessage: z.strictObject({ text: z.string() }),
-  turnFailed: z.strictObject({ reason: z.enum(turnFailureReasons) }),
-};
+const titlePayloadSchema = z.strictObject({ state: z.enum(["untitled", "provisional", "generated"]), title: z.string() });
 
-export function encodeEntry(_context: EntryContext, entry: EntryContent): { kind: EntryContent["kind"]; content: Buffer } {
-  const { kind, ...body } = entry;
-  return { kind, content: Buffer.from(JSON.stringify(body), "utf8") };
+type EntryPayload = z.output<typeof entryPayloadSchema>;
+
+export type EntryContent = EntryPayload["content"];
+
+type TitlePayload = z.output<typeof titlePayloadSchema>;
+
+export function conversationScope(keyring: Keyring, subject: Pick<SessionTokenClaims, "organizationID" | "assistantID" | "endUserID">): ConversationScope {
+  const endUserHash = keyring.endUserHash(subject.organizationID, subject.endUserID);
+  return { organizationID: subject.organizationID, assistantID: subject.assistantID, endUserHash, endUserKey: keyring.endUserKey(subject.organizationID, endUserHash) };
 }
 
-export function decodeEntry(_context: EntryContext, kind: string, content: Buffer): EntryContent {
-  const body: unknown = JSON.parse(content.toString("utf8"));
-  if (kind === "endUserMessage" || kind === "assistantMessage") {
-    return { kind, text: contentSchemas[kind].parse(body).text };
-  }
-  return { kind: "turnFailed", reason: contentSchemas.turnFailed.parse(body).reason };
+export function sealEntry(context: EntryContext, entry: EntryPayload): Buffer {
+  return sealJSON(context.endUserKey, entry, entryData(context));
 }
 
-export function encodeTitle(_context: TitleContext, title: string): Buffer {
-  return Buffer.from(title, "utf8");
+export function openEntry(context: EntryContext, sealed: Buffer): EntryPayload {
+  return openJSON(context.endUserKey, sealed, entryData(context), entryPayloadSchema);
 }
 
-export function decodeTitle(_context: TitleContext, title: Buffer): string {
-  return title.toString("utf8");
+export function sealTitle(context: TitleContext, title: TitlePayload): Buffer {
+  return sealJSON(context.endUserKey, title, titleData(context));
+}
+
+export function openTitle(context: TitleContext, sealed: Buffer): TitlePayload {
+  return openJSON(context.endUserKey, sealed, titleData(context), titlePayloadSchema);
 }

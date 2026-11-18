@@ -1,71 +1,82 @@
 import { randomUUID } from "node:crypto";
+import type pg from "pg";
+import { z } from "zod";
 import type { Principal } from "./apiKeys.js";
+import { storedDocumentSchema } from "./assistantDocument.js";
 import type { AssistantDocument } from "./assistantDocument.js";
 import type { Catalogue } from "./catalogue.js";
-import { insertedRow } from "./database.js";
+import { insertedRow, inTransaction } from "./database.js";
 import type { Queryable } from "./database.js";
+import { assistantDocumentData } from "./recordData.js";
+import type { Keyring } from "./rootKey.js";
+import { openJSON, sealJSON, StoredDataIntegrityError } from "./sealedBox.js";
 
 type Scope = Pick<Principal, "organizationID" | "assistantIDs">;
 
-interface ModelWithdrawal {
-  previousModelID: string;
-  movedAt: string;
-}
+const assistantPayloadSchema = z.strictObject({
+  document: storedDocumentSchema,
+  modelWithdrawal: z.strictObject({ previousModelID: z.string().min(1), movedAt: z.iso.datetime() }).nullable(),
+});
 
-export interface StoredAssistant {
+type AssistantPayload = z.output<typeof assistantPayloadSchema>;
+
+export interface StoredAssistant extends AssistantPayload {
   assistantID: string;
   createdAt: string;
   updatedAt: string;
-  document: AssistantDocument;
-  modelWithdrawal: ModelWithdrawal | null;
 }
 
 interface AssistantRow {
+  organization_id: string;
   assistant_id: string;
-  document: AssistantDocument;
-  model_withdrawal: ModelWithdrawal | null;
+  document: Buffer;
   created_at: Date;
   updated_at: Date;
 }
 
-const columns = "assistant_id, document, model_withdrawal, created_at, updated_at";
+const columns = "organization_id, assistant_id, document, created_at, updated_at";
 const inScope = "organization_id = $1 AND ($2::uuid[] IS NULL OR assistant_id = ANY($2::uuid[]))";
 
-function toAssistant(row: AssistantRow): StoredAssistant {
-  let modelWithdrawal: ModelWithdrawal | null = null;
-  if (row.model_withdrawal) {
-    modelWithdrawal = { previousModelID: row.model_withdrawal.previousModelID, movedAt: new Date(row.model_withdrawal.movedAt).toISOString() };
-  }
-  return { assistantID: row.assistant_id, createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString(), document: row.document, modelWithdrawal };
+function sealAssistant(keyring: Keyring, organizationID: string, assistantID: string, payload: AssistantPayload): Buffer {
+  return sealJSON(keyring.organizationKey(organizationID), payload, assistantDocumentData(organizationID, assistantID));
 }
 
-export async function createAssistant(db: Queryable, organizationID: string, document: AssistantDocument): Promise<StoredAssistant> {
+function openAssistant(keyring: Keyring, row: AssistantRow): AssistantPayload {
+  return openJSON(keyring.organizationKey(row.organization_id), row.document, assistantDocumentData(row.organization_id, row.assistant_id), assistantPayloadSchema);
+}
+
+function toAssistant(keyring: Keyring, row: AssistantRow): StoredAssistant {
+  return { assistantID: row.assistant_id, createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString(), ...openAssistant(keyring, row) };
+}
+
+export async function createAssistant(db: Queryable, keyring: Keyring, organizationID: string, document: AssistantDocument): Promise<StoredAssistant> {
+  const assistantID = randomUUID();
   const result = await db.query<AssistantRow>(`INSERT INTO assistants (assistant_id, organization_id, document) VALUES ($1, $2, $3) RETURNING ${columns}`, [
-    randomUUID(),
+    assistantID,
     organizationID,
-    document,
+    sealAssistant(keyring, organizationID, assistantID, { document, modelWithdrawal: null }),
   ]);
-  return toAssistant(insertedRow(result));
+  return toAssistant(keyring, insertedRow(result));
 }
 
-export async function listAssistants(db: Queryable, scope: Scope): Promise<StoredAssistant[]> {
+export async function listAssistants(db: Queryable, keyring: Keyring, scope: Scope): Promise<StoredAssistant[]> {
   const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE ${inScope} ORDER BY created_at, assistant_id`, [scope.organizationID, scope.assistantIDs]);
-  return rows.map(toAssistant);
+  return rows.map((row) => toAssistant(keyring, row));
 }
 
-export async function readAssistant(db: Queryable, scope: Scope, assistantID: string): Promise<StoredAssistant | undefined> {
+export async function readAssistant(db: Queryable, keyring: Keyring, scope: Scope, assistantID: string): Promise<StoredAssistant | undefined> {
   const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE ${inScope} AND assistant_id = $3`, [scope.organizationID, scope.assistantIDs, assistantID]);
-  return rows.map(toAssistant)[0];
+  return rows.map((row) => toAssistant(keyring, row))[0];
 }
 
-export async function replaceAssistant(db: Queryable, scope: Scope, assistantID: string, document: AssistantDocument): Promise<StoredAssistant | undefined> {
-  const { rows } = await db.query<AssistantRow>(`UPDATE assistants SET document = $4, model_withdrawal = NULL, updated_at = now() WHERE ${inScope} AND assistant_id = $3 RETURNING ${columns}`, [
+export async function replaceAssistant(db: Queryable, keyring: Keyring, scope: Scope, assistantID: string, document: AssistantDocument): Promise<StoredAssistant | undefined> {
+  const { rows } = await db.query<AssistantRow>(`UPDATE assistants SET document = $4, updated_at = now() WHERE ${inScope} AND assistant_id = $3 RETURNING ${columns}`, [
     scope.organizationID,
     scope.assistantIDs,
     assistantID,
-    document,
+    sealAssistant(keyring, scope.organizationID, assistantID, { document, modelWithdrawal: null }),
   ]);
-  return rows.map(toAssistant)[0];
+  return rows.map((row) => toAssistant(keyring, row))[0];
 }
 
 export async function deleteAssistant(db: Queryable, scope: Scope, assistantID: string): Promise<boolean> {
@@ -81,22 +92,67 @@ export async function allInOrganization(db: Queryable, organizationID: string, a
   return rows[0]?.found === assistantIDs.length;
 }
 
-/*
- * Moves every Assistant whose model is no longer in the catalogue (or only the
- * given one) to the default model, keeping the first unacknowledged withdrawal
- * notice so a model withdrawn twice still reports the one the Organization chose.
- */
-export async function reconcileWithdrawnModels(db: Queryable, catalogue: Catalogue, assistantID: string | null): Promise<void> {
-  await db.query(
-    `UPDATE assistants
-        SET model_withdrawal = COALESCE(model_withdrawal, jsonb_build_object('previousModelID', document->>'model', 'movedAt', now())),
-            document = jsonb_set(document, '{model}', to_jsonb($2::text))
-      WHERE NOT (document->>'model' = ANY($1::text[])) AND ($3::uuid IS NULL OR assistant_id = $3)`,
-    [catalogue.models.map((model) => model.modelID), catalogue.defaultModel.modelID, assistantID],
-  );
+function withdrawnPayload(keyring: Keyring, catalogue: Catalogue, row: AssistantRow): AssistantPayload | undefined {
+  const payload = openAssistant(keyring, row);
+  if (catalogue.find(payload.document.model)) {
+    return undefined;
+  }
+  return payload;
 }
 
-export async function findDocument(db: Queryable, assistantID: string): Promise<AssistantDocument | undefined> {
-  const { rows } = await db.query<{ document: AssistantDocument }>("SELECT document FROM assistants WHERE assistant_id = $1", [assistantID]);
-  return rows[0]?.document;
+function rethrowUnlessDamaged(error: unknown): void {
+  if (!(error instanceof StoredDataIntegrityError)) {
+    throw error;
+  }
+}
+
+function isIntactAndWithdrawn(keyring: Keyring, catalogue: Catalogue, row: AssistantRow): boolean {
+  try {
+    return withdrawnPayload(keyring, catalogue, row) !== undefined;
+  } catch (error) {
+    rethrowUnlessDamaged(error);
+    return false;
+  }
+}
+
+/*
+ * Moves an Assistant whose model is no longer in the catalogue to the default
+ * model under its row lock, keeping the first unacknowledged withdrawal notice
+ * so a model withdrawn twice still reports the one the Organization chose.
+ */
+export async function reconcileWithdrawnModel(pool: pg.Pool, keyring: Keyring, catalogue: Catalogue, assistantID: string): Promise<void> {
+  await inTransaction(pool, async (client) => {
+    const [row] = (await client.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE assistant_id = $1 FOR UPDATE`, [assistantID])).rows;
+    if (!row) {
+      return;
+    }
+    const stored = withdrawnPayload(keyring, catalogue, row);
+    if (!stored) {
+      return;
+    }
+    const modelWithdrawal = stored.modelWithdrawal ?? { previousModelID: stored.document.model, movedAt: new Date().toISOString() };
+    const moved = { document: { ...stored.document, model: catalogue.defaultModel.modelID }, modelWithdrawal };
+    await client.query("UPDATE assistants SET document = $3 WHERE organization_id = $1 AND assistant_id = $2", [
+      row.organization_id,
+      row.assistant_id,
+      sealAssistant(keyring, row.organization_id, row.assistant_id, moved),
+    ]);
+  });
+}
+
+/*
+ * Reconciles every Assistant at boot. One whose stored document fails its
+ * integrity check is left as it is, for every read of it to refuse, rather
+ * than stopping the service.
+ */
+export async function reconcileWithdrawnModels(pool: pg.Pool, keyring: Keyring, catalogue: Catalogue): Promise<void> {
+  const { rows } = await pool.query<AssistantRow>(`SELECT ${columns} FROM assistants`);
+  for (const row of rows.filter((candidate) => isIntactAndWithdrawn(keyring, catalogue, candidate))) {
+    await reconcileWithdrawnModel(pool, keyring, catalogue, row.assistant_id).catch(rethrowUnlessDamaged);
+  }
+}
+
+export async function findDocument(db: Queryable, keyring: Keyring, assistantID: string): Promise<AssistantDocument | undefined> {
+  const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE assistant_id = $1`, [assistantID]);
+  return rows.map((row) => openAssistant(keyring, row).document)[0];
 }

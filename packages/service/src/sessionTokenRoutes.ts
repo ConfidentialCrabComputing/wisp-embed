@@ -7,6 +7,7 @@ import type { StoredAssistant } from "./assistants.js";
 import { requireKey } from "./authentication.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
+import type { Keyring } from "./rootKey.js";
 import { sealSessionToken } from "./sessionTokens.js";
 
 const mintRoute = "/v1/assistants/:assistantID/session-tokens";
@@ -24,15 +25,16 @@ const mintSchema = z.strictObject({
   endUserID: z
     .string()
     .min(1)
-    .refine((endUserID) => [...endUserID].length <= maxEndUserIDCharacters, { message: `The End User id is longer than ${maxEndUserIDCharacters} characters` }),
+    .refine((endUserID) => [...endUserID].length <= maxEndUserIDCharacters, { message: `The End User id is longer than ${maxEndUserIDCharacters} characters` })
+    .refine((endUserID) => !/\p{Cs}/u.test(endUserID), { message: "The End User id is not well-formed Unicode" }),
   promptVariables: z
     .custom<Record<string, string>>(isVariableMap, { message: "Prompt Variables map camelCase names to strings" })
     .default({})
     .refine((variables) => Buffer.byteLength(JSON.stringify(variables), "utf8") <= maxPromptVariablesBytes, { message: `The Prompt Variables are larger than ${maxPromptVariablesBytes} bytes` }),
 });
 
-export function registerSessionTokenRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; sessionTokenKey: Buffer }): void {
-  const { pool, verifierKey, sessionTokenKey } = dependencies;
+export function registerSessionTokenRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; sessionTokenKey: Buffer; keyring: Keyring }): void {
+  const { pool, verifierKey, sessionTokenKey, keyring } = dependencies;
   app.post(mintRoute, requireKey(http, pool, verifierKey, mintRoute, "anyKey"), http.limitBody(mintRoute), async (context) => {
     const request = await http.readBody(context, mintRoute, mintSchema);
     if (request instanceof Response) {
@@ -42,7 +44,7 @@ export function registerSessionTokenRoutes(app: Hono<Environment>, http: Http, d
     const assistantID = parseUUID(context.req.param("assistantID"));
     let assistant: StoredAssistant | undefined;
     if (assistantID) {
-      assistant = await readAssistant(pool, principal, assistantID);
+      assistant = await readAssistant(pool, keyring, principal, assistantID);
     }
     if (!assistant) {
       return http.fail(context, mintRoute, 404, "assistantNotFound");

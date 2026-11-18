@@ -20,6 +20,7 @@ export type Outcome =
   | "unsupportedMediaType"
   | "routeNotFound"
   | "internalError"
+  | "storedDataIntegrity"
   | "proxyAuthFailed"
   | "proxyAuthRefused"
   | "proxyUnreachable"

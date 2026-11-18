@@ -2,8 +2,11 @@ import { turnPath } from "@wisp-embed/protocol/turn";
 import { createAssistantClient } from "@wisp-embed/sdk/client";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { acceptTurn } from "../../src/conversations.js";
+import { conversationScope } from "../../src/entryCodec.js";
+import { createKeyring } from "../../src/rootKey.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
-import { databaseURL, modelRequests, postTurn, startStack, tokenSource, waitFor } from "../helpers/stack.js";
+import { databaseURL, endUserID, modelRequests, postTurn, rootKey, startStack, tokenSource, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
@@ -22,8 +25,8 @@ afterAll(async () => {
 });
 
 async function entryKinds(conversationID: string): Promise<string[]> {
-  const { rows } = await database.query<{ kind: string }>("SELECT kind FROM conversation_entries WHERE conversation_id = $1 ORDER BY sequence", [conversationID]);
-  return rows.map((row) => row.kind);
+  const record = await stack.client.openConversation(conversationID).read();
+  return record.entries.map((entry) => entry.kind);
 }
 
 async function untilModelCalled(): Promise<void> {
@@ -79,11 +82,12 @@ describe("one Turn at a time", () => {
 
   it("recovers a lease left by a crashed request once it expires, and not before", async () => {
     const conversationID = stack.conversation.conversationID;
-    await database.query("UPDATE conversations SET turn_id = gen_random_uuid(), turn_expires_at = now() + interval '1 minute' WHERE conversation_id = $1", [conversationID]);
+    const scope = conversationScope(createKeyring(rootKey), { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserID });
+    await acceptTurn(database, scope, conversationID, { text: "lost in a crash", provisionalTitle: "lost in a crash", leaseSeconds: 60 });
     expect(await stack.conversation.sendMessage("blocked")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409 });
     await database.query("UPDATE conversations SET turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [conversationID]);
     expect(await stack.conversation.sendMessage("after the crash")).toMatchObject({ status: "completed" });
-    expect(await entryKinds(conversationID)).toEqual(["turnFailed", "endUserMessage", "assistantMessage"]);
+    expect(await entryKinds(conversationID)).toEqual(["endUserMessage", "turnFailed", "endUserMessage", "assistantMessage"]);
   });
 });
 
@@ -127,9 +131,9 @@ describe("the stored outcome", () => {
     try {
       await direct.query("CREATE FUNCTION slow_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.5); RETURN NULL; END $$");
       await direct.query(
-        "CREATE CONSTRAINT TRIGGER slow_commit AFTER INSERT ON conversation_entries DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.kind <> 'endUserMessage') EXECUTE FUNCTION slow_commit()",
+        "CREATE CONSTRAINT TRIGGER slow_commit AFTER INSERT ON conversation_entries DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.sequence % 2 = 0) EXECUTE FUNCTION slow_commit()",
       );
-      const storedWhenSeen = async (terminal: string): Promise<string[]> => {
+      const storedWhenSeen = async (terminal: string): Promise<number> => {
         const response = await postTurn(slow.service.url, turnPath(slow.assistant.assistantID, slow.conversation.conversationID), JSON.stringify({ message: { text: "Hi" } }), await slow.token());
         const reader = response.body?.getReader();
         let received = "";
@@ -140,14 +144,15 @@ describe("the stored outcome", () => {
           }
           received += new TextDecoder().decode(chunk.value);
         }
-        const { rows } = await direct.query<{ kind: string }>("SELECT kind FROM conversation_entries ORDER BY sequence");
+        const { rowCount } = await direct.query("SELECT 1 FROM conversation_entries");
         await reader?.cancel();
         expect(received).toContain(terminal);
-        return rows.map((row) => row.kind);
+        return rowCount ?? 0;
       };
-      expect(await storedWhenSeen("turn.completed")).toEqual(["endUserMessage", "assistantMessage"]);
+      expect(await storedWhenSeen("turn.completed")).toBe(2);
       slow.fake.set({ scenario: "unavailable" });
-      expect(await storedWhenSeen("turn.failed")).toEqual(["endUserMessage", "assistantMessage", "endUserMessage", "turnFailed"]);
+      expect(await storedWhenSeen("turn.failed")).toBe(4);
+      expect((await slow.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage", "endUserMessage", "turnFailed"]);
     } finally {
       await direct.end();
       await slow.close();
@@ -180,7 +185,7 @@ describe("the stored outcome", () => {
     await waitFor(() => stack.logs.some((record) => record.outcome === "conversationDeleted"));
     const { rowCount } = await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [stack.conversation.conversationID]);
     expect(rowCount).toBe(0);
-    expect(await entryKinds(stack.conversation.conversationID)).toEqual([]);
+    expect((await database.query("SELECT 1 FROM conversation_entries WHERE conversation_id = $1", [stack.conversation.conversationID])).rowCount).toBe(0);
   });
 
   it("records a Turn whose expired lease another Turn took over as expired, once, and leaves the new Turn alone", async () => {

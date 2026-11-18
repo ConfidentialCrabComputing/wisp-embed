@@ -2,11 +2,12 @@ import type { ConversationPage, ConversationRecord as PublicConversation, Entry 
 import type { Hono } from "hono";
 import type pg from "pg";
 import { z } from "zod";
-import { preflight, requireSessionToken, scopeOf, varyOnOrigin } from "./browserAccess.js";
+import { preflight, requireSessionToken, varyOnOrigin } from "./browserAccess.js";
 import { createConversation, deleteConversation, listConversations, readConversation } from "./conversations.js";
 import type { ConversationListing, ConversationRecord, ListPosition, StoredEntry } from "./conversations.js";
 import { parseUUID, uuidSchema } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
+import type { Keyring } from "./rootKey.js";
 
 const collectionRoute = "/v1/assistants/:assistantID/conversations";
 const itemRoute = "/v1/assistants/:assistantID/conversations/:conversationID";
@@ -35,13 +36,13 @@ function publicRecord(record: ConversationRecord): PublicConversation {
   return { ...record, entries: record.entries.map(publicEntry) };
 }
 
-export function registerConversationRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer }): void {
+export function registerConversationRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring }): void {
   const { pool } = dependencies;
   const admit = (route: string) => requireSessionToken(http, dependencies, route);
   app.options(collectionRoute, preflight(http, dependencies, collectionRoute, ["GET", "POST"]));
   app.options(itemRoute, preflight(http, dependencies, itemRoute, ["GET", "DELETE"]));
   app.post(collectionRoute, varyOnOrigin, admit(collectionRoute), async (context) => {
-    return http.reply(context, collectionRoute, 201, "completed", await createConversation(pool, scopeOf(context.get("admission"))));
+    return http.reply(context, collectionRoute, 201, "completed", await createConversation(pool, context.get("admission").scope));
   });
   app.get(collectionRoute, varyOnOrigin, admit(collectionRoute), async (context) => {
     const cursor = context.req.query("cursor");
@@ -54,7 +55,7 @@ export function registerConversationRoutes(app: Hono<Environment>, http: Http, d
     }
     let page: ConversationListing;
     try {
-      page = await listConversations(pool, scopeOf(context.get("admission")), after, pageSize);
+      page = await listConversations(pool, context.get("admission").scope, after, pageSize);
     } catch (error) {
       if (after && (error as { code?: string }).code?.startsWith("22")) {
         return http.invalid(context, collectionRoute, cursorIssue);
@@ -72,7 +73,7 @@ export function registerConversationRoutes(app: Hono<Environment>, http: Http, d
     const conversationID = parseUUID(context.req.param("conversationID"));
     let record: ConversationRecord | undefined;
     if (conversationID) {
-      record = await readConversation(pool, scopeOf(context.get("admission")), conversationID);
+      record = await readConversation(pool, context.get("admission").scope, conversationID);
     }
     if (!record) {
       return http.fail(context, itemRoute, 404, "conversationNotFound");
@@ -83,7 +84,7 @@ export function registerConversationRoutes(app: Hono<Environment>, http: Http, d
     const conversationID = parseUUID(context.req.param("conversationID"));
     let deleted = false;
     if (conversationID) {
-      deleted = await deleteConversation(pool, scopeOf(context.get("admission")), conversationID);
+      deleted = await deleteConversation(pool, context.get("admission").scope, conversationID);
     }
     if (!deleted) {
       return http.fail(context, itemRoute, 404, "conversationNotFound");

@@ -1,8 +1,10 @@
 import { turnPath } from "@wisp-embed/protocol/turn";
 import { createAssistantClient } from "@wisp-embed/sdk/client";
+import type { AssistantClient } from "@wisp-embed/sdk/client";
+import type { Conversation } from "@wisp-embed/sdk/conversation";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { acceptTurn } from "../../src/conversations.js";
+import { acceptTurn } from "../../src/turnStore.js";
 import { conversationScope } from "../../src/entryCodec.js";
 import { createKeyring } from "../../src/rootKey.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
@@ -11,14 +13,24 @@ import type { Stack } from "../helpers/stack.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
 let stack: Stack;
+const tabs: AssistantClient[] = [];
 
 beforeEach(async () => {
   stack = await startStack();
 });
 
 afterEach(async () => {
+  for (const tab of tabs.splice(0)) {
+    tab.close();
+  }
   await stack.close();
 });
+
+function anotherTab(): Conversation {
+  const tab = createAssistantClient({ serviceURL: stack.service.url, assistantID: stack.assistant.assistantID, getSessionToken: tokenSource(stack.service.url, stack.key, stack.assistant.assistantID) });
+  tabs.push(tab);
+  return tab.openConversation(stack.conversation.conversationID);
+}
 
 afterAll(async () => {
   await database.end();
@@ -62,28 +74,56 @@ function cuttingFetch(): typeof fetch {
 }
 
 describe("one Turn at a time", () => {
-  it("refuses a second concurrent Turn on the same Conversation", async () => {
+  it("refuses a second concurrent Turn on the same Conversation from another page", async () => {
     stack.fake.set({ frameDelayMs: 60 });
     const first = stack.conversation.sendMessage("first");
     await untilModelCalled();
-    expect(await stack.conversation.sendMessage("second")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409 });
+    expect(await anotherTab().sendMessage("second")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409 });
     expect(await first).toMatchObject({ status: "completed" });
     expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage"]);
   });
 
   it("lets exactly one of five simultaneous Turns in", async () => {
     stack.fake.set({ frameDelayMs: 30 });
-    const outcomes = await Promise.all(Array.from({ length: 5 }, (_unused, index) => stack.conversation.sendMessage(`attempt ${index}`)));
+    const outcomes = await Promise.all(Array.from({ length: 5 }, (_unused, index) => anotherTab().sendMessage(`attempt ${index}`)));
     expect(outcomes.filter((outcome) => outcome.status === "completed")).toHaveLength(1);
     expect(outcomes.filter((outcome) => outcome.status === "failed" && outcome.httpStatus === 409)).toHaveLength(4);
     expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage"]);
     expect(modelRequests(stack.fake)).toHaveLength(1);
   });
 
+  it("sends a message written on the same page while the previous one is answered once that answer is stored", async () => {
+    stack.fake.set({ frameDelayMs: 30 });
+    const first = stack.conversation.sendMessage("first");
+    await untilModelCalled();
+    const second = stack.conversation.sendMessage("second");
+    expect(await Promise.all([first, second])).toEqual([
+      { status: "completed", text: "Hello world" },
+      { status: "completed", text: "Hello world" },
+    ]);
+    expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage", "endUserMessage", "assistantMessage"]);
+    const [, later] = modelRequests(stack.fake);
+    expect((JSON.parse(later?.body ?? "{}") as { messages: { content: string }[] }).messages.map((message) => message.content).slice(-3)).toEqual(["first", "Hello world", "second"]);
+  });
+
+  it("lets a waiting message go when its caller aborts, and keeps later messages waiting for the earlier ones", async () => {
+    stack.fake.set({ frameDelayMs: 30 });
+    const first = stack.conversation.sendMessage("first");
+    await untilModelCalled();
+    const controller = new AbortController();
+    const abandoned = stack.conversation.sendMessage("abandoned", { signal: controller.signal });
+    const third = stack.conversation.sendMessage("third");
+    controller.abort();
+    expect(await abandoned).toEqual({ status: "failed", reason: "connectionLost" });
+    expect(await first).toMatchObject({ status: "completed" });
+    expect(await third).toMatchObject({ status: "completed" });
+    expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage", "endUserMessage", "assistantMessage"]);
+  });
+
   it("recovers a lease left by a crashed request once it expires, and not before", async () => {
     const conversationID = stack.conversation.conversationID;
     const scope = conversationScope(createKeyring(rootKey), { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserID });
-    await acceptTurn(database, scope, conversationID, { text: "lost in a crash", provisionalTitle: "lost in a crash", leaseSeconds: 60 });
+    await acceptTurn(database, scope, conversationID, { kind: "message", text: "lost in a crash", provisionalTitle: "lost in a crash" }, 60);
     expect(await stack.conversation.sendMessage("blocked")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409 });
     await database.query("UPDATE conversations SET turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [conversationID]);
     expect(await stack.conversation.sendMessage("after the crash")).toMatchObject({ status: "completed" });
@@ -193,7 +233,7 @@ describe("the stored outcome", () => {
     const slow = stack.conversation.sendMessage("slow");
     await untilModelCalled();
     await database.query("UPDATE conversations SET turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [stack.conversation.conversationID]);
-    const takeover = stack.conversation.sendMessage("takeover");
+    const takeover = anotherTab().sendMessage("takeover");
     expect(await slow).toEqual({ status: "failed", reason: "turnExpired" });
     expect(await takeover).toMatchObject({ status: "completed" });
     const { entries } = await stack.conversation.read();

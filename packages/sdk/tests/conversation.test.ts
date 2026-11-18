@@ -62,7 +62,7 @@ describe("a Conversation", () => {
 
   it("reports a failed Turn with its reason and skips unknown kinds", async () => {
     const { conversation } = conversationAnswering(() =>
-      sse([started, event(2, { kind: "tool.call", name: "x" }), event(3, { kind: "turn.failed", failure: { reason: "modelFailed" } })]),
+      sse([started, event(2, { kind: "tool.progress", name: "x" }), event(3, { kind: "turn.failed", failure: { reason: "modelFailed" } })]),
     );
     expect(await conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "modelFailed" });
   });

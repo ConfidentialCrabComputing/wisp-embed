@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maxMessageBytes, turnEventSchema, turnPath, turnRequestSchema } from "../src/turn.js";
+import { maxCallsPerRound, maxMessageBytes, turnEventSchema, turnPath, turnRequestSchema } from "../src/turn.js";
 
 describe("turn request", () => {
   it("accepts one non-empty message of at most 16 KB, counted in bytes", () => {
@@ -7,6 +7,21 @@ describe("turn request", () => {
     expect(turnRequestSchema.safeParse({ message: { text: "é".repeat(maxMessageBytes / 2 + 1) } }).success).toBe(false);
     expect(turnRequestSchema.safeParse({ message: { text: "" } }).success).toBe(false);
     expect(turnRequestSchema.safeParse({ message: { text: "hi", images: [] } }).success).toBe(false);
+  });
+
+  it("carries either a message or the results of one round, 1 to 16 of them", () => {
+    const turnID = "7d6c5b4a-3928-4170-8a6b-5c4d3e2f1a0b";
+    const result = (callID: string) => ({ callID, outcome: { status: "ok", result: { label: callID } } });
+    const round = (count: number) => ({ toolResults: { turnID, results: Array.from({ length: count }, (_unused, index) => result(`c${index}`)) } });
+    expect(turnRequestSchema.safeParse(round(1)).success).toBe(true);
+    expect(turnRequestSchema.safeParse(round(maxCallsPerRound)).success).toBe(true);
+    expect(turnRequestSchema.safeParse(round(maxCallsPerRound + 1)).success).toBe(false);
+    expect(turnRequestSchema.safeParse(round(0)).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ ...round(1), message: { text: "hi" } }).error?.issues.map((issue) => issue.message)).toEqual(["A Turn carries either a message or tool results"]);
+    expect(turnRequestSchema.safeParse({}).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ toolResults: { turnID, results: [{ ...result("c"), callID: "x".repeat(257) }] } }).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ toolResults: { turnID, results: [{ callID: "c", outcome: { status: "cancelled" } }] } }).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ toolResults: { turnID: "t", results: [result("c")] } }).success).toBe(false);
   });
 });
 
@@ -17,6 +32,16 @@ describe("turn events", () => {
     expect(turnEventSchema.parse({ seq: 3, kind: "turn.failed", failure: { reason: "modelMismatch" } }).kind).toBe("turn.failed");
     expect(turnEventSchema.safeParse({ seq: 3, kind: "turn.failed", failure: { reason: "other" } }).success).toBe(false);
     expect(turnEventSchema.safeParse({ seq: 0, kind: "turn.completed" }).success).toBe(false);
+  });
+
+  it("parses a tool call, with its problem when it must not run, and the end of a round", () => {
+    const call = { seq: 2, kind: "tool.call", callID: "c", name: "getBalance", arguments: { currency: "EUR" } };
+    expect(turnEventSchema.parse(call)).toEqual(call);
+    expect(turnEventSchema.parse({ ...call, arguments: {}, problem: "unknownTool" })).toMatchObject({ problem: "unknownTool" });
+    expect(turnEventSchema.safeParse({ ...call, problem: "other" }).success).toBe(false);
+    expect(turnEventSchema.safeParse({ ...call, arguments: ["EUR"] }).success).toBe(false);
+    expect(turnEventSchema.safeParse({ ...call, callID: "" }).success).toBe(false);
+    expect(turnEventSchema.parse({ seq: 3, kind: "turn.toolResultsRequired" })).toEqual({ seq: 3, kind: "turn.toolResultsRequired" });
   });
 
   it("keeps the Assistant id a single path segment", () => {

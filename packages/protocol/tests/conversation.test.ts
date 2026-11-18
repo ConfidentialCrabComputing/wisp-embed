@@ -16,6 +16,16 @@ describe("conversation contract", () => {
     expect(conversationRecordSchema.safeParse({ conversationID: "c", title: null, createdAt: "x", lastMessageAt: null, openTurn: null, entries: [] }).success).toBe(true);
   });
 
+  it("reads a round of tool calls with its outstanding mark, and the results that answer it", () => {
+    const base = { sequence: 2, turnID: "t", createdAt: "2026-11-17T12:00:00.000Z" };
+    const calls = [{ callID: "c", name: "getBalance", arguments: { currency: "EUR" } }];
+    expect(entrySchema.parse({ ...base, kind: "toolCalls", text: "", calls, outstanding: true })).toMatchObject({ kind: "toolCalls", outstanding: true });
+    expect(entrySchema.safeParse({ ...base, kind: "toolCalls", text: "", calls: [], outstanding: false }).success).toBe(false);
+    expect(entrySchema.safeParse({ ...base, kind: "toolCalls", text: "", calls }).success).toBe(false);
+    const results = [{ callID: "c", outcome: { status: "error", message: "Declined" } }];
+    expect(entrySchema.parse({ ...base, kind: "toolResults", results })).toEqual({ ...base, kind: "toolResults", results });
+  });
+
   it("opens a Turn stream with its id and lease expiry", () => {
     expect(turnEventSchema.parse({ seq: 1, kind: "turn.started", turnID: "t", expiresAt: "2026-11-17T12:05:30.000Z" }).kind).toBe("turn.started");
   });

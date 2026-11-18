@@ -4,7 +4,6 @@ import { inTransaction, insertedRow } from "./database.js";
 import type { Queryable } from "./database.js";
 import { openEntry, openTitle, sealEntry, sealTitle } from "./entryCodec.js";
 import type { ConversationScope, EntryContent } from "./entryCodec.js";
-import { StoredDataIntegrityError } from "./sealedBox.js";
 
 export interface StoredEntry {
   sequence: number;
@@ -33,10 +32,6 @@ export interface ListPosition {
   lastMessageAt: string;
   conversationID: string;
 }
-
-export type Acceptance = { state: "accepted"; turnID: string; expiresAt: string; history: StoredEntry[] } | { state: "notFound" } | { state: "busy" };
-
-export type Settlement = "stored" | "expired" | "deleted";
 
 export interface ConversationListing {
   conversations: ConversationSummary[];
@@ -81,7 +76,7 @@ function titleOf(scope: ConversationScope, row: ConversationRow): string | null 
   return title;
 }
 
-async function entriesOf(db: Queryable, scope: ConversationScope, conversationID: string): Promise<StoredEntry[]> {
+export async function entriesOf(db: Queryable, scope: ConversationScope, conversationID: string): Promise<StoredEntry[]> {
   const { rows } = await db.query<EntryRow>(
     `SELECT e.sequence, e.content, e.created_at
        FROM conversation_entries e JOIN conversations c ON ${joinEntries}
@@ -96,7 +91,7 @@ async function entriesOf(db: Queryable, scope: ConversationScope, conversationID
   }));
 }
 
-async function appendEntry(db: Queryable, scope: ConversationScope, conversationID: string, turnID: string, content: EntryContent): Promise<void> {
+export async function appendEntry(db: Queryable, scope: ConversationScope, conversationID: string, turnID: string, content: EntryContent): Promise<StoredEntry> {
   const { next: sequence } = insertedRow(
     await db.query<{ next: number }>(
       `SELECT coalesce(max(e.sequence), 0)::int + 1 AS next
@@ -105,16 +100,29 @@ async function appendEntry(db: Queryable, scope: ConversationScope, conversation
       [...scopeParameters(scope), conversationID],
     ),
   );
-  await db.query(
-    `INSERT INTO conversation_entries (conversation_id, sequence, organization_id, content)
-     SELECT conversation_id, $5, organization_id, $6 FROM conversations WHERE ${conversationInScope}`,
-    [...scopeParameters(scope), conversationID, sequence, sealEntry({ ...scope, conversationID, sequence }, { turnID, content })],
+  const inserted = insertedRow(
+    await db.query<{ created_at: Date }>(
+      `INSERT INTO conversation_entries (conversation_id, sequence, organization_id, content)
+       SELECT conversation_id, $5, organization_id, $6 FROM conversations WHERE ${conversationInScope} RETURNING created_at`,
+      [...scopeParameters(scope), conversationID, sequence, sealEntry({ ...scope, conversationID, sequence }, { turnID, content })],
+    ),
   );
+  return { sequence, turnID, createdAt: inserted.created_at.toISOString(), content };
 }
 
-async function lockConversation(db: Queryable, scope: ConversationScope, conversationID: string): Promise<LeasedRow | undefined> {
+interface LockedConversation {
+  title: Buffer;
+  leaseTurnID: string | null;
+  leaseActive: boolean;
+}
+
+export async function lockConversation(db: Queryable, scope: ConversationScope, conversationID: string): Promise<LockedConversation | undefined> {
   const { rows } = await db.query<LeasedRow>(`${selectInScope} FOR UPDATE`, [...scopeParameters(scope), conversationID]);
-  return rows[0];
+  const [row] = rows;
+  if (!row) {
+    return undefined;
+  }
+  return { title: row.title, leaseTurnID: row.turn_id, leaseActive: row.lease_active };
 }
 
 export async function createConversation(db: Queryable, scope: ConversationScope): Promise<{ conversationID: string; createdAt: string }> {
@@ -181,70 +189,18 @@ export async function deleteConversation(db: Queryable, scope: ConversationScope
   return rowCount === 1;
 }
 
-/*
- * Opens a Turn: under a row lock, authenticates the Conversation's sealed
- * title, refuses a Conversation whose lease is still live, records a Turn
- * whose lease expired as turnExpired only when its own message is the last
- * entry (a lease without one was not written by a Turn), then takes the
- * lease, stamps the activity time, titles an untitled Conversation with the
- * provisional title given and appends the End User's message, all in one
- * transaction. The history returned is what came before this message.
- */
-export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, turn: { text: string; provisionalTitle: string; leaseSeconds: number }): Promise<Acceptance> {
-  const { text, provisionalTitle, leaseSeconds } = turn;
-  return inTransaction(pool, async (client) => {
-    const row = await lockConversation(client, scope, conversationID);
-    if (!row) {
-      return { state: "notFound" };
-    }
-    let title = row.title;
-    if (openTitle({ ...scope, conversationID }, row.title).state === "untitled") {
-      title = sealTitle({ ...scope, conversationID }, { state: "provisional", title: provisionalTitle });
-    }
-    if (row.lease_active) {
-      return { state: "busy" };
-    }
-    if (row.turn_id) {
-      const last = (await entriesOf(client, scope, conversationID)).at(-1);
-      if (last?.turnID !== row.turn_id || last.content.kind !== "endUserMessage") {
-        throw new StoredDataIntegrityError();
-      }
-      await appendEntry(client, scope, conversationID, row.turn_id, { kind: "turnFailed", reason: "turnExpired" });
-    }
-    const turnID = randomUUID();
-    const leased = await client.query<{ turn_expires_at: Date }>(
-      `UPDATE conversations
-          SET turn_id = $5, turn_expires_at = now() + make_interval(secs => $6), last_message_at = now(), title = $7
-        WHERE ${conversationInScope} RETURNING turn_expires_at`,
-      [...scopeParameters(scope), conversationID, turnID, leaseSeconds, title],
-    );
-    const history = await entriesOf(client, scope, conversationID);
-    await appendEntry(client, scope, conversationID, turnID, { kind: "endUserMessage", text });
-    return { state: "accepted", turnID, expiresAt: insertedRow(leased).turn_expires_at.toISOString(), history };
-  });
+export async function takeLease(db: Queryable, scope: ConversationScope, conversationID: string, lease: { turnID: string; seconds: number; title: Buffer }): Promise<string> {
+  const leased = await db.query<{ turn_expires_at: Date }>(
+    `UPDATE conversations
+        SET turn_id = $5, turn_expires_at = now() + make_interval(secs => $6), last_message_at = now(), title = $7
+      WHERE ${conversationInScope} RETURNING turn_expires_at`,
+    [...scopeParameters(scope), conversationID, lease.turnID, lease.seconds, lease.title],
+  );
+  return insertedRow(leased).turn_expires_at.toISOString();
 }
 
-/*
- * Stores a Turn's outcome and releases its lease in one transaction. A Turn
- * whose expired lease another Turn took over was already recorded as expired
- * and stores nothing more, nor does a deleted Conversation.
- */
-export async function settleTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, turnID: string, outcome: EntryContent): Promise<Settlement> {
-  return inTransaction(pool, async (client) => {
-    const row = await lockConversation(client, scope, conversationID);
-    if (!row) {
-      return "deleted";
-    }
-    if (row.turn_id !== turnID) {
-      return "expired";
-    }
-    await appendEntry(client, scope, conversationID, turnID, outcome);
-    await client.query(`UPDATE conversations SET turn_id = NULL, turn_expires_at = NULL, last_message_at = now() WHERE ${conversationInScope}`, [
-      ...scopeParameters(scope),
-      conversationID,
-    ]);
-    return "stored";
-  });
+export async function releaseLease(db: Queryable, scope: ConversationScope, conversationID: string): Promise<void> {
+  await db.query(`UPDATE conversations SET turn_id = NULL, turn_expires_at = NULL, last_message_at = now() WHERE ${conversationInScope}`, [...scopeParameters(scope), conversationID]);
 }
 
 export async function setGeneratedTitle(pool: pg.Pool, scope: ConversationScope, conversationID: string, title: string): Promise<void> {

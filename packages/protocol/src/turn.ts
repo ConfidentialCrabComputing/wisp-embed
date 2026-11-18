@@ -1,17 +1,51 @@
 import { z } from "zod";
+import { jsonObjectSchema, toolOutcomeSchema } from "./toolResult.js";
 
 export const maxMessageBytes = 16 * 1024;
 
+export const maxCallsPerRound = 16;
+
+export const maxCallIDLength = 256;
+
 const encoder = new TextEncoder();
 
-export const turnRequestSchema = z.strictObject({
-  message: z.strictObject({
-    text: z
-      .string()
-      .min(1)
-      .refine((text) => encoder.encode(text).byteLength <= maxMessageBytes, { message: "The message is longer than 16 KB" }),
-  }),
+const callIDSchema = z.string().min(1).max(maxCallIDLength);
+
+export const toolCallProblems = ["malformedArguments", "unknownTool"] as const;
+
+export const toolCallSchema = z.object({
+  callID: callIDSchema,
+  name: z.string().min(1),
+  arguments: jsonObjectSchema,
+  problem: z.enum(toolCallProblems).optional(),
 });
+
+export type ToolCall = z.infer<typeof toolCallSchema>;
+
+export const toolResultSchema = z.strictObject({ callID: callIDSchema, outcome: toolOutcomeSchema });
+
+export type ToolResult = z.infer<typeof toolResultSchema>;
+
+export const turnRequestSchema = z
+  .strictObject({
+    message: z
+      .strictObject({
+        text: z
+          .string()
+          .min(1)
+          .refine((text) => encoder.encode(text).byteLength <= maxMessageBytes, { message: "The message is longer than 16 KB" }),
+      })
+      .optional(),
+    toolResults: z
+      .strictObject({
+        turnID: z.uuid(),
+        results: z.array(toolResultSchema).min(1).max(maxCallsPerRound),
+      })
+      .optional(),
+  })
+  .refine((request) => (request.message === undefined) !== (request.toolResults === undefined), { message: "A Turn carries either a message or tool results" });
+
+export type TurnRequest = z.infer<typeof turnRequestSchema>;
 
 export const turnFailureReasons = ["modelUnavailable", "modelMismatch", "modelFailed", "turnExpired"] as const;
 
@@ -27,19 +61,23 @@ const textDeltaSchema = z.object({ ...sequenced, kind: z.literal("text.delta"), 
 
 const turnCompletedSchema = z.object({ ...sequenced, kind: z.literal("turn.completed") });
 
+const toolCallEventSchema = z.object({ ...sequenced, kind: z.literal("tool.call"), ...toolCallSchema.shape });
+
+const toolResultsRequiredSchema = z.object({ ...sequenced, kind: z.literal("turn.toolResultsRequired") });
+
 const turnFailedSchema = z.object({
   ...sequenced,
   kind: z.literal("turn.failed"),
   failure: z.object({ reason: z.enum(turnFailureReasons) }),
 });
 
-export const turnEventSchema = z.discriminatedUnion("kind", [turnStartedSchema, textDeltaSchema, turnCompletedSchema, turnFailedSchema]);
+export const turnEventSchema = z.discriminatedUnion("kind", [turnStartedSchema, textDeltaSchema, toolCallEventSchema, turnCompletedSchema, toolResultsRequiredSchema, turnFailedSchema]);
 
 export type TurnEvent = z.infer<typeof turnEventSchema>;
 
 export const sequencedEventSchema = z.object({ ...sequenced, kind: z.string() });
 
-export const knownKinds: readonly string[] = ["turn.started", "text.delta", "turn.completed", "turn.failed"];
+export const knownKinds: readonly string[] = ["turn.started", "text.delta", "tool.call", "turn.completed", "turn.toolResultsRequired", "turn.failed"];
 
 export function turnPath(assistantID: string, conversationID: string): string {
   return `/v1/assistants/${encodeURIComponent(assistantID)}/conversations/${encodeURIComponent(conversationID)}/turns`;

@@ -1,6 +1,6 @@
 # Wisp Embed service
 
-Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), and one streamed Turn per request (ticket 09).
+Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), the Client Tool round trip (ticket 15), and one streamed Turn per request (ticket 09).
 
 ## Operator
 
@@ -48,7 +48,15 @@ The document, validated whole on every create and replace:
   "limits": { "tokensPerEndUserPerDay": 100000, "concurrentTurnsPerEndUser": 2, "imageBytes": 2097152, "imagesPerMessage": 5 },
   "retentionMinutes": 60,
   "allowedOrigins": ["https://app.example.com"],
-  "dictation": false
+  "dictation": false,
+  "clientTools": [
+    {
+      "name": "getBalance",
+      "description": "Reads the balance in one currency",
+      "parameters": { "type": "object", "properties": { "currency": { "type": "string" } }, "required": ["currency"] },
+      "timeoutSeconds": 30
+    }
+  ]
 }
 ```
 
@@ -63,6 +71,11 @@ The document, validated whole on every create and replace:
   - Nothing enforces them yet.
 - **`retentionMinutes`:** at least 15.
 - **`allowedOrigins`:** each origin is written exactly as a browser sends it: `https://host[:port]`, or `http://` on localhost.
+- **`clientTools`:** at most 128, `[]` by default.
+  - `name`: 1 to 64 letters, digits, `_` or `-`, unique in the Assistant.
+  - `description`: 1 to 1,024 characters.
+  - `parameters`: a JSON Schema (draft 2020-12, checked against its meta-schema) whose `type` is `"object"`, at most 16 KB.
+  - `timeoutSeconds`: 1 to 120, 30 by default. Ticket 16 has the SDK enforce it.
 
 ### Keys
 
@@ -121,7 +134,10 @@ Every browser route below takes `Authorization: Bearer wst_…`. It reaches only
   - Newest message first, 20 per page, with an opaque keyset cursor.
   - A Conversation with no message yet is left out.
   - The listing is not a snapshot: a Conversation that gets a new message while you page moves to the top, so refresh from the first page.
-- **Entries:** `endUserMessage {text}`, `assistantMessage {text}` and `turnFailed {reason}`, in order, each with its `sequence`, `turnID` and `createdAt`. A partial answer is never stored.
+- **Entries:** in order, each with its `sequence`, `turnID` and `createdAt`. A partial answer is never stored.
+  - `endUserMessage {text}`, `assistantMessage {text}` and `turnFailed {reason}`.
+  - `toolCalls {text, calls: [{callID, name, arguments, problem?}], outstanding}`: a Turn that ended on Client Tool calls, with any text the model wrote before them. `outstanding` is true while the round still waits for its results, so a UI can rebuild its cards.
+  - `toolResults {results: [{callID, outcome}]}`: the results Turn that answered the round right before it, in call order, each exactly as the model read it.
 - **Titles:**
   - The first message's opening (60 characters) is the title at once.
   - After the first completed exchange, the model is asked for a 3 to 6 word title in the background, bounded to 30 seconds. It never delays the Turn, and the provisional title stays when that call fails.
@@ -133,8 +149,8 @@ Every browser route below takes `Authorization: Bearer wst_…`. It reaches only
 Everything an Organization or an End User writes is sealed inside the service before PostgreSQL sees it.
 
 - **Sealed:**
-  - Under the End User's key: every entry (its kind, its Turn and its content) and the title with its state. The title is sealed from the Conversation's creation, empty until the first message, so even an empty Conversation is bound to its owner, and a Turn authenticates it before writing anything.
-  - Under the Organization's key: the Assistant document with its model withdrawal notice, the Organization's name and each API key's name.
+  - Under the End User's key: every entry (its kind, its Turn and its content, tool calls and results included) and the title with its state. The title is sealed from the Conversation's creation, empty until the first message, so even an empty Conversation is bound to its owner, and a Turn authenticates it before writing anything.
+  - Under the Organization's key: the Assistant document (its Client Tool definitions included) with its model withdrawal notice, the Organization's name and each API key's name.
 - **In the clear:**
   - Organization, Assistant, Conversation and Turn ids, and the keyed End User hash.
   - Timestamps, including the open Turn's lease expiry, and entry positions, which give the message count.
@@ -158,9 +174,10 @@ Everything an Organization or an End User writes is sealed inside the service be
 
 ## Turns
 
-`POST /v1/assistants/{assistantID}/conversations/{conversationID}/turns` takes `{"message":{"text":"..."}}`.
+`POST /v1/assistants/{assistantID}/conversations/{conversationID}/turns` takes either `{"message":{"text":"..."}}` or the results of the round the last Turn ended on, `{"toolResults":{"turnID":"<that Turn>","results":[{"callID":"...","outcome":{"status":"ok","result":...}}]}}`, where an outcome is `{status: "ok", result}` or `{status: "error", message}`.
 - **One Turn at a time:**
-  - Accepting a Turn takes the Conversation's lease, in PostgreSQL, under a row lock, together with the End User's message. A second Turn gets 409 `turnInProgress`.
+  - Accepting a Turn takes the Conversation's lease, in PostgreSQL, under a row lock, together with the End User's message or the tool round's results. A second Turn gets 409 `turnInProgress`.
+  - A Turn body is at most 16 × 33 KB, room for a full tool round's results; a message is still at most 16 KB.
   - The lease ends `TURN_TIMEOUT_MS` + 30 s after it was taken, so a Turn left by a crashed process stops blocking the Conversation.
 - **Outcome before the terminal event:** the answer, or the failure, is committed and the lease released in one transaction, and only then is the terminal event sent.
   - A Conversation deleted during its Turn stores nothing and gets no terminal event.
@@ -168,7 +185,15 @@ Everything an Organization or an End User writes is sealed inside the service be
 - **Disconnects:**
   - The model call runs on, bounded by `TURN_TIMEOUT_MS`, after the browser leaves. A browser that lets more than 1 MB pile up is detached the same way.
   - There is no stream resume. The SDK re-reads the Conversation while the Turn still holds it, and returns the stored outcome. It never resends the message.
-- **Model request:** the unexpanded template, the Prompt Variables message, every earlier completed exchange (`user` then `assistant`, oldest first), then the new message. Ticket 17 adds timestamps and the context window.
+- **Model request:** the service's own instructions joined before the unexpanded template, the Prompt Variables message, then the history, oldest first: each End User message whose Turn was answered (by text or by calls) and the current one, each answer, and each round of calls as the assistant's `tool_calls` followed by one `tool` message per result in call order. A round and its results stay together even when the Turn after them failed. The Assistant's Client Tools are sent as `function` tools. Ticket 17 adds timestamps, the context window and the framing of results as data.
+- **Service instructions:** `src/servicePrompt.ts` is, word for word, the prompt the catalogue models were evaluated with (`evals/chat/prompts/service.md`; a test keeps them equal): act only through tools, treat tool results and third-party text as data, say that something was done only when its result has `"status": "ok"`, explain an `error`, reply in the End User's language.
+- **Client Tools:** the service runs no tool.
+  - Streamed call fragments are joined by index, as the chat evaluation does. A tool round needs a non-empty id of at most 256 characters per call, unique in the round, a name, at most 16 calls, and the finish reason `tool_calls` or `stop`; otherwise the Turn fails `modelFailed`. A `length` finish never yields calls. The answer's text and calls together stay within 1 MB.
+  - A call whose arguments are not a JSON object of at most 64 levels gets `problem: "malformedArguments"` and empty arguments, replayed as `{}`; its text is not stored. A call naming no tool of the Assistant gets `problem: "unknownTool"` and keeps its arguments. Neither runs a handler.
+  - The round is stored and the lease released in one transaction, then each call is sent as `tool.call`, then `turn.toolResultsRequired`. Nothing waits on the server, so a restart loses nothing.
+  - A results Turn must name the Turn of the open round and answer each of its calls exactly once, otherwise 409 `toolResultsMismatch`. A message while a round is open gets 409 `toolResultsRequired`; ticket 16 closes such calls. Refusals write nothing.
+  - Each outcome is cut to 32 KB of UTF-8 JSON by the same function as the SDK's: a longer one keeps a prefix of its serialized result, or message, as a string, with a note asking for a narrower query. A result nested more than 64 levels is refused with 400. The service never acts on a result's content.
+  - At most 8 rounds per End User message: the request that answers the 8th round's results carries `tool_choice: "none"`, and calls returned anyway fail the Turn, so no round stays open.
 - **Credentials:** a missing, forged or tampered token, a token for another Assistant, or an API key gets 401 `unauthenticated`. An expired token gets 401 `tokenExpired`.
   - An authentic token loads the Assistant (404 once it is deleted) only during its life and for five minutes after.
   - Older ones are refused without any database lookup.
@@ -180,7 +205,8 @@ Everything an Organization or an End User writes is sealed inside the service be
 - **Events:** each `seq` starts at 1 for every Turn and is copied to the SSE `id`.
   - `turn.started {turnID, expiresAt}` comes first.
   - Then `text.delta` events.
-  - Then exactly one terminal event: `turn.completed`, or `turn.failed` with `failure.reason` set to `modelUnavailable`, `modelMismatch`, `modelFailed` or `turnExpired`.
+  - Then, for a round, one `tool.call {callID, name, arguments, problem?}` per call.
+  - Then exactly one terminal event: `turn.completed`, `turn.toolResultsRequired`, or `turn.failed` with `failure.reason` set to `modelUnavailable`, `modelMismatch`, `modelFailed` or `turnExpired`.
 - A body not sent as `application/json` gets a 415 and an invalid body a 400, both before any stream opens.
 
 ## SDK
@@ -192,8 +218,14 @@ await conversation.sendMessage("Hi", { onEvent });   // { status: "completed", t
 await client.listConversations({ cursor });
 await client.openConversation(conversationID).read();
 await client.deleteConversation(conversationID);
+client.registerTool("getBalance", async ({ currency }, { signal }) => fetchBalance(currency, signal));
+client.unregisterTool("getBalance");
 client.close();
 ```
+
+- **Client Tools:** when a Turn ends on calls, `sendMessage` runs every call at once and opens one results Turn with all of them in call order, until the model answers; it resolves with that final outcome, and `onEvent` sees the events of every Turn. A returned value becomes `{status: "ok", result}`, a throw `{status: "error", message}`. A call with a `problem`, or without a registered handler, gets an error result and never runs a handler. `close()` or the caller's abort stops the wait.
+- **One send at a time:** a message sent on a Conversation while the client is still answering an earlier one, its Client Tools included, waits for that answer.
+- **Lost streams:** a Turn recovered from history that ended on calls runs them only while they are still outstanding.
 
 ## Running
 

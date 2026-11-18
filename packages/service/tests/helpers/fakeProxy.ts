@@ -4,6 +4,7 @@ import type { IncomingHttpHeaders, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { titlePrompt } from "../../src/titles.js";
 import { signJWT, verifyJWT } from "./jwt.js";
+import type { ChatRequest } from "./tools.js";
 
 export const clientID = "embed-test-client";
 export const errorMarker = "MARKER-PROXY-ERROR-7f3a";
@@ -29,6 +30,10 @@ export type Scenario =
   | "redirect"
   | "otherProvider";
 
+export type Frame = { event?: string; data: unknown };
+
+type Responder = (request: ChatRequest) => Frame[] | undefined;
+
 export interface RecordedRequest {
   method: string;
   path: string;
@@ -44,12 +49,21 @@ export interface FakeProxy {
   issued: string[];
   disconnects: () => number;
   initialRefreshToken: string;
-  set: (options: { scenario?: Scenario; deltas?: string[]; identityTokenSeconds?: number; tokenHangs?: boolean; failingProviders?: string[]; unreachableProviders?: string[]; frameDelayMs?: number; titleDeltas?: string[]; titleFailure?: "cutShort" | "slow" }) => void;
+  set: (options: {
+    scenario?: Scenario;
+    deltas?: string[];
+    identityTokenSeconds?: number;
+    tokenHangs?: boolean;
+    failingProviders?: string[];
+    unreachableProviders?: string[];
+    frameDelayMs?: number;
+    titleDeltas?: string[];
+    titleFailure?: "cutShort" | "slow";
+    responder?: Responder;
+  }) => void;
   revokeChain: () => void;
   close: () => Promise<void>;
 }
-
-type Frame = { event?: string; data: unknown };
 
 function frame(entry: Frame): string {
   let data = JSON.stringify(entry.data);
@@ -63,7 +77,7 @@ function frame(entry: Frame): string {
   return `${text}data: ${data}\r\n\r\n`;
 }
 
-function chunk(content: string | null, finishReason: string | null = null): Frame {
+export function chunk(content: string | null, finishReason: string | null = null): Frame {
   return { data: { choices: [{ index: 0, delta: { content }, finish_reason: finishReason }] } };
 }
 
@@ -116,6 +130,7 @@ export async function startFakeProxy(): Promise<FakeProxy> {
   let frameDelayMs = 0;
   let titleFailure: "cutShort" | "slow" | undefined;
   let titleDeltas: string[] | undefined;
+  let responder: Responder | undefined;
   let disconnects = 0;
   let url = "";
 
@@ -186,6 +201,10 @@ export async function startFakeProxy(): Promise<FakeProxy> {
     if (title && titleFailure === "cutShort") {
       frames = streamFrames("lengthLimited", provider, model, ["Never stored"]);
     }
+    const scripted = responder?.(JSON.parse(recorded.body) as ChatRequest);
+    if (!title && scripted) {
+      frames = [{ event: "metadata", data: { resolved_provider: provider, resolved_model: model } }, ...scripted, { data: "[DONE]" }];
+    }
     if (title && titleFailure === "slow") {
       frames = streamFrames(scenario, provider, model, Array.from({ length: 30 }, () => "word "));
       delayMs = 100;
@@ -247,6 +266,7 @@ export async function startFakeProxy(): Promise<FakeProxy> {
       frameDelayMs = options.frameDelayMs ?? frameDelayMs;
       titleFailure = options.titleFailure ?? titleFailure;
       titleDeltas = options.titleDeltas ?? titleDeltas;
+      responder = options.responder ?? responder;
     },
     revokeChain() {
       currentRefreshToken = null;

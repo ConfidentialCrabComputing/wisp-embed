@@ -1,3 +1,5 @@
+import { jsonObjectSchema } from "@wisp-embed/protocol/toolResult";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { z } from "zod";
 import type { Catalogue } from "./catalogue.js";
 import { isUnique, nameSchema, storedText } from "./fieldSchemas.js";
@@ -9,6 +11,8 @@ const slotPattern = new RegExp(`(?<!\\{)\\{\\{(${variableName})\\}\\}(?!\\})`, "
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const hostnamePattern = /^[a-z0-9.-]+$|^\[[0-9a-f:.]+\]$/;
 const encoder = new TextEncoder();
+const maxParametersBytes = 16 * 1024;
+const jsonSchemaValidator = new Ajv2020({ strict: false, validateFormats: false });
 
 function isCanonicalOrigin(value: string): boolean {
   let url: URL;
@@ -46,6 +50,36 @@ const promptSchema = z
     }
   });
 
+function isJSONSchema(schema: object): boolean {
+  try {
+    return jsonSchemaValidator.validateSchema(schema) === true;
+  } catch {
+    return false;
+  }
+}
+
+const parametersSchema = jsonObjectSchema.superRefine((parameters, context) => {
+  const issue = (message: string) => context.addIssue({ code: "custom", message });
+  if (parameters.type !== "object") {
+    issue('The parameters are a JSON Schema whose type is "object"');
+  }
+  if (encoder.encode(JSON.stringify(parameters)).byteLength > maxParametersBytes) {
+    issue("The parameters are longer than 16 KB");
+  }
+  if (!isJSONSchema(parameters)) {
+    issue("The parameters are not a valid JSON Schema");
+  }
+});
+
+const clientToolSchema = z.strictObject({
+  name: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, { message: "A tool name is 1 to 64 letters, digits, underscores or dashes" }),
+  description: storedText(1024),
+  parameters: parametersSchema,
+  timeoutSeconds: z.int().min(1).max(120).default(30),
+});
+
+export type ClientTool = z.output<typeof clientToolSchema>;
+
 const limitsSchema = z.strictObject({
   tokensPerEndUserPerDay: z.int().min(1).max(1_000_000_000),
   concurrentTurnsPerEndUser: z.int().min(1).max(100),
@@ -68,6 +102,11 @@ const assistantDocumentSchema = z.strictObject({
     .max(50)
     .refine(isUnique, { message: "An origin is listed twice" }),
   dictation: z.boolean(),
+  clientTools: z
+    .array(clientToolSchema)
+    .max(128)
+    .refine((tools) => isUnique(tools.map((tool) => tool.name)), { message: "A tool name is listed twice" })
+    .default([]),
 });
 
 export const storedDocumentSchema = assistantDocumentSchema.required({ model: true });

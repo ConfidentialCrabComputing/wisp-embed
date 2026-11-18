@@ -1,0 +1,204 @@
+import { maxToolResultBytes, toolResultCutNote } from "@wisp-embed/protocol/toolResult";
+import type { TurnEvent } from "@wisp-embed/protocol/turn";
+import pg from "pg";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { call, testDocument } from "../helpers/api.js";
+import { databaseURL, startStack } from "../helpers/stack.js";
+import type { Stack } from "../helpers/stack.js";
+import { recordQueries, sweep } from "../helpers/storage.js";
+import { answering, clientTools, requestBodies, textReply, toolCallReply, toolContents } from "../helpers/tools.js";
+
+const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
+let stack: Stack;
+
+beforeEach(async () => {
+  stack = await startStack();
+  const saved = await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ clientTools }) });
+  expect(saved.status).toBe(200);
+  stack.logs.length = 0;
+});
+
+afterEach(async () => {
+  await stack.close();
+});
+
+afterAll(async () => {
+  await database.end();
+});
+
+describe("a Client Tool round trip", () => {
+  it("runs the registered handler and answers from its ok result, storing the call and the result", async () => {
+    stack.fake.set({ responder: answering([{ callID: "call_1", name: "getBalance", parts: ['{"currency":', '"EUR"}'] }]) });
+    const handler = vi.fn(async () => ({ balance: 42 }));
+    stack.client.registerTool("getBalance", handler);
+    const events: TurnEvent[] = [];
+    const outcome = await stack.conversation.sendMessage("What is my balance?", { onEvent: (event) => events.push(event) });
+    expect(outcome).toEqual({ status: "completed", text: 'Read: {"status":"ok","result":{"balance":42}}' });
+    expect(handler).toHaveBeenCalledWith({ currency: "EUR" }, { signal: expect.any(AbortSignal) });
+    expect(events.map((event) => event.kind)).toEqual(["turn.started", "tool.call", "turn.toolResultsRequired", "turn.started", "text.delta", "turn.completed"]);
+    expect(events[1]).toEqual({ seq: 2, kind: "tool.call", callID: "call_1", name: "getBalance", arguments: { currency: "EUR" } });
+    const [first, second] = requestBodies(stack.fake);
+    expect(first?.tools).toEqual(clientTools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })));
+    expect(first?.tool_choice).toBeUndefined();
+    expect(second?.messages.slice(-3)).toEqual([
+      { role: "user", content: "What is my balance?" },
+      { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "getBalance", arguments: '{"currency":"EUR"}' } }] },
+      { role: "tool", tool_call_id: "call_1", content: '{"status":"ok","result":{"balance":42}}' },
+    ]);
+    const { entries } = await stack.conversation.read();
+    expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "assistantMessage"]);
+    expect(entries[1]).toMatchObject({ text: "", outstanding: false, calls: [{ callID: "call_1", name: "getBalance", arguments: { currency: "EUR" } }] });
+    expect(entries[2]).toMatchObject({ results: [{ callID: "call_1", outcome: { status: "ok", result: { balance: 42 } } }] });
+    expect(stack.logs.filter((record) => record.route.endsWith("/turns")).map((record) => record.outcome)).toEqual(["toolResultsRequired", "completed"]);
+  });
+
+  it("sends a thrown error as an error result, its message bounded to 32 KB", async () => {
+    stack.fake.set({ responder: answering([{ callID: "a", name: "refund", parts: ["{}"] }, { callID: "b", name: "createPaymentLink", parts: ['{"amount":5}'] }]) });
+    stack.client.registerTool("refund", () => {
+      throw new Error("The card was declined");
+    });
+    stack.client.registerTool("createPaymentLink", async () => {
+      throw new Error("é".repeat(40_000));
+    });
+    await stack.conversation.sendMessage("Refund it");
+    const [declined = "", long = ""] = toolContents(requestBodies(stack.fake)[1]);
+    expect(JSON.parse(declined)).toEqual({ status: "error", message: "The card was declined" });
+    expect(Buffer.byteLength(long)).toBeLessThanOrEqual(maxToolResultBytes);
+    expect(JSON.parse(long)).toMatchObject({ status: "error", message: expect.stringMatching(/^é+$/), note: toolResultCutNote });
+  });
+
+  it("runs every call of a round at once and returns them together in call order, from interleaved argument deltas", async () => {
+    const calls = [
+      { callID: "slow", name: "getBalance", parts: ['{"curr', 'ency":"', 'EUR"}'] },
+      { callID: "fast", name: "getBalance", parts: ['{"currency"', ':"USD"}'] },
+      { callID: "link", name: "createPaymentLink", parts: ['{"amount"', ":", "12.5}"] },
+    ];
+    stack.fake.set({ responder: answering(calls) });
+    const started: string[] = [];
+    let releaseAll: () => void = () => undefined;
+    const allStarted = new Promise<void>((resolve) => (releaseAll = resolve));
+    const handler = async (args: Record<string, unknown>) => {
+      started.push(JSON.stringify(args));
+      if (started.length === 3) {
+        releaseAll();
+      }
+      await allStarted;
+      if (args.currency === "EUR") {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return args;
+    };
+    stack.client.registerTool("getBalance", handler);
+    stack.client.registerTool("createPaymentLink", handler);
+    const outcome = await stack.conversation.sendMessage("Do three things");
+    expect(outcome).toMatchObject({ status: "completed" });
+    expect(started).toHaveLength(3);
+    expect(toolContents(requestBodies(stack.fake)[1]).map((content) => JSON.parse(content) as unknown)).toEqual([
+      { status: "ok", result: { currency: "EUR" } },
+      { status: "ok", result: { currency: "USD" } },
+      { status: "ok", result: { amount: 12.5 } },
+    ]);
+    expect(stack.sdkRequests.filter((request) => request.url.endsWith("/turns"))).toHaveLength(2);
+  });
+
+  it("cuts a result over 32 KB into valid UTF-8 JSON with the note, the same in history and for the model", async () => {
+    stack.fake.set({ responder: answering([{ callID: "big", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
+    stack.client.registerTool("getBalance", () => ({ rows: Array.from({ length: 2_000 }, (_unused, index) => ({ index, note: 'Ünïcödé "quoted" 😀\u0001' })) }));
+    await stack.conversation.sendMessage("Everything please");
+    const [sent = ""] = toolContents(requestBodies(stack.fake)[1]);
+    expect(Buffer.byteLength(sent)).toBeLessThanOrEqual(maxToolResultBytes);
+    expect(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(sent))).toBe(sent);
+    const parsed = JSON.parse(sent) as { status: string; result: string; note: string };
+    expect([parsed.status, parsed.note, parsed.result.startsWith('{"rows":[{"index":0')]).toEqual(["ok", toolResultCutNote, true]);
+    const { entries } = await stack.conversation.read();
+    const stored = entries.find((entry) => entry.kind === "toolResults");
+    expect(stored?.kind === "toolResults" && JSON.stringify(stored.results[0]?.outcome)).toBe(sent);
+  });
+
+  it("never runs a handler for malformed arguments, an undefined tool or an unregistered one, and tells the model why", async () => {
+    stack.fake.set({
+      responder: answering([
+        { callID: "broken", name: "getBalance", parts: ['{"currency": EUR'] },
+        { callID: "list", name: "getBalance", parts: ['["EUR"]'] },
+        { callID: "removed", name: "deleteEverything", parts: ['{"everything":true}'] },
+        { callID: "nobody", name: "refund", parts: ["{}"] },
+      ]),
+    });
+    const ran = vi.fn();
+    stack.client.registerTool("getBalance", ran);
+    stack.client.registerTool("deleteEverything", ran);
+    stack.client.registerTool("refund", ran);
+    stack.client.unregisterTool("refund");
+    const events: TurnEvent[] = [];
+    await stack.conversation.sendMessage("Try everything", { onEvent: (event) => events.push(event) });
+    expect(ran).not.toHaveBeenCalled();
+    expect(events.filter((event) => event.kind === "tool.call")).toMatchObject([
+      { callID: "broken", arguments: {}, problem: "malformedArguments" },
+      { callID: "list", arguments: {}, problem: "malformedArguments" },
+      { callID: "removed", arguments: { everything: true }, problem: "unknownTool" },
+      { callID: "nobody", arguments: {} },
+    ]);
+    const second = requestBodies(stack.fake)[1];
+    expect(second?.messages.at(-5)?.tool_calls?.map((wire) => wire.function.arguments)).toEqual(["{}", "{}", '{"everything":true}', "{}"]);
+    expect(toolContents(second).map((content) => (JSON.parse(content) as { status: string }).status)).toEqual(["error", "error", "error", "error"]);
+    expect(toolContents(second)[3]).toContain("no handler is registered");
+  });
+
+  it("keeps tool calls, arguments, results and their labels sealed in PostgreSQL, in its statements and out of the logs", async () => {
+    const markers = { argument: "MARKER-ARGUMENT-4b1d", result: "MARKER-RESULT-91ce", preamble: "MARKER-PREAMBLE-77aa", name: "MARKER_TOOL_5e2c" };
+    const labels = ["toolCalls", "toolResults", "unknownTool", "malformedArguments", "getBalance"];
+    stack.fake.set({
+      responder: (request) => {
+        if (request.messages.at(-1)?.role === "tool") {
+          return textReply("Done");
+        }
+        const calls = [
+          { callID: "c", name: "getBalance", parts: [JSON.stringify({ currency: markers.argument })] },
+          { callID: "d", name: markers.name, parts: ["{"] },
+          { callID: "e", name: "getBalance", parts: ["{"] },
+        ];
+        return toolCallReply(calls, "tool_calls", markers.preamble);
+      },
+    });
+    stack.client.registerTool("getBalance", () => ({ value: markers.result }));
+    const queries = recordQueries();
+    try {
+      await stack.conversation.sendMessage("Hello");
+      expect(queries.hits([...Object.values(markers), ...labels])).toEqual([]);
+    } finally {
+      queries.restore();
+    }
+    expect(await sweep(database, [...Object.values(markers), ...labels])).toEqual([]);
+    expect(JSON.stringify(stack.logs)).not.toMatch(/MARKER|getBalance|toolCalls/);
+  });
+});
+
+function nestedArrays(levels: number): unknown {
+  let value: unknown = 1;
+  for (let level = 0; level < levels; level += 1) {
+    value = [value];
+  }
+  return value;
+}
+
+describe("Client Tool definitions", () => {
+  it("are refused when invalid or duplicated, and nothing changes", async () => {
+    const path = `/v1/assistants/${stack.assistant.assistantID}`;
+    const tool = clientTools[0] ?? {};
+    const attempts: [unknown[], string[]][] = [
+      [[tool, tool], ["clientTools: A tool name is listed twice"]],
+      [[{ ...tool, name: "get balance" }], ["clientTools.0.name: A tool name is 1 to 64 letters, digits, underscores or dashes"]],
+      [[{ ...tool, parameters: { type: "array" } }], ['clientTools.0.parameters: The parameters are a JSON Schema whose type is "object"']],
+      [[{ ...tool, parameters: { type: "object", default: nestedArrays(2_000) } }], ["clientTools.0.parameters: The value is nested more than 64 levels deep"]],
+      [[{ ...tool, parameters: { type: "object", properties: { x: { type: "bogus" } } } }], ["clientTools.0.parameters: The parameters are not a valid JSON Schema"]],
+      [[{ ...tool, timeoutSeconds: 121 }], ["clientTools.0.timeoutSeconds: Too big: expected number to be <=120"]],
+      [[{ ...tool, description: "" }], ["clientTools.0.description: Too small: expected string to have >=1 characters"]],
+    ];
+    for (const [tools, issues] of attempts) {
+      const refused = await call<{ issues: { path: string; message: string }[] }>(stack.service.url, "PUT", path, { key: stack.key, body: testDocument({ clientTools: tools }) });
+      expect([refused.status, refused.body.issues.map((issue) => `${issue.path}: ${issue.message}`)]).toEqual([400, issues]);
+    }
+    const kept = await call<{ document: { clientTools: unknown[] } }>(stack.service.url, "GET", path, { key: stack.key });
+    expect(kept.body.document.clientTools).toEqual(clientTools.map((saved) => ({ timeoutSeconds: 30, ...saved })));
+  });
+});

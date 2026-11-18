@@ -1,32 +1,39 @@
 import { sseFrame } from "@wisp-embed/protocol/sse";
-import { turnRequestSchema } from "@wisp-embed/protocol/turn";
-import type { TurnFailureReason } from "@wisp-embed/protocol/turn";
+import { boundedToolOutcome, maxToolResultBytes } from "@wisp-embed/protocol/toolResult";
+import { maxCallsPerRound, turnRequestSchema } from "@wisp-embed/protocol/turn";
+import type { ToolCall, TurnFailureReason, TurnRequest } from "@wisp-embed/protocol/turn";
 import type { Hono } from "hono";
 import type pg from "pg";
 import { reconcileWithdrawnModel } from "./assistants.js";
 import { preflight, requireSessionToken, varyOnOrigin } from "./browserAccess.js";
 import type { Catalogue } from "./catalogue.js";
-import { acceptTurn, settleTurn } from "./conversations.js";
-import type { Settlement } from "./conversations.js";
+import type { StoredEntry } from "./conversations.js";
 import type { EntryContent } from "./entryCodec.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
 import type { Outcome } from "./log.js";
-import { streamModel, TurnFailure } from "./modelStream.js";
-import type { ModelCall, ModelMessage, ProxySettings } from "./modelStream.js";
+import { streamModel } from "./modelStream.js";
+import type { ModelCall, ModelRequest, ProxySettings } from "./modelStream.js";
 import { assembleRequest } from "./requestAssembly.js";
 import type { Keyring } from "./rootKey.js";
 import { provisionalTitle, titleConversation } from "./titles.js";
+import { TurnFailure } from "./turnFailure.js";
+import { acceptTurn, settleTurn } from "./turnStore.js";
+import type { Settlement, TurnInput } from "./turnStore.js";
 
 const turnRoute = "/v1/assistants/:assistantID/conversations/:conversationID/turns";
 const maxQueuedBytes = 1024 * 1024;
-const maxAnswerBytes = 1024 * 1024;
 const leaseMarginSeconds = 30;
+const resultFramingBytes = 1024;
+const maxTurnBodyBytes = maxCallsPerRound * (maxToolResultBytes + resultFramingBytes);
+const maxToolRounds = 8;
 
 type UnsequencedEvent =
   | { kind: "turn.started"; turnID: string; expiresAt: string }
   | { kind: "text.delta"; text: string }
+  | ({ kind: "tool.call" } & ToolCall)
   | { kind: "turn.completed" }
+  | { kind: "turn.toolResultsRequired" }
   | { kind: "turn.failed"; failure: { reason: TurnFailureReason } };
 
 type Send = (event: UnsequencedEvent) => void;
@@ -75,17 +82,18 @@ function sseResponse(produce: (send: Send) => Promise<void>): Response {
 
 type ModelResult = { content: EntryContent; outcome: Outcome };
 
-async function runModel(call: ModelCall, messages: ModelMessage[], send: Send, timeoutMs: number): Promise<ModelResult> {
+async function runModel(call: ModelCall, request: ModelRequest, send: Send, timeoutMs: number): Promise<ModelResult> {
   let text = "";
-  let answerBytes = 0;
+  const stream = streamModel(call, request, AbortSignal.timeout(timeoutMs));
   try {
-    for await (const delta of streamModel(call, messages, AbortSignal.timeout(timeoutMs))) {
-      text += delta;
-      answerBytes += Buffer.byteLength(delta, "utf8");
-      if (answerBytes > maxAnswerBytes) {
-        throw new TurnFailure("modelFailed", "answerTooLong");
-      }
-      send({ kind: "text.delta", text: delta });
+    let next = await stream.next();
+    while (!next.done) {
+      text += next.value;
+      send({ kind: "text.delta", text: next.value });
+      next = await stream.next();
+    }
+    if (next.value.length > 0) {
+      return { content: { kind: "toolCalls", text, calls: next.value }, outcome: "toolResultsRequired" };
     }
     return { content: { kind: "assistantMessage", text }, outcome: "completed" };
   } catch (error) {
@@ -93,21 +101,52 @@ async function runModel(call: ModelCall, messages: ModelMessage[], send: Send, t
       return { content: { kind: "turnFailed", reason: error.reason }, outcome: error.outcome };
     }
     return { content: { kind: "turnFailed", reason: "modelFailed" }, outcome: "internalError" };
+  } finally {
+    await stream.return([]);
   }
 }
 
-function turnEnding(settlement: Settlement, result: ModelResult): { terminal?: UnsequencedEvent; outcome: Outcome } {
+function turnEnding(settlement: Settlement, result: ModelResult): { events: UnsequencedEvent[]; outcome: Outcome } {
   if (settlement === "deleted") {
-    return { outcome: "conversationDeleted" };
+    return { events: [], outcome: "conversationDeleted" };
   }
   if (settlement === "expired") {
-    return { terminal: { kind: "turn.failed", failure: { reason: "turnExpired" } }, outcome: "turnExpired" };
+    return { events: [{ kind: "turn.failed", failure: { reason: "turnExpired" } }], outcome: "turnExpired" };
   }
   if (result.content.kind === "turnFailed") {
-    return { terminal: { kind: "turn.failed", failure: { reason: result.content.reason } }, outcome: result.outcome };
+    return { events: [{ kind: "turn.failed", failure: { reason: result.content.reason } }], outcome: result.outcome };
   }
-  return { terminal: { kind: "turn.completed" }, outcome: result.outcome };
+  if (result.content.kind === "toolCalls") {
+    const calls: UnsequencedEvent[] = result.content.calls.map((call) => ({ kind: "tool.call", ...call }));
+    return { events: [...calls, { kind: "turn.toolResultsRequired" }], outcome: result.outcome };
+  }
+  return { events: [{ kind: "turn.completed" }], outcome: result.outcome };
 }
+
+function turnInput(request: TurnRequest): TurnInput {
+  if (request.toolResults) {
+    const results = request.toolResults.results.map((result) => ({ callID: result.callID, outcome: boundedToolOutcome(result.outcome) }));
+    return { kind: "results", roundTurnID: request.toolResults.turnID, results };
+  }
+  const text = request.message?.text ?? "";
+  return { kind: "message", text, provisionalTitle: provisionalTitle(text) };
+}
+
+function sinceLastMessage(entries: StoredEntry[]): { question: string; toolRounds: number } {
+  const since = { question: "", toolRounds: 0 };
+  for (const entry of entries) {
+    if (entry.content.kind === "endUserMessage") {
+      since.question = entry.content.text;
+      since.toolRounds = 0;
+    }
+    if (entry.content.kind === "toolCalls") {
+      since.toolRounds += 1;
+    }
+  }
+  return since;
+}
+
+const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"] } as const;
 
 export function registerTurnRoute(
   app: Hono<Environment>,
@@ -117,7 +156,7 @@ export function registerTurnRoute(
   const { pool, catalogue } = dependencies;
   const leaseSeconds = Math.ceil(dependencies.turnTimeoutMs / 1000) + leaseMarginSeconds;
   app.options(turnRoute, preflight(http, dependencies, turnRoute, ["POST"]));
-  app.post(turnRoute, varyOnOrigin, requireSessionToken(http, dependencies, turnRoute), http.limitBody(turnRoute), async (context) => {
+  app.post(turnRoute, varyOnOrigin, requireSessionToken(http, dependencies, turnRoute), http.limitBody(turnRoute, maxTurnBodyBytes), async (context) => {
     const admission = context.get("admission");
     const { scope } = admission;
     if ((context.req.header("content-type") ?? "").split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
@@ -137,31 +176,35 @@ export function registerTurnRoute(
       await reconcileWithdrawnModel(pool, dependencies.keyring, catalogue, admission.assistant.assistantID);
       model = catalogue.defaultModel;
     }
-    const accepted = await acceptTurn(pool, scope, conversationID, { text: request.message.text, provisionalTitle: provisionalTitle(request.message.text), leaseSeconds });
-    if (accepted.state === "notFound") {
-      return http.fail(context, turnRoute, 404, "conversationNotFound");
+    const accepted = await acceptTurn(pool, scope, conversationID, turnInput(request), leaseSeconds);
+    if (accepted.state !== "accepted") {
+      const [status, outcome] = refusals[accepted.state];
+      return http.fail(context, turnRoute, status, outcome);
     }
-    if (accepted.state === "busy") {
-      return http.fail(context, turnRoute, 409, "turnInProgress");
-    }
+    const { entries } = accepted;
+    const since = sinceLastMessage(entries);
     const call = { proxy: dependencies.proxy, model };
-    const messages = assembleRequest(document, admission.claims.promptVariables, accepted.history, request.message.text);
-    const firstExchange = !accepted.history.some((entry) => entry.content.kind === "assistantMessage");
+    const modelRequest = {
+      messages: assembleRequest(document, admission.claims.promptVariables, entries, accepted.turnID),
+      tools: document.clientTools,
+      toolsDisabled: since.toolRounds >= maxToolRounds,
+    };
+    const firstExchange = !entries.some((entry) => entry.content.kind === "assistantMessage");
     return sseResponse(async (send) => {
       send({ kind: "turn.started", turnID: accepted.turnID, expiresAt: accepted.expiresAt });
-      const result = await runModel(call, messages, send, dependencies.turnTimeoutMs);
+      const result = await runModel(call, modelRequest, send, dependencies.turnTimeoutMs);
       const settlement = await settleTurn(pool, scope, conversationID, accepted.turnID, result.content).catch(() => undefined);
       if (!settlement) {
         http.record(context, turnRoute, 200, "internalError");
         return;
       }
       const ending = turnEnding(settlement, result);
-      if (ending.terminal) {
-        send(ending.terminal);
+      for (const event of ending.events) {
+        send(event);
       }
       http.record(context, turnRoute, 200, ending.outcome);
       if (settlement === "stored" && firstExchange && result.content.kind === "assistantMessage") {
-        void titleConversation(pool, scope, conversationID, call, { question: request.message.text, answer: result.content.text });
+        void titleConversation(pool, scope, conversationID, call, { question: since.question, answer: result.content.text });
       }
     });
   });

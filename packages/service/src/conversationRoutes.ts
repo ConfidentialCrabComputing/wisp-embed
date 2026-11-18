@@ -28,12 +28,16 @@ function decodeCursor(cursor: string): ListPosition | undefined {
   }
 }
 
-function publicEntry(entry: StoredEntry): Entry {
-  return { sequence: entry.sequence, turnID: entry.turnID, createdAt: entry.createdAt, ...entry.content };
+function publicEntry(entry: StoredEntry, last: boolean): Entry {
+  const base = { sequence: entry.sequence, turnID: entry.turnID, createdAt: entry.createdAt };
+  if (entry.content.kind === "toolCalls") {
+    return { ...base, ...entry.content, outstanding: last };
+  }
+  return { ...base, ...entry.content };
 }
 
 function publicRecord(record: ConversationRecord): PublicConversation {
-  return { ...record, entries: record.entries.map(publicEntry) };
+  return { ...record, entries: record.entries.map((entry, index) => publicEntry(entry, index === record.entries.length - 1)) };
 }
 
 export function registerConversationRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring }): void {

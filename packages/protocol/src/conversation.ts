@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { openTurnSchema, turnFailureReasons } from "./turn.js";
+import { openTurnSchema, toolCallSchema, toolResultSchema, turnFailureReasons } from "./turn.js";
 
 export const createdConversationSchema = z.object({ conversationID: z.string().min(1), createdAt: z.string() });
 
@@ -23,6 +23,8 @@ export const entrySchema = z.discriminatedUnion("kind", [
   z.object({ ...entryBase, kind: z.literal("endUserMessage"), text: z.string() }),
   z.object({ ...entryBase, kind: z.literal("assistantMessage"), text: z.string() }),
   z.object({ ...entryBase, kind: z.literal("turnFailed"), reason: z.enum(turnFailureReasons) }),
+  z.object({ ...entryBase, kind: z.literal("toolCalls"), text: z.string(), calls: z.array(toolCallSchema).min(1), outstanding: z.boolean() }),
+  z.object({ ...entryBase, kind: z.literal("toolResults"), results: z.array(toolResultSchema).min(1) }),
 ]);
 
 export type Entry = z.infer<typeof entrySchema>;

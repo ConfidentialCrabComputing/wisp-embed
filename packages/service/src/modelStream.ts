@@ -1,9 +1,11 @@
 import { readSSE } from "@wisp-embed/protocol/sse";
-import type { TurnFailureReason } from "@wisp-embed/protocol/turn";
+import type { ToolCall } from "@wisp-embed/protocol/turn";
 import { z } from "zod";
+import type { ClientTool } from "./assistantDocument.js";
 import type { CatalogueModel } from "./catalogue.js";
-import type { Outcome } from "./log.js";
 import { ProxyAuthRefusedError } from "./proxyAuth.js";
+import { createCallDrafts, toolCallDeltaSchema } from "./toolCalls.js";
+import { TurnFailure } from "./turnFailure.js";
 
 export interface ProxySettings {
   proxyURL: string;
@@ -16,26 +18,36 @@ export interface ModelCall {
   model: CatalogueModel;
 }
 
-export interface ModelMessage {
-  role: "system" | "user" | "assistant";
-  content: string;
+interface WireToolCall {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
 }
 
-export class TurnFailure extends Error {
-  constructor(
-    readonly reason: TurnFailureReason,
-    readonly outcome: Outcome,
-  ) {
-    super(outcome);
-  }
+export type ModelMessage =
+  | { role: "system" | "user"; content: string }
+  | { role: "assistant"; content: string | null; tool_calls?: WireToolCall[] }
+  | { role: "tool"; tool_call_id: string; content: string };
+
+export interface ModelRequest {
+  messages: ModelMessage[];
+  tools: ClientTool[];
+  toolsDisabled: boolean;
 }
+
+const maxAnswerBytes = 1024 * 1024;
 
 const metadataSchema = z.looseObject({ resolved_provider: z.string(), resolved_model: z.string() });
 
 const chunkSchema = z.looseObject({
   error: z.never().optional(),
   choices: z
-    .array(z.looseObject({ delta: z.looseObject({ content: z.string().nullish() }).nullish(), finish_reason: z.string().nullish() }))
+    .array(
+      z.looseObject({
+        delta: z.looseObject({ content: z.string().nullish(), tool_calls: z.array(toolCallDeltaSchema).nullish() }).nullish(),
+        finish_reason: z.string().nullish(),
+      }),
+    )
     .nullish(),
 });
 
@@ -67,6 +79,17 @@ interface OpenedStream {
   providerID: string;
 }
 
+function requestBody(call: ModelCall, providerID: string, request: ModelRequest): string {
+  const body: Record<string, unknown> = { model: `${providerID}:fixed:${call.model.modelID}`, messages: request.messages, temperature: 0, stream: true, stream_options: { include_usage: true } };
+  if (request.tools.length > 0) {
+    body.tools = request.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } }));
+    if (request.toolsDisabled) {
+      body.tool_choice = "none";
+    }
+  }
+  return JSON.stringify(body);
+}
+
 /*
  * Opens the proxy stream on the first evaluated provider of the model that
  * answers, pinning each pair as "<provider>:fixed:<model>" so the proxy never
@@ -74,7 +97,7 @@ interface OpenedStream {
  * stream starts (unreachable proxy or a 5xx) moves on to the next provider;
  * each attempt starts a fresh stall window through onAttempt.
  */
-async function openStream(call: ModelCall, messages: ModelMessage[], signal: AbortSignal, onAttempt: () => void): Promise<OpenedStream> {
+async function openStream(call: ModelCall, request: ModelRequest, signal: AbortSignal, onAttempt: () => void): Promise<OpenedStream> {
   let authorization: string;
   try {
     authorization = await Promise.race([call.proxy.bearer(), untilAborted(signal)]);
@@ -94,7 +117,7 @@ async function openStream(call: ModelCall, messages: ModelMessage[], signal: Abo
       response = await fetch(`${call.proxy.proxyURL}/v1/chat/completions`, {
         method: "POST",
         headers: { "content-type": "application/json", accept: "text/event-stream", "x-wisp-proxy-auth": authorization },
-        body: JSON.stringify({ model: `${providerID}:fixed:${call.model.modelID}`, messages, temperature: 0, stream: true, stream_options: { include_usage: true } }),
+        body: requestBody(call, providerID, request),
         redirect: "manual",
         signal,
       });
@@ -118,14 +141,17 @@ async function openStream(call: ModelCall, messages: ModelMessage[], signal: Abo
 }
 
 /*
- * Streams the text of one model call through wisp-proxy. The first event must
- * be the proxy's metadata naming the pinned provider and model; a reply counts only
- * with a finish reason and [DONE], after which the stream is read to its end
- * so the proxy does not see a disconnect; a break or stall after both no
- * longer fails the reply. Every failure before then, including a stall longer
- * than stallTimeoutMs, becomes a TurnFailure with a fixed outcome.
+ * Streams the text of one model call through wisp-proxy and returns the
+ * Client Tool calls it ends on. The first event must be the proxy's metadata
+ * naming the pinned provider and model; a reply counts only with a finish
+ * reason and [DONE], after which the stream is read to its end so the proxy
+ * does not see a disconnect; a break or stall after both no longer fails the
+ * reply. Calls count only with the finish reason tool_calls or stop, and only
+ * when tools were offered; a reply without calls needs stop. Text and calls together stay within 1 MB. Every failure before
+ * then, including a stall longer than stallTimeoutMs, becomes a TurnFailure
+ * with a fixed outcome.
  */
-export async function* streamModel(call: ModelCall, messages: ModelMessage[], signal: AbortSignal): AsyncGenerator<string> {
+export async function* streamModel(call: ModelCall, request: ModelRequest, signal: AbortSignal): AsyncGenerator<string, ToolCall[]> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal.addEventListener("abort", abort);
@@ -151,13 +177,15 @@ export async function* streamModel(call: ModelCall, messages: ModelMessage[], si
     restartStallTimer();
     let opened: OpenedStream;
     try {
-      opened = await openStream(call, messages, controller.signal, restartStallTimer);
+      opened = await openStream(call, request, controller.signal, restartStallTimer);
     } catch (error) {
       throw attributeFailure(error as TurnFailure);
     }
     let metadataSeen = false;
-    let finishReasonSeen = false;
+    let finishReason: string | undefined;
     let doneSeen = false;
+    let answerBytes = 0;
+    const drafts = createCallDrafts();
     try {
       for await (const event of readSSE(opened.body)) {
         restartStallTimer();
@@ -184,33 +212,44 @@ export async function* streamModel(call: ModelCall, messages: ModelMessage[], si
           throw new TurnFailure("modelFailed", "streamMalformed");
         }
         const choice = chunk.data.choices?.[0];
-        if (choice?.delta?.content) {
+        const text = choice?.delta?.content ?? "";
+        answerBytes += Buffer.byteLength(text, "utf8") + drafts.add(choice?.delta?.tool_calls ?? []);
+        if (answerBytes > maxAnswerBytes) {
+          throw new TurnFailure("modelFailed", "answerTooLong");
+        }
+        if (text) {
           clearTimeout(timer);
-          yield choice.delta.content;
+          yield text;
           restartStallTimer();
         }
         if (choice?.finish_reason) {
-          if (choice.finish_reason !== "stop") {
+          if (choice.finish_reason !== "stop" && choice.finish_reason !== "tool_calls") {
             throw new TurnFailure("modelFailed", "streamIncomplete");
           }
-          finishReasonSeen = true;
+          finishReason = choice.finish_reason;
         }
       }
     } catch (error) {
       if (error instanceof TurnFailure) {
         throw error;
       }
-      if (finishReasonSeen && doneSeen) {
-        return;
+      if (!finishReason || !doneSeen) {
+        throw attributeFailure(new TurnFailure("modelFailed", "streamBroken"));
       }
-      throw attributeFailure(new TurnFailure("modelFailed", "streamBroken"));
     }
     if (!metadataSeen) {
       throw new TurnFailure("modelFailed", "metadataInvalid");
     }
-    if (!finishReasonSeen || !doneSeen) {
+    if (!finishReason || !doneSeen) {
       throw attributeFailure(new TurnFailure("modelFailed", "streamIncomplete"));
     }
+    if (drafts.count() === 0 && finishReason !== "stop") {
+      throw new TurnFailure("modelFailed", "streamIncomplete");
+    }
+    if (drafts.count() > 0 && (request.tools.length === 0 || request.toolsDisabled)) {
+      throw new TurnFailure("modelFailed", "toolCallsInvalid");
+    }
+    return drafts.finish(new Set(request.tools.map((tool) => tool.name)));
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", abort);

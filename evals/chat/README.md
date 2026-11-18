@@ -12,7 +12,7 @@ Everything is synthetic and owned by Wisp. No Organization or End User data.
   - `direct`: 25 Client Tools called directly.
 - **96 scripted Conversations** (`src/cases*.ts`) in English, French, German and Russian. They cover complete reads and writes, a missing field over two steps, `declined`, `cancelled`, `timed_out` and `interrupted` results, a Client Tool error, injections inside read results, and an invoice image (`data/invoice-kestrel.png`).
 - **Prompts** (`prompts/`):
-  - `service.md` drafts the service's own part of the prompt. Ticket 17 must adopt it unchanged, or the evaluation has to be rerun.
+  - `service.md` is the service's own part of the prompt. The service sends it word for word (`packages/service/src/servicePrompt.ts`, kept equal by a test); changing it means rerunning the evaluation.
   - `assistant.md` is the invented Organization's Assistant prompt.
   - `router.md` is added only for the router shape.
   - Each run records a SHA-256 of the rendered prompt per shape.

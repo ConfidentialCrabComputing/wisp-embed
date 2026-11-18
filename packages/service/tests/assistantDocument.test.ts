@@ -21,15 +21,16 @@ function withPrompt(template: string, variables: string[]): Record<string, unkno
 }
 
 describe("the Assistant document", () => {
-  it("accepts a complete document and fills the image limits with their defaults", () => {
+  it("accepts a complete document and fills the image limits and the Client Tools with their defaults", () => {
     expect(schema.parse(testDocument())).toEqual({
       ...testDocument(),
       limits: { tokensPerEndUserPerDay: 100_000, concurrentTurnsPerEndUser: 2, imageBytes: 2 * 1024 * 1024, imagesPerMessage: 5 },
+      clientTools: [],
     });
   });
 
   it("refuses unknown fields, missing fields and a model other than the configured one", () => {
-    expect(issuesOf(testDocument({ clientTools: [] }))).toEqual([': Unrecognized key: "clientTools"']);
+    expect(issuesOf(testDocument({ knowledgeBase: [] }))).toEqual([': Unrecognized key: "knowledgeBase"']);
     const { dictation: _dictation, ...withoutDictation } = testDocument();
     expect(issuesOf(withoutDictation)).toEqual(["dictation: Invalid input: expected boolean, received undefined"]);
     expect(issuesOf(testDocument({ model: "other-model" }))).toEqual(["model: The model is not in the catalogue"]);
@@ -96,5 +97,19 @@ describe("the Assistant document", () => {
       expect(issuesOf(testDocument({ allowedOrigins: [origin] })), origin).toEqual(["allowedOrigins.0: An origin is written exactly as https://host[:port], or http on localhost"]);
     }
     expect(issuesOf(testDocument({ allowedOrigins: ["https://a.example", "https://a.example"] }))).toEqual(["allowedOrigins: An origin is listed twice"]);
+  });
+
+  it("bounds Client Tools: at most 128, schemas of at most 16 KB in a known dialect, and a 30 second default timeout", () => {
+    const tool = { name: "getBalance", description: "Reads", parameters: { type: "object" } };
+    expect(schema.parse(testDocument({ clientTools: [tool] })).clientTools).toEqual([{ ...tool, timeoutSeconds: 30 }]);
+    const many = Array.from({ length: 129 }, (_unused, index) => ({ ...tool, name: `tool${index}` }));
+    expect(issuesOf(testDocument({ clientTools: many }))).toEqual(["clientTools: Too big: expected array to have <=128 items"]);
+    expect(issuesOf(testDocument({ clientTools: many.slice(0, 128) }))).toEqual([]);
+    const large = { ...tool, parameters: { type: "object", description: "x".repeat(16 * 1024) } };
+    expect(issuesOf(testDocument({ clientTools: [large] }))).toEqual(["clientTools.0.parameters: The parameters are longer than 16 KB"]);
+    const foreign = { ...tool, parameters: { type: "object", $schema: "https://example.com/dialect" } };
+    expect(issuesOf(testDocument({ clientTools: [foreign] }))).toEqual(["clientTools.0.parameters: The parameters are not a valid JSON Schema"]);
+    expect(issuesOf(testDocument({ clientTools: [{ ...tool, timeoutSeconds: 0 }] }))).toEqual(["clientTools.0.timeoutSeconds: Too small: expected number to be >=1"]);
+    expect(issuesOf(testDocument({ clientTools: [{ ...tool, extra: true }] }))).toEqual(['clientTools.0: Unrecognized key: "extra"']);
   });
 });

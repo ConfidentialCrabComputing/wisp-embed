@@ -1,27 +1,30 @@
 import { readSSE } from "@wisp-embed/protocol/sse";
 import { knownKinds, sequencedEventSchema, turnEventSchema } from "@wisp-embed/protocol/turn";
-import type { OpenTurn, TurnEvent, TurnFailureReason } from "@wisp-embed/protocol/turn";
+import type { OpenTurn, ToolCall, TurnEvent, TurnFailureReason } from "@wisp-embed/protocol/turn";
 import { jsonOf } from "./transport.js";
 import type { LocalFailureReason } from "./transport.js";
 
 export type TurnOutcome = { status: "completed"; text: string } | { status: "failed"; reason: TurnFailureReason | LocalFailureReason; httpStatus?: number };
+
+export type TurnEnd = TurnOutcome | { status: "toolResultsRequired"; turnID: string; calls: ToolCall[] };
 
 export const connectionLost: TurnOutcome = { status: "failed", reason: "connectionLost" };
 const protocolError: TurnOutcome = { status: "failed", reason: "protocolError" };
 
 /*
  * Reads one Turn's stream until its terminal event, gathering the answer's
- * text. Sequence numbers must strictly increase and equal the SSE id; unknown
- * kinds are skipped so a newer service stays readable. A stream that ends or
- * breaks before the terminal event is a lost connection, reported with the
- * Turn it had started so the caller can recover the stored outcome; errors
- * thrown by onEvent reach the caller.
+ * text and the Client Tool calls it ends on. Sequence numbers must strictly
+ * increase and equal the SSE id; unknown kinds are skipped so a newer service
+ * stays readable. A stream that ends or breaks before the terminal event is a
+ * lost connection, reported with the Turn it had started so the caller can
+ * recover the stored outcome; errors thrown by onEvent reach the caller.
  */
-export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((event: TurnEvent) => void) | undefined): Promise<{ outcome: TurnOutcome; started?: OpenTurn }> {
+export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((event: TurnEvent) => void) | undefined): Promise<{ outcome: TurnEnd; started?: OpenTurn }> {
   const frames = readSSE(body);
   let lastSeq = 0;
   let text = "";
   let started: OpenTurn | undefined;
+  const calls: ToolCall[] = [];
   try {
     for (;;) {
       let next: IteratorResult<{ data: string; eventID?: string }>;
@@ -57,6 +60,16 @@ export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((even
       }
       if (event.data.kind === "text.delta") {
         text += event.data.text;
+      }
+      if (event.data.kind === "tool.call") {
+        const { seq: _seq, kind: _kind, ...call } = event.data;
+        calls.push(call);
+      }
+      if (event.data.kind === "turn.toolResultsRequired") {
+        if (calls.length === 0 || !started) {
+          return { outcome: protocolError };
+        }
+        return { outcome: { status: "toolResultsRequired", turnID: started.turnID, calls } };
       }
       if (event.data.kind === "turn.completed") {
         return { outcome: { status: "completed", text } };

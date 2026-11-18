@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { servicePrompt } from "../../src/servicePrompt.js";
 import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
 import { databaseURL, modelRequests, startStack } from "../helpers/stack.js";
@@ -51,7 +52,7 @@ describe("Assistant documents", () => {
       assistantID: expect.stringMatching(/^[0-9a-f-]{36}$/),
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
-      document: { ...testDocument({ name: "dashboard-prod" }), limits: { tokensPerEndUserPerDay: 100_000, concurrentTurnsPerEndUser: 2, imageBytes: 2_097_152, imagesPerMessage: 5 } },
+      document: { ...testDocument({ name: "dashboard-prod" }), limits: { tokensPerEndUserPerDay: 100_000, concurrentTurnsPerEndUser: 2, imageBytes: 2_097_152, imagesPerMessage: 5 }, clientTools: [] },
       modelWithdrawal: null,
     });
     expect(await call(stack.service.url, "GET", itemPath(created.assistantID), { key: stack.key })).toMatchObject({ status: 200, body: created });
@@ -142,7 +143,7 @@ describe("Turns use the current Assistant document", () => {
     const prompt = { template: "You now answer as {{role}} for {{plan}}.", variables: ["role", "plan"] };
     expect((await call(stack.service.url, "PUT", itemPath(stack.assistant.assistantID), { key: stack.key, body: testDocument({ prompt }) })).status).toBe(200);
     expect(await stack.conversation.sendMessage("second")).toMatchObject({ status: "completed" });
-    expect(systemPrompts()).toEqual(["You help the user of the {{plan}} plan.", "You now answer as {{role}} for {{plan}}."]);
+    expect(systemPrompts()).toEqual([`${servicePrompt}\n\nYou help the user of the {{plan}} plan.`, `${servicePrompt}\n\nYou now answer as {{role}} for {{plan}}.`]);
   });
 
   it("answers the next Turn of a deleted Assistant with 404, although the conversation's token is still valid", async () => {

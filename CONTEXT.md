@@ -58,6 +58,10 @@ _Avoid_: session, chat, thread
 One request from the browser and the streamed answer to it, ending when the model has finished or needs Client Tool results.
 _Avoid_: run, round
 
+**Tool round**:
+The Client Tool calls one Turn ended on, answered together by the results of the next Turn.
+_Avoid_: batch; never call a Turn a round
+
 **Contextual Update**:
 Text the browser adds to a Conversation that the model reads as data and does not answer.
 _Avoid_: context, background message

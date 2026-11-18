@@ -49,7 +49,7 @@ export async function titleConversation(
       { role: "system", content: titlePrompt },
       { role: "user", content: opening },
     ];
-    for await (const delta of streamModel(call, messages, AbortSignal.timeout(titleTimeoutMs))) {
+    for await (const delta of streamModel(call, { messages, tools: [], toolsDisabled: false }, AbortSignal.timeout(titleTimeoutMs))) {
       reply += delta;
       if (reply.length > maxReplyCharacters) {
         return;

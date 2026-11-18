@@ -1,4 +1,4 @@
-import { turnFailureReasons } from "@wisp-embed/protocol/turn";
+import { maxCallsPerRound, toolCallSchema, toolResultSchema, turnFailureReasons } from "@wisp-embed/protocol/turn";
 import { z } from "zod";
 import { entryData, titleData } from "./recordData.js";
 import type { Keyring } from "./rootKey.js";
@@ -26,6 +26,8 @@ const entryPayloadSchema = z.strictObject({
     z.strictObject({ kind: z.literal("endUserMessage"), text: z.string() }),
     z.strictObject({ kind: z.literal("assistantMessage"), text: z.string() }),
     z.strictObject({ kind: z.literal("turnFailed"), reason: z.enum(turnFailureReasons) }),
+    z.strictObject({ kind: z.literal("toolCalls"), text: z.string(), calls: z.array(z.strictObject(toolCallSchema.shape)).min(1).max(maxCallsPerRound) }),
+    z.strictObject({ kind: z.literal("toolResults"), results: z.array(toolResultSchema).min(1).max(maxCallsPerRound) }),
   ]),
 });
 

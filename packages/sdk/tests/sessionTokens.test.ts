@@ -78,8 +78,8 @@ describe("Session Tokens in the SDK", () => {
   });
 
   it("shares one refresh between concurrent Turns that were told the token expired", async () => {
-    const { getSessionToken, sentWith, conversation } = setUp([expired, expired]);
-    const outcomes = await Promise.all([conversation.sendMessage("a"), conversation.sendMessage("b")]);
+    const { getSessionToken, sentWith, conversation, client: shared } = setUp([expired, expired]);
+    const outcomes = await Promise.all([conversation.sendMessage("a"), shared.openConversation("d").sendMessage("b")]);
     expect(outcomes).toEqual([{ status: "completed", text: "" }, { status: "completed", text: "" }]);
     expect(getSessionToken).toHaveBeenCalledTimes(2);
     expect(sentWith()).toEqual(["Bearer wst_1", "Bearer wst_1", "Bearer wst_2", "Bearer wst_2"]);

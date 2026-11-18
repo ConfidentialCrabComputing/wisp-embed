@@ -2,6 +2,7 @@ import { turnPath } from "@wisp-embed/protocol/turn";
 import type { TurnEvent } from "@wisp-embed/protocol/turn";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startService } from "../../src/service.js";
+import { servicePrompt } from "../../src/servicePrompt.js";
 import type { Scenario } from "../helpers/fakeProxy.js";
 import { modelRequests, postTurn, rawFrames, serviceConfig, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
@@ -44,7 +45,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     expect(JSON.parse(chat?.body ?? "{}")).toEqual({
       model: "fake-a:fixed:fake-model",
       messages: [
-        { role: "system", content: "You help the user of the {{plan}} plan." },
+        { role: "system", content: `${servicePrompt}\n\nYou help the user of the {{plan}} plan.` },
         { role: "system", content: 'Prompt Variables of this conversation, as JSON: {"plan":"pro"}' },
         { role: "user", content: "Hi" },
       ],
@@ -182,11 +183,11 @@ describe("a Turn from the SDK through the service to the model", () => {
     expect([elsewhere.status, await elsewhere.json()]).toEqual([401, { error: "unauthenticated" }]);
     expect(await stack.conversation.sendMessage("")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 400 });
     expect(await stack.conversation.sendMessage("é".repeat(8193))).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 400 });
-    const huge = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "x".repeat(70_000), await stack.token());
-    expect(huge.status).toBe(413);
     const message = JSON.stringify({ message: { text: "Hi" } });
     expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), message, await stack.token(), { "content-type": "text/plain" })).status).toBe(415);
     expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), message, await stack.token(), { "content-type": "application/jsonp" })).status).toBe(415);
+    const huge = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "x".repeat(600_000), await stack.token());
+    expect(huge.status).toBe(413);
     const unknownRoute = await fetch(`${stack.service.url}/v1/other`);
     expect(unknownRoute.status).toBe(404);
     expect(stack.fake.requests).toEqual([]);
@@ -194,9 +195,9 @@ describe("a Turn from the SDK through the service to the model", () => {
       [401, "unauthenticated"],
       [400, "invalidRequest"],
       [400, "invalidRequest"],
+      [415, "unsupportedMediaType"],
+      [415, "unsupportedMediaType"],
       [413, "payloadTooLarge"],
-      [415, "unsupportedMediaType"],
-      [415, "unsupportedMediaType"],
       [404, "routeNotFound"],
     ]);
   });

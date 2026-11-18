@@ -46,6 +46,18 @@ There are two public routes and no others.
 
 `{channelId}` is `b64u(channel_id)`, 22 characters. Both routes answer CORS preflight for any origin and never use cookies or HTTP authentication.
 
+The CORS response headers are these and no others:
+
+| Header | On | Why |
+|---|---|---|
+| `Access-Control-Allow-Origin: *` | every response | Any origin may call; no credentials are involved. |
+| `Access-Control-Expose-Headers: Retry-After` | every response that is not a preflight | `Retry-After` is not a CORS-safelisted response header; without this a browser SDK reads it as null. |
+| `Access-Control-Allow-Methods: POST` | preflight | |
+| `Access-Control-Allow-Headers: Content-Type` | preflight | |
+| `Access-Control-Max-Age: 1800` | preflight | Both content types always trigger a preflight. 1800 equals `LIFETIME`; the tunnel URL does not live longer. |
+
+"Every response" includes the channel errors of section 10. A `429` without these headers is unreadable to a browser SDK, which then sees a network error in place of `busy`.
+
 ## 3. Handshake
 
 ### 3.1 Request
@@ -281,7 +293,7 @@ TLS may terminate outside the enclave. Whoever terminates it sees exactly this, 
 | Channel id | 16 random bytes, new for every handshake, linked to nothing. |
 | Handshake bodies | Two public keys, a nonce, the quote and the public attestation data. |
 | Request headers | What the transport adds (`Content-Type`, `Content-Length`, `Origin`, `User-Agent` and the like). No `Authorization`, no cookie, no custom header. |
-| Response headers | `Content-Type`, `Cache-Control: no-store`, CORS headers, `Retry-After` on `busy`. |
+| Response headers | `Content-Type`, `Cache-Control: no-store`, the CORS headers of section 2, `Retry-After` on `busy`. |
 | Sizes | Padded: a request as a power of two plus 20 bytes, a stream event as a multiple of 64 plus 16 bytes, base64url-encoded. |
 | Events and timing | The number of frames of a response and when each was sent, no finer than `COALESCE`. |
 | Channel errors | The codes of section 10. |

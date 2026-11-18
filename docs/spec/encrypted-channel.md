@@ -112,13 +112,22 @@ Before deriving any key the client MUST check all of the following, and on any f
 1. `v` is 1, `channel_id` is 16 bytes and `enclave_key` is exactly 65 bytes starting with `0x04` and a valid point on P-256.
 2. The quote verifies against the Embed pins with the attestation verifier (Intel signature, TCB, RTMR3 replay, compose hash, pinned identity), with collateral that did not come from the Embed service.
 3. `report_data[32..64]` equals the `nonce` this client generated for this handshake.
-4. `report_data[0..32]` equals `SHA-256(LABEL_KEY ‖ enclave_key)`. The client does this check by passing that expected key hash to the attestation verifier, which compares it with `report_data[0..32]` itself. The client does not compare the bytes on its own.
+4. `report_data[0..32]` equals `SHA-256(LABEL_KEY ‖ enclave_key)`. With verification on, the client does this check by passing that expected key hash to the attestation verifier, which compares it with `report_data[0..32]` itself, as it compares the nonce of check 3. The client then does not compare the bytes of either check on its own. It does so only with verification off (below).
 
 A nonce is used for one handshake. A quote is never accepted for a nonce the client did not just generate, which is what makes it fresh; the client keeps no list of old nonces.
 
 The handshake messages are not authenticated in themselves. Whoever alters `client_key`, `channel_id` or `enclave_key` in transit ends up with keys the client does not share (section 4 binds all three), and the first sealed frame fails. An altered `enclave_key` or `nonce` already fails check 3 or 4.
 
-**Verification off:** for development against a service running outside a TEE, the client has a switch that turns verification off. With it the client skips check 2 only. It still does checks 1, 3 and 4, and reads the report data from the quote as it would from a verified one. The handshake response has the same format in both cases, and a response without a quote is never accepted. The client accepts the switch only on a page served from localhost and MUST reject it anywhere else.
+**Verification off:** for development against a service running outside a TEE, the client has a switch that turns verification off. With it the client skips check 2 only, so the attestation verifier is not called, and the client does checks 3 and 4 itself. It reads the 64 bytes of report data from the quote, at the offset the verifier reads them from (bytes 568..632 of the decoded version 4 TDX quote: a 48-byte header, then offset 520 of the TD report body), and compares bytes 32..64 with its nonce and bytes 0..32 with `SHA-256(LABEL_KEY ‖ enclave_key)`. A quote too short to hold them fails the handshake like any failed check. This code runs only with verification off. The handshake response has the same format in both cases, and a response without a quote is never accepted.
+
+In this mode checks 3 and 4 prove only that the service builds its report data correctly. Nothing has checked who produced the quote, so they prove nothing about the service being an enclave or running the pinned code, and the channel carries no guarantee.
+
+The client accepts the switch only in these places and MUST reject it anywhere else:
+
+- **Browser:** the client reads `location.hostname` of its own document. The switch is accepted only when it is exactly `localhost`, `127.0.0.1` or `[::1]`.
+- **Node:** the switch is accepted only when the host of the service URL the client was given is exactly one of the same three.
+
+No other name counts, including a subdomain of `localhost` and any other loopback address. The switch is set only by the code that creates the SDK instance. It is never read from a URL, from storage or from a response of the service.
 
 ## 4. Key schedule
 

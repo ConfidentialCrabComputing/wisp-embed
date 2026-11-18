@@ -184,6 +184,21 @@
         "padded_plaintext_length": 192
       }
     ],
+    "rejected_plaintext_huge_pad_len": {
+      "note": "64 bytes of opened plaintext each, with pad_len 0x80000000 and 0xFFFFFFFF: both negative when read as a signed 32-bit number, and 4 + 0xFFFFFFFF wraps to 3 in 32 bits",
+      "plaintexts": [
+        {
+          "plaintext": "80000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "pad_len": 2147483648,
+          "result": "bad_frame"
+        },
+        {
+          "plaintext": "ffffffff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "pad_len": 4294967295,
+          "result": "bad_frame"
+        }
+      ]
+    },
     "rejected_plaintext": {
       "note": "64 bytes of opened plaintext whose pad_len is 61, one more than len(plaintext) - 4",
       "plaintext": "0000003d000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",

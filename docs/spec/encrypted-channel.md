@@ -106,6 +106,8 @@ A nonce is used for one handshake. A quote is never accepted for a nonce the cli
 
 The handshake messages are not authenticated in themselves. Whoever alters `client_key`, `channel_id` or `enclave_key` in transit ends up with keys the client does not share (section 4 binds all three), and the first sealed frame fails. An altered `enclave_key` or `nonce` already fails check 3 or 4.
 
+**Verification off:** for development against a service running outside a TEE, the client has a switch that turns verification off. With it the client skips check 2 only. It still does checks 1, 3 and 4, and reads the report data from the quote as it would from a verified one. The handshake response has the same format in both cases, and a response without a quote is never accepted. The client accepts the switch only on a page served from localhost and MUST reject it anywhere else.
+
 ## 4. Key schedule
 
 ```

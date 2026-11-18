@@ -18,6 +18,7 @@
   - the same frame sent twice concurrently is executed once (section 8.1);
   - a frame that does not open leaves the window unchanged: its counter is still accepted afterwards (section 8.1);
   - two handshakes return different enclave keys (section 3.2);
+  - the response headers are sent as soon as the request is accepted, and while a response is open and nothing was sent on it for `KEEPALIVE` (15 s) a comment line is sent (section 7);
   - a response in flight when its channel passes `LIFETIME` runs to its end (section 9).
 - [ ] And these against the SDK core:
   - a non-idempotent request answered with `counter_too_old`, `unknown_channel` or `bad_frame` is not resent by the channel and ends as `request_rejected` (section 8.2);
@@ -28,5 +29,6 @@
   - after a channel was replaced, `unknown_channel` for an idempotent request sent on the old one leaves the new channel in use: the request is resent on it and no handshake is made (section 8.2);
   - two requests made at once without a channel make one handshake (section 9);
   - a stream that ends before FIN yields `stream_broken` (section 7);
+  - a response on which no byte arrives for `IDLE_MAX` (45 s) after its headers is aborted and yields `stream_broken`, and a response that carries only comment lines stays open (section 7);
   - a response body larger than `MAX_EVENT` is reassembled exactly from several frames, and is not handed to the caller when the last frame is missing (section 7);
   - a request sent before a channel rotation finishes on the old channel (section 9).

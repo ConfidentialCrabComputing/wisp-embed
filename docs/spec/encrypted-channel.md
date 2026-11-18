@@ -195,7 +195,7 @@ A request the enclave accepts is always answered with `200` and `Content-Type: t
 data: <b64u(sealed)>\n\n
 ```
 
-No `event`, `id` or `retry` field is used. The enclave MAY send SSE comment lines (`:\n\n`) to keep the connection open; the client ignores them. The client treats any other line as `stream_broken`.
+No `event`, `id` or `retry` field is used. The enclave MAY send SSE comment lines (`:\n\n`) to keep the connection open; the client ignores them. The client treats any other line as `stream_broken`, except the empty line that ends an event.
 
 The payload inside each seal:
 
@@ -213,7 +213,7 @@ flags            = 1 byte; bit 0 (0x01) is FIN; every other bit MUST be 0
 - A plaintext is at most `MAX_EVENT`; a longer body is split over frames.
 - The base64url value of one `data` line is therefore at most 1 398 123 characters (`MAX_EVENT + 16` bytes encoded). The client stops reading a line past the limit, an unfinished line included. The limit is per frame, not per response.
 
-The client MUST treat each of these as the error `stream_broken` and discard everything after it: a line that is neither a `data` line nor a comment, a `data` line over the limit, a frame that does not open, a flags byte with an unknown bit, a `head` that does not parse, and a stream that ends before a FIN frame. For a Turn's event stream, what the client received before the break stays valid. A response that is not an event stream is handed to the caller only after its FIN frame; if the stream breaks first, the caller gets `stream_broken` and no body. The enclave signals a failure of its own mid-response the same way, by ending the stream without FIN; application errors are ordinary sealed responses.
+The client MUST treat each of these as the error `stream_broken` and discard everything after it: a line that is neither a `data` line, nor a comment, nor the empty line that ends an event, a `data` line over the limit, a frame that does not open, a flags byte with an unknown bit, a `head` that does not parse, and a stream that ends before a FIN frame. For a Turn's event stream, what the client received before the break stays valid. A response that is not an event stream is handed to the caller only after its FIN frame; if the stream breaks first, the caller gets `stream_broken` and no body. The enclave signals a failure of its own mid-response the same way, by ending the stream without FIN; application errors are ordinary sealed responses.
 
 ## 8. Counters and replay
 

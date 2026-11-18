@@ -251,7 +251,8 @@ The enclave decides every channel error except `counter_replayed` before it reco
 | Connection lost, timeout, or any other error status (a `5xx`, a gateway's `403`), before any frame opened | Unknown | Do not resend. Report `response_lost`. |
 | `busy` | No, for an honest enclave (section 8.1) | Do not resend. Report `busy` to the caller with the retry time from `Retry-After`, capped at `RETRY_MAX` (section 10), so the interface can say when to try again; with a missing or unparsable `Retry-After` the report carries no retry time. The SDK does not wait and sets no timer. For `busy` on the handshake route see section 9. |
 | `too_large` | No, for an honest enclave (section 8.1) | Do not resend. Report `too_large` to the caller. |
-| Any failure after one frame opened | Yes | Do not resend. Report `stream_broken`. |
+| `stream_broken` (section 7) before any frame opened, for example a `200` whose body is not an event stream (a captive portal's page) | Unknown | Do not resend. Report `stream_broken`. |
+| `stream_broken` (section 7) after one frame opened | Yes | Do not resend. Report `stream_broken`. |
 
 Once a request has been sent, the channel resends it by itself only when its inner `method` is idempotent: GET, HEAD, PUT or DELETE (RFC 9110, section 9.2.2). For any other method, `counter_too_old`, `unknown_channel` and `bad_frame` end the request with the error `request_rejected`, a code of its own, so that the caller can tell it from `response_lost`. The answer is "unknown" for these three codes because the enclave no longer remembers a counter below the window (section 8.3), and because all three are in the clear (section 8.4). After `unknown_channel` or `bad_frame` the client discards the channel whatever the method was, and makes no handshake at that moment. The new channel is opened by the next request (section 9), whichever it is: the resend of an idempotent request, the Conversation read of the Turn rule below, or the caller's next request. No handshake is made for a request that is not resent. The inner API MUST keep to the rule this relies on: a GET, HEAD, PUT or DELETE route is safe to run twice.
 
@@ -261,6 +262,14 @@ A Turn is not idempotent, and the SDK handles it above the channel. The Turn req
 
 - After `request_rejected` on the first send of a Turn the SDK reads the Conversation with a new request, which opens the new channel when the old one was discarded. That answer is sealed, so it can be trusted. If the message is not there, the SDK sends the Turn again, once. If it is there, the SDK carries on from what it read.
 - After `response_lost` the SDK never resends a Turn. The request may still be on its way, so a read that does not show the message proves nothing. The SDK reads the Conversation again and carries on from what is there.
+- After `stream_broken` the SDK acts on a Turn as after `response_lost`, whether a frame had opened or not: it never resends, and reads the Conversation.
+
+Carrying on from a read means the following. The Conversation read says whether a Turn is running on the Conversation.
+
+- If the read shows the message id and the Turn has ended, the SDK shows what the Turn stored.
+- If the read shows the message id and the Turn is running, the SDK reports the Turn as unfinished and reads the Conversation again every 2 seconds until a read no longer says the Turn is running, then shows what is stored. The service ends the wait; the client has no timeout for it.
+- A read of the wait that does not complete ends the wait. The caller gets the error of that read.
+- The wait sends no Turn, so the bound below is unchanged.
 
 The resend is bounded. Without the bound, whoever terminates TLS could answer `unknown_channel` to every copy, hold them all and deliver them one after another.
 

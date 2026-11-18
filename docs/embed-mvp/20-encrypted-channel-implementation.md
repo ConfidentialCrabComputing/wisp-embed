@@ -13,3 +13,13 @@
 - [ ] Works in a browser test environment and in Node.
 - [ ] A cross-origin request answered with `busy` lets the SDK read the code and `Retry-After`.
 - [ ] An SDK test: after an enclave restart the next Turn is delivered once, and the caller is shown no error.
+- [ ] The vectors check bytes, not behaviour. These tests run against the service:
+  - the same frame sent twice concurrently is executed once (section 8.1);
+  - a frame that does not open leaves the window unchanged: its counter is still accepted afterwards (section 8.1);
+  - two handshakes return different enclave keys (section 3.2);
+  - a response in flight when its channel passes `LIFETIME` runs to its end (section 9).
+- [ ] And these against the SDK core:
+  - a non-idempotent request answered with `counter_too_old`, `unknown_channel` or `bad_frame` is not resent by the channel and ends as `request_rejected` (section 8.2);
+  - a stream that ends before FIN yields `stream_broken` (section 7);
+  - a response body larger than `MAX_EVENT` is reassembled exactly from several frames, and is not handed to the caller when the last frame is missing (section 7);
+  - a request sent before a channel rotation finishes on the old channel (section 9).

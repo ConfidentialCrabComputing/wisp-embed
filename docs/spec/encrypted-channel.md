@@ -2,7 +2,7 @@
 
 The application-layer channel between the SDK core (browser or Node) and the Embed enclave. The decisions behind it are in [ADR 0001](../adr/0001-application-layer-channel-not-tls-binding.md); this document makes them byte-exact.
 
-Test vectors: [`encrypted-channel-vectors.json`](./encrypted-channel-vectors.json), generated and checked by [`encrypted-channel-vectors.mjs`](./encrypted-channel-vectors.mjs) (`node docs/spec/encrypted-channel-vectors.mjs`). An implementation conforms when it reproduces every value in that file.
+Test vectors: [`encrypted-channel-vectors.json`](./encrypted-channel-vectors.json), generated and checked by [`encrypted-channel-vectors.mjs`](./encrypted-channel-vectors.mjs) (`node docs/spec/encrypted-channel-vectors.mjs`). Reproducing every value in that file is necessary for conformance and not sufficient: the vectors check bytes. The behaviour this document requires (the replay window, the resend rule, a stream that breaks, the channel lifetime) is tested by each implementation's own tests, not by the vector script.
 
 MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 

@@ -77,10 +77,10 @@ The private key is created non-extractable (`extractable: false`) and never leav
 
 The enclave MUST, for every handshake:
 
-1. Reject the request with `bad_handshake` unless `v` is 1, `nonce` is exactly 32 bytes and `client_key` is a valid point on P-256 (importing it checks this).
+1. Reject the request with `bad_handshake` unless `v` is 1, `nonce` is exactly 32 bytes and `client_key` is exactly 65 bytes starting with `0x04` and a valid point on P-256 (importing it checks the point, not the length or the first byte).
 2. Generate a fresh P-256 key pair and 16 random bytes `channel_id`. The key is never derived from the application key and never reused.
 3. Request a fresh quote whose report data is the 64 bytes of section 3.3.
-4. Derive the channel keys (section 4), then erase the private key and the shared secret. Only the two channel keys, the channel id, the creation time and the replay window (section 8) are kept, in memory only.
+4. Derive the channel keys (section 4), then drop every reference to the private key and overwrite the buffer that held the shared secret. Only the two channel keys, the channel id, the creation time and the replay window (section 8) are kept, in memory only.
 
 ```
 200
@@ -109,10 +109,10 @@ The nonce sits at bytes 32..63, where the proxy's quote has it, so the verifier'
 
 Before deriving any key the client MUST check all of the following, and on any failure discard the handshake and send nothing:
 
-1. `v` is 1, `channel_id` is 16 bytes and `enclave_key` is a valid point on P-256.
+1. `v` is 1, `channel_id` is 16 bytes and `enclave_key` is exactly 65 bytes starting with `0x04` and a valid point on P-256.
 2. The quote verifies against the Embed pins with the attestation verifier (Intel signature, TCB, RTMR3 replay, compose hash, pinned identity), with collateral that did not come from the Embed service.
 3. `report_data[32..64]` equals the `nonce` this client generated for this handshake.
-4. `report_data[0..32]` equals `SHA-256(LABEL_KEY ‖ enclave_key)`.
+4. `report_data[0..32]` equals `SHA-256(LABEL_KEY ‖ enclave_key)`. The client does this check by passing that expected key hash to the attestation verifier, which compares it with `report_data[0..32]` itself. The client does not compare the bytes on its own.
 
 A nonce is used for one handshake. A quote is never accepted for a nonce the client did not just generate, which is what makes it fresh; the client keeps no list of old nonces.
 
@@ -183,6 +183,7 @@ head    = utf8 of JSON {"method": "...", "path": "...", "headers": {"name": "val
 - Credentials of every kind (Session Token, API key, Clerk token) travel in `headers`, never outside the seal.
 - The enclave gives the router the outer request's `Origin` as the request's origin and ignores an `origin` in `headers`. The origin check defends against other websites in an honest browser, and only the browser can vouch for it.
 - A plaintext over `MAX_REQUEST` is refused with `too_large` before it is read.
+- The HTTP body of a tunnel request is therefore at most `MAX_REQUEST + 20` = 33 554 452 bytes. The enclave checks a declared `Content-Length` at once, and in any case stops reading past the limit.
 
 The first counter on a channel is 0. The client takes a new counter for every frame it seals, in increasing order; frames may arrive in any order.
 
@@ -194,7 +195,7 @@ A request the enclave accepts is always answered with `200` and `Content-Type: t
 data: <b64u(sealed)>\n\n
 ```
 
-No `event`, `id` or `retry` field is used. The enclave MAY send SSE comment lines (`:\n\n`) to keep the connection open; the client ignores them. Any other line is a `bad_frame`.
+No `event`, `id` or `retry` field is used. The enclave MAY send SSE comment lines (`:\n\n`) to keep the connection open; the client ignores them. The client treats any other line as `stream_broken`.
 
 The payload inside each seal:
 
@@ -210,8 +211,9 @@ flags            = 1 byte; bit 0 (0x01) is FIN; every other bit MUST be 0
 - For a Turn the inner body is the Turn's own event stream (`content-type: text/event-stream` in `head`), and its terminal event is in the FIN frame.
 - **Coalescing:** the enclave buffers the inner body and seals a frame when `COALESCE` has passed since the first buffered byte, or when the response ends. It never seals one frame per text delta.
 - A plaintext is at most `MAX_EVENT`; a longer body is split over frames.
+- The base64url value of one `data` line is therefore at most 1 398 123 characters (`MAX_EVENT + 16` bytes encoded). The client stops reading a line past the limit, an unfinished line included. The limit is per frame, not per response.
 
-The client MUST treat each of these as the error `stream_broken` and discard everything after it: a frame that does not open, a flags byte with an unknown bit, a `head` that does not parse, and a stream that ends before a FIN frame. What it received before the break stays valid. The enclave signals a failure of its own mid-response the same way, by ending the stream without FIN; application errors are ordinary sealed responses.
+The client MUST treat each of these as the error `stream_broken` and discard everything after it: a line that is neither a `data` line nor a comment, a `data` line over the limit, a frame that does not open, a flags byte with an unknown bit, a `head` that does not parse, and a stream that ends before a FIN frame. For a Turn's event stream, what the client received before the break stays valid. A response that is not an event stream is handed to the caller only after its FIN frame; if the stream breaks first, the caller gets `stream_broken` and no body. The enclave signals a failure of its own mid-response the same way, by ending the stream without FIN; application errors are ordinary sealed responses.
 
 ## 8. Counters and replay
 
@@ -299,7 +301,7 @@ TLS may terminate outside the enclave. Whoever terminates it sees exactly this, 
 | Request headers | What the transport adds (`Content-Type`, `Content-Length`, `Origin`, `User-Agent` and the like). No `Authorization`, no cookie, no custom header. |
 | Response headers | `Content-Type`, `Cache-Control: no-store`, the CORS headers of section 2, `Retry-After` on `busy`. |
 | Sizes | Padded: a request as a power of two plus 20 bytes, a stream event as a multiple of 64 plus 16 bytes, base64url-encoded. |
-| Events and timing | The number of frames of a response and when each was sent, no finer than `COALESCE`. |
+| Events and timing | The number of frames of a response and when each was sent. `COALESCE` is the window in which body bytes are gathered into one frame; the frame that ends a response is sent at once, so the observer sees when each response ended. |
 | Channel errors | The codes of section 10. |
 | Network | The client's IP address, and through `Origin` the site the SDK runs on. |
 

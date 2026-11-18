@@ -1,6 +1,6 @@
 import { conversationPageSchema, conversationPath, conversationsPath, createdConversationSchema } from "@wisp-embed/protocol/conversation";
 import type { ConversationPage } from "@wisp-embed/protocol/conversation";
-import { createConversationHandle } from "./conversation.js";
+import { createConversationContext, createConversationHandle } from "./conversation.js";
 import type { Conversation } from "./conversation.js";
 import type { ToolHandler } from "./toolRound.js";
 import { createTransport, expectOK, parsed } from "./transport.js";
@@ -23,7 +23,7 @@ export interface AssistantClient {
 export function createAssistantClient(options: ClientOptions): AssistantClient {
   const transport = createTransport(options);
   const handlers = new Map<string, ToolHandler>();
-  const context = { transport, assistantID: options.assistantID, handlers, sendQueues: new Map<string, Promise<unknown>>() };
+  const context = createConversationContext(transport, options.assistantID, handlers);
   const open = (conversationID: string) => createConversationHandle(context, conversationID);
   return {
     createConversation: async () => {

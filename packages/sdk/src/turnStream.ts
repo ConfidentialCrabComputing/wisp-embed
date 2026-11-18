@@ -2,11 +2,19 @@ import { readSSE } from "@wisp-embed/protocol/sse";
 import { knownKinds, sequencedEventSchema, turnEventSchema } from "@wisp-embed/protocol/turn";
 import type { OpenTurn, ToolCall, TurnEvent, TurnFailureReason } from "@wisp-embed/protocol/turn";
 import { jsonOf } from "./transport.js";
-import type { LocalFailureReason } from "./transport.js";
+import type { LocalFailureReason, RequestFailed } from "./transport.js";
 
-export type TurnOutcome = { status: "completed"; text: string } | { status: "failed"; reason: TurnFailureReason | LocalFailureReason; httpStatus?: number };
+export type TurnOutcome = { status: "completed"; text: string } | { status: "failed"; reason: TurnFailureReason | LocalFailureReason; httpStatus?: number; code?: string };
 
 export type TurnEnd = TurnOutcome | { status: "toolResultsRequired"; turnID: string; calls: ToolCall[] };
+
+export function failedOutcome(failure: RequestFailed): TurnOutcome {
+  const outcome: Extract<TurnOutcome, { status: "failed" }> = { status: "failed", reason: failure.reason, httpStatus: failure.httpStatus };
+  if (failure.code !== undefined) {
+    outcome.code = failure.code;
+  }
+  return outcome;
+}
 
 export const connectionLost: TurnOutcome = { status: "failed", reason: "connectionLost" };
 const protocolError: TurnOutcome = { status: "failed", reason: "protocolError" };

@@ -1,80 +1,147 @@
-import { boundedToolOutcome, jsonValueSchema } from "@wisp-embed/protocol/toolResult";
-import type { ToolOutcome } from "@wisp-embed/protocol/toolResult";
+import { boundedToolOutcome } from "@wisp-embed/protocol/toolResult";
+import type { ToolOutcome, UncertainStatus } from "@wisp-embed/protocol/toolResult";
 import type { ToolCall, ToolResult } from "@wisp-embed/protocol/turn";
+import { failed, messageOf, problemOutcome, succeeded, uncertain } from "./toolOutcomes.js";
 
 export type ToolHandler = (args: ToolCall["arguments"], context: { signal: AbortSignal }) => unknown;
 
-const problemMessages: Record<NonNullable<ToolCall["problem"]>, string> = {
-  malformedArguments: "The tool was not run: its arguments were not a JSON object.",
-  unknownTool: "The tool was not run: no tool of this name is defined.",
-  invalidArguments: "The tool was not run: its arguments do not match its parameters.",
-};
+export const graceMs = 2_000;
 
-function problemMessage(problem: NonNullable<ToolCall["problem"]>, violations: string[] = []): string {
-  if (violations.length > 0) {
-    return `${problemMessages[problem]} ${violations.join("; ")}.`;
-  }
-  return problemMessages[problem];
+const defaultTimeoutSeconds = 30;
+
+type StopReason = Exclude<UncertainStatus, "interrupted">;
+
+export interface Round {
+  results: Promise<ToolResult[] | undefined>;
+  cancel: () => void;
 }
 
-function failed(message: string): ToolOutcome {
-  return { status: "error", message };
+interface RoundControl {
+  closing: AbortSignal;
+  superseded: () => boolean;
 }
 
-function messageOf(thrown: unknown): string {
-  if (thrown instanceof Error) {
-    return thrown.message;
-  }
-  if (typeof thrown === "string") {
-    return thrown;
-  }
-  return "The tool failed.";
-}
-
-function succeeded(value: unknown): ToolOutcome {
-  let serialized: string | undefined;
-  try {
-    serialized = JSON.stringify(value);
-  } catch {
-    return failed("The tool's result could not be serialized as JSON.");
-  }
-  const result = jsonValueSchema.safeParse(JSON.parse(serialized ?? "null"));
-  if (!result.success) {
-    return failed("The tool's result is nested more than 64 levels deep.");
-  }
-  return { status: "ok", result: result.data };
-}
-
-async function outcomeOf(call: ToolCall, handlers: ReadonlyMap<string, ToolHandler>, signal: AbortSignal): Promise<ToolOutcome> {
-  if (call.problem) {
-    return failed(problemMessage(call.problem, call.violations));
-  }
-  const handler = handlers.get(call.name);
-  if (!handler) {
-    return failed("The tool was not run: no handler is registered for it in this page.");
-  }
-  if (signal.aborted) {
-    return failed("The tool was not run: the page stopped waiting for this round.");
-  }
-  try {
-    return succeeded(await handler(call.arguments, { signal }));
-  } catch (thrown) {
-    return failed(messageOf(thrown));
-  }
+interface CallRun {
+  outcome: Promise<ToolOutcome>;
+  stop: (reason: StopReason) => void;
 }
 
 /*
- * Runs every call of one round at once and gathers their results in call
- * order, each cut to 32 KB. A call the service marked with a problem, or one
- * with no registered handler, never runs a handler and gets an error result,
- * and no handler starts once signal has aborted. Resolves undefined as soon
- * as signal aborts, whatever the handlers do.
+ * Runs one handler from its start to one final outcome. The call is stopped,
+ * with its signal aborted, when its absolute deadline passes (a timer woken
+ * early waits again; one the browser woke late stops it then) or when stop()
+ * is called; the first reason is kept. Until a stop, a value or a throw is
+ * the call's real outcome. After it, a value returned within two seconds of
+ * the stop is kept, and a throw, or nothing within those two seconds, gives
+ * the uncertain status. Nothing that arrives after the final outcome changes
+ * anything.
  */
-export async function runTools(calls: ToolCall[], handlers: ReadonlyMap<string, ToolHandler>, signal: AbortSignal): Promise<ToolResult[] | undefined> {
-  if (signal.aborted) {
-    return undefined;
-  }
-  const stopped = new Promise<undefined>((resolve) => signal.addEventListener("abort", () => resolve(undefined), { once: true }));
-  const results = Promise.all(calls.map(async (call) => ({ callID: call.callID, outcome: boundedToolOutcome(await outcomeOf(call, handlers, signal)) })));
-  return Promise.race([results, stopped]);
+function runCall(call: ToolCall, handler: ToolHandler, control: RoundControl): CallRun {
+  const controller = new AbortController();
+  const deadline = Date.now() + (call.timeoutSeconds ?? defaultTimeoutSeconds) * 1000;
+  let stoppedAt: number | undefined;
+  let reason: StopReason = "timed_out";
+  let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+  let graceTimer: ReturnType<typeof setTimeout> | undefined;
+  let finished = false;
+  let resolveOutcome: (outcome: ToolOutcome) => void = () => undefined;
+  const outcome = new Promise<ToolOutcome>((resolve) => {
+    resolveOutcome = resolve;
+  });
+  const onClosing = () => finish(uncertain("cancelled"));
+  const finish = (final: ToolOutcome) => {
+    if (finished) {
+      return;
+    }
+    finished = true;
+    clearTimeout(deadlineTimer);
+    clearTimeout(graceTimer);
+    control.closing.removeEventListener("abort", onClosing);
+    resolveOutcome(final);
+  };
+  const stop = (why: StopReason) => {
+    if (finished || stoppedAt !== undefined) {
+      return;
+    }
+    stoppedAt = Date.now();
+    reason = why;
+    graceTimer = setTimeout(() => finish(uncertain(reason)), graceMs);
+    controller.abort();
+  };
+  const pastGrace = () => stoppedAt !== undefined && Date.now() - stoppedAt > graceMs;
+  const watchDeadline = () => {
+    const left = deadline - Date.now();
+    if (left <= 0) {
+      stop("timed_out");
+      return;
+    }
+    deadlineTimer = setTimeout(watchDeadline, left);
+  };
+  const run = async () => {
+    if (control.closing.aborted || control.superseded()) {
+      finish(uncertain("cancelled"));
+      return;
+    }
+    watchDeadline();
+    let value: unknown;
+    try {
+      value = await handler(call.arguments, { signal: AbortSignal.any([controller.signal, control.closing]) });
+    } catch (thrown) {
+      if (stoppedAt === undefined) {
+        finish(failed(messageOf(thrown)));
+        return;
+      }
+      finish(uncertain(reason));
+      return;
+    }
+    if (pastGrace()) {
+      finish(uncertain(reason));
+      return;
+    }
+    finish(succeeded(value));
+  };
+  control.closing.addEventListener("abort", onClosing, { once: true });
+  void run();
+  return { outcome, stop };
+}
+
+function settledRun(outcome: ToolOutcome): CallRun {
+  return { outcome: Promise.resolve(outcome), stop: () => undefined };
+}
+
+/*
+ * Runs every call of one round at once and gathers one final result per call,
+ * in call order, each cut to 32 KB. A call the service marked with a problem,
+ * or one with no registered handler, never runs a handler and gets an error
+ * result. No handler starts once the round's chain is superseded by a newer
+ * message; cancel() stops the running ones with their grace, keeping results
+ * already settled. Resolves undefined as soon as closing aborts.
+ */
+export function startRound(calls: ToolCall[], handlers: ReadonlyMap<string, ToolHandler>, control: RoundControl): Round {
+  const runFor = (call: ToolCall): CallRun => {
+    const handler = handlers.get(call.name);
+    if (call.problem) {
+      return settledRun(problemOutcome(call.problem, call.violations));
+    }
+    if (!handler) {
+      return settledRun(failed("The tool was not run: no handler is registered for it in this page."));
+    }
+    return runCall(call, handler, control);
+  };
+  const runs = calls.map((call) => ({ callID: call.callID, run: runFor(call) }));
+  const stopped = new Promise<undefined>((resolve) => {
+    control.closing.addEventListener("abort", () => resolve(undefined), { once: true });
+    if (control.closing.aborted) {
+      resolve(undefined);
+    }
+  });
+  const gathered = Promise.all(runs.map(async ({ callID, run }) => ({ callID, outcome: boundedToolOutcome(await run.outcome) })));
+  return {
+    results: Promise.race([gathered, stopped]),
+    cancel: () => {
+      for (const { run } of runs) {
+        run.stop("cancelled");
+      }
+    },
+  };
 }

@@ -36,7 +36,7 @@ describe("a Client Tool round trip", () => {
     expect(outcome).toEqual({ status: "completed", text: 'Read: {"status":"ok","result":{"balance":42}}' });
     expect(handler).toHaveBeenCalledWith({ currency: "EUR" }, { signal: expect.any(AbortSignal) });
     expect(events.map((event) => event.kind)).toEqual(["turn.started", "tool.call", "turn.toolResultsRequired", "turn.started", "text.delta", "turn.completed"]);
-    expect(events[1]).toEqual({ seq: 2, kind: "tool.call", callID: "call_1", name: "getBalance", arguments: { currency: "EUR" } });
+    expect(events[1]).toEqual({ seq: 2, kind: "tool.call", callID: "call_1", name: "getBalance", arguments: { currency: "EUR" }, timeoutSeconds: 30 });
     const [first, second] = requestBodies(stack.fake);
     expect(first?.tools).toEqual(clientTools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })));
     expect(first?.tool_choice).toBeUndefined();

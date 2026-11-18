@@ -29,9 +29,14 @@ export const jsonValueSchema = shallowEnough.pipe(z.json());
 
 export const jsonObjectSchema = shallowEnough.pipe(z.record(z.string(), z.json()));
 
+export const uncertainStatuses = ["cancelled", "timed_out", "interrupted"] as const;
+
+export type UncertainStatus = (typeof uncertainStatuses)[number];
+
 export const toolOutcomeSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("ok"), result: jsonValueSchema, note }),
   z.strictObject({ status: z.literal("error"), message: z.string(), note }),
+  z.strictObject({ status: z.enum(uncertainStatuses), message: z.string(), note }),
 ]);
 
 export type ToolOutcome = z.infer<typeof toolOutcomeSchema>;
@@ -75,7 +80,7 @@ export function serializeToolOutcome(outcome: ToolOutcome): string {
   if (outcome.status === "ok") {
     return cut("ok", "result", JSON.stringify(outcome.result));
   }
-  return cut("error", "message", outcome.message);
+  return cut(outcome.status, "message", outcome.message);
 }
 
 export function boundedToolOutcome(outcome: ToolOutcome): ToolOutcome {

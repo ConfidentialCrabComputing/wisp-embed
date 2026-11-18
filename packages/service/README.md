@@ -1,6 +1,6 @@
 # Wisp Embed service
 
-Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), the Client Tool round trip (ticket 15), and one streamed Turn per request (ticket 09).
+Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), the Client Tool round trip (ticket 15), dropped, timed-out and interrupted calls (ticket 16), and one streamed Turn per request (ticket 09).
 
 ## Operator
 
@@ -75,7 +75,7 @@ The document, validated whole on every create and replace:
   - `name`: 1 to 64 letters, digits, `_` or `-`, unique in the Assistant.
   - `description`: 1 to 1,024 characters.
   - `parameters`: a JSON Schema (draft 2020-12) whose `type` is `"object"`, at most 16 KB and 64 levels, checked against the meta-schema when the Assistant is saved. Every call's arguments are checked against it, so only a subset whose cost stays bounded is accepted: no `$ref`, `$dynamicRef`, `$recursiveRef`, `$dynamicAnchor`, `$recursiveAnchor`, `uniqueItems`, `contains`, `patternProperties`, `unevaluatedProperties` or `$async` (write the schema out in full), `const` and `enum` hold scalars only, and `pattern` runs on RE2 in linear time: RE2 syntax refuses backreferences, lookarounds and `\uXXXX` escapes (write `\x{XXXX}`), and its `\s` matches ASCII whitespace only. The patterns of all the Assistant's tools compile to at most 50,000 RE2 instructions together: a counted repetition copies what it repeats, so `\p{L}{0,1000}` alone takes about 2,000. `format` is not checked, and a keyword the validator does not know, a misspelling such as `minimun` included, is ignored. Arguments are read through their own properties only. These checks run once the rest of the document is valid, and never when a stored document is read.
-  - `timeoutSeconds`: 1 to 120, 30 by default. Ticket 16 has the SDK enforce it.
+  - `timeoutSeconds`: 1 to 120, 30 by default. Each call carries its tool's timeout, and the SDK enforces it.
 
 ### Keys
 
@@ -136,7 +136,7 @@ Every browser route below takes `Authorization: Bearer wst_…`. It reaches only
   - The listing is not a snapshot: a Conversation that gets a new message while you page moves to the top, so refresh from the first page.
 - **Entries:** in order, each with its `sequence`, `turnID` and `createdAt`. A partial answer is never stored.
   - `endUserMessage {text}`, `assistantMessage {text}` and `turnFailed {reason}`.
-  - `toolCalls {text, calls: [{callID, name, arguments, problem?, violations?}], outstanding}`: a Turn that ended on Client Tool calls, with any text the model wrote before them. `outstanding` is true while the round still waits for its results, so a UI can rebuild its cards.
+  - `toolCalls {text, calls: [{callID, name, arguments, problem?, violations?, timeoutSeconds?}], outstanding}`: a Turn that ended on Client Tool calls, with any text the model wrote before them. `outstanding` is true while the round still waits for its results, so a UI can rebuild its cards.
   - `toolResults {results: [{callID, outcome}]}`: the results Turn that answered the round right before it, in call order, each exactly as the model read it.
 - **Titles:**
   - The first message's opening (60 characters) is the title at once.
@@ -194,7 +194,8 @@ Everything an Organization or an End User writes is sealed inside the service be
   - A call whose arguments break its tool's `parameters` gets `problem: "invalidArguments"`, keeps its arguments, and gives up to 10 `violations` (a JSON pointer and the validator's message, such as `/currency must be string`), so the model can correct the call. The check stops at the first failing keyword, with the alternatives of an `anyOf` or `oneOf`; a check that fails while running gives no violation. Each called tool's schema is compiled once per round: up to about 45 ms for 16 KB, plus about 40 ms at most for the patterns of the whole Assistant. A pattern refused when the Assistant is saved can still take about 230 ms to compile, RE2's own limit; a pattern RE2 refuses spends the budget too, and once it is spent no further pattern is compiled. Checking a 16 KB schema against valid arguments near the 1 MB answer cap can still take about two seconds, which was accepted rather than capping argument size.
   - None of them runs a handler.
   - The round is stored and the lease released in one transaction, then each call is sent as `tool.call`, then `turn.toolResultsRequired`. Nothing waits on the server, so a restart loses nothing.
-  - A results Turn must name the Turn of the open round and answer each of its calls exactly once, otherwise 409 `toolResultsMismatch`. A message while a round is open gets 409 `toolResultsRequired`; ticket 16 closes such calls. Refusals write nothing.
+  - A results Turn must name the Turn of the open round and answer each of its calls exactly once, otherwise 409 `toolResultsMismatch`. A message while a round is open gets 409 `toolResultsRequired`. Refusals write nothing.
+  - Besides `ok` and `error`, a result may be `{status: "cancelled" | "timed_out" | "interrupted", message}`: the outcome is unknown, and the service's instructions tell the model to claim neither success nor failure and to offer to check with a reading tool, or ask the End User.
   - Each outcome is cut to 32 KB of UTF-8 JSON by the same function as the SDK's: a longer one keeps a prefix of its serialized result, or message, as a string, with a note asking for a narrower query. A result nested more than 64 levels is refused with 400. The service never acts on a result's content.
   - At most 8 rounds per End User message: the request that answers the 8th round's results carries `tool_choice: "none"`, and calls returned anyway fail the Turn, so no round stays open.
 - **Credentials:** a missing, forged or tampered token, a token for another Assistant, or an API key gets 401 `unauthenticated`. An expired token gets 401 `tokenExpired`.
@@ -208,7 +209,7 @@ Everything an Organization or an End User writes is sealed inside the service be
 - **Events:** each `seq` starts at 1 for every Turn and is copied to the SSE `id`.
   - `turn.started {turnID, expiresAt}` comes first.
   - Then `text.delta` events.
-  - Then, for a round, one `tool.call {callID, name, arguments, problem?, violations?}` per call.
+  - Then, for a round, one `tool.call {callID, name, arguments, problem?, violations?, timeoutSeconds?}` per call.
   - Then exactly one terminal event: `turn.completed`, `turn.toolResultsRequired`, or `turn.failed` with `failure.reason` set to `modelUnavailable`, `modelMismatch`, `modelFailed` or `turnExpired`.
 - A body not sent as `application/json` gets a 415 and an invalid body a 400, both before any stream opens.
 
@@ -226,7 +227,13 @@ client.unregisterTool("getBalance");
 client.close();
 ```
 
-- **Client Tools:** when a Turn ends on calls, `sendMessage` runs every call at once and opens one results Turn with all of them in call order, until the model answers; it resolves with that final outcome, and `onEvent` sees the events of every Turn. A returned value becomes `{status: "ok", result}`, a throw `{status: "error", message}`. A call with a `problem`, or without a registered handler, gets an error result, with the violations when there are some, and never runs a handler. `close()` or the caller's abort stops the wait.
+- **Client Tools:** when a Turn ends on calls, `sendMessage` runs every call at once and opens one results Turn with all of them in call order, until the model answers; it resolves with that final outcome, and `onEvent` sees the events of every Turn. A returned value becomes `{status: "ok", result}`, a throw `{status: "error", message}`. A call with a `problem`, or without a registered handler, gets an error result, with the violations when there are some, and never runs a handler. `close()` or the caller's abort stops the wait and sends nothing.
+- **Every call ends with one result.** Each handler gets its own `AbortSignal`. Until the call is stopped, a returned value or a throw is its real result. A timeout or a newer message stops it, aborting its signal, with two seconds of grace from that stop: a value returned within them is kept; a throw after the stop, or nothing, gives the uncertain status; anything later is ignored and sends nothing. Results that settled before a stop are kept. `close()` and the caller's abort are not stops: they end the wait at once, and nothing is sent.
+  - **Timeout:** the call is stopped once its deadline (`timeoutSeconds`) has passed by the clock, when its timer fires; a timer the browser woke late stops it then, and a timer woken early waits again. A call stopped this way that returns nothing becomes `timed_out`.
+  - **New message:** sending a message while a round runs stops its handlers, which otherwise become `cancelled`; their results are sent in one results Turn, which the model answers, and then the message is sent. A round the superseded chain still receives is answered `cancelled` at once, without running a handler (a call with a `problem`, or without a handler, keeps its error). Messages keep the order they were sent in. A send whose signal is already aborted stops nothing.
+  - **Reload, closed tab, other device:** `read()` closes a round that no Turn of this client is handling, and whose results Turn is not open, as `interrupted` (a call the service marked with a problem keeps its error), without running a handler; it waits for the model's answer and returns the history read again. A round that answer ends on is declined with an error result, without running anything, since reading history never runs a tool. If that closure cannot be sent, `read()` returns the history as it is, and the next `read()` tries again. A message refused with 409 `toolResultsRequired` does the same with the caller's signal and `onEvent`, then is sent again once the service has taken the interrupted results; otherwise the send fails with the closure's failure. Opening the Conversation on a second page while the first still runs the round closes it too; the first page's results are then refused.
+  - **Results refused** (`toolResultsMismatch` or `turnInProgress`, another page answered first): the send stops there and fails with `code`; nothing is sent again, and `read()` gives the stored state.
+- **Failures:** a 409 keeps the service's code in `code`, such as `turnInProgress`.
 - **One send at a time:** a message sent on a Conversation while the client is still answering an earlier one, its Client Tools included, waits for that answer.
 - **Lost streams:** a Turn recovered from history that ended on calls runs them only while they are still outstanding.
 

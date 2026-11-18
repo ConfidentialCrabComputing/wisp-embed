@@ -46,6 +46,8 @@ describe("turn events", () => {
     expect(turnEventSchema.safeParse({ ...call, arguments: ["EUR"] }).success).toBe(false);
     expect(turnEventSchema.safeParse({ ...call, callID: "" }).success).toBe(false);
     expect(turnEventSchema.parse({ seq: 3, kind: "turn.toolResultsRequired" })).toEqual({ seq: 3, kind: "turn.toolResultsRequired" });
+    expect(turnEventSchema.parse({ ...call, timeoutSeconds: 120 })).toMatchObject({ timeoutSeconds: 120 });
+    expect(turnEventSchema.safeParse({ ...call, timeoutSeconds: 121 }).success).toBe(false);
   });
 
   it("keeps the Assistant id a single path segment", () => {

@@ -23,6 +23,7 @@ export const toolCallSchema = z.object({
   arguments: jsonObjectSchema,
   problem: z.enum(toolCallProblems).optional(),
   violations: z.array(z.string().max(maxViolationLength)).max(maxViolations).optional(),
+  timeoutSeconds: z.int().min(1).max(120).optional(),
 });
 
 export type ToolCall = z.infer<typeof toolCallSchema>;

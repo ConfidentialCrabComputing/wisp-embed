@@ -29,6 +29,7 @@ export class RequestFailed extends Error {
   constructor(
     readonly reason: LocalFailureReason,
     readonly httpStatus?: number,
+    readonly code?: string,
   ) {
     super(reason);
   }
@@ -42,6 +43,14 @@ export function jsonOf(text: string): unknown {
   }
 }
 
+function errorCodeOf(text: string): string | undefined {
+  const body = jsonOf(text);
+  if (typeof body === "object" && body !== null && "error" in body && typeof body.error === "string") {
+    return body.error;
+  }
+  return undefined;
+}
+
 async function unauthorizedKind(response: Response | undefined): Promise<"tokenExpired" | "other" | "bodyLost"> {
   if (response?.status !== 401) {
     return "other";
@@ -53,8 +62,7 @@ async function unauthorizedKind(response: Response | undefined): Promise<"tokenE
   if (text === undefined) {
     return "bodyLost";
   }
-  const body = jsonOf(text);
-  if (typeof body === "object" && body !== null && "error" in body && body.error === tokenExpired) {
+  if (errorCodeOf(text) === tokenExpired) {
     return "tokenExpired";
   }
   return "other";
@@ -126,6 +134,9 @@ export function createTransport(options: TransportOptions): Transport & { close:
 export async function failureOf(answer: Answer): Promise<RequestFailed> {
   if (!isResponse(answer)) {
     return new RequestFailed(answer);
+  }
+  if (answer.status === 409) {
+    return new RequestFailed("requestRejected", 409, errorCodeOf(await answer.text().catch(() => "")));
   }
   await answer.body?.cancel().catch(() => undefined);
   if (answer.status === 401) {

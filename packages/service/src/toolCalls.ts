@@ -24,7 +24,12 @@ interface DraftCall {
 interface CallDrafts {
   add: (deltas: ToolCallDelta[]) => number;
   count: () => number;
-  finish: (parametersByName: ReadonlyMap<string, object>) => ToolCall[];
+  finish: (definitions: ReadonlyMap<string, ToolDefinition>) => ToolCall[];
+}
+
+interface ToolDefinition {
+  parameters: object;
+  timeoutSeconds: number;
 }
 
 const invalidRound = () => new TurnFailure("modelFailed", "toolCallsInvalid");
@@ -39,13 +44,14 @@ function argumentsOf(text: string): ToolCall["arguments"] | undefined {
   return jsonObjectSchema.safeParse(parsed).data;
 }
 
-function finishCall(draft: DraftCall, defined: boolean, check: ArgumentsCheck | undefined): ToolCall {
+function finishCall(draft: DraftCall, definition: ToolDefinition | undefined, check: ArgumentsCheck | undefined): ToolCall {
   const parsed = argumentsOf(draft.argumentsText);
   const call: ToolCall = { callID: draft.callID, name: draft.name, arguments: parsed ?? {} };
-  if (!defined) {
+  if (!definition) {
     call.problem = "unknownTool";
     return call;
   }
+  call.timeoutSeconds = definition.timeoutSeconds;
   if (!parsed) {
     call.problem = "malformedArguments";
     return call;
@@ -67,7 +73,8 @@ function finishCall(draft: DraftCall, defined: boolean, check: ArgumentsCheck | 
  * are not a JSON object of at most 64 levels, or whose arguments break its
  * tool's parameters schema (with the violations found; each tool's schema is
  * compiled once per round), is kept with its problem, so its handler never
- * runs; malformed arguments become empty ones.
+ * runs; malformed arguments become empty ones. A call to a defined tool
+ * carries that tool's timeout.
  */
 export function createCallDrafts(): CallDrafts {
   const drafts = new Map<number, DraftCall>();
@@ -88,7 +95,7 @@ export function createCallDrafts(): CallDrafts {
       return added;
     },
     count: () => drafts.size,
-    finish: (parametersByName) => {
+    finish: (definitions) => {
       const ordered = [...drafts.entries()].sort(([left], [right]) => left - right).map(([, draft]) => draft);
       const callIDs = new Set(ordered.map((draft) => draft.callID));
       if (callIDs.size !== ordered.length || ordered.some((draft) => !draft.callID || draft.callID.length > maxCallIDLength || !draft.name)) {
@@ -96,12 +103,12 @@ export function createCallDrafts(): CallDrafts {
       }
       const checks = new Map<string, ArgumentsCheck | undefined>();
       for (const draft of ordered) {
-        const parameters = parametersByName.get(draft.name);
-        if (parameters && !checks.has(draft.name)) {
-          checks.set(draft.name, argumentsCheck(parameters));
+        const definition = definitions.get(draft.name);
+        if (definition && !checks.has(draft.name)) {
+          checks.set(draft.name, argumentsCheck(definition.parameters));
         }
       }
-      return ordered.map((draft) => finishCall(draft, parametersByName.has(draft.name), checks.get(draft.name)));
+      return ordered.map((draft) => finishCall(draft, definitions.get(draft.name), checks.get(draft.name)));
     },
   };
 }

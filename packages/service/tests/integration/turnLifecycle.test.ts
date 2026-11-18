@@ -78,7 +78,7 @@ describe("one Turn at a time", () => {
     stack.fake.set({ frameDelayMs: 60 });
     const first = stack.conversation.sendMessage("first");
     await untilModelCalled();
-    expect(await anotherTab().sendMessage("second")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409 });
+    expect(await anotherTab().sendMessage("second")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409, code: "turnInProgress" });
     expect(await first).toMatchObject({ status: "completed" });
     expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage"]);
   });
@@ -124,7 +124,7 @@ describe("one Turn at a time", () => {
     const conversationID = stack.conversation.conversationID;
     const scope = conversationScope(createKeyring(rootKey), { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserID });
     await acceptTurn(database, scope, conversationID, { kind: "message", text: "lost in a crash", provisionalTitle: "lost in a crash" }, 60);
-    expect(await stack.conversation.sendMessage("blocked")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409 });
+    expect(await stack.conversation.sendMessage("blocked")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409, code: "turnInProgress" });
     await database.query("UPDATE conversations SET turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [conversationID]);
     expect(await stack.conversation.sendMessage("after the crash")).toMatchObject({ status: "completed" });
     expect(await entryKinds(conversationID)).toEqual(["endUserMessage", "turnFailed", "endUserMessage", "assistantMessage"]);

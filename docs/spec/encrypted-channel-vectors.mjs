@@ -200,6 +200,13 @@ async function build() {
   assert.throws(() => unpad(oversizedPad), /bad_frame/);
   assert.equal(unpad(cat(u32(60), new Uint8Array(60))).length, 0);
 
+  // pad_len read as a signed number, or 4 + pad_len computed in 32 bits, would let these through.
+  const hugePads = [0x80000000, 0xffffffff].map((padLen) => {
+    const plaintext = cat(u32(padLen), new Uint8Array(60));
+    assert.throws(() => unpad(plaintext), /bad_frame/);
+    return { plaintext: hex(plaintext), pad_len: padLen, result: "bad_frame" };
+  });
+
   const decide = makeWindow();
   const window = [0, 1, 1, 5, 3, 3, 2000, 976, 975, 5, 2000, 2001].map((counter) => ({ counter, result: decide(counter) }));
 
@@ -275,6 +282,10 @@ async function build() {
       note: "lengths in bytes; padded_plaintext_length is len(u32(pad_len) ‖ payload ‖ padding), before sealing",
       request: requestPadding,
       stream_event: eventPadding,
+      rejected_plaintext_huge_pad_len: {
+        note: "64 bytes of opened plaintext each, with pad_len 0x80000000 and 0xFFFFFFFF: both negative when read as a signed 32-bit number, and 4 + 0xFFFFFFFF wraps to 3 in 32 bits",
+        plaintexts: hugePads,
+      },
       rejected_plaintext: {
         note: "64 bytes of opened plaintext whose pad_len is 61, one more than len(plaintext) - 4",
         plaintext: hex(oversizedPad),

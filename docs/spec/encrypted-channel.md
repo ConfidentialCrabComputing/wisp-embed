@@ -335,7 +335,7 @@ All values are in [`encrypted-channel-vectors.json`](./encrypted-channel-vectors
 | `request` | Head, payload, padding to 256, nonce, the HTTP body | Counter 7 |
 | `response` | Three stream frames (head, two coalesced deltas, terminal with FIN), each with payload, padding, nonce, frame and SSE line | The response to counter 7 |
 | `rejected` | The same request frame sent twice (`counter_replayed`), a tampered frame (`bad_frame`), a stream frame opened out of order, and a sequence of counters with the window's decision for each | |
-| `padding` | Payload length and padded plaintext length at the boundaries of both padding rules, and a plaintext rejected for its `pad_len` (`bad_frame`) | Request payloads of 0, 252, 253, 508 and 509 bytes, stream event payloads of 1, 60, 61, 124 and 125 bytes, a 64-byte plaintext with `pad_len` 61 |
+| `padding` | Payload length and padded plaintext length at the boundaries of both padding rules, and plaintexts rejected for their `pad_len` (`bad_frame`) | Request payloads of 0, 252, 253, 508 and 509 bytes, stream event payloads of 1, 60, 61, 124 and 125 bytes, 64-byte plaintexts with `pad_len` 61, `0x80000000` and `0xFFFFFFFF` |
 
 The keys every implementation must reach:
 

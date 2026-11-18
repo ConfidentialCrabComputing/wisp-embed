@@ -204,6 +204,21 @@
       "plaintext": "0000003d000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
       "pad_len": 61,
       "result": "bad_frame"
+    },
+    "rejected_plaintext_too_short": {
+      "note": "opened plaintexts of 0 and 3 bytes, too short to hold pad_len; a request frame sealed over the empty one is exactly 20 bytes and passes the length check",
+      "plaintexts": [
+        {
+          "plaintext": "",
+          "plaintext_length": 0,
+          "result": "bad_frame"
+        },
+        {
+          "plaintext": "000000",
+          "plaintext_length": 3,
+          "result": "bad_frame"
+        }
+      ]
     }
   }
 }

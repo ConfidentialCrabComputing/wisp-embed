@@ -207,6 +207,18 @@ async function build() {
     return { plaintext: hex(plaintext), pad_len: padLen, result: "bad_frame" };
   });
 
+  // No room for pad_len at all: reading it out of bounds, or len(plaintext) - 4 unsigned, would not give bad_frame.
+  const shortPlaintexts = [0, 3].map((length) => {
+    const plaintext = new Uint8Array(length);
+    assert.throws(() => unpad(plaintext), /bad_frame/);
+    return { plaintext: hex(plaintext), plaintext_length: length, result: "bad_frame" };
+  });
+
+  // The empty one is reachable: sealed, it is a 20-byte request frame that opens.
+  const emptyFrame = cat(u32(8), await seal(c.kC2E, 8, 0, new Uint8Array(0)));
+  assert.equal(emptyFrame.length, 20);
+  assert.equal((await open(e.kC2E, 8, 0, emptyFrame.slice(4))).length, 0);
+
   const decide = makeWindow();
   const window = [0, 1, 1, 5, 3, 3, 2000, 976, 975, 5, 2000, 2001].map((counter) => ({ counter, result: decide(counter) }));
 
@@ -291,6 +303,10 @@ async function build() {
         plaintext: hex(oversizedPad),
         pad_len: 61,
         result: "bad_frame",
+      },
+      rejected_plaintext_too_short: {
+        note: "opened plaintexts of 0 and 3 bytes, too short to hold pad_len; a request frame sealed over the empty one is exactly 20 bytes and passes the length check",
+        plaintexts: shortPlaintexts,
       },
     },
   };

@@ -31,6 +31,7 @@ Constants:
 | `WINDOW` | 1024 |
 | `REFRESH` | 900 s: the client opens a new channel when its channel is this old |
 | `LIFETIME` | 1800 s: the enclave accepts no new request on a channel older than this |
+| `RETRY_MAX` | 60 s: the longest wait the client takes from a `Retry-After` header (section 10) |
 | `COALESCE` | 50 ms |
 | `MAX_REQUEST` | 2^25 bytes of padded plaintext (32 MiB) |
 | `MAX_EVENT` | 2^20 bytes of padded plaintext (1 MiB) |
@@ -248,7 +249,7 @@ The enclave decides every channel error except `counter_replayed` before it reco
 | `bad_frame` | Unknown | Handshake. Idempotent method: seal under the new channel and send, once. Any other method: do not resend. Report `request_rejected`. |
 | `counter_replayed` | A copy of this frame was accepted earlier | Do not resend. Report `response_lost`. |
 | Connection lost, timeout, or any other error status (a `5xx`, a gateway's `403`), before any frame opened | Unknown | Do not resend. Report `response_lost`. |
-| `busy` | No, for an honest enclave (section 8.1) | Do not resend. Report `busy` to the caller with the time from `Retry-After`, so the interface can say when to try again. The SDK does not wait and sets no timer. For `busy` on the handshake route see section 9. |
+| `busy` | No, for an honest enclave (section 8.1) | Do not resend. Report `busy` to the caller with the retry time from `Retry-After`, capped at `RETRY_MAX` (section 10), so the interface can say when to try again; with a missing or unparsable `Retry-After` the report carries no retry time. The SDK does not wait and sets no timer. For `busy` on the handshake route see section 9. |
 | `too_large` | No, for an honest enclave (section 8.1) | Do not resend. Report `too_large` to the caller. |
 | Any failure after one frame opened | Yes | Do not resend. Report `stream_broken`. |
 
@@ -287,8 +288,9 @@ Three things remain that whoever terminates TLS can still do. All three are acce
 - A channel belongs to one SDK instance and lives in the memory of one enclave instance. Nothing about it is stored.
 - The client opens a new channel when its current one is `REFRESH` old, when the Session Token is renewed, and after `unknown_channel` or `bad_frame`. Every new channel is a full handshake with a fresh nonce, key and quote, so re-verification and re-keying are one step.
 - A handshake can fail in two ways, and the client acts differently on each. Nothing is sealed without a verified channel in either case.
-  - **Verification failed** (any check of section 3.4): the client stops sending for good and reports `attestation_failed`.
-  - **The handshake did not complete** (connection lost, timeout, `5xx`, `busy`, `attestation_unavailable`, `bad_handshake`): the request that needed the channel is reported as `channel_failed`. The next request tries the handshake again, but not before the time in `Retry-After` when one was given; a request made before that time is reported as `channel_failed` without a handshake. The client does not retry in the background.
+  - **Verification failed** (any check of section 3.4): the client stops sending for good and reports `attestation_failed`. Embed pins or collateral that were fetched and then fail their own verification (a bad signature, out of date) are a failure of check 2 and belong here.
+  - **The handshake did not complete** (connection lost, timeout, `5xx`, `busy`, `attestation_unavailable`, `bad_handshake`, or the Embed pins or the collateral that check 2 needs could not be fetched: connection lost, timeout or an error status from pins-worker): the request that needed the channel is reported as `channel_failed`. The next request tries the handshake again, with a fresh fetch of whatever could not be fetched, but not before the retry time when the handshake answer gave one; a request made before that time is reported as `channel_failed` without a handshake. The client does not retry in the background.
+  - **The retry time** comes from the `Retry-After` header of the handshake answer, read as section 10 says: whole seconds, capped at `RETRY_MAX`, and a missing or unparsable value is no wait, so the next request handshakes at once. The header is in the clear and unauthenticated; without the cap one forged or misconfigured answer would stop the SDK instance from ever opening a channel again. `channel_failed` carries the retry time when one was given, also for a request refused before that time, so the interface can say when to try again, as it can for `busy` on the tunnel route (section 8.2).
 - The client sends no new request on a channel that is `REFRESH` old, also while a new handshake cannot complete. It does not fall back to the old channel, so no request is sealed under a verification older than `REFRESH`.
 - Requests already sent on the old channel finish there; new requests use the new one.
 - The enclave answers `unknown_channel` to a new request on a channel older than `LIFETIME`, and erases its keys once its last response has ended. A response in flight at `LIFETIME` runs to its end.
@@ -309,12 +311,19 @@ Content-Type: application/json
 |---|---|---|---|
 | `bad_handshake` | 400 | handshake | Malformed body, wrong `v`, wrong lengths, invalid point. |
 | `attestation_unavailable` | 503 | handshake | The enclave could not produce a quote. |
-| `busy` | 429 | both | Rate limit; `Retry-After` says when. The handshake costs a quote and MUST be rate-limited. |
+| `busy` | 429 | both | Rate limit; `Retry-After` says when, in the format below. The handshake costs a quote and MUST be rate-limited. |
 | `unknown_channel` | 404 | tunnel | No such channel: never existed, expired, or erased. |
 | `bad_frame` | 400 | tunnel | Shorter than 20 bytes, did not open, or bad padding or payload layout. |
 | `too_large` | 413 | tunnel | Plaintext over `MAX_REQUEST`. |
 | `counter_too_old` | 409 | tunnel | Counter below the window. |
 | `counter_replayed` | 409 | tunnel | Counter already accepted. |
+
+`Retry-After` is a whole number of seconds in decimal digits (`Retry-After: 30`). The enclave MUST NOT send the date form that HTTP also allows. The client applies one rule on both routes:
+
+- A value made of decimal digits only is a wait of that many seconds from the moment the answer arrived, capped at `RETRY_MAX`: a larger value counts as `RETRY_MAX`.
+- A missing header or any other value (a date, a sign, a fraction, empty) is no wait and no retry time.
+
+The retry time the client acts on (section 9) and the one it reports to the caller (sections 8.2 and 9) are both the capped one.
 
 The enclave gives the same `bad_frame` for every way a frame can be malformed. Everything the application has to say, including authentication failures, limits and validation errors, is a sealed response with its own status in `head`.
 

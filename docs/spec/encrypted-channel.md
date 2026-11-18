@@ -126,7 +126,7 @@ In this mode checks 3 and 4 prove only that the service builds its report data c
 The client accepts the switch only in these places and MUST reject it anywhere else:
 
 - **Browser:** the client reads `location.hostname` of its own document. The switch is accepted only when it is exactly `localhost`, `127.0.0.1` or `[::1]`.
-- **Node:** the switch is accepted only when the host of the service URL the client was given is exactly one of the same three.
+- **Node:** the client parses the service URL it was given with the WHATWG URL parser (`new URL`) and reads its `hostname`. The switch is accepted only when it is exactly one of the same three. The port plays no part, and neither does anything before an `@`: `http://localhost@evil.example` has the `hostname` `evil.example`.
 
 No other name counts, including a subdomain of `localhost` and any other loopback address. The switch is set only by the code that creates the SDK instance. It is never read from a URL, from storage or from a response of the service.
 
@@ -288,8 +288,8 @@ Channel errors are in the clear and unauthenticated. Whoever terminates TLS can 
 
 Three things remain that whoever terminates TLS can still do. All three are accepted for v1; the same party can already drop all traffic.
 
-- **Duplicate a Turn through the resend.** Hold a Turn back, answer `unknown_channel` in its place, wait for the SDK to read the Conversation and resend, and then deliver the first copy, so the Turn runs twice. It costs a duplicated message and usage counted twice; nothing is read or changed. A unique constraint on the message id in the Conversation store would close this case; v1 does not require it.
-- **Duplicate a Turn through `busy` or `too_large`.** Deliver a Turn and answer `busy` or `too_large` in its place. The caller is told the Turn did not run, the End User sends the message again under a new message id, and it runs twice. This can be repeated on every attempt. The cost is the same as in the first case: duplicated messages and usage counted twice; nothing is read or changed.
+- **Duplicate a Turn through the resend.** Hold a Turn back, answer `unknown_channel` in its place, wait for the SDK to read the Conversation and resend, and then deliver the first copy, so the Turn runs twice. Whoever does this reads nothing and changes no request. The cost is a duplicated message, usage counted twice, and every tool call of the duplicated Turn run twice, so an action with a side effect happens twice. A unique constraint on the message id in the Conversation store would close this case; v1 does not require it.
+- **Duplicate a Turn through `busy` or `too_large`.** Deliver a Turn and answer `busy` or `too_large` in its place. The caller is told the Turn did not run, the End User sends the message again under a new message id, and it runs twice. This can be repeated on every attempt. The cost is the same as in the first case: whoever does this reads nothing and changes no request, and each duplicate means a duplicated message, usage counted twice, and every tool call of the duplicated Turn run twice.
 - **Deliver late.** Hold any request back and deliver it later, and so after requests the client sent after it, for as long as the channel is younger than `LIFETIME` and the counter is not below the window. A held PUT delivered late overwrites a newer one. The caller of a resent idempotent request is not told that a copy is still outstanding.
 
 ## 9. Channel lifetime

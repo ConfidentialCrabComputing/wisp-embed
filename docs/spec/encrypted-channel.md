@@ -29,7 +29,7 @@ Constants:
 | `LABEL_KEY` | `utf8("wisp-embed/channel/v1/key")` |
 | `LABEL_KDF` | `utf8("wisp-embed/channel/v1/kdf")` |
 | `WINDOW` | 1024 |
-| `REFRESH` | 900 s: the client opens a new channel when its channel is this old |
+| `REFRESH` | 900 s: a request made when the channel is this old opens a new channel first |
 | `LIFETIME` | 1800 s: the enclave accepts no new request on a channel older than this |
 | `RETRY_MAX` | 60 s: the longest wait the client takes from a `Retry-After` header (section 10) |
 | `COALESCE` | 50 ms |
@@ -286,7 +286,7 @@ Three things remain that whoever terminates TLS can still do. All three are acce
 ## 9. Channel lifetime
 
 - A channel belongs to one SDK instance and lives in the memory of one enclave instance. Nothing about it is stored.
-- The client opens a new channel when its current one is `REFRESH` old, when the Session Token is renewed, and after `unknown_channel` or `bad_frame`. Every new channel is a full handshake with a fresh nonce, key and quote, so re-verification and re-keying are one step.
+- A new channel is opened by the next request, not on a timer. The first request made when the current channel is `REFRESH` old, or after the Session Token was renewed, opens a new channel before it is sent, and so waits for one handshake, quote included. The client has no timer for this, and an idle client makes no handshake. The client also opens a new channel after `unknown_channel` or `bad_frame`. Every new channel is a full handshake with a fresh nonce, key and quote, so re-verification and re-keying are one step.
 - A handshake can fail in two ways, and the client acts differently on each. Nothing is sealed without a verified channel in either case.
   - **Verification failed** (any check of section 3.4): the client stops sending for good and reports `attestation_failed`. Embed pins or collateral that were fetched and then fail their own verification (a bad signature, out of date) are a failure of check 2 and belong here.
   - **The handshake did not complete** (connection lost, timeout, `5xx`, `busy`, `attestation_unavailable`, `bad_handshake`, or the Embed pins or the collateral that check 2 needs could not be fetched: connection lost, timeout or an error status from pins-worker): the request that needed the channel is reported as `channel_failed`. The next request tries the handshake again, with a fresh fetch of whatever could not be fetched, but not before the retry time when the handshake answer gave one; a request made before that time is reported as `channel_failed` without a handshake. The client does not retry in the background.

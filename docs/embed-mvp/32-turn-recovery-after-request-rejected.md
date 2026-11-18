@@ -6,9 +6,11 @@
 
 **The rule.** After `request_rejected` the SDK reads the Conversation and sends the Turn again when the id is absent, within the bound that section states: at most two sends, the same id on both, and never after a read that did not complete. When the id is there, the SDK carries on from what it read. After `response_lost` it never resends. After `stream_broken` it acts as after `response_lost`: it never resends, and reads the Conversation. A `200` whose body is not an event stream (a captive portal's page) is `stream_broken`.
 
-**The running flag.** The Conversation read returns whether a Turn is running on the Conversation. The service knows through the rule of ticket 12 that only one Turn runs per Conversation. A Turn that no instance is running any more (the enclave restarted mid-Turn) is not reported as running, so the wait below cannot last for ever.
+**The running Turn.** The Conversation read returns the message id of the Turn that is running on the Conversation, when one is; it is an id, not a flag for the Conversation, because the running Turn can be another one (started from another tab of the same End User). The service knows through the rule of ticket 12 that only one Turn runs per Conversation. A Turn that no instance is running any more (the enclave restarted mid-Turn) is not reported as running, so the wait below cannot last for ever.
 
-**The wait.** If the read shows the message id and the Turn has ended, the SDK shows what the Turn stored. If it shows the message id and the Turn is running, the SDK reports the Turn as unfinished and reads the Conversation again every 2 seconds until a read no longer says the Turn is running, then shows what is stored. The service ends the wait; the SDK has no timeout for it. A read of the wait that does not complete ends the wait, and the caller gets the error of that read. The wait sends no Turn.
+**The wait.** The Turn has ended when the read shows its message id and does not name it as running. If the read shows the message id and the Turn has ended, the SDK shows what the Turn stored, also while another Turn is running on the Conversation. If it shows the message id and names it as the running Turn, the SDK reports the Turn as unfinished and reads the Conversation again every 2 seconds until a read no longer names the SDK's own message id as running, then shows what is stored. The service ends the wait; the SDK has no timeout for it. A read of the wait that does not complete ends the wait, and the caller gets the error of that read. The wait sends no Turn.
+
+**A read without the message id.** After `response_lost` or `stream_broken`, a Conversation read that does not show the message id, or does not complete, ends the recovery: the caller gets `response_lost` or `stream_broken`, the error that led to the read. The SDK does not resend and does not read again.
 
 **Blocked by:** 12 (Stored Conversations and End User history), 20 (Encrypted channel implementation).
 
@@ -19,7 +21,9 @@
 - [ ] A Turn whose Conversation read does not complete is not resent and ends as `request_rejected`.
 - [ ] After `response_lost` no second send leaves the SDK.
 - [ ] The Conversation read returns the message id of each stored Turn.
-- [ ] The Conversation read returns whether a Turn is running on the Conversation.
+- [ ] The Conversation read returns the message id of the Turn that is running on the Conversation, when one is.
+- [ ] After `response_lost` or `stream_broken`, a Conversation read that does not show the message id, or does not complete, gives the caller `response_lost` or `stream_broken` with no second send and no further read.
+- [ ] A Turn that has ended is shown with its stored outcome while another Turn is running on the same Conversation.
 - [ ] A Turn whose stream broke mid-run is shown as unfinished and then with its stored outcome, with no second send.
 - [ ] A Turn interrupted by an enclave restart is not reported as running, and the End User can send again.
 - [ ] A `200` with a body that is not an event stream yields `stream_broken`, no resend and a Conversation read.

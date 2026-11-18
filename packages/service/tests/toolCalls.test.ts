@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { createCallDrafts } from "../src/toolCalls.js";
 import { TurnFailure } from "../src/turnFailure.js";
 
-const defined = new Set(["getBalance", "refund"]);
+const defined = new Map<string, object>([
+  ["getBalance", { type: "object", properties: { currency: { type: "string" } } }],
+  ["refund", { type: "object", properties: { amount: { type: "number", minimum: 1 } }, required: ["amount"], additionalProperties: false }],
+]);
 
 function finished(deltas: Parameters<ReturnType<typeof createCallDrafts>["add"]>[0][]) {
   const drafts = createCallDrafts();
@@ -28,14 +31,14 @@ describe("streamed tool calls", () => {
   it("are joined by index from interleaved fragments and ordered by index", () => {
     expect(
       finished([
-        [{ index: 1, id: "call_", type: "function", function: { name: "ref", arguments: "" } }],
+        [{ index: 1, id: "call_", type: "function", function: { name: "ref", arguments: '{"amount":' } }],
         [{ index: 0, id: "call_a", function: { name: "getBalance", arguments: '{"curr' } }],
-        [{ index: 1, id: "b", function: { name: "und", arguments: "" } }],
+        [{ index: 1, id: "b", function: { name: "und", arguments: "2}" } }],
         [{ index: 0, function: { arguments: 'ency":"EUR"}' } }],
       ]),
     ).toEqual([
       { callID: "call_a", name: "getBalance", arguments: { currency: "EUR" } },
-      { callID: "call_b", name: "refund", arguments: {} },
+      { callID: "call_b", name: "refund", arguments: { amount: 2 } },
     ]);
   });
 
@@ -62,6 +65,19 @@ describe("streamed tool calls", () => {
       { callID: "c5", name: "getBalance", arguments: {}, problem: "malformedArguments" },
       { callID: "c6", name: "getBalance", arguments: JSON.parse(deep) as Record<string, unknown> },
     ]);
+  });
+
+  it("keep calls whose arguments break their tool's parameters, with the violations, so they never run", () => {
+    const call = (index: number, name: string, text: string) => [{ index, id: `c${index}`, function: { name, arguments: text } }];
+    expect(finished([call(0, "getBalance", '{"currency":5}'), call(1, "refund", '{"amount":0.5,"note":"x"}'), call(2, "refund", "{}"), call(3, "refund", '{"amount":3}')])).toEqual([
+      { callID: "c0", name: "getBalance", arguments: { currency: 5 }, problem: "invalidArguments", violations: ["/currency must be string"] },
+      { callID: "c1", name: "refund", arguments: { amount: 0.5, note: "x" }, problem: "invalidArguments", violations: ["/ must NOT have additional properties: note"] },
+      { callID: "c2", name: "refund", arguments: {}, problem: "invalidArguments", violations: ["/ must have required property 'amount'"] },
+      { callID: "c3", name: "refund", arguments: { amount: 3 } },
+    ]);
+    const drafts = createCallDrafts();
+    drafts.add(call(0, "broken", "{}"));
+    expect(drafts.finish(new Map([["broken", { type: "object", properties: { a: { $ref: "#/$defs/missing" } } }]]))).toEqual([{ callID: "c0", name: "broken", arguments: {}, problem: "invalidArguments", violations: [] }]);
   });
 
   it("refuse the whole round for a missing, repeated or overlong id, a missing name, another type or more than 16 calls", () => {

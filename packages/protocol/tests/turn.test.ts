@@ -39,6 +39,10 @@ describe("turn events", () => {
     expect(turnEventSchema.parse(call)).toEqual(call);
     expect(turnEventSchema.parse({ ...call, arguments: {}, problem: "unknownTool" })).toMatchObject({ problem: "unknownTool" });
     expect(turnEventSchema.safeParse({ ...call, problem: "other" }).success).toBe(false);
+    expect(turnEventSchema.parse({ ...call, problem: "invalidArguments", violations: ["/currency must be string"] })).toMatchObject({ violations: ["/currency must be string"] });
+    expect(turnEventSchema.safeParse({ ...call, problem: "invalidArguments", violations: Array.from({ length: 11 }, () => "x") }).success).toBe(false);
+    expect(turnEventSchema.safeParse({ ...call, problem: "invalidArguments", violations: ["x".repeat(300)] }).success).toBe(true);
+    expect(turnEventSchema.safeParse({ ...call, problem: "invalidArguments", violations: ["x".repeat(301)] }).success).toBe(false);
     expect(turnEventSchema.safeParse({ ...call, arguments: ["EUR"] }).success).toBe(false);
     expect(turnEventSchema.safeParse({ ...call, callID: "" }).success).toBe(false);
     expect(turnEventSchema.parse({ seq: 3, kind: "turn.toolResultsRequired" })).toEqual({ seq: 3, kind: "turn.toolResultsRequired" });

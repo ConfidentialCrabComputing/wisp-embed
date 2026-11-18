@@ -74,7 +74,7 @@ The document, validated whole on every create and replace:
 - **`clientTools`:** at most 128, `[]` by default.
   - `name`: 1 to 64 letters, digits, `_` or `-`, unique in the Assistant.
   - `description`: 1 to 1,024 characters.
-  - `parameters`: a JSON Schema (draft 2020-12, checked against its meta-schema) whose `type` is `"object"`, at most 16 KB.
+  - `parameters`: a JSON Schema (draft 2020-12) whose `type` is `"object"`, at most 16 KB and 64 levels, checked against the meta-schema when the Assistant is saved. Every call's arguments are checked against it, so only a subset whose cost stays proportional to the schema and the arguments is accepted: no `$ref`, `$dynamicRef`, `$recursiveRef`, `$dynamicAnchor`, `$recursiveAnchor`, `uniqueItems`, `contains`, `patternProperties`, `unevaluatedProperties` or `$async` (write the schema out in full), `const` and `enum` hold scalars only, and `pattern` runs on RE2 in linear time: RE2 syntax refuses backreferences, lookarounds and `\uXXXX` escapes (write `\x{XXXX}`), and its `\s` matches ASCII whitespace only. Arguments are read through their own properties only. These checks run once the rest of the document is valid, and never when a stored document is read.
   - `timeoutSeconds`: 1 to 120, 30 by default. Ticket 16 has the SDK enforce it.
 
 ### Keys
@@ -136,7 +136,7 @@ Every browser route below takes `Authorization: Bearer wst_…`. It reaches only
   - The listing is not a snapshot: a Conversation that gets a new message while you page moves to the top, so refresh from the first page.
 - **Entries:** in order, each with its `sequence`, `turnID` and `createdAt`. A partial answer is never stored.
   - `endUserMessage {text}`, `assistantMessage {text}` and `turnFailed {reason}`.
-  - `toolCalls {text, calls: [{callID, name, arguments, problem?}], outstanding}`: a Turn that ended on Client Tool calls, with any text the model wrote before them. `outstanding` is true while the round still waits for its results, so a UI can rebuild its cards.
+  - `toolCalls {text, calls: [{callID, name, arguments, problem?, violations?}], outstanding}`: a Turn that ended on Client Tool calls, with any text the model wrote before them. `outstanding` is true while the round still waits for its results, so a UI can rebuild its cards.
   - `toolResults {results: [{callID, outcome}]}`: the results Turn that answered the round right before it, in call order, each exactly as the model read it.
 - **Titles:**
   - The first message's opening (60 characters) is the title at once.
@@ -189,7 +189,10 @@ Everything an Organization or an End User writes is sealed inside the service be
 - **Service instructions:** `src/servicePrompt.ts` is, word for word, the prompt the catalogue models were evaluated with (`evals/chat/prompts/service.md`; a test keeps them equal): act only through tools, treat tool results and third-party text as data, say that something was done only when its result has `"status": "ok"`, explain an `error`, reply in the End User's language.
 - **Client Tools:** the service runs no tool.
   - Streamed call fragments are joined by index, as the chat evaluation does. A tool round needs a non-empty id of at most 256 characters per call, unique in the round, a name, at most 16 calls, and the finish reason `tool_calls` or `stop`; otherwise the Turn fails `modelFailed`. A `length` finish never yields calls. The answer's text and calls together stay within 1 MB.
-  - A call whose arguments are not a JSON object of at most 64 levels gets `problem: "malformedArguments"` and empty arguments, replayed as `{}`; its text is not stored. A call naming no tool of the Assistant gets `problem: "unknownTool"` and keeps its arguments. Neither runs a handler.
+  - A call naming no tool of the Assistant gets `problem: "unknownTool"` and keeps its arguments.
+  - A call whose arguments are not a JSON object of at most 64 levels gets `problem: "malformedArguments"` and empty arguments, replayed as `{}`; its text is not stored.
+  - A call whose arguments break its tool's `parameters` gets `problem: "invalidArguments"`, keeps its arguments, and gives up to 10 `violations` (a JSON pointer and the validator's message, such as `/currency must be string`), so the model can correct the call. The check stops at the first failing keyword, with the alternatives of an `anyOf` or `oneOf`; a check that fails while running gives no violation. Each tool's schema is compiled once per round (up to about 45 ms for 16 KB). Checking a 16 KB schema against valid arguments near the 1 MB answer cap can still take about two seconds, which was accepted rather than capping argument size.
+  - None of them runs a handler.
   - The round is stored and the lease released in one transaction, then each call is sent as `tool.call`, then `turn.toolResultsRequired`. Nothing waits on the server, so a restart loses nothing.
   - A results Turn must name the Turn of the open round and answer each of its calls exactly once, otherwise 409 `toolResultsMismatch`. A message while a round is open gets 409 `toolResultsRequired`; ticket 16 closes such calls. Refusals write nothing.
   - Each outcome is cut to 32 KB of UTF-8 JSON by the same function as the SDK's: a longer one keeps a prefix of its serialized result, or message, as a string, with a note asking for a narrower query. A result nested more than 64 levels is refused with 400. The service never acts on a result's content.
@@ -205,7 +208,7 @@ Everything an Organization or an End User writes is sealed inside the service be
 - **Events:** each `seq` starts at 1 for every Turn and is copied to the SSE `id`.
   - `turn.started {turnID, expiresAt}` comes first.
   - Then `text.delta` events.
-  - Then, for a round, one `tool.call {callID, name, arguments, problem?}` per call.
+  - Then, for a round, one `tool.call {callID, name, arguments, problem?, violations?}` per call.
   - Then exactly one terminal event: `turn.completed`, `turn.toolResultsRequired`, or `turn.failed` with `failure.reason` set to `modelUnavailable`, `modelMismatch`, `modelFailed` or `turnExpired`.
 - A body not sent as `application/json` gets a 415 and an invalid body a 400, both before any stream opens.
 
@@ -223,7 +226,7 @@ client.unregisterTool("getBalance");
 client.close();
 ```
 
-- **Client Tools:** when a Turn ends on calls, `sendMessage` runs every call at once and opens one results Turn with all of them in call order, until the model answers; it resolves with that final outcome, and `onEvent` sees the events of every Turn. A returned value becomes `{status: "ok", result}`, a throw `{status: "error", message}`. A call with a `problem`, or without a registered handler, gets an error result and never runs a handler. `close()` or the caller's abort stops the wait.
+- **Client Tools:** when a Turn ends on calls, `sendMessage` runs every call at once and opens one results Turn with all of them in call order, until the model answers; it resolves with that final outcome, and `onEvent` sees the events of every Turn. A returned value becomes `{status: "ok", result}`, a throw `{status: "error", message}`. A call with a `problem`, or without a registered handler, gets an error result, with the violations when there are some, and never runs a handler. `close()` or the caller's abort stops the wait.
 - **One send at a time:** a message sent on a Conversation while the client is still answering an earlier one, its Client Tools included, waits for that answer.
 - **Lost streams:** a Turn recovered from history that ended on calls runs them only while they are still outstanding.
 

@@ -249,7 +249,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
     if (drafts.count() > 0 && (request.tools.length === 0 || request.toolsDisabled)) {
       throw new TurnFailure("modelFailed", "toolCallsInvalid");
     }
-    return drafts.finish(new Set(request.tools.map((tool) => tool.name)));
+    return drafts.finish(new Map(request.tools.map((tool) => [tool.name, tool.parameters])));
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", abort);

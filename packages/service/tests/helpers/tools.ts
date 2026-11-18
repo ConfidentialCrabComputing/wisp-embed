@@ -17,7 +17,7 @@ export interface ScriptedCall {
 export const clientTools = [
   { name: "getBalance", description: "Reads the balance in one currency", parameters: { type: "object", properties: { currency: { type: "string" } }, required: ["currency"] } },
   { name: "createPaymentLink", description: "Creates a payment link", parameters: { type: "object", properties: { amount: { type: "number" } } }, timeoutSeconds: 120 },
-  { name: "refund", description: "Refunds a payment", parameters: { type: "object", properties: {} } },
+  { name: "refund", description: "Refunds a payment", parameters: { type: "object", properties: {}, additionalProperties: false } },
 ];
 
 export function textReply(...parts: string[]): Frame[] {

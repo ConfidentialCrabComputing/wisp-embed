@@ -144,9 +144,33 @@ describe("a Client Tool round trip", () => {
     expect(toolContents(second)[3]).toContain("no handler is registered");
   });
 
+  it("never runs a handler for arguments that break the tool's parameters, and lets the model correct them from the violations", async () => {
+    stack.fake.set({
+      responder: (request) => {
+        const [latest = ""] = toolContents(request).slice(-1);
+        if (request.messages.at(-1)?.role === "tool" && latest.includes("must be string")) {
+          return toolCallReply([{ callID: "retry", name: "getBalance", parts: ['{"currency":"EUR"}'] }]);
+        }
+        if (request.messages.at(-1)?.role === "tool") {
+          return textReply(`Read: ${latest}`);
+        }
+        return toolCallReply([{ callID: "wrong", name: "getBalance", parts: ['{"currency":5}'] }]);
+      },
+    });
+    const handler = vi.fn((_args: Record<string, unknown>) => ({ balance: 7 }));
+    stack.client.registerTool("getBalance", handler);
+    const events: TurnEvent[] = [];
+    expect(await stack.conversation.sendMessage("Balance?", { onEvent: (event) => events.push(event) })).toEqual({ status: "completed", text: 'Read: {"status":"ok","result":{"balance":7}}' });
+    expect(handler.mock.calls.map(([args]) => args)).toEqual([{ currency: "EUR" }]);
+    expect(events.find((event) => event.kind === "tool.call")).toMatchObject({ callID: "wrong", arguments: { currency: 5 }, problem: "invalidArguments", violations: ["/currency must be string"] });
+    expect(toolContents(requestBodies(stack.fake)[1])).toEqual(['{"status":"error","message":"The tool was not run: its arguments do not match its parameters. /currency must be string."}']);
+    const { entries } = await stack.conversation.read();
+    expect(entries[1]).toMatchObject({ kind: "toolCalls", calls: [{ problem: "invalidArguments", violations: ["/currency must be string"] }] });
+  });
+
   it("keeps tool calls, arguments, results and their labels sealed in PostgreSQL, in its statements and out of the logs", async () => {
-    const markers = { argument: "MARKER-ARGUMENT-4b1d", result: "MARKER-RESULT-91ce", preamble: "MARKER-PREAMBLE-77aa", name: "MARKER_TOOL_5e2c" };
-    const labels = ["toolCalls", "toolResults", "unknownTool", "malformedArguments", "getBalance"];
+    const markers = { argument: "MARKER-ARGUMENT-4b1d", result: "MARKER-RESULT-91ce", preamble: "MARKER-PREAMBLE-77aa", name: "MARKER_TOOL_5e2c", property: "MARKER_PROPERTY_0c9a" };
+    const labels = ["toolCalls", "toolResults", "unknownTool", "malformedArguments", "invalidArguments", "additional properties", "getBalance"];
     stack.fake.set({
       responder: (request) => {
         if (request.messages.at(-1)?.role === "tool") {
@@ -156,6 +180,7 @@ describe("a Client Tool round trip", () => {
           { callID: "c", name: "getBalance", parts: [JSON.stringify({ currency: markers.argument })] },
           { callID: "d", name: markers.name, parts: ["{"] },
           { callID: "e", name: "getBalance", parts: ["{"] },
+          { callID: "f", name: "refund", parts: [JSON.stringify({ [markers.property]: 1 })] },
         ];
         return toolCallReply(calls, "tool_calls", markers.preamble);
       },
@@ -198,6 +223,9 @@ describe("Client Tool definitions", () => {
       const refused = await call<{ issues: { path: string; message: string }[] }>(stack.service.url, "PUT", path, { key: stack.key, body: testDocument({ clientTools: tools }) });
       expect([refused.status, refused.body.issues.map((issue) => `${issue.path}: ${issue.message}`)]).toEqual([400, issues]);
     }
+    const tooDeep = JSON.stringify(testDocument({ clientTools: [{ ...tool, parameters: { type: "object", default: "DEEP" } }] })).replace('"DEEP"', `${"[".repeat(10_000)}1${"]".repeat(10_000)}`);
+    const deepRefused = await call<{ issues: { path: string; message: string }[] }>(stack.service.url, "PUT", path, { key: stack.key, rawBody: tooDeep });
+    expect([deepRefused.status, deepRefused.body.issues]).toEqual([400, [{ path: "clientTools.0.parameters", message: "The value is nested more than 64 levels deep" }]]);
     const kept = await call<{ document: { clientTools: unknown[] } }>(stack.service.url, "GET", path, { key: stack.key });
     expect(kept.body.document.clientTools).toEqual(clientTools.map((saved) => ({ timeoutSeconds: 30, ...saved })));
   });

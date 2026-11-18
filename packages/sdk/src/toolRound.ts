@@ -7,7 +7,15 @@ export type ToolHandler = (args: ToolCall["arguments"], context: { signal: Abort
 const problemMessages: Record<NonNullable<ToolCall["problem"]>, string> = {
   malformedArguments: "The tool was not run: its arguments were not a JSON object.",
   unknownTool: "The tool was not run: no tool of this name is defined.",
+  invalidArguments: "The tool was not run: its arguments do not match its parameters.",
 };
+
+function problemMessage(problem: NonNullable<ToolCall["problem"]>, violations: string[] = []): string {
+  if (violations.length > 0) {
+    return `${problemMessages[problem]} ${violations.join("; ")}.`;
+  }
+  return problemMessages[problem];
+}
 
 function failed(message: string): ToolOutcome {
   return { status: "error", message };
@@ -39,7 +47,7 @@ function succeeded(value: unknown): ToolOutcome {
 
 async function outcomeOf(call: ToolCall, handlers: ReadonlyMap<string, ToolHandler>, signal: AbortSignal): Promise<ToolOutcome> {
   if (call.problem) {
-    return failed(problemMessages[call.problem]);
+    return failed(problemMessage(call.problem, call.violations));
   }
   const handler = handlers.get(call.name);
   if (!handler) {

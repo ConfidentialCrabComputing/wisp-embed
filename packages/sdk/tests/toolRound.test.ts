@@ -58,11 +58,19 @@ describe("running a round of Client Tools", () => {
 
   it("never runs a handler for a call with a problem or without a registered handler", async () => {
     const handler = vi.fn(() => "ran");
-    const calls = [toolCall("a", "tool", { problem: "malformedArguments", arguments: {} }), toolCall("b", "tool", { problem: "unknownTool", arguments: {} }), toolCall("c", "missing")];
+    const calls = [
+      toolCall("a", "tool", { problem: "malformedArguments", arguments: {} }),
+      toolCall("b", "tool", { problem: "unknownTool", arguments: {} }),
+      toolCall("c", "missing"),
+      toolCall("d", "tool", { problem: "invalidArguments", violations: ["/currency must be string", "/ must have required property 'amount'"] }),
+      toolCall("e", "tool", { problem: "invalidArguments" }),
+    ];
     expect(await outcomes(calls, { tool: handler })).toEqual([
       { status: "error", message: "The tool was not run: its arguments were not a JSON object." },
       { status: "error", message: "The tool was not run: no tool of this name is defined." },
       { status: "error", message: "The tool was not run: no handler is registered for it in this page." },
+      { status: "error", message: "The tool was not run: its arguments do not match its parameters. /currency must be string; / must have required property 'amount'." },
+      { status: "error", message: "The tool was not run: its arguments do not match its parameters." },
     ]);
     expect(handler).not.toHaveBeenCalled();
   });

@@ -1,8 +1,8 @@
 import { jsonObjectSchema } from "@wisp-embed/protocol/toolResult";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import { z } from "zod";
 import type { Catalogue } from "./catalogue.js";
 import { isUnique, nameSchema, storedText } from "./fieldSchemas.js";
+import { compiles, isJSONSchema, unsupportedSchemaFeatures } from "./jsonSchema.js";
 
 const maxTemplateBytes = 32 * 1024;
 const variableName = "[a-z][A-Za-z0-9]{0,63}";
@@ -12,7 +12,6 @@ const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const hostnamePattern = /^[a-z0-9.-]+$|^\[[0-9a-f:.]+\]$/;
 const encoder = new TextEncoder();
 const maxParametersBytes = 16 * 1024;
-const jsonSchemaValidator = new Ajv2020({ strict: false, validateFormats: false });
 
 function isCanonicalOrigin(value: string): boolean {
   let url: URL;
@@ -50,12 +49,8 @@ const promptSchema = z
     }
   });
 
-function isJSONSchema(schema: object): boolean {
-  try {
-    return jsonSchemaValidator.validateSchema(schema) === true;
-  } catch {
-    return false;
-  }
+function isLongerThanAllowed(parameters: object): boolean {
+  return encoder.encode(JSON.stringify(parameters)).byteLength > maxParametersBytes;
 }
 
 const parametersSchema = jsonObjectSchema.superRefine((parameters, context) => {
@@ -63,13 +58,23 @@ const parametersSchema = jsonObjectSchema.superRefine((parameters, context) => {
   if (parameters.type !== "object") {
     issue('The parameters are a JSON Schema whose type is "object"');
   }
-  if (encoder.encode(JSON.stringify(parameters)).byteLength > maxParametersBytes) {
+  if (isLongerThanAllowed(parameters)) {
     issue("The parameters are longer than 16 KB");
   }
-  if (!isJSONSchema(parameters)) {
-    issue("The parameters are not a valid JSON Schema");
-  }
 });
+
+function parametersIssue(parameters: Record<string, unknown>): string | undefined {
+  if (!jsonObjectSchema.safeParse(parameters).success || parameters.type !== "object" || isLongerThanAllowed(parameters)) {
+    return undefined;
+  }
+  if (!isJSONSchema(parameters)) {
+    return "The parameters are not a valid JSON Schema";
+  }
+  if (!compiles(parameters)) {
+    return `The parameters use what this service does not check: one of ${unsupportedSchemaFeatures.join(", ")}`;
+  }
+  return undefined;
+}
 
 const clientToolSchema = z.strictObject({
   name: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, { message: "A tool name is 1 to 64 letters, digits, underscores or dashes" }),
@@ -122,6 +127,12 @@ export function documentSchemaFor(catalogue: Catalogue, purpose: "create" | "rep
       if (document.model !== undefined && !catalogue.find(document.model)) {
         context.addIssue({ code: "custom", message: "The model is not in the catalogue", path: ["model"] });
       }
+      document.clientTools.forEach((tool, index) => {
+        const message = parametersIssue(tool.parameters);
+        if (message) {
+          context.addIssue({ code: "custom", message, path: ["clientTools", index, "parameters"] });
+        }
+      });
     })
     .transform((document): AssistantDocument => ({ ...document, model: document.model ?? catalogue.defaultModel.modelID }));
 }

@@ -11,13 +11,18 @@ const encoder = new TextEncoder();
 
 const callIDSchema = z.string().min(1).max(maxCallIDLength);
 
-export const toolCallProblems = ["malformedArguments", "unknownTool"] as const;
+export const toolCallProblems = ["malformedArguments", "unknownTool", "invalidArguments"] as const;
+
+export const maxViolations = 10;
+
+export const maxViolationLength = 300;
 
 export const toolCallSchema = z.object({
   callID: callIDSchema,
   name: z.string().min(1),
   arguments: jsonObjectSchema,
   problem: z.enum(toolCallProblems).optional(),
+  violations: z.array(z.string().max(maxViolationLength)).max(maxViolations).optional(),
 });
 
 export type ToolCall = z.infer<typeof toolCallSchema>;

@@ -12,4 +12,3 @@
 - [ ] An observer of the HTTP traffic in a test sees no message content, prompt or Prompt Variable.
 - [ ] Works in a browser test environment and in Node.
 - [ ] A cross-origin request answered with `busy` lets the SDK read the code and `Retry-After`.
-- [ ] An SDK test: after an enclave restart the next Turn is delivered once, and the caller is shown no error.

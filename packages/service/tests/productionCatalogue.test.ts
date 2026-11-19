@@ -14,6 +14,7 @@ interface VerdictPair {
 }
 
 interface Verdict {
+  baseline: string;
   decision: string;
   defaultModel: string;
   models: { model: string; label: string; listed: boolean; pairIDs: string[] }[];
@@ -21,25 +22,26 @@ interface Verdict {
 }
 
 interface EvaluatedCatalogue {
-  providers: { id: string; models: { id: string; capabilities: string[] }[] }[];
+  providers: { id: string; models: { id: string; capabilities: string[]; contextLength: number }[] }[];
 }
 
 function readJSON<T>(relativePath: string): T {
   return JSON.parse(readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8")) as T;
 }
 
-const evaluationResults = "../../../evals/chat/results/catalogue-2026-11-16/";
-const verdict = readJSON<Verdict>(`${evaluationResults}verdict.json`);
-const evaluatedCatalogue = readJSON<EvaluatedCatalogue>(`${evaluationResults}catalogue.json`);
+const committed = readJSON<{ verdict: string }>("../catalogue.json");
+const verdict = readJSON<Verdict>(`../../../${committed.verdict}`);
+const evaluatedCatalogue = readJSON<EvaluatedCatalogue>(`../../../${committed.verdict.replace(/verdict\.json$/, "catalogue.json")}`);
+const baseline = readJSON<{ settings: { maxTokens: number } }>(`../../../evals/chat/${verdict.baseline}/manifest.json`);
 
 describe("the committed production catalogue", () => {
   const environment = { DATABASE_URL: "postgres://x", PROXY_URL: "https://proxy.example", OIDC_ISSUER: "https://clerk.example", OIDC_CLIENT_ID: "c", PROXY_REFRESH_TOKEN: "r", ROOT_KEY: "ab".repeat(32) };
   const catalogue = loadCatalogue(parseConfig(environment).modelCataloguePath);
 
-  it("is the default configuration and lists exactly the models the evaluation verdict passed, with its default", () => {
+  it("is the default configuration and lists exactly the models the evaluation verdict passed, in its order, keeping qwen3-8-27b as default over the verdict's kimi-k2-6", () => {
     expect(verdict.decision).toBe("default");
     expect(catalogue.models.map((model) => model.modelID)).toEqual(verdict.models.filter((model) => model.listed).map((model) => model.model));
-    expect(catalogue.defaultModel.modelID).toBe(verdict.defaultModel);
+    expect([verdict.defaultModel, catalogue.defaultModel.modelID]).toEqual(["kimi-k2-6", "qwen3-8-27b"]);
     for (const model of catalogue.models) {
       expect(model.label).toBe(verdict.models.find((entry) => entry.model === model.modelID)?.label);
     }
@@ -59,6 +61,15 @@ describe("the committed production catalogue", () => {
           retrievedAt: pair?.region.provenance.retrievedAt,
         });
       }
+    }
+  });
+
+  it("names the latest verdict, answers within the evaluated output tokens and gives each model the smallest context of its providers", () => {
+    expect(committed.verdict).toBe("evals/chat/results/catalogue-2026-11-19/verdict.json");
+    expect(catalogue.outputTokens).toBe(baseline.settings.maxTokens);
+    for (const model of catalogue.models) {
+      const contexts = model.providers.map((provider) => evaluatedCatalogue.providers.find((entry) => entry.id === provider.providerID)?.models.find((entry) => entry.id === model.modelID)?.contextLength ?? 0);
+      expect(model.contextTokens).toBe(Math.min(...contexts));
     }
   });
 

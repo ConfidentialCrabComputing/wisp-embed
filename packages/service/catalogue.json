@@ -1,11 +1,11 @@
 {
-  "verdict": "evals/chat/results/catalogue-2026-11-16/verdict.json",
+  "verdict": "evals/chat/results/catalogue-2026-11-19/verdict.json",
   "outputTokens": 8192,
   "models": [
     {
-      "modelID": "qwen3-8-27b",
-      "label": "QWEN3.8 27B",
-      "default": true,
+      "modelID": "kimi-k2-6",
+      "label": "Kimi K2.6",
+      "default": false,
       "images": true,
       "contextTokens": 262144,
       "providers": [
@@ -15,29 +15,9 @@
           "regionSource": "https://cloud.phala.network/cases/redpill",
           "regionRetrievedAt": "2026-11-16",
           "rates": {
-            "inputPerMillion": 0.24,
-            "cachedInputPerMillion": 0.15,
-            "outputPerMillion": 2.5
-          }
-        }
-      ]
-    },
-    {
-      "modelID": "glm-5-3-flash",
-      "label": "GLM 5.3 Flash",
-      "default": false,
-      "images": true,
-      "contextTokens": 1048576,
-      "providers": [
-        {
-          "providerID": "redpill",
-          "region": null,
-          "regionSource": "https://cloud.phala.network/cases/redpill",
-          "regionRetrievedAt": "2026-11-16",
-          "rates": {
-            "inputPerMillion": 0.15,
-            "cachedInputPerMillion": 0.03,
-            "outputPerMillion": 0.5
+            "inputPerMillion": 1.09,
+            "cachedInputPerMillion": 0.37,
+            "outputPerMillion": 4.6
           }
         }
       ]
@@ -63,9 +43,49 @@
       ]
     },
     {
-      "modelID": "kimi-k2-6",
-      "label": "Kimi K2.6",
+      "modelID": "kimi-k3-1-pro",
+      "label": "Kimi K3.1 Pro",
       "default": false,
+      "images": true,
+      "contextTokens": 1048576,
+      "providers": [
+        {
+          "providerID": "redpill",
+          "region": null,
+          "regionSource": "https://cloud.phala.network/cases/redpill",
+          "regionRetrievedAt": "2026-11-16",
+          "rates": {
+            "inputPerMillion": 2,
+            "cachedInputPerMillion": 0.2,
+            "outputPerMillion": 10
+          }
+        }
+      ]
+    },
+    {
+      "modelID": "glm-5-3-flash",
+      "label": "GLM 5.3 Flash",
+      "default": false,
+      "images": true,
+      "contextTokens": 1048576,
+      "providers": [
+        {
+          "providerID": "redpill",
+          "region": null,
+          "regionSource": "https://cloud.phala.network/cases/redpill",
+          "regionRetrievedAt": "2026-11-16",
+          "rates": {
+            "inputPerMillion": 0.15,
+            "cachedInputPerMillion": 0.03,
+            "outputPerMillion": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "modelID": "qwen3-8-27b",
+      "label": "QWEN3.8 27B",
+      "default": true,
       "images": true,
       "contextTokens": 262144,
       "providers": [
@@ -75,9 +95,9 @@
           "regionSource": "https://cloud.phala.network/cases/redpill",
           "regionRetrievedAt": "2026-11-16",
           "rates": {
-            "inputPerMillion": 1.09,
-            "cachedInputPerMillion": 0.37,
-            "outputPerMillion": 4.6
+            "inputPerMillion": 0.24,
+            "cachedInputPerMillion": 0.15,
+            "outputPerMillion": 2.5
           }
         }
       ]

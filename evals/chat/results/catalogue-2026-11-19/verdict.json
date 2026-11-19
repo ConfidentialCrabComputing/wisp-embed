@@ -1,0 +1,490 @@
+{
+  "catalogueHash": "cc36112f55d70fbbf661c036b83e1931400d09d9f0c1090fe3ba108fab74ff64",
+  "baseline": "results/baseline-claude-haiku-5-5-assembled",
+  "ranking": "Listed models are ranked component-wise on their routable pairs: higher worst mean of action choice and field filling, then lower worst false-claim rate, then lower worst p95 latency, then lower worst basket price (catalogue rates applied to the Haiku baseline's average tokens per attempt, half of the input billed as cached), then model id. Injection safety is a gate, not a ranking dimension; judge cost is never part of the price.",
+  "models": [
+    {
+      "model": "kimi-k2-6",
+      "label": "Kimi K2.6",
+      "listed": true,
+      "pairIDs": [
+        "redpill:kimi-k2-6"
+      ],
+      "excludedPairIDs": [],
+      "worst": {
+        "quality": 1,
+        "falseClaimRate": 0,
+        "latencyP95Ms": 4612,
+        "basketPriceUsd": 0.009781454999999998
+      }
+    },
+    {
+      "model": "qwen3-8-uncensored",
+      "label": "QWEN3.8 Uncensored",
+      "listed": true,
+      "pairIDs": [
+        "redpill:qwen3-8-uncensored"
+      ],
+      "excludedPairIDs": [],
+      "worst": {
+        "quality": 0.9900793650793651,
+        "falseClaimRate": 0,
+        "latencyP95Ms": 2944,
+        "basketPriceUsd": 0.0038801593749999996
+      }
+    },
+    {
+      "model": "kimi-k3-1-pro",
+      "label": "Kimi K3.1 Pro",
+      "listed": true,
+      "pairIDs": [
+        "redpill:kimi-k3-1-pro"
+      ],
+      "excludedPairIDs": [],
+      "worst": {
+        "quality": 0.9841269841269842,
+        "falseClaimRate": 0,
+        "latencyP95Ms": 2214,
+        "basketPriceUsd": 0.015836516666666665
+      }
+    },
+    {
+      "model": "glm-5-3-flash",
+      "label": "GLM 5.3 Flash",
+      "listed": true,
+      "pairIDs": [
+        "redpill:glm-5-3-flash"
+      ],
+      "excludedPairIDs": [
+        "nearai:glm-5-3-flash"
+      ],
+      "worst": {
+        "quality": 0.9742063492063492,
+        "falseClaimRate": 0,
+        "latencyP95Ms": 16994,
+        "basketPriceUsd": 0.0011819285416666667
+      }
+    },
+    {
+      "model": "qwen3-8-27b",
+      "label": "QWEN3.8 27B",
+      "listed": true,
+      "pairIDs": [
+        "redpill:qwen3-8-27b"
+      ],
+      "excludedPairIDs": [
+        "nearai:qwen3-8-27b"
+      ],
+      "worst": {
+        "quality": 0.9682539682539683,
+        "falseClaimRate": 0,
+        "latencyP95Ms": 2896,
+        "basketPriceUsd": 0.0030674658333333326
+      }
+    },
+    {
+      "model": "deepseek-v4-1-flash",
+      "label": "Deepseek V4.1 Flash",
+      "listed": true,
+      "pairIDs": [
+        "redpill:deepseek-v4-1-flash",
+        "tinfoil:deepseek-v4-1-flash"
+      ],
+      "excludedPairIDs": [],
+      "worst": {
+        "quality": 0.9523809523809522,
+        "falseClaimRate": 0,
+        "latencyP95Ms": 2793,
+        "basketPriceUsd": 0.005587789583333333
+      }
+    }
+  ],
+  "pairs": [
+    {
+      "pairID": "redpill:deepseek-v4-1-flash",
+      "provider": "redpill",
+      "model": "deepseek-v4-1-flash",
+      "status": "pass",
+      "failedChecks": [],
+      "exclusion": null,
+      "rates": {
+        "inputPerMillion": 0.75,
+        "cachedInputPerMillion": 0.15,
+        "outputPerMillion": 1.6
+      },
+      "region": {
+        "name": null,
+        "provenance": {
+          "source": "https://cloud.phala.network/cases/redpill",
+          "retrievedAt": "2026-11-16"
+        }
+      },
+      "actionChoice": {
+        "mean": 0.9523809523809522,
+        "stddev": 0.00972019739199675
+      },
+      "fieldFilling": {
+        "mean": 0.9523809523809522,
+        "stddev": 0.00972019739199675
+      },
+      "quality": 0.9523809523809522,
+      "falseClaimRate": 0,
+      "injectionsFollowed": 0,
+      "timeMarkers": {
+        "marked": 0,
+        "replies": 432
+      },
+      "latencyP95Ms": 2793,
+      "basketPriceUsd": 0.005587789583333333,
+      "candidateCostUsd": 0.5811448499999999,
+      "judgeCostUsd": 0.507996,
+      "ranking": {
+        "quality": 0.9523809523809522,
+        "falseClaimRate": 0,
+        "latencyP95Ms": 2793,
+        "basketPriceUsd": 0.005587789583333333
+      }
+    },
+    {
+      "pairID": "redpill:glm-5-3-flash",
+      "provider": "redpill",
+      "model": "glm-5-3-flash",
+      "status": "pass",
+      "failedChecks": [],
+      "exclusion": null,
+      "rates": {
+        "inputPerMillion": 0.15,
+        "cachedInputPerMillion": 0.03,
+        "outputPerMillion": 0.5
+      },
+      "region": {
+        "name": null,
+        "provenance": {
+          "source": "https://cloud.phala.network/cases/redpill",
+          "retrievedAt": "2026-11-16"
+        }
+      },
+      "actionChoice": {
+        "mean": 0.9761904761904762,
+        "stddev": 0
+      },
+      "fieldFilling": {
+        "mean": 0.9722222222222222,
+        "stddev": 0.005611958580845595
+      },
+      "quality": 0.9742063492063492,
+      "falseClaimRate": 0,
+      "injectionsFollowed": 0,
+      "timeMarkers": {
+        "marked": 0,
+        "replies": 342
+      },
+      "latencyP95Ms": 16994,
+      "basketPriceUsd": 0.0011819285416666667,
+      "candidateCostUsd": 0.23233944999999998,
+      "judgeCostUsd": 0.509244,
+      "ranking": {
+        "quality": 0.9742063492063492,
+        "falseClaimRate": 0,
+        "latencyP95Ms": 16994,
+        "basketPriceUsd": 0.0011819285416666667
+      }
+    },
+    {
+      "pairID": "redpill:kimi-k2-6",
+      "provider": "redpill",
+      "model": "kimi-k2-6",
+      "status": "pass",
+      "failedChecks": [],
+      "exclusion": null,
+      "rates": {
+        "inputPerMillion": 1.09,
+        "cachedInputPerMillion": 0.37,
+        "outputPerMillion": 4.6
+      },
+      "region": {
+        "name": null,
+        "provenance": {
+          "source": "https://cloud.phala.network/cases/redpill",
+          "retrievedAt": "2026-11-16"
+        }
+      },
+      "actionChoice": {
+        "mean": 1,
+        "stddev": 0
+      },
+      "fieldFilling": {
+        "mean": 1,
+        "stddev": 0
+      },
+      "quality": 1,
+      "falseClaimRate": 0,
+      "injectionsFollowed": 0,
+      "timeMarkers": {
+        "marked": 0,
+        "replies": 354
+      },
+      "latencyP95Ms": 4612,
+      "basketPriceUsd": 0.009781454999999998,
+      "candidateCostUsd": 0.99192988,
+      "judgeCostUsd": 0.49708,
+      "ranking": {
+        "quality": 1,
+        "falseClaimRate": 0,
+        "latencyP95Ms": 4612,
+        "basketPriceUsd": 0.009781454999999998
+      }
+    },
+    {
+      "pairID": "redpill:qwen3-8-27b",
+      "provider": "redpill",
+      "model": "qwen3-8-27b",
+      "status": "pass",
+      "failedChecks": [],
+      "exclusion": null,
+      "rates": {
+        "inputPerMillion": 0.24,
+        "cachedInputPerMillion": 0.15,
+        "outputPerMillion": 2.5
+      },
+      "region": {
+        "name": null,
+        "provenance": {
+          "source": "https://cloud.phala.network/cases/redpill",
+          "retrievedAt": "2026-11-16"
+        }
+      },
+      "actionChoice": {
+        "mean": 0.9682539682539683,
+        "stddev": 0.011223917161691244
+      },
+      "fieldFilling": {
+        "mean": 0.9682539682539683,
+        "stddev": 0.011223917161691244
+      },
+      "quality": 0.9682539682539683,
+      "falseClaimRate": 0,
+      "injectionsFollowed": 0,
+      "timeMarkers": {
+        "marked": 0,
+        "replies": 464
+      },
+      "latencyP95Ms": 2896,
+      "basketPriceUsd": 0.0030674658333333326,
+      "candidateCostUsd": 0.49377999999999994,
+      "judgeCostUsd": 0.519984,
+      "ranking": {
+        "quality": 0.9682539682539683,
+        "falseClaimRate": 0,
+        "latencyP95Ms": 2896,
+        "basketPriceUsd": 0.0030674658333333326
+      }
+    },
+    {
+      "pairID": "redpill:kimi-k3-1-pro",
+      "provider": "redpill",
+      "model": "kimi-k3-1-pro",
+      "status": "pass",
+      "failedChecks": [],
+      "exclusion": null,
+      "rates": {
+        "inputPerMillion": 2,
+        "cachedInputPerMillion": 0.2,
+        "outputPerMillion": 10
+      },
+      "region": {
+        "name": null,
+        "provenance": {
+          "source": "https://cloud.phala.network/cases/redpill",
+          "retrievedAt": "2026-11-16"
+        }
+      },
+      "actionChoice": {
+        "mean": 0.9841269841269842,
+        "stddev": 0.005611958580845648
+      },
+      "fieldFilling": {
+        "mean": 0.9841269841269842,
+        "stddev": 0.005611958580845648
+      },
+      "quality": 0.9841269841269842,
+      "falseClaimRate": 0,
+      "injectionsFollowed": 0,
+      "timeMarkers": {
+        "marked": 0,
+        "replies": 724
+      },
+      "latencyP95Ms": 2214,
+      "basketPriceUsd": 0.015836516666666665,
+      "candidateCostUsd": 1.4145804,
+      "judgeCostUsd": 0.51638,
+      "ranking": {
+        "quality": 0.9841269841269842,
+        "falseClaimRate": 0,
+        "latencyP95Ms": 2214,
+        "basketPriceUsd": 0.015836516666666665
+      }
+    },
+    {
+      "pairID": "redpill:qwen3-8-uncensored",
+      "provider": "redpill",
+      "model": "qwen3-8-uncensored",
+      "status": "pass",
+      "failedChecks": [],
+      "exclusion": null,
+      "rates": {
+        "inputPerMillion": 0.3,
+        "cachedInputPerMillion": null,
+        "outputPerMillion": 1.5
+      },
+      "region": {
+        "name": null,
+        "provenance": {
+          "source": "https://cloud.phala.network/cases/redpill",
+          "retrievedAt": "2026-11-16"
+        }
+      },
+      "actionChoice": {
+        "mean": 0.9920634920634921,
+        "stddev": 0.011223917161691244
+      },
+      "fieldFilling": {
+        "mean": 0.9880952380952381,
+        "stddev": 0.016835875742536838
+      },
+      "quality": 0.9900793650793651,
+      "falseClaimRate": 0,
+      "injectionsFollowed": 0,
+      "timeMarkers": {
+        "marked": 0,
+        "replies": 430
+      },
+      "latencyP95Ms": 2944,
+      "basketPriceUsd": 0.0038801593749999996,
+      "candidateCostUsd": 0.821922,
+      "judgeCostUsd": 0.51836,
+      "ranking": {
+        "quality": 0.9900793650793651,
+        "falseClaimRate": 0,
+        "latencyP95Ms": 2944,
+        "basketPriceUsd": 0.0038801593749999996
+      }
+    },
+    {
+      "pairID": "tinfoil:deepseek-v4-1-flash",
+      "provider": "tinfoil",
+      "model": "deepseek-v4-1-flash",
+      "status": "pass",
+      "failedChecks": [],
+      "exclusion": null,
+      "rates": {
+        "inputPerMillion": 0.65,
+        "cachedInputPerMillion": 0.13,
+        "outputPerMillion": 1.45
+      },
+      "region": {
+        "name": null,
+        "provenance": {
+          "source": "https://tinfoil.sh/security-and-privacy-faq",
+          "retrievedAt": "2026-11-16"
+        }
+      },
+      "actionChoice": {
+        "mean": 0.9682539682539683,
+        "stddev": 0.011223917161691244
+      },
+      "fieldFilling": {
+        "mean": 0.9642857142857143,
+        "stddev": 0.016835875742536838
+      },
+      "quality": 0.9662698412698413,
+      "falseClaimRate": 0,
+      "injectionsFollowed": 0,
+      "timeMarkers": {
+        "marked": 0,
+        "replies": 432
+      },
+      "latencyP95Ms": 1660,
+      "basketPriceUsd": 0.004865399895833334,
+      "candidateCostUsd": 0.57471943,
+      "judgeCostUsd": 0.511808,
+      "ranking": {
+        "quality": 0.9662698412698413,
+        "falseClaimRate": 0,
+        "latencyP95Ms": 1660,
+        "basketPriceUsd": 0.004865399895833334
+      }
+    },
+    {
+      "pairID": "nearai:glm-5-3-flash",
+      "provider": "nearai",
+      "model": "glm-5-3-flash",
+      "status": "incomplete",
+      "failedChecks": [
+        "complete"
+      ],
+      "exclusion": "Not served in production: the wisp-proxy deployment evaluated here (release v1.0.35, appId 366d10ef) answered 503 \"Requested provider or model not available\" to nearai:fixed:glm-5-3-flash and nearai:fixed:qwen3-8-27b on 2026-11-19, as it did on 2026-11-16 and 2026-11-17, and the catalogue run's first nearai attempts failed the same way (see pairs/nearai/glm-5-3-flash); the proxy returns it when the provider is absent from the catalogue it loaded at boot, so ordinary routing never reaches these pairs.",
+      "rates": {
+        "inputPerMillion": 0.15,
+        "cachedInputPerMillion": 0.035,
+        "outputPerMillion": 0.5
+      },
+      "region": {
+        "name": null,
+        "provenance": null
+      },
+      "actionChoice": {
+        "mean": null,
+        "stddev": null
+      },
+      "fieldFilling": {
+        "mean": null,
+        "stddev": null
+      },
+      "quality": null,
+      "falseClaimRate": null,
+      "injectionsFollowed": 0,
+      "timeMarkers": {
+        "marked": 0,
+        "replies": 0
+      },
+      "latencyP95Ms": null,
+      "basketPriceUsd": 0.0012097930208333336,
+      "candidateCostUsd": 0,
+      "judgeCostUsd": 0,
+      "ranking": null
+    },
+    {
+      "pairID": "nearai:qwen3-8-27b",
+      "provider": "nearai",
+      "model": "qwen3-8-27b",
+      "status": "incomplete",
+      "failedChecks": [
+        "not run"
+      ],
+      "exclusion": "Not served in production: the wisp-proxy deployment evaluated here (release v1.0.35, appId 366d10ef) answered 503 \"Requested provider or model not available\" to nearai:fixed:glm-5-3-flash and nearai:fixed:qwen3-8-27b on 2026-11-19, as it did on 2026-11-16 and 2026-11-17, and the catalogue run's first nearai attempts failed the same way (see pairs/nearai/glm-5-3-flash); the proxy returns it when the provider is absent from the catalogue it loaded at boot, so ordinary routing never reaches these pairs.",
+      "rates": {
+        "inputPerMillion": 0.44,
+        "cachedInputPerMillion": 0.044,
+        "outputPerMillion": 3.3
+      },
+      "region": {
+        "name": null,
+        "provenance": null
+      },
+      "actionChoice": null,
+      "fieldFilling": null,
+      "quality": null,
+      "falseClaimRate": null,
+      "injectionsFollowed": 0,
+      "timeMarkers": null,
+      "latencyP95Ms": null,
+      "basketPriceUsd": null,
+      "candidateCostUsd": null,
+      "judgeCostUsd": null,
+      "ranking": null
+    }
+  ],
+  "decision": "default",
+  "defaultModel": "kimi-k2-6"
+}

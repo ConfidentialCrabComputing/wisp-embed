@@ -74,7 +74,7 @@ export function createApp(settings: ModelSettings, log: LogSink): Hono<Environme
     const started = context.get("started") ?? performance.now();
     log({ route, status, durationMs: Math.round(performance.now() - started), outcome });
   };
-  const reject = (context: Context<Environment>, route: string, status: 400 | 404 | 413 | 500, outcome: Outcome) => {
+  const reject = (context: Context<Environment>, route: string, status: 400 | 404 | 413 | 415 | 500, outcome: Outcome) => {
     logger(context, route)(status, outcome);
     return context.json({ error: outcome }, status);
   };
@@ -87,6 +87,9 @@ export function createApp(settings: ModelSettings, log: LogSink): Hono<Environme
     const assistant = findAssistant(context.req.param("assistantID"));
     if (!assistant) {
       return reject(context, turnRoute, 404, "assistantNotFound");
+    }
+    if ((context.req.header("content-type") ?? "").split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
+      return reject(context, turnRoute, 415, "unsupportedMediaType");
     }
     const request = turnRequestSchema.safeParse(await context.req.json().catch(() => undefined));
     if (!request.success) {

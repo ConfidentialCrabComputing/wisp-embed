@@ -6,7 +6,7 @@ The walking skeleton (ticket 09): `POST /v1/assistants/{assistantID}/turns` take
 - `text.delta` events come first, then exactly one terminal event:
   - `turn.completed`;
   - `turn.failed`, with `failure.reason` set to `modelUnavailable`, `modelMismatch` or `modelFailed`.
-- An unknown Assistant gets a 404 and an invalid body a 400, both before any stream opens.
+- An unknown Assistant gets a 404, a body not sent as `application/json` a 415 and an invalid body a 400, all before any stream opens.
 
 There is no authentication on the route yet (ticket 12), so it must not be deployed.
 
@@ -28,7 +28,7 @@ pnpm --filter @wisp-embed/service start
 
 Clerk rotates the refresh token on every refresh, and reusing an old one revokes the whole Clerk session.
 - `PROXY_REFRESH_TOKEN` therefore only seeds the first refresh; the rotated token stays in memory.
-- After a restart, the variable needs a freshly issued token.
+- After a restart, the variable needs a freshly issued token. Until then every Turn fails and logs `proxyAuthRefused`, where a transient Clerk failure logs `proxyAuthFailed`.
 - Never run two processes with the same token.
 
 Ticket 01's service credential replaces this.

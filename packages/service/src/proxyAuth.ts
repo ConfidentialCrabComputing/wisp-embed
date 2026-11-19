@@ -10,6 +10,8 @@ const invalidGrantSchema = z.object({ error: z.literal("invalid_grant") });
 
 export class ProxyAuthError extends Error {}
 
+export class ProxyAuthRefusedError extends ProxyAuthError {}
+
 export interface ProxyAuthOptions {
   issuer: string;
   clientID: string;
@@ -55,7 +57,7 @@ export function createProxyAuth(options: ProxyAuthOptions): ProxyAuth {
 
   async function refresh(): Promise<string> {
     if (refused) {
-      throw new ProxyAuthError("The refresh token was refused");
+      throw new ProxyAuthRefusedError("The refresh token was refused");
     }
     const body = new URLSearchParams({ grant_type: "refresh_token", client_id: options.clientID, refresh_token: refreshToken });
     let response: Response;
@@ -73,7 +75,7 @@ export function createProxyAuth(options: ProxyAuthOptions): ProxyAuth {
     const payload: unknown = await response.json().catch(() => undefined);
     if (isInvalidGrant(payload)) {
       refused = true;
-      throw new ProxyAuthError("The refresh token was refused");
+      throw new ProxyAuthRefusedError("The refresh token was refused");
     }
     const tokens = tokenResponseSchema.safeParse(payload);
     if (!response.ok || !tokens.success) {

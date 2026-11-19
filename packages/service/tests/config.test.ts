@@ -36,10 +36,8 @@ describe("parseConfig", () => {
     expect(() => parseConfig(invalid[1] ?? {})).toThrow("OIDC_ISSUER");
     expect(() => parseConfig(invalid[2] ?? {})).toThrow("PROXY_URL");
     expect(() => parseConfig({ ...environment, PROXY_REFRESH_TOKEN: undefined, MODEL: "" })).toThrow("Invalid or missing environment variables: MODEL, PROXY_REFRESH_TOKEN");
-    try {
-      parseConfig({ ...environment, PROXY_URL: "not a url secret-refresh-token" });
-    } catch (error) {
-      expect(String(error)).not.toContain("secret-refresh-token");
-    }
+    expect(() => parseConfig({ ...environment, PROXY_URL: "not a url secret-refresh-token" })).toThrow(/^Invalid or missing environment variables: PROXY_URL$/);
+    expect(() => parseConfig({ ...environment, PROXY_URL: "//user:secret-refresh-token@proxy.example" })).toThrow(/^Invalid or missing environment variables: PROXY_URL$/);
+    expect(() => parseConfig({ ...environment, OIDC_ISSUER: "" })).toThrow(/^Invalid or missing environment variables: OIDC_ISSUER$/);
   });
 });

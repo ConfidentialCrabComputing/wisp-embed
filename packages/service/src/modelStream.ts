@@ -2,6 +2,7 @@ import { readSSE } from "@wisp-embed/protocol/sse";
 import type { TurnFailureReason } from "@wisp-embed/protocol/turn";
 import { z } from "zod";
 import type { Outcome } from "./log.js";
+import { ProxyAuthRefusedError } from "./proxyAuth.js";
 
 export interface ModelSettings {
   proxyURL: string;
@@ -60,7 +61,10 @@ async function openStream(settings: ModelSettings, messages: ModelMessage[], sig
   let authorization: string;
   try {
     authorization = await Promise.race([settings.bearer(), untilAborted(signal)]);
-  } catch {
+  } catch (error) {
+    if (error instanceof ProxyAuthRefusedError) {
+      throw new TurnFailure("modelUnavailable", "proxyAuthRefused");
+    }
     throw new TurnFailure("modelUnavailable", "proxyAuthFailed");
   }
   let response: Response;
@@ -86,8 +90,9 @@ async function openStream(settings: ModelSettings, messages: ModelMessage[], sig
  * Streams the text of one model call through wisp-proxy. The first event must
  * be the proxy's metadata naming the configured model; a reply counts only
  * with a finish reason and [DONE], after which the stream is read to its end
- * so the proxy does not see a disconnect. Every failure, including a stall
- * longer than stallTimeoutMs, becomes a TurnFailure with a fixed outcome.
+ * so the proxy does not see a disconnect; a break or stall after both no
+ * longer fails the reply. Every failure before then, including a stall longer
+ * than stallTimeoutMs, becomes a TurnFailure with a fixed outcome.
  */
 export async function* streamModel(settings: ModelSettings, messages: ModelMessage[], signal: AbortSignal): AsyncGenerator<string> {
   const controller = new AbortController();
@@ -160,6 +165,9 @@ export async function* streamModel(settings: ModelSettings, messages: ModelMessa
     } catch (error) {
       if (error instanceof TurnFailure) {
         throw error;
+      }
+      if (finishReasonSeen && doneSeen) {
+        return;
       }
       throw attributeFailure(new TurnFailure("modelFailed", "streamBroken"));
     }

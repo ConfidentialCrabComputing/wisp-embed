@@ -1,3 +1,4 @@
+import { turnPath } from "@wisp-embed/protocol/turn";
 import type { TurnEvent } from "@wisp-embed/protocol/turn";
 import { createConversation } from "@wisp-embed/sdk/conversation";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -91,6 +92,15 @@ describe("a Turn from the SDK through the service to the model", () => {
     expect(stack.logs.map((record) => record.outcome)).toEqual([outcome]);
   });
 
+  it.each<Scenario>(["dropAfterDone", "holdAfterDone"])("completes a reply whose stream breaks or lingers after [DONE] (%s)", async (scenario) => {
+    stack = await startStack();
+    stack.fake.set({ scenario });
+    const { events, outcome } = await send("Hi");
+    expect(outcome).toEqual({ status: "completed" });
+    expect(events.filter((event) => event.kind !== "text.delta")).toEqual([{ seq: events.length, kind: "turn.completed" }]);
+    expect(stack.logs.map((record) => record.outcome)).toEqual(["completed"]);
+  });
+
   it("refuses a resolved_model other than the configured one instead of accepting the proxy's default", async () => {
     stack = await startStack();
     stack.fake.set({ scenario: "otherModel", deltas: ["from the default model"] });
@@ -125,7 +135,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     expect((await send("one")).outcome).toEqual({ status: "failed", reason: "modelUnavailable" });
     expect((await send("two")).outcome).toEqual({ status: "failed", reason: "modelUnavailable" });
     expect(stack.fake.grants).toHaveLength(1);
-    expect(stack.logs.map((record) => record.outcome)).toEqual(["proxyAuthFailed", "proxyAuthFailed"]);
+    expect(stack.logs.map((record) => record.outcome)).toEqual(["proxyAuthRefused", "proxyAuthRefused"]);
   });
 
   it("aborts the model call when the browser goes away", async () => {
@@ -155,7 +165,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     await expect(startService(serviceConfig(stack.fake, { port }), () => undefined)).rejects.toThrow("could not listen");
   });
 
-  it("answers an unknown Assistant with 404 and an invalid message with 400 before opening a stream", async () => {
+  it("answers an unknown Assistant with 404, a body not sent as JSON with 415 and an invalid message with 400 before opening a stream", async () => {
     stack = await startStack();
     const unknown = createConversation({ serviceURL: stack.service.url, assistantID: "nobody" });
     expect(await unknown.sendMessage("Hi")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 404 });
@@ -163,6 +173,10 @@ describe("a Turn from the SDK through the service to the model", () => {
     expect(await stack.conversation.sendMessage("é".repeat(8193))).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 400 });
     const huge = await postTurn(stack.service.url, "x".repeat(70_000));
     expect(huge.status).toBe(413);
+    const plain = await fetch(`${stack.service.url}${turnPath(preconfiguredAssistant.assistantID)}`, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ message: { text: "Hi" } }) });
+    expect(plain.status).toBe(415);
+    const jsonp = await fetch(`${stack.service.url}${turnPath(preconfiguredAssistant.assistantID)}`, { method: "POST", headers: { "content-type": "application/jsonp" }, body: JSON.stringify({ message: { text: "Hi" } }) });
+    expect(jsonp.status).toBe(415);
     const unknownRoute = await fetch(`${stack.service.url}/v1/other`);
     expect(unknownRoute.status).toBe(404);
     expect(stack.fake.requests).toEqual([]);
@@ -171,6 +185,8 @@ describe("a Turn from the SDK through the service to the model", () => {
       [400, "invalidRequest"],
       [400, "invalidRequest"],
       [413, "payloadTooLarge"],
+      [415, "unsupportedMediaType"],
+      [415, "unsupportedMediaType"],
       [404, "routeNotFound"],
     ]);
   });

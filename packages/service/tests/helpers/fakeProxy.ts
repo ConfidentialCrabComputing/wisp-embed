@@ -17,6 +17,8 @@ export type Scenario =
   | "malformedChunk"
   | "inBandError"
   | "dropMidStream"
+  | "dropAfterDone"
+  | "holdAfterDone"
   | "stall"
   | "noFinish"
   | "noDone";
@@ -66,6 +68,8 @@ function streamFrames(scenario: Scenario, model: string, deltas: string[]): Fram
   const usage: Frame = { data: { usage: { prompt_tokens: 10, completion_tokens: 2 } } };
   const scripts: Partial<Record<Scenario, Frame[]>> = {
     reply: [metadata, ...text, finish, usage, { data: "[DONE]" }],
+    dropAfterDone: [metadata, ...text, finish, usage, { data: "[DONE]" }],
+    holdAfterDone: [metadata, ...text, finish, usage, { data: "[DONE]" }],
     noMetadata: [...text, finish, { data: "[DONE]" }],
     badMetadata: [{ event: "metadata", data: `not json ${errorMarker}` }, ...text, finish, { data: "[DONE]" }],
     otherModel: [{ event: "metadata", data: { resolved_provider: "fake", resolved_model: "proxy-default-model" } }, ...text, finish, { data: "[DONE]" }],
@@ -142,11 +146,11 @@ export async function startFakeProxy(): Promise<FakeProxy> {
     for (const entry of streamFrames(scenario, model, deltas)) {
       response.write(frame(entry));
     }
-    if (scenario === "dropMidStream") {
+    if (scenario === "dropMidStream" || scenario === "dropAfterDone") {
       setTimeout(() => response.socket?.destroy(), 50);
       return;
     }
-    if (scenario !== "stall") {
+    if (scenario !== "stall" && scenario !== "holdAfterDone") {
       response.end();
     }
   }

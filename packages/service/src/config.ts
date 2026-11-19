@@ -3,6 +3,9 @@ import { z } from "zod";
 const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 function isSafeEndpoint(value: string): boolean {
+  if (!URL.canParse(value)) {
+    return false;
+  }
   const url = new URL(value);
   if (url.search || url.hash || url.username || url.password) {
     return false;

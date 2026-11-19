@@ -9,7 +9,8 @@ import type { RunningService } from "../../src/service.js";
 import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
-import type { FakeProxy, Scenario } from "../helpers/fakeProxy.js";
+import type { FakeProxy } from "../helpers/fakeProxy.js";
+import type { Scenario } from "../helpers/fakeStreams.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
 import { fixtureCatalogue, fixtureCataloguePath, createConversationFor, modelRequests, serviceConfig } from "../helpers/stack.js";
 

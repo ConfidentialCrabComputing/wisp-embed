@@ -1,6 +1,6 @@
 # Wisp Embed service
 
-Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), the Client Tool round trip (ticket 15), dropped, timed-out and interrupted calls (ticket 16), and one streamed Turn per request (ticket 09).
+Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), the Client Tool round trip (ticket 15), dropped, timed-out and interrupted calls (ticket 16), request assembly (ticket 17), images in messages (ticket 18), limits and the usage ledger (ticket 19), and one streamed Turn per request (ticket 09).
 
 ## Operator
 
@@ -10,6 +10,7 @@ Sign-up is closed. Only Wisp's Operator creates an Organization, with the `x-wis
 |---|---|---|
 | `POST /v1/operator/organizations` | `{name, monthlyTokenLimit}` | 201: the Organization and its `bootstrapKey`, whose `key` is shown only here |
 | `PUT /v1/operator/organizations/{organizationID}/monthly-token-limit` | `{monthlyTokenLimit}` | 200: the Organization |
+| `GET /v1/operator/usage?month=YYYY-MM` | | 200 `{month, rows: [{organizationID, assistantID, modelID, inputTokens, cachedInputTokens, outputTokens, records, estimatedRecords}]}`, the current UTC month by default |
 
 The Organization uses its bootstrap key to create its own keys, then revokes it. The service refuses to revoke the Organization's last key that reaches every Assistant, so an Organization cannot lock itself out.
 
@@ -28,6 +29,7 @@ These routes carry prompts, so ADR 0001 puts them behind the encrypted channel (
 | `DELETE /v1/assistants/{assistantID}` | 204 |
 | `POST /v1/api-keys` `{name, assistantIDs?}` | 201: the key's metadata and its `key`, shown only here |
 | `GET /v1/api-keys` | `{apiKeys: [{keyID, name, assistantIDs, createdAt, lastUsedAt}]}` |
+| `GET /v1/usage` | this UTC month: `{month, organization: {monthlyTokenLimit, usedTokens, remainingTokens}, assistants: [{assistantID, inputTokens, cachedInputTokens, outputTokens}]}`. `remainingTokens` also leaves out what Turns in flight hold. Every key sees the Organization's totals; a key limited to some Assistants sees only their rows |
 | `DELETE /v1/api-keys/{keyID}` | 204: the key is refused from its next request on. 409 for the Organization's last key that reaches every Assistant. |
 | `GET /v1/models` | `{models: [{modelID, label, default, images, price, regions}]}`, for any key |
 | `POST /v1/assistants/{assistantID}/session-tokens` `{endUserID, promptVariables?}` | 201 `{token, expiresAt, expiresIn}`, for a key that reaches the Assistant |
@@ -67,8 +69,8 @@ The document, validated whole on every create and replace:
 - **`model`:** an id from the model catalogue. A new Assistant without one gets the current default, stored explicitly. A replace must name it.
 - **`limits`:**
   - `imageBytes` (2 MB by default, at most 10 MB) and `imagesPerMessage` (5 by default, at most 20, 0 for none) bound each message's images, in the SDK and in the service. The images of the message a Turn answers are always sent, so a message whose request passes wisp-proxy's 20 MB limit fails there (see Images under [Turns](#turns)).
-  - **Known risk:** at the maxima, one Turn body is about 270 MB of base64, held in memory several times over while it is checked, sealed and sent. Nothing yet bounds how many such Turns run at once; the concurrency limit is not enforced yet.
-  - The token and concurrency limits are required. Nothing enforces them yet.
+  - **Known risk:** at the maxima, one Turn body is about 270 MB of base64, held in memory several times over while it is checked, sealed and sent. Only `concurrentTurnsPerEndUser` bounds how many run at once, per End User.
+  - `tokensPerEndUserPerDay` and `concurrentTurnsPerEndUser` are required and enforced at every Turn (see Limits under [Turns](#turns)).
 - **`retentionMinutes`:** at least 15.
 - **`allowedOrigins`:** each origin is written exactly as a browser sends it: `https://host[:port]`, or `http://` on localhost.
 - **`clientTools`:** at most 128, `[]` by default.
@@ -169,6 +171,7 @@ Everything an Organization or an End User writes is sealed inside the service be
   - Timestamps, including the open Turn's lease expiry, and entry positions, which give the message count.
   - The monthly token limit, and each API key's verifier and Assistant list.
   - Each record's length, which for an image gives its size, and the number of images of a message.
+  - The usage ledger: for each model call, its Turn, Organization, Assistant, End User hash, model, token counts and time, and the holds of Turns in flight. No content, no cost and no Conversation.
 - **Keys:** HKDF-SHA-256 from `ROOT_KEY`, under the salt `wisp-embed/storage-keys/v1` and versioned, length-prefixed labels. There is no key table and no cache: keys are derived for each request, so a restart with the same root reads everything back.
   - **End User hash:** HMAC-SHA-256 over the Organization and the End User id. The same id in two Organizations gets unrelated hashes. The raw id never reaches PostgreSQL, not even as a query parameter.
   - **End User key:** one per Organization and End User hash.
@@ -212,7 +215,7 @@ Everything an Organization or an End User writes is sealed inside the service be
   - **Times:** every End User message and every result starts with its stored UTC time to the second, `[2026-11-18T17:55:01Z]`. Answers and rounds carry none, because the model copies a time it reads in its own turns.
   - **Tail block**, rebuilt for each request and never stored: one `user` message inside `<system-reminder>` with the current time, the Prompt Variables when the template declares some, and the latest 10 Contextual Updates, each with its time and labelled as an update from the End User's browser. It goes right after the latest End User message, before the rounds that answer it, so it keeps its place while rounds are added.
   - **Framing:** each tool result is `<third-party-content>` around its JSON, and each Contextual Update is framed the same way. The cut note is service text and follows the frame. Every stored body (messages, answers, Contextual Updates, and every string and key of a result before it is serialized, so a control character cannot hide in a tag as a JSON escape; a result cut to 32 KB is already serialized, so its `\uXXXX` escapes are decoded and `\b`, `\f`, `\r` removed first; a result counts as cut only when it carries the cut note and fills the 32 KB, so a note added to a short result changes nothing) and every Prompt Variable value first goes through the Runtime's sanitizer (`src/untrustedText.ts`, vendored from wisp-agent): characters that never render are removed, and `<system-reminder>` or `<third-party-content>` tags lose their brackets, so no text can close a frame or forge the block. History keeps what was sent.
-  - **Settings:** `temperature: 0`, streaming with usage, and `max_tokens` set to the catalogue's `outputTokens`. Title requests send no `max_tokens`.
+  - **Settings:** `temperature: 0`, streaming with usage, and `max_tokens` set to the catalogue's `outputTokens`. Title requests send `max_tokens` 128, the output their hold reserves.
 - **Context window:** the service estimates a request at one token per three bytes of its JSON, and a shown image at one token per 32 × 32 pixels, at most 16,384 (as measured on the default model), not by its base64, against the model's `contextTokens` less `outputTokens`. No compaction, and the full history stays stored.
   - A Conversation keeps its history start while its requests fit. When one does not, the start moves to the first End User message past half of the history it keeps, until the request fits. A start on an End User message never splits a tool round.
   - The start is stored, sealed, with the Turn's outcome, and only moves forward, so the requests between two moves share their prefix.
@@ -244,7 +247,16 @@ Everything an Organization or an End User writes is sealed inside the service be
   - Then `text.delta` events.
   - Then, for a round, one `tool.call {callID, name, arguments, problem?, violations?, timeoutSeconds?}` per call.
   - Then exactly one terminal event: `turn.completed`, `turn.toolResultsRequired`, or `turn.failed` with `failure.reason` set to `modelUnavailable`, `modelMismatch`, `modelFailed`, `turnExpired` or `contextTooLong`.
+  - A Turn refused by a limit is only `turn.limit` (see Limits below).
 - A body not sent as `application/json` gets a 415 and an invalid body a 400, both before any stream opens.
+- **Usage ledger** (`src/usageLedger.ts`, migration `007`): one row per model call that started streaming, keyed by Turn, kind (`turn` or `title`) and attempt (the context-overflow retry is attempt 1), so a retried insert never counts twice.
+  - The tokens are those the provider reports with the stream, as wisp-proxy reads them; cached input is a subset of input, clamped to it, and a later invalid or empty report does not replace a valid one. A call counts once the proxy's metadata names its pinned pair; a call that started without a valid report (broken, stalled, timed out, cut at the title's size, or ending without usage) gets a conservative estimate flagged `estimated`: the request's estimated input and the streamed output at three bytes per token. A call refused or unreachable before streaming used nothing and gets no row.
+  - A Turn's rows are stored in the transaction that stores its outcome, before the terminal event, whatever happened to the Conversation; that transaction is tried up to three times, and a retry after a commit that went unacknowledged finds the outcome and answers it. A title call's row is stored, with the same retries, when it settles and before its title is shown, against the Turn it names. Rows survive the Conversation's deletion.
+  - A reply that comes without a valid usage report fails (`modelFailed`, logged `usageMissing`): the service never undercounts in silence.
+- **Limits** (`src/turnLimits.ts`), checked on the database clock in the transaction that admits the Turn, in this order: the Organization's tokens this UTC month against `monthlyTokenLimit`, the End User's tokens on this Assistant this UTC day against `tokensPerEndUserPerDay` (input plus output, cached input included), then the End User's live leases on the Assistant against `concurrentTurnsPerEndUser`.
+  - **Holds:** an admitted Turn holds its request's estimated input plus `outputTokens` until it settles; a first exchange then holds the title call's estimate until that call's row replaces it. Open holds count in both token windows, so concurrent Turns cannot all be admitted against the same remainder; a window is closed once used and held tokens reach the limit, so it is passed by at most one Turn and its title. Admissions of one Organization wait for each other only while the limits are checked and the lease and hold taken, after the message, its images and the request are ready. A hold expires with its Turn's lease (the title's after two minutes), and expired holds are dropped.
+  - **Refusal:** a 200 event stream with one event, `{seq: 1, kind: "turn.limit", scope, retryAt}`, logged `limit`. `scope` is `organizationMonth` (retry at the next UTC month), `endUserDay` (the next UTC midnight) or `concurrentTurns` (five seconds). A refused message stores nothing; refused results are stored, with their Contextual Updates, without calling the model, and the next message's request reads them.
+- **Proxy failures:** a 402 (the proxy's account has no allowance left) fails `modelUnavailable`, logged `proxyQuota`; a 429 `proxyRateLimited`; another 4xx `proxyRejected`; a 5xx from every provider (upstream or attestation failures) `proxyUnavailable`; no answer `proxyUnreachable`. Never `limit`, which is only the service's own. The single proxy account must have no daily or weekly window, and every `proxyQuota` should alert.
 
 ## SDK
 
@@ -252,7 +264,7 @@ Everything an Organization or an End User writes is sealed inside the service be
 const client = createAssistantClient({ serviceURL, assistantID, getSessionToken });
 const conversation = await client.createConversation({ contextualUpdates: ["On the invoices page"] });
 await conversation.addContextualUpdate("Selected invoice INV-42");   // stored, no model call
-await conversation.sendMessage("Hi", { onEvent, contextualUpdates }); // { status: "completed", text } or { status: "failed", reason }
+await conversation.sendMessage("Hi", { onEvent, contextualUpdates }); // { status: "completed", text }, { status: "failed", reason } or { status: "limit", scope, retryAt }
 await conversation.sendMessage("This invoice", { images: [file] });  // JPEG, PNG or WEBP Blobs
 await conversation.readImage(sequence, position);                   // a Blob of the image's type
 await client.capabilities();                                         // { maxMessageBytes, images: { readable, … } }
@@ -275,6 +287,7 @@ client.close();
   - The message takes its place in the Conversation's order when called, but stops a running round only once its images pass: a refused one stops nothing, and a message sent meanwhile still comes after it.
   - `readImage(sequence, position)` reads one image of the history when the UI needs it.
 - **Failures:** a 409 keeps the service's code in `code`, such as `turnInProgress`.
+- **Limits:** a Turn refused by a limit resolves `{status: "limit", scope, retryAt}`, so the Organization can tell the End User when to come back. When it answers a round's results, the chain ends there; the results are stored, and the next message's request reads them.
 - **One send at a time:** a message sent on a Conversation while the client is still answering an earlier one, its Client Tools included, waits for that answer.
 - **Lost streams:** a Turn recovered from history that ended on calls runs them only while they are still outstanding.
 

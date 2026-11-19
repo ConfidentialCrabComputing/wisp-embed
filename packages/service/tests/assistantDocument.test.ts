@@ -25,7 +25,7 @@ describe("the Assistant document", () => {
   it("accepts a complete document and fills the image limits and the Client Tools with their defaults", () => {
     expect(schema.parse(testDocument())).toEqual({
       ...testDocument(),
-      limits: { tokensPerEndUserPerDay: 100_000, concurrentTurnsPerEndUser: 2, imageBytes: 2 * 1024 * 1024, imagesPerMessage: 5 },
+      limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2 * 1024 * 1024, imagesPerMessage: 5 },
       clientTools: [],
     });
   });

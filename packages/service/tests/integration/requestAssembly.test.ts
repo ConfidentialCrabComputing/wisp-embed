@@ -3,7 +3,8 @@ import { createAssistantClient } from "@wisp-embed/sdk/client";
 import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
 import { afterEach, describe, expect, it } from "vitest";
 import { call, testDocument } from "../helpers/api.js";
-import { modelRequests, startStack } from "../helpers/stack.js";
+import { isTitleRequest } from "../helpers/fakeProxy.js";
+import { modelRequests, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { answering, clientTools, isTailBlock, rawToolContents, requestBodies, tailBlock, textReply } from "../helpers/tools.js";
 import type { ChatRequest } from "../helpers/tools.js";
@@ -105,12 +106,13 @@ describe("the model request", () => {
     expect(raw.match(/<\s*\/?\s*system-reminder[^>]*>/gi)).toBeNull();
   });
 
-  it("sends the output reserve as max_tokens on Turns, and none on title requests", async () => {
+  it("sends the output reserve as max_tokens on Turns, and 128 on title requests, the output their hold reserves", async () => {
     stack = await startStack();
     await stack.conversation.sendMessage("Hi");
     expect(requestBodies(stack.fake).map((request) => (request as ChatRequest & { max_tokens?: number }).max_tokens)).toEqual([4096]);
-    const title = stack.fake.requests.find((request) => request.path === "/v1/chat/completions" && !rawBodies().includes(request.body));
-    expect(JSON.parse(title?.body ?? "{}")).not.toHaveProperty("max_tokens");
+    const titleRequest = () => stack.fake.requests.find((request) => request.path === "/v1/chat/completions" && isTitleRequest(request.body));
+    await waitFor(() => titleRequest() !== undefined);
+    expect(JSON.parse(titleRequest()?.body ?? "{}")).toMatchObject({ max_tokens: 128 });
   });
 
   it("replays an answer exactly as stored, without a time marker", async () => {

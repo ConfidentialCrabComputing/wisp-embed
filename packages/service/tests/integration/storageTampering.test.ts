@@ -274,7 +274,7 @@ describe("a row moved or altered in PostgreSQL", () => {
     const limit = await call(service.url, "PUT", `/v1/operator/organizations/${second.organizationID}/monthly-token-limit`, { operator: operatorToken, body: { monthlyTokenLimit: 5 } });
     expect(reply(limit)).toEqual(refused);
     const { rows } = await database.query<{ limit: string }>("SELECT monthly_token_limit AS limit FROM organizations WHERE organization_id = $1", [second.organizationID]);
-    expect(rows).toEqual([{ limit: "1000000" }]);
+    expect(rows).toEqual([{ limit: "1000000000" }]);
 
     const scoped = await createTestKey(service.url, first.key, { name: secret, assistantIDs: [a1] });
     await database.query("UPDATE api_keys SET name = (SELECT name FROM api_keys WHERE key_id = $1) WHERE key_id <> $1 AND organization_id = $2", [scoped.keyID, first.organizationID]);

@@ -117,6 +117,8 @@ describe("the operator path", () => {
       "POST /v1/assistants/:assistantID/conversations/:conversationID/turns",
       "OPTIONS /v1/assistants/:assistantID/capabilities",
       "GET /v1/assistants/:assistantID/capabilities",
+      "GET /v1/usage",
+      "GET /v1/operator/usage",
     ]);
     const closed = await startService(serviceConfig(stack.fake, { operatorToken: undefined }), () => undefined);
     try {

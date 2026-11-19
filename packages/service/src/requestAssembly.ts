@@ -1,7 +1,7 @@
 import { maxToolResultBytes, serializeToolOutcome } from "@wisp-embed/protocol/toolResult";
 import type { ToolOutcome } from "@wisp-embed/protocol/toolResult";
 import type { AssistantDocument } from "./assistantDocument.js";
-import { fittingHistoryStart, imageWeight, nextHistoryStart } from "./contextWindow.js";
+import { estimatedTokens, fittingHistoryStart, imageWeight, nextHistoryStart } from "./contextWindow.js";
 import type { ContextBudget } from "./contextWindow.js";
 import type { StoredContextualUpdate, StoredEntry } from "./conversations.js";
 import { describedImages } from "./entryCodec.js";
@@ -24,6 +24,7 @@ export interface AssembledRequest {
   messages: ModelMessage[];
   historyStart: number;
   shorterStart: number | undefined;
+  estimatedTokens: number;
 }
 
 const requestFramingBytes = 512;
@@ -235,5 +236,6 @@ export function assembleRequest(snapshot: ConversationSnapshot, document: Assist
   const kept = transcript.filter((replayed) => replayed.sequence >= historyStart);
   const messages = kept.map((replayed) => replayed.message);
   messages.splice(kept.findLastIndex((replayed) => replayed.fromEndUser) + 1, 0, tail);
-  return { messages: [system, ...messages], historyStart, shorterStart: nextHistoryStart(units, historyStart) };
+  const weight = kept.reduce((total, replayed) => total + replayed.weight, fixedBytes);
+  return { messages: [system, ...messages], historyStart, shorterStart: nextHistoryStart(units, historyStart), estimatedTokens: estimatedTokens(weight) };
 }

@@ -5,11 +5,17 @@ import { appendImages, imagesOf } from "./conversationImages.js";
 import { appendContextualUpdates, appendEntry, entriesOf, latestContextualUpdates, lockConversation, releaseLease, setHistoryStart, takeLease } from "./conversations.js";
 import type { StoredContextualUpdate, StoredEntry } from "./conversations.js";
 import { inTransaction } from "./database.js";
+import type { Queryable } from "./database.js";
 import { openHistoryStart, openTitle, sealHistoryStart, sealTitle } from "./entryCodec.js";
 import type { ConversationScope, EntryContent, StoredImage } from "./entryCodec.js";
 import type { CheckedImage } from "./imageCheck.js";
 import { shownImageMessages } from "./imageSelection.js";
+import type { AssembledRequest } from "./requestAssembly.js";
 import { StoredDataIntegrityError } from "./sealedBox.js";
+import { reachedLimit } from "./turnLimits.js";
+import type { LimitHit, TurnLimits } from "./turnLimits.js";
+import { placeHold, recordUsage, releaseHold } from "./usageLedger.js";
+import type { UsageRecord } from "./usageLedger.js";
 
 export type TurnInput = ({ kind: "message"; text: string; images: CheckedImage[]; provisionalTitle: string } | { kind: "results"; roundTurnID: string; results: ToolResult[] }) & { contextualUpdates: string[] };
 
@@ -23,11 +29,32 @@ export interface ConversationSnapshot {
 
 type Refusal = "toolResultsRequired" | "toolResultsMismatch";
 
-export type Acceptance = ({ state: "accepted"; expiresAt: string } & ConversationSnapshot) | { state: "notFound" | "busy" | Refusal };
+export interface PreparedRequest {
+  assembled: AssembledRequest | undefined;
+  holdTokens: number;
+}
+
+export interface TurnSettings {
+  limits: TurnLimits;
+  leaseSeconds: number;
+  readsImages: boolean;
+  prepare: (snapshot: ConversationSnapshot) => PreparedRequest;
+}
+
+export type Acceptance = ({ state: "accepted"; expiresAt: string; prepared: PreparedRequest } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "notFound" | "busy" | Refusal };
 
 export type Settlement = "stored" | "expired" | "deleted";
 
 const openingKinds: readonly string[] = ["endUserMessage", "toolResults"];
+const titleHoldSeconds = 120;
+export const settleAttempts = 3;
+export const settleRetryMs = 100;
+
+class LimitReached extends Error {
+  constructor(readonly hit: LimitHit) {
+    super("A limit refused the Turn");
+  }
+}
 
 /*
  * Decides what opens a Turn, from the authenticated entries alone and before
@@ -61,82 +88,120 @@ function openingOf(input: TurnInput, entries: StoredEntry[]): EntryContent | Ref
 /*
  * Opens a Turn in one transaction, under a row lock: authenticates the
  * Conversation's sealed title and its entries, refuses a Conversation whose
- * lease is still live, decides what opens the Turn (refusals write nothing),
- * records a Turn whose lease expired as turnExpired only when its own opening
- * entry is the last one (a lease without one was not written by a Turn), then
- * takes the lease, stamps the activity time, titles an untitled Conversation
- * with a message's provisional title, appends the opening entry with its
- * images and stores the Contextual Updates sent with it. It answers with the
- * snapshot the model request is built from: the entries, ending with the
- * opening one, the latest Contextual Updates, the stored history start and,
- * for a model that reads images, the images the model is shown.
+ * lease is still live and decides what opens the Turn (refusals write
+ * nothing). It records a Turn whose lease expired as turnExpired only when
+ * its own opening entry is the last one (a lease without one was not written
+ * by a Turn), appends the opening entry with its images and the Contextual
+ * Updates sent with it, and prepares the model request from the snapshot
+ * (the entries ending with the opening one, the latest Contextual Updates,
+ * the stored history start and the images the model is shown). Only then
+ * does it check the limits, so the Organization waits for no image or
+ * request: a message over a limit is rolled back, results over a limit stay
+ * stored without a lease or a model call. An admitted Turn takes the lease,
+ * stamps the activity time, titles an untitled Conversation with a message's
+ * provisional title and holds the tokens its request may use.
  */
-export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, input: TurnInput, leaseSeconds: number, readsImages: boolean): Promise<Acceptance> {
+export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
+  try {
+    return await inTransaction(pool, (client) => openTurn(client, scope, conversationID, input, settings));
+  } catch (error) {
+    if (error instanceof LimitReached) {
+      return { state: "limit", ...error.hit };
+    }
+    throw error;
+  }
+}
+
+async function openTurn(client: Queryable, scope: ConversationScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
   const titleContext = { ...scope, conversationID };
-  return inTransaction(pool, async (client) => {
-    const locked = await lockConversation(client, scope, conversationID);
-    if (!locked) {
-      return { state: "notFound" };
-    }
-    let title = locked.title;
-    if (openTitle(titleContext, locked.title).state === "untitled" && input.kind === "message") {
-      title = sealTitle(titleContext, { state: "provisional", title: input.provisionalTitle });
-    }
-    if (locked.leaseActive) {
-      return { state: "busy" };
-    }
-    const entries = await entriesOf(client, scope, conversationID);
-    const last = entries.at(-1);
-    if (locked.leaseTurnID && (last?.turnID !== locked.leaseTurnID || !openingKinds.includes(last.content.kind))) {
-      throw new StoredDataIntegrityError();
-    }
-    const opening = openingOf(input, entries);
-    if (typeof opening === "string") {
-      return { state: opening };
-    }
-    if (locked.leaseTurnID) {
-      entries.push(await appendEntry(client, scope, conversationID, locked.leaseTurnID, { kind: "turnFailed", reason: "turnExpired" }));
-    }
-    const turnID = randomUUID();
-    const expiresAt = await takeLease(client, scope, conversationID, { turnID, seconds: leaseSeconds, title });
-    const opened = await appendEntry(client, scope, conversationID, turnID, opening);
-    entries.push(opened);
-    if (input.kind === "message") {
-      await appendImages(client, scope, conversationID, opened.sequence, input.images);
-    }
-    await appendContextualUpdates(client, scope, conversationID, input.contextualUpdates);
-    let historyStart = 0;
-    if (locked.historyStart) {
-      historyStart = openHistoryStart(titleContext, locked.historyStart);
-    }
-    let images = new Map<number, StoredImage[]>();
-    if (readsImages) {
-      images = await imagesOf(client, scope, conversationID, shownImageMessages(entries, turnID));
-    }
-    return { state: "accepted", turnID, expiresAt, entries, contextualUpdates: await latestContextualUpdates(client, scope, conversationID), historyStart, images };
-  });
+  const locked = await lockConversation(client, scope, conversationID);
+  if (!locked) {
+    return { state: "notFound" };
+  }
+  let title = locked.title;
+  if (openTitle(titleContext, locked.title).state === "untitled" && input.kind === "message") {
+    title = sealTitle(titleContext, { state: "provisional", title: input.provisionalTitle });
+  }
+  if (locked.leaseActive) {
+    return { state: "busy" };
+  }
+  const entries = await entriesOf(client, scope, conversationID);
+  const last = entries.at(-1);
+  if (locked.leaseTurnID && (last?.turnID !== locked.leaseTurnID || !openingKinds.includes(last.content.kind))) {
+    throw new StoredDataIntegrityError();
+  }
+  const opening = openingOf(input, entries);
+  if (typeof opening === "string") {
+    return { state: opening };
+  }
+  if (locked.leaseTurnID) {
+    entries.push(await appendEntry(client, scope, conversationID, locked.leaseTurnID, { kind: "turnFailed", reason: "turnExpired" }));
+  }
+  const turnID = randomUUID();
+  const opened = await appendEntry(client, scope, conversationID, turnID, opening);
+  entries.push(opened);
+  if (input.kind === "message") {
+    await appendImages(client, scope, conversationID, opened.sequence, input.images);
+  }
+  await appendContextualUpdates(client, scope, conversationID, input.contextualUpdates);
+  let historyStart = 0;
+  if (locked.historyStart) {
+    historyStart = openHistoryStart(titleContext, locked.historyStart);
+  }
+  let images = new Map<number, StoredImage[]>();
+  if (settings.readsImages) {
+    images = await imagesOf(client, scope, conversationID, shownImageMessages(entries, turnID));
+  }
+  const snapshot = { turnID, entries, contextualUpdates: await latestContextualUpdates(client, scope, conversationID), historyStart, images };
+  const prepared = settings.prepare(snapshot);
+  const hit = await reachedLimit(client, scope, settings.limits);
+  if (hit && input.kind === "message") {
+    throw new LimitReached(hit);
+  }
+  if (hit) {
+    return { state: "limit", ...hit };
+  }
+  const expiresAt = await takeLease(client, scope, conversationID, { turnID, seconds: settings.leaseSeconds, title });
+  await placeHold(client, scope, turnID, prepared.holdTokens, settings.leaseSeconds);
+  return { state: "accepted", expiresAt, prepared, ...snapshot };
+}
+
+function settledBefore(entries: StoredEntry[], turnID: string): boolean {
+  return entries.some((entry) => entry.turnID === turnID && (entry.content.kind === "assistantMessage" || entry.content.kind === "toolCalls" || (entry.content.kind === "turnFailed" && entry.content.reason !== "turnExpired")));
 }
 
 /*
- * Stores a Turn's outcome, the history start it moved to if any, and releases
- * its lease in one transaction. A Turn whose expired lease another Turn took
- * over was already recorded as expired and stores nothing more, nor does a
- * deleted Conversation.
+ * Stores, in one transaction under the Conversation's row lock, a Turn's
+ * usage in place of its hold, then its outcome, the history start it moved
+ * to if any, and releases its lease; a Turn whose exchange will be titled
+ * keeps a hold for the title call. The usage is stored whatever happened to
+ * the Conversation. A Turn whose expired lease another Turn took over was
+ * already recorded as expired and stores nothing more, nor does a deleted
+ * Conversation; a Turn whose outcome is already stored, by an attempt whose
+ * commit went unacknowledged, is stored.
  */
-export async function settleTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, turnID: string, outcome: EntryContent, movedStart?: number): Promise<Settlement> {
+export async function settleTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, turnID: string, settlement: { outcome: EntryContent; usage: UsageRecord[]; movedStart?: number; titleHold?: number }): Promise<Settlement> {
   return inTransaction(pool, async (client) => {
     const locked = await lockConversation(client, scope, conversationID);
+    await recordUsage(client, scope, settlement.usage);
+    if (locked && locked.leaseTurnID !== turnID && settledBefore(await entriesOf(client, scope, conversationID), turnID)) {
+      return "stored";
+    }
+    await releaseHold(client, turnID);
     if (!locked) {
       return "deleted";
     }
     if (locked.leaseTurnID !== turnID) {
       return "expired";
     }
-    await appendEntry(client, scope, conversationID, turnID, outcome);
-    if (movedStart !== undefined) {
-      await setHistoryStart(client, scope, conversationID, sealHistoryStart({ ...scope, conversationID }, movedStart));
+    await appendEntry(client, scope, conversationID, turnID, settlement.outcome);
+    if (settlement.movedStart !== undefined) {
+      await setHistoryStart(client, scope, conversationID, sealHistoryStart({ ...scope, conversationID }, settlement.movedStart));
     }
     await releaseLease(client, scope, conversationID);
+    if (settlement.titleHold !== undefined) {
+      await placeHold(client, scope, turnID, settlement.titleHold, titleHoldSeconds);
+    }
     return "stored";
   });
 }

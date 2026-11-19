@@ -61,6 +61,10 @@ export const turnFailureReasons = ["modelUnavailable", "modelMismatch", "modelFa
 
 export type TurnFailureReason = (typeof turnFailureReasons)[number];
 
+export const limitScopes = ["organizationMonth", "endUserDay", "concurrentTurns"] as const;
+
+export type LimitScope = (typeof limitScopes)[number];
+
 const sequenced = { seq: z.number().int().positive() };
 
 export const openTurnSchema = z.object({ turnID: z.string().min(1), expiresAt: z.iso.datetime() });
@@ -81,13 +85,15 @@ const turnFailedSchema = z.object({
   failure: z.object({ reason: z.enum(turnFailureReasons) }),
 });
 
-export const turnEventSchema = z.discriminatedUnion("kind", [turnStartedSchema, textDeltaSchema, toolCallEventSchema, turnCompletedSchema, toolResultsRequiredSchema, turnFailedSchema]);
+const turnLimitSchema = z.object({ ...sequenced, kind: z.literal("turn.limit"), scope: z.enum(limitScopes), retryAt: z.iso.datetime() });
+
+export const turnEventSchema = z.discriminatedUnion("kind", [turnStartedSchema, textDeltaSchema, toolCallEventSchema, turnCompletedSchema, toolResultsRequiredSchema, turnFailedSchema, turnLimitSchema]);
 
 export type TurnEvent = z.infer<typeof turnEventSchema>;
 
 export const sequencedEventSchema = z.object({ ...sequenced, kind: z.string() });
 
-export const knownKinds: readonly string[] = ["turn.started", "text.delta", "tool.call", "turn.completed", "turn.toolResultsRequired", "turn.failed"];
+export const knownKinds: readonly string[] = ["turn.started", "text.delta", "tool.call", "turn.completed", "turn.toolResultsRequired", "turn.failed", "turn.limit"];
 
 export function turnPath(assistantID: string, conversationID: string): string {
   return `/v1/assistants/${encodeURIComponent(assistantID)}/conversations/${encodeURIComponent(conversationID)}/turns`;

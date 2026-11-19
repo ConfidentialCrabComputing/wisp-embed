@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { scripted, sse, started, toolCall } from "./helpers/scripted.js";
+
+const limit = { kind: "turn.limit", scope: "endUserDay", retryAt: "2026-11-20T00:00:00.000Z" };
+
+describe("a Turn refused by a limit", () => {
+  it("ends the send with its scope and retry time, sending nothing more", async () => {
+    const { bodies, conversation } = scripted([() => sse([limit])]);
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "limit", scope: "endUserDay", retryAt: "2026-11-20T00:00:00.000Z" });
+    expect(bodies).toHaveLength(1);
+  });
+
+  it("is a protocol error once the Turn has started, or after any other event", async () => {
+    const { conversation } = scripted([() => sse([started("t1"), limit]), () => sse([{ kind: "future.event" }, limit])]);
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "protocolError" });
+    expect(await conversation.sendMessage("Again")).toEqual({ status: "failed", reason: "protocolError" });
+  });
+
+  it("ends the chain when it answers a round's results", async () => {
+    const { client, bodies, conversation } = scripted([() => sse([started("t1"), toolCall, { kind: "turn.toolResultsRequired" }]), () => sse([limit])]);
+    client.registerTool("getBalance", () => 42);
+    expect(await conversation.sendMessage("Balance?")).toMatchObject({ status: "limit", scope: "endUserDay" });
+    expect(JSON.parse(bodies[1] ?? "")).toEqual({ toolResults: { turnID: "t1", results: [{ callID: "c1", outcome: { status: "ok", result: 42 } }] } });
+  });
+});

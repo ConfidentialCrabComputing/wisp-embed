@@ -114,6 +114,7 @@ describe("what PostgreSQL holds", () => {
         "sweep_probe: ProbeText",
         "sweep_probe: ProbeBase64",
         `sweep_probe: ${invoicePNG.subarray(0, 16).toString("hex")}`,
+        `usage_records: ${organization.organizationID}`,
       ]);
       await database.query("DROP TABLE sweep_probe");
       expect(JSON.stringify(logs)).not.toMatch(new RegExp(Object.values(markers).join("|")));

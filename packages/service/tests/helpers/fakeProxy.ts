@@ -4,33 +4,11 @@ import type { IncomingHttpHeaders, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { titlePrompt } from "../../src/titles.js";
 import { signJWT, verifyJWT } from "./jwt.js";
+import { errorMarker, streamFrames, usageFrame } from "./fakeStreams.js";
+import type { Frame, Scenario } from "./fakeStreams.js";
 import type { ChatRequest } from "./tools.js";
 
 export const clientID = "embed-test-client";
-export const errorMarker = "MARKER-PROXY-ERROR-7f3a";
-
-export type Scenario =
-  | "reply"
-  | "unavailable"
-  | "html"
-  | "noMetadata"
-  | "badMetadata"
-  | "partialMetadata"
-  | "lengthLimited"
-  | "otherModel"
-  | "malformedChunk"
-  | "inBandError"
-  | "dropMidStream"
-  | "dropAfterDone"
-  | "holdAfterDone"
-  | "stall"
-  | "noFinish"
-  | "noDone"
-  | "badRequest"
-  | "redirect"
-  | "otherProvider";
-
-export type Frame = { event?: string; data: unknown };
 
 export interface Refusal {
   status: number;
@@ -83,35 +61,8 @@ function frame(entry: Frame): string {
   return `${text}data: ${data}\r\n\r\n`;
 }
 
-export function chunk(content: string | null, finishReason: string | null = null): Frame {
-  return { data: { choices: [{ index: 0, delta: { content }, finish_reason: finishReason }] } };
-}
-
 export function isTitleRequest(body: string): boolean {
   return body.includes(JSON.stringify(titlePrompt).slice(1, -1));
-}
-
-function streamFrames(scenario: Scenario, provider: string, model: string, deltas: string[]): Frame[] {
-  const metadata: Frame = { event: "metadata", data: { resolved_provider: provider, resolved_model: model } };
-  const text = deltas.map((delta) => chunk(delta));
-  const finish = chunk(null, "stop");
-  const usage: Frame = { data: { usage: { prompt_tokens: 10, completion_tokens: 2 } } };
-  const scripts: Partial<Record<Scenario, Frame[]>> = {
-    reply: [metadata, ...text, finish, usage, { data: "[DONE]" }],
-    dropAfterDone: [metadata, ...text, finish, usage, { data: "[DONE]" }],
-    holdAfterDone: [metadata, ...text, finish, usage, { data: "[DONE]" }],
-    noMetadata: [...text, finish, { data: "[DONE]" }],
-    badMetadata: [{ event: "metadata", data: `not json ${errorMarker}` }, ...text, finish, { data: "[DONE]" }],
-    otherModel: [{ event: "metadata", data: { resolved_provider: provider, resolved_model: "proxy-default-model" } }, ...text, finish, { data: "[DONE]" }],
-    lengthLimited: [metadata, ...text, chunk(null, "length"), { data: "[DONE]" }],
-    partialMetadata: [{ event: "metadata", data: { resolved_provider: provider } }, ...text, finish, { data: "[DONE]" }],
-    otherProvider: [{ event: "metadata", data: { resolved_provider: "unevaluated", resolved_model: model } }, ...text, finish, { data: "[DONE]" }],
-    malformedChunk: [metadata, ...text, { data: { choices: `broken ${errorMarker}` } }, finish, { data: "[DONE]" }],
-    inBandError: [metadata, ...text, finish, { data: { error: { message: `upstream died ${errorMarker}` } } }, { data: "[DONE]" }],
-    noFinish: [metadata, ...text, { data: "[DONE]" }],
-    noDone: [metadata, ...text, finish],
-  };
-  return scripts[scenario] ?? [metadata, ...text];
 }
 
 /*
@@ -216,7 +167,12 @@ export async function startFakeProxy(): Promise<FakeProxy> {
       frames = streamFrames("lengthLimited", provider, model, ["Never stored"]);
     }
     if (!title && Array.isArray(scripted)) {
-      frames = [{ event: "metadata", data: { resolved_provider: provider, resolved_model: model } }, ...scripted, { data: "[DONE]" }];
+      const reportsUsage = scripted.some((entry) => typeof entry.data === "object" && entry.data !== null && "usage" in entry.data);
+      let usageFrames = [usageFrame];
+      if (reportsUsage) {
+        usageFrames = [];
+      }
+      frames = [{ event: "metadata", data: { resolved_provider: provider, resolved_model: model } }, ...scripted, ...usageFrames, { data: "[DONE]" }];
     }
     if (title && titleFailure === "slow") {
       frames = streamFrames(scenario, provider, model, Array.from({ length: 30 }, () => "word "));

@@ -60,7 +60,7 @@ interface EntryRow {
   created_at: Date;
 }
 
-const inScope = "organization_id = $1 AND assistant_id = $2 AND end_user_hash = $3";
+export const inScope = "organization_id = $1 AND assistant_id = $2 AND end_user_hash = $3";
 export const conversationInScope = `${inScope} AND conversation_id = $4`;
 export const joinedInScope = "c.organization_id = $1 AND c.assistant_id = $2 AND c.end_user_hash = $3 AND c.conversation_id = $4";
 export const joinEntries = "e.conversation_id = c.conversation_id AND e.organization_id = c.organization_id";

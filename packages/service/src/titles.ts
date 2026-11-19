@@ -1,8 +1,14 @@
 import type pg from "pg";
+import { estimatedTokens } from "./contextWindow.js";
 import { setGeneratedTitle } from "./conversations.js";
+import { inTransaction, withRetries } from "./database.js";
 import type { ConversationScope } from "./entryCodec.js";
 import { streamModel } from "./modelStream.js";
 import type { ModelCall, ModelMessage } from "./modelStream.js";
+import { settleAttempts, settleRetryMs } from "./turnStore.js";
+import { recordUsage, releaseHold } from "./usageLedger.js";
+import type { UsageRecord } from "./usageLedger.js";
+import { createMeter, meteredUsage } from "./usageMeter.js";
 
 export const titlePrompt = `Name the conversation that starts with the exchange below.
 Reply with the name only: 3 to 6 words, in the language of the exchange, no quotes, no trailing punctuation.`;
@@ -11,6 +17,7 @@ const maxOpeningCharacters = 2_000;
 const maxReplyCharacters = 400;
 const maxTitleCharacters = 80;
 const maxProvisionalCharacters = 60;
+const titleOutputTokens = 128;
 
 function firstLine(text: string): string {
   return text.trim().split("\n")[0] ?? "";
@@ -28,38 +35,67 @@ export function bareTitle(reply: string): string {
   return truncated(firstLine(reply).replace(/^[\s"'`«“”]+/u, "").replace(/[\s"'`»“”.!?…:;,]+$/u, ""), maxTitleCharacters);
 }
 
+function titleMessages(exchange: { question: string; answer: string }): ModelMessage[] {
+  const opening = `User: ${truncated(exchange.question, maxOpeningCharacters)}\nAssistant: ${truncated(exchange.answer, maxOpeningCharacters)}`;
+  return [
+    { role: "system", content: titlePrompt },
+    { role: "user", content: opening },
+  ];
+}
+
+function requestTokens(messages: ModelMessage[]): number {
+  return estimatedTokens(Buffer.byteLength(JSON.stringify(messages), "utf8"));
+}
+
+export function titleHoldTokens(exchange: { question: string; answer: string }): number {
+  return requestTokens(titleMessages(exchange)) + titleOutputTokens;
+}
+
 /*
  * Names a Conversation after its first completed exchange, in the background:
  * a short model call through the same pinned providers, bounded in time and
- * size. The provisional title stays when the call fails, answers nothing or
- * answers too much, and a title already replaced or a deleted Conversation is
- * left alone.
+ * size, under the hold its Turn left for it. The provisional title stays when
+ * the call fails, answers nothing or answers too much, and a title already
+ * replaced or a deleted Conversation is left alone. The call's usage takes
+ * the place of the hold, a few times over if the database fails, before any
+ * title is published.
  */
 export async function titleConversation(
   pool: pg.Pool,
   scope: ConversationScope,
-  conversationID: string,
+  source: { conversationID: string; turnID: string },
   call: ModelCall,
   exchange: { question: string; answer: string },
 ): Promise<void> {
+  const meter = createMeter();
+  const messages = titleMessages(exchange);
+  let reply = "";
+  let failed = false;
   try {
-    let reply = "";
-    const opening = `User: ${truncated(exchange.question, maxOpeningCharacters)}\nAssistant: ${truncated(exchange.answer, maxOpeningCharacters)}`;
-    const messages: ModelMessage[] = [
-      { role: "system", content: titlePrompt },
-      { role: "user", content: opening },
-    ];
-    for await (const delta of streamModel(call, { messages, tools: [], toolsDisabled: false }, AbortSignal.timeout(titleTimeoutMs))) {
+    for await (const delta of streamModel(call, { messages, tools: [], toolsDisabled: false, maxOutputTokens: titleOutputTokens }, AbortSignal.timeout(titleTimeoutMs), meter)) {
       reply += delta;
       if (reply.length > maxReplyCharacters) {
-        return;
+        failed = true;
+        break;
       }
     }
-    const title = bareTitle(reply);
-    if (title) {
-      await setGeneratedTitle(pool, scope, conversationID, title);
-    }
   } catch {
-    return;
+    failed = true;
+  }
+  const metered = meteredUsage(meter, requestTokens(messages));
+  const records: UsageRecord[] = [];
+  if (metered) {
+    records.push({ turnID: source.turnID, kind: "title", attempt: 0, modelID: call.model.modelID, ...metered });
+  }
+  const settled = async () => {
+    await inTransaction(pool, async (client) => {
+      await recordUsage(client, scope, records);
+      await releaseHold(client, source.turnID);
+    });
+    return true;
+  };
+  const title = bareTitle(reply);
+  if ((await withRetries(settled, settleAttempts, settleRetryMs)) && !failed && title) {
+    await setGeneratedTitle(pool, scope, source.conversationID, title).catch(() => undefined);
   }
 }

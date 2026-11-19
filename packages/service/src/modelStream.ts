@@ -7,6 +7,8 @@ import { isContextOverflow } from "./contextOverflow.js";
 import { ProxyAuthRefusedError } from "./proxyAuth.js";
 import { createCallDrafts, toolCallDeltaSchema } from "./toolCalls.js";
 import { TurnFailure } from "./turnFailure.js";
+import { reportedUsage } from "./usageMeter.js";
+import type { UsageMeter } from "./usageMeter.js";
 
 export interface ProxySettings {
   proxyURL: string;
@@ -46,6 +48,7 @@ const metadataSchema = z.looseObject({ resolved_provider: z.string(), resolved_m
 
 const chunkSchema = z.looseObject({
   error: z.never().optional(),
+  usage: z.unknown().optional(),
   choices: z
     .array(
       z.looseObject({
@@ -107,6 +110,7 @@ function requestBody(call: ModelCall, providerID: string, request: ModelRequest)
  * answers, pinning each pair as "<provider>:fixed:<model>" so the proxy never
  * routes the prompt to a pair Wisp did not evaluate. Only a failure before the
  * stream starts (unreachable proxy or a 5xx) moves on to the next provider;
+ * a 402 (the proxy's account has no allowance left) or a 429 stops at once;
  * each attempt starts a fresh stall window through onAttempt. A 400 whose
  * body is the provider's context-length refusal, as wisp-proxy recognizes it,
  * fails as contextTooLong so the caller can send a shorter history.
@@ -123,7 +127,8 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
   }
   const unreachable = new TurnFailure("modelUnavailable", "proxyUnreachable");
   const rejected = new TurnFailure("modelUnavailable", "proxyRejected");
-  let failure = rejected;
+  const unavailable = new TurnFailure("modelUnavailable", "proxyUnavailable");
+  let failure = unavailable;
   for (const { providerID } of call.model.providers) {
     onAttempt();
     let response: Response;
@@ -149,10 +154,16 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
       throw new TurnFailure("contextTooLong", "contextTooLong");
     }
     await response.body?.cancel().catch(() => undefined);
-    failure = rejected;
-    if (response.status < 500) {
-      throw failure;
+    if (response.status === 402) {
+      throw new TurnFailure("modelUnavailable", "proxyQuota");
     }
+    if (response.status === 429) {
+      throw new TurnFailure("modelUnavailable", "proxyRateLimited");
+    }
+    if (response.status < 500) {
+      throw rejected;
+    }
+    failure = unavailable;
   }
   throw failure;
 }
@@ -164,11 +175,14 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
  * reason and [DONE], after which the stream is read to its end so the proxy
  * does not see a disconnect; a break or stall after both no longer fails the
  * reply. Calls count only with the finish reason tool_calls or stop, and only
- * when tools were offered; a reply without calls needs stop. Text and calls together stay within 1 MB. Every failure before
- * then, including a stall longer than stallTimeoutMs, becomes a TurnFailure
- * with a fixed outcome.
+ * when tools were offered; a reply without calls needs stop. Text and calls
+ * together stay within 1 MB, and the provider must report its usage. Every
+ * failure before then, including a stall longer than stallTimeoutMs, becomes
+ * a TurnFailure with a fixed outcome. The meter records, whatever happens,
+ * whether the call started streaming for the pinned pair, its output size and
+ * its usage.
  */
-export async function* streamModel(call: ModelCall, request: ModelRequest, signal: AbortSignal): AsyncGenerator<string, ToolCall[]> {
+export async function* streamModel(call: ModelCall, request: ModelRequest, signal: AbortSignal, meter: UsageMeter): AsyncGenerator<string, ToolCall[]> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal.addEventListener("abort", abort);
@@ -215,6 +229,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
             throw new TurnFailure("modelMismatch", "modelMismatch");
           }
           metadataSeen = true;
+          meter.started = true;
           continue;
         }
         if (doneSeen) {
@@ -228,9 +243,11 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
         if (event.event !== "message" || !chunk.success) {
           throw new TurnFailure("modelFailed", "streamMalformed");
         }
+        meter.reported = reportedUsage(chunk.data.usage) ?? meter.reported;
         const choice = chunk.data.choices?.[0];
         const text = choice?.delta?.content ?? "";
         answerBytes += Buffer.byteLength(text, "utf8") + drafts.add(choice?.delta?.tool_calls ?? []);
+        meter.outputBytes = answerBytes;
         if (answerBytes > maxAnswerBytes) {
           throw new TurnFailure("modelFailed", "answerTooLong");
         }
@@ -265,6 +282,9 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
     }
     if (drafts.count() > 0 && (request.tools.length === 0 || request.toolsDisabled)) {
       throw new TurnFailure("modelFailed", "toolCallsInvalid");
+    }
+    if (!meter.reported) {
+      throw new TurnFailure("modelFailed", "usageMissing");
     }
     return drafts.finish(new Map(request.tools.map((tool) => [tool.name, tool])));
   } finally {

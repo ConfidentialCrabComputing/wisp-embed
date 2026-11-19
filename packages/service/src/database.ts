@@ -33,3 +33,17 @@ export function insertedRow<T extends pg.QueryResultRow>(result: pg.QueryResult<
   }
   return row;
 }
+
+export async function withRetries<T>(work: () => Promise<T>, attempts: number, pauseMs: number): Promise<T | undefined> {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    if (attempt > 1) {
+      await new Promise((resolve) => setTimeout(resolve, pauseMs));
+    }
+    try {
+      return await work();
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}

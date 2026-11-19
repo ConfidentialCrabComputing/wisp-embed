@@ -3,7 +3,8 @@ import type { TurnEvent } from "@wisp-embed/protocol/turn";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startService } from "../../src/service.js";
 import { servicePrompt } from "../../src/servicePrompt.js";
-import type { Scenario } from "../helpers/fakeProxy.js";
+import { call, testDocument } from "../helpers/api.js";
+import type { Scenario } from "../helpers/fakeStreams.js";
 import { modelRequests, postTurn, rawFrames, serviceConfig, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
@@ -72,7 +73,7 @@ describe("a Turn from the SDK through the service to the model", () => {
   });
 
   const failures: [Scenario, string, string][] = [
-    ["unavailable", "modelUnavailable", "proxyRejected"],
+    ["unavailable", "modelUnavailable", "proxyUnavailable"],
     ["html", "modelUnavailable", "proxyRejected"],
     ["noMetadata", "modelFailed", "metadataInvalid"],
     ["badMetadata", "modelFailed", "metadataInvalid"],
@@ -134,6 +135,8 @@ describe("a Turn from the SDK through the service to the model", () => {
 
   it("shares one grant between concurrent Turns of different Conversations", async () => {
     stack = await startStack();
+    const limits = { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 3 };
+    expect((await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ limits }) })).status).toBe(200);
     const conversations = [stack.conversation, await stack.client.createConversation(), await stack.client.createConversation()];
     const outcomes = await Promise.all(conversations.map((conversation) => conversation.sendMessage("Hi")));
     expect(outcomes.map((outcome) => outcome.status)).toEqual(["completed", "completed", "completed"]);

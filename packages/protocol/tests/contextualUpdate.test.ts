@@ -36,3 +36,12 @@ describe("a Turn too long for the model's context", () => {
     expect(turnEventSchema.safeParse({ seq: 3, kind: "turn.failed", failure: { reason: "contextTooLong" } }).success).toBe(true);
   });
 });
+
+describe("a Turn refused by a limit", () => {
+  it("is one event naming the limit's scope and when to retry", () => {
+    const event = { seq: 1, kind: "turn.limit", scope: "organizationMonth", retryAt: "2026-12-01T00:00:00.000Z" };
+    expect(turnEventSchema.safeParse(event).success).toBe(true);
+    expect(turnEventSchema.safeParse({ ...event, scope: "weekly" }).success).toBe(false);
+    expect(turnEventSchema.safeParse({ ...event, retryAt: "tomorrow" }).success).toBe(false);
+  });
+});

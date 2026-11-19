@@ -67,7 +67,7 @@ export function testDocument(overrides: Record<string, unknown> = {}): Record<st
     name: "dashboard-staging",
     prompt: { template: "You help the user of the {{plan}} plan.", variables: ["plan"] },
     model: "fake-model",
-    limits: { tokensPerEndUserPerDay: 100_000, concurrentTurnsPerEndUser: 2 },
+    limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2 },
     retentionMinutes: 60,
     allowedOrigins: ["https://app.example.com"],
     dictation: false,
@@ -76,7 +76,7 @@ export function testDocument(overrides: Record<string, unknown> = {}): Record<st
 }
 
 export async function createTestOrganization(serviceURL: string, name = "Example"): Promise<TestOrganization> {
-  const response = await call<TestOrganization>(serviceURL, "POST", "/v1/operator/organizations", { operator: operatorToken, body: { name, monthlyTokenLimit: 1_000_000 } });
+  const response = await call<TestOrganization>(serviceURL, "POST", "/v1/operator/organizations", { operator: operatorToken, body: { name, monthlyTokenLimit: 1_000_000_000 } });
   if (response.status !== 201) {
     throw new Error(`Creating an Organization answered ${response.status}`);
   }

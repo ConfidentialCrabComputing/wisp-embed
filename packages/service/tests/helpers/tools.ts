@@ -1,5 +1,6 @@
-import { chunk } from "./fakeProxy.js";
-import type { FakeProxy, Frame } from "./fakeProxy.js";
+import type { FakeProxy } from "./fakeProxy.js";
+import { chunk } from "./fakeStreams.js";
+import type { Frame } from "./fakeStreams.js";
 import { modelRequests } from "./stack.js";
 
 export interface ChatRequest {

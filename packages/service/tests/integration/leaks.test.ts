@@ -6,8 +6,8 @@ import { createAssistantClient } from "@wisp-embed/sdk/client";
 import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
 import { call, operatorToken, secretOf, testDocument } from "../helpers/api.js";
 import type { CallOptions, CreatedKey, TestAssistant } from "../helpers/api.js";
-import { errorMarker } from "../helpers/fakeProxy.js";
-import type { Scenario } from "../helpers/fakeProxy.js";
+import { errorMarker } from "../helpers/fakeStreams.js";
+import type { Scenario } from "../helpers/fakeStreams.js";
 import { modelRequests, postTurn, rawFrames, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 

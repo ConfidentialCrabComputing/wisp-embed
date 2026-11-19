@@ -1,10 +1,13 @@
 import { readSSE } from "@wisp-embed/protocol/sse";
 import { knownKinds, sequencedEventSchema, turnEventSchema } from "@wisp-embed/protocol/turn";
-import type { OpenTurn, ToolCall, TurnEvent, TurnFailureReason } from "@wisp-embed/protocol/turn";
+import type { LimitScope, OpenTurn, ToolCall, TurnEvent, TurnFailureReason } from "@wisp-embed/protocol/turn";
 import { jsonOf, RequestFailed } from "./transport.js";
 import type { LocalFailureReason } from "./transport.js";
 
-export type TurnOutcome = { status: "completed"; text: string } | { status: "failed"; reason: TurnFailureReason | LocalFailureReason; httpStatus?: number; code?: string };
+export type TurnOutcome =
+  | { status: "completed"; text: string }
+  | { status: "failed"; reason: TurnFailureReason | LocalFailureReason; httpStatus?: number; code?: string }
+  | { status: "limit"; scope: LimitScope; retryAt: string };
 
 export type TurnEnd = TurnOutcome | { status: "toolResultsRequired"; turnID: string; calls: ToolCall[] };
 
@@ -31,9 +34,10 @@ const protocolError: TurnOutcome = { status: "failed", reason: "protocolError" }
  * Reads one Turn's stream until its terminal event, gathering the answer's
  * text and the Client Tool calls it ends on. Sequence numbers must strictly
  * increase and equal the SSE id; unknown kinds are skipped so a newer service
- * stays readable. A stream that ends or breaks before the terminal event is a
- * lost connection, reported with the Turn it had started so the caller can
- * recover the stored outcome; errors thrown by onEvent reach the caller.
+ * stays readable. A Turn refused by a limit is that one event, numbered 1. A
+ * stream that ends or breaks before the terminal event is a lost connection,
+ * reported with the Turn it had started so the caller can recover the stored
+ * outcome; errors thrown by onEvent reach the caller.
  */
 export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((event: TurnEvent) => void) | undefined): Promise<{ outcome: TurnEnd; started?: OpenTurn }> {
   const frames = readSSE(body);
@@ -67,10 +71,14 @@ export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((even
       }
       const startsNow = event.data.kind === "turn.started";
       const alreadyStarted = started !== undefined;
-      if (startsNow === alreadyStarted) {
+      const limited = event.data.kind === "turn.limit";
+      if ((limited && (alreadyStarted || event.data.seq !== 1)) || (!limited && startsNow === alreadyStarted)) {
         return { outcome: protocolError };
       }
       onEvent?.(event.data);
+      if (event.data.kind === "turn.limit") {
+        return { outcome: { status: "limit", scope: event.data.scope, retryAt: event.data.retryAt } };
+      }
       if (event.data.kind === "turn.started") {
         started = { turnID: event.data.turnID, expiresAt: event.data.expiresAt };
       }

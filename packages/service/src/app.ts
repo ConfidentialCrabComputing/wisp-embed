@@ -15,6 +15,7 @@ import { registerSessionTokenRoutes } from "./sessionTokenRoutes.js";
 import type { Catalogue } from "./catalogue.js";
 import type { ProxySettings } from "./modelStream.js";
 import { registerTurnRoute } from "./turnRoute.js";
+import { registerUsageRoutes } from "./usageRoutes.js";
 
 export interface AppDependencies {
   pool: pg.Pool;
@@ -42,6 +43,7 @@ export function createApp(dependencies: AppDependencies, log: LogSink): Hono<Env
   registerConversationRoutes(app, http, dependencies);
   registerTurnRoute(app, http, dependencies);
   registerCapabilitiesRoute(app, http, dependencies);
+  registerUsageRoutes(app, http, dependencies);
   app.notFound((context) => http.fail(context, "unmatched", 404, "routeNotFound"));
   app.onError((error, context) => {
     if (error instanceof StoredDataIntegrityError) {

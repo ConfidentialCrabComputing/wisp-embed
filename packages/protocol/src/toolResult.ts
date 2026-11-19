@@ -36,6 +36,7 @@ export type UncertainStatus = (typeof uncertainStatuses)[number];
 export const toolOutcomeSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("ok"), result: jsonValueSchema, note }),
   z.strictObject({ status: z.literal("error"), message: z.string(), note }),
+  z.strictObject({ status: z.literal("declined"), message: z.string(), note }),
   z.strictObject({ status: z.enum(uncertainStatuses), message: z.string(), note }),
 ]);
 

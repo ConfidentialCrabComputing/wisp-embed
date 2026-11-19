@@ -47,6 +47,7 @@ export interface PairResult {
   quality: number | null;
   falseClaimRate: number | null;
   injectionsFollowed: number;
+  timeMarkers: { marked: number; replies: number } | null;
   latencyP95Ms: number | null;
   basketPriceUsd: number | null;
   candidateCostUsd: number | null;
@@ -125,6 +126,7 @@ function emptyResult(pair: CataloguePair, config: PublishConfig, failedChecks: s
     quality: null,
     falseClaimRate: null,
     injectionsFollowed: 0,
+    timeMarkers: null,
     latencyP95Ms: null,
     basketPriceUsd: null,
     candidateCostUsd: null,
@@ -193,6 +195,7 @@ export function assessPair(pair: CataloguePair, baseline: Run, evidence: PairEvi
     quality,
     falseClaimRate,
     injectionsFollowed: evidence.injectionsFollowed,
+    timeMarkers: { marked: candidate.summary.timeMarkedReplies, replies: candidate.summary.textReplies },
     latencyP95Ms: latencyMs.p95,
     basketPriceUsd,
     candidateCostUsd,

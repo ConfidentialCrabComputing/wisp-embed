@@ -2,6 +2,14 @@
   "name": "@wisp-embed/service",
   "private": true,
   "type": "module",
+  "exports": {
+    "./assistantDocument": "./src/assistantDocument.ts",
+    "./contextWindow": "./src/contextWindow.ts",
+    "./conversations": "./src/conversations.ts",
+    "./entryCodec": "./src/entryCodec.ts",
+    "./modelRequest": "./src/modelRequest.ts",
+    "./requestAssembly": "./src/requestAssembly.ts"
+  },
   "scripts": {
     "start": "tsx --env-file-if-exists=.env src/main.ts",
     "typecheck": "tsc -p tsconfig.json",

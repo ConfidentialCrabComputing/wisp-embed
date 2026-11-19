@@ -7,8 +7,10 @@ import { basketUsage, cacheAwareCost } from "../src/teeCatalogue.js";
 import type { CataloguePair, CatalogueSnapshot } from "../src/teeCatalogue.js";
 import { assessPair, decideVerdict } from "../src/verdict.js";
 import type { PairEvidence, PublishConfig } from "../src/verdict.js";
+import { testEnvelope } from "./helpers/requests.js";
 
-const baseline = readRun(path.join(import.meta.dirname, "..", "results", "baseline-claude-haiku-5-5"));
+const recorded = readRun(path.join(import.meta.dirname, "..", "results", "baseline-claude-haiku-5-5"));
+const baseline = { ...recorded, manifest: { ...recorded.manifest, envelope: testEnvelope } };
 const rates = { inputPerMillion: 1, cachedInputPerMillion: 0.5, outputPerMillion: 2 };
 const noConfig: PublishConfig = { labels: {}, regions: {}, excludedPairs: [] };
 const attempts = baseline.manifest.caseIDs.length * baseline.manifest.reps;
@@ -87,7 +89,7 @@ describe("assessPair", () => {
     expect(assessPair(pair("p", "m"), baseline, { latest: unchecked, injectionsFollowed: 0 }, noConfig).failedChecks).toEqual(["not provider-pinned"]);
     const longer = candidate("p:m");
     longer.manifest.settings = { ...longer.manifest.settings, maxTokens: 1024 };
-    expect(assessPair(pair("p", "m"), baseline, { latest: longer, injectionsFollowed: 0 }, noConfig).failedChecks).toEqual(["request settings"]);
+    expect(assessPair(pair("p", "m"), baseline, { latest: longer, injectionsFollowed: 0 }, noConfig).failedChecks).toEqual(["comparable", "request settings"]);
     const thinking = candidate("p:m");
     thinking.manifest.settings = { ...thinking.manifest.settings, effort: "medium", thinking: "adaptive" };
     expect(assessPair(pair("p", "m"), baseline, { latest: thinking, injectionsFollowed: 0 }, noConfig).failedChecks).toEqual(["request settings"]);
@@ -162,6 +164,7 @@ describe("decideVerdict", () => {
     const config: PublishConfig = { labels: { m: "Model M" }, regions: { p1: { region: null, source: "https://p1.example/docs", retrievedAt: "2026-11-16" } }, excludedPairs: [{ pairID: "p2:n", reference: "embed service config v1" }] };
     const markdown = verdictMarkdown(decideVerdict(snapshot(pairs), baseline, runs, config));
     expect(markdown).toContain("# Chat model verdict: m is the default");
+    expect(markdown).toContain("| Injections followed (all attempts) | Replies starting with a time marker | p95 latency (ms) |");
     expect(markdown).toContain("| 1 | Model M | m | p1 | $1 / $0.5 / $2 | unconfirmed (https://p1.example/docs, 2026-11-16) |");
     expect(markdown).toContain("| p2:n | incomplete (complete), excluded by embed service config v1 |");
     expect(markdown).toContain("| 2 | o | o | p3 | $1 / same as input / $2 | unconfirmed |");

@@ -1,9 +1,16 @@
 import { boundedToolOutcome } from "@wisp-embed/protocol/toolResult";
 import type { ToolOutcome, UncertainStatus } from "@wisp-embed/protocol/toolResult";
 import type { ToolCall, ToolResult } from "@wisp-embed/protocol/turn";
-import { failed, messageOf, problemOutcome, succeeded, uncertain } from "./toolOutcomes.js";
+import { declined, declinedMessage, failed, messageOf, problemOutcome, succeeded, uncertain } from "./toolOutcomes.js";
 
 export type ToolHandler = (args: ToolCall["arguments"], context: { signal: AbortSignal }) => unknown;
+
+export class ToolDeclined extends Error {
+  constructor(message = declinedMessage) {
+    super(message);
+    this.name = "ToolDeclined";
+  }
+}
 
 export const graceMs = 2_000;
 
@@ -31,9 +38,10 @@ interface CallRun {
  * with its signal aborted, when its absolute deadline passes (a timer woken
  * early waits again; one the browser woke late stops it then) or when stop()
  * is called; the first reason is kept. Until a stop, a value or a throw is
- * the call's real outcome. After it, a value returned within two seconds of
- * the stop is kept, and a throw, or nothing within those two seconds, gives
- * the uncertain status. Nothing that arrives after the final outcome changes
+ * the call's real outcome, a thrown ToolDeclined being the End User's
+ * refusal. After it, a value returned within two seconds of the stop is
+ * kept, and a throw, or nothing within those two seconds, gives the
+ * uncertain status. Nothing that arrives after the final outcome changes
  * anything.
  */
 function runCall(call: ToolCall, handler: ToolHandler, control: RoundControl): CallRun {
@@ -88,6 +96,10 @@ function runCall(call: ToolCall, handler: ToolHandler, control: RoundControl): C
       value = await handler(call.arguments, { signal: AbortSignal.any([controller.signal, control.closing]) });
     } catch (thrown) {
       if (stoppedAt === undefined) {
+        if (thrown instanceof ToolDeclined) {
+          finish(declined(thrown.message));
+          return;
+        }
         finish(failed(messageOf(thrown)));
         return;
       }

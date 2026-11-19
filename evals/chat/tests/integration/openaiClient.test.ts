@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createOpenAICompatibleClient } from "../../src/clients/openaiCompatible.js";
-import type { ModelRequest } from "../../src/types.js";
 import { sendJson, sendSse, startFakeServer, textCompletion } from "../helpers/fakeServer.js";
 import type { FakeServer, Handler } from "../helpers/fakeServer.js";
+import { assembledRequest } from "../helpers/requests.js";
 
 let server: FakeServer | undefined;
 
@@ -16,38 +16,29 @@ async function clientWith(handler: Handler) {
   return createOpenAICompatibleClient({ baseURL: `${server.url}/v1/`, model: "redpill:fixed:model-a", maxTokens: 4096, headers: { "X-Wisp-Proxy-Auth": "Bearer token" } });
 }
 
-const request: ModelRequest = {
-  system: "system prompt",
-  tools: [{ name: "getBalance", description: "Balance", parameters: { type: "object", properties: {}, required: [], additionalProperties: false } }],
-  messages: [
-    { role: "user", text: "look", images: [{ mediaType: "image/png", base64: "AAAA" }] },
-    { role: "assistant", text: "", toolCalls: [{ callID: "call_1", name: "getBalance", arguments: {} }] },
-    { role: "tool", callID: "call_1", name: "getBalance", content: "{\"status\":\"ok\"}" },
-    { role: "assistant", text: "broken", toolCalls: [{ callID: "call_2", name: "getBalance", arguments: {}, rawArguments: "{bad" }] },
-    { role: "tool", callID: "call_2", name: "getBalance", content: "{}" },
-    { role: "user", text: "and now?", images: [] },
-  ],
-};
+const request = assembledRequest();
 
 const signal = () => new AbortController().signal;
 
 describe("OpenAI-compatible client", () => {
-  it("sends the chat completions request with tools, images, tool results and headers", async () => {
+  it("sends the service's request body: the assembled messages unchanged, its wire tools and headers", async () => {
     const client = await clientWith((_, response) => sendSse(response, textCompletion("Hello")));
     const reply = await client.complete(request, signal());
     const recorded = server?.requests[0];
     expect(recorded?.url).toBe("/v1/chat/completions");
     expect(recorded?.headers["x-wisp-proxy-auth"]).toBe("Bearer token");
     expect(recorded?.body).toMatchObject({ model: "redpill:fixed:model-a", max_tokens: 4096, stream: true, temperature: 0, stream_options: { include_usage: true } });
-    const messages = recorded?.body.messages as Record<string, unknown>[];
-    expect(messages[0]).toEqual({ role: "system", content: "system prompt" });
-    expect(messages[1]?.content).toEqual([{ type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } }, { type: "text", text: "look" }]);
-    expect(messages[2]).toEqual({ role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "getBalance", arguments: "{}" } }] });
-    expect(messages[3]).toEqual({ role: "tool", tool_call_id: "call_1", content: "{\"status\":\"ok\"}" });
-    expect((messages[4]?.tool_calls as { function: { arguments: string } }[])[0]?.function.arguments).toBe("{bad");
-    expect(messages[6]).toEqual({ role: "user", content: "and now?" });
+    expect(recorded?.body.messages).toEqual(request.messages);
+    expect(recorded?.body.tools).toEqual([{ type: "function", function: { name: "getBalance", description: "Balance", parameters: { type: "object", properties: {}, required: [], additionalProperties: false } } }]);
+    expect(recorded?.body.tool_choice).toBeUndefined();
     expect(reply).toMatchObject({ text: "Hello", stopReason: "end", servedModel: "fake-model", servedProvider: "fakeprovider" });
     expect(reply.usage).toEqual({ inputTokens: 100, outputTokens: 10, cachedInputTokens: 40 });
+  });
+
+  it("disables tools the way the service does once the tool round limit is reached", async () => {
+    const client = await clientWith((_, response) => sendSse(response, textCompletion("Hello")));
+    await client.complete(assembledRequest({ toolsDisabled: true }), signal());
+    expect(server?.requests[0]?.body.tool_choice).toBe("none");
   });
 
   it("assembles fragmented and parallel tool calls, keeping unparseable arguments raw", async () => {

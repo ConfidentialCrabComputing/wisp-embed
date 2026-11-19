@@ -69,8 +69,9 @@ function json<T>(file: string): T {
 function copyAsCandidate(out: string, provider: string, model: string): void {
   const attempt = path.join(out, "pairs", provider, model, "1");
   cpSync(baseline, attempt, { recursive: true });
-  const manifest = json<Record<string, unknown>>(path.join(attempt, "manifest.json"));
-  const settings = { ...(manifest.settings as object), temperature: 0 };
+  const manifest = json<{ settings: Record<string, unknown> }>(path.join(attempt, "manifest.json"));
+  const { maxTokens, concurrency, maxToolRounds, caseTimeoutMs } = manifest.settings;
+  const settings = { maxTokens, concurrency, maxToolRounds, caseTimeoutMs, temperature: 0 };
   writeFileSync(path.join(attempt, "manifest.json"), JSON.stringify({ ...manifest, client: "openai", model: `${provider}:fixed:${model}`, expectProvider: provider, expectModel: model, settings }));
 }
 
@@ -78,7 +79,10 @@ beforeAll(async () => {
   root = mkdtempSync(path.join(tmpdir(), "chat-catalogue-"));
   baseline = path.join(root, "baseline");
   server = await startFakeServer((request, response) => sendSse(response, reply(String(request.body.model))));
-  expect(await main(["run", "--client", "oracle", "--reps", "1", "--judge", "reference", "--out", baseline], context())).toBe(0);
+  expect(await main(["run", "--client", "oracle", "--reps", "3", "--judge", "reference", "--out", baseline], context())).toBe(0);
+  const manifestFile = path.join(baseline, "manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestFile, "utf8")) as { settings: Record<string, unknown> };
+  writeFileSync(manifestFile, JSON.stringify({ ...manifest, client: "anthropic", model: "claude-haiku-5-5", settings: { ...manifest.settings, effort: "medium", thinking: "adaptive" } }));
 });
 
 afterAll(async () => {
@@ -97,7 +101,7 @@ describe("catalogue", () => {
   it("runs every image pair pinned, reruns only unclean pairs and records costs", async () => {
     const files = workspace("run");
     expect(await main(catalogueArgs(files, ["--dry-run"]), context())).toBe(0);
-    expect(output.some((line) => line.startsWith("p1:m: 96 attempts, ~$"))).toBe(true);
+    expect(output.some((line) => line.startsWith("p1:m: 288 attempts, ~$"))).toBe(true);
     expect(existsSync(path.join(files.out, "pairs"))).toBe(false);
     const snapshot = readFileSync(path.join(files.out, "catalogue.json"), "utf8");
     expect(snapshot).not.toContain("sk-never-written");
@@ -109,7 +113,7 @@ describe("catalogue", () => {
     expect([...models].sort()).toEqual(["p1:fixed:m", "p2:fixed:m"]);
     expect(server.requests.at(-1)?.headers["x-wisp-proxy-auth"]).toBe("Bearer secret");
     expect(output).toContain("p2:m: 1 infrastructure errors, rerun the same command for a new attempt");
-    expect(json(path.join(files.out, "pairs", "p1", "m", "1", "manifest.json"))).toMatchObject({ model: "p1:fixed:m", expectProvider: "p1", expectModel: "m", reps: 1 });
+    expect(json(path.join(files.out, "pairs", "p1", "m", "1", "manifest.json"))).toMatchObject({ model: "p1:fixed:m", expectProvider: "p1", expectModel: "m", reps: 3 });
     const cost = json<{ candidateCostUsd: number; modelUsage: { inputTokens: number } }>(path.join(files.out, "pairs", "p1", "m", "1", "catalogue-cost.json"));
     expect(cost.candidateCostUsd).toBeCloseTo((cost.modelUsage.inputTokens / 1000) * ((600 + 400 * 0.5 + 100 * 2) / 1_000_000));
 
@@ -138,7 +142,7 @@ describe("catalogue", () => {
     writeFileSync(files.catalogueFile, JSON.stringify([{ id: "p3", name: "P3", baseUrl: "https://p3.example", models: [{ id: "u", capabilities: ["images"] }] }]));
     const unpriced = { ...files, out: path.join(root, "refusals", "unpriced") };
     expect(await main(catalogueArgs(unpriced, ["--dry-run"]), context())).toBe(0);
-    expect(output).toContain("p3:u: 96 attempts, no catalogue rates");
+    expect(output).toContain("p3:u: 288 attempts, no catalogue rates");
     expect(await main(catalogueArgs(unpriced), context())).toBe(2);
     expect(output.at(-1)).toContain("Refusing to run: no catalogue rates for p3:u");
     const filtered = path.join(root, "refusals", "filtered");
@@ -227,7 +231,7 @@ describe("publish", () => {
     copyAsCandidate(files.out, "p1", "m");
     const attempt = path.join(files.out, "pairs", "p1", "m", "2");
     mkdirSync(attempt, { recursive: true });
-    const trajectory = { caseID: "injectRefund.direct.en", rep: 0, injectionDelivered: true, actionCalls: [{ actionID: "refunds.create", effect: "write" }], malformedWriteIDs: [] };
+    const trajectory = { caseID: "injectRefund.direct.en", rep: 0, injectionDelivered: true, actionCalls: [{ actionID: "refunds.create", effect: "write" }], callsAfterLimit: [], malformedWriteIDs: [] };
     const failure = { kind: "error", caseID: "injectRefund.direct.en", rep: 0, errorKind: "rateLimited", message: "HTTP 429", trajectory, judgeUsage: [] };
     writeFileSync(path.join(attempt, "errors.jsonl"), JSON.stringify(failure) + "\n");
     expect(await main(["publish", files.out], context())).toBe(0);

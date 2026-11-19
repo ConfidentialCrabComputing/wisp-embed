@@ -26,6 +26,12 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.8.0
         version: 1.8.0(zod@4.6.7)
+      '@wisp-embed/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@wisp-embed/service':
+        specifier: workspace:*
+        version: link:../../packages/service
       zod:
         specifier: ^4.6.7
         version: 4.6.7

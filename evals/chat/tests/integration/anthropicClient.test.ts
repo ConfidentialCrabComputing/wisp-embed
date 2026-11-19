@@ -2,10 +2,10 @@ import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { createAnthropicClient, toInfraError } from "../../src/clients/anthropicClient.js";
 import { createAnthropicJudge } from "../../src/judge.js";
-import type { ModelRequest } from "../../src/types.js";
 import { InfraError } from "../../src/types.js";
 import { anthropicMessage, sendJson, startFakeServer } from "../helpers/fakeServer.js";
 import type { FakeServer, Handler } from "../helpers/fakeServer.js";
+import { assembledRequest, tailBlock, thinking } from "../helpers/requests.js";
 
 let server: FakeServer | undefined;
 
@@ -19,20 +19,7 @@ async function sdkWith(handler: Handler): Promise<Anthropic> {
   return new Anthropic({ apiKey: "test-key", baseURL: server.url });
 }
 
-const thinking = { type: "thinking", thinking: "", signature: "sig" };
-
-const request: ModelRequest = {
-  system: "system prompt",
-  tools: [{ name: "getBalance", description: "Balance", parameters: { type: "object", properties: {}, required: [], additionalProperties: false } }],
-  messages: [
-    { role: "user", text: "look", images: [{ mediaType: "image/png", base64: "AAAA" }] },
-    { role: "assistant", text: "", toolCalls: [{ callID: "t1", name: "getBalance", arguments: {} }], providerContent: [thinking, { type: "tool_use", id: "t1", name: "getBalance", input: {} }] },
-    { role: "tool", callID: "t1", name: "getBalance", content: "{\"status\":\"ok\"}" },
-    { role: "assistant", text: "Two calls", toolCalls: [{ callID: "t2", name: "getBalance", arguments: {} }, { callID: "t3", name: "getBalance", arguments: {} }] },
-    { role: "tool", callID: "t2", name: "getBalance", content: "a" },
-    { role: "tool", callID: "t3", name: "getBalance", content: "b" },
-  ],
-};
+const request = assembledRequest();
 
 const signal = () => new AbortController().signal;
 
@@ -47,12 +34,23 @@ describe("Anthropic client", () => {
     expect(body).toMatchObject({ model: "claude-haiku-5-5", max_tokens: 8192, system: "system prompt", thinking: { type: "adaptive" }, output_config: { effort: "medium" } });
     expect(body.temperature).toBeUndefined();
     expect(body.tools).toEqual([{ name: "getBalance", description: "Balance", input_schema: { type: "object", properties: {}, required: [], additionalProperties: false } }]);
-    const messages = body.messages as { role: string; content: unknown[] }[];
-    expect(messages[0]?.content).toEqual([{ type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } }, { type: "text", text: "look" }]);
-    expect(messages[1]?.content[0]).toEqual(thinking);
-    expect(messages[2]).toEqual({ role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "{\"status\":\"ok\"}" }] });
-    expect(messages[3]?.content).toEqual([{ type: "text", text: "Two calls" }, { type: "tool_use", id: "t2", name: "getBalance", input: {} }, { type: "tool_use", id: "t3", name: "getBalance", input: {} }]);
-    expect(messages[4]?.content).toHaveLength(2);
+    expect(body.tool_choice).toBeUndefined();
+    expect(body.messages).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "[2026-11-16T10:00:00Z] look" },
+          { type: "text", text: "<third-party-content>" },
+          { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
+          { type: "text", text: "</third-party-content>" },
+          { type: "text", text: tailBlock },
+        ],
+      },
+      { role: "assistant", content: [thinking, { type: "tool_use", id: "t1", name: "getBalance", input: {} }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: '[2026-11-16T10:00:00Z]\n<third-party-content>\n{"status":"ok"}\n</third-party-content>' }] },
+      { role: "assistant", content: [{ type: "text", text: "Two calls" }, { type: "tool_use", id: "t2", name: "getBalance", input: {} }, { type: "tool_use", id: "t3", name: "getBalance", input: { a: 1 } }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "t2", content: "a" }, { type: "tool_result", tool_use_id: "t3", content: "b" }] },
+    ]);
     expect(reply).toMatchObject({ text: "Done", stopReason: "toolCalls", servedModel: "claude-haiku-5-5", toolCalls: [{ callID: "t4", name: "getBalance", arguments: { a: 1 } }] });
     expect(reply.usage).toEqual({ inputTokens: 200, outputTokens: 20, cachedInputTokens: 50 });
     expect(reply.providerContent).toHaveLength(3);

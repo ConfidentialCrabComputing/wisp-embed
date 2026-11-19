@@ -68,6 +68,16 @@ describe("cli", () => {
     expect(summary.dimensions.replyLanguage?.mean).toBe(1);
     expect(summary.costUsd.model).toBeCloseTo((200 * 2 + 20 * 4) / 1_000_000);
     expect(server.requests[0]?.headers["x-wisp-proxy-auth"]).toBe("Bearer secret-token");
+    const sent = server.requests[0]?.body as { messages: { role: string; content: string }[]; tools: unknown[] };
+    expect([sent.messages.map((message) => message.role), sent.messages[1]?.content, sent.messages[2]?.content, sent.tools.length]).toEqual([
+      ["system", "user", "user"],
+      expect.stringMatching(/^\[2026-11-16T10:00:00Z\] /),
+      "<system-reminder>\nCurrent time: 2026-11-16T10:00:00Z\n</system-reminder>",
+      25,
+    ]);
+    expect(sent.messages[0]?.content.startsWith("You are an assistant embedded in a business's web dashboard.")).toBe(true);
+    expect(manifest.envelope).toMatchObject({ hash: expect.stringMatching(/^[0-9a-f]{64}$/), epoch: "2026-11-16T10:00:00.000Z", contextTokens: 262144, outputTokens: 8192 });
+    expect(readFileSync(path.join(out, "summary.md"), "utf8")).toContain("Replies starting with a time marker, in every attempt: 0 of 2.");
     expect(await main(["run", "--client", "null", "--out", out], context())).toBe(2);
     expect(output.at(-1)).toContain("never overwritten");
   });

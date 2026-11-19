@@ -21,6 +21,9 @@ function setupCheck(baseline: Manifest, candidate: Manifest): GateCheck {
   if (JSON.stringify(baseline.promptHashes) !== JSON.stringify(candidate.promptHashes)) {
     differences.push("prompts");
   }
+  if (!baseline.envelope || JSON.stringify(baseline.envelope) !== JSON.stringify(candidate.envelope)) {
+    differences.push("request envelope");
+  }
   if ([...baseline.caseIDs].sort().join() !== [...candidate.caseIDs].sort().join()) {
     differences.push("cases");
   }
@@ -33,7 +36,10 @@ function setupCheck(baseline: Manifest, candidate: Manifest): GateCheck {
   if (baseline.settings.maxToolRounds !== candidate.settings.maxToolRounds) {
     differences.push("tool round limit");
   }
-  let detail = "same data set, grader, prompts, cases, judge, repetitions and tool round limit";
+  if (baseline.settings.maxTokens !== candidate.settings.maxTokens) {
+    differences.push("max tokens");
+  }
+  let detail = "same data set, grader, prompts, request envelope, cases, judge, repetitions, tool round limit and max tokens";
   if (differences.length > 0) {
     detail = `runs differ in: ${differences.join(", ")}`;
   }

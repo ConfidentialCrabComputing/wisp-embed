@@ -9,12 +9,16 @@ function load(name: string): string {
   return readFileSync(path.join(promptDirectory, name), "utf8").trim();
 }
 
-export function systemPrompt(shape: Shape): string {
-  const parts = [load("service.md"), load("assistant.md")];
+export function templateFor(shape: Shape): string {
+  const parts = [load("assistant.md")];
   if (shape === "router") {
     parts.push(load("router.md"));
   }
   return parts.join("\n\n");
+}
+
+export function systemPrompt(shape: Shape): string {
+  return `${load("service.md")}\n\n${templateFor(shape)}`;
 }
 
 export function sha256(text: string): string {

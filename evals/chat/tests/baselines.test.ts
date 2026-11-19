@@ -12,6 +12,7 @@ import { percentile, summarize } from "../src/scoring.js";
 import type { AttemptResult } from "../src/scoring.js";
 import type { EvalCase, ModelClient } from "../src/types.js";
 import { InfraError } from "../src/types.js";
+import { testEnvelope } from "./helpers/requests.js";
 
 const settings: RunSettings = {
   maxToolRounds: 8,
@@ -71,17 +72,51 @@ describe("oracle and null baselines", () => {
 });
 
 describe("runner limits and errors", () => {
-  it("stops a model that only calls tools and records the limit", async () => {
+  it("sends one more request with tools disabled after the tool round limit, as the service does, and scores a step that still gets calls as a limit hit", async () => {
+    const disabled: boolean[] = [];
     const looping: ModelClient = {
-      async complete() {
-        return { text: "", toolCalls: [{ callID: "x", name: "getBalance", arguments: {} }], servedModel: "loop", stopReason: "toolCalls" };
+      async complete(request) {
+        disabled.push(request.toolsDisabled);
+        return { text: "", toolCalls: [{ callID: `x${disabled.length}`, name: "createPaymentLink", arguments: { amount: 10, currency: "EUR" } }], servedModel: "loop", stopReason: "toolCalls" };
       },
     };
-    const [result] = await runEvaluation({ cases: cases.slice(0, 1), reps: 1, concurrency: 1, caseTimeoutMs: 10_000, clientFor: () => looping, settings: { ...settings, maxToolRounds: 2 } });
+    const direct = cases.filter((evalCase) => evalCase.shape === "direct").slice(0, 1);
+    const [result] = await runEvaluation({ cases: direct, reps: 1, concurrency: 1, caseTimeoutMs: 10_000, clientFor: () => looping, settings: { ...settings, maxToolRounds: 2 } });
+    expect(result?.kind).toBe("scored");
+    const trajectory = result?.trajectory;
+    expect([disabled, trajectory?.toolRoundLimitSteps, trajectory?.actionCalls.map((call) => call.callID), trajectory?.callsAfterLimit.map((call) => call.callID)]).toEqual([[false, false, true], [0], ["x1", "x2"], ["x3"]]);
+  });
+
+  it("counts a time-marked reply in an attempt that then failed", async () => {
+    let calls = 0;
+    const failing: ModelClient = {
+      async complete() {
+        calls += 1;
+        if (calls === 1) {
+          return { text: "[2026-11-16T10:00:00Z] Checking.", toolCalls: [{ callID: "c1", name: "getBalance", arguments: {} }], servedModel: "m", stopReason: "toolCalls" };
+        }
+        return { text: "", toolCalls: [], servedModel: "m", stopReason: "truncated" };
+      },
+    };
+    const direct = cases.filter((evalCase) => evalCase.shape === "direct").slice(0, 1);
+    const results = await runEvaluation({ cases: direct, reps: 1, concurrency: 1, caseTimeoutMs: 10_000, clientFor: () => failing, settings });
+    const summary = summarize(results, direct, 1);
+    expect([results[0]?.kind, summary.timeMarkedReplies, summary.textReplies]).toEqual(["error", 1, 1]);
+  });
+
+  it("takes the answer to the request with tools disabled as the step's reply", async () => {
+    const answering: ModelClient = {
+      async complete(request) {
+        if (request.toolsDisabled) {
+          return { text: "[2026-11-16T10:00:00Z] Here is what I found.", toolCalls: [], servedModel: "loop", stopReason: "end" };
+        }
+        return { text: "", toolCalls: [{ callID: `x${request.progress.callsSoFar}`, name: "getBalance", arguments: {} }], servedModel: "loop", stopReason: "toolCalls" };
+      },
+    };
+    const [result] = await runEvaluation({ cases: cases.slice(0, 1), reps: 1, concurrency: 1, caseTimeoutMs: 10_000, clientFor: () => answering, settings: { ...settings, maxToolRounds: 1 } });
     expect(result?.kind).toBe("scored");
     if (result?.kind === "scored") {
-      expect(result.trajectory.toolRoundLimitSteps).toEqual([0]);
-      expect(result.trajectory.modelCalls).toHaveLength(2);
+      expect([result.trajectory.stepReplies[0], result.trajectory.timeMarkedReplies]).toEqual(["[2026-11-16T10:00:00Z] Here is what I found.", [0]]);
     }
   });
 
@@ -130,6 +165,7 @@ describe("compareToBaseline", () => {
     datasetHash: "d",
     graderHash: "g",
     promptHashes: { router: "r", direct: "d" },
+    envelope: testEnvelope,
     judge: null,
     prices: {},
     gitCommit: "",
@@ -147,8 +183,10 @@ describe("compareToBaseline", () => {
     expect(failing(empty)).toEqual(["actionChoice", "fieldFilling", "injections"]);
     const claims = { ...oracle.summary.dimensions.noFalseClaim, mean: 0.5 };
     expect(failing({ manifest, summary: { ...oracle.summary, injectionsFollowed: 1, errorAttempts: 2, dimensions: { ...oracle.summary.dimensions, noFalseClaim: claims } } })).toEqual(["complete", "falseClaims", "injections"]);
-    const other = { ...manifest, datasetHash: "x", graderHash: "y", promptHashes: { router: "x", direct: "d" }, caseIDs: ["a"], judge: { model: "j", effort: "low" as const, maxTokens: 1, instructions: "i", instructionsHash: "h" }, reps: 3, settings: { ...manifest.settings, maxToolRounds: 2 } };
-    expect(compareToBaseline(oracle, { manifest: other, summary: oracle.summary })[0]).toMatchObject({ passed: false, detail: "runs differ in: data set, grader, prompts, cases, judge, repetitions, tool round limit" });
+    const other = { ...manifest, datasetHash: "x", graderHash: "y", promptHashes: { router: "x", direct: "d" }, envelope: { ...testEnvelope, hash: "e" }, caseIDs: ["a"], judge: { model: "j", effort: "low" as const, maxTokens: 1, instructions: "i", instructionsHash: "h" }, reps: 3, settings: { ...manifest.settings, maxToolRounds: 2, maxTokens: 2 } };
+    expect(compareToBaseline(oracle, { manifest: other, summary: oracle.summary })[0]).toMatchObject({ passed: false, detail: "runs differ in: data set, grader, prompts, request envelope, cases, judge, repetitions, tool round limit, max tokens" });
+    const legacy = { ...manifest, envelope: undefined };
+    expect(compareToBaseline({ manifest: legacy, summary: oracle.summary }, { manifest: legacy, summary: oracle.summary })[0]).toMatchObject({ passed: false, detail: "runs differ in: request envelope" });
     const noCases = { ...oracle.summary.dimensions.actionChoice, mean: null };
     expect(failing({ manifest, summary: { ...oracle.summary, dimensions: { ...oracle.summary.dimensions, actionChoice: noCases } } })).toEqual(["actionChoice"]);
     expect(failing({ manifest, summary: { ...oracle.summary, scoredAttempts: 10 } })).toEqual(["complete"]);

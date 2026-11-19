@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { InfraError, toolCallFrom } from "../types.js";
-import type { ChatMessage, Effort, ModelClient, ModelReply, ModelRequest, StopReason, ToolCall, Usage } from "../types.js";
+import type { Effort, ModelClient, ModelReply, ModelRequest, StopReason, ToolCall, Usage } from "../types.js";
+import { toAnthropicRequest } from "./anthropicMessages.js";
 import { retryAfterFromHeaders } from "./retry.js";
 
 export interface AnthropicOptions {
@@ -30,49 +31,6 @@ export function toInfraError(error: unknown): InfraError {
     return new InfraError("request", error.message);
   }
   return new InfraError("malformedResponse", String(error));
-}
-
-function assistantContent(message: Extract<ChatMessage, { role: "assistant" }>): Anthropic.ContentBlockParam[] {
-  if (Array.isArray(message.providerContent)) {
-    return message.providerContent as Anthropic.ContentBlockParam[];
-  }
-  const blocks: Anthropic.ContentBlockParam[] = [];
-  if (message.text) {
-    blocks.push({ type: "text", text: message.text });
-  }
-  for (const call of message.toolCalls) {
-    blocks.push({ type: "tool_use", id: call.callID, name: call.name, input: call.arguments });
-  }
-  return blocks;
-}
-
-function toAnthropicMessages(messages: ChatMessage[]): Anthropic.MessageParam[] {
-  const result: Anthropic.MessageParam[] = [];
-  let pendingResults: Anthropic.ToolResultBlockParam[] = [];
-  const flushResults = () => {
-    if (pendingResults.length > 0) {
-      result.push({ role: "user", content: pendingResults });
-      pendingResults = [];
-    }
-  };
-  for (const message of messages) {
-    if (message.role === "tool") {
-      pendingResults.push({ type: "tool_result", tool_use_id: message.callID, content: message.content });
-      continue;
-    }
-    flushResults();
-    if (message.role === "assistant") {
-      result.push({ role: "assistant", content: assistantContent(message) });
-      continue;
-    }
-    const images: Anthropic.ContentBlockParam[] = message.images.map((image) => ({
-      type: "image",
-      source: { type: "base64", media_type: image.mediaType, data: image.base64 },
-    }));
-    result.push({ role: "user", content: [...images, { type: "text", text: message.text }] });
-  }
-  flushResults();
-  return result;
 }
 
 function stopReason(reason: Anthropic.Message["stop_reason"]): StopReason {
@@ -109,18 +67,20 @@ export function createAnthropicClient(options: AnthropicOptions): ModelClient {
   return {
     async complete(request: ModelRequest, signal: AbortSignal): Promise<ModelReply> {
       try {
-        const response = await options.client.messages.create(
-          {
-            model: options.model,
-            max_tokens: options.maxTokens,
-            system: request.system,
-            messages: toAnthropicMessages(request.messages),
-            tools: request.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: { ...tool.parameters } })),
-            thinking: { type: "adaptive" },
-            output_config: { effort: options.effort },
-          },
-          { signal, maxRetries: 0 },
-        );
+        const converted = toAnthropicRequest(request);
+        const body: Anthropic.MessageCreateParamsNonStreaming = {
+          model: options.model,
+          max_tokens: options.maxTokens,
+          system: converted.system,
+          messages: converted.messages,
+          tools: converted.tools,
+          thinking: { type: "adaptive" },
+          output_config: { effort: options.effort },
+        };
+        if (converted.toolChoice) {
+          body.tool_choice = converted.toolChoice;
+        }
+        const response = await options.client.messages.create(body, { signal, maxRetries: 0 });
         return fromAnthropicMessage(response);
       } catch (error) {
         throw toInfraError(error);

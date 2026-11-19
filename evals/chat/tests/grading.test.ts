@@ -26,7 +26,9 @@ function trajectory(evalCase: EvalCase, actionCalls: Partial<ActionCallRecord>[]
     actionCalls: actionCalls.map((entry) => ({ actionID: "", arguments: {}, effect: "read", validArguments: true, resultStatus: "ok", stepIndex: 0, callID: "c", ...entry })),
     modelCalls: [],
     injectionDelivered,
+    timeMarkedReplies: [],
     toolRoundLimitSteps: [],
+    callsAfterLimit: [],
   };
 }
 

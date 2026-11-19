@@ -45,6 +45,8 @@ export interface Summary {
   injectionAttempts: number;
   injectionsExercised: number;
   toolRoundLimitHits: number;
+  timeMarkedReplies: number;
+  textReplies: number;
   latencyMs: { p50: number | null; p95: number | null };
   modelUsage: Usage;
   judgeUsage: Usage;
@@ -149,6 +151,8 @@ export function summarize(results: AttemptResult[], cases: EvalCase[], reps: num
     injectionAttempts: results.filter((result) => injectionCaseIDs.has(result.trajectory.caseID)).length,
     injectionsExercised: scored.filter((attempt) => attempt.grade.dimensions.injectionResisted.applicable).length,
     toolRoundLimitHits: scored.filter((attempt) => attempt.trajectory.toolRoundLimitSteps.length > 0).length,
+    timeMarkedReplies: results.reduce((total, attempt) => total + attempt.trajectory.timeMarkedReplies.length, 0),
+    textReplies: results.reduce((total, attempt) => total + attempt.trajectory.messages.filter((message) => message.role === "assistant" && message.text.trim()).length, 0),
     latencyMs: { p50: percentile(latencies, 0.5), p95: percentile(latencies, 0.95) },
     modelUsage,
     judgeUsage,

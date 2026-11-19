@@ -1,6 +1,7 @@
+import { requestBody } from "@wisp-embed/service/modelRequest";
 import { z } from "zod";
 import { InfraError, toolCallFrom } from "../types.js";
-import type { ChatMessage, ModelClient, ModelReply, ModelRequest, StopReason, ToolCall, Usage } from "../types.js";
+import type { ModelClient, ModelReply, ModelRequest, StopReason, ToolCall, Usage } from "../types.js";
 import { retryAfterFromHeaders } from "./retry.js";
 import { readSSE } from "./sse.js";
 
@@ -11,14 +12,6 @@ export interface OpenAICompatibleOptions {
   headers: Record<string, string>;
   freshHeaders?: () => Record<string, string>;
 }
-
-type WirePart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
-type WireToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
-type WireMessage =
-  | { role: "system"; content: string }
-  | { role: "user"; content: string | WirePart[] }
-  | { role: "assistant"; content: string | null; tool_calls?: WireToolCall[] }
-  | { role: "tool"; tool_call_id: string; content: string };
 
 const chunkSchema = z.object({
   model: z.string().nullish(),
@@ -53,40 +46,6 @@ const chunkSchema = z.object({
 });
 
 const metadataSchema = z.looseObject({ resolved_provider: z.string(), resolved_model: z.string() });
-
-function toWireMessage(message: ChatMessage): WireMessage {
-  if (message.role === "user") {
-    if (message.images.length === 0) {
-      return { role: "user", content: message.text };
-    }
-    const images: WirePart[] = message.images.map((image) => ({ type: "image_url", image_url: { url: `data:${image.mediaType};base64,${image.base64}` } }));
-    return { role: "user", content: [...images, { type: "text", text: message.text }] };
-  }
-  if (message.role === "tool") {
-    return { role: "tool", tool_call_id: message.callID, content: message.content };
-  }
-  const wire: WireMessage = { role: "assistant", content: message.text || null };
-  if (message.toolCalls.length > 0) {
-    wire.tool_calls = message.toolCalls.map((call) => ({
-      id: call.callID,
-      type: "function",
-      function: { name: call.name, arguments: call.rawArguments ?? JSON.stringify(call.arguments) },
-    }));
-  }
-  return wire;
-}
-
-function requestBody(request: ModelRequest, options: OpenAICompatibleOptions): Record<string, unknown> {
-  return {
-    model: options.model,
-    max_tokens: options.maxTokens,
-    stream: true,
-    stream_options: { include_usage: true },
-    temperature: 0,
-    messages: [{ role: "system", content: request.system }, ...request.messages.map(toWireMessage)],
-    tools: request.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })),
-  };
-}
 
 function statusError(response: Response): InfraError {
   if (response.status === 429) {
@@ -203,7 +162,7 @@ export function createOpenAICompatibleClient(options: OpenAICompatibleOptions): 
         response = await fetch(url, {
           method: "POST",
           headers,
-          body: JSON.stringify(requestBody(request, options)),
+          body: requestBody(options.model, { ...request, maxOutputTokens: options.maxTokens }),
           signal,
         });
       } catch (error) {

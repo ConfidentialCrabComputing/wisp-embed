@@ -1,9 +1,10 @@
 import { readSSE } from "@wisp-embed/protocol/sse";
 import type { ToolCall } from "@wisp-embed/protocol/turn";
 import { z } from "zod";
-import type { ClientTool } from "./assistantDocument.js";
 import type { CatalogueModel } from "./catalogue.js";
 import { isContextOverflow } from "./contextOverflow.js";
+import { requestBody } from "./modelRequest.js";
+import type { ModelRequest } from "./modelRequest.js";
 import { ProxyAuthRefusedError } from "./proxyAuth.js";
 import { createCallDrafts, toolCallDeltaSchema } from "./toolCalls.js";
 import { TurnFailure } from "./turnFailure.js";
@@ -19,27 +20,6 @@ export interface ProxySettings {
 export interface ModelCall {
   proxy: ProxySettings;
   model: CatalogueModel;
-}
-
-interface WireToolCall {
-  id: string;
-  type: "function";
-  function: { name: string; arguments: string };
-}
-
-export type UserContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
-
-export type ModelMessage =
-  | { role: "system"; content: string }
-  | { role: "user"; content: string | UserContentPart[] }
-  | { role: "assistant"; content: string | null; tool_calls?: WireToolCall[] }
-  | { role: "tool"; tool_call_id: string; content: string };
-
-export interface ModelRequest {
-  messages: ModelMessage[];
-  tools: ClientTool[];
-  toolsDisabled: boolean;
-  maxOutputTokens?: number;
 }
 
 const maxAnswerBytes = 1024 * 1024;
@@ -87,24 +67,6 @@ interface OpenedStream {
   providerID: string;
 }
 
-export function wireTools(tools: ClientTool[]): object[] {
-  return tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } }));
-}
-
-function requestBody(call: ModelCall, providerID: string, request: ModelRequest): string {
-  const body: Record<string, unknown> = { model: `${providerID}:fixed:${call.model.modelID}`, messages: request.messages, temperature: 0, stream: true, stream_options: { include_usage: true } };
-  if (request.maxOutputTokens !== undefined) {
-    body.max_tokens = request.maxOutputTokens;
-  }
-  if (request.tools.length > 0) {
-    body.tools = wireTools(request.tools);
-    if (request.toolsDisabled) {
-      body.tool_choice = "none";
-    }
-  }
-  return JSON.stringify(body);
-}
-
 /*
  * Opens the proxy stream on the first evaluated provider of the model that
  * answers, pinning each pair as "<provider>:fixed:<model>" so the proxy never
@@ -136,7 +98,7 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
       response = await fetch(`${call.proxy.proxyURL}/v1/chat/completions`, {
         method: "POST",
         headers: { "content-type": "application/json", accept: "text/event-stream", "x-wisp-proxy-auth": authorization },
-        body: requestBody(call, providerID, request),
+        body: requestBody(`${providerID}:fixed:${call.model.modelID}`, request),
         redirect: "manual",
         signal,
       });

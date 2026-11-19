@@ -1,7 +1,8 @@
 import type { EntryContent } from "./entryCodec.js";
 import type { Outcome } from "./log.js";
 import { streamModel } from "./modelStream.js";
-import type { ModelCall, ModelRequest } from "./modelStream.js";
+import type { ModelRequest } from "./modelRequest.js";
+import type { ModelCall } from "./modelStream.js";
 import type { AssembledRequest } from "./requestAssembly.js";
 import { TurnFailure } from "./turnFailure.js";
 import type { Send, UnsequencedEvent } from "./turnEvents.js";

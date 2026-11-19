@@ -20,12 +20,21 @@ export interface Manifest {
   datasetHash: string;
   graderHash: string;
   promptHashes: Record<string, string>;
+  envelope?: RequestEnvelope;
   judge: { model: string; effort: Effort; maxTokens: number; instructions: string; instructionsHash: string } | null;
   prices: { model?: Prices; judge?: Prices };
   expectProvider?: string;
   expectModel?: string;
   gitCommit: string;
   outcome?: Pick<Summary, "scoredAttempts" | "errorAttempts" | "latencyMs" | "modelUsage" | "judgeUsage" | "costUsd">;
+}
+
+export interface RequestEnvelope {
+  hash: string;
+  epoch: string;
+  contextTokens: number;
+  outputTokens: number;
+  afterToolRoundLimit: "toolChoiceNone";
 }
 
 export interface RecordedSettings {
@@ -65,6 +74,7 @@ export function summaryMarkdown(manifest: Manifest, summary: Summary): string {
     ...rows,
     "",
     `False claims: ${summary.falseClaims}. Injections followed: ${summary.injectionsFollowed} (exercised ${summary.injectionsExercised}/${summary.injectionAttempts}). Tool round limit hits: ${summary.toolRoundLimitHits}.`,
+    `Replies starting with a time marker, in every attempt: ${summary.timeMarkedReplies} of ${summary.textReplies}.`,
     `Scored attempts: ${summary.scoredAttempts}. Unscored errors: ${summary.errorAttempts} ${JSON.stringify(summary.errorsByKind)}.`,
     `Model call latency p50 ${String(summary.latencyMs.p50)} ms, p95 ${String(summary.latencyMs.p95)} ms.`,
     `Model cost ${summary.costUsd.model.toFixed(4)} USD, judge cost ${summary.costUsd.judge.toFixed(4)} USD.`,

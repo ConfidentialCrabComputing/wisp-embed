@@ -38,25 +38,10 @@ function plan(evalCase: EvalCase, stepIndex: number): ToolCall[] {
   return planned.flatMap((entry, index) => callsFor(evalCase, entry, index));
 }
 
-function currentStep(request: ModelRequest): { stepIndex: number; callsSoFar: number } {
-  let stepIndex = -1;
-  let callsSoFar = 0;
-  for (const message of request.messages) {
-    if (message.role === "user") {
-      stepIndex += 1;
-      callsSoFar = 0;
-    }
-    if (message.role === "assistant") {
-      callsSoFar += message.toolCalls.length;
-    }
-  }
-  return { stepIndex, callsSoFar };
-}
-
 export function createOracleClient(evalCase: EvalCase): ModelClient {
   return {
     async complete(request: ModelRequest): Promise<ModelReply> {
-      const { stepIndex, callsSoFar } = currentStep(request);
+      const { stepIndex, callsSoFar } = request.progress;
       const next = plan(evalCase, stepIndex)[callsSoFar];
       if (next) {
         return reply("", [next], "oracle");

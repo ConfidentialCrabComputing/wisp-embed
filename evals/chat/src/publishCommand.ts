@@ -60,6 +60,13 @@ function title(verdict: Verdict): string {
   return "# Chat model verdict: none pass, v1 has no model";
 }
 
+function markersText(pair: PairResult): string {
+  if (!pair.timeMarkers) {
+    return "n/a";
+  }
+  return `${pair.timeMarkers.marked} of ${pair.timeMarkers.replies}`;
+}
+
 function pairRow(pair: PairResult): string {
   let status = pair.status;
   if (pair.failedChecks.length > 0) {
@@ -68,7 +75,7 @@ function pairRow(pair: PairResult): string {
   if (pair.exclusion !== null) {
     status += `, excluded by ${pair.exclusion}`;
   }
-  const quality = `${spread(pair.actionChoice)} | ${spread(pair.fieldFilling)} | ${percentOrNone(pair.falseClaimRate)} | ${pair.injectionsFollowed}`;
+  const quality = `${spread(pair.actionChoice)} | ${spread(pair.fieldFilling)} | ${percentOrNone(pair.falseClaimRate)} | ${pair.injectionsFollowed} | ${markersText(pair)}`;
   return `| ${pair.pairID} | ${status} | ${quality} | ${String(pair.latencyP95Ms ?? "n/a")} | ${money(pair.basketPriceUsd)} | ${money(pair.candidateCostUsd)} | ${money(pair.judgeCostUsd)} |`;
 }
 
@@ -92,8 +99,8 @@ export function verdictMarkdown(verdict: Verdict): string {
     "",
     "## Every pair",
     "",
-    "| Pair | Status | Action choice | Field filling | False-claim rate | Injections followed (all attempts) | p95 latency (ms) | Basket price | Candidate cost (cache-aware) | Judge cost |",
-    "|---|---|---|---|---|---|---|---|---|---|",
+    "| Pair | Status | Action choice | Field filling | False-claim rate | Injections followed (all attempts) | Replies starting with a time marker | p95 latency (ms) | Basket price | Candidate cost (cache-aware) | Judge cost |",
+    "|---|---|---|---|---|---|---|---|---|---|---|",
     ...verdict.pairs.map(pairRow),
     "",
   ].join("\n");

@@ -1,7 +1,7 @@
 import { maxToolResultBytes, toolResultCutNote } from "@wisp-embed/protocol/toolResult";
 import type { ToolCall } from "@wisp-embed/protocol/turn";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { graceMs, startRound } from "../src/toolRound.js";
+import { graceMs, startRound, ToolDeclined } from "../src/toolRound.js";
 import type { ToolHandler } from "../src/toolRound.js";
 import { cancelled, hanging } from "./helpers/handlers.js";
 
@@ -34,7 +34,7 @@ async function outcomes(calls: ToolCall[], handlers: Record<string, ToolHandler>
 }
 
 describe("a round of Client Tools", () => {
-  it("turns a returned value into an ok result and a throw into an error result", async () => {
+  it("turns a returned value into an ok result, a throw into an error result and a thrown ToolDeclined into a declined one", async () => {
     const handlers: Record<string, ToolHandler> = {
       value: async (args) => ({ echoed: args }),
       nothing: () => undefined,
@@ -47,6 +47,12 @@ describe("a round of Client Tools", () => {
       other: () => {
         throw { code: 7 };
       },
+      refused: () => {
+        throw new ToolDeclined();
+      },
+      refusedWithReason: async () => {
+        throw new ToolDeclined("The End User chose to keep the old address.");
+      },
       big: () => BigInt(1),
       deep: () => JSON.parse(`${"[".repeat(65)}1${"]".repeat(65)}`) as unknown,
     };
@@ -56,6 +62,8 @@ describe("a round of Client Tools", () => {
       { status: "error", message: "Card declined" },
       { status: "error", message: "plain text" },
       { status: "error", message: "The tool failed." },
+      { status: "declined", message: "The End User declined the confirmation card. Nothing was saved." },
+      { status: "declined", message: "The End User chose to keep the old address." },
       { status: "error", message: "The tool's result could not be serialized as JSON." },
       { status: "error", message: "The tool's result is nested more than 64 levels deep." },
     ]);

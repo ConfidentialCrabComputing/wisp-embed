@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { maxToolRounds } from "@wisp-embed/service/modelRequest";
 import { cases } from "./caseSet.js";
 import { compareToBaseline } from "./compare.js";
 import { contractProblems } from "./verdict.js";
 import { readRun } from "./results.js";
-import type { Manifest, Run } from "./results.js";
+import type { Manifest, RequestEnvelope, Run } from "./results.js";
 import { basketUsage, cacheAwareCost, catalogueHash, cataloguePairs, latestAttempt, pairDirectory, parseCatalogue, pinnedModel, readSnapshot, snapshotFile } from "./teeCatalogue.js";
 import type { CataloguePair, CatalogueSnapshot, PairRates } from "./teeCatalogue.js";
 
@@ -18,6 +19,7 @@ export interface HarnessHashes {
   datasetHash: string;
   graderHash: string;
   promptHashes: Record<string, string>;
+  envelope: RequestEnvelope;
 }
 
 export interface CatalogueContext extends CommandContext {
@@ -72,6 +74,9 @@ export function baselineProblem(baseline: Run, harness: HarnessHashes): string |
   if (!sameHarness || JSON.stringify(manifest.promptHashes) !== JSON.stringify(harness.promptHashes)) {
     return "the baseline was made with another data set, grader or prompts";
   }
+  if (JSON.stringify(manifest.envelope) !== JSON.stringify(harness.envelope)) {
+    return "the baseline was made with another request envelope";
+  }
   if (manifest.caseFilter !== undefined || [...manifest.caseIDs].sort().join() !== cases.map((evalCase) => evalCase.caseID).sort().join()) {
     return "the baseline does not cover the whole data set";
   }
@@ -85,8 +90,16 @@ export function baselineProblem(baseline: Run, harness: HarnessHashes): string |
   if (missing.length > 0) {
     return `the baseline has no grades for ${missing.join(", ")}`;
   }
+  const { settings } = manifest;
+  const production = settings.maxTokens === harness.envelope.outputTokens && settings.maxToolRounds === maxToolRounds;
+  if (manifest.model !== baselineModel || manifest.reps !== baselineReps || settings.thinking !== "adaptive" || settings.effort !== "medium" || !production) {
+    return `the baseline was not run as ticket 07's: ${baselineModel}, ${baselineReps} repetitions, adaptive thinking at medium effort, the service's output tokens and its tool round limit`;
+  }
   return null;
 }
+
+const baselineModel = "claude-haiku-5-5";
+const baselineReps = 3;
 
 function endpointOf(baseURL: string): string {
   if (/[?#]/.test(baseURL)) {

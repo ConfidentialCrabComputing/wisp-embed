@@ -10,6 +10,7 @@ import { createOpenAICompatibleClient } from "./clients/openaiCompatible.js";
 import { defaultRetryPolicy } from "./clients/retry.js";
 import { createNullClient, createOracleClient } from "./clients/scriptedClients.js";
 import { runCatalogue } from "./catalogueCommand.js";
+import type { HarnessHashes } from "./catalogueCommand.js";
 import { compareToBaseline } from "./compare.js";
 import { runEvaluation } from "./evaluation.js";
 import { createAnthropicJudge, createReferenceJudge, judgeInstructions, judgeInstructionsHash, judgeMaxTokens } from "./judge.js";
@@ -21,6 +22,7 @@ import type { Manifest } from "./results.js";
 import { parseRunOptions } from "./runOptions.js";
 import type { RunOptions } from "./runOptions.js";
 import { summarize } from "./scoring.js";
+import { requestEnvelope } from "./serviceRequest.js";
 import type { RunSettings } from "./conversation.js";
 import type { EvalCase, ModelClient } from "./types.js";
 
@@ -51,6 +53,10 @@ const usage = `Usage:
   eval catalogue --catalogue <TEE_PROVIDERS_JSON file> --source <provenance> --baseline <resultsDir> --base-url <proxy>/v1 --out <dir>
                  [--header Name=ENV] [--header-command Name=<command>] [--dry-run]
   eval publish <catalogueResultsDir>`;
+
+function harnessHashes(packageRoot: string): HarnessHashes {
+  return { datasetHash: filesHash(packageRoot, datasetFiles), graderHash: filesHash(packageRoot, graderFiles), promptHashes: promptHashes(), envelope: requestEnvelope(packageRoot) };
+}
 
 function anthropicFrom(env: NodeJS.ProcessEnv): Anthropic {
   return new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL });
@@ -140,9 +146,7 @@ function manifestFor(options: RunOptions, judge: Judge | undefined, selected: Ev
     reps: options.reps,
     caseFilter: options.caseFilter,
     caseIDs: selected.map((evalCase) => evalCase.caseID),
-    datasetHash: filesHash(packageRoot, datasetFiles),
-    graderHash: filesHash(packageRoot, graderFiles),
-    promptHashes: promptHashes(),
+    ...harnessHashes(packageRoot),
     judge: judgeConfiguration,
     prices: { model: options.modelPrices, judge: options.judgePrices },
     expectProvider: options.expectProvider,
@@ -263,8 +267,7 @@ export async function main(argv: string[], context: CliContext): Promise<number>
       return compare(rest, context);
     }
     if (command === "catalogue") {
-      const harness = { datasetHash: filesHash(context.packageRoot, datasetFiles), graderHash: filesHash(context.packageRoot, graderFiles), promptHashes: promptHashes() };
-      return await runCatalogue(rest, { ...context, harness, runPair: (pairArgv) => run(pairArgv, context).catch((error: unknown) => fail(error, context)) });
+      return await runCatalogue(rest, { ...context, harness: harnessHashes(context.packageRoot), runPair: (pairArgv) => run(pairArgv, context).catch((error: unknown) => fail(error, context)) });
     }
     if (command === "publish") {
       return publishCommand(rest, context);

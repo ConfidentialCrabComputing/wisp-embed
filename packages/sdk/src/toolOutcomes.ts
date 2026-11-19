@@ -14,8 +14,14 @@ const uncertainMessages: Record<UncertainStatus, string> = {
   interrupted: "The page running the handler was reloaded, closed or replaced before its result arrived. Whether the action happened is unknown.",
 };
 
+export const declinedMessage = "The End User declined the confirmation card. Nothing was saved.";
+
 export function failed(message: string): ToolOutcome {
   return { status: "error", message };
+}
+
+export function declined(message: string): ToolOutcome {
+  return { status: "declined", message };
 }
 
 export function uncertain(status: UncertainStatus): ToolOutcome {

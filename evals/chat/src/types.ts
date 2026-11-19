@@ -1,3 +1,5 @@
+import type { ModelRequest as ServiceModelRequest } from "@wisp-embed/service/modelRequest";
+
 export const efforts = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof efforts)[number];
 
@@ -63,10 +65,14 @@ export type ChatMessage =
   | { role: "assistant"; text: string; toolCalls: ToolCall[]; providerContent?: unknown }
   | { role: "tool"; callID: string; name: string; content: string };
 
-export interface ModelRequest {
-  system: string;
-  messages: ChatMessage[];
-  tools: ToolDefinition[];
+export interface StepRound {
+  callIDs: string[];
+  providerContent: unknown;
+}
+
+export interface ModelRequest extends Omit<ServiceModelRequest, "maxOutputTokens"> {
+  progress: { stepIndex: number; callsSoFar: number };
+  stepRounds: StepRound[];
 }
 
 export interface Usage {

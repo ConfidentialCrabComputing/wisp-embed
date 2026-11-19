@@ -2,6 +2,7 @@ import { maxToolResultBytes, toolResultCutNote } from "@wisp-embed/protocol/tool
 import type { TurnEvent } from "@wisp-embed/protocol/turn";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ToolDeclined } from "@wisp-embed/sdk/toolRound";
 import { call, testDocument } from "../helpers/api.js";
 import { databaseURL, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
@@ -101,6 +102,18 @@ describe("a Client Tool round trip", () => {
       { status: "ok", result: { amount: 12.5 } },
     ]);
     expect(stack.sdkRequests.filter((request) => request.url.endsWith("/turns"))).toHaveLength(2);
+  });
+
+  it("sends a refusal thrown as ToolDeclined as a declined result, framed as data and stored", async () => {
+    stack.fake.set({ responder: answering([{ callID: "call_1", name: "createPaymentLink", parts: ['{"amount":12.5}'] }]) });
+    stack.client.registerTool("createPaymentLink", () => {
+      throw new ToolDeclined();
+    });
+    expect(await stack.conversation.sendMessage("Make a link for 12.50")).toMatchObject({ status: "completed" });
+    const declined = { status: "declined", message: "The End User declined the confirmation card. Nothing was saved." };
+    expect(toolContents(requestBodies(stack.fake)[1]).map((content) => JSON.parse(content) as unknown)).toEqual([declined]);
+    const stored = (await stack.conversation.read()).entries.find((entry) => entry.kind === "toolResults");
+    expect(stored).toMatchObject({ results: [{ callID: "call_1", outcome: declined }] });
   });
 
   it("cuts a result over 32 KB into valid UTF-8 JSON, framed as data with the service's note outside the frame, the same in history", async () => {

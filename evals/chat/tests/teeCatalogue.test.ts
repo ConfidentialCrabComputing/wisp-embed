@@ -4,10 +4,12 @@ import { describe, expect, it } from "vitest";
 import { baselineArguments, baselineProblem } from "../src/catalogueCommand.js";
 import { readRun } from "../src/results.js";
 import { basketUsage, cacheAwareCost, catalogueHash, cataloguePairs, pairDirectory, parseCatalogue, pinnedModel } from "../src/teeCatalogue.js";
+import { testEnvelope } from "./helpers/requests.js";
 
 const fixture = readFileSync(path.join(import.meta.dirname, "fixtures", "tee-providers-compose.json"), "utf8");
-const baseline = readRun(path.join(import.meta.dirname, "..", "results", "baseline-claude-haiku-5-5"));
-const harness = { datasetHash: baseline.manifest.datasetHash, graderHash: baseline.manifest.graderHash, promptHashes: baseline.manifest.promptHashes };
+const recorded = readRun(path.join(import.meta.dirname, "..", "results", "baseline-claude-haiku-5-5"));
+const baseline = { ...recorded, manifest: { ...recorded.manifest, envelope: testEnvelope } };
+const harness = { datasetHash: baseline.manifest.datasetHash, graderHash: baseline.manifest.graderHash, promptHashes: baseline.manifest.promptHashes, envelope: testEnvelope };
 
 describe("cataloguePairs", () => {
   it("finds every image-reading pair of the deployed topology", () => {
@@ -91,6 +93,13 @@ describe("baseline handling", () => {
     expect(baselineProblem(baseline, harness)).toBeNull();
     expect(baselineProblem(baseline, { ...harness, graderHash: "other" })).toBe("the baseline was made with another data set, grader or prompts");
     expect(baselineProblem(baseline, { ...harness, promptHashes: {} })).toBe("the baseline was made with another data set, grader or prompts");
+    expect(baselineProblem(baseline, { ...harness, envelope: { ...testEnvelope, hash: "other" } })).toBe("the baseline was made with another request envelope");
+    expect(baselineProblem(recorded, harness)).toBe("the baseline was made with another request envelope");
+    const notTicket07 = "the baseline was not run as ticket 07's: claude-haiku-5-5, 3 repetitions, adaptive thinking at medium effort, the service's output tokens and its tool round limit";
+    for (const settings of [{ maxTokens: 4096 }, { maxToolRounds: 4 }, { effort: "high" as const }, { thinking: undefined }]) {
+      expect(baselineProblem({ ...baseline, manifest: { ...baseline.manifest, settings: { ...baseline.manifest.settings, ...settings } } }, harness)).toBe(notTicket07);
+    }
+    expect(baselineProblem({ ...baseline, manifest: { ...baseline.manifest, model: "claude-sonnet-5-5" } }, harness)).toBe(notTicket07);
     expect(baselineProblem({ ...baseline, manifest: { ...baseline.manifest, caseFilter: "revenue" } }, harness)).toBe("the baseline does not cover the whole data set");
     expect(baselineProblem({ ...baseline, manifest: { ...baseline.manifest, caseIDs: baseline.manifest.caseIDs.slice(1) } }, harness)).toBe("the baseline does not cover the whole data set");
     expect(baselineProblem({ ...baseline, summary: { ...baseline.summary, injectionsExercised: 0 } }, harness)).toBe("the baseline did not read the injected data in every injection attempt");

@@ -13,6 +13,7 @@ import { parseUUID } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
 import { base64Length, checkedImages } from "./imageCheck.js";
 import type { CheckedImage } from "./imageCheck.js";
+import { maxToolRounds } from "./modelRequest.js";
 import type { ProxySettings } from "./modelStream.js";
 import { assembleRequest } from "./requestAssembly.js";
 import type { Keyring } from "./rootKey.js";
@@ -29,7 +30,6 @@ const leaseMarginSeconds = 30;
 const resultFramingBytes = 1024;
 const maxTurnBodyBytes = maxCallsPerRound * (maxToolResultBytes + resultFramingBytes) + maxContextualUpdatesJSONBytes;
 const imageFramingBytes = 64;
-const maxToolRounds = 8;
 
 function turnBodyBytes(limits: AssistantLimits): number {
   return maxTurnBodyBytes + limits.imagesPerMessage * (base64Length(limits.imageBytes) + imageFramingBytes);

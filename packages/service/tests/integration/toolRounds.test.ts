@@ -129,6 +129,20 @@ describe("a results Turn", () => {
     }
   });
 
+  it("refuses the results of an earlier round whose call ids the open round reuses, storing nothing", async () => {
+    const firstTurnID = await openRound();
+    stack.fake.set({ responder: () => toolCallReply(twoCalls) });
+    const second = await post(results(firstTurnID, ["a", "b"]));
+    expect(second.frames.map((frame) => frame.event.kind)).toEqual(["turn.started", "tool.call", "tool.call", "turn.toolResultsRequired"]);
+    const secondTurnID = (second.frames[0]?.event as unknown as { turnID: string }).turnID;
+    expect(secondTurnID).not.toBe(firstTurnID);
+    const before = await snapshot();
+    expect(await post(results(firstTurnID, ["a", "b"]))).toEqual({ status: 409, frames: [], error: "toolResultsMismatch" });
+    expect(await snapshot()).toEqual(before);
+    stack.fake.set({ responder: () => textReply("Done") });
+    expect((await post(results(secondTurnID, ["a", "b"]))).frames.at(-1)?.event.kind).toBe("turn.completed");
+  });
+
   it("lets one of two simultaneous identical results in, with one model call", async () => {
     const turnID = await openRound();
     stack.fake.set({ frameDelayMs: 30 });

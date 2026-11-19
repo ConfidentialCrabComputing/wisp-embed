@@ -121,6 +121,8 @@ describe("the Assistant document", () => {
     expect(issuesOf(testDocument({ clientTools: [{ ...tool, parameters: { $async: true, type: "object" } }] }))).toEqual([refused]);
     const unique = { ...tool, name: "listIDs", parameters: { type: "object", properties: { ids: { type: "array", uniqueItems: true } } } };
     expect(issuesOf(testDocument({ clientTools: [tool, unique] }))).toEqual([refused.replace("clientTools.0", "clientTools.1")]);
+    const heavy = (index: number) => ({ ...tool, name: `heavy${index}`, parameters: { type: "object", properties: { a: { type: "string", pattern: "\\p{L}{0,1000}".repeat(15) } } } });
+    expect(issuesOf(testDocument({ clientTools: [heavy(0), heavy(1)] }))).toEqual([refused.replace("clientTools.0", "clientTools.1")]);
     expect(issuesOf(testDocument({ clientTools: [{ ...tool, timeoutSeconds: 0 }] }))).toEqual(["clientTools.0.timeoutSeconds: Too small: expected number to be >=1"]);
     expect(issuesOf(testDocument({ clientTools: [{ ...tool, extra: true }] }))).toEqual(['clientTools.0: Unrecognized key: "extra"']);
   });

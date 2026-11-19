@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { argumentsCheck, compiles, isJSONSchema, violationsOf } from "../src/jsonSchema.js";
+import { argumentsCheck, compiles, isJSONSchema, patternBudget, violationsOf } from "../src/jsonSchema.js";
 
 describe("checking arguments against a tool's parameters", () => {
   it("reports the first violation as a JSON pointer and a message of at most 300 UTF-16 units of whole characters", () => {
@@ -36,6 +36,29 @@ describe("checking arguments against a tool's parameters", () => {
     expect(compiles({ type: "object", properties: { a: { type: "string", pattern: "a(?=b)" } } })).toBe(false);
     expect(compiles({ $async: true, type: "object", required: ["currency"] })).toBe(false);
     expect(violationsOf({ $async: true, type: "object" }, {})).toBeUndefined();
+  });
+
+  it("refuses patterns whose compiled RE2 programs outgrow the budget, and compiles nothing once it is spent", () => {
+    const withPattern = (pattern: string) => ({ type: "object", properties: { a: { type: "string", pattern } } });
+    expect(compiles(withPattern("^[A-Z]{3}$"))).toBe(true);
+    expect(compiles(withPattern(`(${"a".repeat(500)}){0,1000}`))).toBe(false);
+    expect(compiles(withPattern("\\p{L}{0,1000}".repeat(26)))).toBe(false);
+    const budget = patternBudget();
+    const half = withPattern("\\p{L}{0,1000}".repeat(15));
+    expect(compiles(half, budget)).toBe(true);
+    expect(compiles(half, budget)).toBe(false);
+    const started = performance.now();
+    for (let tries = 0; tries < 50; tries += 1) {
+      expect(compiles(withPattern(`(${"a".repeat(500)}){0,1000}`), budget)).toBe(false);
+    }
+    expect(performance.now() - started).toBeLessThan(500);
+    const refusedFirst = patternBudget();
+    const tooLarge = withPattern(`(${"\\p{L}".repeat(1500)}){1000}`);
+    const refusedStarted = performance.now();
+    for (let tries = 0; tries < 50; tries += 1) {
+      expect(compiles(tooLarge, refusedFirst)).toBe(false);
+    }
+    expect(performance.now() - refusedStarted).toBeLessThan(500);
   });
 
   it("runs only a bounded subset: no reference or dynamic anchor keyword, no uniqueItems, contains or patternProperties, wherever they stand as keywords", () => {

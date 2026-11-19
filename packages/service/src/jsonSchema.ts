@@ -15,9 +15,44 @@ type Scalar = string | number | boolean | null;
 
 export type ArgumentsCheck = (value: unknown) => string[] | undefined;
 
-export const unsupportedSchemaFeatures = [...unsupportedKeywords, "$async", "an object or array in const or enum", "a pattern outside RE2 syntax (backreferences, lookarounds, \\u escapes)"];
+export interface PatternBudget {
+  instructionsLeft: number;
+}
 
-const linearRegExp = Object.assign((pattern: string) => RE2JS.compile(pattern), { code: 'require("re2js").RE2JS.compile' });
+export const maxPatternInstructions = 50_000;
+
+export const unsupportedSchemaFeatures = [...unsupportedKeywords, "$async", "an object or array in const or enum", "a pattern outside RE2 syntax (backreferences, lookarounds, \\u escapes)", `patterns compiling to more than ${maxPatternInstructions} RE2 instructions across the Assistant's tools`];
+
+export function patternBudget(): PatternBudget {
+  return { instructionsLeft: maxPatternInstructions };
+}
+
+/*
+ * Compiles a pattern on RE2 and charges its program size to budget. A counted
+ * repetition copies what it repeats, so a short pattern can compile to a large
+ * program; a pattern RE2 refuses spends the budget too, and once it is spent
+ * no further pattern is compiled.
+ */
+function linearRegExp(budget: PatternBudget) {
+  const compile = (pattern: string) => {
+    if (budget.instructionsLeft <= 0) {
+      throw new Error("The pattern budget is spent");
+    }
+    let compiled: RE2JS;
+    try {
+      compiled = RE2JS.compile(pattern);
+    } catch (error) {
+      budget.instructionsLeft = 0;
+      throw error;
+    }
+    budget.instructionsLeft -= compiled.programSize();
+    if (budget.instructionsLeft < 0) {
+      throw new Error("The pattern budget is spent");
+    }
+    return compiled;
+  };
+  return Object.assign(compile, { code: 'require("re2js").RE2JS.compile' });
+}
 
 const metaSchemaChecker = new Ajv2020({ strict: false, validateFormats: false });
 
@@ -45,8 +80,8 @@ function oneOfValues(allowed: unknown): (data: unknown) => boolean {
   return (data) => allowed.some((value) => value === data);
 }
 
-function createValidatorAjv(): Ajv2020 {
-  const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: false, ownProperties: true, meta: false, validateSchema: false, code: { regExp: linearRegExp } });
+function createValidatorAjv(budget: PatternBudget): Ajv2020 {
+  const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: false, ownProperties: true, meta: false, validateSchema: false, code: { regExp: linearRegExp(budget) } });
   for (const keyword of [...unsupportedKeywords, "const", "enum"]) {
     ajv.removeKeyword(keyword);
   }
@@ -93,16 +128,16 @@ export function isJSONSchema(schema: object): boolean {
  * patternProperties or unevaluatedProperties, and const and enum hold scalars
  * only, compared without Ajv's object equality; so compiling, evaluating and
  * collecting errors stay roughly proportional to the schema and the value, and
- * patterns run on RE2, in linear time. Ajv stops at the first failing keyword,
+ * patterns run on RE2, in linear time, compiled within budget. Ajv stops at the first failing keyword,
  * with the alternatives of an anyOf or oneOf. The check returns at most the
  * first violations, each a JSON pointer and Ajv's message bounded as the
  * protocol requires, or undefined when it fails while checking; there is no
  * check when the schema falls outside that subset or is asynchronous.
  */
-export function argumentsCheck(schema: object): ArgumentsCheck | undefined {
+export function argumentsCheck(schema: object, budget = patternBudget()): ArgumentsCheck | undefined {
   let validate: Validator;
   try {
-    validate = createValidatorAjv().compile(schema);
+    validate = createValidatorAjv(budget).compile(schema);
   } catch {
     return undefined;
   }
@@ -123,6 +158,6 @@ export function violationsOf(schema: object, value: unknown): string[] | undefin
   return argumentsCheck(schema)?.(value);
 }
 
-export function compiles(schema: object): boolean {
-  return violationsOf(schema, {}) !== undefined;
+export function compiles(schema: object, budget = patternBudget()): boolean {
+  return argumentsCheck(schema, budget)?.({}) !== undefined;
 }

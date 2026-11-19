@@ -2,7 +2,8 @@ import { jsonObjectSchema } from "@wisp-embed/protocol/toolResult";
 import { z } from "zod";
 import type { Catalogue } from "./catalogue.js";
 import { isUnique, nameSchema, storedText } from "./fieldSchemas.js";
-import { compiles, isJSONSchema, unsupportedSchemaFeatures } from "./jsonSchema.js";
+import { compiles, isJSONSchema, patternBudget, unsupportedSchemaFeatures } from "./jsonSchema.js";
+import type { PatternBudget } from "./jsonSchema.js";
 
 const maxTemplateBytes = 32 * 1024;
 const variableName = "[a-z][A-Za-z0-9]{0,63}";
@@ -63,14 +64,14 @@ const parametersSchema = jsonObjectSchema.superRefine((parameters, context) => {
   }
 });
 
-function parametersIssue(parameters: Record<string, unknown>): string | undefined {
+function parametersIssue(parameters: Record<string, unknown>, budget: PatternBudget): string | undefined {
   if (!jsonObjectSchema.safeParse(parameters).success || parameters.type !== "object" || isLongerThanAllowed(parameters)) {
     return undefined;
   }
   if (!isJSONSchema(parameters)) {
     return "The parameters are not a valid JSON Schema";
   }
-  if (!compiles(parameters)) {
+  if (!compiles(parameters, budget)) {
     return `The parameters use what this service does not check: one of ${unsupportedSchemaFeatures.join(", ")}`;
   }
   return undefined;
@@ -127,8 +128,9 @@ export function documentSchemaFor(catalogue: Catalogue, purpose: "create" | "rep
       if (document.model !== undefined && !catalogue.find(document.model)) {
         context.addIssue({ code: "custom", message: "The model is not in the catalogue", path: ["model"] });
       }
+      const budget = patternBudget();
       document.clientTools.forEach((tool, index) => {
-        const message = parametersIssue(tool.parameters);
+        const message = parametersIssue(tool.parameters, budget);
         if (message) {
           context.addIssue({ code: "custom", message, path: ["clientTools", index, "parameters"] });
         }

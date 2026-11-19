@@ -69,6 +69,10 @@ export function sanitizeUntrustedText(text: string): string {
   return stripReservedTags(stripInvisibleCharacters(text));
 }
 
+export const thirdPartyOpening = "<third-party-content>";
+
+export const thirdPartyClosing = "</third-party-content>";
+
 export function frameThirdParty(text: string): string {
-  return `<third-party-content>\n${sanitizeUntrustedText(text)}\n</third-party-content>`;
+  return `${thirdPartyOpening}\n${sanitizeUntrustedText(text)}\n${thirdPartyClosing}`;
 }

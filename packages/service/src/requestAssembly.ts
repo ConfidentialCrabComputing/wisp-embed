@@ -1,19 +1,23 @@
 import { maxToolResultBytes, serializeToolOutcome } from "@wisp-embed/protocol/toolResult";
 import type { ToolOutcome } from "@wisp-embed/protocol/toolResult";
 import type { AssistantDocument } from "./assistantDocument.js";
-import { fittingHistoryStart, nextHistoryStart } from "./contextWindow.js";
+import { fittingHistoryStart, imageWeight, nextHistoryStart } from "./contextWindow.js";
 import type { ContextBudget } from "./contextWindow.js";
 import type { StoredContextualUpdate, StoredEntry } from "./conversations.js";
+import { describedImages } from "./entryCodec.js";
+import type { StoredImage } from "./entryCodec.js";
+import { dataURLPrefix } from "./imageCheck.js";
 import { wireTools } from "./modelStream.js";
-import type { ModelMessage } from "./modelStream.js";
+import type { ModelMessage, UserContentPart } from "./modelStream.js";
 import { servicePrompt } from "./servicePrompt.js";
 import type { ConversationSnapshot } from "./turnStore.js";
-import { frameThirdParty, sanitizeUntrustedText } from "./untrustedText.js";
+import { frameThirdParty, sanitizeUntrustedText, thirdPartyClosing, thirdPartyOpening } from "./untrustedText.js";
 
 interface ReplayedMessage {
   sequence: number;
   fromEndUser: boolean;
   message: ModelMessage;
+  weight: number;
 }
 
 export interface AssembledRequest {
@@ -103,6 +107,52 @@ function toolContent(time: string, outcome: ToolOutcome): string {
   return parts.join("\n");
 }
 
+export function answeredTurns(entries: StoredEntry[]): Set<string> {
+  return new Set(entries.filter((entry) => entry.content.kind === "assistantMessage" || entry.content.kind === "toolCalls").map((entry) => entry.turnID));
+}
+
+export function isReplayedMessage(entry: StoredEntry, answered: Set<string>, currentTurnID: string): boolean {
+  return entry.content.kind === "endUserMessage" && (answered.has(entry.turnID) || entry.turnID === currentTurnID);
+}
+
+function imageNote(count: number, time: string): string {
+  if (count === 1) {
+    return `[An image attached at ${utcSecond(time)} is no longer shown.]`;
+  }
+  return `[${count} images attached at ${utcSecond(time)} are no longer shown.]`;
+}
+
+function framedImage(url: string): UserContentPart[] {
+  return [
+    { type: "text", text: thirdPartyOpening },
+    { type: "image_url", image_url: { url } },
+    { type: "text", text: thirdPartyClosing },
+  ];
+}
+
+/*
+ * An End User message as the model reads it: its time and sanitized text,
+ * then each shown image as a data URL between the parts of a third-party
+ * frame, or, for images not shown, one service note with their time. Its
+ * weight counts an image by its pixel size, not by its encoded bytes.
+ */
+function endUserMessage(entry: StoredEntry, text: string, shown: StoredImage[] | undefined): { message: ModelMessage; weight: number } {
+  const opening = `${timeMarker(entry.createdAt)} ${sanitizeUntrustedText(text)}`;
+  const described = describedImages(entry.content);
+  if (described.length > 0 && shown) {
+    const placeholders: ModelMessage = { role: "user", content: [{ type: "text", text: opening }, ...described.flatMap(() => framedImage(""))] };
+    const parts = shown.flatMap((image) => framedImage(`${dataURLPrefix(image.mediaType)}${image.bytes.toString("base64")}`));
+    const weight = serializedBytes(placeholders) + described.reduce((total, image) => total + imageWeight(image.width, image.height), 0);
+    return { message: { role: "user", content: [{ type: "text", text: opening }, ...parts] }, weight };
+  }
+  let content = opening;
+  if (described.length > 0) {
+    content = `${opening}\n${imageNote(described.length, entry.createdAt)}`;
+  }
+  const message: ModelMessage = { role: "user", content };
+  return { message, weight: serializedBytes(message) };
+}
+
 function contextualUpdateBlock(update: StoredContextualUpdate): string {
   return `${timeMarker(update.createdAt)} Update from the End User's browser:\n${frameThirdParty(update.text)}`;
 }
@@ -125,34 +175,36 @@ function tailBlock(contextualUpdates: StoredContextualUpdate[], document: Assist
 
 /*
  * Replays the stored entries as chat messages, every stored body sanitized,
- * End User messages and results starting with their stored time; answers
- * carry none, since the model copies a time it reads in its own turns. An
- * End User message is kept when its Turn was answered, by text or by tool
- * calls, or when it opens the current Turn; failures are left out. A round
- * of calls is kept only beside the results that follow it, as the
- * assistant's tool_calls and one tool message per call in call order, each
- * result framed as third-party data with its strings sanitized before it is
- * serialized and the service's cut note outside the frame, so a call and its
- * result are never split, even when the Turn after the results failed.
+ * End User messages (with their images, or notes for those not shown) and
+ * results starting with their stored time; answers carry none, since the
+ * model copies a time it reads in its own turns. An End User message is
+ * kept when its Turn was answered, by text or by tool calls, or when it
+ * opens the current Turn; failures are left out. A round of calls is kept
+ * only beside the results that follow it, as the assistant's tool_calls and
+ * one tool message per call in call order, each result framed as third-party
+ * data with its strings sanitized before it is serialized and the service's
+ * cut note outside the frame, so a call and its result are never split, even
+ * when the Turn after the results failed.
  */
-function replay(entries: StoredEntry[], currentTurnID: string): ReplayedMessage[] {
-  const answered = new Set(entries.filter((entry) => entry.content.kind === "assistantMessage" || entry.content.kind === "toolCalls").map((entry) => entry.turnID));
+function replay(entries: StoredEntry[], currentTurnID: string, images: Map<number, StoredImage[]>): ReplayedMessage[] {
+  const answered = answeredTurns(entries);
   const replayed: ReplayedMessage[] = [];
+  const push = (sequence: number, fromEndUser: boolean, message: ModelMessage) => replayed.push({ sequence, fromEndUser, message, weight: serializedBytes(message) });
   for (const [index, entry] of entries.entries()) {
     const { content, createdAt, sequence } = entry;
-    if (content.kind === "endUserMessage" && (answered.has(entry.turnID) || entry.turnID === currentTurnID)) {
-      replayed.push({ sequence, fromEndUser: true, message: { role: "user", content: `${timeMarker(createdAt)} ${sanitizeUntrustedText(content.text)}` } });
+    if (content.kind === "endUserMessage" && isReplayedMessage(entry, answered, currentTurnID)) {
+      replayed.push({ sequence, fromEndUser: true, ...endUserMessage(entry, content.text, images.get(sequence)) });
     }
     if (content.kind === "assistantMessage") {
-      replayed.push({ sequence, fromEndUser: false, message: { role: "assistant", content: sanitizeUntrustedText(content.text) } });
+      push(sequence, false, { role: "assistant", content: sanitizeUntrustedText(content.text) });
     }
     if (content.kind === "toolCalls" && entries[index + 1]?.content.kind === "toolResults") {
       const calls = content.calls.map((call) => ({ id: call.callID, type: "function" as const, function: { name: call.name, arguments: JSON.stringify(call.arguments) } }));
-      replayed.push({ sequence, fromEndUser: false, message: { role: "assistant", content: sanitizeUntrustedText(content.text) || null, tool_calls: calls } });
+      push(sequence, false, { role: "assistant", content: sanitizeUntrustedText(content.text) || null, tool_calls: calls });
     }
     if (content.kind === "toolResults" && entries[index - 1]?.content.kind === "toolCalls") {
       for (const result of content.results) {
-        replayed.push({ sequence, fromEndUser: false, message: { role: "tool", tool_call_id: result.callID, content: toolContent(createdAt, result.outcome) } });
+        push(sequence, false, { role: "tool", tool_call_id: result.callID, content: toolContent(createdAt, result.outcome) });
       }
     }
   }
@@ -173,8 +225,8 @@ function replay(entries: StoredEntry[], currentTurnID: string): ReplayedMessage[
 export function assembleRequest(snapshot: ConversationSnapshot, document: AssistantDocument, promptVariables: Record<string, string>, now: Date, budget: ContextBudget): AssembledRequest | undefined {
   const system: ModelMessage = { role: "system", content: `${servicePrompt}\n\n${document.prompt.template}` };
   const tail = tailBlock(snapshot.contextualUpdates, document, promptVariables, now);
-  const transcript = replay(snapshot.entries, snapshot.turnID);
-  const units = transcript.map((replayed) => ({ sequence: replayed.sequence, bytes: serializedBytes(replayed.message), boundary: replayed.fromEndUser }));
+  const transcript = replay(snapshot.entries, snapshot.turnID, snapshot.images);
+  const units = transcript.map((replayed) => ({ sequence: replayed.sequence, bytes: replayed.weight, boundary: replayed.fromEndUser }));
   const fixedBytes = serializedBytes(system) + serializedBytes(tail) + serializedBytes(wireTools(document.clientTools)) + requestFramingBytes;
   const historyStart = fittingHistoryStart(units, fixedBytes, budget, snapshot.historyStart);
   if (historyStart === undefined) {

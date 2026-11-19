@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type pg from "pg";
 import { registerAPIKeyRoutes } from "./apiKeyRoutes.js";
 import { registerAssistantRoutes } from "./assistantRoutes.js";
+import { registerCapabilitiesRoute } from "./capabilitiesRoute.js";
 import { registerConversationRoutes } from "./conversationRoutes.js";
 import { createHttp } from "./http.js";
 import type { Environment } from "./http.js";
@@ -40,6 +41,7 @@ export function createApp(dependencies: AppDependencies, log: LogSink): Hono<Env
   registerSessionTokenRoutes(app, http, dependencies);
   registerConversationRoutes(app, http, dependencies);
   registerTurnRoute(app, http, dependencies);
+  registerCapabilitiesRoute(app, http, dependencies);
   app.notFound((context) => http.fail(context, "unmatched", 404, "routeNotFound"));
   app.onError((error, context) => {
     if (error instanceof StoredDataIntegrityError) {

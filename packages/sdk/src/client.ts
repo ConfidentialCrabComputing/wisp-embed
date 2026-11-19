@@ -1,5 +1,7 @@
 import { conversationPageSchema, conversationPath, conversationsPath, createdConversationSchema } from "@wisp-embed/protocol/conversation";
 import type { ConversationPage } from "@wisp-embed/protocol/conversation";
+import type { Capabilities } from "@wisp-embed/protocol/capabilities";
+import { readCapabilities } from "./capabilities.js";
 import { checkedContextualUpdates } from "./contextualUpdates.js";
 import { createConversationContext, createConversationHandle } from "./conversation.js";
 import type { Conversation } from "./conversation.js";
@@ -12,6 +14,7 @@ export interface ClientOptions extends TransportOptions {
 }
 
 export interface AssistantClient {
+  capabilities: () => Promise<Capabilities>;
   createConversation: (options?: { contextualUpdates?: string[] }) => Promise<Conversation>;
   openConversation: (conversationID: string) => Conversation;
   listConversations: (options?: { cursor?: string }) => Promise<ConversationPage>;
@@ -27,6 +30,7 @@ export function createAssistantClient(options: ClientOptions): AssistantClient {
   const context = createConversationContext(transport, options.assistantID, handlers);
   const open = (conversationID: string) => createConversationHandle(context, conversationID);
   return {
+    capabilities: () => readCapabilities(transport, options.assistantID),
     createConversation: async (creation = {}) => {
       const contextualUpdates = checkedContextualUpdates(creation.contextualUpdates);
       let body: string | undefined;

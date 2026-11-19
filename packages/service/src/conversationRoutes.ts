@@ -5,6 +5,7 @@ import type { Hono } from "hono";
 import type pg from "pg";
 import { z } from "zod";
 import { preflight, requireSessionToken, varyOnOrigin } from "./browserAccess.js";
+import { readImage } from "./conversationImages.js";
 import { createConversation, deleteConversation, listConversations, readConversation, storeContextualUpdates } from "./conversations.js";
 import type { ConversationListing, ConversationRecord, ListPosition, StoredEntry } from "./conversations.js";
 import { parseUUID, uuidSchema } from "./fieldSchemas.js";
@@ -14,7 +15,9 @@ import type { Keyring } from "./rootKey.js";
 const collectionRoute = "/v1/assistants/:assistantID/conversations";
 const itemRoute = "/v1/assistants/:assistantID/conversations/:conversationID";
 const updatesRoute = "/v1/assistants/:assistantID/conversations/:conversationID/contextual-updates";
+const imageRoute = "/v1/assistants/:assistantID/conversations/:conversationID/images/:sequence/:position";
 const pageSize = 20;
+const indexPattern = /^(0|[1-9][0-9]{0,8})$/;
 
 const positionSchema = z.strictObject({ lastMessageAt: z.string().min(1).max(64), conversationID: uuidSchema });
 const cursorIssue = [{ path: "cursor", message: "The cursor is not one this service gave" }];
@@ -43,7 +46,18 @@ function publicEntry(entry: StoredEntry, last: boolean): Entry {
   if (entry.content.kind === "toolCalls") {
     return { ...base, ...entry.content, outstanding: last };
   }
+  if (entry.content.kind === "endUserMessage" && entry.content.images) {
+    const images = entry.content.images.map((image) => ({ mediaType: image.mediaType, byteLength: image.byteLength }));
+    return { ...base, kind: "endUserMessage", text: entry.content.text, images };
+  }
   return { ...base, ...entry.content };
+}
+
+function pathIndex(value: string): number | undefined {
+  if (!indexPattern.test(value)) {
+    return undefined;
+  }
+  return Number(value);
 }
 
 function publicRecord(record: ConversationRecord): PublicConversation {
@@ -56,6 +70,7 @@ export function registerConversationRoutes(app: Hono<Environment>, http: Http, d
   app.options(collectionRoute, preflight(http, dependencies, collectionRoute, ["GET", "POST"]));
   app.options(itemRoute, preflight(http, dependencies, itemRoute, ["GET", "DELETE"]));
   app.options(updatesRoute, preflight(http, dependencies, updatesRoute, ["POST"]));
+  app.options(imageRoute, preflight(http, dependencies, imageRoute, ["GET"]));
   app.post(collectionRoute, varyOnOrigin, admit(collectionRoute), http.limitBody(collectionRoute, maxContextualUpdatesJSONBytes), async (context) => {
     const request = await creationRequest(http, context);
     if (request instanceof Response) {
@@ -124,5 +139,19 @@ export function registerConversationRoutes(app: Hono<Environment>, http: Http, d
       return http.fail(context, updatesRoute, 404, "conversationNotFound");
     }
     return http.noContent(context, updatesRoute);
+  });
+  app.get(imageRoute, varyOnOrigin, admit(imageRoute), async (context) => {
+    const conversationID = parseUUID(context.req.param("conversationID"));
+    const sequence = pathIndex(context.req.param("sequence"));
+    const position = pathIndex(context.req.param("position"));
+    let image: Awaited<ReturnType<typeof readImage>>;
+    if (conversationID && sequence !== undefined && position !== undefined) {
+      image = await readImage(pool, context.get("admission").scope, conversationID, sequence, position);
+    }
+    if (!image) {
+      return http.fail(context, imageRoute, 404, "imageNotFound");
+    }
+    http.record(context, imageRoute, 200, "completed");
+    return context.body(new Uint8Array(image.bytes), 200, { "content-type": image.mediaType, "cache-control": "no-store", "x-content-type-options": "nosniff" });
   });
 }

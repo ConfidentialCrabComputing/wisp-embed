@@ -1,3 +1,4 @@
+import { maxImageBytesCeiling, maxImagesPerMessageCeiling } from "@wisp-embed/protocol/image";
 import { jsonObjectSchema } from "@wisp-embed/protocol/toolResult";
 import { z } from "zod";
 import type { Catalogue } from "./catalogue.js";
@@ -92,10 +93,12 @@ const limitsSchema = z.strictObject({
   imageBytes: z
     .int()
     .min(1)
-    .max(10 * 1024 * 1024)
+    .max(maxImageBytesCeiling)
     .default(2 * 1024 * 1024),
-  imagesPerMessage: z.int().min(0).max(20).default(5),
+  imagesPerMessage: z.int().min(0).max(maxImagesPerMessageCeiling).default(5),
 });
+
+export type AssistantLimits = z.output<typeof limitsSchema>;
 
 const assistantDocumentSchema = z.strictObject({
   name: nameSchema,

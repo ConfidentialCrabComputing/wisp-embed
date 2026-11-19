@@ -1,6 +1,6 @@
 import { jsonValueSchema } from "@wisp-embed/protocol/toolResult";
 import type { ToolOutcome, UncertainStatus } from "@wisp-embed/protocol/toolResult";
-import type { ToolCall } from "@wisp-embed/protocol/turn";
+import type { ToolCall, ToolResult } from "@wisp-embed/protocol/turn";
 
 const problemMessages: Record<NonNullable<ToolCall["problem"]>, string> = {
   malformedArguments: "The tool was not run: its arguments were not a JSON object.",
@@ -55,4 +55,13 @@ export function succeeded(value: unknown): ToolOutcome {
     return failed("The tool's result is nested more than 64 levels deep.");
   }
   return { status: "ok", result: result.data };
+}
+
+export function interruptedResults(calls: ToolCall[]): ToolResult[] {
+  return calls.map((call) => {
+    if (call.problem) {
+      return { callID: call.callID, outcome: problemOutcome(call.problem, call.violations) };
+    }
+    return { callID: call.callID, outcome: uncertain("interrupted") };
+  });
 }

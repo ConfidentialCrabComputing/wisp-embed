@@ -10,13 +10,18 @@ export type Environment = { Variables: { started: number; principal: Principal; 
 
 export type AppContext = Context<Environment>;
 
+export interface Issue {
+  path: string;
+  message: string;
+}
+
 export interface Http {
   record: (context: AppContext, route: string, status: number, outcome: Outcome) => void;
   reply: (context: AppContext, route: string, status: ContentfulStatusCode, outcome: Outcome, body: object) => Response;
   fail: (context: AppContext, route: string, status: ContentfulStatusCode, outcome: Outcome) => Response;
   noContent: (context: AppContext, route: string) => Response;
   limitBody: (route: string, maxSize?: number) => MiddlewareHandler<Environment>;
-  invalid: (context: AppContext, route: string, issues: { path: string; message: string }[]) => Response;
+  invalid: (context: AppContext, route: string, issues: Issue[]) => Response;
   readBody: <T extends z.ZodType>(context: AppContext, route: string, schema: T) => Promise<z.output<T> | Response>;
 }
 

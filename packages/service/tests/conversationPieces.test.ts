@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { conversationScope, openEntry, openTitle, sealEntry, sealTitle } from "../src/entryCodec.js";
+import { conversationScope, openEntry, openImage, openTitle, sealEntry, sealImage, sealTitle } from "../src/entryCodec.js";
 import type { EntryContent } from "../src/entryCodec.js";
-import { entryData } from "../src/recordData.js";
-import { createKeyring } from "../src/rootKey.js";
-import { sealJSON, StoredDataIntegrityError } from "../src/sealedBox.js";
+import { entryData, imageData } from "../src/recordData.js";
+import { createKeyring, lengthPrefixed } from "../src/rootKey.js";
+import { seal, sealJSON, StoredDataIntegrityError } from "../src/sealedBox.js";
 import { servicePrompt } from "../src/servicePrompt.js";
 import { bareTitle, provisionalTitle } from "../src/titles.js";
 import {
@@ -96,5 +96,25 @@ describe("generated titles", () => {
     expect(bareTitle("")).toBe("");
     expect(bareTitle(`${"x".repeat(79)}😀 tail`)).toBe(`${"x".repeat(79)}😀`);
     expect(provisionalTitle(`  ${"a".repeat(59)}😀 more\nsecond line`)).toBe(`${"a".repeat(59)}😀`);
+  });
+});
+
+describe("the image codec", () => {
+  const imageContext = { ...context, position: 1 };
+  const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+
+  it("opens an image only at its own place, with its media type and bytes", () => {
+    const sealed = sealImage(imageContext, { mediaType: "image/png", bytes });
+    expect(openImage(imageContext, sealed)).toEqual({ mediaType: "image/png", bytes });
+    for (const elsewhere of [{ position: 0 }, { sequence: vectorSequence + 1 }, { conversationID: otherConversationID }]) {
+      expect(() => openImage({ ...imageContext, ...elsewhere }, sealed)).toThrow(StoredDataIntegrityError);
+    }
+  });
+
+  it("refuses a sealed image whose fields are cut, missing, extra or of an unknown type", () => {
+    const sealedAs = (plaintext: Buffer) => seal(imageContext.endUserKey, plaintext, imageData(imageContext));
+    for (const plaintext of [Buffer.from([0, 0]), Buffer.from([0, 0, 0, 9, 1]), lengthPrefixed(["image/png"]), lengthPrefixed(["image/png", bytes, bytes]), lengthPrefixed(["image/gif", bytes])]) {
+      expect(() => openImage(imageContext, sealedAs(plaintext))).toThrow(StoredDataIntegrityError);
+    }
   });
 });

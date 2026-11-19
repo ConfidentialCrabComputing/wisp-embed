@@ -125,7 +125,7 @@ describe("one Turn at a time", () => {
   it("recovers a lease left by a crashed request once it expires, and not before", async () => {
     const conversationID = stack.conversation.conversationID;
     const scope = conversationScope(createKeyring(rootKey), { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserID });
-    await acceptTurn(database, scope, conversationID, { kind: "message", text: "lost in a crash", provisionalTitle: "lost in a crash", contextualUpdates: [] }, 60);
+    await acceptTurn(database, scope, conversationID, { kind: "message", text: "lost in a crash", images: [], provisionalTitle: "lost in a crash", contextualUpdates: [] }, 60, true);
     expect(await stack.conversation.sendMessage("blocked")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409, code: "turnInProgress" });
     await database.query("UPDATE conversations SET turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [conversationID]);
     expect(await stack.conversation.sendMessage("after the crash")).toMatchObject({ status: "completed" });

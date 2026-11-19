@@ -9,12 +9,15 @@ function base64Forms(bytes: Buffer): string[] {
   });
 }
 
-function contains(value: unknown, marker: string): boolean {
-  if (typeof value === "string") {
+function contains(value: unknown, marker: string | Buffer): boolean {
+  if (typeof value === "string" && typeof marker === "string") {
     return value.includes(marker);
   }
+  if (typeof value === "string") {
+    return base64Forms(Buffer.from(marker)).some((form) => value.includes(form));
+  }
   if (Buffer.isBuffer(value)) {
-    return value.includes(Buffer.from(marker, "utf8"));
+    return value.includes(Buffer.from(marker));
   }
   if (Array.isArray(value)) {
     return value.some((item) => contains(item, marker));
@@ -25,7 +28,7 @@ function contains(value: unknown, marker: string): boolean {
   return false;
 }
 
-export async function sweep(database: pg.Pool, markers: string[]): Promise<string[]> {
+export async function sweep(database: pg.Pool, markers: (string | Buffer)[]): Promise<string[]> {
   const { rows: tables } = await database.query<{ name: string }>(
     "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name",
   );
@@ -33,17 +36,22 @@ export async function sweep(database: pg.Pool, markers: string[]): Promise<strin
   for (const table of tables) {
     const { rows } = await database.query<{ row: string }>(`SELECT row_to_json(t)::text AS row FROM ${table.name} t`);
     for (const marker of markers) {
-      const bytes = Buffer.from(marker, "utf8");
-      const forms = [marker, bytes.toString("hex"), ...base64Forms(bytes)];
+      const bytes = Buffer.from(marker);
+      const forms = [bytes.toString("hex"), ...base64Forms(bytes)];
+      let label = bytes.toString("hex");
+      if (typeof marker === "string") {
+        forms.push(marker);
+        label = marker;
+      }
       if (rows.some((row) => forms.some((form) => row.row.includes(form)))) {
-        hits.push(`${table.name}: ${marker}`);
+        hits.push(`${table.name}: ${label}`);
       }
     }
   }
   return hits;
 }
 
-export function recordQueries(): { hits: (markers: string[]) => string[]; restore: () => void } {
+export function recordQueries(): { hits: <T extends string | Buffer>(markers: T[]) => T[]; restore: () => void } {
   const spy = vi.spyOn(pg.Client.prototype, "query");
   const calls = () => spy.mock.calls as unknown[][];
   return {

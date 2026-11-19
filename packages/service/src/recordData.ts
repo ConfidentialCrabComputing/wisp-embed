@@ -1,10 +1,10 @@
-import type { EntryContext, TitleContext } from "./entryCodec.js";
+import type { EntryContext, ImageContext, TitleContext } from "./entryCodec.js";
 import { lengthPrefixed } from "./rootKey.js";
 import { formatVersion } from "./sealedBox.js";
 
 const recordLabel = "wisp-embed/stored-record/v1";
 
-type RecordPurpose = "conversationEntry" | "conversationTitle" | "contextualUpdate" | "historyStart" | "assistantDocument" | "organizationName" | "apiKeyName";
+type RecordPurpose = "conversationEntry" | "conversationTitle" | "contextualUpdate" | "historyStart" | "conversationImage" | "assistantDocument" | "organizationName" | "apiKeyName";
 
 function associatedData(purpose: RecordPurpose, identity: (string | Buffer)[]): Buffer {
   return lengthPrefixed([recordLabel, Buffer.from([formatVersion]), purpose, ...identity]);
@@ -20,6 +20,10 @@ export function titleData(context: TitleContext): Buffer {
 
 export function contextualUpdateData(context: EntryContext): Buffer {
   return associatedData("contextualUpdate", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID, String(context.sequence)]);
+}
+
+export function imageData(context: ImageContext): Buffer {
+  return associatedData("conversationImage", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID, String(context.sequence), String(context.position)]);
 }
 
 export function historyStartData(context: TitleContext): Buffer {

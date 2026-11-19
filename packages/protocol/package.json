@@ -8,7 +8,10 @@
     "./sessionToken": "./src/sessionToken.ts",
     "./conversation": "./src/conversation.ts",
     "./toolResult": "./src/toolResult.ts",
-    "./contextualUpdate": "./src/contextualUpdate.ts"
+    "./contextualUpdate": "./src/contextualUpdate.ts",
+    "./image": "./src/image.ts",
+    "./capabilities": "./src/capabilities.ts",
+    "./imageHeader": "./src/imageHeader.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

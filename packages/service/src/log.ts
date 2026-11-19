@@ -10,6 +10,7 @@ export type Outcome =
   | "originNotAllowed"
   | "preflightRefused"
   | "conversationNotFound"
+  | "imageNotFound"
   | "turnInProgress"
   | "toolResultsRequired"
   | "toolResultsMismatch"

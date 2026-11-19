@@ -178,16 +178,18 @@ describe("a Turn from the SDK through the service to the model", () => {
     await expect(startService(serviceConfig(stack.fake, { port }), () => undefined)).rejects.toThrow("could not listen");
   });
 
-  it("refuses a token on another Assistant's path, a body not sent as JSON with 415 and an invalid message with 400 before opening a stream", async () => {
+  it("refuses a token on another Assistant's path, a body not sent as JSON with 415 and an invalid message with 400 before opening a stream, the SDK refusing a 16,385-byte text before sending it", async () => {
     stack = await startStack();
     const elsewhere = await postTurn(stack.service.url, turnPath("nobody", stack.conversation.conversationID), JSON.stringify({ message: { text: "Hi" } }), await stack.token());
     expect([elsewhere.status, await elsewhere.json()]).toEqual([401, { error: "unauthenticated" }]);
     expect(await stack.conversation.sendMessage("")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 400 });
-    expect(await stack.conversation.sendMessage("é".repeat(8193))).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 400 });
+    await expect(stack.conversation.sendMessage(`${"é".repeat(8_192)}a`)).rejects.toMatchObject({ name: "InvalidMessage", reason: "textTooLong" });
+    const tooLong = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), JSON.stringify({ message: { text: `${"é".repeat(8_192)}a` } }), await stack.token());
+    expect([tooLong.status, ((await tooLong.json()) as { issues: unknown }).issues]).toEqual([400, [{ path: "message.text", message: "The message is longer than 16 KB" }]]);
     const message = JSON.stringify({ message: { text: "Hi" } });
     expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), message, await stack.token(), { "content-type": "text/plain" })).status).toBe(415);
     expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), message, await stack.token(), { "content-type": "application/jsonp" })).status).toBe(415);
-    const huge = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "x".repeat(800_000), await stack.token());
+    const huge = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "x".repeat(15_000_000), await stack.token());
     expect(huge.status).toBe(413);
     const unknownRoute = await fetch(`${stack.service.url}/v1/other`);
     expect(unknownRoute.status).toBe(404);

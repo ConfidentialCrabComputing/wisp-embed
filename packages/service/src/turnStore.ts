@@ -1,20 +1,24 @@
 import { randomUUID } from "node:crypto";
 import type { ToolResult } from "@wisp-embed/protocol/turn";
 import type pg from "pg";
+import { appendImages, imagesOf } from "./conversationImages.js";
 import { appendContextualUpdates, appendEntry, entriesOf, latestContextualUpdates, lockConversation, releaseLease, setHistoryStart, takeLease } from "./conversations.js";
 import type { StoredContextualUpdate, StoredEntry } from "./conversations.js";
 import { inTransaction } from "./database.js";
 import { openHistoryStart, openTitle, sealHistoryStart, sealTitle } from "./entryCodec.js";
-import type { ConversationScope, EntryContent } from "./entryCodec.js";
+import type { ConversationScope, EntryContent, StoredImage } from "./entryCodec.js";
+import type { CheckedImage } from "./imageCheck.js";
+import { shownImageMessages } from "./imageSelection.js";
 import { StoredDataIntegrityError } from "./sealedBox.js";
 
-export type TurnInput = ({ kind: "message"; text: string; provisionalTitle: string } | { kind: "results"; roundTurnID: string; results: ToolResult[] }) & { contextualUpdates: string[] };
+export type TurnInput = ({ kind: "message"; text: string; images: CheckedImage[]; provisionalTitle: string } | { kind: "results"; roundTurnID: string; results: ToolResult[] }) & { contextualUpdates: string[] };
 
 export interface ConversationSnapshot {
   turnID: string;
   entries: StoredEntry[];
   contextualUpdates: StoredContextualUpdate[];
   historyStart: number;
+  images: Map<number, StoredImage[]>;
 }
 
 type Refusal = "toolResultsRequired" | "toolResultsMismatch";
@@ -35,6 +39,10 @@ function openingOf(input: TurnInput, entries: StoredEntry[]): EntryContent | Ref
   const last = entries.at(-1);
   if (input.kind === "message" && last?.content.kind === "toolCalls") {
     return "toolResultsRequired";
+  }
+  if (input.kind === "message" && input.images.length > 0) {
+    const images = input.images.map((image) => ({ mediaType: image.mediaType, byteLength: image.bytes.length, width: image.width, height: image.height }));
+    return { kind: "endUserMessage", text: input.text, images };
   }
   if (input.kind === "message") {
     return { kind: "endUserMessage", text: input.text };
@@ -57,12 +65,13 @@ function openingOf(input: TurnInput, entries: StoredEntry[]): EntryContent | Ref
  * records a Turn whose lease expired as turnExpired only when its own opening
  * entry is the last one (a lease without one was not written by a Turn), then
  * takes the lease, stamps the activity time, titles an untitled Conversation
- * with a message's provisional title, appends the opening entry and stores
- * the Contextual Updates sent with it. It answers with the snapshot the
- * model request is built from: the entries, ending with the opening one, the
- * latest Contextual Updates and the stored history start.
+ * with a message's provisional title, appends the opening entry with its
+ * images and stores the Contextual Updates sent with it. It answers with the
+ * snapshot the model request is built from: the entries, ending with the
+ * opening one, the latest Contextual Updates, the stored history start and,
+ * for a model that reads images, the images the model is shown.
  */
-export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, input: TurnInput, leaseSeconds: number): Promise<Acceptance> {
+export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, input: TurnInput, leaseSeconds: number, readsImages: boolean): Promise<Acceptance> {
   const titleContext = { ...scope, conversationID };
   return inTransaction(pool, async (client) => {
     const locked = await lockConversation(client, scope, conversationID);
@@ -90,13 +99,21 @@ export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conver
     }
     const turnID = randomUUID();
     const expiresAt = await takeLease(client, scope, conversationID, { turnID, seconds: leaseSeconds, title });
-    entries.push(await appendEntry(client, scope, conversationID, turnID, opening));
+    const opened = await appendEntry(client, scope, conversationID, turnID, opening);
+    entries.push(opened);
+    if (input.kind === "message") {
+      await appendImages(client, scope, conversationID, opened.sequence, input.images);
+    }
     await appendContextualUpdates(client, scope, conversationID, input.contextualUpdates);
     let historyStart = 0;
     if (locked.historyStart) {
       historyStart = openHistoryStart(titleContext, locked.historyStart);
     }
-    return { state: "accepted", turnID, expiresAt, entries, contextualUpdates: await latestContextualUpdates(client, scope, conversationID), historyStart };
+    let images = new Map<number, StoredImage[]>();
+    if (readsImages) {
+      images = await imagesOf(client, scope, conversationID, shownImageMessages(entries, turnID));
+    }
+    return { state: "accepted", turnID, expiresAt, entries, contextualUpdates: await latestContextualUpdates(client, scope, conversationID), historyStart, images };
   });
 }
 

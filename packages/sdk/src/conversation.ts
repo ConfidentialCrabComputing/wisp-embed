@@ -1,19 +1,22 @@
 import { contextualUpdatesPath } from "@wisp-embed/protocol/contextualUpdate";
 import { conversationPath, conversationRecordSchema } from "@wisp-embed/protocol/conversation";
 import type { ConversationRecord, Entry } from "@wisp-embed/protocol/conversation";
+import { imagePath } from "@wisp-embed/protocol/image";
 import { turnPath } from "@wisp-embed/protocol/turn";
 import type { ToolCall, ToolResult, TurnEvent, TurnRequest } from "@wisp-embed/protocol/turn";
+import { readCapabilities } from "./capabilities.js";
 import { checkedContextualUpdates } from "./contextualUpdates.js";
+import { checkedText, imageMessage, readImageFile } from "./messageImages.js";
 import { inConversationOrder } from "./sendQueue.js";
 import type { Queue } from "./sendQueue.js";
-import { notRunWhileClosing, problemOutcome, uncertain } from "./toolOutcomes.js";
+import { interruptedResults, notRunWhileClosing } from "./toolOutcomes.js";
 import { startRound } from "./toolRound.js";
 import type { Round, ToolHandler } from "./toolRound.js";
 import { anySignal, expectOK, failureOf, isResponse, parsed, RequestFailed } from "./transport.js";
 import type { Transport } from "./transport.js";
 import { recover } from "./turnRecovery.js";
 import type { Read } from "./turnRecovery.js";
-import { connectionLost, failedOutcome, readTurn } from "./turnStream.js";
+import { connectionLost, failedOutcome, failedSendOutcome, readTurn } from "./turnStream.js";
 import type { TurnEnd, TurnOutcome } from "./turnStream.js";
 
 export interface SendOptions {
@@ -23,6 +26,7 @@ export interface SendOptions {
 
 export interface MessageOptions extends SendOptions {
   contextualUpdates?: string[];
+  images?: Blob[];
 }
 
 export interface Conversation {
@@ -30,6 +34,7 @@ export interface Conversation {
   sendMessage: (text: string, options?: MessageOptions) => Promise<TurnOutcome>;
   addContextualUpdate: (text: string) => Promise<void>;
   read: () => Promise<ConversationRecord>;
+  readImage: (sequence: number, position: number) => Promise<Blob>;
 }
 
 interface Chain {
@@ -39,6 +44,7 @@ interface Chain {
 
 interface ConversationState extends Queue {
   sendCount: number;
+  ticketCount: number;
   chain?: Chain;
 }
 
@@ -162,15 +168,6 @@ function staleRound(record: ConversationRecord, context: ConversationContext): T
   return last;
 }
 
-function interruptedResults(calls: ToolCall[]): ToolResult[] {
-  return calls.map((call) => {
-    if (call.problem) {
-      return { callID: call.callID, outcome: problemOutcome(call.problem, call.violations) };
-    }
-    return { callID: call.callID, outcome: uncertain("interrupted") };
-  });
-}
-
 /*
  * Closes a round no Turn of this client is handling (left by a reload, a
  * closed tab, another device or an abandoned send) without running any
@@ -202,7 +199,7 @@ function isRefused(outcome: TurnOutcome, code?: string): boolean {
 
 export function createConversationHandle(context: ConversationContext, conversationID: string): Conversation {
   const { transport, assistantID } = context;
-  const state = context.conversations.get(conversationID) ?? { sendCount: 0 };
+  const state = context.conversations.get(conversationID) ?? { sendCount: 0, ticketCount: 0 };
   context.conversations.set(conversationID, state);
   const fetchRecord: Read = async (signal) => {
     const response = await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "GET", signal }), 200);
@@ -257,30 +254,42 @@ export function createConversationHandle(context: ConversationContext, conversat
         await expectOK(await transport.send(contextualUpdatesPath(assistantID, conversationID), { method: "POST", body }), 204);
       });
     },
+    readImage: (sequence, position) => readImageFile(transport, imagePath(assistantID, conversationID, sequence, position)),
     sendMessage: (text, options = {}) => {
       let request: TurnRequest;
       try {
-        request = { message: { text }, contextualUpdates: checkedContextualUpdates(options.contextualUpdates) };
+        request = { message: { text: checkedText(text) }, contextualUpdates: checkedContextualUpdates(options.contextualUpdates) };
       } catch (error) {
         return Promise.reject(error);
       }
       const stopped = anySignal(transport.closing, options.signal);
-      const superseding = !stopped.aborted;
-      const active = state.chain;
-      if (superseding) {
-        state.sendCount += 1;
+      if (!stopped.aborted) {
+        state.ticketCount += 1;
       }
-      const sendCount = state.sendCount;
+      const ticket = state.ticketCount;
+      const supersede = (running: Chain | undefined) => {
+        if (!stopped.aborted) {
+          state.sendCount = Math.max(state.sendCount, ticket);
+          running?.round?.cancel();
+        }
+      };
+      const admitted = imageMessage(request, text, [...(options.images ?? [])], () => readCapabilities(transport, assistantID, stopped), () => supersede(state.chain));
+      const active = state.chain;
       const sent = inConversationOrder(state, stopped, async () => {
-        if (stopped.aborted) {
+        let ready: TurnRequest | undefined = request;
+        if (admitted) {
+          ready = await admitted.catch(() => undefined);
+        }
+        if (!ready || stopped.aborted) {
           return connectionLost;
         }
-        return inChain(state, sendCount, (chain) => sendText(request, options, chain));
+        return inChain(state, ticket, (chain) => sendText(ready, options, chain));
       });
-      if (superseding) {
-        active?.round?.cancel();
+      if (!admitted) {
+        supersede(active);
+        return sent;
       }
-      return sent;
+      return admitted.then(() => sent, failedSendOutcome);
     },
   };
 }

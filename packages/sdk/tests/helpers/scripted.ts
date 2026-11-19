@@ -29,8 +29,10 @@ export const record = (entries: unknown[]) => ({ conversationID: "c", title: "t"
 
 export function scripted(answers: Answer[]) {
   const bodies: string[] = [];
-  const fetcher = vi.fn<typeof fetch>(async (_input, init) => {
+  const urls: string[] = [];
+  const fetcher = vi.fn<typeof fetch>(async (input, init) => {
     bodies.push(String(init?.body ?? ""));
+    urls.push(`${init?.method ?? "GET"} ${String(input)}`);
     const answer = answers.shift();
     if (!answer) {
       throw new Error("unexpected request");
@@ -39,5 +41,5 @@ export function scripted(answers: Answer[]) {
   });
   const client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken: async () => ({ token: "wst_test", expiresIn: 900 }), fetch: fetcher });
   opened.push(client);
-  return { client, bodies, conversation: client.openConversation("c") };
+  return { client, bodies, urls, conversation: client.openConversation("c") };
 }

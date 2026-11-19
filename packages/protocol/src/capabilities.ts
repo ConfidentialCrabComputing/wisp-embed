@@ -1,0 +1,18 @@
+import { z } from "zod";
+import { imageMediaTypeSchema } from "./image.js";
+
+export const capabilitiesSchema = z.object({
+  maxMessageBytes: z.int().positive(),
+  images: z.object({
+    readable: z.boolean(),
+    mediaTypes: z.array(imageMediaTypeSchema),
+    maxImageBytes: z.int().nonnegative(),
+    maxImagesPerMessage: z.int().nonnegative(),
+  }),
+});
+
+export type Capabilities = z.infer<typeof capabilitiesSchema>;
+
+export function capabilitiesPath(assistantID: string): string {
+  return `/v1/assistants/${encodeURIComponent(assistantID)}/capabilities`;
+}

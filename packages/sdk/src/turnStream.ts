@@ -1,8 +1,8 @@
 import { readSSE } from "@wisp-embed/protocol/sse";
 import { knownKinds, sequencedEventSchema, turnEventSchema } from "@wisp-embed/protocol/turn";
 import type { OpenTurn, ToolCall, TurnEvent, TurnFailureReason } from "@wisp-embed/protocol/turn";
-import { jsonOf } from "./transport.js";
-import type { LocalFailureReason, RequestFailed } from "./transport.js";
+import { jsonOf, RequestFailed } from "./transport.js";
+import type { LocalFailureReason } from "./transport.js";
 
 export type TurnOutcome = { status: "completed"; text: string } | { status: "failed"; reason: TurnFailureReason | LocalFailureReason; httpStatus?: number; code?: string };
 
@@ -17,6 +17,14 @@ export function failedOutcome(failure: RequestFailed): TurnOutcome {
 }
 
 export const connectionLost: TurnOutcome = { status: "failed", reason: "connectionLost" };
+
+export function failedSendOutcome(error: unknown): TurnOutcome {
+  if (error instanceof RequestFailed) {
+    return failedOutcome(error);
+  }
+  throw error;
+}
+
 const protocolError: TurnOutcome = { status: "failed", reason: "protocolError" };
 
 /*

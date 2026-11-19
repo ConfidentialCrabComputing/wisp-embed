@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { contextualUpdatesSchema } from "./contextualUpdate.js";
+import { imageReferenceSchema } from "./image.js";
 import { openTurnSchema, toolCallSchema, toolResultSchema, turnFailureReasons } from "./turn.js";
 
 export const createConversationRequestSchema = z.strictObject({ contextualUpdates: contextualUpdatesSchema.optional() });
@@ -23,7 +24,7 @@ export type ConversationPage = z.infer<typeof conversationPageSchema>;
 const entryBase = { sequence: z.int().positive(), turnID: z.string().min(1), createdAt: z.string() };
 
 export const entrySchema = z.discriminatedUnion("kind", [
-  z.object({ ...entryBase, kind: z.literal("endUserMessage"), text: z.string() }),
+  z.object({ ...entryBase, kind: z.literal("endUserMessage"), text: z.string(), images: z.array(imageReferenceSchema).min(1).optional() }),
   z.object({ ...entryBase, kind: z.literal("assistantMessage"), text: z.string() }),
   z.object({ ...entryBase, kind: z.literal("turnFailed"), reason: z.enum(turnFailureReasons) }),
   z.object({ ...entryBase, kind: z.literal("toolCalls"), text: z.string(), calls: z.array(toolCallSchema).min(1), outstanding: z.boolean() }),

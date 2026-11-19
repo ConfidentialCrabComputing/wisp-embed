@@ -106,13 +106,17 @@ describe("the operator path", () => {
       "OPTIONS /v1/assistants/:assistantID/conversations",
       "OPTIONS /v1/assistants/:assistantID/conversations/:conversationID",
       "OPTIONS /v1/assistants/:assistantID/conversations/:conversationID/contextual-updates",
+      "OPTIONS /v1/assistants/:assistantID/conversations/:conversationID/images/:sequence/:position",
       "POST /v1/assistants/:assistantID/conversations",
       "GET /v1/assistants/:assistantID/conversations",
       "GET /v1/assistants/:assistantID/conversations/:conversationID",
       "DELETE /v1/assistants/:assistantID/conversations/:conversationID",
       "POST /v1/assistants/:assistantID/conversations/:conversationID/contextual-updates",
+      "GET /v1/assistants/:assistantID/conversations/:conversationID/images/:sequence/:position",
       "OPTIONS /v1/assistants/:assistantID/conversations/:conversationID/turns",
       "POST /v1/assistants/:assistantID/conversations/:conversationID/turns",
+      "OPTIONS /v1/assistants/:assistantID/capabilities",
+      "GET /v1/assistants/:assistantID/capabilities",
     ]);
     const closed = await startService(serviceConfig(stack.fake, { operatorToken: undefined }), () => undefined);
     try {

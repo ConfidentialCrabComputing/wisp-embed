@@ -61,9 +61,9 @@ interface EntryRow {
 }
 
 const inScope = "organization_id = $1 AND assistant_id = $2 AND end_user_hash = $3";
-const conversationInScope = `${inScope} AND conversation_id = $4`;
-const joinedInScope = "c.organization_id = $1 AND c.assistant_id = $2 AND c.end_user_hash = $3 AND c.conversation_id = $4";
-const joinEntries = "e.conversation_id = c.conversation_id AND e.organization_id = c.organization_id";
+export const conversationInScope = `${inScope} AND conversation_id = $4`;
+export const joinedInScope = "c.organization_id = $1 AND c.assistant_id = $2 AND c.end_user_hash = $3 AND c.conversation_id = $4";
+export const joinEntries = "e.conversation_id = c.conversation_id AND e.organization_id = c.organization_id";
 const joinUpdates = "u.conversation_id = c.conversation_id AND u.organization_id = c.organization_id";
 const conversationColumns = "conversation_id, title, created_at, last_message_at, last_message_at::text AS position, turn_id, turn_expires_at";
 const leaseActive = "coalesce(turn_expires_at > now(), false) AS lease_active";
@@ -71,7 +71,7 @@ const leaseActive = "coalesce(turn_expires_at > now(), false) AS lease_active";
 type LeasedRow = ConversationRow & { lease_active: boolean; history_start: Buffer | null };
 const selectInScope = `SELECT ${conversationColumns}, ${leaseActive}, history_start FROM conversations WHERE ${conversationInScope}`;
 
-function scopeParameters(scope: ConversationScope): (string | Buffer)[] {
+export function scopeParameters(scope: ConversationScope): (string | Buffer)[] {
   return [scope.organizationID, scope.assistantID, scope.endUserHash];
 }
 

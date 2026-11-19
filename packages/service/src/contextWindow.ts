@@ -10,9 +10,15 @@ export interface ContextBudget {
 }
 
 const bytesPerToken = 3;
+const imagePatchPixels = 32;
+const maxImageTokens = 16_384;
 
 export function estimatedTokens(bytes: number): number {
   return Math.ceil(bytes / bytesPerToken);
+}
+
+export function imageWeight(width: number, height: number): number {
+  return bytesPerToken * Math.min(Math.ceil(width / imagePatchPixels) * Math.ceil(height / imagePatchPixels), maxImageTokens);
 }
 
 function keptBytes(units: WindowUnit[], start: number): number {

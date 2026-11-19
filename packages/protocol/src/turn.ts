@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { contextualUpdatesSchema } from "./contextualUpdate.js";
+import { maxImagesPerMessageCeiling, messageImageSchema } from "./image.js";
 import { jsonObjectSchema, toolOutcomeSchema } from "./toolResult.js";
 
 export const maxMessageBytes = 16 * 1024;
@@ -41,6 +42,7 @@ export const turnRequestSchema = z
           .string()
           .min(1)
           .refine((text) => encoder.encode(text).byteLength <= maxMessageBytes, { message: "The message is longer than 16 KB" }),
+        images: z.array(messageImageSchema).min(1).max(maxImagesPerMessageCeiling).optional(),
       })
       .optional(),
     toolResults: z

@@ -1,8 +1,11 @@
+import { imageMediaTypeSchema, maxImagesPerMessageCeiling } from "@wisp-embed/protocol/image";
+import type { ImageMediaType } from "@wisp-embed/protocol/imageHeader";
 import { maxCallsPerRound, toolCallSchema, toolResultSchema, turnFailureReasons } from "@wisp-embed/protocol/turn";
 import { z } from "zod";
-import { contextualUpdateData, entryData, historyStartData, titleData } from "./recordData.js";
+import { contextualUpdateData, entryData, historyStartData, imageData, titleData } from "./recordData.js";
 import type { Keyring } from "./rootKey.js";
-import { openJSON, sealJSON } from "./sealedBox.js";
+import { lengthPrefixed } from "./rootKey.js";
+import { open, openJSON, seal, sealJSON, StoredDataIntegrityError } from "./sealedBox.js";
 import type { SessionTokenClaims } from "./sessionTokens.js";
 
 export interface ConversationScope {
@@ -20,10 +23,23 @@ export interface EntryContext extends TitleContext {
   sequence: number;
 }
 
+export interface ImageContext extends EntryContext {
+  position: number;
+}
+
+export interface StoredImage {
+  mediaType: ImageMediaType;
+  bytes: Buffer;
+}
+
+const imageDescriptionSchema = z.strictObject({ mediaType: imageMediaTypeSchema, byteLength: z.int().positive(), width: z.int().positive(), height: z.int().positive() });
+
+export type ImageDescription = z.output<typeof imageDescriptionSchema>;
+
 const entryPayloadSchema = z.strictObject({
   turnID: z.uuid(),
   content: z.discriminatedUnion("kind", [
-    z.strictObject({ kind: z.literal("endUserMessage"), text: z.string() }),
+    z.strictObject({ kind: z.literal("endUserMessage"), text: z.string(), images: z.array(imageDescriptionSchema).min(1).max(maxImagesPerMessageCeiling).optional() }),
     z.strictObject({ kind: z.literal("assistantMessage"), text: z.string() }),
     z.strictObject({ kind: z.literal("turnFailed"), reason: z.enum(turnFailureReasons) }),
     z.strictObject({ kind: z.literal("toolCalls"), text: z.string(), calls: z.array(z.strictObject(toolCallSchema.shape)).min(1).max(maxCallsPerRound) }),
@@ -42,6 +58,13 @@ type EntryPayload = z.output<typeof entryPayloadSchema>;
 export type EntryContent = EntryPayload["content"];
 
 type TitlePayload = z.output<typeof titlePayloadSchema>;
+
+export function describedImages(content: EntryContent): ImageDescription[] {
+  if (content.kind !== "endUserMessage") {
+    return [];
+  }
+  return content.images ?? [];
+}
 
 export function conversationScope(keyring: Keyring, subject: Pick<SessionTokenClaims, "organizationID" | "assistantID" | "endUserID">): ConversationScope {
   const endUserHash = keyring.endUserHash(subject.organizationID, subject.endUserID);
@@ -78,4 +101,34 @@ export function sealHistoryStart(context: TitleContext, sequence: number): Buffe
 
 export function openHistoryStart(context: TitleContext, sealed: Buffer): number {
   return openJSON(context.endUserKey, sealed, historyStartData(context), historyStartPayloadSchema).sequence;
+}
+
+function lengthPrefixedFields(plaintext: Buffer): Buffer[] {
+  const fields: Buffer[] = [];
+  let offset = 0;
+  while (offset < plaintext.length) {
+    if (offset + 4 > plaintext.length) {
+      throw new StoredDataIntegrityError();
+    }
+    const end = offset + 4 + plaintext.readUInt32BE(offset);
+    if (end > plaintext.length) {
+      throw new StoredDataIntegrityError();
+    }
+    fields.push(plaintext.subarray(offset + 4, end));
+    offset = end;
+  }
+  return fields;
+}
+
+export function sealImage(context: ImageContext, image: StoredImage): Buffer {
+  return seal(context.endUserKey, lengthPrefixed([image.mediaType, image.bytes]), imageData(context));
+}
+
+export function openImage(context: ImageContext, sealed: Buffer): StoredImage {
+  const [mediaType, bytes, ...rest] = lengthPrefixedFields(open(context.endUserKey, sealed, imageData(context)));
+  const parsed = imageMediaTypeSchema.safeParse(mediaType?.toString("latin1"));
+  if (!parsed.success || !bytes || rest.length > 0) {
+    throw new StoredDataIntegrityError();
+  }
+  return { mediaType: parsed.data, bytes };
 }

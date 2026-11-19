@@ -13,6 +13,8 @@ import { call, createTestAssistant, createTestKey, createTestOrganization, testD
 import { startFakeProxy } from "../helpers/fakeProxy.js";
 import type { FakeProxy } from "../helpers/fakeProxy.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
+import { imageFixtures } from "../../../protocol/tests/fixtures/images.js";
+import { invoicePNG } from "../helpers/images.js";
 import { recordQueries, sweep } from "../helpers/storage.js";
 import { rootKey, serviceConfig, waitFor } from "../helpers/stack.js";
 
@@ -70,7 +72,7 @@ afterEach(async () => {
 });
 
 describe("what PostgreSQL holds", () => {
-  it("contains no content, name, End User id or entry kind in any column, and never receives them as statement text or parameters", async () => {
+  it("contains no content, name, End User id, entry kind or image bytes in any column, and never receives them as statement text or parameters", async () => {
     const service = await start();
     const queries = recordQueries();
     try {
@@ -85,7 +87,8 @@ describe("what PostgreSQL holds", () => {
       const conversation = await client.createConversation({ contextualUpdates: [`${markers.contextualUpdate} created`] });
       await conversation.addContextualUpdate(`${markers.contextualUpdate} added`);
       fake.set({ deltas: [markers.reply], titleDeltas: [markers.title] });
-      expect(await conversation.sendMessage(`${markers.message} first`, { contextualUpdates: [`${markers.contextualUpdate} sent`] })).toEqual({ status: "completed", text: markers.reply });
+      const images = [new Blob([invoicePNG], { type: "image/png" }), new Blob([imageFixtures.baselineJPEG], { type: "image/jpeg" }), new Blob([imageFixtures.lossyWEBP], { type: "image/webp" })];
+      expect(await conversation.sendMessage(`${markers.message} first`, { contextualUpdates: [`${markers.contextualUpdate} sent`], images })).toEqual({ status: "completed", text: markers.reply });
       await waitFor(async () => (await client.listConversations()).conversations[0]?.title === markers.title);
       fake.set({ scenario: "unavailable" });
       expect(await conversation.sendMessage(`${markers.message} second`)).toMatchObject({ status: "failed" });
@@ -93,18 +96,24 @@ describe("what PostgreSQL holds", () => {
       const everything = [...Object.values(markers), ...clearLabels];
       expect(await sweep(database, everything)).toEqual([]);
       expect(queries.hits(everything)).toEqual([]);
+      const signatures = [invoicePNG.subarray(0, 16), invoicePNG.subarray(2_000, 2_032), Buffer.from(imageFixtures.baselineJPEG.subarray(0, 11)), Buffer.from(imageFixtures.lossyWEBP.subarray(8, 16))];
+      expect(await sweep(database, signatures)).toEqual([]);
+      expect(queries.hits(signatures)).toEqual([]);
+      expect((await database.query("SELECT 1 FROM conversation_images")).rows).toHaveLength(3);
       expect(queries.hits([organization.organizationID])).toEqual([organization.organizationID]);
-      await database.query(`CREATE TABLE sweep_probe AS SELECT convert_to('ProbeMarker', 'UTF8') AS data, 'ProbeText' AS label, encode(convert_to('{"endUserID":"ProbeBase64"}', 'UTF8'), 'base64') AS encoded`);
-      expect(await sweep(database, [organization.organizationID, "ProbeMarker", "ProbeText", "ProbeBase64"])).toEqual([
+      await database.query(`CREATE TABLE sweep_probe AS SELECT convert_to('ProbeMarker', 'UTF8') AS data, 'ProbeText' AS label, encode(convert_to('{"endUserID":"ProbeBase64"}', 'UTF8'), 'base64') AS encoded, $1::bytea AS image`, [invoicePNG.subarray(0, 64)]);
+      expect(await sweep(database, [organization.organizationID, "ProbeMarker", "ProbeText", "ProbeBase64", invoicePNG.subarray(0, 16)])).toEqual([
         `api_keys: ${organization.organizationID}`,
         `assistants: ${organization.organizationID}`,
         `contextual_updates: ${organization.organizationID}`,
         `conversation_entries: ${organization.organizationID}`,
+        `conversation_images: ${organization.organizationID}`,
         `conversations: ${organization.organizationID}`,
         `organizations: ${organization.organizationID}`,
         "sweep_probe: ProbeMarker",
         "sweep_probe: ProbeText",
         "sweep_probe: ProbeBase64",
+        `sweep_probe: ${invoicePNG.subarray(0, 16).toString("hex")}`,
       ]);
       await database.query("DROP TABLE sweep_probe");
       expect(JSON.stringify(logs)).not.toMatch(new RegExp(Object.values(markers).join("|")));

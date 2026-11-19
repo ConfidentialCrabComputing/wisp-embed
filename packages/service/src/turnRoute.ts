@@ -3,8 +3,9 @@ import { sseFrame } from "@wisp-embed/protocol/sse";
 import { boundedToolOutcome, maxToolResultBytes } from "@wisp-embed/protocol/toolResult";
 import { maxCallsPerRound, turnRequestSchema } from "@wisp-embed/protocol/turn";
 import type { ToolCall, TurnFailureReason, TurnRequest } from "@wisp-embed/protocol/turn";
-import type { Hono } from "hono";
+import type { Hono, MiddlewareHandler } from "hono";
 import type pg from "pg";
+import type { AssistantLimits } from "./assistantDocument.js";
 import { reconcileWithdrawnModel } from "./assistants.js";
 import { preflight, requireSessionToken, varyOnOrigin } from "./browserAccess.js";
 import type { Catalogue } from "./catalogue.js";
@@ -12,6 +13,8 @@ import type { StoredEntry } from "./conversations.js";
 import type { EntryContent } from "./entryCodec.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
+import { base64Length, checkedImages } from "./imageCheck.js";
+import type { CheckedImage } from "./imageCheck.js";
 import type { Outcome } from "./log.js";
 import { streamModel } from "./modelStream.js";
 import type { ModelCall, ModelRequest, ProxySettings } from "./modelStream.js";
@@ -28,6 +31,7 @@ const maxQueuedBytes = 1024 * 1024;
 const leaseMarginSeconds = 30;
 const resultFramingBytes = 1024;
 const maxTurnBodyBytes = maxCallsPerRound * (maxToolResultBytes + resultFramingBytes) + maxContextualUpdatesJSONBytes;
+const imageFramingBytes = 64;
 const maxToolRounds = 8;
 
 type UnsequencedEvent =
@@ -152,14 +156,18 @@ function turnEnding(settlement: Settlement, result: ModelResult): { events: Unse
   return { events: [{ kind: "turn.completed" }], outcome: result.outcome };
 }
 
-function turnInput(request: TurnRequest): TurnInput {
+function turnBodyBytes(limits: AssistantLimits): number {
+  return maxTurnBodyBytes + limits.imagesPerMessage * (base64Length(limits.imageBytes) + imageFramingBytes);
+}
+
+function turnInput(request: TurnRequest, images: CheckedImage[]): TurnInput {
   const contextualUpdates = request.contextualUpdates ?? [];
   if (request.toolResults) {
     const results = request.toolResults.results.map((result) => ({ callID: result.callID, outcome: boundedToolOutcome(result.outcome) }));
     return { kind: "results", roundTurnID: request.toolResults.turnID, results, contextualUpdates };
   }
   const text = request.message?.text ?? "";
-  return { kind: "message", text, provisionalTitle: provisionalTitle(text), contextualUpdates };
+  return { kind: "message", text, images, provisionalTitle: provisionalTitle(text), contextualUpdates };
 }
 
 function movedStart(snapshot: ConversationSnapshot, used: number | undefined): number | undefined {
@@ -192,8 +200,9 @@ export function registerTurnRoute(
 ): void {
   const { pool, catalogue } = dependencies;
   const leaseSeconds = Math.ceil(dependencies.turnTimeoutMs / 1000) + leaseMarginSeconds;
+  const limitBody: MiddlewareHandler<Environment> = (context, next) => http.limitBody(turnRoute, turnBodyBytes(context.get("admission").assistant.document.limits))(context, next);
   app.options(turnRoute, preflight(http, dependencies, turnRoute, ["POST"]));
-  app.post(turnRoute, varyOnOrigin, requireSessionToken(http, dependencies, turnRoute), http.limitBody(turnRoute, maxTurnBodyBytes), async (context) => {
+  app.post(turnRoute, varyOnOrigin, requireSessionToken(http, dependencies, turnRoute), limitBody, async (context) => {
     const admission = context.get("admission");
     const { scope } = admission;
     if ((context.req.header("content-type") ?? "").split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
@@ -213,7 +222,11 @@ export function registerTurnRoute(
       await reconcileWithdrawnModel(pool, dependencies.keyring, catalogue, admission.assistant.assistantID);
       model = catalogue.defaultModel;
     }
-    const accepted = await acceptTurn(pool, scope, conversationID, turnInput(request), leaseSeconds);
+    const checked = checkedImages(request.message?.images ?? [], document.limits, model.images);
+    if ("issues" in checked) {
+      return http.invalid(context, turnRoute, checked.issues);
+    }
+    const accepted = await acceptTurn(pool, scope, conversationID, turnInput(request, checked.images), leaseSeconds, model.images);
     if (accepted.state !== "accepted") {
       const [status, outcome] = refusals[accepted.state];
       return http.fail(context, turnRoute, status, outcome);

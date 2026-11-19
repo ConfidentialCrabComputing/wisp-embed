@@ -6,7 +6,8 @@
     "./client": "./src/client.ts",
     "./conversation": "./src/conversation.ts",
     "./turnStream": "./src/turnStream.ts",
-    "./toolRound": "./src/toolRound.ts"
+    "./toolRound": "./src/toolRound.ts",
+    "./messageImages": "./src/messageImages.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

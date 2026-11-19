@@ -17,7 +17,7 @@ function entry(sequence: number, turnID: string, content: EntryContent): StoredE
 }
 
 function snapshot(entries: StoredEntry[], turnID: string, extra: Partial<ConversationSnapshot> = {}): ConversationSnapshot {
-  return { turnID, entries, contextualUpdates: [], historyStart: 0, ...extra };
+  return { turnID, entries, contextualUpdates: [], historyStart: 0, images: new Map(), ...extra };
 }
 
 function update(text: string, second: number): StoredContextualUpdate {
@@ -77,7 +77,7 @@ describe("the model request", () => {
       entry(4, "t2", { kind: "toolCalls", text: "", calls: [{ callID: "b", name: "getBalance", arguments: {} }] }),
       entry(5, "t3", { kind: "toolResults", results: [{ callID: "b", outcome: { status: "ok", result: 2 } }] }),
     ];
-    const roles = (count: number, turnID: string) => assembleRequest(snapshot(rounds.slice(0, count), turnID), document, {}, now, budget)?.messages.map((message) => [message.role, message.content?.startsWith("<system-reminder>") === true]);
+    const roles = (count: number, turnID: string) => assembleRequest(snapshot(rounds.slice(0, count), turnID), document, {}, now, budget)?.messages.map((message) => [message.role, typeof message.content === "string" && message.content.startsWith("<system-reminder>")]);
     expect(roles(3, "t2")).toEqual([["system", false], ["user", false], ["user", true], ["assistant", false], ["tool", false]]);
     expect(roles(5, "t3")?.slice(0, 5)).toEqual(roles(3, "t2"));
   });

@@ -147,7 +147,11 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: L
 }
 
 export async function waitFor(check: () => boolean | Promise<boolean>): Promise<void> {
-  for (let tries = 0; tries < 100 && !(await check()); tries += 1) {
+  for (let tries = 0; tries < 100; tries += 1) {
+    if (await check()) {
+      return;
+    }
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
+  throw new Error("waitFor: condition not met");
 }

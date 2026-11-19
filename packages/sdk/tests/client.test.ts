@@ -157,10 +157,19 @@ describe("recovering a Turn whose stream was lost", () => {
     expect(await pending).toEqual({ status: "failed", reason: "connectionLost" });
     expect(down.calls().filter((call) => call.startsWith("GET")).length).toBeGreaterThan(10);
     down.client.close();
-    const late = clientAnswering([brokenStream]);
+    const late = clientAnswering([brokenStream, () => json(record([], { turnID: "t1", expiresAt: "2099-01-01T00:00:00Z" }))]);
     vi.setSystemTime(new Date("2099-01-01T00:06:00Z"));
-    expect(await late.client.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "connectionLost" });
-    expect(late.calls()).toHaveLength(1);
+    const pendingLate = late.client.openConversation("c").sendMessage("Hi");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await pendingLate).toEqual({ status: "failed", reason: "connectionLost" });
+    expect(late.calls()).toHaveLength(2);
+  });
+
+  it("reads the stored answer once even when the browser's clock is past the lease", async () => {
+    vi.setSystemTime(new Date("2099-01-01T00:06:00Z"));
+    const { client, calls } = clientAnswering([brokenStream, stored]);
+    expect(await client.openConversation("c").sendMessage("Hi")).toEqual({ status: "completed", text: "Stored" });
+    expect(calls().filter((call) => call.startsWith("GET"))).toHaveLength(1);
   });
 
   it("keeps waiting through a 5xx answer and a read that hangs past ten seconds", async () => {

@@ -16,7 +16,9 @@ export interface Refusal {
   delayMs?: number;
 }
 
-type Responder = (request: ChatRequest) => Frame[] | Refusal | undefined;
+type Scripted = Frame[] | Refusal | undefined;
+
+type Responder = (request: ChatRequest) => Scripted | Promise<Scripted>;
 
 export interface RecordedRequest {
   method: string;
@@ -113,7 +115,7 @@ export async function startFakeProxy(): Promise<FakeProxy> {
     response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id_token: identityToken, access_token: "opaque", refresh_token: currentRefreshToken, expires_in: identityTokenSeconds }));
   }
 
-  function chat(recorded: RecordedRequest, response: ServerResponse): void {
+  async function chat(recorded: RecordedRequest, response: ServerResponse): Promise<void> {
     if (!recorded.authValid) {
       response.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: `bad token ${errorMarker}` }));
       return;
@@ -144,7 +146,7 @@ export async function startFakeProxy(): Promise<FakeProxy> {
       return;
     }
     const title = isTitleRequest(recorded.body);
-    const scripted = responder?.(JSON.parse(recorded.body) as ChatRequest);
+    const scripted = await responder?.(JSON.parse(recorded.body) as ChatRequest);
     if (!title && scripted && !Array.isArray(scripted)) {
       setTimeout(() => {
         response.writeHead(scripted.status, { "content-type": "application/json" });
@@ -213,7 +215,7 @@ export async function startFakeProxy(): Promise<FakeProxy> {
         token(body, response);
         return;
       }
-      chat(recorded, response);
+      void chat(recorded, response);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

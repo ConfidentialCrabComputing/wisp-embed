@@ -1,12 +1,12 @@
 import { readSSE } from "@wisp-embed/protocol/sse";
 import { knownKinds, sequencedEventSchema, turnEventSchema } from "@wisp-embed/protocol/turn";
-import type { LimitScope, OpenTurn, ToolCall, TurnEvent, TurnFailureReason } from "@wisp-embed/protocol/turn";
+import type { LimitScope, OpenTurn, StreamFailureReason, ToolCall, TurnEvent } from "@wisp-embed/protocol/turn";
 import { jsonOf, RequestFailed } from "./transport.js";
 import type { LocalFailureReason } from "./transport.js";
 
 export type TurnOutcome =
   | { status: "completed"; text: string }
-  | { status: "failed"; reason: TurnFailureReason | LocalFailureReason; httpStatus?: number; code?: string }
+  | { status: "failed"; reason: StreamFailureReason | LocalFailureReason; httpStatus?: number; code?: string }
   | { status: "limit"; scope: LimitScope; retryAt: string };
 
 export type TurnEnd = TurnOutcome | { status: "toolResultsRequired"; turnID: string; calls: ToolCall[] };

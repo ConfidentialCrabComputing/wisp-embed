@@ -14,6 +14,7 @@ const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const hostnamePattern = /^[a-z0-9.-]+$|^\[[0-9a-f:.]+\]$/;
 const encoder = new TextEncoder();
 const maxParametersBytes = 16 * 1024;
+export const minimumRetentionMinutes = 15;
 
 function isCanonicalOrigin(value: string): boolean {
   let url: URL;
@@ -105,7 +106,7 @@ const assistantDocumentSchema = z.strictObject({
   prompt: promptSchema,
   model: z.string().min(1).optional(),
   limits: limitsSchema,
-  retentionMinutes: z.int().min(15).max(5_256_000),
+  retentionMinutes: z.int().min(minimumRetentionMinutes).max(5_256_000),
   allowedOrigins: z
     .array(z.string().refine(isCanonicalOrigin, { message: "An origin is written exactly as https://host[:port], or http on localhost" }))
     .max(50)

@@ -8,6 +8,7 @@ import type { Conversation } from "@wisp-embed/sdk/conversation";
 import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
 import type { ServiceConfig } from "../../src/config.js";
 import type { LogRecord, LogSink } from "../../src/log.js";
+import { sweepRoute } from "../../src/retentionSweep.js";
 import { startService } from "../../src/service.js";
 import type { RunningService } from "../../src/service.js";
 import { createTestAssistant, createTestOrganization, operatorToken } from "./api.js";
@@ -67,6 +68,7 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     proxyRefreshToken: fake.initialRefreshToken,
     stallTimeoutMs: 300,
     turnTimeoutMs: 20_000,
+    retentionSweepMs: 60_000,
     rootKey,
     operatorToken,
     ...overrides,
@@ -104,7 +106,7 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: L
   const fake = await startFakeProxy();
   const logs: LogRecord[] = [];
   const collect: LogSink = (record) => {
-    if (record.route !== mintRoute) {
+    if (record.route !== mintRoute && record.route !== sweepRoute) {
       logs.push(record);
     }
   };

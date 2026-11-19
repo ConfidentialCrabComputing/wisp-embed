@@ -84,7 +84,7 @@ export async function answerWithinContext(call: ModelCall, first: AssembledReque
 
 export function turnEnding(settlement: Settlement, result: ModelResult): { events: UnsequencedEvent[]; outcome: Outcome } {
   if (settlement === "deleted") {
-    return { events: [], outcome: "conversationDeleted" };
+    return { events: [{ kind: "turn.failed", failure: { reason: "conversationDeleted" } }], outcome: "conversationDeleted" };
   }
   if (settlement === "expired") {
     return { events: [{ kind: "turn.failed", failure: { reason: "turnExpired" } }], outcome: "turnExpired" };

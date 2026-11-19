@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ToolResult } from "@wisp-embed/protocol/turn";
 import type pg from "pg";
 import { appendImages, imagesOf } from "./conversationImages.js";
-import { appendContextualUpdates, appendEntry, entriesOf, latestContextualUpdates, lockConversation, releaseLease, setHistoryStart, takeLease } from "./conversations.js";
+import { appendContextualUpdates, appendEntry, entriesOf, latestContextualUpdates, lockConversation, releaseLease, setHistoryStart, stampLastMessage, takeLease } from "./conversations.js";
 import type { StoredContextualUpdate, StoredEntry } from "./conversations.js";
 import { inTransaction } from "./database.js";
 import type { Queryable } from "./database.js";
@@ -97,9 +97,10 @@ function openingOf(input: TurnInput, entries: StoredEntry[]): EntryContent | Ref
  * the stored history start and the images the model is shown). Only then
  * does it check the limits, so the Organization waits for no image or
  * request: a message over a limit is rolled back, results over a limit stay
- * stored without a lease or a model call. An admitted Turn takes the lease,
- * stamps the activity time, titles an untitled Conversation with a message's
- * provisional title and holds the tokens its request may use.
+ * stored, stamping the last message time, without a lease or a model call.
+ * An admitted Turn takes the lease, stamps the last message time, titles an
+ * untitled Conversation with a message's provisional title and holds the
+ * tokens its request may use.
  */
 export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
   try {
@@ -159,6 +160,7 @@ async function openTurn(client: Queryable, scope: ConversationScope, conversatio
     throw new LimitReached(hit);
   }
   if (hit) {
+    await stampLastMessage(client, scope, conversationID);
     return { state: "limit", ...hit };
   }
   const expiresAt = await takeLease(client, scope, conversationID, { turnID, seconds: settings.leaseSeconds, title });

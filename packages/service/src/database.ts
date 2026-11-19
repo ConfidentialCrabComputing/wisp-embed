@@ -2,8 +2,23 @@ import pg from "pg";
 
 export type Queryable = Pick<pg.PoolClient, "query">;
 
-export function createPool(databaseURL: string): pg.Pool {
-  const pool = new pg.Pool({ connectionString: databaseURL, max: 5, connectionTimeoutMillis: 5_000, idleTimeoutMillis: 10_000, query_timeout: 5_000 });
+export interface PoolOptions {
+  max: number;
+  queryTimeoutMs?: number;
+  statementTimeoutMs?: number;
+}
+
+export const requestPoolOptions: PoolOptions = { max: 5, queryTimeoutMs: 5_000 };
+
+export function createPool(databaseURL: string, options: PoolOptions): pg.Pool {
+  const pool = new pg.Pool({
+    connectionString: databaseURL,
+    max: options.max,
+    connectionTimeoutMillis: 5_000,
+    idleTimeoutMillis: 10_000,
+    query_timeout: options.queryTimeoutMs,
+    statement_timeout: options.statementTimeoutMs,
+  });
   pool.on("error", () => undefined);
   return pool;
 }

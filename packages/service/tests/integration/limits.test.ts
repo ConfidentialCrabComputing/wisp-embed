@@ -7,6 +7,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { call, createTestAssistant, operatorToken, testDocument } from "../helpers/api.js";
 import { databaseURL, modelRequests, postTurn, rawFrames, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
+import { age } from "../helpers/retention.js";
+import { lastMessageAt } from "../helpers/storage.js";
 import { answering, clientTools, textReply, toolContents } from "../helpers/tools.js";
 
 let stack: Stack;
@@ -150,10 +152,17 @@ describe("a limit", () => {
   it("met by a results Turn stores the results without calling the model, and the next message's request reads them", async () => {
     const { assistantID, clientFor } = await assistantWith({ tokensPerEndUserPerDay: 12 }, { clientTools });
     const client = clientFor("tools");
-    client.registerTool("getBalance", () => 42);
     stack.fake.set({ responder: answering([{ callID: "c1", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
     const conversation = await client.createConversation();
+    const lastMessage = () => lastMessageAt(database, conversation.conversationID);
+    let aged = 0;
+    client.registerTool("getBalance", async () => {
+      await age(database, conversation.conversationID, 45);
+      aged = await lastMessage();
+      return 42;
+    });
     expect(await conversation.sendMessage("Balance?")).toEqual({ status: "limit", scope: "endUserDay", retryAt: nextUTCMidnight() });
+    expect(await lastMessage()).toBeGreaterThan(aged + 30 * 60 * 1000);
     const stored = await conversation.read();
     expect([stored.entries.map((entry) => entry.kind), stored.openTurn]).toEqual([["endUserMessage", "toolCalls", "toolResults"], null]);
     const round = stored.entries.find((entry) => entry.kind === "toolCalls");

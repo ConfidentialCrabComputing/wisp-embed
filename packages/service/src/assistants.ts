@@ -156,3 +156,18 @@ export async function findDocument(db: Queryable, keyring: Keyring, assistantID:
   const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE assistant_id = $1`, [assistantID]);
   return rows.map((row) => openAssistant(keyring, row).document)[0];
 }
+
+export type RetentionPolicy = { assistantID: string; retentionMinutes: number } | { assistantID: string; unreadable: true };
+
+export async function* retentionPolicies(db: Queryable, keyring: Keyring, assistantIDs: string[]): AsyncGenerator<RetentionPolicy> {
+  const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE assistant_id = ANY($1::uuid[])`, [assistantIDs]);
+  for (const row of rows) {
+    let policy: RetentionPolicy = { assistantID: row.assistant_id, unreadable: true };
+    try {
+      policy = { assistantID: row.assistant_id, retentionMinutes: openAssistant(keyring, row).document.retentionMinutes };
+    } catch (error) {
+      rethrowUnlessDamaged(error);
+    }
+    yield policy;
+  }
+}

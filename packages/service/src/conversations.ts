@@ -264,6 +264,10 @@ export async function takeLease(db: Queryable, scope: ConversationScope, convers
   return insertedRow(leased).turn_expires_at.toISOString();
 }
 
+export async function stampLastMessage(db: Queryable, scope: ConversationScope, conversationID: string): Promise<void> {
+  await db.query(`UPDATE conversations SET last_message_at = now() WHERE ${conversationInScope}`, [...scopeParameters(scope), conversationID]);
+}
+
 export async function releaseLease(db: Queryable, scope: ConversationScope, conversationID: string): Promise<void> {
   await db.query(`UPDATE conversations SET turn_id = NULL, turn_expires_at = NULL, last_message_at = now() WHERE ${conversationInScope}`, [...scopeParameters(scope), conversationID]);
 }

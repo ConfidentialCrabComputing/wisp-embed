@@ -30,6 +30,7 @@ const environmentSchema = z.object({
   PROXY_REFRESH_TOKEN: z.string().min(1),
   STALL_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
   TURN_TIMEOUT_MS: z.coerce.number().int().positive().default(300_000),
+  RETENTION_SWEEP_MS: z.coerce.number().int().positive().default(60_000),
   ROOT_KEY: z
     .string()
     .regex(/^[0-9a-fA-F]{64}$/)
@@ -48,6 +49,7 @@ export interface ServiceConfig {
   proxyRefreshToken: string;
   stallTimeoutMs: number;
   turnTimeoutMs: number;
+  retentionSweepMs: number;
   rootKey: Buffer;
   operatorToken: string | undefined;
 }
@@ -70,6 +72,7 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     proxyRefreshToken: values.PROXY_REFRESH_TOKEN,
     stallTimeoutMs: values.STALL_TIMEOUT_MS,
     turnTimeoutMs: values.TURN_TIMEOUT_MS,
+    retentionSweepMs: values.RETENTION_SWEEP_MS,
     rootKey: values.ROOT_KEY,
     operatorToken: values.OPERATOR_TOKEN,
   };

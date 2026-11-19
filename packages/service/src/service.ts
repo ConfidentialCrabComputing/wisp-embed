@@ -5,11 +5,12 @@ import { createApp } from "./app.js";
 import { reconcileWithdrawnModels } from "./assistants.js";
 import { loadCatalogue } from "./catalogue.js";
 import type { ServiceConfig } from "./config.js";
-import { createPool } from "./database.js";
+import { createPool, requestPoolOptions } from "./database.js";
 import { stderrSink } from "./log.js";
 import type { LogSink } from "./log.js";
 import { migrate } from "./migrate.js";
 import { createProxyAuth } from "./proxyAuth.js";
+import { startRetentionSweeps, sweepPoolOptions } from "./retentionSweep.js";
 import { createKeyring, deriveKey } from "./rootKey.js";
 import { sessionTokenPurpose } from "./sessionTokens.js";
 
@@ -21,7 +22,7 @@ export interface RunningService {
 export async function startService(config: ServiceConfig, log: LogSink = stderrSink): Promise<RunningService> {
   const catalogue = loadCatalogue(config.modelCataloguePath);
   const keyring = createKeyring(config.rootKey);
-  const pool = createPool(config.databaseURL);
+  const pool = createPool(config.databaseURL, requestPoolOptions);
   try {
     await pool.query("SELECT 1");
   } catch {
@@ -60,15 +61,20 @@ export async function startService(config: ServiceConfig, log: LogSink = stderrS
     throw new Error("The service could not listen on its host and port");
   }
   const address = server.address() as AddressInfo;
+  const sweepPool = createPool(config.databaseURL, sweepPoolOptions);
+  const sweeps = startRetentionSweeps(sweepPool, keyring, config.retentionSweepMs, log);
   return {
     url: `http://${config.host}:${address.port}`,
     close: async () => {
+      const sweepsStopped = sweeps.stop();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
         if ("closeAllConnections" in server) {
           server.closeAllConnections();
         }
       });
+      await sweepsStopped;
+      await sweepPool.end();
       await pool.end();
     },
   };

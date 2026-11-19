@@ -223,12 +223,12 @@ describe("the stored outcome", () => {
     client.close();
   });
 
-  it("is never written once the Conversation was deleted during its Turn", async () => {
+  it("is never written once the Conversation was deleted during its Turn, whose stream ends conversationDeleted", async () => {
     stack.fake.set({ frameDelayMs: 60 });
     const pending = stack.conversation.sendMessage("Hi");
     await untilModelCalled();
     await stack.client.deleteConversation(stack.conversation.conversationID);
-    expect(await pending).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 404 });
+    expect(await pending).toEqual({ status: "failed", reason: "conversationDeleted" });
     await waitFor(() => stack.logs.some((record) => record.outcome === "conversationDeleted"));
     const { rowCount } = await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [stack.conversation.conversationID]);
     expect(rowCount).toBe(0);

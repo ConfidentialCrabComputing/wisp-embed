@@ -23,6 +23,7 @@ describe("parseConfig", () => {
       proxyRefreshToken: "secret-refresh-token",
       stallTimeoutMs: 60000,
       turnTimeoutMs: 300000,
+      retentionSweepMs: 60000,
       rootKey: Buffer.alloc(32, 0xab),
       operatorToken: undefined,
     });

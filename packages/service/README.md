@@ -1,6 +1,6 @@
 # Wisp Embed service
 
-Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), the Client Tool round trip (ticket 15), dropped, timed-out and interrupted calls (ticket 16), request assembly (ticket 17), images in messages (ticket 18), limits and the usage ledger (ticket 19), and one streamed Turn per request (ticket 09).
+Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), the Client Tool round trip (ticket 15), dropped, timed-out and interrupted calls (ticket 16), request assembly (ticket 17), images in messages (ticket 18), limits and the usage ledger (ticket 19), retention (ticket 20), and one streamed Turn per request (ticket 09).
 
 ## Operator
 
@@ -71,7 +71,7 @@ The document, validated whole on every create and replace:
   - `imageBytes` (2 MB by default, at most 10 MB) and `imagesPerMessage` (5 by default, at most 20, 0 for none) bound each message's images, in the SDK and in the service. The images of the message a Turn answers are always sent, so a message whose request passes wisp-proxy's 20 MB limit fails there (see Images under [Turns](#turns)).
   - **Known risk:** at the maxima, one Turn body is about 270 MB of base64, held in memory several times over while it is checked, sealed and sent. Only `concurrentTurnsPerEndUser` bounds how many run at once, per End User.
   - `tokensPerEndUserPerDay` and `concurrentTurnsPerEndUser` are required and enforced at every Turn (see Limits under [Turns](#turns)).
-- **`retentionMinutes`:** at least 15.
+- **`retentionMinutes`:** required, at least 15 (never zero). A change applies to existing Conversations at the next retention sweep.
 - **`allowedOrigins`:** each origin is written exactly as a browser sends it: `https://host[:port]`, or `http://` on localhost.
 - **`clientTools`:** at most 128, `[]` by default.
   - `name`: 1 to 64 letters, digits, `_` or `-`, unique in the Assistant.
@@ -157,7 +157,11 @@ Every browser route below takes `Authorization: Bearer wst_…`. It reaches only
   - The first message's opening (60 characters) is the title at once.
   - After the first completed exchange, the model is asked for a 3 to 6 word title in the background, bounded to 30 seconds. It never delays the Turn, and the provisional title stays when that call fails.
 - **Storage:** sealed as described in [Encryption at rest](#encryption-at-rest). Every entry row carries its Organization, enforced by a composite foreign key.
-- **Retention:** a Conversation that never got a message has no `lastMessageAt`, so ticket 20's sweep must also look at `createdAt`.
+- **Retention** (`src/retentionSweep.ts`, migration `008`): a Conversation is deleted, ended or not, once its Assistant's current `retentionMinutes` have passed since its last message, or since its creation when it has none.
+  - The last message time moves, on the database clock, with an End User message, tool results (also those stored when a limit refuses their Turn) and each stored outcome (answer, tool round or failure). Reads, listings and Contextual Updates do not move it.
+  - The sweep runs at boot and then every `RETENTION_SWEEP_MS` from the start of the previous sweep, or right after it when it ran longer, without waiting for a request and never overlapping; `close()` stops the schedule first and waits for a running sweep. It uses a connection of its own, whose statements PostgreSQL ends after 120 seconds, instead of the requests' 5-second client timeout. It selects the Assistants with a Conversation idle past 15 minutes, opens their documents one at a time, and deletes in batches of 500 with `FOR UPDATE SKIP LOCKED`, so instances never delete a row twice and never wait for each other; rows another sweep holds are left to the next one. It deletes the oldest first; a batch PostgreSQL cancels for its statement timeout is retried at half the size, down to a single Conversation. An Assistant whose deletions still fail is logged and the sweep goes on with the next one; its newer Conversations wait for a later sweep. Entries, images and Contextual Updates go with their Conversation; the usage ledger stays.
+  - A sweep logs each outcome it met once under `retention sweep`: `internalError` when it or an Assistant's deletions failed, `storedDataIntegrity` when an Assistant's document could not be opened (its Conversations stay). The next sweep tries again. A successful sweep logs nothing.
+  - Listing and deleting a named End User's Conversations with an API key (metadata only) ships with the encrypted channel, #35.
 
 ## Encryption at rest
 
@@ -200,7 +204,7 @@ Everything an Organization or an End User writes is sealed inside the service be
   - A Turn body is at most 16 × 33 KB plus room for 10 Contextual Updates, enough for a full tool round's results, plus the Assistant's `imagesPerMessage` images of `imageBytes` in base64; a message's text is still at most 16 KB.
   - The lease ends `TURN_TIMEOUT_MS` + 30 s after it was taken, so a Turn left by a crashed process stops blocking the Conversation.
 - **Outcome before the terminal event:** the answer, or the failure, is committed and the lease released in one transaction, and only then is the terminal event sent.
-  - A Conversation deleted during its Turn stores nothing and gets no terminal event.
+  - A Conversation deleted during its Turn, by the retention sweep or by the End User, stores nothing more, and its stream ends with `turn.failed` `conversationDeleted`.
   - The Turn that takes over an expired lease first stores `turnFailed` `turnExpired` for the Turn that held it, so every message has an outcome. When that earlier Turn finishes later, it stores nothing more and gets `turn.failed` `turnExpired`.
 - **Disconnects:**
   - The model call runs on, bounded by `TURN_TIMEOUT_MS`, after the browser leaves. A browser that lets more than 1 MB pile up is detached the same way.
@@ -246,7 +250,7 @@ Everything an Organization or an End User writes is sealed inside the service be
   - `turn.started {turnID, expiresAt}` comes first.
   - Then `text.delta` events.
   - Then, for a round, one `tool.call {callID, name, arguments, problem?, violations?, timeoutSeconds?}` per call.
-  - Then exactly one terminal event: `turn.completed`, `turn.toolResultsRequired`, or `turn.failed` with `failure.reason` set to `modelUnavailable`, `modelMismatch`, `modelFailed`, `turnExpired` or `contextTooLong`.
+  - Then exactly one terminal event: `turn.completed`, `turn.toolResultsRequired`, or `turn.failed` with `failure.reason` set to `modelUnavailable`, `modelMismatch`, `modelFailed`, `turnExpired`, `contextTooLong` or `conversationDeleted`.
   - A Turn refused by a limit is only `turn.limit` (see Limits below).
 - A body not sent as `application/json` gets a 415 and an invalid body a 400, both before any stream opens.
 - **Usage ledger** (`src/usageLedger.ts`, migration `007`): one row per model call that started streaming, keyed by Turn, kind (`turn` or `title`) and attempt (the context-overflow retry is attempt 1), so a retried insert never counts twice.
@@ -309,6 +313,7 @@ pnpm --filter @wisp-embed/service start
 | `PROXY_REFRESH_TOKEN` | That user's refresh token. |
 | `HOST`, `PORT`, `STALL_TIMEOUT_MS` | Defaults `127.0.0.1`, `8787` and `60000` (longest silence of the model stream before the Turn fails). |
 | `TURN_TIMEOUT_MS` | Longest whole model call of a Turn; default `300000`. The Turn's lease ends 30 s later. |
+| `RETENTION_SWEEP_MS` | Time between the starts of two retention sweeps; default `60000`. |
 
 Clerk rotates the refresh token on every refresh, and reusing an old one revokes the whole Clerk session.
 - `PROXY_REFRESH_TOKEN` therefore only seeds the first refresh; the rotated token stays in memory.
@@ -317,7 +322,7 @@ Clerk rotates the refresh token on every refresh, and reusing an old one revokes
 
 Ticket 01's service credential replaces this.
 
-Logs are JSON lines on stderr with the route template, status, duration and a fixed outcome code. They never contain content, ids, keys or tokens.
+Logs are JSON lines on stderr with the route template (or `retention sweep`), status, duration and a fixed outcome code. They never contain content, ids, keys or tokens.
 
 ## Tests
 

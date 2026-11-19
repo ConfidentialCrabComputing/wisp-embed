@@ -61,6 +61,10 @@ export const turnFailureReasons = ["modelUnavailable", "modelMismatch", "modelFa
 
 export type TurnFailureReason = (typeof turnFailureReasons)[number];
 
+export const streamFailureReasons = [...turnFailureReasons, "conversationDeleted"] as const;
+
+export type StreamFailureReason = (typeof streamFailureReasons)[number];
+
 export const limitScopes = ["organizationMonth", "endUserDay", "concurrentTurns"] as const;
 
 export type LimitScope = (typeof limitScopes)[number];
@@ -82,7 +86,7 @@ const toolResultsRequiredSchema = z.object({ ...sequenced, kind: z.literal("turn
 const turnFailedSchema = z.object({
   ...sequenced,
   kind: z.literal("turn.failed"),
-  failure: z.object({ reason: z.enum(turnFailureReasons) }),
+  failure: z.object({ reason: z.enum(streamFailureReasons) }),
 });
 
 const turnLimitSchema = z.object({ ...sequenced, kind: z.literal("turn.limit"), scope: z.enum(limitScopes), retryAt: z.iso.datetime() });

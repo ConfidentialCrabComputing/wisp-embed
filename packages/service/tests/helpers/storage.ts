@@ -1,5 +1,6 @@
 import pg from "pg";
 import { vi } from "vitest";
+import type { Queryable } from "../../src/database.js";
 
 function base64Forms(bytes: Buffer): string[] {
   return [0, 1, 2].flatMap((offset) => {
@@ -57,5 +58,19 @@ export function recordQueries(): { hits: <T extends string | Buffer>(markers: T[
   return {
     hits: (markers) => markers.filter((marker) => calls().some((call) => contains(call, marker))),
     restore: () => spy.mockRestore(),
+  };
+}
+
+export async function lastMessageAt(database: pg.Pool, conversationID: string): Promise<number> {
+  const { rows } = await database.query<{ at: Date }>("SELECT last_message_at AS at FROM conversations WHERE conversation_id = $1", [conversationID]);
+  return rows[0]?.at.getTime() ?? 0;
+}
+
+export function queriesThrough(database: pg.Pool, before: (text: string, values: unknown[]) => Promise<void> | void, after: (result: pg.QueryResult) => pg.QueryResult = (result) => result): Queryable {
+  return {
+    query: (async (text: string, values: unknown[]) => {
+      await before(text, values);
+      return after(await database.query(text, values));
+    }) as Queryable["query"],
   };
 }

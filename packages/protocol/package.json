@@ -7,7 +7,8 @@
     "./sse": "./src/sse.ts",
     "./sessionToken": "./src/sessionToken.ts",
     "./conversation": "./src/conversation.ts",
-    "./toolResult": "./src/toolResult.ts"
+    "./toolResult": "./src/toolResult.ts",
+    "./contextualUpdate": "./src/contextualUpdate.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

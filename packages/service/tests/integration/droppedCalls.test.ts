@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { call, testDocument } from "../helpers/api.js";
 import { startStack, tokenSource } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
-import { clientTools, requestBodies, textReply, toolCallReply, toolContents } from "../helpers/tools.js";
+import { clientTools, lastQuestion, requestBodies, textReply, toolCallReply, toolContents, transcript } from "../helpers/tools.js";
 import type { ChatRequest } from "../helpers/tools.js";
 
 let stack: Stack;
@@ -37,14 +37,13 @@ function anotherPage(): AssistantClient {
 
 function scriptedModel(name: string): (request: ChatRequest) => ReturnType<typeof textReply> {
   return (request) => {
-    const last = request.messages.at(-1);
-    if (last?.role === "tool") {
+    if (request.messages.at(-1)?.role === "tool") {
       return textReply(`Read: ${toolContents(request).at(-1) ?? ""}`);
     }
-    if (last?.content === "Do it") {
+    if (lastQuestion(request) === "Do it") {
       return toolCallReply([{ callID: "c1", name, parts: [JSON.stringify({ currency: "EUR", amount: 5 })] }]);
     }
-    return textReply(`Answer to ${last?.content ?? ""}`);
+    return textReply(`Answer to ${lastQuestion(request)}`);
   };
 }
 
@@ -72,7 +71,7 @@ describe("a Client Tool call that ends without its normal result", () => {
     expect(await second).toEqual({ status: "completed", text: "Answer to Something else" });
     const [, closing, message] = requestBodies(stack.fake);
     expect(JSON.parse(toolContents(closing).at(-1) ?? "")).toEqual({ status: "cancelled", message: "The End User sent a new message, so the handler was stopped. Whether the action happened is unknown." });
-    expect(message?.messages.at(-1)).toEqual({ role: "user", content: "Something else" });
+    expect(transcript(message).at(-1)).toEqual({ role: "user", content: "Something else" });
     expect(message?.messages[0]?.content).toContain('`"status": "cancelled"`, `"status": "timed_out"` or `"status": "interrupted"` means the outcome is unknown. Do not claim it succeeded or failed.');
     const { entries } = await stack.conversation.read();
     expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "assistantMessage", "endUserMessage", "assistantMessage"]);

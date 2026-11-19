@@ -105,10 +105,12 @@ describe("the operator path", () => {
       "POST /v1/assistants/:assistantID/session-tokens",
       "OPTIONS /v1/assistants/:assistantID/conversations",
       "OPTIONS /v1/assistants/:assistantID/conversations/:conversationID",
+      "OPTIONS /v1/assistants/:assistantID/conversations/:conversationID/contextual-updates",
       "POST /v1/assistants/:assistantID/conversations",
       "GET /v1/assistants/:assistantID/conversations",
       "GET /v1/assistants/:assistantID/conversations/:conversationID",
       "DELETE /v1/assistants/:assistantID/conversations/:conversationID",
+      "POST /v1/assistants/:assistantID/conversations/:conversationID/contextual-updates",
       "OPTIONS /v1/assistants/:assistantID/conversations/:conversationID/turns",
       "POST /v1/assistants/:assistantID/conversations/:conversationID/turns",
     ]);

@@ -32,7 +32,13 @@ export type Scenario =
 
 export type Frame = { event?: string; data: unknown };
 
-type Responder = (request: ChatRequest) => Frame[] | undefined;
+export interface Refusal {
+  status: number;
+  body: string;
+  delayMs?: number;
+}
+
+type Responder = (request: ChatRequest) => Frame[] | Refusal | undefined;
 
 export interface RecordedRequest {
   method: string;
@@ -186,13 +192,21 @@ export async function startFakeProxy(): Promise<FakeProxy> {
       response.writeHead(200, { "content-type": "text/html" }).end(`<p>${errorMarker}</p>`);
       return;
     }
+    const title = isTitleRequest(recorded.body);
+    const scripted = responder?.(JSON.parse(recorded.body) as ChatRequest);
+    if (!title && scripted && !Array.isArray(scripted)) {
+      setTimeout(() => {
+        response.writeHead(scripted.status, { "content-type": "application/json" });
+        response.end(`event: metadata\ndata: ${JSON.stringify({ resolved_provider: provider, resolved_model: model })}\n\n${scripted.body}`);
+      }, scripted.delayMs ?? 0);
+      return;
+    }
     response.writeHead(200, { "content-type": "text/event-stream" });
     response.on("close", () => {
       if (!response.writableFinished) {
         disconnects += 1;
       }
     });
-    const title = isTitleRequest(recorded.body);
     let frames = streamFrames(scenario, provider, model, deltas);
     let delayMs = frameDelayMs;
     if (title && titleDeltas) {
@@ -201,8 +215,7 @@ export async function startFakeProxy(): Promise<FakeProxy> {
     if (title && titleFailure === "cutShort") {
       frames = streamFrames("lengthLimited", provider, model, ["Never stored"]);
     }
-    const scripted = responder?.(JSON.parse(recorded.body) as ChatRequest);
-    if (!title && scripted) {
+    if (!title && Array.isArray(scripted)) {
       frames = [{ event: "metadata", data: { resolved_provider: provider, resolved_model: model } }, ...scripted, { data: "[DONE]" }];
     }
     if (title && titleFailure === "slow") {

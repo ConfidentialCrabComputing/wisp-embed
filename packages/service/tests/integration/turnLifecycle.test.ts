@@ -10,6 +10,8 @@ import { createKeyring } from "../../src/rootKey.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
 import { databaseURL, endUserID, modelRequests, postTurn, rootKey, startStack, tokenSource, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
+import { transcript } from "../helpers/tools.js";
+import type { ChatRequest } from "../helpers/tools.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
 let stack: Stack;
@@ -103,7 +105,7 @@ describe("one Turn at a time", () => {
     ]);
     expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage", "endUserMessage", "assistantMessage"]);
     const [, later] = modelRequests(stack.fake);
-    expect((JSON.parse(later?.body ?? "{}") as { messages: { content: string }[] }).messages.map((message) => message.content).slice(-3)).toEqual(["first", "Hello world", "second"]);
+    expect(transcript(JSON.parse(later?.body ?? "{}") as ChatRequest).map((message) => message.content).slice(-3)).toEqual(["first", "Hello world", "second"]);
   });
 
   it("lets a waiting message go when its caller aborts, and keeps later messages waiting for the earlier ones", async () => {
@@ -123,7 +125,7 @@ describe("one Turn at a time", () => {
   it("recovers a lease left by a crashed request once it expires, and not before", async () => {
     const conversationID = stack.conversation.conversationID;
     const scope = conversationScope(createKeyring(rootKey), { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserID });
-    await acceptTurn(database, scope, conversationID, { kind: "message", text: "lost in a crash", provisionalTitle: "lost in a crash" }, 60);
+    await acceptTurn(database, scope, conversationID, { kind: "message", text: "lost in a crash", provisionalTitle: "lost in a crash", contextualUpdates: [] }, 60);
     expect(await stack.conversation.sendMessage("blocked")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409, code: "turnInProgress" });
     await database.query("UPDATE conversations SET turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [conversationID]);
     expect(await stack.conversation.sendMessage("after the crash")).toMatchObject({ status: "completed" });

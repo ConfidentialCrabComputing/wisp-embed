@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { contextualUpdatesSchema } from "./contextualUpdate.js";
 import { jsonObjectSchema, toolOutcomeSchema } from "./toolResult.js";
 
 export const maxMessageBytes = 16 * 1024;
@@ -48,12 +49,13 @@ export const turnRequestSchema = z
         results: z.array(toolResultSchema).min(1).max(maxCallsPerRound),
       })
       .optional(),
+    contextualUpdates: contextualUpdatesSchema.optional(),
   })
   .refine((request) => (request.message === undefined) !== (request.toolResults === undefined), { message: "A Turn carries either a message or tool results" });
 
 export type TurnRequest = z.infer<typeof turnRequestSchema>;
 
-export const turnFailureReasons = ["modelUnavailable", "modelMismatch", "modelFailed", "turnExpired"] as const;
+export const turnFailureReasons = ["modelUnavailable", "modelMismatch", "modelFailed", "turnExpired", "contextTooLong"] as const;
 
 export type TurnFailureReason = (typeof turnFailureReasons)[number];
 

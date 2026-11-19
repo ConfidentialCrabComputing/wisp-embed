@@ -4,7 +4,7 @@ import { formatVersion } from "./sealedBox.js";
 
 const recordLabel = "wisp-embed/stored-record/v1";
 
-type RecordPurpose = "conversationEntry" | "conversationTitle" | "assistantDocument" | "organizationName" | "apiKeyName";
+type RecordPurpose = "conversationEntry" | "conversationTitle" | "contextualUpdate" | "historyStart" | "assistantDocument" | "organizationName" | "apiKeyName";
 
 function associatedData(purpose: RecordPurpose, identity: (string | Buffer)[]): Buffer {
   return lengthPrefixed([recordLabel, Buffer.from([formatVersion]), purpose, ...identity]);
@@ -16,6 +16,14 @@ export function entryData(context: EntryContext): Buffer {
 
 export function titleData(context: TitleContext): Buffer {
   return associatedData("conversationTitle", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID]);
+}
+
+export function contextualUpdateData(context: EntryContext): Buffer {
+  return associatedData("contextualUpdate", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID, String(context.sequence)]);
+}
+
+export function historyStartData(context: TitleContext): Buffer {
+  return associatedData("historyStart", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID]);
 }
 
 export function assistantDocumentData(organizationID: string, assistantID: string): Buffer {

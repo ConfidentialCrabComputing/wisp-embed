@@ -17,6 +17,7 @@ const modelSchema = z.strictObject({
   label: z.string().min(1).max(60),
   default: z.boolean(),
   images: z.boolean(),
+  contextTokens: z.int().min(16_384),
   providers: z
     .array(providerSchema)
     .min(1)
@@ -26,6 +27,7 @@ const modelSchema = z.strictObject({
 const catalogueSchema = z
   .strictObject({
     verdict: z.string().min(1),
+    outputTokens: z.int().min(256).max(65_536),
     models: z.array(modelSchema).min(1),
   })
   .superRefine((catalogue, context) => {
@@ -35,11 +37,15 @@ const catalogueSchema = z
     if (catalogue.models.filter((model) => model.default).length !== 1) {
       context.addIssue({ code: "custom", message: "Exactly one model must be the default", path: ["models"] });
     }
+    if (catalogue.models.some((model) => model.contextTokens <= catalogue.outputTokens)) {
+      context.addIssue({ code: "custom", message: "Every model's context must be larger than outputTokens", path: ["models"] });
+    }
   });
 
 export type CatalogueModel = z.output<typeof modelSchema>;
 
 export interface Catalogue {
+  outputTokens: number;
   models: CatalogueModel[];
   defaultModel: CatalogueModel;
   find: (modelID: string) => CatalogueModel | undefined;
@@ -60,13 +66,13 @@ export function parseCatalogue(value: unknown): Catalogue {
     const issues = parsed.error.issues.map((issue) => `${issue.path.join(".") || "catalogue"}: ${issue.message}`);
     throw new Error(`The model catalogue is invalid: ${issues.join("; ")}`);
   }
-  const { models } = parsed.data;
+  const { models, outputTokens } = parsed.data;
   const byID = new Map(models.map((model) => [model.modelID, model]));
   const [defaultModel] = models.filter((model) => model.default);
   if (!defaultModel) {
     throw new Error("The model catalogue is invalid: models: Exactly one model must be the default");
   }
-  return { models, defaultModel, find: (modelID) => byID.get(modelID) };
+  return { outputTokens, models, defaultModel, find: (modelID) => byID.get(modelID) };
 }
 
 export function loadCatalogue(path: string): Catalogue {

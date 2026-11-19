@@ -33,7 +33,8 @@ export type Outcome =
   | "streamMalformed"
   | "streamBroken"
   | "streamIncomplete"
-  | "stalled";
+  | "stalled"
+  | "contextTooLong";
 
 export interface LogRecord {
   route: string;

@@ -4,12 +4,10 @@ import { describe, expect, it } from "vitest";
 import { conversationScope, openEntry, openTitle, sealEntry, sealTitle } from "../src/entryCodec.js";
 import type { EntryContent } from "../src/entryCodec.js";
 import { entryData } from "../src/recordData.js";
-import { assembleRequest } from "../src/requestAssembly.js";
 import { createKeyring } from "../src/rootKey.js";
 import { sealJSON, StoredDataIntegrityError } from "../src/sealedBox.js";
 import { servicePrompt } from "../src/servicePrompt.js";
 import { bareTitle, provisionalTitle } from "../src/titles.js";
-import { testDocument } from "./helpers/api.js";
 import {
   vectorAssistantID,
   vectorConversationID,
@@ -84,27 +82,8 @@ describe("the entry codec", () => {
   });
 });
 
-describe("request assembly", () => {
-  it("puts the service's instructions with the template, the variables, the completed exchanges and the new message in order", () => {
-    const document = testDocument() as Parameters<typeof assembleRequest>[0];
-    const entry = (sequence: number, turnID: string, content: EntryContent) => ({ sequence, turnID, createdAt: "", content });
-    const history = [
-      entry(1, "t1", { kind: "endUserMessage", text: "first" }),
-      entry(2, "t1", { kind: "assistantMessage", text: "answer" }),
-      entry(3, "t2", { kind: "endUserMessage", text: "failed question" }),
-      entry(4, "t2", { kind: "turnFailed", reason: "modelFailed" }),
-      entry(5, "t3", { kind: "endUserMessage", text: "next" }),
-    ];
-    expect(assembleRequest(document, { plan: "pro" }, history, "t3")).toEqual([
-      { role: "system", content: `${servicePrompt}\n\nYou help the user of the {{plan}} plan.` },
-      { role: "system", content: 'Prompt Variables of this conversation, as JSON: {"plan":"pro"}' },
-      { role: "user", content: "first" },
-      { role: "assistant", content: "answer" },
-      { role: "user", content: "next" },
-    ]);
-  });
-
-  it("sends the service's instructions word for word as the prompt the catalogue models were evaluated with", () => {
+describe("the service prompt", () => {
+  it("is word for word the evaluation's service prompt", () => {
     expect(servicePrompt).toBe(readFileSync(fileURLToPath(new URL("../../../evals/chat/prompts/service.md", import.meta.url)), "utf8").trim());
   });
 });

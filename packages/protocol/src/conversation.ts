@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { contextualUpdatesSchema } from "./contextualUpdate.js";
 import { openTurnSchema, toolCallSchema, toolResultSchema, turnFailureReasons } from "./turn.js";
+
+export const createConversationRequestSchema = z.strictObject({ contextualUpdates: contextualUpdatesSchema.optional() });
 
 export const createdConversationSchema = z.object({ conversationID: z.string().min(1), createdAt: z.string() });
 

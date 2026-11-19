@@ -6,7 +6,7 @@ import { call, testDocument } from "../helpers/api.js";
 import { databaseURL, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { recordQueries, sweep } from "../helpers/storage.js";
-import { answering, clientTools, requestBodies, textReply, toolCallReply, toolContents } from "../helpers/tools.js";
+import { answering, clientTools, unframed, rawToolContents, requestBodies, textReply, toolCallReply, toolContents, transcript } from "../helpers/tools.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
 let stack: Stack;
@@ -40,11 +40,12 @@ describe("a Client Tool round trip", () => {
     const [first, second] = requestBodies(stack.fake);
     expect(first?.tools).toEqual(clientTools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })));
     expect(first?.tool_choice).toBeUndefined();
-    expect(second?.messages.slice(-3)).toEqual([
+    expect(transcript(second).slice(-3)).toEqual([
       { role: "user", content: "What is my balance?" },
-      { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "getBalance", arguments: '{"currency":"EUR"}' } }] },
+      { role: "assistant", content: "", tool_calls: [{ id: "call_1", type: "function", function: { name: "getBalance", arguments: '{"currency":"EUR"}' } }] },
       { role: "tool", tool_call_id: "call_1", content: '{"status":"ok","result":{"balance":42}}' },
     ]);
+    expect(rawToolContents(second)).toEqual([expect.stringMatching(/^\[\S+Z\]\n<third-party-content>\n\{"status":"ok","result":\{"balance":42\}\}\n<\/third-party-content>$/)]);
     const { entries } = await stack.conversation.read();
     expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "assistantMessage"]);
     expect(entries[1]).toMatchObject({ text: "", outstanding: false, calls: [{ callID: "call_1", name: "getBalance", arguments: { currency: "EUR" } }] });
@@ -61,10 +62,11 @@ describe("a Client Tool round trip", () => {
       throw new Error("é".repeat(40_000));
     });
     await stack.conversation.sendMessage("Refund it");
-    const [declined = "", long = ""] = toolContents(requestBodies(stack.fake)[1]);
-    expect(JSON.parse(declined)).toEqual({ status: "error", message: "The card was declined" });
-    expect(Buffer.byteLength(long)).toBeLessThanOrEqual(maxToolResultBytes);
-    expect(JSON.parse(long)).toMatchObject({ status: "error", message: expect.stringMatching(/^é+$/), note: toolResultCutNote });
+    const [declined = "", long = ""] = rawToolContents(requestBodies(stack.fake)[1]);
+    expect(JSON.parse(unframed(declined))).toEqual({ status: "error", message: "The card was declined" });
+    expect(Buffer.byteLength(unframed(long))).toBeLessThanOrEqual(maxToolResultBytes);
+    expect(JSON.parse(unframed(long))).toEqual({ status: "error", message: expect.stringMatching(/^é+$/) });
+    expect(long.endsWith(`</third-party-content>\n${toolResultCutNote}`)).toBe(true);
   });
 
   it("runs every call of a round at once and returns them together in call order, from interleaved argument deltas", async () => {
@@ -101,18 +103,24 @@ describe("a Client Tool round trip", () => {
     expect(stack.sdkRequests.filter((request) => request.url.endsWith("/turns"))).toHaveLength(2);
   });
 
-  it("cuts a result over 32 KB into valid UTF-8 JSON with the note, the same in history and for the model", async () => {
+  it("cuts a result over 32 KB into valid UTF-8 JSON, framed as data with the service's note outside the frame, the same in history", async () => {
     stack.fake.set({ responder: answering([{ callID: "big", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
     stack.client.registerTool("getBalance", () => ({ rows: Array.from({ length: 2_000 }, (_unused, index) => ({ index, note: 'Ünïcödé "quoted" 😀\u0001' })) }));
     await stack.conversation.sendMessage("Everything please");
-    const [sent = ""] = toolContents(requestBodies(stack.fake)[1]);
+    const [raw = ""] = rawToolContents(requestBodies(stack.fake)[1]);
+    const sent = unframed(raw);
     expect(Buffer.byteLength(sent)).toBeLessThanOrEqual(maxToolResultBytes);
     expect(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(sent))).toBe(sent);
-    const parsed = JSON.parse(sent) as { status: string; result: string; note: string };
-    expect([parsed.status, parsed.note, parsed.result.startsWith('{"rows":[{"index":0')]).toEqual(["ok", toolResultCutNote, true]);
+    const parsed = JSON.parse(sent) as { status: string; result: string };
+    expect([parsed.status, parsed.result.startsWith('{"rows":[{"index":0')]).toEqual(["ok", true]);
+    expect(raw.endsWith(`</third-party-content>\n${toolResultCutNote}`)).toBe(true);
     const { entries } = await stack.conversation.read();
     const stored = entries.find((entry) => entry.kind === "toolResults");
-    expect(stored?.kind === "toolResults" && JSON.stringify(stored.results[0]?.outcome)).toBe(sent);
+    const storedResult = (stored?.kind === "toolResults" && stored.results[0]?.outcome) || undefined;
+    expect(storedResult).toMatchObject({ status: "ok", note: toolResultCutNote });
+    expect({ ...parsed, result: parsed.result.replaceAll("\\u0001", "") }).toEqual({ status: "ok", result: (storedResult as { result: string }).result.replaceAll("\\u0001", "") });
+    expect(parsed.result).not.toContain("\\u0001");
+    expect((storedResult as { result: string }).result).toContain("\\u0001");
   });
 
   it("never runs a handler for malformed arguments, an undefined tool or an unregistered one, and tells the model why", async () => {

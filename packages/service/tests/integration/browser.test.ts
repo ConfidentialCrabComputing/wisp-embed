@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { call, testDocument } from "../helpers/api.js";
 import { createConversationFor, modelRequests, postTurn, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
+import { tailBlock } from "../helpers/tools.js";
+import type { ChatRequest } from "../helpers/tools.js";
 
 const allowed = "https://app.example.com";
 let stack: Stack;
@@ -35,8 +37,7 @@ async function turnFrom(origin: string | undefined, body = JSON.stringify({ mess
 }
 
 function variableMessages(): string[] {
-  return modelRequests(stack.fake)
-    .map((request) => (JSON.parse(request.body) as { messages: { content: string }[] }).messages[1]?.content ?? "");
+  return modelRequests(stack.fake).map((request) => /Prompt Variables of this conversation, as JSON: .*/.exec(tailBlock(JSON.parse(request.body) as ChatRequest))?.[0] ?? "");
 }
 
 describe("allowed origins and CORS", () => {

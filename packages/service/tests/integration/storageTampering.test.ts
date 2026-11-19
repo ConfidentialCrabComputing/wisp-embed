@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { reconcileWithdrawnModel } from "../../src/assistants.js";
 import { loadCatalogue } from "../../src/catalogue.js";
 import type { LogRecord } from "../../src/log.js";
+import { conversationScope, sealHistoryStart } from "../../src/entryCodec.js";
 import { createKeyring } from "../../src/rootKey.js";
 import { StoredDataIntegrityError } from "../../src/sealedBox.js";
 import { startService } from "../../src/service.js";
@@ -159,6 +160,40 @@ describe("a row moved or altered in PostgreSQL", () => {
     const entryAsTitle = await conversation(owner);
     await database.query("UPDATE conversations SET title = (SELECT content FROM conversation_entries WHERE conversation_id = $1 AND sequence = 1) WHERE conversation_id = $1", [entryAsTitle]);
     expect(await send(owner, "GET", `/${entryAsTitle}`)).toEqual(refused);
+  });
+
+  it("refuses, for the next Turn and storing nothing, a Contextual Update or history start moved to another position or Conversation or replaced by another record", async () => {
+    const first = await party("First");
+    const [assistantID = ""] = first.assistantIDs;
+    const owner = endUser(first, assistantID, "owner");
+    const [target, other] = [await conversation(owner), await conversation(owner)];
+    for (const [conversationID, text] of [[target, "first"], [target, "second"], [other, "elsewhere"]] as const) {
+      expect((await send(owner, "POST", `/${conversationID}/contextual-updates`, { contextualUpdates: [`${secret} ${text}`] }))[0]).toBe(204);
+    }
+    const turn = () => send(owner, "POST", `/${target}/turns`, { message: { text: "Next" } });
+    const entries = async () => (await database.query("SELECT 1 FROM conversation_entries WHERE conversation_id = $1", [target])).rows.length;
+    const stored = await entries();
+    const update = async (sequence: number, sql: string, parameters: unknown[]) => database.query(`UPDATE contextual_updates SET content = (${sql}) WHERE conversation_id = $1 AND sequence = ${sequence}`, [target, ...parameters]);
+    const original = (await database.query<{ content: Buffer }>("SELECT content FROM contextual_updates WHERE conversation_id = $1 AND sequence = 2", [target])).rows[0]?.content;
+    for (const [sql, parameters] of [
+      ["SELECT content FROM contextual_updates WHERE conversation_id = $1 AND sequence = 1", []],
+      ["SELECT content FROM contextual_updates WHERE conversation_id = $2 AND sequence = 1", [other]],
+      ["SELECT content FROM conversation_entries WHERE conversation_id = $1 AND sequence = 1", []],
+    ] as const) {
+      await update(2, sql, [...parameters]);
+      expect(await turn()).toEqual(refused);
+      expect(await entries()).toBe(stored);
+    }
+    await update(2, "SELECT $2::bytea", [original]);
+    const scope = conversationScope(createKeyring(rootKey), { organizationID: first.organizationID, assistantID, endUserID: "owner" });
+    const setStart = (value: Buffer | null) => database.query("UPDATE conversations SET history_start = $2 WHERE conversation_id = $1", [target, value]);
+    for (const misplaced of [sealHistoryStart({ ...scope, conversationID: other }, 1), (await database.query<{ title: Buffer }>("SELECT title FROM conversations WHERE conversation_id = $1", [target])).rows[0]?.title ?? null]) {
+      await setStart(misplaced);
+      expect(await turn()).toEqual(refused);
+      expect(await entries()).toBe(stored);
+    }
+    await setStart(sealHistoryStart({ ...scope, conversationID: target }, 1));
+    expect((await turn())[0]).toBe(200);
   });
 
   it("refuses an empty Conversation moved to another End User or Assistant, for reading and for a Turn", async () => {

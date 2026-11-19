@@ -7,7 +7,7 @@ import { call, testDocument } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
 import { databaseURL, modelRequests, postTurn, rawFrames, serviceConfig, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
-import { answering, clientTools, requestBodies, textReply, toolCallReply, toolContents } from "../helpers/tools.js";
+import { answering, clientTools, requestBodies, textReply, toolCallReply, toolContents, transcript } from "../helpers/tools.js";
 import type { ScriptedCall } from "../helpers/tools.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
@@ -158,7 +158,7 @@ describe("a results Turn", () => {
     stack.fake.set({ scenario: "reply", responder: () => textReply("Fine") });
     expect((await post({ message: { text: "And now?" } })).frames.at(-1)?.event.kind).toBe("turn.completed");
     const last = requestBodies(stack.fake).at(-1);
-    expect(last?.messages.slice(-4).map((message) => message.role)).toEqual(["assistant", "tool", "tool", "user"]);
+    expect(transcript(last).slice(-4).map((message) => message.role)).toEqual(["assistant", "tool", "tool", "user"]);
   });
 
   it("refuses mismatched results against an expired results Turn without recording its expiry, which the next Turn records once", async () => {

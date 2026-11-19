@@ -1,5 +1,6 @@
 import { conversationPageSchema, conversationPath, conversationsPath, createdConversationSchema } from "@wisp-embed/protocol/conversation";
 import type { ConversationPage } from "@wisp-embed/protocol/conversation";
+import { checkedContextualUpdates } from "./contextualUpdates.js";
 import { createConversationContext, createConversationHandle } from "./conversation.js";
 import type { Conversation } from "./conversation.js";
 import type { ToolHandler } from "./toolRound.js";
@@ -11,7 +12,7 @@ export interface ClientOptions extends TransportOptions {
 }
 
 export interface AssistantClient {
-  createConversation: () => Promise<Conversation>;
+  createConversation: (options?: { contextualUpdates?: string[] }) => Promise<Conversation>;
   openConversation: (conversationID: string) => Conversation;
   listConversations: (options?: { cursor?: string }) => Promise<ConversationPage>;
   deleteConversation: (conversationID: string) => Promise<void>;
@@ -26,8 +27,13 @@ export function createAssistantClient(options: ClientOptions): AssistantClient {
   const context = createConversationContext(transport, options.assistantID, handlers);
   const open = (conversationID: string) => createConversationHandle(context, conversationID);
   return {
-    createConversation: async () => {
-      const response = await expectOK(await transport.send(conversationsPath(options.assistantID), { method: "POST" }), 201);
+    createConversation: async (creation = {}) => {
+      const contextualUpdates = checkedContextualUpdates(creation.contextualUpdates);
+      let body: string | undefined;
+      if (contextualUpdates) {
+        body = JSON.stringify({ contextualUpdates });
+      }
+      const response = await expectOK(await transport.send(conversationsPath(options.assistantID), { method: "POST", body }), 201);
       return open((await parsed(response, createdConversationSchema)).conversationID);
     },
     openConversation: open,

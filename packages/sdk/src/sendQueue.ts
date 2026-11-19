@@ -13,10 +13,11 @@ function settledOrStopped(previous: Promise<unknown>, stopped: AbortSignal): Pro
 }
 
 /*
- * Runs one job at a time per Conversation of a client: a message sent, or a
- * stale tool round closed, while an earlier job is still running waits for
- * it. Its place is taken at once, before the call returns. An abort or
- * close() ends the wait; later jobs still wait for every earlier one.
+ * Runs one job at a time per Conversation of a client: a message sent, a
+ * Contextual Update stored, or a stale tool round closed, while an earlier
+ * job is still running waits for it. Its place is taken at once, before the
+ * call returns. An abort or close() ends the wait; later jobs still wait for
+ * every earlier one.
  */
 export function inConversationOrder<T>(queue: Queue, stopped: AbortSignal, job: () => Promise<T>): Promise<T> {
   const previous = queue.tail;

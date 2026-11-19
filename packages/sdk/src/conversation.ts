@@ -1,7 +1,9 @@
+import { contextualUpdatesPath } from "@wisp-embed/protocol/contextualUpdate";
 import { conversationPath, conversationRecordSchema } from "@wisp-embed/protocol/conversation";
 import type { ConversationRecord, Entry } from "@wisp-embed/protocol/conversation";
 import { turnPath } from "@wisp-embed/protocol/turn";
 import type { ToolCall, ToolResult, TurnEvent, TurnRequest } from "@wisp-embed/protocol/turn";
+import { checkedContextualUpdates } from "./contextualUpdates.js";
 import { inConversationOrder } from "./sendQueue.js";
 import type { Queue } from "./sendQueue.js";
 import { notRunWhileClosing, problemOutcome, uncertain } from "./toolOutcomes.js";
@@ -19,9 +21,14 @@ export interface SendOptions {
   signal?: AbortSignal;
 }
 
+export interface MessageOptions extends SendOptions {
+  contextualUpdates?: string[];
+}
+
 export interface Conversation {
   conversationID: string;
-  sendMessage: (text: string, options?: SendOptions) => Promise<TurnOutcome>;
+  sendMessage: (text: string, options?: MessageOptions) => Promise<TurnOutcome>;
+  addContextualUpdate: (text: string) => Promise<void>;
   read: () => Promise<ConversationRecord>;
 }
 
@@ -202,8 +209,8 @@ export function createConversationHandle(context: ConversationContext, conversat
     return parsed(response, conversationRecordSchema);
   };
   const target: Target = { context, state, path: turnPath(assistantID, conversationID), fetchRecord };
-  const sendText = async (text: string, options: SendOptions, chain: Chain): Promise<TurnOutcome> => {
-    const outcome = await converse(target, { message: { text } }, options, chain, "run");
+  const sendText = async (request: TurnRequest, options: SendOptions, chain: Chain): Promise<TurnOutcome> => {
+    const outcome = await converse(target, request, options, chain, "run");
     if (!isRefused(outcome, "toolResultsRequired")) {
       return outcome;
     }
@@ -222,7 +229,7 @@ export function createConversationHandle(context: ConversationContext, conversat
     if (!closure.closed || isRefused(closure.outcome)) {
       return closure.outcome;
     }
-    return converse(target, { message: { text } }, options, chain, "run");
+    return converse(target, request, options, chain, "run");
   };
   return {
     conversationID,
@@ -241,7 +248,22 @@ export function createConversationHandle(context: ConversationContext, conversat
         });
       });
     },
+    addContextualUpdate: async (text) => {
+      const body = JSON.stringify({ contextualUpdates: checkedContextualUpdates([text]) });
+      await inConversationOrder(state, transport.closing, async () => {
+        if (transport.closing.aborted) {
+          throw new RequestFailed("connectionLost");
+        }
+        await expectOK(await transport.send(contextualUpdatesPath(assistantID, conversationID), { method: "POST", body }), 204);
+      });
+    },
     sendMessage: (text, options = {}) => {
+      let request: TurnRequest;
+      try {
+        request = { message: { text }, contextualUpdates: checkedContextualUpdates(options.contextualUpdates) };
+      } catch (error) {
+        return Promise.reject(error);
+      }
       const stopped = anySignal(transport.closing, options.signal);
       const superseding = !stopped.aborted;
       const active = state.chain;
@@ -253,7 +275,7 @@ export function createConversationHandle(context: ConversationContext, conversat
         if (stopped.aborted) {
           return connectionLost;
         }
-        return inChain(state, sendCount, (chain) => sendText(text, options, chain));
+        return inChain(state, sendCount, (chain) => sendText(request, options, chain));
       });
       if (superseding) {
         active?.round?.cancel();

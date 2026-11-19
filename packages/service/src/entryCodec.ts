@@ -1,6 +1,6 @@
 import { maxCallsPerRound, toolCallSchema, toolResultSchema, turnFailureReasons } from "@wisp-embed/protocol/turn";
 import { z } from "zod";
-import { entryData, titleData } from "./recordData.js";
+import { contextualUpdateData, entryData, historyStartData, titleData } from "./recordData.js";
 import type { Keyring } from "./rootKey.js";
 import { openJSON, sealJSON } from "./sealedBox.js";
 import type { SessionTokenClaims } from "./sessionTokens.js";
@@ -33,6 +33,10 @@ const entryPayloadSchema = z.strictObject({
 
 const titlePayloadSchema = z.strictObject({ state: z.enum(["untitled", "provisional", "generated"]), title: z.string() });
 
+const contextualUpdatePayloadSchema = z.strictObject({ text: z.string() });
+
+const historyStartPayloadSchema = z.strictObject({ sequence: z.int().positive() });
+
 type EntryPayload = z.output<typeof entryPayloadSchema>;
 
 export type EntryContent = EntryPayload["content"];
@@ -58,4 +62,20 @@ export function sealTitle(context: TitleContext, title: TitlePayload): Buffer {
 
 export function openTitle(context: TitleContext, sealed: Buffer): TitlePayload {
   return openJSON(context.endUserKey, sealed, titleData(context), titlePayloadSchema);
+}
+
+export function sealContextualUpdate(context: EntryContext, text: string): Buffer {
+  return sealJSON(context.endUserKey, { text }, contextualUpdateData(context));
+}
+
+export function openContextualUpdate(context: EntryContext, sealed: Buffer): string {
+  return openJSON(context.endUserKey, sealed, contextualUpdateData(context), contextualUpdatePayloadSchema).text;
+}
+
+export function sealHistoryStart(context: TitleContext, sequence: number): Buffer {
+  return sealJSON(context.endUserKey, { sequence }, historyStartData(context));
+}
+
+export function openHistoryStart(context: TitleContext, sealed: Buffer): number {
+  return openJSON(context.endUserKey, sealed, historyStartData(context), historyStartPayloadSchema).sequence;
 }

@@ -28,6 +28,7 @@ const markers = {
   title: "TitleMarker-6e0f",
   endUser: "EndUserMarker-3a7b",
   variable: "VariableMarker-d41c",
+  contextualUpdate: "PageContextMarker-19b2",
 };
 const clearLabels = ["endUserMessage", "assistantMessage", "turnFailed", "provisional", "generated", "bootstrap", "dashboard"];
 
@@ -81,9 +82,10 @@ describe("what PostgreSQL holds", () => {
       const { assistantID } = await createTestAssistant(service.url, key, document);
       const getSessionToken = () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID, endUserID: markers.endUser, promptVariables: { plan: markers.variable } });
       const client = createAssistantClient({ serviceURL: service.url, assistantID, getSessionToken });
-      const conversation = await client.createConversation();
+      const conversation = await client.createConversation({ contextualUpdates: [`${markers.contextualUpdate} created`] });
+      await conversation.addContextualUpdate(`${markers.contextualUpdate} added`);
       fake.set({ deltas: [markers.reply], titleDeltas: [markers.title] });
-      expect(await conversation.sendMessage(`${markers.message} first`)).toEqual({ status: "completed", text: markers.reply });
+      expect(await conversation.sendMessage(`${markers.message} first`, { contextualUpdates: [`${markers.contextualUpdate} sent`] })).toEqual({ status: "completed", text: markers.reply });
       await waitFor(async () => (await client.listConversations()).conversations[0]?.title === markers.title);
       fake.set({ scenario: "unavailable" });
       expect(await conversation.sendMessage(`${markers.message} second`)).toMatchObject({ status: "failed" });
@@ -96,6 +98,7 @@ describe("what PostgreSQL holds", () => {
       expect(await sweep(database, [organization.organizationID, "ProbeMarker", "ProbeText", "ProbeBase64"])).toEqual([
         `api_keys: ${organization.organizationID}`,
         `assistants: ${organization.organizationID}`,
+        `contextual_updates: ${organization.organizationID}`,
         `conversation_entries: ${organization.organizationID}`,
         `conversations: ${organization.organizationID}`,
         `organizations: ${organization.organizationID}`,

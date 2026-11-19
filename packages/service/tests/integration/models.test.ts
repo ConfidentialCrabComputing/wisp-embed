@@ -43,7 +43,7 @@ afterEach(async () => {
 function catalogueOf(modelIDs: string[], defaultModelID: string): string {
   const path = join(directory, `${modelIDs.join("-")}-${defaultModelID}.json`);
   const models = modelIDs.map((modelID) => ({ ...fixture.models[0], modelID, label: modelID, default: modelID === defaultModelID }));
-  writeFileSync(path, JSON.stringify({ verdict: fixture.verdict, models }));
+  writeFileSync(path, JSON.stringify({ verdict: fixture.verdict, outputTokens: fixture.outputTokens, models }));
   return path;
 }
 

@@ -8,6 +8,7 @@ import { createTestAssistant, testDocument } from "../helpers/api.js";
 import { isTitleRequest } from "../helpers/fakeProxy.js";
 import { databaseURL, endUserID, modelRequests, serviceConfig, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
+import { requestBodies, transcript } from "../helpers/tools.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
 let stack: Stack;
@@ -70,8 +71,7 @@ describe("stored Conversations through the SDK", () => {
     expect(record.entries[0]).toMatchObject({ text: "What is my balance?" });
     const continued = client.openConversation(conversation.conversationID);
     expect(await continued.sendMessage("Thanks")).toMatchObject({ status: "completed" });
-    const history = JSON.parse(modelRequests(stack.fake).at(-1)?.body ?? "{}") as { messages: { role: string; content: string }[] };
-    expect(history.messages.slice(2)).toEqual([
+    expect(transcript(requestBodies(stack.fake).at(-1))).toEqual([
       { role: "user", content: "What is my balance?" },
       { role: "assistant", content: "Your balance is fine" },
       { role: "user", content: "And refunds?" },
@@ -132,8 +132,8 @@ describe("stored Conversations through the SDK", () => {
       const after = clientFor(endUserID, stack.assistant.assistantID, restarted.url).openConversation(conversation.conversationID);
       expect((await after.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);
       expect(await after.sendMessage("After the restart")).toMatchObject({ status: "completed" });
-      const messages = (JSON.parse(modelRequests(stack.fake).at(-1)?.body ?? "{}") as { messages: { content: string }[] }).messages.map((message) => message.content);
-      expect(messages.slice(2)).toEqual(["Before the restart", "Stored answer", "After the restart"]);
+      const messages = transcript(requestBodies(stack.fake).at(-1)).map((message) => message.content);
+      expect(messages).toEqual(["Before the restart", "Stored answer", "After the restart"]);
     } finally {
       await restarted.close();
     }

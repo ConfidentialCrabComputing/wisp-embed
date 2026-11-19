@@ -23,6 +23,7 @@ export const fixtureCataloguePath = fileURLToPath(new URL("../fixtures/catalogue
 
 interface CatalogueFile {
   verdict: string;
+  outputTokens: number;
   models: Record<string, unknown>[];
 }
 

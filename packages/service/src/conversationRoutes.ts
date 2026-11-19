@@ -1,16 +1,19 @@
+import { contextualUpdatesRequestSchema, maxContextualUpdatesJSONBytes } from "@wisp-embed/protocol/contextualUpdate";
+import { createConversationRequestSchema } from "@wisp-embed/protocol/conversation";
 import type { ConversationPage, ConversationRecord as PublicConversation, Entry } from "@wisp-embed/protocol/conversation";
 import type { Hono } from "hono";
 import type pg from "pg";
 import { z } from "zod";
 import { preflight, requireSessionToken, varyOnOrigin } from "./browserAccess.js";
-import { createConversation, deleteConversation, listConversations, readConversation } from "./conversations.js";
+import { createConversation, deleteConversation, listConversations, readConversation, storeContextualUpdates } from "./conversations.js";
 import type { ConversationListing, ConversationRecord, ListPosition, StoredEntry } from "./conversations.js";
 import { parseUUID, uuidSchema } from "./fieldSchemas.js";
-import type { Environment, Http } from "./http.js";
+import type { AppContext, Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
 
 const collectionRoute = "/v1/assistants/:assistantID/conversations";
 const itemRoute = "/v1/assistants/:assistantID/conversations/:conversationID";
+const updatesRoute = "/v1/assistants/:assistantID/conversations/:conversationID/contextual-updates";
 const pageSize = 20;
 
 const positionSchema = z.strictObject({ lastMessageAt: z.string().min(1).max(64), conversationID: uuidSchema });
@@ -26,6 +29,13 @@ function decodeCursor(cursor: string): ListPosition | undefined {
   } catch {
     return undefined;
   }
+}
+
+async function creationRequest(http: Http, context: AppContext): Promise<z.output<typeof createConversationRequestSchema> | Response> {
+  if ((await context.req.text()) === "") {
+    return {};
+  }
+  return http.readBody(context, collectionRoute, createConversationRequestSchema);
 }
 
 function publicEntry(entry: StoredEntry, last: boolean): Entry {
@@ -45,8 +55,13 @@ export function registerConversationRoutes(app: Hono<Environment>, http: Http, d
   const admit = (route: string) => requireSessionToken(http, dependencies, route);
   app.options(collectionRoute, preflight(http, dependencies, collectionRoute, ["GET", "POST"]));
   app.options(itemRoute, preflight(http, dependencies, itemRoute, ["GET", "DELETE"]));
-  app.post(collectionRoute, varyOnOrigin, admit(collectionRoute), async (context) => {
-    return http.reply(context, collectionRoute, 201, "completed", await createConversation(pool, context.get("admission").scope));
+  app.options(updatesRoute, preflight(http, dependencies, updatesRoute, ["POST"]));
+  app.post(collectionRoute, varyOnOrigin, admit(collectionRoute), http.limitBody(collectionRoute, maxContextualUpdatesJSONBytes), async (context) => {
+    const request = await creationRequest(http, context);
+    if (request instanceof Response) {
+      return request;
+    }
+    return http.reply(context, collectionRoute, 201, "completed", await createConversation(pool, context.get("admission").scope, request.contextualUpdates ?? []));
   });
   app.get(collectionRoute, varyOnOrigin, admit(collectionRoute), async (context) => {
     const cursor = context.req.query("cursor");
@@ -94,5 +109,20 @@ export function registerConversationRoutes(app: Hono<Environment>, http: Http, d
       return http.fail(context, itemRoute, 404, "conversationNotFound");
     }
     return http.noContent(context, itemRoute);
+  });
+  app.post(updatesRoute, varyOnOrigin, admit(updatesRoute), http.limitBody(updatesRoute, maxContextualUpdatesJSONBytes), async (context) => {
+    const request = await http.readBody(context, updatesRoute, contextualUpdatesRequestSchema);
+    if (request instanceof Response) {
+      return request;
+    }
+    const conversationID = parseUUID(context.req.param("conversationID"));
+    let stored = false;
+    if (conversationID) {
+      stored = await storeContextualUpdates(pool, context.get("admission").scope, conversationID, request.contextualUpdates);
+    }
+    if (!stored) {
+      return http.fail(context, updatesRoute, 404, "conversationNotFound");
+    }
+    return http.noContent(context, updatesRoute);
   });
 }

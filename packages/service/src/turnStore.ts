@@ -1,18 +1,25 @@
 import { randomUUID } from "node:crypto";
 import type { ToolResult } from "@wisp-embed/protocol/turn";
 import type pg from "pg";
-import { appendEntry, entriesOf, lockConversation, releaseLease, takeLease } from "./conversations.js";
-import type { StoredEntry } from "./conversations.js";
+import { appendContextualUpdates, appendEntry, entriesOf, latestContextualUpdates, lockConversation, releaseLease, setHistoryStart, takeLease } from "./conversations.js";
+import type { StoredContextualUpdate, StoredEntry } from "./conversations.js";
 import { inTransaction } from "./database.js";
-import { openTitle, sealTitle } from "./entryCodec.js";
+import { openHistoryStart, openTitle, sealHistoryStart, sealTitle } from "./entryCodec.js";
 import type { ConversationScope, EntryContent } from "./entryCodec.js";
 import { StoredDataIntegrityError } from "./sealedBox.js";
 
-export type TurnInput = { kind: "message"; text: string; provisionalTitle: string } | { kind: "results"; roundTurnID: string; results: ToolResult[] };
+export type TurnInput = ({ kind: "message"; text: string; provisionalTitle: string } | { kind: "results"; roundTurnID: string; results: ToolResult[] }) & { contextualUpdates: string[] };
+
+export interface ConversationSnapshot {
+  turnID: string;
+  entries: StoredEntry[];
+  contextualUpdates: StoredContextualUpdate[];
+  historyStart: number;
+}
 
 type Refusal = "toolResultsRequired" | "toolResultsMismatch";
 
-export type Acceptance = { state: "accepted"; turnID: string; expiresAt: string; entries: StoredEntry[] } | { state: "notFound" | "busy" | Refusal };
+export type Acceptance = ({ state: "accepted"; expiresAt: string } & ConversationSnapshot) | { state: "notFound" | "busy" | Refusal };
 
 export type Settlement = "stored" | "expired" | "deleted";
 
@@ -50,8 +57,10 @@ function openingOf(input: TurnInput, entries: StoredEntry[]): EntryContent | Ref
  * records a Turn whose lease expired as turnExpired only when its own opening
  * entry is the last one (a lease without one was not written by a Turn), then
  * takes the lease, stamps the activity time, titles an untitled Conversation
- * with a message's provisional title and appends the opening entry. The
- * entries returned end with it.
+ * with a message's provisional title, appends the opening entry and stores
+ * the Contextual Updates sent with it. It answers with the snapshot the
+ * model request is built from: the entries, ending with the opening one, the
+ * latest Contextual Updates and the stored history start.
  */
 export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, input: TurnInput, leaseSeconds: number): Promise<Acceptance> {
   const titleContext = { ...scope, conversationID };
@@ -82,16 +91,22 @@ export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conver
     const turnID = randomUUID();
     const expiresAt = await takeLease(client, scope, conversationID, { turnID, seconds: leaseSeconds, title });
     entries.push(await appendEntry(client, scope, conversationID, turnID, opening));
-    return { state: "accepted", turnID, expiresAt, entries };
+    await appendContextualUpdates(client, scope, conversationID, input.contextualUpdates);
+    let historyStart = 0;
+    if (locked.historyStart) {
+      historyStart = openHistoryStart(titleContext, locked.historyStart);
+    }
+    return { state: "accepted", turnID, expiresAt, entries, contextualUpdates: await latestContextualUpdates(client, scope, conversationID), historyStart };
   });
 }
 
 /*
- * Stores a Turn's outcome and releases its lease in one transaction. A Turn
- * whose expired lease another Turn took over was already recorded as expired
- * and stores nothing more, nor does a deleted Conversation.
+ * Stores a Turn's outcome, the history start it moved to if any, and releases
+ * its lease in one transaction. A Turn whose expired lease another Turn took
+ * over was already recorded as expired and stores nothing more, nor does a
+ * deleted Conversation.
  */
-export async function settleTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, turnID: string, outcome: EntryContent): Promise<Settlement> {
+export async function settleTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, turnID: string, outcome: EntryContent, movedStart?: number): Promise<Settlement> {
   return inTransaction(pool, async (client) => {
     const locked = await lockConversation(client, scope, conversationID);
     if (!locked) {
@@ -101,6 +116,9 @@ export async function settleTurn(pool: pg.Pool, scope: ConversationScope, conver
       return "expired";
     }
     await appendEntry(client, scope, conversationID, turnID, outcome);
+    if (movedStart !== undefined) {
+      await setHistoryStart(client, scope, conversationID, sealHistoryStart({ ...scope, conversationID }, movedStart));
+    }
     await releaseLease(client, scope, conversationID);
     return "stored";
   });

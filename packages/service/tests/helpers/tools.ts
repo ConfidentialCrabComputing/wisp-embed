@@ -47,8 +47,47 @@ export function toolCallReply(calls: ScriptedCall[], finishReason = "tool_calls"
   return [...frames, chunk(null, finishReason)];
 }
 
-export function toolContents(request: ChatRequest | undefined): string[] {
+type ChatMessage = ChatRequest["messages"][number];
+
+const stamp = /^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\] ?/;
+
+function unstamped(content: string | null): string {
+  return (content ?? "").replace(stamp, "");
+}
+
+export function unframed(content: string | null): string {
+  return /<third-party-content>\n([\s\S]*?)\n<\/third-party-content>/.exec(content ?? "")?.[1] ?? content ?? "";
+}
+
+export function isTailBlock(message: ChatMessage): boolean {
+  return message.role === "user" && (message.content ?? "").startsWith("<system-reminder>");
+}
+
+export function tailBlock(request: ChatRequest | undefined): string {
+  return request?.messages.find(isTailBlock)?.content ?? "";
+}
+
+export function transcript(request: ChatRequest | undefined): ChatMessage[] {
+  return (request?.messages ?? [])
+    .filter((message) => message.role !== "system" && !isTailBlock(message))
+    .map((message) => {
+      if (message.role === "tool") {
+        return { ...message, content: unframed(message.content) };
+      }
+      return { ...message, content: unstamped(message.content) };
+    });
+}
+
+export function lastQuestion(request: ChatRequest | undefined): string {
+  return transcript(request).filter((message) => message.role === "user").at(-1)?.content ?? "";
+}
+
+export function rawToolContents(request: ChatRequest | undefined): string[] {
   return (request?.messages ?? []).filter((message) => message.role === "tool").map((message) => message.content ?? "");
+}
+
+export function toolContents(request: ChatRequest | undefined): string[] {
+  return rawToolContents(request).map(unframed);
 }
 
 export function answering(calls: ScriptedCall[]): (request: ChatRequest) => Frame[] {

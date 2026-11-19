@@ -16,6 +16,8 @@ describe("the model catalogue", () => {
   it("finds models by id and names the single default", () => {
     const catalogue = loadCatalogue(fixtureCataloguePath);
     expect(catalogue.defaultModel.modelID).toBe("fake-model");
+    expect(catalogue.defaultModel.contextTokens).toBe(131072);
+    expect(catalogue.outputTokens).toBe(4096);
     expect(catalogue.find("fake-other")?.label).toBe("Fake Other");
     expect(catalogue.find("fake-a:fixed:fake-model")).toBeUndefined();
   });
@@ -55,7 +57,11 @@ describe("the model catalogue", () => {
       [withModels([{ ...first, providers: [] }]), "models.0.providers: Too small"],
       [withModels([{ ...second, default: true, providers: [...(second.providers as unknown[]), ...(second.providers as unknown[])] }]), "models.0.providers: A provider is listed twice"],
       [withModels([{ ...first, tiers: ["best"] }]), 'models.0: Unrecognized key: "tiers"'],
-      [{ models: fixture.models }, "verdict: Invalid input"],
+      [{ models: fixture.models, outputTokens: 4096 }, "verdict: Invalid input"],
+      [{ ...fixture, outputTokens: 0 }, "outputTokens: Too small"],
+      [withModels([{ ...first, contextTokens: 1000 }]), "models.0.contextTokens: Too small"],
+      [withModels([{ ...first, contextTokens: undefined }]), "models.0.contextTokens: Invalid input"],
+      [{ ...fixture, outputTokens: 65_536, models: [{ ...first, contextTokens: 65_536 }] }, "models: Every model's context must be larger than outputTokens"],
       ["not an object", "catalogue: Invalid input"],
     ];
     for (const [value, message] of invalid) {

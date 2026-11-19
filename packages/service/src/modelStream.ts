@@ -3,6 +3,7 @@ import type { ToolCall } from "@wisp-embed/protocol/turn";
 import { z } from "zod";
 import type { ClientTool } from "./assistantDocument.js";
 import type { CatalogueModel } from "./catalogue.js";
+import { isContextOverflow } from "./contextOverflow.js";
 import { ProxyAuthRefusedError } from "./proxyAuth.js";
 import { createCallDrafts, toolCallDeltaSchema } from "./toolCalls.js";
 import { TurnFailure } from "./turnFailure.js";
@@ -33,6 +34,7 @@ export interface ModelRequest {
   messages: ModelMessage[];
   tools: ClientTool[];
   toolsDisabled: boolean;
+  maxOutputTokens?: number;
 }
 
 const maxAnswerBytes = 1024 * 1024;
@@ -79,10 +81,17 @@ interface OpenedStream {
   providerID: string;
 }
 
+export function wireTools(tools: ClientTool[]): object[] {
+  return tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } }));
+}
+
 function requestBody(call: ModelCall, providerID: string, request: ModelRequest): string {
   const body: Record<string, unknown> = { model: `${providerID}:fixed:${call.model.modelID}`, messages: request.messages, temperature: 0, stream: true, stream_options: { include_usage: true } };
+  if (request.maxOutputTokens !== undefined) {
+    body.max_tokens = request.maxOutputTokens;
+  }
   if (request.tools.length > 0) {
-    body.tools = request.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } }));
+    body.tools = wireTools(request.tools);
     if (request.toolsDisabled) {
       body.tool_choice = "none";
     }
@@ -95,7 +104,9 @@ function requestBody(call: ModelCall, providerID: string, request: ModelRequest)
  * answers, pinning each pair as "<provider>:fixed:<model>" so the proxy never
  * routes the prompt to a pair Wisp did not evaluate. Only a failure before the
  * stream starts (unreachable proxy or a 5xx) moves on to the next provider;
- * each attempt starts a fresh stall window through onAttempt.
+ * each attempt starts a fresh stall window through onAttempt. A 400 whose
+ * body is the provider's context-length refusal, as wisp-proxy recognizes it,
+ * fails as contextTooLong so the caller can send a shorter history.
  */
 async function openStream(call: ModelCall, request: ModelRequest, signal: AbortSignal, onAttempt: () => void): Promise<OpenedStream> {
   let authorization: string;
@@ -130,6 +141,9 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
     }
     if (response.ok && response.body && isEventStream(response)) {
       return { body: response.body, providerID };
+    }
+    if (await isContextOverflow(response)) {
+      throw new TurnFailure("contextTooLong", "contextTooLong");
     }
     await response.body?.cancel().catch(() => undefined);
     failure = rejected;

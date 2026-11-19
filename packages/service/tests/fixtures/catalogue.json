@@ -1,11 +1,13 @@
 {
   "verdict": "test fixture, not an evaluation result",
+  "outputTokens": 4096,
   "models": [
     {
       "modelID": "fake-model",
       "label": "Fake Model",
       "default": true,
       "images": true,
+      "contextTokens": 131072,
       "providers": [
         {
           "providerID": "fake-a",
@@ -28,6 +30,7 @@
       "label": "Fake Other",
       "default": false,
       "images": false,
+      "contextTokens": 131072,
       "providers": [
         {
           "providerID": "fake-a",

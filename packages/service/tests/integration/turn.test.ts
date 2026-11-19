@@ -46,10 +46,11 @@ describe("a Turn from the SDK through the service to the model", () => {
       model: "fake-a:fixed:fake-model",
       messages: [
         { role: "system", content: `${servicePrompt}\n\nYou help the user of the {{plan}} plan.` },
-        { role: "system", content: 'Prompt Variables of this conversation, as JSON: {"plan":"pro"}' },
-        { role: "user", content: "Hi" },
+        { role: "user", content: expect.stringMatching(/^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\] Hi$/) },
+        { role: "user", content: expect.stringMatching(/^<system-reminder>\nCurrent time: \S+Z\n\nPrompt Variables of this conversation, as JSON: \{"plan":"pro"\}\n<\/system-reminder>$/) },
       ],
       temperature: 0,
+      max_tokens: 4096,
       stream: true,
       stream_options: { include_usage: true },
     });
@@ -186,7 +187,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     const message = JSON.stringify({ message: { text: "Hi" } });
     expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), message, await stack.token(), { "content-type": "text/plain" })).status).toBe(415);
     expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), message, await stack.token(), { "content-type": "application/jsonp" })).status).toBe(415);
-    const huge = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "x".repeat(600_000), await stack.token());
+    const huge = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "x".repeat(800_000), await stack.token());
     expect(huge.status).toBe(413);
     const unknownRoute = await fetch(`${stack.service.url}/v1/other`);
     expect(unknownRoute.status).toBe(404);

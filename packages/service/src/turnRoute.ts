@@ -1,3 +1,4 @@
+import { maxContextualUpdatesJSONBytes } from "@wisp-embed/protocol/contextualUpdate";
 import { sseFrame } from "@wisp-embed/protocol/sse";
 import { boundedToolOutcome, maxToolResultBytes } from "@wisp-embed/protocol/toolResult";
 import { maxCallsPerRound, turnRequestSchema } from "@wisp-embed/protocol/turn";
@@ -15,17 +16,18 @@ import type { Outcome } from "./log.js";
 import { streamModel } from "./modelStream.js";
 import type { ModelCall, ModelRequest, ProxySettings } from "./modelStream.js";
 import { assembleRequest } from "./requestAssembly.js";
+import type { AssembledRequest } from "./requestAssembly.js";
 import type { Keyring } from "./rootKey.js";
 import { provisionalTitle, titleConversation } from "./titles.js";
 import { TurnFailure } from "./turnFailure.js";
 import { acceptTurn, settleTurn } from "./turnStore.js";
-import type { Settlement, TurnInput } from "./turnStore.js";
+import type { ConversationSnapshot, Settlement, TurnInput } from "./turnStore.js";
 
 const turnRoute = "/v1/assistants/:assistantID/conversations/:conversationID/turns";
 const maxQueuedBytes = 1024 * 1024;
 const leaseMarginSeconds = 30;
 const resultFramingBytes = 1024;
-const maxTurnBodyBytes = maxCallsPerRound * (maxToolResultBytes + resultFramingBytes);
+const maxTurnBodyBytes = maxCallsPerRound * (maxToolResultBytes + resultFramingBytes) + maxContextualUpdatesJSONBytes;
 const maxToolRounds = 8;
 
 type UnsequencedEvent =
@@ -82,9 +84,13 @@ function sseResponse(produce: (send: Send) => Promise<void>): Response {
 
 type ModelResult = { content: EntryContent; outcome: Outcome };
 
-async function runModel(call: ModelCall, request: ModelRequest, send: Send, timeoutMs: number): Promise<ModelResult> {
+type AssembleFrom = (historyStart: number) => AssembledRequest | undefined;
+
+const contextTooLong: ModelResult = { content: { kind: "turnFailed", reason: "contextTooLong" }, outcome: "contextTooLong" };
+
+async function runModel(call: ModelCall, request: ModelRequest, send: Send, signal: AbortSignal): Promise<ModelResult> {
   let text = "";
-  const stream = streamModel(call, request, AbortSignal.timeout(timeoutMs));
+  const stream = streamModel(call, request, signal);
   try {
     let next = await stream.next();
     while (!next.done) {
@@ -106,6 +112,29 @@ async function runModel(call: ModelCall, request: ModelRequest, send: Send, time
   }
 }
 
+/*
+ * Answers the Turn from the history kept from the stored start. When the
+ * provider refuses the request as longer than its context, the start moves
+ * one step further and the model is called once more; a second refusal, or
+ * no step left, fails the Turn as contextTooLong. Both calls share the
+ * Turn's deadline. Answers the history start the last request used.
+ */
+async function answerWithinContext(call: ModelCall, assembleFrom: AssembleFrom, storedStart: number, request: Omit<ModelRequest, "messages">, send: Send, signal: AbortSignal): Promise<{ result: ModelResult; historyStart?: number }> {
+  const assembled = assembleFrom(storedStart);
+  if (!assembled) {
+    return { result: contextTooLong };
+  }
+  const result = await runModel(call, { ...request, messages: assembled.messages }, send, signal);
+  if (result.outcome !== "contextTooLong" || assembled.shorterStart === undefined) {
+    return { result, historyStart: assembled.historyStart };
+  }
+  const shorter = assembleFrom(assembled.shorterStart);
+  if (!shorter) {
+    return { result: contextTooLong, historyStart: assembled.historyStart };
+  }
+  return { result: await runModel(call, { ...request, messages: shorter.messages }, send, signal), historyStart: shorter.historyStart };
+}
+
 function turnEnding(settlement: Settlement, result: ModelResult): { events: UnsequencedEvent[]; outcome: Outcome } {
   if (settlement === "deleted") {
     return { events: [], outcome: "conversationDeleted" };
@@ -124,12 +153,20 @@ function turnEnding(settlement: Settlement, result: ModelResult): { events: Unse
 }
 
 function turnInput(request: TurnRequest): TurnInput {
+  const contextualUpdates = request.contextualUpdates ?? [];
   if (request.toolResults) {
     const results = request.toolResults.results.map((result) => ({ callID: result.callID, outcome: boundedToolOutcome(result.outcome) }));
-    return { kind: "results", roundTurnID: request.toolResults.turnID, results };
+    return { kind: "results", roundTurnID: request.toolResults.turnID, results, contextualUpdates };
   }
   const text = request.message?.text ?? "";
-  return { kind: "message", text, provisionalTitle: provisionalTitle(text) };
+  return { kind: "message", text, provisionalTitle: provisionalTitle(text), contextualUpdates };
+}
+
+function movedStart(snapshot: ConversationSnapshot, used: number | undefined): number | undefined {
+  if (used === undefined || used === snapshot.historyStart) {
+    return undefined;
+  }
+  return used;
 }
 
 function sinceLastMessage(entries: StoredEntry[]): { question: string; toolRounds: number } {
@@ -184,16 +221,15 @@ export function registerTurnRoute(
     const { entries } = accepted;
     const since = sinceLastMessage(entries);
     const call = { proxy: dependencies.proxy, model };
-    const modelRequest = {
-      messages: assembleRequest(document, admission.claims.promptVariables, entries, accepted.turnID),
-      tools: document.clientTools,
-      toolsDisabled: since.toolRounds >= maxToolRounds,
-    };
+    const budget = { contextTokens: model.contextTokens, outputTokens: catalogue.outputTokens };
+    const now = new Date();
+    const assembleFrom: AssembleFrom = (historyStart) => assembleRequest({ ...accepted, historyStart }, document, admission.claims.promptVariables, now, budget);
+    const modelRequest = { tools: document.clientTools, toolsDisabled: since.toolRounds >= maxToolRounds, maxOutputTokens: budget.outputTokens };
     const firstExchange = !entries.some((entry) => entry.content.kind === "assistantMessage");
     return sseResponse(async (send) => {
       send({ kind: "turn.started", turnID: accepted.turnID, expiresAt: accepted.expiresAt });
-      const result = await runModel(call, modelRequest, send, dependencies.turnTimeoutMs);
-      const settlement = await settleTurn(pool, scope, conversationID, accepted.turnID, result.content).catch(() => undefined);
+      const { result, historyStart } = await answerWithinContext(call, assembleFrom, accepted.historyStart, modelRequest, send, AbortSignal.timeout(dependencies.turnTimeoutMs));
+      const settlement = await settleTurn(pool, scope, conversationID, accepted.turnID, result.content, movedStart(accepted, historyStart)).catch(() => undefined);
       if (!settlement) {
         http.record(context, turnRoute, 200, "internalError");
         return;

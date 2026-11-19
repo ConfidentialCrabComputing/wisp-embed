@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "test:coverage": "pnpm -r test:coverage"
+    "test:coverage": "pnpm -r test:coverage",
+    "test:browser": "pnpm -r test:browser"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -25,33 +25,33 @@ const createSchema = z.strictObject({
 
 export function registerAPIKeyRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring }): void {
   const { pool, verifierKey, keyring } = dependencies;
-  const requireFullAccess = (route: string) => requireKey(http, pool, verifierKey, route, "fullAccess");
-  app.post(collectionRoute, requireFullAccess(collectionRoute), http.limitBody(collectionRoute), async (context) => {
-    const request = await http.readBody(context, collectionRoute, createSchema);
+  const requireFullAccess = requireKey(http, pool, verifierKey, "fullAccess");
+  app.post(collectionRoute, requireFullAccess, http.limitBody(), async (context) => {
+    const request = await http.readBody(context, createSchema);
     if (request instanceof Response) {
       return request;
     }
     const organizationID = context.get("principal").organizationID;
     if (request.assistantIDs && !(await allInOrganization(pool, organizationID, request.assistantIDs))) {
-      return http.invalid(context, collectionRoute, [{ path: "assistantIDs", message: "An Assistant is not in this Organization" }]);
+      return http.invalid(context, [{ path: "assistantIDs", message: "An Assistant is not in this Organization" }]);
     }
-    return http.reply(context, collectionRoute, 201, "completed", await createAPIKey(pool, dependencies, { organizationID, ...request }));
+    return http.reply(context, 201, await createAPIKey(pool, dependencies, { organizationID, ...request }));
   });
-  app.get(collectionRoute, requireFullAccess(collectionRoute), async (context) => {
-    return http.reply(context, collectionRoute, 200, "completed", { apiKeys: await listAPIKeys(pool, keyring, context.get("principal").organizationID) });
+  app.get(collectionRoute, requireFullAccess, async (context) => {
+    return http.reply(context, 200, { apiKeys: await listAPIKeys(pool, keyring, context.get("principal").organizationID) });
   });
-  app.delete(itemRoute, requireFullAccess(itemRoute), async (context) => {
+  app.delete(itemRoute, requireFullAccess, async (context) => {
     const keyID = context.req.param("keyID");
     let revocation: Revocation = "apiKeyNotFound";
     if (isKeyID(keyID)) {
       revocation = await revokeAPIKey(pool, context.get("principal").organizationID, keyID);
     }
     if (revocation === "apiKeyNotFound") {
-      return http.fail(context, itemRoute, 404, revocation);
+      return http.fail(context, 404, revocation);
     }
     if (revocation === "lastFullAccessKey") {
-      return http.fail(context, itemRoute, 409, revocation);
+      return http.fail(context, 409, revocation);
     }
-    return http.noContent(context, itemRoute);
+    return http.noContent(context);
   });
 }

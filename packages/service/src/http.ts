@@ -4,9 +4,9 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
 import type { Principal } from "./apiKeys.js";
 import type { Admission } from "./browserAccess.js";
-import type { LogSink, Outcome } from "./log.js";
+import type { Outcome } from "./log.js";
 
-export type Environment = { Variables: { started: number; principal: Principal; admission: Admission } };
+export type Environment = { Variables: { principal: Principal; admission: Admission } };
 
 export type AppContext = Context<Environment>;
 
@@ -16,42 +16,29 @@ export interface Issue {
 }
 
 export interface Http {
-  record: (context: AppContext, route: string, status: number, outcome: Outcome) => void;
-  reply: (context: AppContext, route: string, status: ContentfulStatusCode, outcome: Outcome, body: object) => Response;
-  fail: (context: AppContext, route: string, status: ContentfulStatusCode, outcome: Outcome) => Response;
-  noContent: (context: AppContext, route: string) => Response;
-  limitBody: (route: string, maxSize?: number) => MiddlewareHandler<Environment>;
-  invalid: (context: AppContext, route: string, issues: Issue[]) => Response;
-  readBody: <T extends z.ZodType>(context: AppContext, route: string, schema: T) => Promise<z.output<T> | Response>;
+  reply: (context: AppContext, status: ContentfulStatusCode, body: object) => Response;
+  fail: (context: AppContext, status: ContentfulStatusCode, outcome: Outcome) => Response;
+  noContent: (context: AppContext) => Response;
+  limitBody: (maxSize?: number) => MiddlewareHandler<Environment>;
+  invalid: (context: AppContext, issues: Issue[]) => Response;
+  readBody: <T extends z.ZodType>(context: AppContext, schema: T) => Promise<z.output<T> | Response>;
 }
 
-export function createHttp(log: LogSink): Http {
-  const record: Http["record"] = (context, route, status, outcome) => {
-    const started = context.get("started") ?? performance.now();
-    log({ route, status, durationMs: Math.round(performance.now() - started), outcome });
-  };
-  const reply: Http["reply"] = (context, route, status, outcome, body) => {
-    record(context, route, status, outcome);
-    return context.json(body, status);
-  };
-  const fail: Http["fail"] = (context, route, status, outcome) => reply(context, route, status, outcome, { error: outcome });
-  const invalid: Http["invalid"] = (context, route, issues) => reply(context, route, 400, "invalidRequest", { error: "invalidRequest", issues });
+export function createHttp(): Http {
+  const reply: Http["reply"] = (context, status, body) => context.json(body, status);
+  const fail: Http["fail"] = (context, status, outcome) => reply(context, status, { error: outcome });
+  const invalid: Http["invalid"] = (context, issues) => reply(context, 400, { error: "invalidRequest", issues });
   return {
-    record,
     reply,
     fail,
     invalid,
-    noContent: (context, route) => {
-      record(context, route, 204, "completed");
-      return context.body(null, 204);
-    },
-    limitBody: (route, maxSize = 64 * 1024) => bodyLimit({ maxSize, onError: (context) => fail(context, route, 413, "payloadTooLarge") }),
-    readBody: async (context, route, schema) => {
+    noContent: (context) => context.body(null, 204),
+    limitBody: (maxSize = 64 * 1024) => bodyLimit({ maxSize, onError: (context) => fail(context, 413, "payloadTooLarge") }),
+    readBody: async (context, schema) => {
       const parsed = schema.safeParse(await context.req.json().catch(() => undefined));
       if (!parsed.success) {
         return invalid(
           context,
-          route,
           parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
         );
       }

@@ -3,7 +3,8 @@ import { stderrSink } from "../../src/log.js";
 import { conversationsPath } from "@wisp-embed/protocol/conversation";
 import { turnPath } from "@wisp-embed/protocol/turn";
 import { createAssistantClient } from "@wisp-embed/sdk/client";
-import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
+import { createServerClient } from "@wisp-embed/server/serverClient";
+import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
 import { call, operatorToken, secretOf, testDocument } from "../helpers/api.js";
 import type { CallOptions, CreatedKey, TestAssistant } from "../helpers/api.js";
 import { errorMarker } from "../helpers/fakeStreams.js";
@@ -56,7 +57,7 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     const secondProviderAfterUnavailable = 1;
     expect(bearers.length).toBe(scenarios.length + secondProviderAfterUnavailable);
     const output = captured.join("\n");
-    expect(output).toContain('"outcome":"completed"');
+    expect(output).toContain('"route":"tunnel"');
     for (const secret of [userMarker, replyMarker, errorMarker, ...refreshTokens, ...bearers]) {
       expect(output).not.toContain(secret);
     }
@@ -103,7 +104,7 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     await request("GET", "/v1/assistants", { key: created.body.key });
     await request("GET", "/v1/assistants", { key: `${scoped.body.key.slice(0, -1)}0` });
     const sessionToken = (await mintSessionToken({ serviceURL: stack.service.url, apiKey: stack.key, assistantID: assistant.body.assistantID, endUserID: "leak-test", promptVariables: { plan: "basic" } })).token;
-    const opened = await fetch(`${stack.service.url}${conversationsPath(assistant.body.assistantID)}`, { method: "POST", headers: { authorization: `Bearer ${sessionToken}` } });
+    const opened = await serviceFetch(`${stack.service.url}${conversationsPath(assistant.body.assistantID)}`, { method: "POST", headers: { authorization: `Bearer ${sessionToken}` } });
     const { conversationID } = (await opened.json()) as { conversationID: string };
     for (const scenario of scenarios) {
       stack.fake.set({ scenario, deltas: ["Sure"] });
@@ -114,8 +115,8 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     const keys = [stack.key, created.body.key, scoped.body.key];
     const secrets = [...keys, ...keys.map(secretOf)];
     const output = captured.join("\n");
-    expect(output).toContain('"route":"/v1/api-keys/:keyID"');
-    expect(output).toContain('"outcome":"forbidden"');
+    expect(output).toContain('"route":"tunnel"');
+    expect([output.includes("/v1/"), output.includes('"outcome"')]).toEqual([false, false]);
     await request("PUT", `/v1/operator/organizations/${stack.organization.organizationID}/monthly-token-limit`, { operator: operatorToken, body: { monthlyTokenLimit: 1 } });
     for (const secret of [...secrets, promptMarker, operatorToken]) {
       expect(output).not.toContain(secret);
@@ -139,17 +140,16 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     const presented: string[] = [];
     const recording: typeof fetch = async (input, init) => {
       const response = await fetch(input, init);
-      const headers = { ...(init?.headers as Record<string, string>) };
-      if (headers.authorization?.startsWith("Bearer wst_")) {
-        presented.push(headers.authorization.slice("Bearer ".length));
-      }
-      delete headers.authorization;
-      seen.push(`${String(input)} ${JSON.stringify(headers)} ${JSON.stringify([...response.headers])}`);
+      seen.push(`${String(input)} ${JSON.stringify(init?.headers ?? {})} ${JSON.stringify([...response.headers])}`);
       return response;
     };
-    const getSessionToken = () =>
-      mintSessionToken({ serviceURL: stack.service.url, apiKey: stack.key, assistantID: assistant.body.assistantID, endUserID: endUserMarker, promptVariables: { [variableName]: variableMarker }, fetch: recording });
-    const client = createAssistantClient({ serviceURL: stack.service.url, assistantID: assistant.body.assistantID, getSessionToken, fetch: recording });
+    const server = createServerClient({ serviceURL: stack.service.url, apiKey: stack.key, verification: "off", fetch: recording });
+    const getSessionToken = async () => {
+      const minted = await server.mintSessionToken({ assistantID: assistant.body.assistantID, endUserID: endUserMarker, promptVariables: { [variableName]: variableMarker } });
+      presented.push(minted.token);
+      return minted;
+    };
+    const client = createAssistantClient({ verification: "off", serviceURL: stack.service.url, assistantID: assistant.body.assistantID, getSessionToken, fetch: recording });
     const conversation = await client.createConversation();
     for (const scenario of ["reply", "unavailable", "inBandError"] as const) {
       stack.fake.set({ scenario });
@@ -159,9 +159,10 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     await conversation.sendMessage("after a renewal");
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + 16 * 60 * 1000);
     const expiredAnswer = await postTurn(stack.service.url, turnPath(assistant.body.assistantID, conversation.conversationID), "{}", [...new Set(presented)][1] ?? "", { origin: "https://app.example.com" });
-    expect([expiredAnswer.status, expiredAnswer.headers.get("access-control-allow-origin")]).toEqual([401, "https://app.example.com"]);
+    expect(expiredAnswer.status).toBe(401);
     seen.push(`${JSON.stringify([...expiredAnswer.headers])} ${await expiredAnswer.text()}`);
     client.close();
+    server.close();
     expect(new Set(presented).size).toBe(2);
     const output = captured.join("\n");
     for (const secret of [...presented, endUserMarker, variableName, variableMarker]) {

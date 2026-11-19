@@ -16,7 +16,7 @@ import { anySignal, expectOK, failureOf, isResponse, parsed, RequestFailed } fro
 import type { Transport } from "./transport.js";
 import { recover } from "./turnRecovery.js";
 import type { Read } from "./turnRecovery.js";
-import { connectionLost, failedOutcome, failedSendOutcome, readTurn } from "./turnStream.js";
+import { aborted, failedOutcome, failedSendOutcome, readTurn } from "./turnStream.js";
 import type { TurnEnd, TurnOutcome } from "./turnStream.js";
 
 export interface SendOptions {
@@ -84,7 +84,7 @@ async function runTurn(target: Target, request: TurnRequest, options: SendOption
     options.onEvent?.(event);
   });
   if (streamed.started) {
-    return recover(target.fetchRecord, streamed.started, transport.closing, options.signal);
+    return recover(target.fetchRecord, streamed.started, streamed.outcome, transport.closing, options.signal);
   }
   return streamed.outcome;
 }
@@ -139,7 +139,7 @@ async function converse(target: Target, first: TurnRequest, options: SendOptions
       own(ended.turnID);
       const results = await resultsFor(target, ended.calls, options, chain, handling);
       if (!results) {
-        return connectionLost;
+        return aborted;
       }
       request = { toolResults: { turnID: ended.turnID, results } };
     }
@@ -237,7 +237,7 @@ export function createConversationHandle(context: ConversationContext, conversat
       }
       return inConversationOrder(state, transport.closing, async () => {
         if (transport.closing.aborted) {
-          throw new RequestFailed("connectionLost");
+          throw new RequestFailed("aborted");
         }
         return inChain(state, state.sendCount, async (chain) => {
           await closeStaleRound(target, chain, {});
@@ -249,7 +249,7 @@ export function createConversationHandle(context: ConversationContext, conversat
       const body = JSON.stringify({ contextualUpdates: checkedContextualUpdates([text]) });
       await inConversationOrder(state, transport.closing, async () => {
         if (transport.closing.aborted) {
-          throw new RequestFailed("connectionLost");
+          throw new RequestFailed("aborted");
         }
         await expectOK(await transport.send(contextualUpdatesPath(assistantID, conversationID), { method: "POST", body }), 204);
       });
@@ -281,7 +281,7 @@ export function createConversationHandle(context: ConversationContext, conversat
           ready = await admitted.catch(() => undefined);
         }
         if (!ready || stopped.aborted) {
-          return connectionLost;
+          return aborted;
         }
         return inChain(state, ticket, (chain) => sendText(ready, options, chain));
       });

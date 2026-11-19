@@ -6,7 +6,7 @@ import type { Hono, MiddlewareHandler } from "hono";
 import type pg from "pg";
 import type { AssistantLimits } from "./assistantDocument.js";
 import { reconcileWithdrawnModel } from "./assistants.js";
-import { preflight, requireSessionToken, varyOnOrigin } from "./browserAccess.js";
+import { requireSessionToken } from "./browserAccess.js";
 import type { Catalogue } from "./catalogue.js";
 import type { StoredEntry } from "./conversations.js";
 import { parseUUID } from "./fieldSchemas.js";
@@ -75,21 +75,20 @@ export function registerTurnRoute(
 ): void {
   const { pool, catalogue } = dependencies;
   const leaseSeconds = Math.ceil(dependencies.turnTimeoutMs / 1000) + leaseMarginSeconds;
-  const limitBody: MiddlewareHandler<Environment> = (context, next) => http.limitBody(turnRoute, turnBodyBytes(context.get("admission").assistant.document.limits))(context, next);
-  app.options(turnRoute, preflight(http, dependencies, turnRoute, ["POST"]));
-  app.post(turnRoute, varyOnOrigin, requireSessionToken(http, dependencies, turnRoute), limitBody, async (context) => {
+  const limitBody: MiddlewareHandler<Environment> = (context, next) => http.limitBody(turnBodyBytes(context.get("admission").assistant.document.limits))(context, next);
+  app.post(turnRoute, requireSessionToken(http, dependencies), limitBody, async (context) => {
     const admission = context.get("admission");
     const { scope } = admission;
     if ((context.req.header("content-type") ?? "").split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
-      return http.fail(context, turnRoute, 415, "unsupportedMediaType");
+      return http.fail(context, 415, "unsupportedMediaType");
     }
-    const request = await http.readBody(context, turnRoute, turnRequestSchema);
+    const request = await http.readBody(context, turnRequestSchema);
     if (request instanceof Response) {
       return request;
     }
     const conversationID = parseUUID(context.req.param("conversationID"));
     if (!conversationID) {
-      return http.fail(context, turnRoute, 404, "conversationNotFound");
+      return http.fail(context, 404, "conversationNotFound");
     }
     const document = admission.assistant.document;
     let model = catalogue.find(document.model);
@@ -99,7 +98,7 @@ export function registerTurnRoute(
     }
     const checked = checkedImages(request.message?.images ?? [], document.limits, model.images);
     if ("issues" in checked) {
-      return http.invalid(context, turnRoute, checked.issues);
+      return http.invalid(context, checked.issues);
     }
     const call = { proxy: dependencies.proxy, model };
     const budget = { contextTokens: model.contextTokens, outputTokens: catalogue.outputTokens };
@@ -115,12 +114,11 @@ export function registerTurnRoute(
     };
     const accepted = await acceptTurn(pool, scope, conversationID, turnInput(request, checked.images), { limits: document.limits, leaseSeconds, readsImages: model.images, prepare });
     if (accepted.state === "limit") {
-      http.record(context, turnRoute, 200, "limit");
       return sseResponse(async (send) => send({ kind: "turn.limit", scope: accepted.scope, retryAt: accepted.retryAt }));
     }
     if (accepted.state !== "accepted") {
       const [status, outcome] = refusals[accepted.state];
-      return http.fail(context, turnRoute, status, outcome);
+      return http.fail(context, status, outcome);
     }
     const { entries } = accepted;
     const since = sinceLastMessage(entries);
@@ -140,14 +138,11 @@ export function registerTurnRoute(
       const settle = () => settleTurn(pool, scope, conversationID, accepted.turnID, { outcome: result.content, usage, movedStart: movedStart(accepted, historyStart), titleHold });
       const settlement = await withRetries(settle, settleAttempts, settleRetryMs);
       if (!settlement) {
-        http.record(context, turnRoute, 200, "internalError");
         return;
       }
-      const ending = turnEnding(settlement, result);
-      for (const event of ending.events) {
+      for (const event of turnEnding(settlement, result)) {
         send(event);
       }
-      http.record(context, turnRoute, 200, ending.outcome);
       if (settlement === "stored" && titleHold !== undefined) {
         void titleConversation(pool, scope, { conversationID, turnID: accepted.turnID }, call, exchange);
       }

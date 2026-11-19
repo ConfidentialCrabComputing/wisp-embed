@@ -1,12 +1,11 @@
 import { createAssistantClient } from "@wisp-embed/sdk/client";
 import type { AssistantClient } from "@wisp-embed/sdk/client";
-import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
+import { mintSessionToken } from "../helpers/sealed.js";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { startService } from "../../src/service.js";
 import { createTestAssistant, testDocument } from "../helpers/api.js";
 import { isTitleRequest } from "../helpers/fakeProxy.js";
-import { databaseURL, endUserID, modelRequests, serviceConfig, startStack, waitFor } from "../helpers/stack.js";
+import { databaseURL, endUserID, modelRequests, serviceConfig, startStack, startTestService, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { requestBodies, transcript } from "../helpers/tools.js";
 
@@ -31,7 +30,7 @@ afterAll(async () => {
 });
 
 function clientFor(endUser: string, assistantID = stack.assistant.assistantID, serviceURL = stack.service.url): AssistantClient {
-  const client = createAssistantClient({ serviceURL, assistantID, getSessionToken: () => mintSessionToken({ serviceURL, apiKey: stack.key, assistantID, endUserID: endUser }) });
+  const client = createAssistantClient({ verification: "off", serviceURL, assistantID, getSessionToken: () => mintSessionToken({ serviceURL, apiKey: stack.key, assistantID, endUserID: endUser }) });
   clients.push(client);
   return client;
 }
@@ -79,7 +78,7 @@ describe("stored Conversations through the SDK", () => {
       { role: "user", content: "Thanks" },
     ]);
     await client.deleteConversation(conversation.conversationID);
-    expect(await failure(continued.read())).toMatchObject({ reason: "requestRejected", httpStatus: 404 });
+    expect(await failure(continued.read())).toMatchObject({ reason: "refused", httpStatus: 404 });
     expect((await client.listConversations()).conversations.map((summary) => summary.conversationID)).toEqual([older.conversationID]);
   });
 
@@ -123,11 +122,11 @@ describe("stored Conversations through the SDK", () => {
 
   it("loses nothing across a restart, and the next model request carries the stored history", async () => {
     stack.fake.set({ deltas: ["Stored answer"] });
-    const before = await startService(serviceConfig(stack.fake), () => undefined);
+    const before = await startTestService(serviceConfig(stack.fake), () => undefined);
     const conversation = await clientFor(endUserID, stack.assistant.assistantID, before.url).createConversation();
     await conversation.sendMessage("Before the restart");
     await before.close();
-    const restarted = await startService(serviceConfig(stack.fake, { proxyRefreshToken: stack.fake.issued.at(-1) ?? "" }), () => undefined);
+    const restarted = await startTestService(serviceConfig(stack.fake, { proxyRefreshToken: stack.fake.issued.at(-1) ?? "" }), () => undefined);
     try {
       const after = clientFor(endUserID, stack.assistant.assistantID, restarted.url).openConversation(conversation.conversationID);
       expect((await after.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);
@@ -146,9 +145,9 @@ describe("stored Conversations through the SDK", () => {
     for (const client of [clientFor("someone-else"), clientFor(endUserID, other.assistantID)]) {
       expect((await client.listConversations()).conversations).toEqual([]);
       const foreign = client.openConversation(conversationID);
-      expect(await failure(foreign.read())).toMatchObject({ reason: "requestRejected", httpStatus: 404 });
-      expect(await foreign.sendMessage("Theirs")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 404 });
-      expect(await failure(client.deleteConversation(conversationID))).toMatchObject({ reason: "requestRejected", httpStatus: 404 });
+      expect(await failure(foreign.read())).toMatchObject({ reason: "refused", httpStatus: 404 });
+      expect(await foreign.sendMessage("Theirs")).toEqual({ status: "failed", reason: "refused", httpStatus: 404, code: "conversationNotFound" });
+      expect(await failure(client.deleteConversation(conversationID))).toMatchObject({ reason: "refused", httpStatus: 404 });
     }
     expect((await stack.conversation.read()).entries).toHaveLength(2);
   });
@@ -165,8 +164,8 @@ describe("stored Conversations through the SDK", () => {
     const second = await stack.client.listConversations({ cursor: first.nextCursor });
     expect(second.nextCursor).toBeUndefined();
     expect([...first.conversations, ...second.conversations].map((summary) => summary.conversationID)).toEqual(created);
-    expect(await failure(stack.client.listConversations({ cursor: "not-a-cursor" }))).toMatchObject({ reason: "requestRejected", httpStatus: 400 });
+    expect(await failure(stack.client.listConversations({ cursor: "not-a-cursor" }))).toMatchObject({ reason: "refused", httpStatus: 400 });
     const impossible = Buffer.from(JSON.stringify({ lastMessageAt: "2026-99-99 99:99:99+00", conversationID: created[0] })).toString("base64url");
-    expect(await failure(stack.client.listConversations({ cursor: impossible }))).toMatchObject({ reason: "requestRejected", httpStatus: 400 });
+    expect(await failure(stack.client.listConversations({ cursor: impossible }))).toMatchObject({ reason: "refused", httpStatus: 400 });
   });
 });

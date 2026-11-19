@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { request as httpRequest } from "node:http";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { servicePrompt } from "../../src/servicePrompt.js";
@@ -26,18 +25,6 @@ afterAll(async () => {
 
 function itemPath(assistantID: string): string {
   return `/v1/assistants/${assistantID}`;
-}
-
-function statusForDeclaredLength(path: string, bytes: number): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const headers = { authorization: `Bearer ${stack.key}`, "content-type": "application/json", "content-length": String(bytes) };
-    const request = httpRequest(`${stack.service.url}${path}`, { method: "POST", headers }, (response) => {
-      resolve(response.statusCode ?? 0);
-      request.destroy();
-    });
-    request.on("error", reject);
-    request.flushHeaders();
-  });
 }
 
 function systemPrompts(): string[] {
@@ -81,7 +68,7 @@ describe("Assistant documents", () => {
     const partial = await call(stack.service.url, "PUT", itemPath(stack.assistant.assistantID), { key: stack.key, body: { name: "only a name" } });
     expect(partial.status).toBe(400);
     expect((await call(stack.service.url, "PUT", itemPath(stack.assistant.assistantID), { key: stack.key, rawBody: "not json" })).status).toBe(400);
-    expect(await statusForDeclaredLength("/v1/assistants", 256 * 1024 + 1)).toBe(413);
+    expect((await call(stack.service.url, "POST", "/v1/assistants", { key: stack.key, rawBody: " ".repeat(256 * 1024 + 1) })).status).toBe(413);
     expect((await call(stack.service.url, "POST", "/v1/assistants", { key: stack.key, body: testDocument({ name: "a\u0000b" }) })).status).toBe(400);
     const unchanged = await call<TestAssistant>(stack.service.url, "GET", itemPath(stack.assistant.assistantID), { key: stack.key });
     expect(unchanged.body).toEqual(stack.assistant);
@@ -149,6 +136,6 @@ describe("Turns use the current Assistant document", () => {
   it("answers the next Turn of a deleted Assistant with 404, although the conversation's token is still valid", async () => {
     expect(await stack.conversation.sendMessage("first")).toMatchObject({ status: "completed" });
     expect((await call(stack.service.url, "DELETE", itemPath(stack.assistant.assistantID), { key: stack.key })).status).toBe(204);
-    expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 404 });
+    expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "refused", httpStatus: 404, code: "assistantNotFound" });
   });
 });

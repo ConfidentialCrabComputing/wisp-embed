@@ -3,12 +3,11 @@ import { conversationsPath } from "@wisp-embed/protocol/conversation";
 import { turnPath } from "@wisp-embed/protocol/turn";
 import { createAssistantClient } from "@wisp-embed/sdk/client";
 import type { AssistantClient } from "@wisp-embed/sdk/client";
-import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
+import { mintSessionToken } from "../helpers/sealed.js";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { startService } from "../../src/service.js";
 import { call, testDocument } from "../helpers/api.js";
-import { databaseURL, endUserID, modelRequests, postTurn, rawFrames, serviceConfig, startStack } from "../helpers/stack.js";
+import { databaseURL, endUserID, modelRequests, postTurn, rawFrames, serviceConfig, startStack, startTestService } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { answering, clientTools, requestBodies, tailBlock } from "../helpers/tools.js";
 
@@ -29,7 +28,7 @@ afterAll(async () => {
 
 function clientOn(serviceURL: string): AssistantClient {
   const getSessionToken = () => mintSessionToken({ serviceURL, apiKey: stack.key, assistantID: stack.assistant.assistantID, endUserID, promptVariables: { plan: "pro" } });
-  return createAssistantClient({ serviceURL, assistantID: stack.assistant.assistantID, getSessionToken });
+  return createAssistantClient({ verification: "off", serviceURL, assistantID: stack.assistant.assistantID, getSessionToken });
 }
 
 function lastTail(): string {
@@ -42,12 +41,12 @@ function updatesIn(tail: string): string[] {
 
 describe("Contextual Updates", () => {
   it("are stored on creation, through the SDK call and with a message, make no model call by themselves, survive a restart and reach the next request framed", async () => {
-    const before = await startService(serviceConfig(stack.fake), () => undefined);
+    const before = await startTestService(serviceConfig(stack.fake), () => undefined);
     const created = await clientOn(before.url).createConversation({ contextualUpdates: ["On the invoices page"] });
     await created.addContextualUpdate("Selected invoice INV-42");
     expect(modelRequests(stack.fake)).toEqual([]);
     await before.close();
-    const restarted = await startService(serviceConfig(stack.fake, { proxyRefreshToken: stack.fake.issued.at(-1) ?? stack.fake.initialRefreshToken }), () => undefined);
+    const restarted = await startTestService(serviceConfig(stack.fake, { proxyRefreshToken: stack.fake.issued.at(-1) ?? stack.fake.initialRefreshToken }), () => undefined);
     try {
       const after = clientOn(restarted.url).openConversation(created.conversationID);
       expect(await after.sendMessage("What am I looking at?", { contextualUpdates: ["Scrolled to the totals"] })).toMatchObject({ status: "completed" });
@@ -109,12 +108,13 @@ describe("Contextual Updates", () => {
 
   it("are refused on another End User's Conversation as if it did not exist", async () => {
     const other = createAssistantClient({
+      verification: "off",
       serviceURL: stack.service.url,
       assistantID: stack.assistant.assistantID,
       getSessionToken: () => mintSessionToken({ serviceURL: stack.service.url, apiKey: stack.key, assistantID: stack.assistant.assistantID, endUserID: "someone-else" }),
     });
     try {
-      await expect(other.openConversation(stack.conversation.conversationID).addContextualUpdate("Mine now")).rejects.toMatchObject({ reason: "requestRejected", httpStatus: 404 });
+      await expect(other.openConversation(stack.conversation.conversationID).addContextualUpdate("Mine now")).rejects.toMatchObject({ reason: "refused", httpStatus: 404 });
     } finally {
       other.close();
     }

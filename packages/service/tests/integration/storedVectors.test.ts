@@ -1,14 +1,13 @@
-import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
+import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { verifierOf, verifierPurpose } from "../../src/apiKeys.js";
 import { migrate } from "../../src/migrate.js";
 import { deriveKey } from "../../src/rootKey.js";
-import { startService } from "../../src/service.js";
 import { call, operatorToken } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
-import { serviceConfig } from "../helpers/stack.js";
+import { serviceConfig, startTestService } from "../helpers/stack.js";
 import {
   vectorAPIKeyID,
   vectorAssistantID,
@@ -58,7 +57,7 @@ describe("rows sealed by this storage format", () => {
     ]);
     await database.query("INSERT INTO conversation_entries (conversation_id, sequence, organization_id, content) VALUES ($1, $2, $3, $4)", [vectorConversationID, vectorSequence, vectorOrganizationID, hex(vectorSealedEntry)]);
     const fake = await startFakeProxy();
-    const service = await startService(serviceConfig(fake, { databaseURL: fresh.url, rootKey: vectorRoot }), () => undefined);
+    const service = await startTestService(serviceConfig(fake, { databaseURL: fresh.url, rootKey: vectorRoot }), () => undefined);
     try {
       const key = `wek_${keyID}_${secret}`;
       const assistant = await call<Record<string, unknown>>(service.url, "GET", `/v1/assistants/${vectorAssistantID}`, { key });
@@ -81,7 +80,7 @@ describe("rows sealed by this storage format", () => {
       const organization = await call<{ name: string }>(service.url, "PUT", `/v1/operator/organizations/${vectorOrganizationID}/monthly-token-limit`, { operator: operatorToken, body: { monthlyTokenLimit: 2000 } });
       expect(organization.body.name).toBe("Inflow");
       const { token } = await mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID: vectorAssistantID, endUserID: vectorEndUserID });
-      const read = await fetch(`${service.url}/v1/assistants/${vectorAssistantID}/conversations/${vectorConversationID}`, { headers: { authorization: `Bearer ${token}` } });
+      const read = await serviceFetch(`${service.url}/v1/assistants/${vectorAssistantID}/conversations/${vectorConversationID}`, { headers: { authorization: `Bearer ${token}` } });
       const record = (await read.json()) as { title: string; entries: Record<string, unknown>[] };
       expect([record.title, record.entries.map(({ createdAt: _createdAt, ...entry }) => entry)]).toEqual([
         "Payment links",

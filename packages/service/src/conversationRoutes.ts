@@ -4,10 +4,11 @@ import type { ConversationPage, ConversationRecord as PublicConversation, Entry 
 import type { Hono } from "hono";
 import type pg from "pg";
 import { z } from "zod";
-import { preflight, requireSessionToken, varyOnOrigin } from "./browserAccess.js";
+import { requireSessionToken } from "./browserAccess.js";
 import { readImage } from "./conversationImages.js";
 import { createConversation, deleteConversation, listConversations, readConversation, storeContextualUpdates } from "./conversations.js";
 import type { ConversationListing, ConversationRecord, ListPosition, StoredEntry } from "./conversations.js";
+import { cursorIssue, decodeCursor, encodeCursor, isDataException } from "./cursors.js";
 import { parseUUID, uuidSchema } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
@@ -20,25 +21,11 @@ const pageSize = 20;
 const indexPattern = /^(0|[1-9][0-9]{0,8})$/;
 
 const positionSchema = z.strictObject({ lastMessageAt: z.string().min(1).max(64), conversationID: uuidSchema });
-const cursorIssue = [{ path: "cursor", message: "The cursor is not one this service gave" }];
-
-function encodeCursor(position: ListPosition): string {
-  return Buffer.from(JSON.stringify(position), "utf8").toString("base64url");
-}
-
-function decodeCursor(cursor: string): ListPosition | undefined {
-  try {
-    return positionSchema.parse(JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")));
-  } catch {
-    return undefined;
-  }
-}
-
 async function creationRequest(http: Http, context: AppContext): Promise<z.output<typeof createConversationRequestSchema> | Response> {
   if ((await context.req.text()) === "") {
     return {};
   }
-  return http.readBody(context, collectionRoute, createConversationRequestSchema);
+  return http.readBody(context, createConversationRequestSchema);
 }
 
 function publicEntry(entry: StoredEntry, last: boolean): Entry {
@@ -66,33 +53,29 @@ function publicRecord(record: ConversationRecord): PublicConversation {
 
 export function registerConversationRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring }): void {
   const { pool } = dependencies;
-  const admit = (route: string) => requireSessionToken(http, dependencies, route);
-  app.options(collectionRoute, preflight(http, dependencies, collectionRoute, ["GET", "POST"]));
-  app.options(itemRoute, preflight(http, dependencies, itemRoute, ["GET", "DELETE"]));
-  app.options(updatesRoute, preflight(http, dependencies, updatesRoute, ["POST"]));
-  app.options(imageRoute, preflight(http, dependencies, imageRoute, ["GET"]));
-  app.post(collectionRoute, varyOnOrigin, admit(collectionRoute), http.limitBody(collectionRoute, maxContextualUpdatesJSONBytes), async (context) => {
+  const admit = requireSessionToken(http, dependencies);
+  app.post(collectionRoute, admit, http.limitBody(maxContextualUpdatesJSONBytes), async (context) => {
     const request = await creationRequest(http, context);
     if (request instanceof Response) {
       return request;
     }
-    return http.reply(context, collectionRoute, 201, "completed", await createConversation(pool, context.get("admission").scope, request.contextualUpdates ?? []));
+    return http.reply(context, 201, await createConversation(pool, context.get("admission").scope, request.contextualUpdates ?? []));
   });
-  app.get(collectionRoute, varyOnOrigin, admit(collectionRoute), async (context) => {
+  app.get(collectionRoute, admit, async (context) => {
     const cursor = context.req.query("cursor");
     let after: ListPosition | undefined;
     if (cursor !== undefined) {
-      after = decodeCursor(cursor);
+      after = decodeCursor(cursor, positionSchema);
       if (!after) {
-        return http.invalid(context, collectionRoute, cursorIssue);
+        return http.invalid(context, cursorIssue);
       }
     }
     let page: ConversationListing;
     try {
       page = await listConversations(pool, context.get("admission").scope, after, pageSize);
     } catch (error) {
-      if (after && (error as { code?: string }).code?.startsWith("22")) {
-        return http.invalid(context, collectionRoute, cursorIssue);
+      if (after && isDataException(error)) {
+        return http.invalid(context, cursorIssue);
       }
       throw error;
     }
@@ -101,32 +84,32 @@ export function registerConversationRoutes(app: Hono<Environment>, http: Http, d
       nextCursor = encodeCursor(page.next);
     }
     const body: ConversationPage = { conversations: page.conversations, nextCursor };
-    return http.reply(context, collectionRoute, 200, "completed", body);
+    return http.reply(context, 200, body);
   });
-  app.get(itemRoute, varyOnOrigin, admit(itemRoute), async (context) => {
+  app.get(itemRoute, admit, async (context) => {
     const conversationID = parseUUID(context.req.param("conversationID"));
     let record: ConversationRecord | undefined;
     if (conversationID) {
       record = await readConversation(pool, context.get("admission").scope, conversationID);
     }
     if (!record) {
-      return http.fail(context, itemRoute, 404, "conversationNotFound");
+      return http.fail(context, 404, "conversationNotFound");
     }
-    return http.reply(context, itemRoute, 200, "completed", publicRecord(record));
+    return http.reply(context, 200, publicRecord(record));
   });
-  app.delete(itemRoute, varyOnOrigin, admit(itemRoute), async (context) => {
+  app.delete(itemRoute, admit, async (context) => {
     const conversationID = parseUUID(context.req.param("conversationID"));
     let deleted = false;
     if (conversationID) {
       deleted = await deleteConversation(pool, context.get("admission").scope, conversationID);
     }
     if (!deleted) {
-      return http.fail(context, itemRoute, 404, "conversationNotFound");
+      return http.fail(context, 404, "conversationNotFound");
     }
-    return http.noContent(context, itemRoute);
+    return http.noContent(context);
   });
-  app.post(updatesRoute, varyOnOrigin, admit(updatesRoute), http.limitBody(updatesRoute, maxContextualUpdatesJSONBytes), async (context) => {
-    const request = await http.readBody(context, updatesRoute, contextualUpdatesRequestSchema);
+  app.post(updatesRoute, admit, http.limitBody(maxContextualUpdatesJSONBytes), async (context) => {
+    const request = await http.readBody(context, contextualUpdatesRequestSchema);
     if (request instanceof Response) {
       return request;
     }
@@ -136,11 +119,11 @@ export function registerConversationRoutes(app: Hono<Environment>, http: Http, d
       stored = await storeContextualUpdates(pool, context.get("admission").scope, conversationID, request.contextualUpdates);
     }
     if (!stored) {
-      return http.fail(context, updatesRoute, 404, "conversationNotFound");
+      return http.fail(context, 404, "conversationNotFound");
     }
-    return http.noContent(context, updatesRoute);
+    return http.noContent(context);
   });
-  app.get(imageRoute, varyOnOrigin, admit(imageRoute), async (context) => {
+  app.get(imageRoute, admit, async (context) => {
     const conversationID = parseUUID(context.req.param("conversationID"));
     const sequence = pathIndex(context.req.param("sequence"));
     const position = pathIndex(context.req.param("position"));
@@ -149,9 +132,8 @@ export function registerConversationRoutes(app: Hono<Environment>, http: Http, d
       image = await readImage(pool, context.get("admission").scope, conversationID, sequence, position);
     }
     if (!image) {
-      return http.fail(context, imageRoute, 404, "imageNotFound");
+      return http.fail(context, 404, "imageNotFound");
     }
-    http.record(context, imageRoute, 200, "completed");
     return context.body(new Uint8Array(image.bytes), 200, { "content-type": image.mediaType, "cache-control": "no-store", "x-content-type-options": "nosniff" });
   });
 }

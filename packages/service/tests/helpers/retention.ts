@@ -1,14 +1,13 @@
 import { createAssistantClient } from "@wisp-embed/sdk/client";
 import type { AssistantClient } from "@wisp-embed/sdk/client";
-import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
 import type pg from "pg";
-import type { LogRecord } from "../../src/log.js";
-import { startService } from "../../src/service.js";
+import type { ServiceLogRecord } from "../../src/log.js";
 import type { RunningService } from "../../src/service.js";
 import { createTestAssistant, createTestOrganization, testDocument } from "./api.js";
 import { startFakeProxy } from "./fakeProxy.js";
 import type { FakeProxy } from "./fakeProxy.js";
-import { serviceConfig } from "./stack.js";
+import { mintSessionToken } from "./sealed.js";
+import { serviceConfig, startTestService } from "./stack.js";
 
 export interface RetainedAssistant {
   key: string;
@@ -20,22 +19,22 @@ export interface RetainedAssistant {
 export interface RetentionStack {
   fake: FakeProxy;
   service: RunningService;
-  logs: LogRecord[];
+  logs: ServiceLogRecord[];
   assistant: (retentionMinutes: number, extra?: Record<string, unknown>) => Promise<RetainedAssistant>;
   close: () => Promise<void>;
 }
 
 export async function startRetentionStack(databaseURL: string, retentionSweepMs: number): Promise<RetentionStack> {
   const fake = await startFakeProxy();
-  const logs: LogRecord[] = [];
-  const service = await startService(serviceConfig(fake, { databaseURL, retentionSweepMs }), (record) => logs.push(record));
+  const logs: ServiceLogRecord[] = [];
+  const service = await startTestService(serviceConfig(fake, { databaseURL, retentionSweepMs }), (record) => logs.push(record));
   const clients: AssistantClient[] = [];
   const assistant = async (retentionMinutes: number, extra: Record<string, unknown> = {}): Promise<RetainedAssistant> => {
     const organization = await createTestOrganization(service.url);
     const key = organization.bootstrapKey.key;
     const { assistantID } = await createTestAssistant(service.url, key, testDocument({ retentionMinutes, ...extra }));
     const getSessionToken = () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID, endUserID: "retained", promptVariables: { plan: "pro" } });
-    const client = createAssistantClient({ serviceURL: service.url, assistantID, getSessionToken });
+    const client = createAssistantClient({ serviceURL: service.url, assistantID, getSessionToken, verification: "off" });
     clients.push(client);
     return { key, assistantID, organizationID: organization.organizationID, client };
   };

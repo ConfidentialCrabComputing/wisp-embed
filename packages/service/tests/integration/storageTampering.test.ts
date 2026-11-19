@@ -1,19 +1,18 @@
-import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
+import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { reconcileWithdrawnModel } from "../../src/assistants.js";
 import { loadCatalogue } from "../../src/catalogue.js";
-import type { LogRecord } from "../../src/log.js";
+import type { ServiceLogRecord } from "../../src/log.js";
 import { conversationScope, sealHistoryStart } from "../../src/entryCodec.js";
 import { createKeyring } from "../../src/rootKey.js";
 import { StoredDataIntegrityError } from "../../src/sealedBox.js";
-import { startService } from "../../src/service.js";
 import type { RunningService } from "../../src/service.js";
 import { call, createTestAssistant, createTestKey, createTestOrganization, operatorToken } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
 import type { FakeProxy } from "../helpers/fakeProxy.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
-import { fixtureCataloguePath, modelRequests, rootKey, serviceConfig, waitFor } from "../helpers/stack.js";
+import { fixtureCataloguePath, modelRequests, rootKey, serviceConfig, startTestService, waitFor } from "../helpers/stack.js";
 
 const fresh = isolatedDatabase("wisp_embed_tampering");
 const refused = [500, { error: "storedDataIntegrity" }];
@@ -34,7 +33,7 @@ interface EndUser {
 let database: pg.Pool;
 let fake: FakeProxy;
 let service: RunningService;
-let logs: LogRecord[] = [];
+let logs: ServiceLogRecord[] = [];
 
 async function party(name: string): Promise<Party> {
   const organization = await createTestOrganization(service.url, name);
@@ -50,7 +49,7 @@ function endUser(owner: Party, assistantID: string, endUserID: string): EndUser 
 
 async function send(user: EndUser, method: string, path: string, body?: unknown): Promise<[number, unknown]> {
   const headers = { authorization: `Bearer ${await user.token()}`, "content-type": "application/json" };
-  const response = await fetch(`${service.url}${user.path}${path}`, { method, headers, body: JSON.stringify(body) });
+  const response = await serviceFetch(`${service.url}${user.path}${path}`, { method, headers, body: JSON.stringify(body) });
   const text = await response.text();
   if (!text.startsWith("{")) {
     return [response.status, text];
@@ -89,7 +88,7 @@ beforeEach(async () => {
   fake = await startFakeProxy();
   fake.set({ deltas: [`${secret} answer`] });
   logs = [];
-  service = await startService(serviceConfig(fake, { databaseURL: fresh.url }), (record) => logs.push(record));
+  service = await startTestService(serviceConfig(fake, { databaseURL: fresh.url }), (record) => logs.push(record));
 });
 
 afterEach(async () => {
@@ -250,7 +249,6 @@ describe("a row moved or altered in PostgreSQL", () => {
     }
     await database.query("UPDATE conversation_entries SET content = $2 WHERE conversation_id = $1 AND sequence = 2", [conversationID, original]);
     expect((await send(owner, "GET", `/${conversationID}`))[0]).toBe(200);
-    expect(logs.filter((record) => record.outcome === "storedDataIntegrity")).toHaveLength(variants.length);
   });
 
   it("refuses an Assistant document, Organization name or API key name moved to another record, and still starts", async () => {
@@ -264,8 +262,6 @@ describe("a row moved or altered in PostgreSQL", () => {
     expect(reply(await call(service.url, "GET", `/v1/assistants/${a2}`, { key: first.key }))).toEqual(refused);
     expect(reply(await call(service.url, "POST", `/v1/assistants/${a2}/session-tokens`, { key: first.key, body: { endUserID: "owner" } }))).toEqual(refused);
     expect(await send({ ...endUser(first, a2, "owner"), token: async () => minted }, "POST", "")).toEqual(refused);
-    const preflight = await fetch(`${service.url}/v1/assistants/${a2}/conversations`, { method: "OPTIONS", headers: { origin: "https://app.example.com", "access-control-request-method": "POST" } });
-    expect(preflight.status).toBe(500);
     await expect(reconcileWithdrawnModel(database, createKeyring(rootKey), loadCatalogue(fixtureCataloguePath), a2)).rejects.toThrow(StoredDataIntegrityError);
     await copyDocument(a1, second.assistantIDs[0] ?? "");
     expect(reply(await call(service.url, "GET", "/v1/assistants", { key: second.key }))).toEqual(refused);
@@ -280,7 +276,7 @@ describe("a row moved or altered in PostgreSQL", () => {
     await database.query("UPDATE api_keys SET name = (SELECT name FROM api_keys WHERE key_id = $1) WHERE key_id <> $1 AND organization_id = $2", [scoped.keyID, first.organizationID]);
     expect(reply(await call(service.url, "GET", "/v1/api-keys", { key: first.key }))).toEqual(refused);
 
-    const restarted = await startService(serviceConfig(fake, { databaseURL: fresh.url }), () => undefined);
+    const restarted = await startTestService(serviceConfig(fake, { databaseURL: fresh.url }), () => undefined);
     expect((await call(restarted.url, "GET", `/v1/assistants/${a1}`, { key: first.key })).status).toBe(200);
     await restarted.close();
   });

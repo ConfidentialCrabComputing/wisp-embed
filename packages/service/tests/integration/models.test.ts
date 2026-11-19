@@ -4,7 +4,6 @@ import { join } from "node:path";
 import type { Conversation } from "@wisp-embed/sdk/conversation";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadCatalogue, publicModel } from "../../src/catalogue.js";
-import { startService } from "../../src/service.js";
 import type { RunningService } from "../../src/service.js";
 import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
@@ -12,7 +11,7 @@ import { startFakeProxy } from "../helpers/fakeProxy.js";
 import type { FakeProxy } from "../helpers/fakeProxy.js";
 import type { Scenario } from "../helpers/fakeStreams.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
-import { fixtureCatalogue, fixtureCataloguePath, createConversationFor, modelRequests, serviceConfig } from "../helpers/stack.js";
+import { createConversationFor, fixtureCatalogue, fixtureCataloguePath, modelRequests, serviceConfig, startTestService } from "../helpers/stack.js";
 
 const database = isolatedDatabase("wisp_embed_models");
 const fixture = fixtureCatalogue();
@@ -49,7 +48,7 @@ function catalogueOf(modelIDs: string[], defaultModelID: string): string {
 }
 
 async function startOn(modelCataloguePath: string): Promise<RunningService> {
-  const service = await startService(serviceConfig(fake, { databaseURL: database.url, modelCataloguePath }), () => undefined);
+  const service = await startTestService(serviceConfig(fake, { databaseURL: database.url, modelCataloguePath }), () => undefined);
   services.push(service);
   return service;
 }
@@ -71,7 +70,7 @@ describe("the model catalogue at startup", () => {
   it("refuses to start on an invalid catalogue", async () => {
     const path = join(directory, "two-defaults.json");
     writeFileSync(path, JSON.stringify({ ...fixture, models: fixture.models.map((model) => ({ ...model, default: true })) }));
-    await expect(startService(serviceConfig(fake, { databaseURL: database.url, modelCataloguePath: path }), () => undefined)).rejects.toThrow(
+    await expect(startTestService(serviceConfig(fake, { databaseURL: database.url, modelCataloguePath: path }), () => undefined)).rejects.toThrow(
       "The model catalogue is invalid: models: Exactly one model must be the default",
     );
   });

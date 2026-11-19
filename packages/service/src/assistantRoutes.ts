@@ -17,7 +17,7 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
   const { pool, verifierKey, keyring } = dependencies;
   const createSchema = documentSchemaFor(dependencies.catalogue, "create");
   const replaceSchema = documentSchemaFor(dependencies.catalogue, "replace");
-  const requireAccess = (route: string, access: KeyAccess) => requireKey(http, pool, verifierKey, route, access);
+  const requireAccess = (access: KeyAccess) => requireKey(http, pool, verifierKey, access);
   const withAssistantID = async <T>(context: AppContext, use: (assistantID: string) => Promise<T>): Promise<T | undefined> => {
     const assistantID = parseUUID(context.req.param("assistantID") ?? "");
     if (!assistantID) {
@@ -26,39 +26,39 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     return use(assistantID);
   };
 
-  app.post(collectionRoute, requireAccess(collectionRoute, "fullAccess"), http.limitBody(collectionRoute, maxDocumentBytes), async (context) => {
-    const document = await http.readBody(context, collectionRoute, createSchema);
+  app.post(collectionRoute, requireAccess("fullAccess"), http.limitBody(maxDocumentBytes), async (context) => {
+    const document = await http.readBody(context, createSchema);
     if (document instanceof Response) {
       return document;
     }
-    return http.reply(context, collectionRoute, 201, "completed", await createAssistant(pool, keyring, context.get("principal").organizationID, document));
+    return http.reply(context, 201, await createAssistant(pool, keyring, context.get("principal").organizationID, document));
   });
-  app.get(collectionRoute, requireAccess(collectionRoute, "anyKey"), async (context) => {
-    return http.reply(context, collectionRoute, 200, "completed", { assistants: await listAssistants(pool, keyring, context.get("principal")) });
+  app.get(collectionRoute, requireAccess("anyKey"), async (context) => {
+    return http.reply(context, 200, { assistants: await listAssistants(pool, keyring, context.get("principal")) });
   });
-  app.get(itemRoute, requireAccess(itemRoute, "anyKey"), async (context) => {
+  app.get(itemRoute, requireAccess("anyKey"), async (context) => {
     const assistant = await withAssistantID(context, (assistantID) => readAssistant(pool, keyring, context.get("principal"), assistantID));
     if (!assistant) {
-      return http.fail(context, itemRoute, 404, "assistantNotFound");
+      return http.fail(context, 404, "assistantNotFound");
     }
-    return http.reply(context, itemRoute, 200, "completed", assistant);
+    return http.reply(context, 200, assistant);
   });
-  app.put(itemRoute, requireAccess(itemRoute, "anyKey"), http.limitBody(itemRoute, maxDocumentBytes), async (context) => {
-    const document = await http.readBody(context, itemRoute, replaceSchema);
+  app.put(itemRoute, requireAccess("anyKey"), http.limitBody(maxDocumentBytes), async (context) => {
+    const document = await http.readBody(context, replaceSchema);
     if (document instanceof Response) {
       return document;
     }
     const assistant = await withAssistantID(context, (assistantID) => replaceAssistant(pool, keyring, context.get("principal"), assistantID, document));
     if (!assistant) {
-      return http.fail(context, itemRoute, 404, "assistantNotFound");
+      return http.fail(context, 404, "assistantNotFound");
     }
-    return http.reply(context, itemRoute, 200, "completed", assistant);
+    return http.reply(context, 200, assistant);
   });
-  app.delete(itemRoute, requireAccess(itemRoute, "anyKey"), async (context) => {
+  app.delete(itemRoute, requireAccess("anyKey"), async (context) => {
     const deleted = await withAssistantID(context, (assistantID) => deleteAssistant(pool, context.get("principal"), assistantID));
     if (!deleted) {
-      return http.fail(context, itemRoute, 404, "assistantNotFound");
+      return http.fail(context, 404, "assistantNotFound");
     }
-    return http.noContent(context, itemRoute);
+    return http.noContent(context);
   });
 }

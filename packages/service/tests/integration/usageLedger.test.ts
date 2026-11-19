@@ -94,7 +94,6 @@ describe("the usage ledger", () => {
       ["turn", true, 4],
     ]);
     expect(rows.every((row) => row.input_tokens > 100)).toBe(true);
-    expect(stack.logs.filter((record) => record.route.endsWith("/turns")).map((record) => record.outcome)).toEqual(["usageMissing", "streamBroken"]);
   });
 
   it("gets nothing, and the Turn fails without a limit, when the proxy refuses for quota, rate or an upstream failure", async () => {
@@ -110,7 +109,6 @@ describe("the usage ledger", () => {
     stack.fake.set({ responder: undefined, scenario: "unavailable" });
     expect(await stack.conversation.sendMessage("Upstream")).toEqual({ status: "failed", reason: "modelUnavailable" });
     expect(await ledger()).toEqual([]);
-    expect(stack.logs.filter((record) => record.route.endsWith("/turns")).map((record) => record.outcome)).toEqual([...refusals.map(([, outcome]) => outcome), "proxyUnavailable"]);
   });
 
   it("outlives the Conversation it came from", async () => {

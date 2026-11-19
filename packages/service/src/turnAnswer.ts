@@ -1,5 +1,4 @@
 import type { EntryContent } from "./entryCodec.js";
-import type { Outcome } from "./log.js";
 import { streamModel } from "./modelStream.js";
 import type { ModelRequest } from "./modelRequest.js";
 import type { ModelCall } from "./modelStream.js";
@@ -11,7 +10,7 @@ import type { UsageRecord } from "./usageLedger.js";
 import { createMeter, meteredUsage } from "./usageMeter.js";
 import type { UsageMeter } from "./usageMeter.js";
 
-export type ModelResult = { content: EntryContent; outcome: Outcome };
+export type ModelResult = { content: EntryContent };
 
 export type AssembleFrom = (historyStart: number) => AssembledRequest | undefined;
 
@@ -23,7 +22,7 @@ export interface Answer {
   usage: CallUsage[];
 }
 
-const contextTooLong: ModelResult = { content: { kind: "turnFailed", reason: "contextTooLong" }, outcome: "contextTooLong" };
+const contextTooLong: ModelResult = { content: { kind: "turnFailed", reason: "contextTooLong" } };
 
 async function runModel(call: ModelCall, request: ModelRequest, send: Send, signal: AbortSignal, meter: UsageMeter): Promise<ModelResult> {
   let text = "";
@@ -36,14 +35,14 @@ async function runModel(call: ModelCall, request: ModelRequest, send: Send, sign
       next = await stream.next();
     }
     if (next.value.length > 0) {
-      return { content: { kind: "toolCalls", text, calls: next.value }, outcome: "toolResultsRequired" };
+      return { content: { kind: "toolCalls", text, calls: next.value } };
     }
-    return { content: { kind: "assistantMessage", text }, outcome: "completed" };
+    return { content: { kind: "assistantMessage", text } };
   } catch (error) {
     if (error instanceof TurnFailure) {
-      return { content: { kind: "turnFailed", reason: error.reason }, outcome: error.outcome };
+      return { content: { kind: "turnFailed", reason: error.reason } };
     }
-    return { content: { kind: "turnFailed", reason: "modelFailed" }, outcome: "internalError" };
+    return { content: { kind: "turnFailed", reason: "modelFailed" } };
   } finally {
     await stream.return([]);
   }
@@ -73,7 +72,7 @@ export async function answerWithinContext(call: ModelCall, first: AssembledReque
     return { result: contextTooLong, usage };
   }
   const result = await meteredRun(call, first, request, send, signal, 0, usage);
-  if (result.outcome !== "contextTooLong" || first.shorterStart === undefined) {
+  if (result.content.kind !== "turnFailed" || result.content.reason !== "contextTooLong" || first.shorterStart === undefined) {
     return { result, historyStart: first.historyStart, usage };
   }
   const shorter = assembleFrom(first.shorterStart);
@@ -83,19 +82,19 @@ export async function answerWithinContext(call: ModelCall, first: AssembledReque
   return { result: await meteredRun(call, shorter, request, send, signal, 1, usage), historyStart: shorter.historyStart, usage };
 }
 
-export function turnEnding(settlement: Settlement, result: ModelResult): { events: UnsequencedEvent[]; outcome: Outcome } {
+export function turnEnding(settlement: Settlement, result: ModelResult): UnsequencedEvent[] {
   if (settlement === "deleted") {
-    return { events: [{ kind: "turn.failed", failure: { reason: "conversationDeleted" } }], outcome: "conversationDeleted" };
+    return [{ kind: "turn.failed", failure: { reason: "conversationDeleted" } }];
   }
   if (settlement === "expired") {
-    return { events: [{ kind: "turn.failed", failure: { reason: "turnExpired" } }], outcome: "turnExpired" };
+    return [{ kind: "turn.failed", failure: { reason: "turnExpired" } }];
   }
   if (result.content.kind === "turnFailed") {
-    return { events: [{ kind: "turn.failed", failure: { reason: result.content.reason } }], outcome: result.outcome };
+    return [{ kind: "turn.failed", failure: { reason: result.content.reason } }];
   }
   if (result.content.kind === "toolCalls") {
     const calls: UnsequencedEvent[] = result.content.calls.map((call) => ({ kind: "tool.call", ...call }));
-    return { events: [...calls, { kind: "turn.toolResultsRequired" }], outcome: result.outcome };
+    return [...calls, { kind: "turn.toolResultsRequired" }];
   }
-  return { events: [{ kind: "turn.completed" }], outcome: result.outcome };
+  return [{ kind: "turn.completed" }];
 }

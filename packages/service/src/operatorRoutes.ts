@@ -17,16 +17,16 @@ const monthlyTokenLimitSchema = z.strictObject({ monthlyTokenLimit: tokenLimitSc
 
 export function registerOperatorRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; operatorToken: string | undefined }): void {
   const { pool, keyring, operatorToken } = dependencies;
-  app.post(organizationsRoute, requireOperator(http, operatorToken, organizationsRoute), http.limitBody(organizationsRoute), async (context) => {
-    const request = await http.readBody(context, organizationsRoute, createSchema);
+  app.post(organizationsRoute, requireOperator(http, operatorToken), http.limitBody(), async (context) => {
+    const request = await http.readBody(context, createSchema);
     if (request instanceof Response) {
       return request;
     }
     const { organization, bootstrapKey } = await createOrganization(pool, dependencies, request);
-    return http.reply(context, organizationsRoute, 201, "completed", { ...organization, bootstrapKey });
+    return http.reply(context, 201, { ...organization, bootstrapKey });
   });
-  app.put(monthlyTokenLimitRoute, requireOperator(http, operatorToken, monthlyTokenLimitRoute), http.limitBody(monthlyTokenLimitRoute), async (context) => {
-    const request = await http.readBody(context, monthlyTokenLimitRoute, monthlyTokenLimitSchema);
+  app.put(monthlyTokenLimitRoute, requireOperator(http, operatorToken), http.limitBody(), async (context) => {
+    const request = await http.readBody(context, monthlyTokenLimitSchema);
     if (request instanceof Response) {
       return request;
     }
@@ -36,8 +36,8 @@ export function registerOperatorRoutes(app: Hono<Environment>, http: Http, depen
       organization = await setMonthlyTokenLimit(pool, keyring, organizationID, request.monthlyTokenLimit);
     }
     if (!organization) {
-      return http.fail(context, monthlyTokenLimitRoute, 404, "organizationNotFound");
+      return http.fail(context, 404, "organizationNotFound");
     }
-    return http.reply(context, monthlyTokenLimitRoute, 200, "completed", organization);
+    return http.reply(context, 200, organization);
   });
 }

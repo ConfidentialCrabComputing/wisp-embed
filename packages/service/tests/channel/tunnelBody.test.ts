@@ -1,0 +1,100 @@
+import { randomBytes, utf8 } from "@wisp-embed/protocol/channelBytes";
+import { lifetimeMs } from "@wisp-embed/protocol/channelConstants";
+import { encodeRequestPayload, sealRequest } from "@wisp-embed/protocol/channelFrames";
+import { deriveChannelKeys, generateChannelKeyPair, importPeerKey } from "@wisp-embed/protocol/channelKeys";
+import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
+import { describe, expect, it } from "vitest";
+import { declaredTooLarge, readBounded } from "../../src/boundedBody.js";
+import { defaultPumpTiming } from "../../src/channelRoutes.js";
+import { createChannelTable } from "../../src/channels.js";
+import { createTunnel } from "../../src/tunnel.js";
+
+function chunks(parts: number[], onCancel: () => void = () => undefined): ReadableStream<Uint8Array> {
+  const queue = [...parts];
+  return new ReadableStream<Uint8Array>({
+    pull: (controller) => {
+      const next = queue.shift();
+      if (next === undefined) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(new Uint8Array(next));
+    },
+    cancel: onCancel,
+  });
+}
+
+async function keyPairs(): Promise<{ client: ChannelKeys; enclave: ChannelKeys }> {
+  const client = await generateChannelKeyPair();
+  const enclave = await generateChannelKeyPair();
+  const context = { nonce: randomBytes(32), channelID: randomBytes(16), clientKey: client.publicKey, enclaveKey: enclave.publicKey };
+  const [enclavePeer, clientPeer] = await Promise.all([importPeerKey(enclave.publicKey), importPeerKey(client.publicKey)]);
+  if (!enclavePeer || !clientPeer) {
+    throw new Error("A generated key does not import");
+  }
+  return { client: await deriveChannelKeys(client.privateKey, enclavePeer, context, "client"), enclave: await deriveChannelKeys(enclave.privateKey, clientPeer, context, "enclave") };
+}
+
+function broken(): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({ pull: (controller) => controller.error(new Error("The connection broke")) });
+}
+
+describe("the tunnel body", () => {
+  it("reads a body up to the limit and stops reading past it", async () => {
+    expect(await readBounded(chunks([3, 4, 3]), 10)).toEqual(new Uint8Array(10));
+    let cancelled = false;
+    expect(await readBounded(chunks([6, 6, 6], () => (cancelled = true)), 10)).toBe("tooLarge");
+    expect(cancelled).toBe(true);
+    expect(await readBounded(null, 10)).toEqual(new Uint8Array(0));
+    expect(await readBounded(broken(), 10)).toBe("unreadable");
+  });
+
+  it("judges only a declared length made of digits", () => {
+    expect([declaredTooLarge("11", 10), declaredTooLarge("10", 10), declaredTooLarge(undefined, 10), declaredTooLarge("1e3", 10), declaredTooLarge("-1", 10)]).toEqual([true, false, false, false, false]);
+  });
+
+  it("answers bad_frame when the tunnel body breaks off", async () => {
+    const table = createChannelTable({ maxChannels: 1, lifetimeMs, now: () => 0 });
+    table.add("channel", {} as ChannelKeys);
+    const tunnel = createTunnel({ table, innerApp: { fetch: () => new Response(null) }, maxOpenResponses: 1, timing: defaultPumpTiming });
+    const outer = new Request("http://enclave/v1/c/channel", { method: "POST", body: broken(), duplex: "half" } as RequestInit);
+    expect(await tunnel(outer, "channel", () => undefined)).toEqual({ code: "bad_frame" });
+  });
+
+  it("records a counter once when two copies pass the first window check together", async () => {
+    const keys = await keyPairs();
+    const table = createChannelTable({ maxChannels: 1, lifetimeMs, now: () => 0 });
+    table.add("channel", keys.enclave);
+    let calls = 0;
+    const tunnel = createTunnel({
+      table,
+      innerApp: {
+        fetch: () => {
+          calls += 1;
+          return new Response(null, { status: 204 });
+        },
+      },
+      maxOpenResponses: 2,
+      timing: defaultPumpTiming,
+    });
+    const frame = await sealRequest(keys.client.clientToEnclave, 9, encodeRequestPayload({ method: "POST", path: "/once", headers: {} }, utf8("body")));
+    const controllers: ReadableStreamDefaultController<Uint8Array>[] = [];
+    const outers = [0, 1].map(() => {
+      const body = new ReadableStream<Uint8Array>({ start: (controller) => void controllers.push(controller) });
+      return new Request("http://enclave/v1/c/channel", { method: "POST", body, duplex: "half" } as RequestInit);
+    });
+    const results = outers.map((outer) => tunnel(outer, "channel", () => undefined));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    for (const controller of controllers) {
+      controller.enqueue(frame);
+      controller.close();
+    }
+    const [first, second] = await Promise.all(results);
+    expect(first).toBeInstanceOf(Response);
+    expect(second).toEqual({ code: "counter_replayed" });
+    if (first instanceof Response) {
+      await first.text();
+    }
+    expect(calls).toBe(1);
+  });
+});

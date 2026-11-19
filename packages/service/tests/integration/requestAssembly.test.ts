@@ -1,6 +1,6 @@
 import { toolResultCutNote } from "@wisp-embed/protocol/toolResult";
 import { createAssistantClient } from "@wisp-embed/sdk/client";
-import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
+import { mintSessionToken } from "../helpers/sealed.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { call, testDocument } from "../helpers/api.js";
 import { isTitleRequest } from "../helpers/fakeProxy.js";
@@ -31,6 +31,7 @@ describe("the model request", () => {
   it("starts with the same bytes for two End Users of one Assistant, with none of their data in its system message or tools", async () => {
     stack = await withTools();
     const other = createAssistantClient({
+      verification: "off",
       serviceURL: stack.service.url,
       assistantID: stack.assistant.assistantID,
       getSessionToken: () => mintSessionToken({ serviceURL: stack.service.url, apiKey: stack.key, assistantID: stack.assistant.assistantID, endUserID: "end-user-other", promptVariables: { plan: "enterprise" } }),

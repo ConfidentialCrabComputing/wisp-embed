@@ -6,10 +6,13 @@ import { reconcileWithdrawnModels } from "./assistants.js";
 import { loadCatalogue } from "./catalogue.js";
 import type { ServiceConfig } from "./config.js";
 import { createPool, requestPoolOptions } from "./database.js";
+import { createChannelRoutes } from "./channelRoutes.js";
 import { stderrSink } from "./log.js";
-import type { LogSink } from "./log.js";
+import type { ServiceLogSink } from "./log.js";
 import { migrate } from "./migrate.js";
 import { createProxyAuth } from "./proxyAuth.js";
+import { dstackQuoteSource } from "./quoteSource.js";
+import type { QuoteSource } from "./quoteSource.js";
 import { startRetentionSweeps, sweepPoolOptions } from "./retentionSweep.js";
 import { createKeyring, deriveKey } from "./rootKey.js";
 import { sessionTokenPurpose } from "./sessionTokens.js";
@@ -19,7 +22,13 @@ export interface RunningService {
   close: () => Promise<void>;
 }
 
-export async function startService(config: ServiceConfig, log: LogSink = stderrSink): Promise<RunningService> {
+/*
+ * Starts the service behind its encrypted channel: the application router is
+ * private and only the handshake and tunnel routes listen, so the router logs
+ * nothing and every log record is the channel's own or the retention sweep's.
+ * Tests pass their own quote source; everywhere else dstack produces quotes.
+ */
+export async function startService(config: ServiceConfig, log: ServiceLogSink = stderrSink, options: { quoteSource?: QuoteSource } = {}): Promise<RunningService> {
   const catalogue = loadCatalogue(config.modelCataloguePath);
   const keyring = createKeyring(config.rootKey);
   const pool = createPool(config.databaseURL, requestPoolOptions);
@@ -37,20 +46,18 @@ export async function startService(config: ServiceConfig, log: LogSink = stderrS
     throw new Error("The database could not be migrated and reconciled with the model catalogue");
   }
   const auth = createProxyAuth({ issuer: config.oidcIssuer, clientID: config.oidcClientID, refreshToken: config.proxyRefreshToken });
-  const app = createApp(
-    {
-      pool,
-      verifierKey: deriveKey(config.rootKey, verifierPurpose),
-      sessionTokenKey: deriveKey(config.rootKey, sessionTokenPurpose),
-      keyring,
-      operatorToken: config.operatorToken,
-      catalogue,
-      turnTimeoutMs: config.turnTimeoutMs,
-      proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer },
-    },
-    log,
-  );
-  const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port, serverOptions: { maxHeaderSize: 32 * 1024 } });
+  const innerApp = createApp({
+    pool,
+    verifierKey: deriveKey(config.rootKey, verifierPurpose),
+    sessionTokenKey: deriveKey(config.rootKey, sessionTokenPurpose),
+    keyring,
+    operatorToken: config.operatorToken,
+    catalogue,
+    turnTimeoutMs: config.turnTimeoutMs,
+    proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer },
+  });
+  const routes = createChannelRoutes(innerApp, { quoteSource: options.quoteSource ?? dstackQuoteSource(config.dstackEndpoint), log, limits: config.channelLimits });
+  const server = serve({ fetch: routes.fetch, hostname: config.host, port: config.port });
   try {
     await new Promise<void>((resolve, reject) => {
       server.once("listening", resolve);
@@ -73,6 +80,7 @@ export async function startService(config: ServiceConfig, log: LogSink = stderrS
           server.closeAllConnections();
         }
       });
+      routes.close();
       await sweepsStopped;
       await sweepPool.end();
       await pool.end();

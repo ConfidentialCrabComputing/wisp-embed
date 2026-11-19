@@ -30,7 +30,7 @@ afterEach(async () => {
 });
 
 function anotherPage(): AssistantClient {
-  const page = createAssistantClient({ serviceURL: stack.service.url, assistantID: stack.assistant.assistantID, getSessionToken: tokenSource(stack.service.url, stack.key, stack.assistant.assistantID) });
+  const page = createAssistantClient({ verification: "off", serviceURL: stack.service.url, assistantID: stack.assistant.assistantID, getSessionToken: tokenSource(stack.service.url, stack.key, stack.assistant.assistantID) });
   pages.push(page);
   return page;
 }
@@ -120,7 +120,7 @@ describe("a Client Tool call that ends without its normal result", () => {
     expect(reopened.entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "assistantMessage"]);
     expect(reopened.entries[2]).toMatchObject({ results: [{ callID: "c1", outcome: { status: "interrupted" } }] });
     release({ balance: 42 });
-    expect(await first).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409, code: "toolResultsMismatch" });
+    expect(await first).toEqual({ status: "failed", reason: "refused", httpStatus: 409, code: "toolResultsMismatch" });
     expect(requestBodies(stack.fake)).toHaveLength(2);
   });
 

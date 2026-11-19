@@ -1,12 +1,12 @@
 import { turnPath } from "@wisp-embed/protocol/turn";
 import type { TurnEvent } from "@wisp-embed/protocol/turn";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { startService } from "../../src/service.js";
 import { servicePrompt } from "../../src/servicePrompt.js";
 import { call, testDocument } from "../helpers/api.js";
 import type { Scenario } from "../helpers/fakeStreams.js";
-import { modelRequests, postTurn, rawFrames, serviceConfig, startStack, waitFor } from "../helpers/stack.js";
+import { modelRequests, postTurn, rawFrames, serviceConfig, startStack, startTestService, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
+import { serviceFetch } from "../helpers/sealed.js";
 
 let stack: Stack | undefined;
 
@@ -34,7 +34,7 @@ describe("a Turn from the SDK through the service to the model", () => {
       { seq: 4, kind: "text.delta", text: "!" },
       { seq: 5, kind: "turn.completed" },
     ]);
-    expect(stack.logs).toEqual([{ route: "/v1/assistants/:assistantID/conversations/:conversationID/turns", status: 200, durationMs: expect.any(Number), outcome: "completed" }]);
+    expect(stack.logs).toEqual([{ route: "tunnel", status: 200, durationMs: expect.any(Number) }]);
   });
 
   it("calls wisp-proxy with a valid Wisp user JWT, the Assistant's model pinned to its first evaluated provider, temperature 0, streaming and usage", async () => {
@@ -72,29 +72,28 @@ describe("a Turn from the SDK through the service to the model", () => {
     ]);
   });
 
-  const failures: [Scenario, string, string][] = [
-    ["unavailable", "modelUnavailable", "proxyUnavailable"],
-    ["html", "modelUnavailable", "proxyRejected"],
-    ["noMetadata", "modelFailed", "metadataInvalid"],
-    ["badMetadata", "modelFailed", "metadataInvalid"],
-    ["partialMetadata", "modelFailed", "metadataInvalid"],
-    ["otherModel", "modelMismatch", "modelMismatch"],
-    ["malformedChunk", "modelFailed", "streamMalformed"],
-    ["inBandError", "modelFailed", "streamMalformed"],
-    ["dropMidStream", "modelFailed", "streamBroken"],
-    ["stall", "modelFailed", "stalled"],
-    ["noFinish", "modelFailed", "streamIncomplete"],
-    ["noDone", "modelFailed", "streamIncomplete"],
+  const failures: [Scenario, string][] = [
+    ["unavailable", "modelUnavailable"],
+    ["html", "modelUnavailable"],
+    ["noMetadata", "modelFailed"],
+    ["badMetadata", "modelFailed"],
+    ["partialMetadata", "modelFailed"],
+    ["otherModel", "modelMismatch"],
+    ["malformedChunk", "modelFailed"],
+    ["inBandError", "modelFailed"],
+    ["dropMidStream", "modelFailed"],
+    ["stall", "modelFailed"],
+    ["noFinish", "modelFailed"],
+    ["noDone", "modelFailed"],
   ];
 
-  it.each(failures)("ends a %s model call with one failed event (%s)", async (scenario, reason, outcome) => {
+  it.each(failures)("ends a %s model call with one failed event (%s)", async (scenario, reason) => {
     stack = await startStack();
     stack.fake.set({ scenario });
     const { events, outcome: result } = await send("Hi");
     expect(result).toEqual({ status: "failed", reason });
     const terminals = events.filter((event) => event.kind === "turn.completed" || event.kind === "turn.failed");
     expect(terminals).toEqual([{ seq: events.length, kind: "turn.failed", failure: { reason } }]);
-    expect(stack.logs.map((record) => record.outcome)).toEqual([outcome]);
   });
 
   it.each<Scenario>(["dropAfterDone", "holdAfterDone"])("completes a reply whose stream breaks or lingers after [DONE] (%s)", async (scenario) => {
@@ -103,13 +102,12 @@ describe("a Turn from the SDK through the service to the model", () => {
     const { events, outcome } = await send("Hi");
     expect(outcome).toEqual({ status: "completed", text: "Hello world" });
     expect(events.filter((event) => event.kind === "turn.completed" || event.kind === "turn.failed")).toEqual([{ seq: events.length, kind: "turn.completed" }]);
-    expect(stack.logs.map((record) => record.outcome)).toEqual(["completed"]);
   });
 
   it("fails as unreachable once no evaluated provider can be reached", async () => {
     stack = await startStack({ proxyURL: "http://127.0.0.1:1" });
     expect((await send("Hi")).outcome).toEqual({ status: "failed", reason: "modelUnavailable" });
-    expect(stack.logs.map((record) => record.outcome)).toEqual(["proxyUnreachable"]);
+    expect(stack.fake.requests.filter((request) => request.path === "/v1/chat/completions")).toEqual([]);
   });
 
   it("refuses a resolved_model other than the configured one instead of accepting the proxy's default", async () => {
@@ -149,7 +147,6 @@ describe("a Turn from the SDK through the service to the model", () => {
     expect((await send("one")).outcome).toEqual({ status: "failed", reason: "modelUnavailable" });
     expect((await send("two")).outcome).toEqual({ status: "failed", reason: "modelUnavailable" });
     expect(stack.fake.grants).toHaveLength(1);
-    expect(stack.logs.map((record) => record.outcome)).toEqual(["proxyAuthRefused", "proxyAuthRefused"]);
   });
 
   it("finishes and stores the Turn when the browser goes away", async () => {
@@ -157,9 +154,8 @@ describe("a Turn from the SDK through the service to the model", () => {
     stack.fake.set({ deltas: ["Still", " answered"], frameDelayMs: 60 });
     const controller = new AbortController();
     const pending = stack.conversation.sendMessage("Hi", { signal: controller.signal, onEvent: () => controller.abort() });
-    expect(await pending).toEqual({ status: "failed", reason: "connectionLost" });
-    await waitFor(() => stack?.logs.length === 1);
-    expect(stack.logs.map((record) => record.outcome)).toEqual(["completed"]);
+    expect(await pending).toEqual({ status: "failed", reason: "aborted" });
+    await waitFor(async () => (await stack?.conversation.read())?.entries.length === 2);
     expect(stack.fake.disconnects()).toBe(0);
     const record = await stack.conversation.read();
     expect(record.entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);
@@ -172,20 +168,19 @@ describe("a Turn from the SDK through the service to the model", () => {
     const started = performance.now();
     expect((await send("Hi")).outcome).toEqual({ status: "failed", reason: "modelFailed" });
     expect(performance.now() - started).toBeLessThan(5_000);
-    expect(stack.logs.map((record) => record.outcome)).toEqual(["stalled"]);
   });
 
   it("refuses to start on a port already in use and releases PostgreSQL", async () => {
     stack = await startStack();
     const port = Number(new URL(stack.service.url).port);
-    await expect(startService(serviceConfig(stack.fake, { port }), () => undefined)).rejects.toThrow("could not listen");
+    await expect(startTestService(serviceConfig(stack.fake, { port }), () => undefined)).rejects.toThrow("could not listen");
   });
 
   it("refuses a token on another Assistant's path, a body not sent as JSON with 415 and an invalid message with 400 before opening a stream, the SDK refusing a 16,385-byte text before sending it", async () => {
     stack = await startStack();
     const elsewhere = await postTurn(stack.service.url, turnPath("nobody", stack.conversation.conversationID), JSON.stringify({ message: { text: "Hi" } }), await stack.token());
     expect([elsewhere.status, await elsewhere.json()]).toEqual([401, { error: "unauthenticated" }]);
-    expect(await stack.conversation.sendMessage("")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 400 });
+    expect(await stack.conversation.sendMessage("")).toEqual({ status: "failed", reason: "refused", httpStatus: 400, code: "invalidRequest" });
     await expect(stack.conversation.sendMessage(`${"é".repeat(8_192)}a`)).rejects.toMatchObject({ name: "InvalidMessage", reason: "textTooLong" });
     const tooLong = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), JSON.stringify({ message: { text: `${"é".repeat(8_192)}a` } }), await stack.token());
     expect([tooLong.status, ((await tooLong.json()) as { issues: unknown }).issues]).toEqual([400, [{ path: "message.text", message: "The message is longer than 16 KB" }]]);
@@ -194,23 +189,14 @@ describe("a Turn from the SDK through the service to the model", () => {
     expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), message, await stack.token(), { "content-type": "application/jsonp" })).status).toBe(415);
     const huge = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "x".repeat(15_000_000), await stack.token());
     expect(huge.status).toBe(413);
-    const unknownRoute = await fetch(`${stack.service.url}/v1/other`);
+    const unknownRoute = await serviceFetch(`${stack.service.url}/v1/other`);
     expect(unknownRoute.status).toBe(404);
     expect(stack.fake.requests).toEqual([]);
-    expect(stack.logs.map((record) => [record.status, record.outcome])).toEqual([
-      [401, "unauthenticated"],
-      [400, "invalidRequest"],
-      [400, "invalidRequest"],
-      [415, "unsupportedMediaType"],
-      [415, "unsupportedMediaType"],
-      [413, "payloadTooLarge"],
-      [404, "routeNotFound"],
-    ]);
   });
 
   it("refuses to start when PostgreSQL is unreachable", async () => {
     stack = await startStack();
     const unreachable = serviceConfig(stack.fake, { databaseURL: "postgres://wisp:wisp@127.0.0.1:1/none" });
-    await expect(startService(unreachable, () => undefined)).rejects.toThrow("The database is unreachable");
+    await expect(startTestService(unreachable, () => undefined)).rejects.toThrow("The database is unreachable");
   });
 });

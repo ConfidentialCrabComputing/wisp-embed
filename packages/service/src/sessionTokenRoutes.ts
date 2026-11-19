@@ -5,13 +5,12 @@ import { variableNamePattern } from "./assistantDocument.js";
 import { readAssistant } from "./assistants.js";
 import type { StoredAssistant } from "./assistants.js";
 import { requireKey } from "./authentication.js";
-import { parseUUID } from "./fieldSchemas.js";
+import { endUserIDSchema, parseUUID } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
 import { sealSessionToken } from "./sessionTokens.js";
 
 const mintRoute = "/v1/assistants/:assistantID/session-tokens";
-const maxEndUserIDCharacters = 256;
 const maxPromptVariablesBytes = 8 * 1024;
 
 function isVariableMap(value: unknown): value is Record<string, string> {
@@ -22,11 +21,7 @@ function isVariableMap(value: unknown): value is Record<string, string> {
 }
 
 const mintSchema = z.strictObject({
-  endUserID: z
-    .string()
-    .min(1)
-    .refine((endUserID) => [...endUserID].length <= maxEndUserIDCharacters, { message: `The End User id is longer than ${maxEndUserIDCharacters} characters` })
-    .refine((endUserID) => !/\p{Cs}/u.test(endUserID), { message: "The End User id is not well-formed Unicode" }),
+  endUserID: endUserIDSchema,
   promptVariables: z
     .custom<Record<string, string>>(isVariableMap, { message: "Prompt Variables map camelCase names to strings" })
     .default({})
@@ -35,8 +30,8 @@ const mintSchema = z.strictObject({
 
 export function registerSessionTokenRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; sessionTokenKey: Buffer; keyring: Keyring }): void {
   const { pool, verifierKey, sessionTokenKey, keyring } = dependencies;
-  app.post(mintRoute, requireKey(http, pool, verifierKey, mintRoute, "anyKey"), http.limitBody(mintRoute), async (context) => {
-    const request = await http.readBody(context, mintRoute, mintSchema);
+  app.post(mintRoute, requireKey(http, pool, verifierKey, "anyKey"), http.limitBody(), async (context) => {
+    const request = await http.readBody(context, mintSchema);
     if (request instanceof Response) {
       return request;
     }
@@ -47,17 +42,17 @@ export function registerSessionTokenRoutes(app: Hono<Environment>, http: Http, d
       assistant = await readAssistant(pool, keyring, principal, assistantID);
     }
     if (!assistant) {
-      return http.fail(context, mintRoute, 404, "assistantNotFound");
+      return http.fail(context, 404, "assistantNotFound");
     }
     const declared = new Set(assistant.document.prompt.variables);
     if (Object.keys(request.promptVariables).some((name) => !declared.has(name))) {
-      return http.invalid(context, mintRoute, [{ path: "promptVariables", message: "A variable is not declared by the Assistant's template" }]);
+      return http.invalid(context, [{ path: "promptVariables", message: "A variable is not declared by the Assistant's template" }]);
     }
     const minted = sealSessionToken(
       sessionTokenKey,
       { organizationID: principal.organizationID, assistantID: assistant.assistantID, endUserID: request.endUserID, promptVariables: request.promptVariables },
       Math.floor(Date.now() / 1000),
     );
-    return http.reply(context, mintRoute, 201, "completed", { token: minted.token, expiresAt: minted.expiresAt.toISOString(), expiresIn: minted.expiresIn });
+    return http.reply(context, 201, { token: minted.token, expiresAt: minted.expiresAt.toISOString(), expiresIn: minted.expiresIn });
   });
 }

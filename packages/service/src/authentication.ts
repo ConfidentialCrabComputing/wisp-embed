@@ -11,11 +11,11 @@ function digest(value: string): Buffer {
   return createHash("sha256").update(value, "utf8").digest();
 }
 
-export function requireOperator(http: Http, operatorToken: string | undefined, route: string): MiddlewareHandler<Environment> {
+export function requireOperator(http: Http, operatorToken: string | undefined): MiddlewareHandler<Environment> {
   return async (context, next) => {
     const presented = context.req.header(operatorTokenHeader);
     if (operatorToken === undefined || presented === undefined || !timingSafeEqual(digest(presented), digest(operatorToken))) {
-      return http.fail(context, route, 401, "unauthenticated");
+      return http.fail(context, 401, "unauthenticated");
     }
     await next();
   };
@@ -23,7 +23,7 @@ export function requireOperator(http: Http, operatorToken: string | undefined, r
 
 export type KeyAccess = "anyKey" | "fullAccess";
 
-export function requireKey(http: Http, db: Queryable, verifierKey: Buffer, route: string, access: KeyAccess): MiddlewareHandler<Environment> {
+export function requireKey(http: Http, db: Queryable, verifierKey: Buffer, access: KeyAccess): MiddlewareHandler<Environment> {
   return async (context, next) => {
     const [scheme, presented, ...rest] = (context.req.header("authorization") ?? "").split(" ");
     let principal: Principal | undefined;
@@ -31,13 +31,13 @@ export function requireKey(http: Http, db: Queryable, verifierKey: Buffer, route
       principal = await authenticate(db, verifierKey, presented);
     }
     if (!principal) {
-      return http.fail(context, route, 401, "unauthenticated");
+      return http.fail(context, 401, "unauthenticated");
     }
     if (access === "fullAccess" && principal.assistantIDs !== null) {
-      return http.fail(context, route, 403, "forbidden");
+      return http.fail(context, 403, "forbidden");
     }
     if (!(await recordUse(db, principal))) {
-      return http.fail(context, route, 401, "unauthenticated");
+      return http.fail(context, 401, "unauthenticated");
     }
     context.set("principal", principal);
     await next();

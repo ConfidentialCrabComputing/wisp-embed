@@ -1,5 +1,6 @@
+import type { ChannelErrorCode } from "@wisp-embed/protocol/channelConstants";
+
 export type Outcome =
-  | "completed"
   | "assistantNotFound"
   | "organizationNotFound"
   | "apiKeyNotFound"
@@ -8,15 +9,12 @@ export type Outcome =
   | "forbidden"
   | "tokenExpired"
   | "originNotAllowed"
-  | "preflightRefused"
   | "conversationNotFound"
   | "imageNotFound"
   | "turnInProgress"
   | "toolResultsRequired"
   | "toolResultsMismatch"
   | "toolCallsInvalid"
-  | "turnExpired"
-  | "conversationDeleted"
   | "turnTimedOut"
   | "answerTooLong"
   | "invalidRequest"
@@ -33,7 +31,6 @@ export type Outcome =
   | "proxyQuota"
   | "proxyRateLimited"
   | "usageMissing"
-  | "limit"
   | "modelMismatch"
   | "metadataInvalid"
   | "streamMalformed"
@@ -51,6 +48,21 @@ export interface LogRecord {
 
 export type LogSink = (record: LogRecord) => void;
 
-export const stderrSink: LogSink = (record) => {
+export type ChannelRoute = "handshake" | "tunnel";
+
+export interface ChannelLogRecord {
+  route: ChannelRoute;
+  status: number;
+  durationMs: number;
+  channelError?: ChannelErrorCode;
+}
+
+export type ChannelLogSink = (record: ChannelLogRecord) => void;
+
+export type ServiceLogRecord = LogRecord | ChannelLogRecord;
+
+export type ServiceLogSink = (record: ServiceLogRecord) => void;
+
+export const stderrSink: ServiceLogSink = (record) => {
   process.stderr.write(`${JSON.stringify(record)}\n`);
 };

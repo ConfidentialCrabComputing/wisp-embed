@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAssistantClient } from "../src/client.js";
 import type { AssistantClient } from "../src/client.js";
+import { sealedFetch, trustingVerifier } from "./helpers/sealedFetch.js";
 
 const opened: AssistantClient[] = [];
 
@@ -39,7 +40,7 @@ const started = event(1, { kind: "turn.started", turnID: "t", expiresAt: "2099-0
 
 function conversationAnswering(response: () => Response | Promise<Response>) {
   const fetcher = vi.fn<typeof fetch>(async () => response());
-  const client = createAssistantClient({ serviceURL: "https://embed.example/", assistantID: "a b", getSessionToken, fetch: fetcher });
+  const client = createAssistantClient({ serviceURL: "https://embed.example/", assistantID: "a b", getSessionToken, fetch: sealedFetch(fetcher), verification: trustingVerifier });
   opened.push(client);
   return { fetcher, conversation: client.openConversation("c") };
 }
@@ -56,7 +57,7 @@ describe("a Conversation", () => {
     ]);
     const [url, init] = fetcher.mock.calls[0] ?? [];
     expect(url).toBe("https://embed.example/v1/assistants/a%20b/conversations/c/turns");
-    expect(init).toMatchObject({ method: "POST", credentials: "omit", body: JSON.stringify({ message: { text: "Hello" } }) });
+    expect(init).toMatchObject({ method: "POST", body: JSON.stringify({ message: { text: "Hello" } }) });
     expect(init?.headers).toEqual({ authorization: "Bearer wst_test", "content-type": "application/json", accept: "text/event-stream" });
   });
 
@@ -83,9 +84,9 @@ describe("a Conversation", () => {
     }
   });
 
-  it("reports a lost connection when the stream ends early, breaks or never starts", async () => {
+  it("reports a broken stream when it ends early or breaks, and a lost response when it never starts", async () => {
     const ended = conversationAnswering(() => sse([]));
-    expect(await ended.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "connectionLost" });
+    expect(await ended.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "streamBroken" });
     const broken = conversationAnswering(
       () =>
         new Response(
@@ -96,14 +97,29 @@ describe("a Conversation", () => {
           }),
         ),
     );
-    expect(await broken.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "connectionLost" });
+    expect(await broken.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "streamBroken" });
     const offline = conversationAnswering(() => Promise.reject(new TypeError("offline")));
-    expect(await offline.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "connectionLost" });
+    expect(await offline.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "responseLost" });
+    const refusedThenBroken = conversationAnswering(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('{"error":'));
+            },
+            pull(controller) {
+              controller.error(new Error("reset"));
+            },
+          }),
+          { status: 500, headers: { "content-type": "text/event-stream" } },
+        ),
+    );
+    expect(await refusedThenBroken.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "streamBroken" });
   });
 
-  it("reports a refused request with its status and never reads its body", async () => {
+  it("reports a refused request with its status and code", async () => {
     const { conversation } = conversationAnswering(() => new Response(JSON.stringify({ error: "assistantNotFound" }), { status: 404 }));
-    expect(await conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 404 });
+    expect(await conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "refused", httpStatus: 404, code: "assistantNotFound" });
   });
 
   it("lets an error thrown by onEvent reach the caller", async () => {
@@ -118,11 +134,11 @@ describe("a Conversation", () => {
   });
 
   it("uses the global fetch by default", async () => {
-    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(sse([started, event(2, { kind: "turn.completed" })]));
-    const client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken });
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(sealedFetch(async () => sse([started, event(2, { kind: "turn.completed" })])));
+    const client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken, verification: trustingVerifier });
     opened.push(client);
     expect(await client.openConversation("c").sendMessage("Hello")).toEqual({ status: "completed", text: "" });
-    expect(spy).toHaveBeenCalledOnce();
+    expect(spy.mock.calls.map(([input]) => new URL(String(input)).pathname.slice(0, 6))).toEqual(["/v1/ha", "/v1/c/"]);
     spy.mockRestore();
   });
 });

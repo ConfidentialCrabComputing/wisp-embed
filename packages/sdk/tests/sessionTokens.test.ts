@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
 import { createAssistantClient } from "../src/client.js";
 import type { AssistantClient } from "../src/client.js";
+import { sealedFetch, trustingVerifier } from "./helpers/sealedFetch.js";
+import { advance } from "./helpers/realTime.js";
 
 const minute = 60 * 1000;
 let client: AssistantClient | undefined;
@@ -33,7 +35,7 @@ function setUp(answers: (() => Response)[] = []) {
     return { token: `wst_${minted}`, expiresIn: 900 };
   });
   const fetcher = vi.fn<typeof fetch>(async () => (answers.shift() ?? completed)());
-  client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken, fetch: fetcher });
+  client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken, fetch: sealedFetch(fetcher), verification: trustingVerifier });
   const conversation = client.openConversation("c");
   const sentWith = () => fetcher.mock.calls.map(([, init]) => (init?.headers as Record<string, string>).authorization);
   return { getSessionToken, fetcher, sentWith, conversation, client };
@@ -50,9 +52,9 @@ describe("Session Tokens in the SDK", () => {
   it("renews two minutes before expiry, counted from when the token arrived", async () => {
     const { getSessionToken, sentWith, conversation } = setUp();
     await conversation.sendMessage("Hi");
-    await vi.advanceTimersByTimeAsync(13 * minute - 1);
+    await advance(13 * minute - 1);
     expect(getSessionToken).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1);
+    await advance(1);
     expect(getSessionToken).toHaveBeenCalledTimes(2);
     await conversation.sendMessage("Again");
     expect(sentWith()).toEqual(["Bearer wst_1", "Bearer wst_2"]);
@@ -73,7 +75,7 @@ describe("Session Tokens in the SDK", () => {
     expect(once.sentWith()).toEqual(["Bearer wst_1", "Bearer wst_2"]);
     once.client.close();
     const twice = setUp([expired, expired]);
-    expect(await twice.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", httpStatus: 401 });
+    expect(await twice.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", httpStatus: 401, code: "tokenExpired" });
     expect(twice.sentWith()).toEqual(["Bearer wst_1", "Bearer wst_2"]);
   });
 
@@ -98,7 +100,7 @@ describe("Session Tokens in the SDK", () => {
     ];
     for (const getSessionToken of failing) {
       const fetcher = vi.fn<typeof fetch>();
-      const refused = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken: getSessionToken as () => Promise<SessionToken>, fetch: fetcher });
+      const refused = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken: getSessionToken as () => Promise<SessionToken>, fetch: sealedFetch(fetcher), verification: trustingVerifier });
       expect(await refused.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated" });
       expect(fetcher).not.toHaveBeenCalled();
       refused.close();
@@ -112,7 +114,7 @@ describe("Session Tokens in the SDK", () => {
         throw new Error("not ready");
       })
       .mockResolvedValue({ token: "wst_ok", expiresIn: 900 });
-    client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken, fetch: vi.fn<typeof fetch>(async () => completed()) });
+    client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken, fetch: sealedFetch(vi.fn<typeof fetch>(async () => completed())), verification: trustingVerifier });
     const conversation = client.openConversation("c");
     expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated" });
     expect(await conversation.sendMessage("Hi")).toEqual({ status: "completed", text: "" });
@@ -121,19 +123,19 @@ describe("Session Tokens in the SDK", () => {
 
   it("reports an unauthenticated answer that is not an expiry, without retrying", async () => {
     const { getSessionToken, conversation } = setUp([() => new Response(JSON.stringify({ error: "unauthenticated" }), { status: 401 })]);
-    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", httpStatus: 401 });
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", httpStatus: 401, code: "unauthenticated" });
     expect(getSessionToken).toHaveBeenCalledTimes(1);
   });
 
   it("settles a request still waiting for its token when closed, and stops renewing", async () => {
     let release: (value: SessionToken) => void = () => undefined;
     const getSessionToken = vi.fn(() => new Promise<SessionToken>((resolve) => (release = resolve)));
-    client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken, fetch: vi.fn<typeof fetch>(async () => completed()) });
+    client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken, fetch: sealedFetch(vi.fn<typeof fetch>(async () => completed())), verification: trustingVerifier });
     const pending = client.openConversation("c").sendMessage("Hi");
     client.close();
     release({ token: "wst_late", expiresIn: 900 });
-    expect(await pending).toEqual({ status: "failed", reason: "connectionLost" });
-    await vi.advanceTimersByTimeAsync(30 * minute);
+    expect(await pending).toEqual({ status: "failed", reason: "aborted" });
+    await advance(30 * minute);
     expect(getSessionToken).toHaveBeenCalledTimes(1);
   });
 });

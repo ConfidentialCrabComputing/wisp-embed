@@ -125,7 +125,6 @@ describe("a Conversation longer than the model's context", () => {
     expect([firstQuestion(refused), firstQuestion(retried) !== "m0"]).toEqual(["m0", true]);
     expect(await stack.conversation.sendMessage("and another")).toEqual({ status: "completed", text: "fits" });
     expect(firstQuestion(requestBodies(stack.fake).at(-1))).toBe(firstQuestion(retried));
-    expect(stack.logs.filter((record) => record.route.endsWith("/turns")).map((record) => record.outcome)).toEqual(["completed", "completed", "completed", "completed", "completed"]);
   });
 
   it("retries within the Turn's own deadline, not a fresh one", async () => {
@@ -144,7 +143,6 @@ describe("a Conversation longer than the model's context", () => {
       },
     });
     expect(await stack.conversation.sendMessage("slow")).toEqual({ status: "failed", reason: "modelFailed" });
-    expect(stack.logs.filter((record) => record.route.endsWith("/turns")).at(-1)?.outcome).toBe("turnTimedOut");
     expect(modelRequests(stack.fake).filter((request) => request.body.includes("slow"))).toHaveLength(2);
   });
 
@@ -164,7 +162,6 @@ describe("a Conversation longer than the model's context", () => {
     expect(modelRequests(stack.fake)).toHaveLength(before + 4);
     const { entries } = await stack.conversation.read();
     expect(entries.filter((entry) => entry.kind === "turnFailed").map((entry) => entry.kind === "turnFailed" && entry.reason)).toEqual(["contextTooLong", "modelUnavailable"]);
-    expect(stack.logs.filter((record) => record.route.endsWith("/turns")).map((record) => record.outcome).slice(-3)).toEqual(["contextTooLong", "contextTooLong", "proxyRejected"]);
   });
 
   it("fails as contextTooLong without calling the model when the current exchange alone cannot fit", async () => {

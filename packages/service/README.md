@@ -1,6 +1,17 @@
 # Wisp Embed service
 
-Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), the Client Tool round trip (ticket 15), dropped, timed-out and interrupted calls (ticket 16), request assembly (ticket 17), images in messages (ticket 18), limits and the usage ledger (ticket 19), retention (ticket 20), and one streamed Turn per request (ticket 09).
+Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), the Client Tool round trip (ticket 15), dropped, timed-out and interrupted calls (ticket 16), request assembly (ticket 17), images in messages (ticket 18), limits and the usage ledger (ticket 19), retention and backend erasure (ticket 20), the encrypted channel (ticket 21), and one streamed Turn per request (ticket 09).
+
+## Encrypted channel
+
+The service listens on two routes only, `POST /v1/handshake` and `POST /v1/c/{channelID}`, with their preflights; every other public path answers 404. Every route below is reached sealed inside that tunnel, as `docs/spec/encrypted-channel.md` specifies.
+
+- **Quotes:** each handshake gets a fresh enclave key and channel ID, and a quote over them from dstack (`DSTACK_ENDPOINT`, the simulator in local development). Tests inject a TDX-layout fake.
+- **State:** channels live in memory, at most `MAX_CHANNELS`, the oldest evicted first, never one with a response in flight. After a restart or an eviction a frame gets `unknown_channel` and the client opens a new channel.
+- **`busy`:** a 429 with `Retry-After` when handshakes exceed `HANDSHAKES_PER_SECOND` (burst `HANDSHAKE_BURST`), when `MAX_PENDING_QUOTES` quotes are pending, or when `MAX_OPEN_RESPONSES` responses are open.
+- **CORS:** both routes answer any origin with the specification's fixed headers and never use cookies. Inner responses carry no CORS header.
+- **Origin:** the router takes the outer request's `Origin` as the request's origin, and ignores an `origin` sealed inside.
+- **Clients:** the browser uses `createAssistantClient` from `@wisp-embed/sdk/client`; the Organization's backend uses `createServerClient` from `@wisp-embed/server/serverClient`. Both take `verification`, which is `"off"` only for `localhost`, `127.0.0.1` or `[::1]` until ticket 22 verifies attestation. The service must not be deployed until then.
 
 ## Operator
 
@@ -18,7 +29,7 @@ The Organization uses its bootstrap key to create its own keys, then revokes it.
 
 Every route takes `Authorization: Bearer wek_…`. A missing, unknown, revoked or wrong key gets the same 401.
 
-These routes carry prompts, so ADR 0001 puts them behind the encrypted channel (ticket 21). Until then they are plain HTTP, like the rest of this service, which must not be deployed.
+These routes carry prompts, so ADR 0001 puts them behind the encrypted channel: the API key and every body travel sealed.
 
 | Route | Answer |
 |---|---|
@@ -33,7 +44,10 @@ These routes carry prompts, so ADR 0001 puts them behind the encrypted channel (
 | `DELETE /v1/api-keys/{keyID}` | 204: the key is refused from its next request on. 409 for the Organization's last key that reaches every Assistant. |
 | `GET /v1/models` | `{models: [{modelID, label, default, images, price, regions}]}`, for any key |
 | `POST /v1/assistants/{assistantID}/session-tokens` `{endUserID, promptVariables?}` | 201 `{token, expiresAt, expiresIn}`, for a key that reaches the Assistant |
+| `POST /v1/assistants/{assistantID}/end-user-conversations/search` `{endUserID, cursor?, limit?}` | `{conversations: [{conversationID, createdAt, lastMessageAt, messageCount}], nextCursor?}`: one End User's Conversations on the Assistant, newest activity first, `limit` 1 to 100 (default 50). An unknown End User gets an empty list |
+| `POST /v1/assistants/{assistantID}/end-user-conversations/delete` `{endUserID, conversationIDs?}` | `{deletedCount}`: the named Conversations of that End User, or all of them on the Assistant when `conversationIDs` (1 to 100) is omitted. IDs of another End User or Assistant delete nothing |
 
+- **Erasure:** the End User ID travels only in the sealed body, never in a path or query. Answers hold IDs, dates and the number of stored entries, never content or titles. Deletion is immediate, and the usage ledger keeps its rows. Session Tokens get 401.
 - A key with `assistantIDs` reaches only those Assistants. Without them, it reaches all of the Organization's Assistants.
 - Only a key that reaches all Assistants may create Assistants and create, list or revoke keys. A limited key gets 403.
 - An Assistant of another Organization, outside the key's list, or unknown gets the same 404.
@@ -106,7 +120,7 @@ So a database row cannot be forged, moved to another Organization or widened wit
 
 ## Session Tokens
 
-The Organization's backend mints a Session Token for one End User of one Assistant with `mintSessionToken` from `@wisp-embed/server/sessionTokens` (or the route above), and hands only the token to its browser. The browser SDK takes a callback that fetches one, never an API key.
+The Organization's backend mints a Session Token for one End User of one Assistant with `createServerClient({serviceURL, apiKey, verification}).mintSessionToken({assistantID, endUserID, promptVariables})` from `@wisp-embed/server/serverClient` (or the route above), and hands only the token to its browser. The browser SDK takes a callback that fetches one, never an API key.
 
 - **Format:** the token is opaque, `wst_` + AES-256-GCM over the Organization, Assistant, End User id, Prompt Variables, issue and expiry times. The key is derived from `ROOT_KEY` for this purpose alone. It lives 15 minutes and is checked without the database.
 - **Minting:**
@@ -242,9 +256,8 @@ Everything an Organization or an End User writes is sealed inside the service be
 - **Credentials:** a missing, forged or tampered token, a token for another Assistant, or an API key gets 401 `unauthenticated`. An expired token gets 401 `tokenExpired`.
   - An authentic token loads the Assistant (404 once it is deleted) only during its life and for five minutes after.
   - Older ones are refused without any database lookup.
-- **Origins:** a request with an `Origin` must come from one of the Assistant's `allowedOrigins`, exactly, otherwise 403 `originNotAllowed` (`null` included). A request without `Origin` comes from a script, not a browser, and is accepted.
-- **CORS:** only the browser routes have CORS. Each preflight answers an allowed origin asking for that route's methods with `authorization` and `content-type`. Every response carries `Vary: Origin`. Once the origin is allowed, every response also carries `Access-Control-Allow-Origin`, errors included, so the SDK can read `tokenExpired`. Credentials (cookies) are never allowed.
-- **Header size:** the largest valid token is about 13 KB in `Authorization`, so the service accepts headers up to 32 KB. Before deployment, verify that the gateway in front of the service accepts the same, and that its access logs redact `Authorization`.
+- **Origins:** an outer request with an `Origin` must come from one of the Assistant's `allowedOrigins`, exactly, otherwise 403 `originNotAllowed` (`null` included). A request without `Origin` comes from a script, not a browser, and is accepted.
+- **Tokens in transit:** the largest valid token is about 13 KB; it travels sealed in the frame, so neither a gateway nor its access logs see it.
 - Each Turn reads the Assistant's current document, so a saved change applies from the next Turn.
 - **Model and provider:** the service pins the model to one evaluated provider at a time (`<provider>:fixed:<model>`), in catalogue order. It moves on to the next provider only when the proxy is unreachable or answers 5xx before the stream starts. Each attempt gets its own `STALL_TIMEOUT_MS`, and an attempt that stays silent longer ends the Turn. The proxy's `metadata` event must name exactly that provider and model, or the Turn fails, so no prompt ever reaches a pair that was not evaluated.
 - **Events:** each `seq` starts at 1 for every Turn and is copied to the SSE `id`.
@@ -257,45 +270,15 @@ Everything an Organization or an End User writes is sealed inside the service be
 - **Usage ledger** (`src/usageLedger.ts`, migration `007`): one row per model call that started streaming, keyed by Turn, kind (`turn` or `title`) and attempt (the context-overflow retry is attempt 1), so a retried insert never counts twice.
   - The tokens are those the provider reports with the stream, as wisp-proxy reads them; cached input is a subset of input, clamped to it, and a later invalid or empty report does not replace a valid one. A call counts once the proxy's metadata names its pinned pair; a call that started without a valid report (broken, stalled, timed out, cut at the title's size, or ending without usage) gets a conservative estimate flagged `estimated`: the request's estimated input and the streamed output at three bytes per token. A call refused or unreachable before streaming used nothing and gets no row.
   - A Turn's rows are stored in the transaction that stores its outcome, before the terminal event, whatever happened to the Conversation; that transaction is tried up to three times, and a retry after a commit that went unacknowledged finds the outcome and answers it. A title call's row is stored, with the same retries, when it settles and before its title is shown, against the Turn it names. Rows survive the Conversation's deletion.
-  - A reply that comes without a valid usage report fails (`modelFailed`, logged `usageMissing`): the service never undercounts in silence.
+  - A reply that comes without a valid usage report fails (`modelFailed`): the service never undercounts in silence.
 - **Limits** (`src/turnLimits.ts`), checked on the database clock in the transaction that admits the Turn, in this order: the Organization's tokens this UTC month against `monthlyTokenLimit`, the End User's tokens on this Assistant this UTC day against `tokensPerEndUserPerDay` (input plus output, cached input included), then the End User's live leases on the Assistant against `concurrentTurnsPerEndUser`.
   - **Holds:** an admitted Turn holds its request's estimated input plus `outputTokens` until it settles; a first exchange then holds the title call's estimate until that call's row replaces it. Open holds count in both token windows, so concurrent Turns cannot all be admitted against the same remainder; a window is closed once used and held tokens reach the limit, so it is passed by at most one Turn and its title. Admissions of one Organization wait for each other only while the limits are checked and the lease and hold taken, after the message, its images and the request are ready. A hold expires with its Turn's lease (the title's after two minutes), and expired holds are dropped.
-  - **Refusal:** a 200 event stream with one event, `{seq: 1, kind: "turn.limit", scope, retryAt}`, logged `limit`. `scope` is `organizationMonth` (retry at the next UTC month), `endUserDay` (the next UTC midnight) or `concurrentTurns` (five seconds). A refused message stores nothing; refused results are stored, with their Contextual Updates, without calling the model, and the next message's request reads them.
-- **Proxy failures:** a 402 (the proxy's account has no allowance left) fails `modelUnavailable`, logged `proxyQuota`; a 429 `proxyRateLimited`; another 4xx `proxyRejected`; a 5xx from every provider (upstream or attestation failures) `proxyUnavailable`; no answer `proxyUnreachable`. Never `limit`, which is only the service's own. The single proxy account must have no daily or weekly window, and every `proxyQuota` should alert.
+  - **Refusal:** a 200 event stream with one event, `{seq: 1, kind: "turn.limit", scope, retryAt}`. `scope` is `organizationMonth` (retry at the next UTC month), `endUserDay` (the next UTC midnight) or `concurrentTurns` (five seconds). A refused message stores nothing; refused results are stored, with their Contextual Updates, without calling the model, and the next message's request reads them.
+- **Proxy failures:** a 402 (the proxy's account has no allowance left), a 429, another 4xx, a 5xx from every provider (upstream or attestation failures) and no answer all fail `modelUnavailable`. Never `limit`, which is only the service's own. The single proxy account must have no daily or weekly window; logs carry no Turn outcome, so its allowance is watched on the proxy's side.
 
 ## SDK
 
-```ts
-const client = createAssistantClient({ serviceURL, assistantID, getSessionToken });
-const conversation = await client.createConversation({ contextualUpdates: ["On the invoices page"] });
-await conversation.addContextualUpdate("Selected invoice INV-42");   // stored, no model call
-await conversation.sendMessage("Hi", { onEvent, contextualUpdates }); // { status: "completed", text }, { status: "failed", reason } or { status: "limit", scope, retryAt }
-await conversation.sendMessage("This invoice", { images: [file] });  // JPEG, PNG or WEBP Blobs
-await conversation.readImage(sequence, position);                   // a Blob of the image's type
-await client.capabilities();                                         // { maxMessageBytes, images: { readable, … } }
-await client.listConversations({ cursor });
-await client.openConversation(conversationID).read();
-await client.deleteConversation(conversationID);
-client.registerTool("getBalance", async ({ currency }, { signal }) => fetchBalance(currency, signal));
-client.unregisterTool("getBalance");
-client.close();
-```
-
-- **Client Tools:** when a Turn ends on calls, `sendMessage` runs every call at once and opens one results Turn with all of them in call order, until the model answers; it resolves with that final outcome, and `onEvent` sees the events of every Turn. A returned value becomes `{status: "ok", result}`, a throw `{status: "error", message}`, and a thrown `ToolDeclined` (from `@wisp-embed/sdk/toolRound`; its message defaults to "The End User declined the confirmation card. Nothing was saved.") `{status: "declined", message}`, for an End User who refused the action. A call with a `problem`, or without a registered handler, gets an error result, with the violations when there are some, and never runs a handler. `close()` or the caller's abort stops the wait and sends nothing.
-- **Every call ends with one result.** Each handler gets its own `AbortSignal`. Until the call is stopped, a returned value or a throw is its real result. A timeout or a newer message stops it, aborting its signal, with two seconds of grace from that stop: a value returned within them is kept; a throw after the stop, or nothing, gives the uncertain status; anything later is ignored and sends nothing. Results that settled before a stop are kept. `close()` and the caller's abort are not stops: they end the wait at once, and nothing is sent.
-  - **Timeout:** the call is stopped once its deadline (`timeoutSeconds`) has passed by the clock, when its timer fires; a timer the browser woke late stops it then, and a timer woken early waits again. A call stopped this way that returns nothing becomes `timed_out`.
-  - **New message:** sending a message while a round runs stops its handlers, which otherwise become `cancelled`; their results are sent in one results Turn, which the model answers, and then the message is sent. A round the superseded chain still receives is answered `cancelled` at once, without running a handler (a call with a `problem`, or without a handler, keeps its error). Messages keep the order they were sent in. A send whose signal is already aborted stops nothing.
-  - **Reload, closed tab, other device:** `read()` closes a round that no Turn of this client is handling, and whose results Turn is not open, as `interrupted` (a call the service marked with a problem keeps its error), without running a handler; it waits for the model's answer and returns the history read again. A round that answer ends on is declined with an error result, without running anything, since reading history never runs a tool. If that closure cannot be sent, `read()` returns the history as it is, and the next `read()` tries again. A message refused with 409 `toolResultsRequired` does the same with the caller's signal and `onEvent`, then is sent again once the service has taken the interrupted results; otherwise the send fails with the closure's failure. Opening the Conversation on a second page while the first still runs the round closes it too; the first page's results are then refused.
-  - **Results refused** (`toolResultsMismatch` or `turnInProgress`, another page answered first): the send stops there and fails with `code`; nothing is sent again, and `read()` gives the stored state.
-- **Contextual Updates:** the SDK refuses, with a `RangeError` and before any request, an empty one, one over 4 KB of UTF-8 or more than 10 at once; a refused `sendMessage` stops nothing that runs. They ride only with the message's Turn, also when it is sent again after closing a stale round. `addContextualUpdate` takes its place in the Conversation's order like a message: it is stored after a send already running (its tool rounds included), and before a message sent after it.
-- **Images:** `sendMessage(text, {images})` takes `Blob`s (a `File` is one) whose `type` is their media type. It reads the Assistant's capabilities, then runs the service's checks on each file's bytes and refuses, before sending anything, with an `InvalidMessage` (from `@wisp-embed/sdk/messageImages`) whose `reason` is `imagesNotReadable`, `tooManyImages`, `imageTypeNotAllowed`, `imageTooLarge`, `imageTypeMismatch`, `imageTruncated` or `imageMalformed`, with the image's `imageIndex`. A text over 16 KB is refused the same way (`textTooLong`) before any request. A failed capabilities read is the send's failed outcome.
-  - The message takes its place in the Conversation's order when called, but stops a running round only once its images pass: a refused one stops nothing, and a message sent meanwhile still comes after it.
-  - `readImage(sequence, position)` reads one image of the history when the UI needs it.
-- **Failures:** a 409 keeps the service's code in `code`, such as `turnInProgress`.
-- **Deleted Conversation:** a Conversation deleted during a Turn, by the retention sweep or by the End User, ends it with `{status: "failed", reason: "conversationDeleted"}` while its stream lasts. When the stream was lost first, or for a results Turn sent after the deletion, the same deletion is `{status: "failed", reason: "requestRejected", httpStatus: 404}`. A host handles both.
-- **Limits:** a Turn refused by a limit resolves `{status: "limit", scope, retryAt}`, so the Organization can tell the End User when to come back. When it answers a round's results, the chain ends there; the results are stored, and the next message's request reads them.
-- **One send at a time:** a message sent on a Conversation while the client is still answering an earlier one, its Client Tools included, waits for that answer.
-- **Lost streams:** a Turn recovered from history that ended on calls runs them only while they are still outstanding.
+The browser SDK (`@wisp-embed/sdk`) is described in `packages/sdk/README.md`.
 
 ## Running
 
@@ -316,16 +299,19 @@ pnpm --filter @wisp-embed/service start
 | `HOST`, `PORT`, `STALL_TIMEOUT_MS` | Defaults `127.0.0.1`, `8787` and `60000` (longest silence of the model stream before the Turn fails). |
 | `TURN_TIMEOUT_MS` | Longest whole model call of a Turn; default `300000`. The Turn's lease ends 30 s later. |
 | `RETENTION_SWEEP_MS` | Time between the starts of two retention sweeps; default `60000`. |
+| `MAX_CHANNELS`, `MAX_OPEN_RESPONSES` | Live channels and open tunnel responses; defaults `10000` and `2000`. |
+| `HANDSHAKES_PER_SECOND`, `HANDSHAKE_BURST`, `MAX_PENDING_QUOTES` | The handshake token bucket and the quotes waiting on dstack; defaults `10`, `30` and `16`. |
+| `DSTACK_ENDPOINT` | dstack's socket or URL; the SDK's default when unset. |
 
 Clerk rotates the refresh token on every refresh, and reusing an old one revokes the whole Clerk session.
 - `PROXY_REFRESH_TOKEN` therefore only seeds the first refresh; the rotated token stays in memory.
-- After a restart, the variable needs a freshly issued token. Until then every Turn fails and logs `proxyAuthRefused`, where a transient Clerk failure logs `proxyAuthFailed`.
+- After a restart, the variable needs a freshly issued token. Until then every Turn fails `modelUnavailable`.
 - Never run two processes with the same token.
 
 Ticket 01's service credential replaces this.
 
-Logs are JSON lines on stderr with the route template (or `retention sweep`), status, duration and a fixed outcome code. They never contain content, ids, keys or tokens.
+Logs are JSON lines on stderr: one per outer request, `{route: "handshake" | "tunnel", status, durationMs, channelError?}`, measured when its response ends, and the retention sweep's outcomes under `retention sweep`. Nothing from inside a seal reaches them: no inner route, status, outcome, content, ID, key or token.
 
 ## Tests
 
-`pnpm test` runs the SDK and the HTTP API against the service in process. It uses a fake wisp-proxy (`tests/helpers/fakeProxy.ts`) and the compose PostgreSQL on `127.0.0.1:5441`. Set `TEST_DATABASE_URL` to use another database. The schema test creates and drops a temporary database, so that role needs `CREATEDB`.
+`pnpm test` runs the SDK and the HTTP API against the service in process, through its channel with verification off and a fake TDX quote (`tests/helpers/fakeEnclave.ts`, `tests/helpers/sealed.ts`). It uses a fake wisp-proxy (`tests/helpers/fakeProxy.ts`) and the compose PostgreSQL on `127.0.0.1:5441`. Set `TEST_DATABASE_URL` to use another database. `pnpm test:browser` runs, in headless Chromium through Playwright, the specification vectors (protocol and SDK) and a real round trip from the SDK on a page to the service through a recording forwarder, cross-origin and from the page's own origin. The schema test creates and drops a temporary database, so that role needs `CREATEDB`.

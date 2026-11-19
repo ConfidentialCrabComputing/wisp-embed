@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { graceMs } from "../src/toolRound.js";
 import { cancelled, hanging } from "./helpers/handlers.js";
 import { entry, json, record, scripted, sse, started, storedCall, toolCall } from "./helpers/scripted.js";
+import { advance } from "./helpers/realTime.js";
 
 const roundEnd = { kind: "turn.toolResultsRequired" };
 const completed = (text: string) => [{ kind: "text.delta", text }, { kind: "turn.completed" }];
@@ -28,7 +29,7 @@ describe("a new message while a round runs", () => {
     await vi.waitFor(() => expect(signals).toHaveLength(1));
     const second = conversation.sendMessage("B");
     expect(signals[0]?.aborted).toBe(true);
-    await vi.advanceTimersByTimeAsync(graceMs);
+    await advance(graceMs);
     expect([await first, await second]).toEqual([
       { status: "completed", text: "Stopped" },
       { status: "completed", text: "Answer to B" },
@@ -49,7 +50,7 @@ describe("a new message while a round runs", () => {
     const first = conversation.sendMessage("A");
     await vi.waitFor(() => expect(signals).toHaveLength(1));
     const second = conversation.sendMessage("B");
-    await vi.advanceTimersByTimeAsync(graceMs);
+    await advance(graceMs);
     expect([await first, await second]).toEqual([
       { status: "completed", text: "Stopped" },
       { status: "completed", text: "Answer to B" },
@@ -66,10 +67,10 @@ describe("a new message while a round runs", () => {
     const first = conversation.sendMessage("A");
     await vi.waitFor(() => expect(bodies).toHaveLength(1));
     const second = conversation.sendMessage("B");
-    await vi.advanceTimersByTimeAsync(graceMs + 1);
+    await advance(graceMs + 1);
     await Promise.all([first, second]);
     release("too late");
-    await vi.advanceTimersByTimeAsync(10);
+    await advance(10);
     expect(bodies).toHaveLength(3);
     expect(JSON.parse(bodies[1] ?? "")).toEqual({ toolResults: { turnID: "t1", results: [{ callID: "c1", outcome: cancelled }] } });
   });
@@ -90,7 +91,7 @@ describe("a new message while a round runs", () => {
     const first = conversation.sendMessage("A");
     await vi.waitFor(() => expect(bodies).toHaveLength(1));
     sent.push(conversation.sendMessage("B"));
-    await vi.advanceTimersByTimeAsync(graceMs);
+    await advance(graceMs);
     await Promise.all([first, ...sent]);
     expect(bodies.map((body) => JSON.parse(body) as { message?: { text: string } }).map((body) => body.message?.text ?? "results")).toEqual(["A", "results", "B", "C"]);
   });
@@ -102,11 +103,11 @@ describe("a new message while a round runs", () => {
     client.registerTool("getBalance", hanging(signals));
     const first = conversation.sendMessage("A");
     await vi.waitFor(() => expect(signals).toHaveLength(1));
-    expect(await conversation.sendMessage("B", { signal: AbortSignal.abort() })).toEqual({ status: "failed", reason: "connectionLost" });
+    expect(await conversation.sendMessage("B", { signal: AbortSignal.abort() })).toEqual({ status: "failed", reason: "aborted" });
     expect(signals[0]?.aborted).toBe(false);
     const third = conversation.sendMessage("C");
     expect(signals[0]?.aborted).toBe(true);
-    await vi.advanceTimersByTimeAsync(graceMs);
+    await advance(graceMs);
     expect([await first, await third]).toEqual([
       { status: "completed", text: "Stopped" },
       { status: "completed", text: "C" },
@@ -120,7 +121,7 @@ describe("a new message while a round runs", () => {
     client.registerTool("getBalance", handler);
     const first = conversation.sendMessage("A");
     await vi.waitFor(() => expect(handler).toHaveBeenCalled());
-    expect(await conversation.sendMessage("B", { signal: AbortSignal.abort() })).toEqual({ status: "failed", reason: "connectionLost" });
+    expect(await conversation.sendMessage("B", { signal: AbortSignal.abort() })).toEqual({ status: "failed", reason: "aborted" });
     release("balance");
     expect(await first).toEqual({ status: "completed", text: "Done" });
   });
@@ -176,7 +177,7 @@ describe("opening a Conversation left with outstanding calls", () => {
 
   it("reports a refused closure instead of sending the message again, and stops when its caller aborts", async () => {
     const refused = scripted([conflict("toolResultsRequired"), () => json(staleRound), conflict("toolResultsMismatch")]);
-    expect(await refused.conversation.sendMessage("Again")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409, code: "toolResultsMismatch" });
+    expect(await refused.conversation.sendMessage("Again")).toEqual({ status: "failed", reason: "refused", httpStatus: 409, code: "toolResultsMismatch" });
     expect(refused.bodies).toHaveLength(3);
     const controller = new AbortController();
     const aborted = scripted([
@@ -186,22 +187,22 @@ describe("opening a Conversation left with outstanding calls", () => {
         return json(staleRound);
       },
     ]);
-    expect(await aborted.conversation.sendMessage("Again", { signal: controller.signal })).toEqual({ status: "failed", reason: "connectionLost" });
+    expect(await aborted.conversation.sendMessage("Again", { signal: controller.signal })).toEqual({ status: "failed", reason: "aborted" });
     expect(aborted.bodies).toHaveLength(2);
   });
 
   it("reports a failed history read or an unsent closure instead of sending the message again", async () => {
     const unreadable = scripted([conflict("toolResultsRequired"), () => new Response("busy", { status: 503 })]);
-    expect(await unreadable.conversation.sendMessage("Again")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 503 });
+    expect(await unreadable.conversation.sendMessage("Again")).toEqual({ status: "failed", reason: "refused", httpStatus: 503 });
     const unsent = scripted([conflict("toolResultsRequired"), () => json(staleRound), () => new Response("busy", { status: 503 })]);
-    expect(await unsent.conversation.sendMessage("Again")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 503 });
+    expect(await unsent.conversation.sendMessage("Again")).toEqual({ status: "failed", reason: "refused", httpStatus: 503 });
     expect(unsent.bodies).toHaveLength(3);
   });
 
   it("reports a refusal met later in the closure chain instead of sending the message again", async () => {
     for (const code of ["toolResultsMismatch", "turnInProgress"]) {
       const { bodies, conversation } = scripted([conflict("toolResultsRequired"), () => json(staleRound), () => sse([started("t2"), { ...toolCall, callID: "c9" }, roundEnd]), conflict(code)]);
-      expect(await conversation.sendMessage("Again")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409, code });
+      expect(await conversation.sendMessage("Again")).toEqual({ status: "failed", reason: "refused", httpStatus: 409, code });
       expect(bodies).toHaveLength(4);
     }
   });
@@ -265,7 +266,7 @@ describe("a round another page closed first", () => {
     for (const code of ["toolResultsMismatch", "turnInProgress"]) {
       const { client, bodies, conversation } = scripted([() => sse([started("t1"), toolCall, roundEnd]), conflict(code)]);
       client.registerTool("getBalance", () => "late result");
-      expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409, code });
+      expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "refused", httpStatus: 409, code });
       expect(bodies).toHaveLength(2);
     }
   });

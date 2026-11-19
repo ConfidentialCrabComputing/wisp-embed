@@ -1,5 +1,5 @@
 import { imagePath } from "@wisp-embed/protocol/image";
-import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
+import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { imageFixtures } from "../../../protocol/tests/fixtures/images.js";
@@ -30,7 +30,7 @@ async function tokenOf(apiKey: string, assistantID: string, endUser = endUserID)
 }
 
 async function read(path: string, token: string, headers: Record<string, string> = {}): Promise<[number, unknown, Headers]> {
-  const response = await fetch(`${stack.service.url}${path}`, { headers: { authorization: `Bearer ${token}`, ...headers } });
+  const response = await serviceFetch(`${stack.service.url}${path}`, { headers: { authorization: `Bearer ${token}`, ...headers } });
   if ((response.headers.get("content-type") ?? "").startsWith("application/json")) {
     return [response.status, await response.json(), response.headers];
   }
@@ -48,12 +48,7 @@ describe("reading an image", () => {
     const conversationID = await sendBoth();
     const [status, bytes, headers] = await read(imagePath(stack.assistant.assistantID, conversationID, 1, 0), await stack.token(), { origin: "https://app.example.com" });
     expect([status, bytes]).toEqual([200, invoicePNG]);
-    expect(["content-type", "cache-control", "x-content-type-options", "access-control-allow-origin"].map((name) => headers.get(name))).toEqual(["image/png", "no-store", "nosniff", "https://app.example.com"]);
-    const preflight = await fetch(`${stack.service.url}${imagePath(stack.assistant.assistantID, conversationID, 1, 0)}`, {
-      method: "OPTIONS",
-      headers: { origin: "https://app.example.com", "access-control-request-method": "GET", "access-control-request-headers": "authorization" },
-    });
-    expect([preflight.status, preflight.headers.get("access-control-allow-methods")]).toEqual([204, "GET"]);
+    expect(["content-type", "cache-control", "x-content-type-options"].map((name) => headers.get(name))).toEqual(["image/png", "no-store", "nosniff"]);
   });
 
   it("answers not found to another End User, Assistant or Organization, and for a position, entry or path no image has", async () => {
@@ -88,7 +83,7 @@ describe("an image row moved or altered in PostgreSQL", () => {
     const rows = (await database.query<{ position: number; content: Buffer }>("SELECT position, content FROM conversation_images WHERE conversation_id = $1 ORDER BY position", [conversationID])).rows;
     const [first, second] = rows.map((row) => row.content);
     const setContent = (position: number, content: Buffer | undefined) => database.query("UPDATE conversation_images SET content = $3 WHERE conversation_id = $1 AND sequence = 1 AND position = $2", [conversationID, position, content]);
-    const turn = async () => (await fetch(`${stack.service.url}/v1/assistants/${stack.assistant.assistantID}/conversations/${conversationID}/turns`, {
+    const turn = async () => (await serviceFetch(`${stack.service.url}/v1/assistants/${stack.assistant.assistantID}/conversations/${conversationID}/turns`, {
       method: "POST",
       headers: { authorization: `Bearer ${owner}`, "content-type": "application/json" },
       body: JSON.stringify({ message: { text: "Next" } }),

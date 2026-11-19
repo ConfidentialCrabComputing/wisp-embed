@@ -11,18 +11,28 @@
     "./contextualUpdate": "./src/contextualUpdate.ts",
     "./image": "./src/image.ts",
     "./capabilities": "./src/capabilities.ts",
-    "./imageHeader": "./src/imageHeader.ts"
+    "./imageHeader": "./src/imageHeader.ts",
+    "./channelConstants": "./src/channelConstants.ts",
+    "./channelBytes": "./src/channelBytes.ts",
+    "./channelKeys": "./src/channelKeys.ts",
+    "./channelSeal": "./src/channelSeal.ts",
+    "./channelFrames": "./src/channelFrames.ts",
+    "./channelRetryAfter": "./src/channelRetryAfter.ts",
+    "./tdxReportData": "./src/tdxReportData.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@vitest/browser-playwright": "4.1.12",
     "@vitest/coverage-v8": "^4.1.12",
+    "playwright": "1.60.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
   }

@@ -4,6 +4,8 @@ import { createAssistantClient } from "../src/client.js";
 import { graceMs } from "../src/toolRound.js";
 import { cancelled, hanging } from "./helpers/handlers.js";
 import { json, scripted, sse, started, toolCall } from "./helpers/scripted.js";
+import { sealedFetch, trustingVerifier } from "./helpers/sealedFetch.js";
+import { advance } from "./helpers/realTime.js";
 
 const capabilities = (images: Partial<{ readable: boolean; maxImageBytes: number; maxImagesPerMessage: number }> = {}) => () =>
   json({ maxMessageBytes: 16_384, images: { readable: true, mediaTypes: ["image/jpeg", "image/png", "image/webp"], maxImageBytes: 2_097_152, maxImagesPerMessage: 5, ...images } });
@@ -57,7 +59,7 @@ describe("images in a message", () => {
     const { urls, bodies, conversation } = scripted([() => new Response(null, { status: 503 }), completed("t1", "Long")]);
     await expect(conversation.sendMessage(`${"é".repeat(8_192)}a`)).rejects.toMatchObject({ name: "InvalidMessage", reason: "textTooLong" });
     expect(urls).toEqual([]);
-    expect(await conversation.sendMessage("Look", { images: [file(png, "image/png")] })).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 503 });
+    expect(await conversation.sendMessage("Look", { images: [file(png, "image/png")] })).toEqual({ status: "failed", reason: "refused", httpStatus: 503 });
     expect(urls).toHaveLength(1);
     expect(await conversation.sendMessage("é".repeat(8_192))).toEqual({ status: "completed", text: "Long" });
     expect(JSON.parse(bodies[1] ?? "")).toEqual({ message: { text: "é".repeat(8_192) } });
@@ -85,7 +87,7 @@ describe("images in a message", () => {
     expect(signals[0]?.aborted).toBe(false);
     await vi.waitFor(() => expect(signals[0]?.aborted).toBe(true));
     const after = conversation.sendMessage("After");
-    await vi.advanceTimersByTimeAsync(graceMs);
+    await advance(graceMs);
     expect([await first, await withImage, await after]).toEqual([
       { status: "completed", text: "Stopped" },
       { status: "completed", text: "Seen" },
@@ -109,7 +111,7 @@ describe("images in a message", () => {
     const withImage = conversation.sendMessage("Good", { images: [file(png, "image/png")] });
     const after = conversation.sendMessage("After");
     expect(signals[0]?.aborted).toBe(true);
-    await vi.advanceTimersByTimeAsync(graceMs);
+    await advance(graceMs);
     await Promise.all([first, withImage, after]);
     expect(bodies.filter((body) => body !== "").map((body) => (JSON.parse(body) as { message?: { text: string } }).message?.text)).toEqual(["A", undefined, "Good", "After"]);
   });
@@ -122,16 +124,16 @@ describe("an image message stopped", () => {
       urls.push(String(input));
       return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
     });
-    const client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken: async () => ({ token: "wst_test", expiresIn: 900 }), fetch: fetcher });
+    const client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken: async () => ({ token: "wst_test", expiresIn: 900 }), fetch: sealedFetch(fetcher), verification: trustingVerifier });
     const conversation = client.openConversation("c");
     const images = [file(png, "image/png")];
-    expect(await conversation.sendMessage("Look", { images, signal: AbortSignal.abort() })).toEqual({ status: "failed", reason: "connectionLost" });
+    expect(await conversation.sendMessage("Look", { images, signal: AbortSignal.abort() })).toEqual({ status: "failed", reason: "aborted" });
     expect(urls).toEqual([]);
     const controller = new AbortController();
     const pending = conversation.sendMessage("Look", { images, signal: controller.signal });
     await vi.waitFor(() => expect(urls).toHaveLength(1));
     controller.abort();
-    expect(await pending).toEqual({ status: "failed", reason: "connectionLost" });
+    expect(await pending).toEqual({ status: "failed", reason: "aborted" });
     client.close();
   });
 });
@@ -149,6 +151,6 @@ describe("reading", () => {
     const { conversation } = scripted([() => new Response("<svg/>", { headers: { "content-type": "image/svg+xml" } })]);
     await expect(conversation.readImage(1, 0)).rejects.toMatchObject({ reason: "protocolError" });
     const missing = scripted([() => new Response(JSON.stringify({ error: "imageNotFound" }), { status: 404 })]);
-    await expect(missing.conversation.readImage(1, 9)).rejects.toMatchObject({ reason: "requestRejected", httpStatus: 404 });
+    await expect(missing.conversation.readImage(1, 9)).rejects.toMatchObject({ reason: "refused", httpStatus: 404 });
   });
 });

@@ -1,5 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { defaultChannelLimits } from "./channelRoutes.js";
+import type { ChannelLimits } from "./channelRoutes.js";
 
 const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -31,6 +33,12 @@ const environmentSchema = z.object({
   STALL_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
   TURN_TIMEOUT_MS: z.coerce.number().int().positive().default(300_000),
   RETENTION_SWEEP_MS: z.coerce.number().int().positive().default(60_000),
+  MAX_CHANNELS: z.coerce.number().int().positive().default(defaultChannelLimits.maxChannels),
+  MAX_OPEN_RESPONSES: z.coerce.number().int().positive().default(defaultChannelLimits.maxOpenResponses),
+  HANDSHAKES_PER_SECOND: z.coerce.number().positive().default(defaultChannelLimits.handshakesPerSecond),
+  HANDSHAKE_BURST: z.coerce.number().int().positive().default(defaultChannelLimits.handshakeBurst),
+  MAX_PENDING_QUOTES: z.coerce.number().int().positive().default(defaultChannelLimits.maxPendingQuotes),
+  DSTACK_ENDPOINT: z.string().min(1).optional(),
   ROOT_KEY: z
     .string()
     .regex(/^[0-9a-fA-F]{64}$/)
@@ -50,6 +58,8 @@ export interface ServiceConfig {
   stallTimeoutMs: number;
   turnTimeoutMs: number;
   retentionSweepMs: number;
+  channelLimits: ChannelLimits;
+  dstackEndpoint: string | undefined;
   rootKey: Buffer;
   operatorToken: string | undefined;
 }
@@ -73,6 +83,14 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     stallTimeoutMs: values.STALL_TIMEOUT_MS,
     turnTimeoutMs: values.TURN_TIMEOUT_MS,
     retentionSweepMs: values.RETENTION_SWEEP_MS,
+    channelLimits: {
+      maxChannels: values.MAX_CHANNELS,
+      maxOpenResponses: values.MAX_OPEN_RESPONSES,
+      handshakesPerSecond: values.HANDSHAKES_PER_SECOND,
+      handshakeBurst: values.HANDSHAKE_BURST,
+      maxPendingQuotes: values.MAX_PENDING_QUOTES,
+    },
+    dstackEndpoint: values.DSTACK_ENDPOINT,
     rootKey: values.ROOT_KEY,
     operatorToken: values.OPERATOR_TOKEN,
   };

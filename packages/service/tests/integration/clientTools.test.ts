@@ -51,7 +51,6 @@ describe("a Client Tool round trip", () => {
     expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "assistantMessage"]);
     expect(entries[1]).toMatchObject({ text: "", outstanding: false, calls: [{ callID: "call_1", name: "getBalance", arguments: { currency: "EUR" } }] });
     expect(entries[2]).toMatchObject({ results: [{ callID: "call_1", outcome: { status: "ok", result: { balance: 42 } } }] });
-    expect(stack.logs.filter((record) => record.route.endsWith("/turns")).map((record) => record.outcome)).toEqual(["toolResultsRequired", "completed"]);
   });
 
   it("sends a thrown error as an error result, its message bounded to 32 KB", async () => {
@@ -101,7 +100,7 @@ describe("a Client Tool round trip", () => {
       { status: "ok", result: { currency: "USD" } },
       { status: "ok", result: { amount: 12.5 } },
     ]);
-    expect(stack.sdkRequests.filter((request) => request.url.endsWith("/turns"))).toHaveLength(2);
+    expect(stack.sdkRequests).toHaveLength(2);
   });
 
   it("sends a refusal thrown as ToolDeclined as a declined result, framed as data and stored", async () => {

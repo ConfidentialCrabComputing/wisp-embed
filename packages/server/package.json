@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./sessionTokens": "./src/sessionTokens.ts"
+    "./serverClient": "./src/serverClient.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
@@ -11,7 +11,8 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@wisp-embed/protocol": "workspace:*"
+    "@wisp-embed/protocol": "workspace:*",
+    "@wisp-embed/sdk": "workspace:*"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^4.1.12",

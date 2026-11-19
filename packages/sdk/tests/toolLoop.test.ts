@@ -32,7 +32,7 @@ describe("Client Tools in a Conversation", () => {
     expect(handler).toHaveBeenCalledTimes(1);
     const answered = scripted([lost, history(false)]);
     answered.client.registerTool("getBalance", handler);
-    expect(await answered.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "connectionLost" });
+    expect(await answered.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "streamBroken" });
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
@@ -59,7 +59,7 @@ describe("Client Tools in a Conversation", () => {
     const outcome = conversation.sendMessage("Hi");
     await running;
     client.close();
-    expect(await outcome).toEqual({ status: "failed", reason: "connectionLost" });
+    expect(await outcome).toEqual({ status: "failed", reason: "aborted" });
     expect(bodies).toHaveLength(1);
   });
 });

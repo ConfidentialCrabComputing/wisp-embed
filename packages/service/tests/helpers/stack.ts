@@ -5,16 +5,18 @@ import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
 import { createAssistantClient } from "@wisp-embed/sdk/client";
 import type { AssistantClient } from "@wisp-embed/sdk/client";
 import type { Conversation } from "@wisp-embed/sdk/conversation";
-import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
+import { defaultChannelLimits } from "../../src/channelRoutes.js";
 import type { ServiceConfig } from "../../src/config.js";
-import type { LogRecord, LogSink } from "../../src/log.js";
+import type { ServiceLogRecord, ServiceLogSink } from "../../src/log.js";
 import { sweepRoute } from "../../src/retentionSweep.js";
 import { startService } from "../../src/service.js";
 import type { RunningService } from "../../src/service.js";
 import { createTestAssistant, createTestOrganization, operatorToken } from "./api.js";
+import { fakeQuoteSource } from "./fakeEnclave.js";
 import type { TestAssistant, TestOrganization } from "./api.js";
 import { clientID, isTitleRequest, startFakeProxy } from "./fakeProxy.js";
 import type { FakeProxy, RecordedRequest } from "./fakeProxy.js";
+import { mintSessionToken, serviceFetch } from "./sealed.js";
 
 export const databaseURL = process.env.TEST_DATABASE_URL ?? "postgres://wisp:wisp@127.0.0.1:5441/wisp_embed";
 
@@ -38,7 +40,7 @@ export interface Stack {
   organization: TestOrganization;
   key: string;
   assistant: TestAssistant;
-  logs: LogRecord[];
+  logs: ServiceLogRecord[];
   client: AssistantClient;
   conversation: Conversation;
   sdkRequests: { url: string; headers: string; body: string; responseHeaders: string }[];
@@ -48,8 +50,6 @@ export interface Stack {
 }
 
 export const endUserID = "end-user-7c1e";
-
-const mintRoute = "/v1/assistants/:assistantID/session-tokens";
 
 export interface RawFrame {
   eventID: string;
@@ -69,14 +69,20 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     stallTimeoutMs: 300,
     turnTimeoutMs: 20_000,
     retentionSweepMs: 60_000,
+    channelLimits: defaultChannelLimits,
+    dstackEndpoint: undefined,
     rootKey,
     operatorToken,
     ...overrides,
   };
 }
 
+export function startTestService(config: ServiceConfig, log: ServiceLogSink = () => undefined): Promise<RunningService> {
+  return startService(config, log, { quoteSource: fakeQuoteSource() });
+}
+
 export function postTurn(serviceURL: string, path: string, body: string, token: string, headers: Record<string, string> = {}): Promise<Response> {
-  return fetch(`${serviceURL}${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...headers }, body });
+  return serviceFetch(`${serviceURL}${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...headers }, body });
 }
 
 export function modelRequests(fake: FakeProxy): RecordedRequest[] {
@@ -84,7 +90,7 @@ export function modelRequests(fake: FakeProxy): RecordedRequest[] {
 }
 
 export async function createConversationFor(serviceURL: string, apiKey: string, assistantID: string): Promise<{ client: AssistantClient; conversation: Conversation }> {
-  const client = createAssistantClient({ serviceURL, assistantID, getSessionToken: tokenSource(serviceURL, apiKey, assistantID) });
+  const client = createAssistantClient({ serviceURL, assistantID, getSessionToken: tokenSource(serviceURL, apiKey, assistantID), verification: "off" });
   return { client, conversation: await client.createConversation() };
 }
 
@@ -102,15 +108,15 @@ export function rawFrames(body: string): RawFrame[] {
     });
 }
 
-export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: LogSink): Promise<Stack> {
+export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: ServiceLogSink): Promise<Stack> {
   const fake = await startFakeProxy();
-  const logs: LogRecord[] = [];
-  const collect: LogSink = (record) => {
-    if (record.route !== mintRoute && record.route !== sweepRoute) {
+  const logs: ServiceLogRecord[] = [];
+  const collect: ServiceLogSink = (record) => {
+    if (record.route !== sweepRoute) {
       logs.push(record);
     }
   };
-  const service = await startService(serviceConfig(fake, overrides), log ?? collect);
+  const service = await startTestService(serviceConfig(fake, overrides), log ?? collect);
   const organization = await createTestOrganization(service.url);
   const key = organization.bootstrapKey.key;
   const assistant = await createTestAssistant(service.url, key);
@@ -125,7 +131,7 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: L
   };
   const promptVariables: Record<string, string> = { plan: "pro" };
   const mint = () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID: assistant.assistantID, endUserID, promptVariables });
-  const client = createAssistantClient({ serviceURL: service.url, assistantID: assistant.assistantID, getSessionToken: mint, fetch: recordingFetch });
+  const client = createAssistantClient({ serviceURL: service.url, assistantID: assistant.assistantID, getSessionToken: mint, fetch: recordingFetch, verification: "off" });
   const conversation = await client.createConversation();
   logs.length = 0;
   sdkRequests.length = 0;

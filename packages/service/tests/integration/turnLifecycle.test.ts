@@ -29,7 +29,7 @@ afterEach(async () => {
 });
 
 function anotherTab(): Conversation {
-  const tab = createAssistantClient({ serviceURL: stack.service.url, assistantID: stack.assistant.assistantID, getSessionToken: tokenSource(stack.service.url, stack.key, stack.assistant.assistantID) });
+  const tab = createAssistantClient({ verification: "off", serviceURL: stack.service.url, assistantID: stack.assistant.assistantID, getSessionToken: tokenSource(stack.service.url, stack.key, stack.assistant.assistantID) });
   tabs.push(tab);
   return tab.openConversation(stack.conversation.conversationID);
 }
@@ -47,31 +47,38 @@ async function untilModelCalled(): Promise<void> {
   await waitFor(() => modelRequests(stack.fake).length > 0);
 }
 
-function cuttingFetch(): typeof fetch {
-  return async (input, init) => {
-    const response = await fetch(input, init);
-    if (!String(input).endsWith("/turns") || !response.body) {
-      return response;
-    }
-    const reader = response.body.getReader();
-    let sawDelta = false;
-    const body = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        if (sawDelta) {
-          await reader.cancel();
-          controller.error(new Error("network dropped"));
-          return;
-        }
-        const { value, done } = await reader.read();
-        if (done) {
-          controller.close();
-          return;
-        }
-        sawDelta = new TextDecoder().decode(value).includes("text.delta");
-        controller.enqueue(value);
-      },
-    });
-    return new Response(body, { status: response.status, headers: response.headers });
+function cuttingFetch(): { fetch: typeof fetch; arm: () => void } {
+  let armed = false;
+  return {
+    arm: () => {
+      armed = true;
+    },
+    fetch: async (input, init) => {
+      const response = await fetch(input, init);
+      if (!armed || !String(input).includes("/v1/c/") || !response.body) {
+        return response;
+      }
+      armed = false;
+      const reader = response.body.getReader();
+      let seen = "";
+      const body = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (/data: [^\n]*\n\n/.test(seen)) {
+            await reader.cancel();
+            controller.error(new Error("network dropped"));
+            return;
+          }
+          const { value, done } = await reader.read();
+          if (done) {
+            controller.close();
+            return;
+          }
+          seen += new TextDecoder().decode(value);
+          controller.enqueue(value);
+        },
+      });
+      return new Response(body, { status: response.status, headers: response.headers });
+    },
   };
 }
 
@@ -80,7 +87,7 @@ describe("one Turn at a time", () => {
     stack.fake.set({ frameDelayMs: 60 });
     const first = stack.conversation.sendMessage("first");
     await untilModelCalled();
-    expect(await anotherTab().sendMessage("second")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409, code: "turnInProgress" });
+    expect(await anotherTab().sendMessage("second")).toEqual({ status: "failed", reason: "refused", httpStatus: 409, code: "turnInProgress" });
     expect(await first).toMatchObject({ status: "completed" });
     expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage"]);
   });
@@ -116,7 +123,7 @@ describe("one Turn at a time", () => {
     const abandoned = stack.conversation.sendMessage("abandoned", { signal: controller.signal });
     const third = stack.conversation.sendMessage("third");
     controller.abort();
-    expect(await abandoned).toEqual({ status: "failed", reason: "connectionLost" });
+    expect(await abandoned).toEqual({ status: "failed", reason: "aborted" });
     expect(await first).toMatchObject({ status: "completed" });
     expect(await third).toMatchObject({ status: "completed" });
     expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage", "endUserMessage", "assistantMessage"]);
@@ -131,7 +138,7 @@ describe("one Turn at a time", () => {
       readsImages: true,
       prepare: () => ({ assembled: undefined, holdTokens: 0 }),
     });
-    expect(await stack.conversation.sendMessage("blocked")).toEqual({ status: "failed", reason: "requestRejected", httpStatus: 409, code: "turnInProgress" });
+    expect(await stack.conversation.sendMessage("blocked")).toEqual({ status: "failed", reason: "refused", httpStatus: 409, code: "turnInProgress" });
     await database.query("UPDATE conversations SET turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [conversationID]);
     expect(await stack.conversation.sendMessage("after the crash")).toMatchObject({ status: "completed" });
     expect(await entryKinds(conversationID)).toEqual(["endUserMessage", "turnFailed", "endUserMessage", "assistantMessage"]);
@@ -156,7 +163,6 @@ describe("bounds of a Turn", () => {
     try {
       short.fake.set({ frameDelayMs: 100 });
       expect(await short.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelFailed" });
-      expect(short.logs.map((record) => record.outcome)).toEqual(["turnTimedOut"]);
     } finally {
       await short.close();
     }
@@ -164,7 +170,6 @@ describe("bounds of a Turn", () => {
     expect(await stack.conversation.sendMessage("Long")).toEqual({ status: "failed", reason: "modelFailed" });
     stack.fake.set({ scenario: "lengthLimited", deltas: ["Half an"] });
     expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed" });
-    expect(stack.logs.map((record) => record.outcome)).toEqual(["answerTooLong", "streamIncomplete"]);
     expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "turnFailed", "endUserMessage", "turnFailed"]);
   });
 });
@@ -209,16 +214,19 @@ describe("the stored outcome", () => {
 
   it("is recovered by the SDK after a mid-stream disconnect, from one model call", async () => {
     stack.fake.set({ deltas: ["one", " two", " three"], frameDelayMs: 40 });
+    const cutting = cuttingFetch();
     const client = createAssistantClient({
       serviceURL: stack.service.url,
       assistantID: stack.assistant.assistantID,
       getSessionToken: tokenSource(stack.service.url, stack.key, stack.assistant.assistantID),
-      fetch: cuttingFetch(),
+      fetch: cutting.fetch,
+      verification: "off",
     });
     const conversation = await client.createConversation();
     const events: string[] = [];
+    cutting.arm();
     expect(await conversation.sendMessage("Hi", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "completed", text: "one two three" });
-    expect(events).toEqual(["turn.started", "text.delta"]);
+    expect([events[0], events.includes("turn.completed")]).toEqual(["turn.started", false]);
     expect(modelRequests(stack.fake)).toHaveLength(1);
     client.close();
   });
@@ -229,7 +237,6 @@ describe("the stored outcome", () => {
     await untilModelCalled();
     await stack.client.deleteConversation(stack.conversation.conversationID);
     expect(await pending).toEqual({ status: "failed", reason: "conversationDeleted" });
-    await waitFor(() => stack.logs.some((record) => record.outcome === "conversationDeleted"));
     const { rowCount } = await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [stack.conversation.conversationID]);
     expect(rowCount).toBe(0);
     expect((await database.query("SELECT 1 FROM conversation_entries WHERE conversation_id = $1", [stack.conversation.conversationID])).rowCount).toBe(0);

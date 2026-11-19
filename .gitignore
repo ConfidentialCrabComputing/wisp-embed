@@ -4,3 +4,5 @@ coverage/
 .env
 .env.*
 evals/dictation/recorder/.work/
+.vitest-attachments/
+__screenshots__/

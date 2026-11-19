@@ -9,7 +9,7 @@ const modelsRoute = "/v1/models";
 
 export function registerModelRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; catalogue: Catalogue }): void {
   const models = dependencies.catalogue.models.map(publicModel);
-  app.get(modelsRoute, requireKey(http, dependencies.pool, dependencies.verifierKey, modelsRoute, "anyKey"), (context) => {
-    return http.reply(context, modelsRoute, 200, "completed", { models });
+  app.get(modelsRoute, requireKey(http, dependencies.pool, dependencies.verifierKey, "anyKey"), (context) => {
+    return http.reply(context, 200, { models });
   });
 }

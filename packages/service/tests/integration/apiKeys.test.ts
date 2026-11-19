@@ -7,6 +7,7 @@ import { call, createTestAssistant, createTestKey, createTestOrganization, opera
 import type { CreatedKey } from "../helpers/api.js";
 import { databaseURL, rootKey, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
+import { serviceFetch } from "../helpers/sealed.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
 
@@ -148,10 +149,10 @@ describe("API keys", () => {
     const unknownKeyID = `wek_${"Z".repeat(22)}_${secretOf(created.key)}`;
     const headers = ["", "Basic abc", "Bearer", `Bearer  ${created.key}`, `Bearer ${created.key} extra`, `Bearer ${unknownKeyID}`, `Bearer ${created.key}x`];
     for (const authorization of headers) {
-      const response = await fetch(`${stack.service.url}/v1/assistants`, { headers: { authorization } });
+      const response = await serviceFetch(`${stack.service.url}/v1/assistants`, { headers: { authorization } });
       expect([response.status, await response.json()], authorization).toEqual([401, { error: "unauthenticated" }]);
     }
-    expect((await fetch(`${stack.service.url}/v1/assistants`, { headers: { authorization: `bearer ${created.key}` } })).status).toBe(200);
+    expect((await serviceFetch(`${stack.service.url}/v1/assistants`, { headers: { authorization: `bearer ${created.key}` } })).status).toBe(200);
   });
 
   it("reserves key management and Assistant creation to keys that reach every Assistant", async () => {

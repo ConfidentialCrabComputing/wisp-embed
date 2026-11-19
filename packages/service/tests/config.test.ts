@@ -24,10 +24,17 @@ describe("parseConfig", () => {
       stallTimeoutMs: 60000,
       turnTimeoutMs: 300000,
       retentionSweepMs: 60000,
+      channelLimits: { maxChannels: 10000, maxOpenResponses: 2000, handshakesPerSecond: 10, handshakeBurst: 30, maxPendingQuotes: 16 },
+      dstackEndpoint: undefined,
       rootKey: Buffer.alloc(32, 0xab),
       operatorToken: undefined,
     });
     expect(parseConfig({ ...environment, PROXY_URL: "http://127.0.0.1:9000", PORT: "0", STALL_TIMEOUT_MS: "500" })).toMatchObject({ proxyURL: "http://127.0.0.1:9000", port: 0, stallTimeoutMs: 500 });
+    const channel = { MAX_CHANNELS: "5", MAX_OPEN_RESPONSES: "4", HANDSHAKES_PER_SECOND: "0.5", HANDSHAKE_BURST: "3", MAX_PENDING_QUOTES: "2", DSTACK_ENDPOINT: "/var/run/dstack.sock" };
+    expect(parseConfig({ ...environment, ...channel })).toMatchObject({
+      channelLimits: { maxChannels: 5, maxOpenResponses: 4, handshakesPerSecond: 0.5, handshakeBurst: 3, maxPendingQuotes: 2 },
+      dstackEndpoint: "/var/run/dstack.sock",
+    });
     const operatorToken = "o".repeat(32);
     expect(parseConfig({ ...environment, OPERATOR_TOKEN: operatorToken })).toMatchObject({ operatorToken });
   });

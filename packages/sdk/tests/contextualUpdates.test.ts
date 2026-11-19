@@ -36,7 +36,7 @@ describe("Contextual Updates", () => {
     const { conversation } = scripted([() => new Response(JSON.stringify({ error: "conversationNotFound" }), { status: 404, headers: { "content-type": "application/json" } })]);
     const refused = conversation.addContextualUpdate("Gone");
     await expect(refused).rejects.toBeInstanceOf(RequestFailed);
-    await expect(refused).rejects.toMatchObject({ reason: "requestRejected", httpStatus: 404 });
+    await expect(refused).rejects.toMatchObject({ reason: "refused", httpStatus: 404 });
   });
 
   it("over 4 KB of UTF-8, empty or more than 10 are refused before any request, and stop nothing that runs", async () => {
@@ -78,7 +78,7 @@ describe("Contextual Updates", () => {
     await vi.waitFor(() => expect(signals).toHaveLength(1));
     const updated = conversation.addContextualUpdate("Too late");
     client.close();
-    await expect(updated).rejects.toMatchObject({ reason: "connectionLost" });
+    await expect(updated).rejects.toMatchObject({ reason: "aborted" });
     expect(bodies).toHaveLength(1);
   });
 

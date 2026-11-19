@@ -1,12 +1,13 @@
 import { readSSE } from "@wisp-embed/protocol/sse";
 import { knownKinds, sequencedEventSchema, turnEventSchema } from "@wisp-embed/protocol/turn";
 import type { LimitScope, OpenTurn, StreamFailureReason, ToolCall, TurnEvent } from "@wisp-embed/protocol/turn";
-import { jsonOf, RequestFailed } from "./transport.js";
+import { parseJSON } from "./channelService.js";
+import { failureFromError, RequestFailed } from "./transport.js";
 import type { LocalFailureReason } from "./transport.js";
 
 export type TurnOutcome =
   | { status: "completed"; text: string }
-  | { status: "failed"; reason: StreamFailureReason | LocalFailureReason; httpStatus?: number; code?: string }
+  | { status: "failed"; reason: StreamFailureReason | LocalFailureReason; httpStatus?: number; code?: string; retryAt?: string }
   | { status: "limit"; scope: LimitScope; retryAt: string };
 
 export type TurnEnd = TurnOutcome | { status: "toolResultsRequired"; turnID: string; calls: ToolCall[] };
@@ -16,10 +17,15 @@ export function failedOutcome(failure: RequestFailed): TurnOutcome {
   if (failure.code !== undefined) {
     outcome.code = failure.code;
   }
+  if (failure.retryAt !== undefined) {
+    outcome.retryAt = failure.retryAt;
+  }
   return outcome;
 }
 
-export const connectionLost: TurnOutcome = { status: "failed", reason: "connectionLost" };
+export const aborted: TurnOutcome = { status: "failed", reason: "aborted" };
+
+const streamBroken: TurnOutcome = { status: "failed", reason: "streamBroken" };
 
 export function failedSendOutcome(error: unknown): TurnOutcome {
   if (error instanceof RequestFailed) {
@@ -35,9 +41,10 @@ const protocolError: TurnOutcome = { status: "failed", reason: "protocolError" }
  * text and the Client Tool calls it ends on. Sequence numbers must strictly
  * increase and equal the SSE id; unknown kinds are skipped so a newer service
  * stays readable. A Turn refused by a limit is that one event, numbered 1. A
- * stream that ends or breaks before the terminal event is a lost connection,
- * reported with the Turn it had started so the caller can recover the stored
- * outcome; errors thrown by onEvent reach the caller.
+ * stream that ends before the terminal event is a broken stream, and one that
+ * fails is reported by its cause (streamBroken, responseLost or aborted), with
+ * the Turn it had started so the caller can recover the stored outcome;
+ * errors thrown by onEvent reach the caller.
  */
 export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((event: TurnEvent) => void) | undefined): Promise<{ outcome: TurnEnd; started?: OpenTurn }> {
   const frames = readSSE(body);
@@ -50,13 +57,13 @@ export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((even
       let next: IteratorResult<{ data: string; eventID?: string }>;
       try {
         next = await frames.next();
-      } catch {
-        return { outcome: connectionLost, started };
+      } catch (error) {
+        return { outcome: failedOutcome(failureFromError(error)), started };
       }
       if (next.done) {
-        return { outcome: connectionLost, started };
+        return { outcome: streamBroken, started };
       }
-      const payload = jsonOf(next.value.data);
+      const payload = parseJSON(next.value.data);
       const sequenced = sequencedEventSchema.safeParse(payload);
       if (!sequenced.success || sequenced.data.seq <= lastSeq || next.value.eventID !== String(sequenced.data.seq)) {
         return { outcome: protocolError };

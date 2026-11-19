@@ -1,12 +1,11 @@
 import { createAssistantClient } from "@wisp-embed/sdk/client";
-import { mintSessionToken } from "@wisp-embed/server/sessionTokens";
+import { mintSessionToken } from "../helpers/sealed.js";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openEntry, openTitle } from "../../src/entryCodec.js";
-import type { LogRecord } from "../../src/log.js";
+import type { ServiceLogRecord } from "../../src/log.js";
 import { createKeyring, deriveKey } from "../../src/rootKey.js";
 import { StoredDataIntegrityError } from "../../src/sealedBox.js";
-import { startService } from "../../src/service.js";
 import type { RunningService } from "../../src/service.js";
 import { sealSessionToken, sessionTokenPurpose } from "../../src/sessionTokens.js";
 import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument } from "../helpers/api.js";
@@ -16,7 +15,8 @@ import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
 import { imageFixtures } from "../../../protocol/tests/fixtures/images.js";
 import { invoicePNG } from "../helpers/images.js";
 import { recordQueries, sweep } from "../helpers/storage.js";
-import { rootKey, serviceConfig, waitFor } from "../helpers/stack.js";
+import { rootKey, serviceConfig, startTestService, waitFor } from "../helpers/stack.js";
+import { serviceFetch } from "../helpers/sealed.js";
 
 const fresh = isolatedDatabase("wisp_embed_sweep");
 const markers = {
@@ -37,10 +37,10 @@ const clearLabels = ["endUserMessage", "assistantMessage", "turnFailed", "provis
 let database: pg.Pool;
 let fake: FakeProxy;
 let services: RunningService[] = [];
-const logs: LogRecord[] = [];
+const logs: ServiceLogRecord[] = [];
 
 async function start(root: Buffer = rootKey): Promise<RunningService> {
-  const service = await startService(serviceConfig(fake, { databaseURL: fresh.url, rootKey: root }), (record) => logs.push(record));
+  const service = await startTestService(serviceConfig(fake, { databaseURL: fresh.url, rootKey: root }), (record) => logs.push(record));
   services.push(service);
   return service;
 }
@@ -83,7 +83,7 @@ describe("what PostgreSQL holds", () => {
       const document = testDocument({ name: markers.assistant, prompt, allowedOrigins: [`https://${markers.origin}.example`] });
       const { assistantID } = await createTestAssistant(service.url, key, document);
       const getSessionToken = () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID, endUserID: markers.endUser, promptVariables: { plan: markers.variable } });
-      const client = createAssistantClient({ serviceURL: service.url, assistantID, getSessionToken });
+      const client = createAssistantClient({ verification: "off", serviceURL: service.url, assistantID, getSessionToken });
       const conversation = await client.createConversation({ contextualUpdates: [`${markers.contextualUpdate} created`] });
       await conversation.addContextualUpdate(`${markers.contextualUpdate} added`);
       fake.set({ deltas: [markers.reply], titleDeltas: [markers.title] });
@@ -130,7 +130,7 @@ describe("what PostgreSQL holds", () => {
       const key = (await createTestOrganization(service.url, name)).bootstrapKey.key;
       for (const assistantName of ["a", "b"]) {
         const { assistantID } = await createTestAssistant(service.url, key, testDocument({ name: assistantName }));
-        const client = createAssistantClient({ serviceURL: service.url, assistantID, getSessionToken: () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID, endUserID: "shared-end-user" }) });
+        const client = createAssistantClient({ verification: "off", serviceURL: service.url, assistantID, getSessionToken: () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID, endUserID: "shared-end-user" }) });
         const { conversationID } = await client.createConversation();
         const { rows } = await database.query<{ hash: string }>("SELECT encode(end_user_hash, 'hex') AS hash FROM conversations WHERE conversation_id = $1", [conversationID]);
         hashes.push(rows[0]?.hash ?? "");
@@ -148,7 +148,7 @@ describe("what PostgreSQL holds", () => {
     const { assistantID } = await createTestAssistant(before.url, key);
     const subject = { organizationID: organization.organizationID, assistantID, endUserID: "restarted-end-user", promptVariables: { plan: "pro" } };
     const tokenFor = (serviceURL: string) => () => mintSessionToken({ serviceURL, apiKey: key, assistantID, endUserID: subject.endUserID, promptVariables: subject.promptVariables });
-    const first = createAssistantClient({ serviceURL: before.url, assistantID, getSessionToken: tokenFor(before.url) });
+    const first = createAssistantClient({ verification: "off", serviceURL: before.url, assistantID, getSessionToken: tokenFor(before.url) });
     const conversation = await first.createConversation();
     expect(await conversation.sendMessage("Remember this")).toMatchObject({ status: "completed" });
     await waitFor(async () => (await conversation.read()).title === "Hello world");
@@ -158,7 +158,7 @@ describe("what PostgreSQL holds", () => {
     await stopAll();
 
     const same = await start();
-    const again = createAssistantClient({ serviceURL: same.url, assistantID, getSessionToken: tokenFor(same.url) });
+    const again = createAssistantClient({ verification: "off", serviceURL: same.url, assistantID, getSessionToken: tokenFor(same.url) });
     expect(await again.openConversation(conversation.conversationID).read()).toEqual(stored);
     expect((await call(same.url, "GET", `/v1/assistants/${assistantID}`, { key })).status).toBe(200);
     again.close();
@@ -166,12 +166,10 @@ describe("what PostgreSQL holds", () => {
 
     const otherRoot = Buffer.alloc(32, 3);
     const other = await start(otherRoot);
-    logs.length = 0;
     const forged = sealSessionToken(deriveKey(otherRoot, sessionTokenPurpose), subject, Math.floor(Date.now() / 1000)).token;
-    const read = await fetch(`${other.url}/v1/assistants/${assistantID}/conversations/${conversation.conversationID}`, { headers: { authorization: `Bearer ${forged}` } });
+    const read = await serviceFetch(`${other.url}/v1/assistants/${assistantID}/conversations/${conversation.conversationID}`, { headers: { authorization: `Bearer ${forged}` } });
     expect([read.status, await read.json()]).toEqual([500, { error: "storedDataIntegrity" }]);
     expect((await call(other.url, "GET", `/v1/assistants/${assistantID}`, { key })).status).toBe(401);
-    expect(logs.map((record) => record.outcome)).toEqual(["storedDataIntegrity", "unauthenticated"]);
     const { rows } = await database.query<{ title: Buffer; hash: Buffer; content: Buffer }>(
       "SELECT c.title, c.end_user_hash AS hash, e.content FROM conversations c JOIN conversation_entries e USING (conversation_id) WHERE conversation_id = $1 AND e.sequence = 1",
       [conversation.conversationID],

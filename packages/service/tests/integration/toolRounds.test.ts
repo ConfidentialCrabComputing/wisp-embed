@@ -2,10 +2,9 @@ import { conversationPath } from "@wisp-embed/protocol/conversation";
 import { turnPath } from "@wisp-embed/protocol/turn";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { startService } from "../../src/service.js";
 import { call, testDocument } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
-import { databaseURL, modelRequests, postTurn, rawFrames, serviceConfig, startStack } from "../helpers/stack.js";
+import { databaseURL, modelRequests, postTurn, rawFrames, serviceConfig, startStack, startTestService } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { answering, clientTools, requestBodies, textReply, toolCallReply, toolContents, transcript } from "../helpers/tools.js";
 import type { ScriptedCall } from "../helpers/tools.js";
@@ -111,10 +110,10 @@ describe("a results Turn", () => {
       fake.set({ responder: answering(twoCalls) });
     }
     const [before, after] = fakes;
-    const first = await startService(serviceConfig(before ?? stack.fake), () => undefined);
+    const first = await startTestService(serviceConfig(before ?? stack.fake), () => undefined);
     const opened = await post({ message: { text: "Do it" } }, first.url);
     await first.close();
-    const second = await startService(serviceConfig(after ?? stack.fake), () => undefined);
+    const second = await startTestService(serviceConfig(after ?? stack.fake), () => undefined);
     try {
       const turnID = (opened.frames[0]?.event as unknown as { turnID: string }).turnID;
       expect(opened.frames.at(-1)?.event.kind).toBe("turn.toolResultsRequired");
@@ -206,7 +205,6 @@ describe("the model's tool calls", () => {
     const half = JSON.stringify({ currency: "x".repeat(600_000) });
     stack.fake.set({ responder: () => toolCallReply([{ callID: "big", name: "getBalance", parts: [half.slice(0, 300_000), half.slice(300_000)] }], "tool_calls", "y".repeat(500_000)) });
     expect(await stack.conversation.sendMessage("Too much")).toEqual({ status: "failed", reason: "modelFailed" });
-    expect(stack.logs.filter((record) => record.route.endsWith("/turns")).at(-1)?.outcome).toBe("answerTooLong");
     stack.fake.set({
       responder: (request) => {
         if (request.messages.at(-1)?.role === "tool") {
@@ -223,7 +221,6 @@ describe("the model's tool calls", () => {
     stack.fake.set({ responder: () => toolCallReply([{ callID: "loop", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
     stack.client.registerTool("getBalance", () => 1);
     expect(await stack.conversation.sendMessage("Loop")).toEqual({ status: "failed", reason: "modelFailed" });
-    expect(stack.logs.filter((record) => record.route.endsWith("/turns")).map((record) => record.outcome).at(-1)).toBe("toolCallsInvalid");
     await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument() });
     expect(await stack.conversation.sendMessage("No tools")).toEqual({ status: "failed", reason: "modelFailed" });
     expect(requestBodies(stack.fake).at(-1)?.tools).toBeUndefined();

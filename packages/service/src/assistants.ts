@@ -152,11 +152,6 @@ export async function reconcileWithdrawnModels(pool: pg.Pool, keyring: Keyring, 
   }
 }
 
-export async function findDocument(db: Queryable, keyring: Keyring, assistantID: string): Promise<AssistantDocument | undefined> {
-  const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE assistant_id = $1`, [assistantID]);
-  return rows.map((row) => openAssistant(keyring, row).document)[0];
-}
-
 export type RetentionPolicy = { retentionMinutes: number } | { unreadable: true };
 
 export async function retentionPolicy(db: Queryable, keyring: Keyring, assistantID: string): Promise<RetentionPolicy | undefined> {

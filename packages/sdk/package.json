@@ -7,18 +7,24 @@
     "./conversation": "./src/conversation.ts",
     "./turnStream": "./src/turnStream.ts",
     "./toolRound": "./src/toolRound.ts",
-    "./messageImages": "./src/messageImages.ts"
+    "./messageImages": "./src/messageImages.ts",
+    "./channel": "./src/channel.ts",
+    "./channelFailure": "./src/channelFailure.ts",
+    "./channelHandshake": "./src/channelHandshake.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {
     "@wisp-embed/protocol": "workspace:*"
   },
   "devDependencies": {
+    "@vitest/browser-playwright": "4.1.12",
     "@vitest/coverage-v8": "^4.1.12",
+    "playwright": "1.60.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
   }

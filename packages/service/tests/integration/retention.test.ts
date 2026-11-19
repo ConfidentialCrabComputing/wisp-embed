@@ -53,7 +53,7 @@ describe("an Assistant's retention", () => {
     await waitFor(async () => !(await exists(database, "conversations", idle.conversationID)));
     expect(await Promise.all(["conversations", "conversation_entries", "conversation_images", "contextual_updates"].map((table) => exists(database, table, idle.conversationID)))).toEqual([false, false, false, false]);
     expect([await exists(database, "conversations", recent.conversationID), await usage()]).toEqual([true, 4]);
-    await expect(idle.read()).rejects.toMatchObject({ reason: "requestRejected", httpStatus: 404 });
+    await expect(idle.read()).rejects.toMatchObject({ reason: "refused", httpStatus: 404 });
     expect((await client.listConversations()).conversations.map((conversation) => conversation.conversationID)).toEqual([recent.conversationID]);
     expect(stack.logs.filter((record) => record.route === sweepRoute)).toEqual([]);
   });

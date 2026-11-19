@@ -12,6 +12,14 @@ export function storedText(maxLength: number) {
 
 export const nameSchema = storedText(100);
 
+const maxEndUserIDCharacters = 256;
+
+export const endUserIDSchema = z
+  .string()
+  .min(1)
+  .refine((endUserID) => [...endUserID].length <= maxEndUserIDCharacters, { message: `The End User ID is longer than ${maxEndUserIDCharacters} characters` })
+  .refine((endUserID) => !/\p{Cs}/u.test(endUserID), { message: "The End User ID is not well-formed Unicode" });
+
 export function isUnique(values: string[]): boolean {
   return new Set(values).size === values.length;
 }

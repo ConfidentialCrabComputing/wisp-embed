@@ -113,12 +113,11 @@ describe("the tunnel body", () => {
       controller.enqueue(frame);
       controller.close();
     }
-    const [first, second] = await Promise.all(results);
-    expect(first).toBeInstanceOf(Response);
-    expect(second).toEqual({ code: "counter_replayed" });
-    if (first instanceof Response) {
-      await first.text();
-    }
+    const outcomes = await Promise.all(results);
+    const answered = outcomes.filter((outcome) => outcome instanceof Response);
+    expect(answered).toHaveLength(1);
+    expect(outcomes.filter((outcome) => !(outcome instanceof Response))).toEqual([{ code: "counter_replayed" }]);
+    await answered[0]?.text();
     expect(calls).toBe(1);
   });
 });

@@ -76,6 +76,8 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     operatorToken,
     proxyAttestation: "off",
     embeddingModelDirectory: defaultEmbeddingModelDirectory,
+    knowledgeMinScore: 0.82,
+    knowledgeCacheBytes: 512 * 1024 * 1024,
     ...overrides,
   };
 }

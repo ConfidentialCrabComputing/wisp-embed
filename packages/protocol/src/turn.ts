@@ -57,7 +57,7 @@ export const turnRequestSchema = z
 
 export type TurnRequest = z.infer<typeof turnRequestSchema>;
 
-export const turnFailureReasons = ["modelUnavailable", "modelMismatch", "modelFailed", "turnExpired", "contextTooLong"] as const;
+export const turnFailureReasons = ["modelUnavailable", "modelMismatch", "modelFailed", "turnExpired", "contextTooLong", "knowledgeBaseUnavailable"] as const;
 
 export type TurnFailureReason = (typeof turnFailureReasons)[number];
 

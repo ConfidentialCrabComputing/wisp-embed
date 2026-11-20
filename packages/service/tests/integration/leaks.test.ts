@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { stderrSink } from "../../src/log.js";
 import { conversationsPath } from "@wisp-embed/protocol/conversation";
 import { turnPath } from "@wisp-embed/protocol/turn";
@@ -8,6 +8,7 @@ import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
 import { call, operatorToken, secretOf, testDocument } from "../helpers/api.js";
 import type { CallOptions, CreatedKey, TestAssistant } from "../helpers/api.js";
 import { errorMarker } from "../helpers/fakeStreams.js";
+import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
 import type { Scenario } from "../helpers/fakeStreams.js";
 import { modelRequests, postTurn, rawFrames, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
@@ -17,8 +18,17 @@ const replyMarker = "MARKER-MODEL-REPLY-44de";
 const promptMarker = "MARKER-PROMPT-7f31";
 const scenarios: Scenario[] = ["reply", "unavailable", "html", "badMetadata", "malformedChunk", "inBandError", "dropMidStream", "stall"];
 
+const fresh = isolatedDatabase("wisp_embed_leaks");
 let stack: Stack;
 let captured: string[];
+
+beforeAll(async () => {
+  await fresh.create();
+});
+
+afterAll(async () => {
+  await fresh.drop();
+});
 
 beforeEach(async () => {
   captured = [];
@@ -31,7 +41,7 @@ beforeEach(async () => {
   for (const method of ["log", "info", "warn", "error", "debug"] as const) {
     vi.spyOn(console, method).mockImplementation(capture);
   }
-  stack = await startStack({}, stderrSink);
+  stack = await startStack({ databaseURL: fresh.url }, stderrSink);
 });
 
 afterEach(async () => {

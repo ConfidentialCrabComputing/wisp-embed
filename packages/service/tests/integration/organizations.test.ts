@@ -83,7 +83,7 @@ describe("the operator path", () => {
   it("keeps sign-up closed: the only route that creates an Organization is the operator's, and no operator token disables it", async () => {
     const pool = new pg.Pool();
     const proxy = { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1, bearer: async () => "", assertProxyAttested: () => undefined };
-    const app = createApp({ pool, verifierKey: randomBytes(32), operatorToken, sessionTokenKey: randomBytes(32), keyring: createKeyring(randomBytes(32)), catalogue: loadCatalogue(fixtureCataloguePath), proxy, turnTimeoutMs: 1000, knowledgeIndexer: { enqueue: () => undefined } });
+    const app = createApp({ pool, verifierKey: randomBytes(32), operatorToken, sessionTokenKey: randomBytes(32), keyring: createKeyring(randomBytes(32)), catalogue: loadCatalogue(fixtureCataloguePath), proxy, turnTimeoutMs: 1000, knowledgeIndexer: { enqueue: () => undefined }, knowledgeRetriever: { retrieve: async () => [] } });
     await pool.end();
     const routes = app.routes.filter((route) => route.method !== "ALL").map((route) => `${route.method} ${route.path}`);
     expect([...new Set(routes)]).toEqual([

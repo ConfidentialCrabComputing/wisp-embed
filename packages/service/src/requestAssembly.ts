@@ -6,6 +6,7 @@ import type { ContextBudget } from "./contextWindow.js";
 import type { StoredContextualUpdate, StoredEntry } from "./conversations.js";
 import { describedImages } from "./entryCodec.js";
 import type { StoredImage } from "./entryCodec.js";
+import type { KnowledgePassage } from "./knowledgeCache.js";
 import { dataURLPrefix } from "./imageCheck.js";
 import { wireTools } from "./modelRequest.js";
 import type { ModelMessage, UserContentPart } from "./modelRequest.js";
@@ -24,6 +25,7 @@ export interface AssembledRequest {
   messages: ModelMessage[];
   historyStart: number;
   shorterStart: number | undefined;
+  passageCount: number;
   estimatedTokens: number;
 }
 
@@ -154,21 +156,31 @@ function endUserMessage(entry: StoredEntry, text: string, shown: StoredImage[] |
   return { message, weight: serializedBytes(message) };
 }
 
+function referenceBlock(passages: KnowledgePassage[]): string {
+  const body = passages.map((passage, index) => `[${index + 1}] ${[passage.fileName, ...passage.headingPath].join(" > ")}\n${passage.text}`).join("\n\n");
+  return `Reference material from the business's Knowledge Base, best match first:\n${frameThirdParty(body)}`;
+}
+
 function contextualUpdateBlock(update: StoredContextualUpdate): string {
   return `${timeMarker(update.createdAt)} Update from the End User's browser:\n${frameThirdParty(update.text)}`;
 }
 
 /*
  * The per-request block, never stored: the current time, the Prompt Variable
- * values of the Session Token this Turn was sent with, and the latest
- * Contextual Updates as third-party data. Every value is sanitized so none
- * can close the block or forge a frame.
+ * values of the Session Token this Turn was sent with, the Knowledge Base
+ * passages retrieved for it, labelled with their file and heading path, in
+ * one third-party frame, and the latest Contextual Updates as third-party
+ * data. Every value is sanitized so none can close the block or forge a
+ * frame.
  */
-function tailBlock(contextualUpdates: StoredContextualUpdate[], document: AssistantDocument, promptVariables: Record<string, string>, now: Date): ModelMessage {
+function tailBlock(contextualUpdates: StoredContextualUpdate[], document: AssistantDocument, promptVariables: Record<string, string>, now: Date, passages: KnowledgePassage[]): ModelMessage {
   const parts = [`Current time: ${utcSecond(now.toISOString())}`];
   if (document.prompt.variables.length > 0) {
     const resolved = Object.fromEntries(document.prompt.variables.map((name) => [name, sanitizeUntrustedText(variableValue(promptVariables, name))]));
     parts.push(`Prompt Variables of this conversation, as JSON: ${JSON.stringify(resolved)}`);
+  }
+  if (passages.length > 0) {
+    parts.push(referenceBlock(passages));
   }
   parts.push(...contextualUpdates.map(contextualUpdateBlock));
   return { role: "user", content: `<system-reminder>\n${parts.join("\n\n")}\n</system-reminder>` };
@@ -219,23 +231,36 @@ function replay(entries: StoredEntry[], currentTurnID: string, images: Map<numbe
  * User of the Assistant. The transcript follows from the history start, which
  * is kept while the estimated request fits the model's context and otherwise
  * moved forward by halves; the tail block goes right after the latest End
- * User message, before the tool rounds that answer it. Answers undefined when
- * even the current exchange does not fit; shorterStart is the next step a
- * recognized context overflow moves to.
+ * User message, before the tool rounds that answer it. Retrieved passages
+ * count in the tail; when even the current exchange does not fit with them,
+ * the lowest-ranked ones are dropped one by one before the request is given
+ * up. Answers undefined when the current exchange does not fit without any
+ * passage; shorterStart is the next step a recognized context overflow moves
+ * to.
  */
-export function assembleRequest(snapshot: ConversationSnapshot, document: AssistantDocument, promptVariables: Record<string, string>, now: Date, budget: ContextBudget): AssembledRequest | undefined {
+export function assembleRequest(
+  snapshot: ConversationSnapshot,
+  document: AssistantDocument,
+  promptVariables: Record<string, string>,
+  now: Date,
+  budget: ContextBudget,
+  passages: KnowledgePassage[] = [],
+): AssembledRequest | undefined {
   const system: ModelMessage = { role: "system", content: `${servicePrompt}\n\n${document.prompt.template}` };
-  const tail = tailBlock(snapshot.contextualUpdates, document, promptVariables, now);
   const transcript = replay(snapshot.entries, snapshot.turnID, snapshot.images);
   const units = transcript.map((replayed) => ({ sequence: replayed.sequence, bytes: replayed.weight, boundary: replayed.fromEndUser }));
-  const fixedBytes = serializedBytes(system) + serializedBytes(tail) + serializedBytes(wireTools(document.clientTools)) + requestFramingBytes;
-  const historyStart = fittingHistoryStart(units, fixedBytes, budget, snapshot.historyStart);
-  if (historyStart === undefined) {
-    return undefined;
+  const prefixBytes = serializedBytes(system) + serializedBytes(wireTools(document.clientTools)) + requestFramingBytes;
+  for (let passageCount = passages.length; passageCount >= 0; passageCount -= 1) {
+    const tail = tailBlock(snapshot.contextualUpdates, document, promptVariables, now, passages.slice(0, passageCount));
+    const fixedBytes = prefixBytes + serializedBytes(tail);
+    const historyStart = fittingHistoryStart(units, fixedBytes, budget, snapshot.historyStart);
+    if (historyStart !== undefined) {
+      const kept = transcript.filter((replayed) => replayed.sequence >= historyStart);
+      const messages = kept.map((replayed) => replayed.message);
+      messages.splice(kept.findLastIndex((replayed) => replayed.fromEndUser) + 1, 0, tail);
+      const weight = kept.reduce((total, replayed) => total + replayed.weight, fixedBytes);
+      return { messages: [system, ...messages], historyStart, shorterStart: nextHistoryStart(units, historyStart), passageCount, estimatedTokens: estimatedTokens(weight) };
+    }
   }
-  const kept = transcript.filter((replayed) => replayed.sequence >= historyStart);
-  const messages = kept.map((replayed) => replayed.message);
-  messages.splice(kept.findLastIndex((replayed) => replayed.fromEndUser) + 1, 0, tail);
-  const weight = kept.reduce((total, replayed) => total + replayed.weight, fixedBytes);
-  return { messages: [system, ...messages], historyStart, shorterStart: nextHistoryStart(units, historyStart), estimatedTokens: estimatedTokens(weight) };
+  return undefined;
 }

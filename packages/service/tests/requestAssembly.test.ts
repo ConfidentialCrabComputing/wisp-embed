@@ -38,6 +38,7 @@ describe("the model request", () => {
     expect(assembled).toEqual({
       historyStart: 0,
       shorterStart: 5,
+      passageCount: 0,
       estimatedTokens: expect.any(Number),
       messages: [
         { role: "system", content: `${servicePrompt}\n\nYou help the user of the {{plan}} plan.` },

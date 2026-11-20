@@ -86,6 +86,7 @@ describe("the inner request", () => {
       proxy: { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1000, bearer: async () => "unused", assertProxyAttested: () => undefined },
       turnTimeoutMs: 1000,
       knowledgeIndexer: { enqueue: () => undefined },
+      knowledgeRetriever: { retrieve: async () => [] },
     });
     harness = await startHarness({ inner: app });
     try {

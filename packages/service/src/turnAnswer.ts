@@ -12,7 +12,7 @@ import type { UsageMeter } from "./usageMeter.js";
 
 export type ModelResult = { content: EntryContent };
 
-export type AssembleFrom = (historyStart: number) => AssembledRequest | undefined;
+export type AssembleFrom = (historyStart: number, passageCount: number) => AssembledRequest | undefined;
 
 export type CallUsage = Omit<UsageRecord, "turnID" | "kind" | "modelID">;
 
@@ -23,6 +23,16 @@ export interface Answer {
 }
 
 const contextTooLong: ModelResult = { content: { kind: "turnFailed", reason: "contextTooLong" } };
+
+function overflowRetry(first: AssembledRequest): { historyStart: number; passageCount: number } | undefined {
+  if (first.shorterStart !== undefined) {
+    return { historyStart: first.shorterStart, passageCount: first.passageCount };
+  }
+  if (first.passageCount > 0) {
+    return { historyStart: first.historyStart, passageCount: Math.floor(first.passageCount / 2) };
+  }
+  return undefined;
+}
 
 async function runModel(call: ModelCall, request: ModelRequest, send: Send, signal: AbortSignal, meter: UsageMeter): Promise<ModelResult> {
   let text = "";
@@ -59,12 +69,13 @@ async function meteredRun(call: ModelCall, assembled: AssembledRequest, request:
 }
 
 /*
- * Answers the Turn from the request prepared at admission. When the provider
- * refuses it as longer than its context, the history start moves one step
- * further and the model is called once more; a second refusal, or no step
- * left, fails the Turn as contextTooLong. Both calls share the Turn's
- * deadline, and each one that started streaming answers its usage. Answers
- * the history start the last request used.
+ * Answers the Turn from its first request. When the provider refuses it as
+ * longer than its context, the history start moves one step further, or,
+ * with no step left, half of the retrieved passages are dropped, and the
+ * model is called once more; a second refusal, or nothing left to drop,
+ * fails the Turn as contextTooLong. Both calls share the Turn's deadline,
+ * and each one that started streaming answers its usage. Answers the history
+ * start the last request used.
  */
 export async function answerWithinContext(call: ModelCall, first: AssembledRequest | undefined, assembleFrom: AssembleFrom, request: Omit<ModelRequest, "messages">, send: Send, signal: AbortSignal): Promise<Answer> {
   const usage: CallUsage[] = [];
@@ -72,10 +83,11 @@ export async function answerWithinContext(call: ModelCall, first: AssembledReque
     return { result: contextTooLong, usage };
   }
   const result = await meteredRun(call, first, request, send, signal, 0, usage);
-  if (result.content.kind !== "turnFailed" || result.content.reason !== "contextTooLong" || first.shorterStart === undefined) {
+  const retry = overflowRetry(first);
+  if (result.content.kind !== "turnFailed" || result.content.reason !== "contextTooLong" || !retry) {
     return { result, historyStart: first.historyStart, usage };
   }
-  const shorter = assembleFrom(first.shorterStart);
+  const shorter = assembleFrom(retry.historyStart, retry.passageCount);
   if (!shorter) {
     return { result: contextTooLong, historyStart: first.historyStart, usage };
   }

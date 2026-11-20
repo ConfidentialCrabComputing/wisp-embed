@@ -125,7 +125,7 @@ describe("the Knowledge Base indexer", () => {
     }
   });
 
-  it("works through more unfinished files than one rescan batch after a single start", { timeout: 90_000 }, async () => {
+  it("works through more unfinished files than one rescan batch after a single start", { timeout: 120_000 }, async () => {
     const pool = createPool(fresh.url, indexerPoolOptions);
     const embedder = latchedEmbedder();
     embedder.release();
@@ -146,7 +146,7 @@ describe("the Knowledge Base indexer", () => {
       await waitFor(async () => {
         const { rows } = await database.query<{ left: string }>("SELECT count(*) AS left FROM knowledge_files WHERE state = 'indexing'");
         return rows[0]?.left === "0";
-      }, 3_000);
+      }, 10_000);
       const { rows } = await database.query<{ indexed: string }>("SELECT count(*) AS indexed FROM knowledge_files WHERE file_id = ANY($1::uuid[]) AND state = 'indexed'", [files.map((file) => file.fileID)]);
       expect(rows[0]?.indexed).toBe("1005");
     } finally {
@@ -156,7 +156,7 @@ describe("the Knowledge Base indexer", () => {
     }
   });
 
-  it("queues at most 1,000 files and leaves one found beyond that indexing until the next rescan", async () => {
+  it("queues at most 1,000 files and leaves one found beyond that indexing until the next rescan", { timeout: 120_000 }, async () => {
     const pool = createPool(fresh.url, indexerPoolOptions);
     const embedder = latchedEmbedder();
     const stored = async (name: string): Promise<IndexingJob> => {

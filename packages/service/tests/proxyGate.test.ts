@@ -63,6 +63,21 @@ describe("the attestation gate before each proxy POST", () => {
     await fake.close();
   });
 
+  it("sends no POST once the Turn's deadline has passed", async () => {
+    const failure = await (async () => {
+      try {
+        for await (const delta of streamModel({ proxy: proxy(() => undefined), model: model() }, request, AbortSignal.abort(), createMeter())) {
+          void delta;
+        }
+        return "completed";
+      } catch (error) {
+        return error;
+      }
+    })();
+    expect(failure).toBeInstanceOf(TurnFailure);
+    expect(chatModels()).toHaveLength(0);
+  });
+
   it("lets a call through while the gate is open", async () => {
     expect(await drain(proxy(() => undefined))).toBe("completed");
     expect(chatModels()).toHaveLength(1);

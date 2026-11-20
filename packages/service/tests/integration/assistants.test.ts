@@ -37,6 +37,7 @@ describe("Assistant documents", () => {
     const created = await createTestAssistant(stack.service.url, stack.key, testDocument({ name: "dashboard-prod" }));
     expect(created).toEqual({
       assistantID: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      knowledgeRevision: 0,
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
       document: { ...testDocument({ name: "dashboard-prod" }), limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2_097_152, imagesPerMessage: 5 }, clientTools: [] },

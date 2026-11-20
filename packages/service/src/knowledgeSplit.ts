@@ -69,6 +69,14 @@ function longestPrefix(text: string, limits: PieceLimits): string {
   return text.slice(0, length);
 }
 
+export function fittingPrefix(text: string, window: number, available: number, tokens: (text: string) => number): string {
+  const limits: PieceLimits = { window, available, tokens };
+  if (fits(text, limits)) {
+    return text;
+  }
+  return longestPrefix(text, limits);
+}
+
 function boundaryPrefix(text: string, size: number): string {
   if (size >= text.length) {
     return text;

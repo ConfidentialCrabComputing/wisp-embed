@@ -22,6 +22,7 @@ type AssistantPayload = z.output<typeof assistantPayloadSchema>;
 
 export interface StoredAssistant extends AssistantPayload {
   assistantID: string;
+  knowledgeRevision: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -30,11 +31,12 @@ interface AssistantRow {
   organization_id: string;
   assistant_id: string;
   document: Buffer;
+  knowledge_revision: string;
   created_at: Date;
   updated_at: Date;
 }
 
-const columns = "organization_id, assistant_id, document, created_at, updated_at";
+const columns = "organization_id, assistant_id, document, knowledge_revision, created_at, updated_at";
 const inScope = "organization_id = $1 AND ($2::uuid[] IS NULL OR assistant_id = ANY($2::uuid[]))";
 
 function sealAssistant(keyring: Keyring, organizationID: string, assistantID: string, payload: AssistantPayload): Buffer {
@@ -46,7 +48,13 @@ function openAssistant(keyring: Keyring, row: AssistantRow): AssistantPayload {
 }
 
 function toAssistant(keyring: Keyring, row: AssistantRow): StoredAssistant {
-  return { assistantID: row.assistant_id, createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString(), ...openAssistant(keyring, row) };
+  return {
+    assistantID: row.assistant_id,
+    knowledgeRevision: Number(row.knowledge_revision),
+    createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString(),
+    ...openAssistant(keyring, row),
+  };
 }
 
 export async function createAssistant(db: Queryable, keyring: Keyring, organizationID: string, document: AssistantDocument): Promise<StoredAssistant> {

@@ -36,7 +36,12 @@ describe("parseConfig", () => {
         retryMs: 30000,
       },
       embeddingModelDirectory: expect.stringMatching(/packages\/service\/models\/multilingual-e5-small$/),
+      knowledgeMinScore: 0.82,
+      knowledgeCacheBytes: 536_870_912,
     });
+    expect(parseConfig({ ...environment, KNOWLEDGE_MIN_SCORE: "0.9", KNOWLEDGE_CACHE_BYTES: "1048576" })).toMatchObject({ knowledgeMinScore: 0.9, knowledgeCacheBytes: 1_048_576 });
+    expect(() => parseConfig({ ...environment, KNOWLEDGE_MIN_SCORE: "1.5" })).toThrow();
+    expect(() => parseConfig({ ...environment, KNOWLEDGE_CACHE_BYTES: "0" })).toThrow();
     expect(parseConfig({ ...environment, PROXY_URL: "http://127.0.0.1:9000", PORT: "0", STALL_TIMEOUT_MS: "500" })).toMatchObject({ proxyURL: "http://127.0.0.1:9000", port: 0, stallTimeoutMs: 500 });
     const channel = { MAX_CHANNELS: "5", MAX_OPEN_RESPONSES: "4", MAX_PENDING_UPLOADS: "3", HANDSHAKES_PER_SECOND: "0.5", HANDSHAKE_BURST: "3", MAX_PENDING_QUOTES: "2", DSTACK_ENDPOINT: "/var/run/dstack.sock" };
     expect(parseConfig({ ...environment, ...channel })).toMatchObject({

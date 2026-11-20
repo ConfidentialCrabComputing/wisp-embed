@@ -7,12 +7,16 @@ import type pg from "pg";
 import type { AssistantLimits } from "./assistantDocument.js";
 import { reconcileWithdrawnModel } from "./assistants.js";
 import { requireSessionToken } from "./browserAccess.js";
+import type { Admission } from "./browserAccess.js";
 import type { Catalogue } from "./catalogue.js";
 import type { StoredEntry } from "./conversations.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
 import { base64Length, checkedImages } from "./imageCheck.js";
 import type { CheckedImage } from "./imageCheck.js";
+import type { KnowledgePassage } from "./knowledgeCache.js";
+import { referenceReserveTokens } from "./knowledgeRetrieval.js";
+import type { KnowledgeRetriever } from "./knowledgeRetrieval.js";
 import { maxToolRounds } from "./modelRequest.js";
 import type { ProxySettings } from "./modelStream.js";
 import { assembleRequest } from "./requestAssembly.js";
@@ -20,8 +24,9 @@ import type { Keyring } from "./rootKey.js";
 import { withRetries } from "./database.js";
 import { provisionalTitle, titleConversation, titleHoldTokens } from "./titles.js";
 import { answerWithinContext, turnEnding } from "./turnAnswer.js";
-import type { AssembleFrom } from "./turnAnswer.js";
+import type { Answer, AssembleFrom } from "./turnAnswer.js";
 import { sseResponse } from "./turnEvents.js";
+import { TurnFailure } from "./turnFailure.js";
 import { acceptTurn, settleAttempts, settleRetryMs, settleTurn } from "./turnStore.js";
 import type { ConversationSnapshot, PreparedRequest, TurnInput } from "./turnStore.js";
 
@@ -30,6 +35,8 @@ const leaseMarginSeconds = 30;
 const resultFramingBytes = 1024;
 const maxTurnBodyBytes = maxCallsPerRound * (maxToolResultBytes + resultFramingBytes) + maxContextualUpdatesJSONBytes;
 const imageFramingBytes = 64;
+const knowledgeBaseUnavailable: Answer = { result: { content: { kind: "turnFailed", reason: "knowledgeBaseUnavailable" } }, usage: [] };
+const deadlinePassed: Answer = { result: { content: { kind: "turnFailed", reason: "modelFailed" } }, usage: [] };
 
 function turnBodyBytes(limits: AssistantLimits): number {
   return maxTurnBodyBytes + limits.imagesPerMessage * (base64Length(limits.imageBytes) + imageFramingBytes);
@@ -66,12 +73,32 @@ function sinceLastMessage(entries: StoredEntry[]): { question: string; toolRound
   return since;
 }
 
+function withDeadline(proxy: ProxySettings, deadline: number): ProxySettings {
+  return {
+    ...proxy,
+    assertProxyAttested: () => {
+      proxy.assertProxyAttested();
+      if (performance.now() >= deadline) {
+        throw new TurnFailure("modelFailed", "turnTimedOut");
+      }
+    },
+  };
+}
+
+async function retrievedPassages(retriever: KnowledgeRetriever, admission: Admission, entries: StoredEntry[], deadline: number): Promise<KnowledgePassage[] | undefined> {
+  try {
+    return await retriever.retrieve(admission.claims.organizationID, admission.assistant.assistantID, admission.assistant.knowledgeRevision, entries, deadline);
+  } catch {
+    return undefined;
+  }
+}
+
 const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"] } as const;
 
 export function registerTurnRoute(
   app: Hono<Environment>,
   http: Http,
-  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; catalogue: Catalogue; proxy: ProxySettings; turnTimeoutMs: number },
+  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; catalogue: Catalogue; proxy: ProxySettings; turnTimeoutMs: number; knowledgeRetriever: KnowledgeRetriever },
 ): void {
   const { pool, catalogue } = dependencies;
   const leaseSeconds = Math.ceil(dependencies.turnTimeoutMs / 1000) + leaseMarginSeconds;
@@ -103,12 +130,19 @@ export function registerTurnRoute(
     const call = { proxy: dependencies.proxy, model };
     const budget = { contextTokens: model.contextTokens, outputTokens: catalogue.outputTokens };
     const now = new Date();
-    const assembleWith = (snapshot: ConversationSnapshot): AssembleFrom => (historyStart) => assembleRequest({ ...snapshot, historyStart }, document, admission.claims.promptVariables, now, budget);
+    const assembleWith =
+      (snapshot: ConversationSnapshot, passages: KnowledgePassage[]): AssembleFrom =>
+      (historyStart, passageCount) =>
+        assembleRequest({ ...snapshot, historyStart }, document, admission.claims.promptVariables, now, budget, passages.slice(0, passageCount));
+    let referenceReserve = 0;
+    if (admission.assistant.knowledgeRevision > 0) {
+      referenceReserve = referenceReserveTokens;
+    }
     const prepare = (snapshot: ConversationSnapshot): PreparedRequest => {
-      const assembled = assembleWith(snapshot)(snapshot.historyStart);
+      const assembled = assembleWith(snapshot, [])(snapshot.historyStart, 0);
       let holdTokens = 0;
       if (assembled) {
-        holdTokens = assembled.estimatedTokens + budget.outputTokens;
+        holdTokens = Math.min(assembled.estimatedTokens + referenceReserve, budget.contextTokens - budget.outputTokens) + budget.outputTokens;
       }
       return { assembled, holdTokens };
     };
@@ -126,7 +160,20 @@ export function registerTurnRoute(
     const firstExchange = !entries.some((entry) => entry.content.kind === "assistantMessage");
     return sseResponse(async (send) => {
       send({ kind: "turn.started", turnID: accepted.turnID, expiresAt: accepted.expiresAt });
-      const answer = await answerWithinContext(call, accepted.prepared.assembled, assembleWith(accepted), modelRequest, send, AbortSignal.timeout(dependencies.turnTimeoutMs));
+      const signal = AbortSignal.timeout(dependencies.turnTimeoutMs);
+      const deadline = performance.now() + dependencies.turnTimeoutMs;
+      let passages: KnowledgePassage[] | undefined = [];
+      if (accepted.prepared.assembled) {
+        passages = await retrievedPassages(dependencies.knowledgeRetriever, admission, entries, deadline);
+      }
+      let answer = knowledgeBaseUnavailable;
+      if (passages && (signal.aborted || performance.now() >= deadline)) {
+        answer = deadlinePassed;
+      } else if (passages) {
+        const assembleFrom = assembleWith(accepted, passages);
+        const turnCall = { ...call, proxy: withDeadline(call.proxy, deadline) };
+        answer = await answerWithinContext(turnCall, assembleFrom(accepted.historyStart, passages.length), assembleFrom, modelRequest, send, signal);
+      }
       const { result, historyStart } = answer;
       const usage = answer.usage.map((metered) => ({ turnID: accepted.turnID, kind: "turn" as const, modelID: model.modelID, ...metered }));
       const exchange = { question: since.question, answer: "" };

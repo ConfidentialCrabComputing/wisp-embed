@@ -151,6 +151,9 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal.addEventListener("abort", abort);
+  if (signal.aborted) {
+    controller.abort();
+  }
   let stalled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const restartStallTimer = () => {

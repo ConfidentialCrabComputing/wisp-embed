@@ -15,7 +15,7 @@ const maxKnowledgeBaseBytes = 50 * 1024 * 1024;
 
 const maxFilesPerAssistant = 1_000;
 
-const maxNameCharacters = 255;
+export const maxNameCharacters = 255;
 
 const allowedControls = new Set([0x09, 0x0a, 0x0d]);
 

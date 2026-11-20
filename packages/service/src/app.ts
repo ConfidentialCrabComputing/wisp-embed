@@ -8,6 +8,7 @@ import { registerErasureRoutes } from "./erasureRoutes.js";
 import { createHttp } from "./http.js";
 import type { Environment } from "./http.js";
 import type { KnowledgeIndexer } from "./knowledgeIndexer.js";
+import type { KnowledgeRetriever } from "./knowledgeRetrieval.js";
 import { registerKnowledgeRoutes } from "./knowledgeRoutes.js";
 import type { Keyring } from "./rootKey.js";
 import { StoredDataIntegrityError } from "./sealedBox.js";
@@ -29,6 +30,7 @@ export interface AppDependencies {
   proxy: ProxySettings;
   turnTimeoutMs: number;
   knowledgeIndexer: Pick<KnowledgeIndexer, "enqueue">;
+  knowledgeRetriever: KnowledgeRetriever;
 }
 
 export function createApp(dependencies: AppDependencies): Hono<Environment> {

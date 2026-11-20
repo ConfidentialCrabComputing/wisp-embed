@@ -78,6 +78,8 @@ const environmentSchema = z.object({
   PROXY_ATTESTATION_INTERVAL_MS: z.coerce.number().int().positive().max(maxAttestationIntervalMs).default(maxAttestationIntervalMs),
   PROXY_ATTESTATION_RETRY_MS: z.coerce.number().int().positive().default(30_000),
   EMBEDDING_MODEL_DIR: z.string().min(1).default(defaultEmbeddingModelDirectory),
+  KNOWLEDGE_MIN_SCORE: z.coerce.number().min(-1).max(1).default(0.82),
+  KNOWLEDGE_CACHE_BYTES: z.coerce.number().int().positive().default(512 * 1024 * 1024),
 }).superRefine((values, context) => {
   if (values.PROXY_ATTESTATION === "off" && isRemote(values.PROXY_URL)) {
     context.addIssue({ code: "custom", path: ["PROXY_ATTESTATION"], message: "off only when PROXY_URL is on 127.0.0.1, localhost or [::1]" });
@@ -102,6 +104,8 @@ export interface ServiceConfig {
   operatorToken: string | undefined;
   proxyAttestation: ProxyAttestationSettings | "off";
   embeddingModelDirectory: string;
+  knowledgeMinScore: number;
+  knowledgeCacheBytes: number;
 }
 
 function proxyAttestation(values: z.infer<typeof environmentSchema>): ProxyAttestationSettings | "off" {
@@ -149,5 +153,7 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     operatorToken: values.OPERATOR_TOKEN,
     proxyAttestation: proxyAttestation(values),
     embeddingModelDirectory: values.EMBEDDING_MODEL_DIR,
+    knowledgeMinScore: values.KNOWLEDGE_MIN_SCORE,
+    knowledgeCacheBytes: values.KNOWLEDGE_CACHE_BYTES,
   };
 }

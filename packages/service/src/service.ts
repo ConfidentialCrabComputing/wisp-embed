@@ -9,9 +9,12 @@ import { createPool, requestPoolOptions } from "./database.js";
 import { createChannelRoutes } from "./channelRoutes.js";
 import { stderrSink } from "./log.js";
 import type { ServiceLogSink } from "./log.js";
+import { createKnowledgeCache, knowledgeLoadPoolOptions } from "./knowledgeCache.js";
 import { isolatedProcessor } from "./knowledgeChild.js";
 import { indexerPoolOptions, startKnowledgeIndexer } from "./knowledgeIndexer.js";
+import { createKnowledgeRetriever } from "./knowledgeRetrieval.js";
 import { migrate } from "./migrate.js";
+import { OnnxEmbedder } from "./onnxEmbedder.js";
 import { startProxyAttestation } from "./proxyAttestation.js";
 import type { ProxyAttestation } from "./proxyAttestation.js";
 import { createProxyAuth } from "./proxyAuth.js";
@@ -63,7 +66,10 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
   const proxyAttestation = startProxyAttestationUnlessOff(config, log);
   await proxyAttestation.firstCycle;
   const indexerPool = createPool(config.databaseURL, indexerPoolOptions);
+  const knowledgePool = createPool(config.databaseURL, knowledgeLoadPoolOptions);
+  const embedder = new OnnxEmbedder(config.embeddingModelDirectory);
   const knowledgeIndexer = startKnowledgeIndexer(indexerPool, keyring, isolatedProcessor(config.embeddingModelDirectory), log);
+  const knowledgeRetriever = createKnowledgeRetriever(createKnowledgeCache(knowledgePool, keyring, embedder.model, config.knowledgeCacheBytes), embedder, config.knowledgeMinScore);
   const auth = createProxyAuth({ issuer: config.oidcIssuer, clientID: config.oidcClientID, refreshToken: config.proxyRefreshToken });
   const innerApp = createApp({
     pool,
@@ -74,6 +80,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     catalogue,
     turnTimeoutMs: config.turnTimeoutMs,
     knowledgeIndexer,
+    knowledgeRetriever,
     proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer, assertProxyAttested: proxyAttestation.assertProxyAttested },
   });
   const routes = createChannelRoutes(innerApp, { quoteSource: options.quoteSource ?? dstackQuoteSource(config.dstackEndpoint), log, limits: config.channelLimits });
@@ -87,6 +94,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     proxyAttestation.stop();
     await knowledgeIndexer.stop();
     await indexerPool.end();
+    await knowledgePool.end();
     await pool.end();
     throw new Error("The service could not listen on its host and port");
   }
@@ -108,6 +116,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
       await sweepsStopped;
       await knowledgeIndexer.stop();
       await indexerPool.end();
+      await knowledgePool.end();
       await sweepPool.end();
       await pool.end();
     },

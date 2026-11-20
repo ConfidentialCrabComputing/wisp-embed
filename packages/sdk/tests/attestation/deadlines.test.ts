@@ -3,7 +3,7 @@ import { closeClients, embedClient, listed, pinsAnswer, testPins } from "../help
 import { hang, jsonResponse } from "../helpers/fakeEnclave.js";
 import { advance, realTurns } from "../helpers/realTime.js";
 
-const library = vi.hoisted(() => ({ quoteCheck: async (): Promise<{ status: string }> => ({ status: "UpToDate" }), verified: 0, pinsChecked: 0 }));
+const library = vi.hoisted(() => ({ quoteCheck: async (_signal?: AbortSignal): Promise<{ status: string }> => ({ status: "UpToDate" }), verified: 0, pinsChecked: 0 }));
 
 vi.mock("../../src/embedPins.js", async () => (await import("../helpers/trustRoots.js")).mockedEmbedPins);
 
@@ -11,7 +11,7 @@ vi.mock("@confidentialcrabcomputing/attestation-schema", async (importOriginal) 
   const actual = await importOriginal<typeof import("@confidentialcrabcomputing/attestation-schema")>();
   return {
     ...actual,
-    loadDcapVerifyQuote: () => () => library.quoteCheck(),
+    loadDcapVerifyQuote: () => (_quote: Uint8Array, signal?: AbortSignal) => library.quoteCheck(signal),
     verifySignedExpectedDocument: (...args: Parameters<typeof actual.verifySignedExpectedDocument>) => {
       library.pinsChecked += 1;
       return actual.verifySignedExpectedDocument(...args);
@@ -115,11 +115,16 @@ describe("HANDSHAKE_WAIT with the built-in verification", () => {
   it("aborts a quote check still pending at the deadline, ignores its late result and starts no verification step after it", async () => {
     clock();
     let release: (value: { status: string }) => void = () => undefined;
-    library.quoteCheck = () => new Promise((resolve) => (release = resolve));
+    let checkSignal: AbortSignal | undefined;
+    library.quoteCheck = (signal) => {
+      checkSignal = signal;
+      return new Promise((resolve) => (release = resolve));
+    };
     const { enclave, client } = await embedClient();
     const waiting = client.openConversation("c").sendMessage("a");
     await advance(30_000);
     expect(await waiting).toEqual(channelFailed);
+    expect(checkSignal?.aborted).toBe(true);
     release({ status: "UpToDate" });
     await realTurns(20);
     expect([library.verified, client.status]).toEqual([0, "active"]);

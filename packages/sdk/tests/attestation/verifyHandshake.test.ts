@@ -1,4 +1,5 @@
 import { randomBytes } from "@wisp-embed/protocol/channelBytes";
+import { COLLATERAL_RETRY_DELAY_MS } from "@confidentialcrabcomputing/attestation-schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { embedVerifier } from "../../src/verifyHandshake.js";
 import recorded from "../fixtures/proxy-attestation.json" with { type: "json" };
@@ -113,7 +114,37 @@ describe("the Embed verifier on a recorded attestation of a real TDX machine", (
     for (const pins of [() => Promise.reject(new TypeError("connection lost")), () => new Response("not found", { status: 404 }), broken]) {
       await expect(verifier(pins).verify(recordedEvidence(), new AbortController().signal)).rejects.toThrow();
     }
-    await expect(verifier(await pinsFor([recordedPins])).verify(recordedEvidence({ late: () => true }), new AbortController().signal)).rejects.toThrow("HANDSHAKE_WAIT");
+    const text = await pinsFor([recordedPins]);
+    let pinsArrived = false;
+    const latePins = () => {
+      pinsArrived = true;
+      return new Response(text);
+    };
+    await expect(verifier(latePins).verify(recordedEvidence({ late: () => pinsArrived }), new AbortController().signal)).rejects.toThrow("HANDSHAKE_WAIT");
+  });
+
+  it("fetches no pins when HANDSHAKE_WAIT passed or the handshake's signal aborted before verification started", async () => {
+    const tooLate = verifier(await pinsFor([recordedPins]));
+    await expect(tooLate.verify(recordedEvidence({ late: () => true }), new AbortController().signal)).rejects.toThrow("HANDSHAKE_WAIT");
+    const stop = new AbortController();
+    stop.abort(new DOMException("deadline", "AbortError"));
+    await expect(tooLate.verify(recordedEvidence(), stop.signal)).rejects.toThrow("deadline");
+    expect(tooLate.requests).toHaveLength(0);
+  });
+
+  it("starts no collateral retry once the handshake's signal aborted after a refused first request", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date(recorded.recordedAt));
+    const stop = new AbortController();
+    let requests = 0;
+    collateral.set("/tcb", () => {
+      requests += 1;
+      stop.abort(new DOMException("deadline", "AbortError"));
+      return new Response("upstream down", { status: 503 });
+    });
+    await expect(verifier(await pinsFor([recordedPins])).verify(recordedEvidence(), stop.signal)).rejects.toThrow("deadline");
+    await vi.advanceTimersByTimeAsync(2 * COLLATERAL_RETRY_DELAY_MS);
+    expect(requests).toBe(1);
   });
 
   it("stops with the handshake's signal, and a quote check failing after the pins did is never unhandled", async () => {

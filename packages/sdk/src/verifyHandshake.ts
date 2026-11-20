@@ -53,8 +53,10 @@ function activePinSets(schema: AttestationSchema, text: string): ExpectedPinSet[
  * Check 2 of section 3.4 with the Embed service's pins and collateral from
  * pins-worker. The pins fetch starts first; the verifier library loads on
  * the first call, and the quote check starts beside the pins fetch, each
- * with a rejection handler so neither can reject unhandled. HANDSHAKE_WAIT
- * is compared again before every new step, so nothing starts after it.
+ * with a rejection handler so neither can reject unhandled. The handshake's
+ * signal, aborted by its timer, stops the quote check between its stages,
+ * and HANDSHAKE_WAIT is compared on the wall clock before each step here,
+ * so none of them starts after it.
  * Whatever did not complete (the library or its WASM not loading, the pins
  * or the collateral not fetched, HANDSHAKE_WAIT passed) throws, which the
  * handshake reports as channelFailed; anything that completed and does not
@@ -63,6 +65,8 @@ function activePinSets(schema: AttestationSchema, text: string): ExpectedPinSet[
 export function embedVerifier(fetcher: ServiceSettings["fetch"]): Verifier {
   return {
     verify: async (evidence: AttestationEvidence, signal: AbortSignal) => {
+      signal.throwIfAborted();
+      stopIfLate(evidence);
       const pins = pinsText(fetcher, signal);
       void pins.catch(() => undefined);
       const schema = await abortable(loadSchema(), signal);
@@ -71,7 +75,7 @@ export function embedVerifier(fetcher: ServiceSettings["fetch"]): Verifier {
       if (!rawQuote) {
         return false;
       }
-      const quoteCheck = schema.loadDcapVerifyQuote(embedPCCSURL)(rawQuote);
+      const quoteCheck = schema.loadDcapVerifyQuote(embedPCCSURL)(rawQuote, signal);
       void quoteCheck.catch(() => undefined);
       const pinsBody = await abortable(pins, signal);
       stopIfLate(evidence);

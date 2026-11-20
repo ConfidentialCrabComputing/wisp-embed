@@ -99,8 +99,8 @@ importers:
   packages/sdk:
     dependencies:
       '@confidentialcrabcomputing/attestation-schema':
-        specifier: file:../../.local/attestation-schema.tgz
-        version: file:.local/attestation-schema.tgz
+        specifier: ^0.3.1
+        version: 0.3.1
       '@wisp-embed/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -131,8 +131,8 @@ importers:
         version: link:../sdk
     devDependencies:
       '@confidentialcrabcomputing/attestation-schema':
-        specifier: file:../../.local/attestation-schema.tgz
-        version: file:.local/attestation-schema.tgz
+        specifier: ^0.3.1
+        version: 0.3.1
       '@vitest/coverage-v8':
         specifier: ^4.1.12
         version: 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)
@@ -252,9 +252,8 @@ packages:
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
 
-  '@confidentialcrabcomputing/attestation-schema@file:.local/attestation-schema.tgz':
-    resolution: {integrity: sha512-ZzoN7O17zLCG747rmHDjRhImODHG3jikSdX/3fWEOtqnvWWHkA8+W4cUd9EWLFJfPdYKjsv4YVi4JkRHjt09TQ==, tarball: file:.local/attestation-schema.tgz}
-    version: 0.3.0
+  '@confidentialcrabcomputing/attestation-schema@0.3.1':
+    resolution: {integrity: sha512-pjv+UtErNlYNnT3nmaoYl18ECqu31Kcti/PJTBWZ2e7d8og8q8Id/EQXRK5iXdHXXFx//EIu55jhmI5FD4CnqA==, tarball: https://npm.pkg.github.com/download/@confidentialcrabcomputing/attestation-schema/0.3.1/9a08ba05d5404343b3c60a7921c2aef0d2ceff91}
     engines: {node: '>=20'}
 
   '@emnapi/core@2.0.0-beta.2':
@@ -1545,7 +1544,7 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@confidentialcrabcomputing/attestation-schema@file:.local/attestation-schema.tgz':
+  '@confidentialcrabcomputing/attestation-schema@0.3.1':
     dependencies:
       '@noble/curves': 2.4.0
       '@noble/hashes': 2.4.0

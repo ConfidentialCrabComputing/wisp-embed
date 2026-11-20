@@ -1,13 +1,13 @@
 import { sessionTokenPath, sessionTokenSchema } from "@wisp-embed/protocol/sessionToken";
 import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
 import { createChannel } from "@wisp-embed/sdk/channel";
+import type { ChannelStatus } from "@wisp-embed/sdk/channel";
 import type { ChannelFailure } from "@wisp-embed/sdk/channelFailure";
-import type { Verification } from "@wisp-embed/sdk/channelHandshake";
 
 export interface ServerClientOptions {
   serviceURL: string;
   apiKey: string;
-  verification: Verification;
+  verification?: "off";
   fetch?: typeof fetch;
 }
 
@@ -27,6 +27,7 @@ export interface MintOptions {
 export interface ServerClient {
   mintSessionToken: (options: MintOptions) => Promise<SessionToken>;
   request: (request: ServerRequest) => Promise<Response | ChannelFailure>;
+  readonly status: ChannelStatus;
   close: () => void;
 }
 
@@ -69,6 +70,9 @@ export function createServerClient(options: ServerClientOptions): ServerClient {
         throw new MintFailed("Minting a Session Token returned an unexpected body", { failure: "unexpectedBody" });
       }
       return minted.data;
+    },
+    get status() {
+      return channel.status();
     },
     close: channel.close,
   };

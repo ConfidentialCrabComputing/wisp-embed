@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { randomBytes } from "@wisp-embed/protocol/channelBytes";
 import { refreshMs } from "@wisp-embed/protocol/channelConstants";
 import { call, echoed, gate, setup, until } from "../helpers/channelHarness.js";
@@ -84,5 +84,23 @@ describe("a channel REFRESH old by the wall clock", () => {
     await echoed(await channel.request(call("GET")));
     expect(enclave.handshakeCount()).toBe(2);
     expect(new Set(enclave.opened.slice(2).map((request) => request.channelID)).size).toBe(1);
+  });
+});
+
+describe("a channel the token keeper moved past", () => {
+  it("is never used once a newer generation arrived, even while the request was being sealed: it is sealed again on a fresh channel", async () => {
+    let renewed = 0;
+    const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+    const spy = vi.spyOn(crypto.subtle, "encrypt").mockImplementation(async (...args) => {
+      const sealed = await encrypt(...args);
+      renewed = 1;
+      return sealed;
+    });
+    const { enclave, channel } = setup({ generation: () => renewed });
+    expect((await echoed(await channel.request(call("POST")))).method).toBe("POST");
+    spy.mockRestore();
+    const used = enclave.opened.map((opened) => opened.channelID);
+    expect([enclave.handshakeCount(), enclave.tunnelRequests().length, used.length]).toEqual([2, 1, 1]);
+    expect(enclave.channels.has(used[0] ?? "")).toBe(true);
   });
 });

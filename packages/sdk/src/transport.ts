@@ -1,8 +1,8 @@
 import { tokenExpired } from "@wisp-embed/protocol/sessionToken";
 import { createChannel } from "./channel.js";
 import { StreamBroken } from "./channelFailure.js";
+import type { ChannelStatus } from "./channel.js";
 import type { ChannelFailure } from "./channelFailure.js";
-import type { Verification } from "./channelHandshake.js";
 import { parseJSON } from "./channelService.js";
 import { createTokenKeeper } from "./sessionTokens.js";
 import type { GetSessionToken } from "./sessionTokens.js";
@@ -10,7 +10,7 @@ import type { GetSessionToken } from "./sessionTokens.js";
 export interface TransportOptions {
   serviceURL: string;
   getSessionToken: GetSessionToken;
-  verification: Verification;
+  verification?: "off";
   fetch?: typeof fetch;
 }
 
@@ -31,6 +31,7 @@ export function isResponse(answer: Answer): answer is Response {
 export interface Transport {
   send: (path: string, init: { method: string; body?: string; accept?: string; signal?: AbortSignal }) => Promise<Answer>;
   closing: AbortSignal;
+  status: () => ChannelStatus;
 }
 
 export class RequestFailed extends Error {
@@ -87,13 +88,15 @@ async function unauthorizedKind(response: Response): Promise<"tokenExpired" | "o
  * Sends every request of one client through its encrypted channel, with its
  * current Session Token sealed inside, asking for a fresh token once when the
  * service answers tokenExpired. The caller's signal and close() end every
- * wait, the token's included, as aborted. The answer is the inner response,
- * or why there is none.
+ * wait, the token's included, as aborted. A channel is never used after a
+ * newer token arrived. Once a verification failed nothing more leaves, not
+ * even a renewal. The answer is the inner response, or why there is none.
  */
 export function createTransport(options: TransportOptions): Transport & { close: () => void } {
-  const channel = createChannel({ serviceURL: options.serviceURL, verification: options.verification, fetch: options.fetch });
   const keeper = createTokenKeeper(options.getSessionToken);
+  const channel = createChannel({ serviceURL: options.serviceURL, verification: options.verification, fetch: options.fetch, generation: keeper.generation, onAttestationFailed: keeper.close });
   const closing = new AbortController();
+  const failedForGood = () => channel.status() === "attestationFailed";
   const attempt = async (token: string, path: string, init: Parameters<Transport["send"]>[1], signal: AbortSignal): Promise<Answer> => {
     const headers: Record<string, string> = { authorization: `Bearer ${token}`, accept: init.accept ?? "application/json" };
     if (init.body !== undefined) {
@@ -113,9 +116,15 @@ export function createTransport(options: TransportOptions): Transport & { close:
       if (signal.aborted) {
         return { failure: "aborted" };
       }
+      if (failedForGood()) {
+        return { failure: "attestationFailed" };
+      }
       let token = await unlessStopped(keeper.usable());
       if (signal.aborted) {
         return { failure: "aborted" };
+      }
+      if (failedForGood()) {
+        return { failure: "attestationFailed" };
       }
       if (!token) {
         return { failure: "unauthenticated" };
@@ -129,6 +138,9 @@ export function createTransport(options: TransportOptions): Transport & { close:
         token = await unlessStopped(keeper.afterExpired(token));
         if (signal.aborted) {
           return { failure: "aborted" };
+        }
+        if (failedForGood()) {
+          return { failure: "attestationFailed" };
         }
         if (!token) {
           return { failure: "unauthenticated" };
@@ -145,6 +157,7 @@ export function createTransport(options: TransportOptions): Transport & { close:
       return answer;
     },
     closing: closing.signal,
+    status: channel.status,
     close: () => {
       closing.abort();
       keeper.close();

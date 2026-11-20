@@ -21,7 +21,7 @@ describe("the specification vectors through the SDK", () => {
     };
     let released = 0;
     const keys = { clientToEnclave: await aesKey(handshake.k_c2e, "encrypt"), enclaveToClient: await aesKey(handshake.k_e2c, "decrypt") };
-    const lease = { channelID: handshake.channel_id_b64u, counter: request.counter, keys, release: () => (released += 1) };
+    const lease = { channelID: handshake.channel_id_b64u, counter: request.counter, keys, release: () => (released += 1), usable: () => true };
     const answer = await sendTunnel(settings, lease, fromHex(request.payload), new AbortController().signal);
     expect(sent).toEqual([{ url: `https://embed.example/v1/c/${handshake.channel_id_b64u}`, body: request.http_body }]);
     if (!(answer instanceof Response)) {

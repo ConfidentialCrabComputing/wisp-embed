@@ -1,7 +1,7 @@
 import { afterEach, vi } from "vitest";
 import { createAssistantClient } from "../../src/client.js";
 import type { AssistantClient } from "../../src/client.js";
-import { sealedFetch, trustingVerifier } from "./sealedFetch.js";
+import { sealedFetch } from "./sealedFetch.js";
 
 const opened: AssistantClient[] = [];
 
@@ -40,7 +40,7 @@ export function scripted(answers: Answer[]) {
     }
     return answer(String(init?.body ?? ""));
   });
-  const client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken: async () => ({ token: "wst_test", expiresIn: 900 }), fetch: sealedFetch(fetcher), verification: trustingVerifier });
+  const client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken: async () => ({ token: "wst_test", expiresIn: 900 }), fetch: sealedFetch(fetcher), verification: "off" });
   opened.push(client);
   return { client, bodies, urls, conversation: client.openConversation("c") };
 }

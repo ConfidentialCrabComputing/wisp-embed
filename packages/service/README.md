@@ -6,12 +6,12 @@ Organizations, their API keys and their Assistants (ticket 10), the model catalo
 
 The service listens on two routes only, `POST /v1/handshake` and `POST /v1/c/{channelID}`, with their preflights; every other public path answers 404. Every route below is reached sealed inside that tunnel, as `docs/spec/encrypted-channel.md` specifies.
 
-- **Quotes:** each handshake gets a fresh enclave key and channel ID, and a quote over them from dstack (`DSTACK_ENDPOINT`, the simulator in local development). Tests inject a TDX-layout fake.
+- **Quotes:** each handshake gets a fresh enclave key and channel ID, and a quote over `SHA-256(LABEL_KEY ‖ enclave_key) ‖ nonce` from dstack (`/var/run/dstack.sock` in the TEE, `DSTACK_ENDPOINT` to override), answered as the proxy's encodings without `tcb_info`; no quote is `attestation_unavailable`. Tests inject a TDX-layout fake; `tests/channel/quoteSource.simulator.test.ts` runs against the dstack simulator when one is started (`npx phala simulator start`).
 - **State:** channels live in memory, at most `MAX_CHANNELS`, the oldest evicted first, never one with a response in flight. After a restart or an eviction a frame gets `unknown_channel` and the client opens a new channel.
 - **`busy`:** a 429 with `Retry-After` when handshakes exceed `HANDSHAKES_PER_SECOND` (burst `HANDSHAKE_BURST`), when `MAX_PENDING_QUOTES` quotes are pending, when `MAX_OPEN_RESPONSES` responses are open, or when `MAX_PENDING_UPLOADS` tunnel bodies are still being read. A tunnel body on which no chunk arrived for 30 seconds is given up as `bad_frame`.
 - **CORS:** both routes answer any origin with the specification's fixed headers and never use cookies. Inner responses carry no CORS header.
 - **Origin:** the router takes the outer request's `Origin` as the request's origin, and ignores an `origin` sealed inside.
-- **Clients:** the browser uses `createAssistantClient` from `@wisp-embed/sdk/client`; the Organization's backend uses `createServerClient` from `@wisp-embed/server/serverClient`. Both take `verification`, which is `"off"` only for `localhost`, `127.0.0.1` or `[::1]` until ticket 22 verifies attestation. The service must not be deployed until then.
+- **Clients:** the browser uses `createAssistantClient` from `@wisp-embed/sdk/client`; the Organization's backend uses `createServerClient` from `@wisp-embed/server/serverClient`. Both verify the service's attestation before the first sealed request and again after 15 minutes or a Session Token renewal (`packages/sdk/README.md`); `verification: "off"` is accepted only on `localhost`, `127.0.0.1` or `[::1]`. The Embed pins and their signing key come with ticket 30; until then verification fails closed, so the service must not be deployed.
 
 ## Operator
 

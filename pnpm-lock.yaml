@@ -98,6 +98,9 @@ importers:
 
   packages/sdk:
     dependencies:
+      '@confidentialcrabcomputing/attestation-schema':
+        specifier: file:../../.local/attestation-schema.tgz
+        version: file:.local/attestation-schema.tgz
       '@wisp-embed/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -127,6 +130,9 @@ importers:
         specifier: workspace:*
         version: link:../sdk
     devDependencies:
+      '@confidentialcrabcomputing/attestation-schema':
+        specifier: file:../../.local/attestation-schema.tgz
+        version: file:.local/attestation-schema.tgz
       '@vitest/coverage-v8':
         specifier: ^4.1.12
         version: 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)
@@ -145,6 +151,9 @@ importers:
       '@noble/curves':
         specifier: ^1.9.7
         version: 1.9.7
+      '@noble/hashes':
+        specifier: ^1.8.0
+        version: 1.8.0
       '@phala/dstack-sdk':
         specifier: ^0.5.8
         version: 0.5.8(@noble/curves@1.9.7)(@noble/hashes@1.8.0)
@@ -242,6 +251,11 @@ packages:
 
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
+
+  '@confidentialcrabcomputing/attestation-schema@file:.local/attestation-schema.tgz':
+    resolution: {integrity: sha512-ZzoN7O17zLCG747rmHDjRhImODHG3jikSdX/3fWEOtqnvWWHkA8+W4cUd9EWLFJfPdYKjsv4YVi4JkRHjt09TQ==, tarball: file:.local/attestation-schema.tgz}
+    version: 0.3.0
+    engines: {node: '>=20'}
 
   '@emnapi/core@2.0.0-beta.2':
     resolution: {integrity: sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A==}
@@ -506,9 +520,17 @@ packages:
     resolution: {integrity: sha512-gbKGcRUYIjA3/zCCNaWDciTMFI0dCkvou3TL8Zmy5Nc7sJ47a0jtOeZoTaMxkuqRo9cRhjOdZJXegxYE5FN/xw==}
     engines: {node: ^14.21.3 || >=16}
 
+  '@noble/curves@2.4.0':
+    resolution: {integrity: sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==}
+    engines: {node: '>= 20.19.0'}
+
   '@noble/hashes@1.8.0':
     resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
     engines: {node: ^14.21.3 || >=16}
+
+  '@noble/hashes@2.4.0':
+    resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
+    engines: {node: '>= 20.19.0'}
 
   '@opentelemetry/api@1.10.0':
     resolution: {integrity: sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ==}
@@ -816,6 +838,10 @@ packages:
   cross-spawn@7.0.6:
     resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
     engines: {node: '>= 8'}
+
+  dcap-qvl@0.2.6:
+    resolution: {integrity: sha512-qfKfiW43gnKqlg7BkgjPmSz1L55trlwWcl50H0exbofUHmvhZtQn8FLewWBUMgNYd+sgAQpEf+0HKt5U/M02ew==}
+    deprecated: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
 
   debug@4.4.3:
     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
@@ -1519,6 +1545,13 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
+  '@confidentialcrabcomputing/attestation-schema@file:.local/attestation-schema.tgz':
+    dependencies:
+      '@noble/curves': 2.4.0
+      '@noble/hashes': 2.4.0
+      dcap-qvl: 0.2.6
+      zod: 4.6.7
+
   '@emnapi/core@2.0.0-beta.2':
     dependencies:
       '@emnapi/wasi-threads': 2.2.0
@@ -1697,7 +1730,13 @@ snapshots:
     dependencies:
       '@noble/hashes': 1.8.0
 
+  '@noble/curves@2.4.0':
+    dependencies:
+      '@noble/hashes': 2.4.0
+
   '@noble/hashes@1.8.0': {}
+
+  '@noble/hashes@2.4.0': {}
 
   '@opentelemetry/api@1.10.0': {}
 
@@ -2026,6 +2065,8 @@ snapshots:
       path-key: 3.1.1
       shebang-command: 2.0.0
       which: 2.0.2
+
+  dcap-qvl@0.2.6: {}
 
   debug@4.4.3:
     dependencies:

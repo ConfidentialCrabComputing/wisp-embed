@@ -1,10 +1,23 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { equalBytes, fromB64u, randomBytes } from "@wisp-embed/protocol/channelBytes";
 import { keyHash } from "@wisp-embed/protocol/channelKeys";
 import type { AttestationEvidence } from "../../src/channelHandshake.js";
 import { call, echoed, fakeTimers, gate, setup, until } from "../helpers/channelHarness.js";
 import { channelError, hang, jsonResponse } from "../helpers/fakeEnclave.js";
 import type { HandshakeScript } from "../helpers/fakeEnclave.js";
+
+const builtIn = vi.hoisted(() => ({ verify: async (_evidence: AttestationEvidence, _signal: AbortSignal): Promise<boolean> => true }));
+
+vi.mock("../../src/verifyHandshake.js", () => ({ embedVerifier: () => ({ verify: (evidence: AttestationEvidence, signal: AbortSignal) => builtIn.verify(evidence, signal) }) }));
+
+afterEach(() => {
+  builtIn.verify = async () => true;
+});
+
+function verified(verify: typeof builtIn.verify) {
+  builtIn.verify = verify;
+  return setup({ serviceURL: "https://embed.example", verification: undefined });
+}
 
 const attestationFailed = { failure: "attestationFailed" };
 const channelFailed = { failure: "channelFailed" };
@@ -61,11 +74,11 @@ describe("checks of the handshake answer", () => {
   });
 });
 
-describe("a Verifier", () => {
+describe("the built-in verification", () => {
   it("gets the evidence, the expected key hash and the nonce, and decides alone: the client compares no bytes", async () => {
     const evidence: AttestationEvidence[] = [];
     const sent: { nonce?: Uint8Array; answer?: Record<string, unknown> } = {};
-    const { enclave, channel } = setup({ serviceURL: "https://embed.example", verification: { verify: async (given) => evidence.push(given) > 0 } });
+    const { enclave, channel } = verified(async (given) => evidence.push(given) > 0);
     enclave.handshakes.push(async (handshake) => {
       sent.nonce = handshake.nonce;
       sent.answer = await handshake.answer({ nonce: randomBytes(32), keyHash: randomBytes(32) });
@@ -79,12 +92,12 @@ describe("a Verifier", () => {
   });
 
   it("refusing stops the instance for good; throwing is a handshake that did not complete", async () => {
-    const refusing = setup({ serviceURL: "https://embed.example", verification: { verify: async () => false } });
+    const refusing = verified(async () => false);
     expect(await refusing.channel.request(call("GET"))).toEqual(attestationFailed);
     expect(await refusing.channel.request(call("GET"))).toEqual(attestationFailed);
     expect(refusing.enclave.handshakeCount()).toBe(1);
     const verify = vi.fn<() => Promise<boolean>>().mockRejectedValueOnce(new TypeError("pins unreachable")).mockResolvedValue(true);
-    const throwing = setup({ serviceURL: "https://embed.example", verification: { verify } });
+    const throwing = verified(verify);
     expect(await throwing.channel.request(call("GET"))).toEqual(channelFailed);
     await echoed(await throwing.channel.request(call("GET")));
     expect(throwing.enclave.handshakeCount()).toBe(2);
@@ -216,7 +229,7 @@ describe("HANDSHAKE_WAIT", () => {
       }
       return true;
     };
-    const { enclave, channel } = setup({ serviceURL: "https://embed.example", verification: { verify } });
+    const { enclave, channel } = verified(verify);
     const waiting = channel.request(call("GET"));
     await until(() => signals.length === 1);
     await vi.advanceTimersByTimeAsync(30_000);
@@ -227,18 +240,24 @@ describe("HANDSHAKE_WAIT", () => {
     expect([enclave.handshakeCount(), signals.length]).toEqual([2, 2]);
   });
 
-  it("is measured by the wall clock too, so time asleep counts", async () => {
+  it("is measured by the wall clock too, so time asleep counts, and an answer at exactly HANDSHAKE_WAIT is in time", async () => {
+    const boundary = setup();
+    boundary.enclave.handshakes.push(async (handshake) => {
+      boundary.clock.value += 30_000;
+      return jsonResponse(await handshake.answer());
+    });
+    expect((await echoed(await boundary.channel.request(call("GET")))).method).toBe("GET");
     const { enclave, clock, channel } = setup();
     enclave.handshakes.push(async (handshake) => {
-      clock.value += 30_000;
+      clock.value += 30_001;
       return jsonResponse(await handshake.answer());
     });
     expect(await channel.request(call("GET"))).toEqual(channelFailed);
     const verify = async () => {
-      sleepy.clock.value += 30_000;
+      sleepy.clock.value += 30_001;
       return true;
     };
-    const sleepy = setup({ serviceURL: "https://embed.example", verification: { verify } });
+    const sleepy = verified(verify);
     expect(await sleepy.channel.request(call("GET"))).toEqual(channelFailed);
     enclave.handshakes.push(() => {
       clock.value += 60_000;

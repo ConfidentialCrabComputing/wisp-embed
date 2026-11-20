@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { channelError, fakeEnclave } from "../../sdk/tests/helpers/fakeEnclave.js";
-import { sealedFetch, trustingVerifier } from "../../sdk/tests/helpers/sealedFetch.js";
+import { sealedFetch } from "../../sdk/tests/helpers/sealedFetch.js";
 import { createServerClient } from "../src/serverClient.js";
 import type { ServerClient } from "../src/serverClient.js";
 
@@ -15,7 +15,7 @@ afterEach(() => {
 
 function clientAnswering(inner: typeof fetch) {
   const outer = vi.fn<typeof fetch>(sealedFetch(inner));
-  const client = createServerClient({ serviceURL: "https://embed.example/", apiKey, verification: trustingVerifier, fetch: outer });
+  const client = createServerClient({ serviceURL: "http://127.0.0.1:8787", apiKey, verification: "off", fetch: outer });
   opened.push(client);
   return { client, outer };
 }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAssistantClient } from "../src/client.js";
 import type { AssistantClient } from "../src/client.js";
 import { channelError } from "./helpers/fakeEnclave.js";
-import { sealedFetch, trustingVerifier } from "./helpers/sealedFetch.js";
+import { sealedFetch } from "./helpers/sealedFetch.js";
 import { advance } from "./helpers/realTime.js";
 
 const getSessionToken = async () => ({ token: "wst_test", expiresIn: 900 });
@@ -63,7 +63,7 @@ function clientAnswering(answers: ((init?: RequestInit) => Response | Promise<Re
     }
     return next(init);
   });
-  client = createAssistantClient({ serviceURL: "https://embed.example/", assistantID: "a", getSessionToken, fetch: sealedFetch(fetcher), verification: trustingVerifier });
+  client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken, fetch: sealedFetch(fetcher), verification: "off" });
   const calls = () => fetcher.mock.calls.map(([url, init]) => `${init?.method} ${String(url).replace("https://embed.example", "")}`);
   return { client, calls };
 }
@@ -140,7 +140,7 @@ describe("recovering a Turn whose stream was lost", () => {
       }
       return sealed(input, init);
     };
-    client = createAssistantClient({ serviceURL: "https://embed.example/", assistantID: "a", getSessionToken, fetch: outer, verification: trustingVerifier });
+    client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken, fetch: outer, verification: "off" });
     const pending = client.openConversation("c").sendMessage("Hi");
     await advance(2_800);
     expect(inner).toHaveBeenCalledTimes(1);
@@ -172,7 +172,7 @@ describe("recovering a Turn whose stream was lost", () => {
   it("stops waiting for a fresh Session Token when the caller aborts", async () => {
     const tokens = vi.fn<() => Promise<{ token: string; expiresIn: number }>>().mockResolvedValueOnce({ token: "wst_first", expiresIn: 900 }).mockReturnValue(new Promise(() => undefined));
     const answers = [brokenStream, () => json({ error: "tokenExpired" }, 401)];
-    client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken: tokens, fetch: sealedFetch(vi.fn<typeof fetch>(async () => (answers.shift() ?? brokenStream)())), verification: trustingVerifier });
+    client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken: tokens, fetch: sealedFetch(vi.fn<typeof fetch>(async () => (answers.shift() ?? brokenStream)())), verification: "off" });
     const controller = new AbortController();
     const pending = client.openConversation("c").sendMessage("Hi", { signal: controller.signal });
     await vi.waitFor(() => expect(tokens).toHaveBeenCalledTimes(2));

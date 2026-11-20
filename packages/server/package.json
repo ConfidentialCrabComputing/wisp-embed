@@ -15,6 +15,7 @@
     "@wisp-embed/sdk": "workspace:*"
   },
   "devDependencies": {
+    "@confidentialcrabcomputing/attestation-schema": "file:../../.local/attestation-schema.tgz",
     "@vitest/coverage-v8": "^4.1.12",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"

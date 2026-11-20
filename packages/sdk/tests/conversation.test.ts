@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAssistantClient } from "../src/client.js";
 import type { AssistantClient } from "../src/client.js";
-import { sealedFetch, trustingVerifier } from "./helpers/sealedFetch.js";
+import { sealedFetch } from "./helpers/sealedFetch.js";
 
 const opened: AssistantClient[] = [];
 
@@ -40,7 +40,7 @@ const started = event(1, { kind: "turn.started", turnID: "t", expiresAt: "2099-0
 
 function conversationAnswering(response: () => Response | Promise<Response>) {
   const fetcher = vi.fn<typeof fetch>(async () => response());
-  const client = createAssistantClient({ serviceURL: "https://embed.example/", assistantID: "a b", getSessionToken, fetch: sealedFetch(fetcher), verification: trustingVerifier });
+  const client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a b", getSessionToken, fetch: sealedFetch(fetcher), verification: "off" });
   opened.push(client);
   return { fetcher, conversation: client.openConversation("c") };
 }
@@ -135,7 +135,7 @@ describe("a Conversation", () => {
 
   it("uses the global fetch by default", async () => {
     const spy = vi.spyOn(globalThis, "fetch").mockImplementation(sealedFetch(async () => sse([started, event(2, { kind: "turn.completed" })])));
-    const client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken, verification: trustingVerifier });
+    const client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken, verification: "off" });
     opened.push(client);
     expect(await client.openConversation("c").sendMessage("Hello")).toEqual({ status: "completed", text: "" });
     expect(spy.mock.calls.map(([input]) => new URL(String(input)).pathname.slice(0, 6))).toEqual(["/v1/ha", "/v1/c/"]);

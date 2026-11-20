@@ -3,7 +3,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    include: ["tests/channel/vectors.test.ts"],
+    include: ["tests/channel/vectors.test.ts", "tests/attestation/verifyHandshake.test.ts", "tests/attestation/verifierFailures.test.ts", "tests/attestation/embedChannel.test.ts", "tests/browser/**/*.test.ts"],
+    globalSetup: ["tests/browser/attestationServers.ts"],
     testTimeout: 20000,
     browser: {
       enabled: true,

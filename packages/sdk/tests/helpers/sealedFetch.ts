@@ -5,10 +5,7 @@ import type { RequestHead } from "@wisp-embed/protocol/channelFrames";
 import { deriveChannelKeys, generateChannelKeyPair, importPeerKey, keyHash } from "@wisp-embed/protocol/channelKeys";
 import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
 import { reportData } from "@wisp-embed/protocol/tdxReportData";
-import type { Verifier } from "../../src/channelHandshake.js";
 import { tdxQuote } from "./fakeEnclave.js";
-
-export const trustingVerifier: Verifier = { verify: async () => true };
 
 const sse = { headers: { "content-type": "text/event-stream" } };
 

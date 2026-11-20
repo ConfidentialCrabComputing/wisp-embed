@@ -19,6 +19,7 @@
     "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {
+    "@confidentialcrabcomputing/attestation-schema": "file:../../.local/attestation-schema.tgz",
     "@wisp-embed/protocol": "workspace:*"
   },
   "devDependencies": {

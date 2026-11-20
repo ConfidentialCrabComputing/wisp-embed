@@ -23,16 +23,15 @@ export interface AttestationEvidence {
   info: ComposeInfo;
   expectedKeyHash: Bytes;
   nonce: Bytes;
+  late: () => boolean;
 }
 
 export interface Verifier {
   verify: (evidence: AttestationEvidence, signal: AbortSignal) => Promise<boolean>;
 }
 
-export type Verification = "off" | Verifier;
-
 export interface HandshakeSettings extends ServiceSettings {
-  verification: Verification;
+  verification: "off" | Verifier;
 }
 
 export interface EstablishedChannel {
@@ -80,30 +79,34 @@ function reportDataMatches(quote: string, expectedKeyHash: Bytes, nonce: Bytes):
 
 /*
  * Makes one handshake (section 3): a fresh nonce and key pair, the answer's
- * checks, then verification, off or by the Verifier. HANDSHAKE_WAIT bounds
- * the whole attempt twice: a timer aborts whatever is in flight (the request,
- * the answer's body, the Verifier) and a late result is ignored, and the wall
- * clock is compared once the answer passed its checks and again once
- * verification ended, since timers stop while a device sleeps. A 200 that
- * fails a check is a verification failure however late it comes; anything
- * that did not complete is channelFailed, with the retry time of any answer
- * other than a 200. Only a 200's body is read, up to 1 MiB.
+ * checks, then verification, off or by the Verifier. HANDSHAKE_WAIT, counted
+ * from sending, bounds the whole attempt: a timer aborts whatever is in
+ * flight (the request, the answer's body, the Verifier) and a late result is
+ * ignored, and the wall clock is compared once the answer passed its checks,
+ * by the Verifier when the pins arrive, and once verification ended, since
+ * timers stop while a device sleeps. A complete 200 that fails a check is a
+ * verification failure however late it comes; anything that did not
+ * complete is channelFailed, carrying the retry time the answer gave,
+ * whatever its status, read once when it arrived. Only a 200's body is
+ * read, up to 1 MiB.
  */
 export async function handshake(settings: HandshakeSettings, closing: AbortSignal): Promise<EstablishedChannel | HandshakeFailure> {
   const attempt = new AbortController();
   const signal = AbortSignal.any([attempt.signal, closing]);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let retryAt: number | undefined;
   try {
     const keyPair = await generateChannelKeyPair();
     const nonce = randomBytes(nonceBytes);
     const sentAt = settings.now();
     timer = setTimeout(() => attempt.abort(), handshakeWaitMs);
-    const late = () => settings.now() - sentAt >= handshakeWaitMs;
+    const late = () => settings.now() - sentAt > handshakeWaitMs;
     const response = await abortable(settings.fetch(`${settings.origin}${handshakePath}`, outerRequest("application/json", handshakeBody(nonce, keyPair.publicKey), signal)), signal);
     const arrivedAt = settings.now();
+    retryAt = retryAtFrom(response.headers.get("retry-after"), arrivedAt);
     if (response.status !== 200) {
       void response.body?.cancel().catch(() => undefined);
-      return withRetryAt("channelFailed", retryAtFrom(response.headers.get("retry-after"), arrivedAt));
+      return withRetryAt("channelFailed", retryAt);
     }
     const text = await boundedText(response.body, maxAnswerBytes, signal);
     const answer = await checkedAnswer(text);
@@ -111,17 +114,17 @@ export async function handshake(settings: HandshakeSettings, closing: AbortSigna
       return { failure: "attestationFailed" };
     }
     if (late()) {
-      return { failure: "channelFailed" };
+      return withRetryAt("channelFailed", retryAt);
     }
     const expectedKeyHash = await keyHash(answer.enclaveKey);
     let verified: boolean;
     if (settings.verification === "off") {
       verified = reportDataMatches(answer.quote, expectedKeyHash, nonce);
     } else {
-      verified = await abortable(settings.verification.verify({ quote: answer.quote, eventLog: answer.eventLog, info: answer.info, expectedKeyHash, nonce }, signal), signal);
+      verified = await abortable(settings.verification.verify({ quote: answer.quote, eventLog: answer.eventLog, info: answer.info, expectedKeyHash, nonce, late }, signal), signal);
     }
     if (late()) {
-      return { failure: "channelFailed" };
+      return withRetryAt("channelFailed", retryAt);
     }
     if (!verified) {
       return { failure: "attestationFailed" };
@@ -129,8 +132,9 @@ export async function handshake(settings: HandshakeSettings, closing: AbortSigna
     const keys = await deriveChannelKeys(keyPair.privateKey, answer.peerKey, { nonce, channelID: answer.channelID, clientKey: keyPair.publicKey, enclaveKey: answer.enclaveKey }, "client");
     return { channelID: toB64u(answer.channelID), keys, createdAt: sentAt };
   } catch {
-    return { failure: "channelFailed" };
+    return withRetryAt("channelFailed", retryAt);
   } finally {
     clearTimeout(timer);
+    attempt.abort();
   }
 }

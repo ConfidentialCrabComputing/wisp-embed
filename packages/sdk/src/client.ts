@@ -6,6 +6,7 @@ import { checkedContextualUpdates } from "./contextualUpdates.js";
 import { createConversationContext, createConversationHandle } from "./conversation.js";
 import type { Conversation } from "./conversation.js";
 import type { ToolHandler } from "./toolRound.js";
+import type { ChannelStatus } from "./channel.js";
 import { createTransport, expectOK, parsed } from "./transport.js";
 import type { TransportOptions } from "./transport.js";
 
@@ -21,6 +22,7 @@ export interface AssistantClient {
   deleteConversation: (conversationID: string) => Promise<void>;
   registerTool: (name: string, handler: ToolHandler) => void;
   unregisterTool: (name: string) => void;
+  readonly status: ChannelStatus;
   close: () => void;
 }
 
@@ -57,6 +59,9 @@ export function createAssistantClient(options: ClientOptions): AssistantClient {
     },
     unregisterTool: (name) => {
       handlers.delete(name);
+    },
+    get status() {
+      return transport.status();
     },
     close: transport.close,
   };

@@ -4,7 +4,7 @@ import { createAssistantClient } from "../src/client.js";
 import { graceMs } from "../src/toolRound.js";
 import { cancelled, hanging } from "./helpers/handlers.js";
 import { json, scripted, sse, started, toolCall } from "./helpers/scripted.js";
-import { sealedFetch, trustingVerifier } from "./helpers/sealedFetch.js";
+import { sealedFetch } from "./helpers/sealedFetch.js";
 import { advance } from "./helpers/realTime.js";
 
 const capabilities = (images: Partial<{ readable: boolean; maxImageBytes: number; maxImagesPerMessage: number }> = {}) => () =>
@@ -124,7 +124,7 @@ describe("an image message stopped", () => {
       urls.push(String(input));
       return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
     });
-    const client = createAssistantClient({ serviceURL: "https://embed.example", assistantID: "a", getSessionToken: async () => ({ token: "wst_test", expiresIn: 900 }), fetch: sealedFetch(fetcher), verification: trustingVerifier });
+    const client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken: async () => ({ token: "wst_test", expiresIn: 900 }), fetch: sealedFetch(fetcher), verification: "off" });
     const conversation = client.openConversation("c");
     const images = [file(png, "image/png")];
     expect(await conversation.sendMessage("Look", { images, signal: AbortSignal.abort() })).toEqual({ status: "failed", reason: "aborted" });

@@ -7,7 +7,6 @@ import { handshakeBody } from "../../src/channelHandshake.js";
 import { call, channelFor, echoed, setup } from "../helpers/channelHarness.js";
 import { fakeEnclave } from "../helpers/fakeEnclave.js";
 
-const verifier = { verify: async () => true };
 const offRefused = /Verification can be turned off only/;
 const urlRefused = /The service URL must be/;
 
@@ -15,7 +14,7 @@ function fromHex(hex: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
 }
 
-function create(serviceURL: string, verification: ChannelOptions["verification"] = "off") {
+function create(serviceURL: string, verification: ChannelOptions["verification"]) {
   return () => createChannel({ serviceURL, verification }).close();
 }
 
@@ -26,43 +25,44 @@ function contains(haystack: Uint8Array, needle: Uint8Array): boolean {
 describe("verification off", () => {
   it("is accepted in Node only when the service URL's parsed hostname is exactly localhost, 127.0.0.1 or [::1], whatever the port", () => {
     for (const url of ["http://localhost", "https://localhost:8443/", "http://127.0.0.1:8787", "http://[::1]:9000", "http://LOCALHOST"]) {
-      expect(create(url)).not.toThrow();
+      expect(create(url, "off")).not.toThrow();
     }
   });
 
   it("is refused for misleading credentials, subdomains, other loopback addresses and any other host", () => {
     for (const url of ["http://localhost@evil.example", "http://127.0.0.1@evil.example/", "http://localhost.evil.example", "http://sub.localhost", "http://localhost.", "http://127.0.0.2", "http://[::2]", "http://[0:0:0:0:0:ffff:7f00:1]", "http://0.0.0.0", "https://embed.example"]) {
-      expect(create(url)).toThrow(offRefused);
+      expect(create(url, "off")).toThrow(offRefused);
     }
   });
 
   it("follows the page's own hostname in a browser, not the service URL", () => {
     vi.stubGlobal("location", { hostname: "localhost" });
-    expect(create("https://embed.example")).not.toThrow();
+    expect(create("https://embed.example", "off")).not.toThrow();
     vi.stubGlobal("location", { hostname: "[::1]" });
-    expect(create("https://embed.example")).not.toThrow();
+    expect(create("https://embed.example", "off")).not.toThrow();
     for (const hostname of ["app.example", "sub.localhost", "127.0.0.2", "localhost.evil.example"]) {
       vi.stubGlobal("location", { hostname });
-      expect(create("http://127.0.0.1:8787")).toThrow(offRefused);
+      expect(create("http://127.0.0.1:8787", "off")).toThrow(offRefused);
     }
   });
 
-  it("needs either the switch or a Verifier", () => {
-    expect(() => createChannel({ serviceURL: "https://embed.example" } as ChannelOptions)).toThrow(/needs verification/);
-    expect(() => createChannel({ serviceURL: "https://embed.example", verification: {} } as ChannelOptions)).toThrow(/needs verification/);
-    expect(create("https://embed.example", verifier)).not.toThrow();
+  it("is the only value the switch takes: left out, the built-in verification runs on any host", () => {
+    expect(create("https://embed.example", undefined)).not.toThrow();
+    for (const verification of [{ verify: async () => true }, "on", false, null]) {
+      expect(() => createChannel({ serviceURL: "https://embed.example", verification } as unknown as ChannelOptions)).toThrow(/left on or set to "off"/);
+    }
   });
 });
 
 describe("the service URL", () => {
   it("is an http(s) root with no credentials, path, query or fragment", () => {
     for (const url of ["https://embed.example", "https://embed.example/", "https://embed.example:8443", "http://embed.example"]) {
-      expect(create(url, verifier)).not.toThrow();
+      expect(create(url, undefined)).not.toThrow();
     }
     for (const url of ["https://user:secret@embed.example", "https://user@embed.example", "https://embed.example/v1", "https://embed.example/?", "https://embed.example/?x=1", "https://embed.example/#", "https://embed.example#a", "ftp://embed.example", "file:///tmp/x", "data:text/plain,x"]) {
-      expect(create(url, verifier)).toThrow(urlRefused);
+      expect(create(url, undefined)).toThrow(urlRefused);
     }
-    expect(create("not a url", verifier)).toThrow(TypeError);
+    expect(create("not a url", undefined)).toThrow(TypeError);
   });
 });
 

@@ -7,6 +7,7 @@ import type { RequestHead, ResponseHead } from "@wisp-embed/protocol/channelFram
 import { deriveChannelKeys, generateChannelKeyPair, importPeerKey, keyHash } from "@wisp-embed/protocol/channelKeys";
 import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
 import { seal } from "@wisp-embed/protocol/channelSeal";
+import type { Attested } from "./attestation.js";
 
 export interface Recorded {
   path: string;
@@ -135,14 +136,19 @@ const honestHandshake: HandshakeScript = async (call) => jsonResponse(await call
 
 export const echo: TunnelScript = async (call) => eventStream((await call.frames({ body: JSON.stringify({ ...call.head, body: fromUTF8(call.body) }) })).join(""));
 
+interface EnclaveOptions {
+  attest?: (reportData: Bytes) => Promise<Attested>;
+}
+
 /*
  * An in-process Embed service built from the protocol primitives, given to
  * a channel as its fetch. It answers handshakes with a TDX-layout quote
- * (report data at byte 568, base64 like the proxy) and opens tunnel frames,
+ * (report data at byte 568, base64 like the proxy), or the attestation its
+ * options build over the report data, and opens tunnel frames,
  * then lets the next queued script answer; with no script queued it answers
  * honestly and echoes the inner request. Every request is recorded.
  */
-export function fakeEnclave() {
+export function fakeEnclave(options: EnclaveOptions = {}) {
   const requests: Recorded[] = [];
   const opened: { channelID: string; counter: number; head: RequestHead }[] = [];
   const channels = new Map<string, ChannelKeys>();
@@ -162,7 +168,11 @@ export function fakeEnclave() {
       }
       channels.set(toB64u(channelID), await deriveChannelKeys(pair.privateKey, peer, { nonce, channelID, clientKey, enclaveKey: pair.publicKey }, "enclave"));
       const data = concatBytes(quote.keyHash ?? (await keyHash(pair.publicKey)), quote.nonce ?? nonce);
-      return { v: 1, channel_id: toB64u(channelID), enclave_key: toB64u(pair.publicKey), quote: toBase64(tdxQuote(data, quote.length)), event_log: toBase64(utf8("[]")), info: { compose_hash: "c0ffee", app_compose: "{}" } };
+      const answered = { v: 1, channel_id: toB64u(channelID), enclave_key: toB64u(pair.publicKey) };
+      if (options.attest) {
+        return { ...answered, ...(await options.attest(data)) };
+      }
+      return { ...answered, quote: toBase64(tdxQuote(data, quote.length)), event_log: toBase64(utf8("[]")), info: { compose_hash: "c0ffee", app_compose: "{}" } };
     };
     return (handshakes.shift() ?? honestHandshake)({ nonce, clientKey, signal, answer });
   };

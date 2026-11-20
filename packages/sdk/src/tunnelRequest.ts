@@ -14,11 +14,12 @@ export interface TunnelLease {
   keys: ChannelKeys;
   counter: number;
   release: () => void;
+  usable: () => boolean;
 }
 
 export type Rejection = "counter_too_old" | "unknown_channel" | "bad_frame";
 
-export type TunnelOutcome = Response | ChannelFailure | { rejected: Rejection };
+export type TunnelOutcome = Response | ChannelFailure | { rejected: Rejection } | { unsent: true };
 
 const responseLost: ChannelFailure = { failure: "responseLost" };
 
@@ -58,6 +59,10 @@ export async function sendTunnel(settings: ServiceSettings, lease: TunnelLease, 
   let response: Response;
   try {
     const frame = await sealRequest(lease.keys.clientToEnclave, lease.counter, payload);
+    if (!lease.usable()) {
+      lease.release();
+      return { unsent: true };
+    }
     response = await abortable(settings.fetch(`${settings.origin}${tunnelPathPrefix}${lease.channelID}`, outerRequest("application/octet-stream", frame, signal)), signal);
   } catch {
     lease.release();

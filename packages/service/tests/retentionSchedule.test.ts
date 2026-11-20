@@ -37,9 +37,9 @@ function barrier(): { wait: () => Promise<void>; release: () => void } {
 }
 
 describe("the sweep schedule", () => {
-  it("runs on a connection of its own, without the requests' client timeout, bounded on the database side", async () => {
+  it("runs on a connection of its own, bounded on the database side first and on the client side after it", async () => {
     const pool = createPool("postgres://127.0.0.1:1/unused", sweepPoolOptions);
-    expect([pool.options.max, pool.options.query_timeout, pool.options.statement_timeout]).toEqual([1, undefined, 120_000]);
+    expect([pool.options.max, pool.options.statement_timeout, pool.options.query_timeout]).toEqual([1, 120_000, 130_000]);
     await pool.end();
   });
 

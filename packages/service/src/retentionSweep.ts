@@ -1,11 +1,11 @@
 import { minimumRetentionMinutes } from "./assistantDocument.js";
-import { retentionPolicies } from "./assistants.js";
+import { retentionPolicy } from "./assistants.js";
 import type { PoolOptions, Queryable } from "./database.js";
 import type { LogSink } from "./log.js";
 import type { Keyring } from "./rootKey.js";
 
 export const sweepRoute = "retention sweep";
-export const sweepPoolOptions: PoolOptions = { max: 1, statementTimeoutMs: 120_000 };
+export const sweepPoolOptions: PoolOptions = { max: 1, statementTimeoutMs: 120_000, queryTimeoutMs: 130_000 };
 const batchSize = 500;
 const statementTimedOut = "57014";
 
@@ -29,14 +29,22 @@ export async function sweepRetention(db: Queryable, keyring: Keyring, report: (o
     `SELECT a.assistant_id FROM assistants a WHERE EXISTS (SELECT 1 FROM conversations c WHERE c.assistant_id = a.assistant_id AND ${idleLongerThanMinutesInFirstValue})`,
     [minimumRetentionMinutes],
   );
-  for await (const policy of retentionPolicies(db, keyring, candidates.rows.map((row) => row.assistant_id))) {
+  for (const { assistant_id: assistantID } of candidates.rows) {
     await new Promise((resolve) => setImmediate(resolve));
-    if ("unreadable" in policy) {
-      report("storedDataIntegrity");
-      continue;
-    }
-    await deleteIdleConversations(db, policy.assistantID, policy.retentionMinutes).catch(() => report("internalError"));
+    await sweepAssistant(db, keyring, assistantID, report).catch(() => report("internalError"));
   }
+}
+
+async function sweepAssistant(db: Queryable, keyring: Keyring, assistantID: string, report: (outcome: SweepOutcome) => void): Promise<void> {
+  const policy = await retentionPolicy(db, keyring, assistantID);
+  if (policy === undefined) {
+    return;
+  }
+  if ("unreadable" in policy) {
+    report("storedDataIntegrity");
+    return;
+  }
+  await deleteIdleConversations(db, assistantID, policy.retentionMinutes);
 }
 
 /*

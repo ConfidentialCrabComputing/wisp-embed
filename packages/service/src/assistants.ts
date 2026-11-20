@@ -157,17 +157,18 @@ export async function findDocument(db: Queryable, keyring: Keyring, assistantID:
   return rows.map((row) => openAssistant(keyring, row).document)[0];
 }
 
-export type RetentionPolicy = { assistantID: string; retentionMinutes: number } | { assistantID: string; unreadable: true };
+export type RetentionPolicy = { retentionMinutes: number } | { unreadable: true };
 
-export async function* retentionPolicies(db: Queryable, keyring: Keyring, assistantIDs: string[]): AsyncGenerator<RetentionPolicy> {
-  const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE assistant_id = ANY($1::uuid[])`, [assistantIDs]);
-  for (const row of rows) {
-    let policy: RetentionPolicy = { assistantID: row.assistant_id, unreadable: true };
-    try {
-      policy = { assistantID: row.assistant_id, retentionMinutes: openAssistant(keyring, row).document.retentionMinutes };
-    } catch (error) {
-      rethrowUnlessDamaged(error);
-    }
-    yield policy;
+export async function retentionPolicy(db: Queryable, keyring: Keyring, assistantID: string): Promise<RetentionPolicy | undefined> {
+  const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE assistant_id = $1`, [assistantID]);
+  const row = rows[0];
+  if (row === undefined) {
+    return undefined;
+  }
+  try {
+    return { retentionMinutes: openAssistant(keyring, row).document.retentionMinutes };
+  } catch (error) {
+    rethrowUnlessDamaged(error);
+    return { unreadable: true };
   }
 }

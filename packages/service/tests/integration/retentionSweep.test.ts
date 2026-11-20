@@ -74,6 +74,14 @@ describe("the retention sweep", () => {
     expect(await remaining()).toEqual([recent.conversationID]);
   });
 
+  it("keeps a Conversation created long ago whose last message is recent", async () => {
+    const { client } = await stack.assistant(15);
+    const conversation = await client.createConversation();
+    await database.query("UPDATE conversations SET created_at = now() - interval '1 day', last_message_at = now() WHERE conversation_id = $1", [conversation.conversationID]);
+    await sweepRetention(database, keyring, ignoreReports);
+    expect(await exists(database, "conversations", conversation.conversationID)).toBe(true);
+  });
+
   it("halves a batch cancelled for the statement timeout until it goes through", async () => {
     const { assistantID, organizationID } = await stack.assistant(15);
     await idleRows(database, organizationID, assistantID, 300);
@@ -147,6 +155,23 @@ describe("the retention sweep", () => {
     expect(JSON.stringify(sweepLogs)).not.toContain(organizationID);
     expect((await database.query("SELECT 1 FROM conversations WHERE assistant_id = $1", [unreadable])).rows).toHaveLength(1);
     await forget(database, unreadable);
+  });
+
+  it("reports an Assistant whose document read fails and sweeps the next one", async () => {
+    const owners = [await stack.assistant(15), await stack.assistant(15)];
+    const conversations = await Promise.all(owners.map((owner) => owner.client.createConversation()));
+    await Promise.all(conversations.map((conversation) => age(database, conversation.conversationID, 20)));
+    let failures = 1;
+    const failingRead = queriesThrough(database, (text) => {
+      if (text.includes("FROM assistants WHERE assistant_id = $1") && failures > 0) {
+        failures -= 1;
+        throw new Error("database down");
+      }
+    });
+    const reported: SweepOutcome[] = [];
+    await sweepRetention(failingRead, keyring, (outcome) => reported.push(outcome));
+    const kept = await Promise.all(conversations.map((conversation) => exists(database, "conversations", conversation.conversationID)));
+    expect([reported, kept.filter(Boolean).length]).toEqual([["internalError"], 1]);
   });
 
   it("logs an unreadable Assistant and a failed one in the same sweep, once each", async () => {

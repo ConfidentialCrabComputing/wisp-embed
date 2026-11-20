@@ -35,6 +35,7 @@ describe("parseConfig", () => {
         intervalMs: 900000,
         retryMs: 30000,
       },
+      embeddingModelDirectory: expect.stringMatching(/packages\/service\/models\/multilingual-e5-small$/),
     });
     expect(parseConfig({ ...environment, PROXY_URL: "http://127.0.0.1:9000", PORT: "0", STALL_TIMEOUT_MS: "500" })).toMatchObject({ proxyURL: "http://127.0.0.1:9000", port: 0, stallTimeoutMs: 500 });
     const channel = { MAX_CHANNELS: "5", MAX_OPEN_RESPONSES: "4", MAX_PENDING_UPLOADS: "3", HANDSHAKES_PER_SECOND: "0.5", HANDSHAKE_BURST: "3", MAX_PENDING_QUOTES: "2", DSTACK_ENDPOINT: "/var/run/dstack.sock" };

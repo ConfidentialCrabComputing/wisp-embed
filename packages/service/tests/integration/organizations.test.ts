@@ -83,7 +83,7 @@ describe("the operator path", () => {
   it("keeps sign-up closed: the only route that creates an Organization is the operator's, and no operator token disables it", async () => {
     const pool = new pg.Pool();
     const proxy = { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1, bearer: async () => "", assertProxyAttested: () => undefined };
-    const app = createApp({ pool, verifierKey: randomBytes(32), operatorToken, sessionTokenKey: randomBytes(32), keyring: createKeyring(randomBytes(32)), catalogue: loadCatalogue(fixtureCataloguePath), proxy, turnTimeoutMs: 1000 });
+    const app = createApp({ pool, verifierKey: randomBytes(32), operatorToken, sessionTokenKey: randomBytes(32), keyring: createKeyring(randomBytes(32)), catalogue: loadCatalogue(fixtureCataloguePath), proxy, turnTimeoutMs: 1000, knowledgeIndexer: { enqueue: () => undefined } });
     await pool.end();
     const routes = app.routes.filter((route) => route.method !== "ALL").map((route) => `${route.method} ${route.path}`);
     expect([...new Set(routes)]).toEqual([
@@ -111,6 +111,9 @@ describe("the operator path", () => {
       "GET /v1/assistants/:assistantID/capabilities",
       "GET /v1/usage",
       "GET /v1/operator/usage",
+      "PUT /v1/assistants/:assistantID/knowledge-base/files/:fileID",
+      "GET /v1/assistants/:assistantID/knowledge-base",
+      "DELETE /v1/assistants/:assistantID/knowledge-base/files/:fileID",
     ]);
     const closed = await startTestService(serviceConfig(stack.fake, { operatorToken: undefined }), () => undefined);
     try {

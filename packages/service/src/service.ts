@@ -9,7 +9,9 @@ import { createPool, requestPoolOptions } from "./database.js";
 import { createChannelRoutes } from "./channelRoutes.js";
 import { stderrSink } from "./log.js";
 import type { ServiceLogSink } from "./log.js";
+import { indexerPoolOptions, startKnowledgeIndexer } from "./knowledgeIndexer.js";
 import { migrate } from "./migrate.js";
+import { OnnxEmbedder } from "./onnxEmbedder.js";
 import { startProxyAttestation } from "./proxyAttestation.js";
 import type { ProxyAttestation } from "./proxyAttestation.js";
 import { createProxyAuth } from "./proxyAuth.js";
@@ -60,6 +62,8 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
   }
   const proxyAttestation = startProxyAttestationUnlessOff(config, log);
   await proxyAttestation.firstCycle;
+  const indexerPool = createPool(config.databaseURL, indexerPoolOptions);
+  const knowledgeIndexer = startKnowledgeIndexer(indexerPool, keyring, new OnnxEmbedder(config.embeddingModelDirectory), log);
   const auth = createProxyAuth({ issuer: config.oidcIssuer, clientID: config.oidcClientID, refreshToken: config.proxyRefreshToken });
   const innerApp = createApp({
     pool,
@@ -69,6 +73,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     operatorToken: config.operatorToken,
     catalogue,
     turnTimeoutMs: config.turnTimeoutMs,
+    knowledgeIndexer,
     proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer, assertProxyAttested: proxyAttestation.assertProxyAttested },
   });
   const routes = createChannelRoutes(innerApp, { quoteSource: options.quoteSource ?? dstackQuoteSource(config.dstackEndpoint), log, limits: config.channelLimits });
@@ -80,6 +85,8 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     });
   } catch {
     proxyAttestation.stop();
+    await knowledgeIndexer.stop();
+    await indexerPool.end();
     await pool.end();
     throw new Error("The service could not listen on its host and port");
   }
@@ -99,6 +106,8 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
       });
       routes.close();
       await sweepsStopped;
+      await knowledgeIndexer.stop();
+      await indexerPool.end();
       await sweepPool.end();
       await pool.end();
     },

@@ -1,6 +1,6 @@
 # Wisp Embed service
 
-Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), the Client Tool round trip (ticket 15), dropped, timed-out and interrupted calls (ticket 16), request assembly (ticket 17), images in messages (ticket 18), limits and the usage ledger (ticket 19), retention and backend erasure (ticket 20), the encrypted channel (ticket 21), wisp-proxy's attestation checked before every model call (ticket 22), and one streamed Turn per request (ticket 09).
+Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), the Client Tool round trip (ticket 15), dropped, timed-out and interrupted calls (ticket 16), request assembly (ticket 17), images in messages (ticket 18), limits and the usage ledger (ticket 19), retention and backend erasure (ticket 20), the encrypted channel (ticket 21), wisp-proxy's attestation checked before every model call (ticket 22), Knowledge Base ingestion (ticket 23), and one streamed Turn per request (ticket 09).
 
 ## Encrypted channel
 
@@ -177,18 +177,35 @@ Every browser route below takes `Authorization: Bearer wst_…`. It reaches only
   - A sweep logs each outcome it met once under `retention sweep`: `internalError` when it or an Assistant's deletions failed, `storedDataIntegrity` when an Assistant's document could not be opened (its Conversations stay). The next sweep tries again. A successful sweep logs nothing.
   - Listing and deleting a named End User's Conversations with an API key (metadata only) ships with the encrypted channel, #35.
 
+## Knowledge Base
+
+Each Assistant has its own Knowledge Base. The Organization's backend manages it with any key that reaches the Assistant; the Console uses the same routes later (tickets 27 and 28). An Assistant unknown, of another Organization or outside the key's scope answers 404 `assistantNotFound` on every route, and a malformed file id 404 `knowledgeFileNotFound`.
+
+| Route | Answer |
+|---|---|
+| `PUT /v1/assistants/{assistantID}/knowledge-base/files/{fileID}` with `{name, mediaType, content}` | 202 with the file, `indexing`; the same `fileID` again answers 200 with the stored file, unchanged, so a lost answer can be fetched by sending it again |
+| `GET /v1/assistants/{assistantID}/knowledge-base` | `{revision, files: [{fileID, name, mediaType, bytes, state, passageCount, createdAt, updatedAt}]}`, newest first |
+| `DELETE /v1/assistants/{assistantID}/knowledge-base/files/{fileID}` | 204; the file, its passages and vectors are gone and the revision goes up |
+
+- **Upload:** the `fileID` is a UUID the caller makes. `mediaType` is `text/plain`, `text/markdown` or `text/html`, else 415 `unsupportedFormat`. At most 5 MiB (5,242,880 UTF-8 bytes) a file, else 413 `fileTooLarge`; no control character but tab, line feed and carriage return in the content, nor an unpaired surrogate (it could not be stored as UTF-8 unchanged), and a name of 1 to 255 characters without NUL, else 400. The Assistant's files in every state hold at most 50 MiB together and number at most 1,000, empty ones included, else 409 `knowledgeBaseFull`; the check runs under the Assistant's row lock, so concurrent uploads cannot pass it. A file of the same name is a new file: delete the old one. Bodies are at most 16 MiB.
+- **Indexing:** in the background, one file at a time. The file is reduced to text (Markdown through mdast, HTML through htmlparser2 without markup, scripts, styles or comments, entities decoded), split into sections at its headings, Setext ones included, and into passages of about 300 words that never cross a section. Each passage, with its heading path and the `passage: ` prefix, stays within the model's 512 tokens and 2,000 characters; a longer paragraph is cut at sentences, then words, then the longest prefix that fits. Passages are embedded 16 at a time with the pinned multilingual-e5-small (q8, CPU, mean pooling, normalized 384 dimensions), the Runtime's model. Then, in one transaction and only if the file is still there and indexing, its passages and vectors are stored, it becomes `indexed` and the revision goes up once.
+- **Failure:** a file that cannot be indexed (no model or an altered one, an inference error, or more than 50,000 passages for the Assistant) becomes `failed`, without a revision change: delete it and upload it again. Content that does not open under this service's keys is logged `storedDataIntegrity` and, like a database error, leaves the file `indexing`, so a misconfigured instance changes nothing; unfinished files are picked up at start and every 60 s, oldest first, as many as the queue's 1,000 places allow (a file uploaded while it is full waits for that rescan), and a shutdown finishes the running batch and leaves its file for the next start. A file deleted while indexing stays deleted, and one deleted and uploaded again under the same id gets nothing from the earlier upload: each upload is its own job. The indexer logs outcomes only, under `knowledge indexer`.
+- **Model:** `src/embeddingModel.json` pins the Hugging Face revision and the sha256 of every file. `pnpm --filter @wisp-embed/service fetch-model` downloads them into `EMBEDDING_MODEL_DIR` (default `packages/service/models/multilingual-e5-small`, not in git) and checks them; the service checks them again before loading and never fetches a model itself. Ticket 30 puts the model in the image. onnxruntime-node has no Intel macOS build.
+- **Retrieval:** ticket 24 reads an indexed file through `openFileIndex` (`src/knowledgeStore.ts`).
+
 ## Encryption at rest
 
 Everything an Organization or an End User writes is sealed inside the service before PostgreSQL sees it.
 
 - **Sealed:**
   - Under the End User's key: every entry (its kind, its Turn and its content, tool calls and results included), every image with its media type, in a row of its own, every Contextual Update, the history start (see Context window under [Turns](#turns)) and the title with its state. The title is sealed from the Conversation's creation, empty until the first message, so even an empty Conversation is bound to its owner, and a Turn authenticates it before writing anything.
-  - Under the Organization's key: the Assistant document (its Client Tool definitions included) with its model withdrawal notice, the Organization's name and each API key's name.
+  - Under the Organization's key: the Assistant document (its Client Tool definitions included) with its model withdrawal notice, the Organization's name, each API key's name, and each Knowledge Base file's name and media type, its content, its passages with their heading paths and the model id, and its vectors (little-endian Float32), each sealed on its own.
 - **In the clear:**
   - Organization, Assistant, Conversation and Turn ids, and the keyed End User hash.
   - Timestamps, including the open Turn's lease expiry, and entry positions, which give the message count.
   - The monthly token limit, and each API key's verifier and Assistant list.
   - Each record's length, which for an image gives its size, and the number of images of a message.
+  - For the Knowledge Base: file ids, each file's byte size, passage count and state, and each Assistant's revision.
   - The usage ledger: for each model call, its Turn, Organization, Assistant, End User hash, model, token counts and time, and the holds of Turns in flight. No content, no cost and no Conversation.
 - **Keys:** HKDF-SHA-256 from `ROOT_KEY`, under the salt `wisp-embed/storage-keys/v1` and versioned, length-prefixed labels. There is no key table and no cache: keys are derived for each request, so a restart with the same root reads everything back.
   - **End User hash:** HMAC-SHA-256 over the Organization and the End User id. The same id in two Organizations gets unrelated hashes. The raw id never reaches PostgreSQL, not even as a query parameter.
@@ -202,7 +219,8 @@ Everything an Organization or an End User writes is sealed inside the service be
   - a history start: the same without the position;
   - an Assistant document: the Organization and Assistant;
   - an Organization name: the Organization;
-  - an API key name: the Organization and key id.
+  - an API key name: the Organization and key id;
+  - a Knowledge Base file's metadata, content, passages and vectors: the Organization, Assistant and file, each under its own purpose. Passages must also match the clear passage count, the vectors' length and the model.
 - **Refusal:** a record that fails authentication, has another version or length, or opens to content of the wrong shape answers 500 `{error: "storedDataIntegrity"}`. Never 404, never a plaintext fallback, and nothing more in the answer or the logs. A record moved to another position, Conversation, End User, Assistant, Organization or purpose is refused this way.
   - At boot, the model reconciliation skips an Assistant that fails this check, so the service still starts; every read of it is refused.
   - A Turn refuses an expired lease whose own message is not the Conversation's last entry, since no Turn wrote it.
@@ -313,6 +331,7 @@ pnpm --filter @wisp-embed/service start
 | `MAX_CHANNELS`, `MAX_OPEN_RESPONSES`, `MAX_PENDING_UPLOADS` | Live channels, open tunnel responses and tunnel bodies being read (each up to 32 MiB); defaults `10000`, `2000` and `64`. |
 | `HANDSHAKES_PER_SECOND`, `HANDSHAKE_BURST`, `MAX_PENDING_QUOTES` | The handshake token bucket and the quotes waiting on dstack; defaults `10`, `30` and `16`. |
 | `DSTACK_ENDPOINT` | dstack's socket or URL; the SDK's default when unset. |
+| `EMBEDDING_MODEL_DIR` | The pinned embedding model; default `models/multilingual-e5-small` in this package. |
 | `PROXY_ATTESTATION` | `on` (default) or `off`, the latter only for a loopback `PROXY_URL`. |
 | `PROXY_PINS_URL`, `PROXY_PINS_PUBLIC_KEY` | The proxy's signed pins and their Ed25519 key (SPKI PEM or raw base64); the Runtime's by default (`https://pins.usewisp.io/signed-pins.json`). |
 | `PCCS_URL` | Intel collateral for the proxy's quote; default Phala's `https://pccs.phala.network/tdx/certification/v4`. |
@@ -329,4 +348,4 @@ Logs are JSON lines on stderr: one per outer request, `{route: "handshake" | "tu
 
 ## Tests
 
-`pnpm test` runs the SDK and the HTTP API against the service in process, through its channel with verification off and a fake TDX quote (`tests/helpers/fakeEnclave.ts`, `tests/helpers/sealed.ts`). It uses a fake wisp-proxy (`tests/helpers/fakeProxy.ts`), with the proxy attestation off except in its own tests: those replay a real wisp-proxy attestation recorded for a known nonce with its Intel collateral (`tests/fixtures/proxy-attestation.json`), through the real verifier, with pins signed by a test key and the clock at the recording time (`tests/proxyAttestation.live.test.ts` runs the cycle against the deployed proxy when `LIVE_PROXY_URL` is set); and the compose PostgreSQL on `127.0.0.1:5441`. Set `TEST_DATABASE_URL` to use another database. `pnpm test:browser` runs, in headless Chromium through Playwright, the specification vectors (protocol and SDK) and a real round trip from the SDK on a page to the service through a recording forwarder, cross-origin and from the page's own origin. The schema test creates and drops a temporary database, so that role needs `CREATEDB`.
+`pnpm test` first downloads the pinned embedding model when it is missing (about 135 MB, once, checked against its hashes), since the Knowledge Base tests index with it. It runs the SDK and the HTTP API against the service in process, through its channel with verification off and a fake TDX quote (`tests/helpers/fakeEnclave.ts`, `tests/helpers/sealed.ts`). It uses a fake wisp-proxy (`tests/helpers/fakeProxy.ts`), with the proxy attestation off except in its own tests: those replay a real wisp-proxy attestation recorded for a known nonce with its Intel collateral (`tests/fixtures/proxy-attestation.json`), through the real verifier, with pins signed by a test key and the clock at the recording time (`tests/proxyAttestation.live.test.ts` runs the cycle against the deployed proxy when `LIVE_PROXY_URL` is set); and the compose PostgreSQL on `127.0.0.1:5441`. Set `TEST_DATABASE_URL` to use another database. `pnpm test:browser` runs, in headless Chromium through Playwright, the specification vectors (protocol and SDK) and a real round trip from the SDK on a page to the service through a recording forwarder, cross-origin and from the page's own origin. The schema test creates and drops a temporary database, so that role needs `CREATEDB`.

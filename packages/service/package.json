@@ -13,24 +13,29 @@
   "scripts": {
     "start": "tsx --env-file-if-exists=.env src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "fetch-model": "tsx scripts/fetchModel.ts",
+    "test": "pnpm fetch-model && vitest run",
+    "test:coverage": "pnpm fetch-model && vitest run --coverage",
     "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {
     "@confidentialcrabcomputing/attestation-schema": "^0.3.1",
     "@hono/node-server": "^2.1.8",
+    "@huggingface/transformers": "4.2.0",
     "@noble/curves": "^1.9.7",
     "@noble/hashes": "^1.8.0",
     "@phala/dstack-sdk": "^0.5.8",
     "@wisp-embed/protocol": "workspace:*",
     "ajv": "^8.20.0",
     "hono": "^4.13.19",
+    "htmlparser2": "^12.0.0",
+    "mdast-util-from-markdown": "^2.1.0",
     "pg": "^8.23.1",
     "re2js": "^2.10.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/mdast": "^4.0.4",
     "@types/node": "^22.19.0",
     "@types/pg": "^8.23.1",
     "@vitest/browser-playwright": "4.1.12",

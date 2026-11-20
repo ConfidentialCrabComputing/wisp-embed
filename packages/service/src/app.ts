@@ -7,6 +7,8 @@ import { registerConversationRoutes } from "./conversationRoutes.js";
 import { registerErasureRoutes } from "./erasureRoutes.js";
 import { createHttp } from "./http.js";
 import type { Environment } from "./http.js";
+import type { KnowledgeIndexer } from "./knowledgeIndexer.js";
+import { registerKnowledgeRoutes } from "./knowledgeRoutes.js";
 import type { Keyring } from "./rootKey.js";
 import { StoredDataIntegrityError } from "./sealedBox.js";
 import { registerModelRoutes } from "./modelRoutes.js";
@@ -26,6 +28,7 @@ export interface AppDependencies {
   catalogue: Catalogue;
   proxy: ProxySettings;
   turnTimeoutMs: number;
+  knowledgeIndexer: Pick<KnowledgeIndexer, "enqueue">;
 }
 
 export function createApp(dependencies: AppDependencies): Hono<Environment> {
@@ -41,6 +44,7 @@ export function createApp(dependencies: AppDependencies): Hono<Environment> {
   registerTurnRoute(app, http, dependencies);
   registerCapabilitiesRoute(app, http, dependencies);
   registerUsageRoutes(app, http, dependencies);
+  registerKnowledgeRoutes(app, http, dependencies);
   app.notFound((context) => http.fail(context, 404, "routeNotFound"));
   app.onError((error, context) => {
     if (error instanceof StoredDataIntegrityError) {

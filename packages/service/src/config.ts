@@ -3,6 +3,7 @@ import { toEd25519PublicKeyPem } from "@confidentialcrabcomputing/attestation-sc
 import { z } from "zod";
 import { defaultChannelLimits } from "./channelRoutes.js";
 import type { ChannelLimits } from "./channelRoutes.js";
+import { embeddingModelID } from "./onnxEmbedder.js";
 import type { ProxyAttestationSettings } from "./proxyAttestation.js";
 
 const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -12,6 +13,8 @@ const runtimePinsURL = "https://pins.usewisp.io/signed-pins.json";
 const runtimePinsPublicKey = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAZEnCiKij/IfKa94PEzg3CCtzPfAIwpeY12olOoR76Js=\n-----END PUBLIC KEY-----\n";
 
 const phalaPCCSURL = "https://pccs.phala.network/tdx/certification/v4";
+
+export const defaultEmbeddingModelDirectory = fileURLToPath(new URL(`../models/${embeddingModelID}`, import.meta.url));
 
 const maxAttestationIntervalMs = 900_000;
 
@@ -74,6 +77,7 @@ const environmentSchema = z.object({
   PCCS_URL: endpoint.default(phalaPCCSURL),
   PROXY_ATTESTATION_INTERVAL_MS: z.coerce.number().int().positive().max(maxAttestationIntervalMs).default(maxAttestationIntervalMs),
   PROXY_ATTESTATION_RETRY_MS: z.coerce.number().int().positive().default(30_000),
+  EMBEDDING_MODEL_DIR: z.string().min(1).default(defaultEmbeddingModelDirectory),
 }).superRefine((values, context) => {
   if (values.PROXY_ATTESTATION === "off" && isRemote(values.PROXY_URL)) {
     context.addIssue({ code: "custom", path: ["PROXY_ATTESTATION"], message: "off only when PROXY_URL is on 127.0.0.1, localhost or [::1]" });
@@ -97,6 +101,7 @@ export interface ServiceConfig {
   rootKey: Buffer;
   operatorToken: string | undefined;
   proxyAttestation: ProxyAttestationSettings | "off";
+  embeddingModelDirectory: string;
 }
 
 function proxyAttestation(values: z.infer<typeof environmentSchema>): ProxyAttestationSettings | "off" {
@@ -143,5 +148,6 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     rootKey: values.ROOT_KEY,
     operatorToken: values.OPERATOR_TOKEN,
     proxyAttestation: proxyAttestation(values),
+    embeddingModelDirectory: values.EMBEDDING_MODEL_DIR,
   };
 }

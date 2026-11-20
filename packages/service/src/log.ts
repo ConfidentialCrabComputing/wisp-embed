@@ -39,6 +39,11 @@ export type Outcome =
   | "stalled"
   | "contextTooLong"
   | "proxyUnattested"
+  | "unsupportedFormat"
+  | "fileTooLarge"
+  | "knowledgeBaseFull"
+  | "knowledgeFileNotFound"
+  | "knowledgeIndexFailed"
   | ProxyCheckOutcome;
 
 export type ProxyCheckOutcome =

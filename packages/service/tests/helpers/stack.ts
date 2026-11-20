@@ -6,6 +6,7 @@ import { createAssistantClient } from "@wisp-embed/sdk/client";
 import type { AssistantClient } from "@wisp-embed/sdk/client";
 import type { Conversation } from "@wisp-embed/sdk/conversation";
 import { defaultChannelLimits } from "../../src/channelRoutes.js";
+import { defaultEmbeddingModelDirectory } from "../../src/config.js";
 import type { ServiceConfig } from "../../src/config.js";
 import type { ServiceLogRecord, ServiceLogSink } from "../../src/log.js";
 import { sweepRoute } from "../../src/retentionSweep.js";
@@ -74,6 +75,7 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     rootKey,
     operatorToken,
     proxyAttestation: "off",
+    embeddingModelDirectory: defaultEmbeddingModelDirectory,
     ...overrides,
   };
 }
@@ -156,8 +158,8 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: S
   };
 }
 
-export async function waitFor(check: () => boolean | Promise<boolean>): Promise<void> {
-  for (let tries = 0; tries < 100; tries += 1) {
+export async function waitFor(check: () => boolean | Promise<boolean>, attempts = 100): Promise<void> {
+  for (let tries = 0; tries < attempts; tries += 1) {
     if (await check()) {
       return;
     }

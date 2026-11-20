@@ -11,7 +11,7 @@ import { assistantDocumentData } from "./recordData.js";
 import type { Keyring } from "./rootKey.js";
 import { openJSON, sealJSON, StoredDataIntegrityError } from "./sealedBox.js";
 
-type Scope = Pick<Principal, "organizationID" | "assistantIDs">;
+export type Scope = Pick<Principal, "organizationID" | "assistantIDs">;
 
 const assistantPayloadSchema = z.strictObject({
   document: storedDocumentSchema,

@@ -6,6 +6,7 @@ import { titlePrompt } from "../../src/titles.js";
 import { signJWT, verifyJWT } from "./jwt.js";
 import { errorMarker, streamFrames, usageFrame } from "./fakeStreams.js";
 import type { Frame, Scenario } from "./fakeStreams.js";
+import { recordedAttestation } from "./proxyAttestationFixture.js";
 import type { ChatRequest } from "./tools.js";
 
 export const clientID = "embed-test-client";
@@ -19,6 +20,12 @@ export interface Refusal {
 type Scripted = Frame[] | Refusal | undefined;
 
 type Responder = (request: ChatRequest) => Scripted | Promise<Scripted>;
+
+export interface AttestationAnswer {
+  status: number;
+  body?: unknown;
+  headers?: Record<string, string>;
+}
 
 export interface RecordedRequest {
   method: string;
@@ -46,6 +53,7 @@ export interface FakeProxy {
     titleDeltas?: string[];
     titleFailure?: "cutShort" | "slow";
     responder?: Responder;
+    attestation?: AttestationAnswer;
   }) => void;
   revokeChain: () => void;
   close: () => Promise<void>;
@@ -69,9 +77,10 @@ export function isTitleRequest(body: string): boolean {
 
 /*
  * One port-0 server playing both Clerk's token endpoint and wisp-proxy's chat
- * route. The token endpoint rotates refresh tokens and, like Clerk, revokes
- * the whole chain when a used one comes back. The chat route checks the
- * bearer JWT and answers with the current scenario.
+ * and attestation routes. The token endpoint rotates refresh tokens and, like
+ * Clerk, revokes the whole chain when a used one comes back. The chat route
+ * checks the bearer JWT and answers with the current scenario; the
+ * attestation route answers the recorded attestation unless told otherwise.
  */
 export async function startFakeProxy(): Promise<FakeProxy> {
   const requests: RecordedRequest[] = [];
@@ -90,6 +99,7 @@ export async function startFakeProxy(): Promise<FakeProxy> {
   let titleFailure: "cutShort" | "slow" | undefined;
   let titleDeltas: string[] | undefined;
   let responder: Responder | undefined;
+  let attestation: AttestationAnswer = { status: 200, body: recordedAttestation.attestation };
   let disconnects = 0;
   let url = "";
 
@@ -215,6 +225,10 @@ export async function startFakeProxy(): Promise<FakeProxy> {
         token(body, response);
         return;
       }
+      if (recorded.path.startsWith("/attestation?")) {
+        response.writeHead(attestation.status, { "content-type": "application/json", ...attestation.headers }).end(JSON.stringify(attestation.body ?? {}));
+        return;
+      }
       void chat(recorded, response);
     });
   });
@@ -238,6 +252,7 @@ export async function startFakeProxy(): Promise<FakeProxy> {
       titleFailure = options.titleFailure ?? titleFailure;
       titleDeltas = options.titleDeltas ?? titleDeltas;
       responder = options.responder ?? responder;
+      attestation = options.attestation ?? attestation;
     },
     revokeChain() {
       currentRefreshToken = null;

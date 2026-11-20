@@ -10,12 +10,21 @@ import { createChannelRoutes } from "./channelRoutes.js";
 import { stderrSink } from "./log.js";
 import type { ServiceLogSink } from "./log.js";
 import { migrate } from "./migrate.js";
+import { startProxyAttestation } from "./proxyAttestation.js";
+import type { ProxyAttestation } from "./proxyAttestation.js";
 import { createProxyAuth } from "./proxyAuth.js";
 import { dstackQuoteSource } from "./quoteSource.js";
 import type { QuoteSource } from "./quoteSource.js";
 import { startRetentionSweeps, sweepPoolOptions } from "./retentionSweep.js";
 import { createKeyring, deriveKey } from "./rootKey.js";
 import { sessionTokenPurpose } from "./sessionTokens.js";
+
+function startProxyAttestationUnlessOff(config: ServiceConfig, log: ServiceLogSink): ProxyAttestation {
+  if (config.proxyAttestation === "off") {
+    return { firstCycle: Promise.resolve(), assertProxyAttested: () => undefined, stop: () => undefined };
+  }
+  return startProxyAttestation(config.proxyURL, config.proxyAttestation, log);
+}
 
 export interface RunningService {
   url: string;
@@ -25,8 +34,12 @@ export interface RunningService {
 /*
  * Starts the service behind its encrypted channel: the application router is
  * private and only the handshake and tunnel routes listen, so the router logs
- * nothing and every log record is the channel's own or the retention sweep's.
+ * nothing and every log record is the channel's own, the retention sweep's or
+ * the proxy attestation's.
  * Tests pass their own quote source; everywhere else dstack produces quotes.
+ * The first check of wisp-proxy's attestation is awaited, within its
+ * timeout, before listening; the service listens whatever its outcome, and
+ * model calls fail until the gate opens.
  */
 export async function startService(config: ServiceConfig, log: ServiceLogSink = stderrSink, options: { quoteSource?: QuoteSource } = {}): Promise<RunningService> {
   const catalogue = loadCatalogue(config.modelCataloguePath);
@@ -45,6 +58,8 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     await pool.end();
     throw new Error("The database could not be migrated and reconciled with the model catalogue");
   }
+  const proxyAttestation = startProxyAttestationUnlessOff(config, log);
+  await proxyAttestation.firstCycle;
   const auth = createProxyAuth({ issuer: config.oidcIssuer, clientID: config.oidcClientID, refreshToken: config.proxyRefreshToken });
   const innerApp = createApp({
     pool,
@@ -54,7 +69,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     operatorToken: config.operatorToken,
     catalogue,
     turnTimeoutMs: config.turnTimeoutMs,
-    proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer },
+    proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer, assertProxyAttested: proxyAttestation.assertProxyAttested },
   });
   const routes = createChannelRoutes(innerApp, { quoteSource: options.quoteSource ?? dstackQuoteSource(config.dstackEndpoint), log, limits: config.channelLimits });
   const server = serve({ fetch: routes.fetch, hostname: config.host, port: config.port });
@@ -64,6 +79,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
       server.once("error", reject);
     });
   } catch {
+    proxyAttestation.stop();
     await pool.end();
     throw new Error("The service could not listen on its host and port");
   }
@@ -73,6 +89,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
   return {
     url: `http://${config.host}:${address.port}`,
     close: async () => {
+      proxyAttestation.stop();
       const sweepsStopped = sweeps.stop();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());

@@ -28,6 +28,13 @@ describe("parseConfig", () => {
       dstackEndpoint: undefined,
       rootKey: Buffer.alloc(32, 0xab),
       operatorToken: undefined,
+      proxyAttestation: {
+        pinsURL: "https://pins.usewisp.io/signed-pins.json",
+        pinsPublicKey: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAZEnCiKij/IfKa94PEzg3CCtzPfAIwpeY12olOoR76Js=\n-----END PUBLIC KEY-----\n",
+        pccsURL: "https://pccs.phala.network/tdx/certification/v4",
+        intervalMs: 900000,
+        retryMs: 30000,
+      },
     });
     expect(parseConfig({ ...environment, PROXY_URL: "http://127.0.0.1:9000", PORT: "0", STALL_TIMEOUT_MS: "500" })).toMatchObject({ proxyURL: "http://127.0.0.1:9000", port: 0, stallTimeoutMs: 500 });
     const channel = { MAX_CHANNELS: "5", MAX_OPEN_RESPONSES: "4", MAX_PENDING_UPLOADS: "3", HANDSHAKES_PER_SECOND: "0.5", HANDSHAKE_BURST: "3", MAX_PENDING_QUOTES: "2", DSTACK_ENDPOINT: "/var/run/dstack.sock" };
@@ -37,6 +44,45 @@ describe("parseConfig", () => {
     });
     const operatorToken = "o".repeat(32);
     expect(parseConfig({ ...environment, OPERATOR_TOKEN: operatorToken })).toMatchObject({ operatorToken });
+  });
+
+  it("reads the proxy attestation settings, off only for a proxy on loopback", () => {
+    const settings = {
+      PROXY_PINS_URL: "http://127.0.0.1:9000/signed-pins.json",
+      PROXY_PINS_PUBLIC_KEY: "ZEnCiKij/IfKa94PEzg3CCtzPfAIwpeY12olOoR76Js=",
+      PCCS_URL: "https://pccs.example/tdx/certification/v4/",
+      PROXY_ATTESTATION_INTERVAL_MS: "60000",
+      PROXY_ATTESTATION_RETRY_MS: "5000",
+    };
+    expect(parseConfig({ ...environment, ...settings }).proxyAttestation).toEqual({
+      pinsURL: "http://127.0.0.1:9000/signed-pins.json",
+      pinsPublicKey: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAZEnCiKij/IfKa94PEzg3CCtzPfAIwpeY12olOoR76Js=\n-----END PUBLIC KEY-----\n",
+      pccsURL: "https://pccs.example/tdx/certification/v4",
+      intervalMs: 60000,
+      retryMs: 5000,
+    });
+    for (const proxyURL of ["http://127.0.0.1:9000", "http://localhost:9000", "http://[::1]:9000"]) {
+      expect(parseConfig({ ...environment, PROXY_URL: proxyURL, PROXY_ATTESTATION: "off" }).proxyAttestation).toBe("off");
+    }
+    for (const proxyURL of ["https://proxy.example", "https://127.0.0.1.example", "https://localhost.example"]) {
+      expect(() => parseConfig({ ...environment, PROXY_URL: proxyURL, PROXY_ATTESTATION: "off" })).toThrow(/^Invalid or missing environment variables: PROXY_ATTESTATION$/);
+    }
+    expect(() => parseConfig({ ...environment, PROXY_URL: "not a url", PROXY_ATTESTATION: "off" })).toThrow(/^Invalid or missing environment variables: PROXY_URL$/);
+  });
+
+  it("refuses attestation intervals above 15 minutes and unusable attestation settings", () => {
+    expect(parseConfig({ ...environment, PROXY_ATTESTATION_INTERVAL_MS: "900000" }).proxyAttestation).toMatchObject({ intervalMs: 900000 });
+    const invalid: Record<string, string>[] = [
+      { PROXY_ATTESTATION_INTERVAL_MS: "900001" },
+      { PROXY_ATTESTATION_RETRY_MS: "0" },
+      { PROXY_ATTESTATION: "maybe" },
+      { PROXY_PINS_PUBLIC_KEY: "not a key" },
+      { PROXY_PINS_URL: "http://pins.example/signed-pins.json" },
+      { PCCS_URL: "https://pccs.example/?fmspc=1" },
+    ];
+    for (const change of invalid) {
+      expect(() => parseConfig({ ...environment, ...change })).toThrow(`Invalid or missing environment variables: ${Object.keys(change)[0]}`);
+    }
   });
 
   it("names the invalid variables without echoing their values", () => {

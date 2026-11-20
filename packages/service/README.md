@@ -1,6 +1,6 @@
 # Wisp Embed service
 
-Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), the Client Tool round trip (ticket 15), dropped, timed-out and interrupted calls (ticket 16), request assembly (ticket 17), images in messages (ticket 18), limits and the usage ledger (ticket 19), retention and backend erasure (ticket 20), the encrypted channel (ticket 21), and one streamed Turn per request (ticket 09).
+Organizations, their API keys and their Assistants (ticket 10), the model catalogue (ticket 11), Session Tokens with Prompt Variables and allowed origins (ticket 12), stored Conversations and End User history (ticket 13), encryption at rest (ticket 14), the Client Tool round trip (ticket 15), dropped, timed-out and interrupted calls (ticket 16), request assembly (ticket 17), images in messages (ticket 18), limits and the usage ledger (ticket 19), retention and backend erasure (ticket 20), the encrypted channel (ticket 21), wisp-proxy's attestation checked before every model call (ticket 22), and one streamed Turn per request (ticket 09).
 
 ## Encrypted channel
 
@@ -210,6 +210,17 @@ Everything an Organization or an End User writes is sealed inside the service be
 - **Migration:** `004` refuses to run on a database that already holds an Organization, since SQL cannot seal plaintext. Recreate a local database instead.
 - **Production root:** ticket 30 supplies it from the on-chain KMS.
 
+## wisp-proxy's attestation
+
+The service calls wisp-proxy only while the proxy's attestation is verified, with the Node verifier of `@confidentialcrabcomputing/attestation-schema` that the Runtime uses.
+
+- **Cycle:** fetch the proxy's signed pins (`PROXY_PINS_URL`, no cache, redirects refused, 10 s), ask `${PROXY_URL}/attestation` for a fresh 32-byte nonce (redirects refused, 30 s), and verify the answer: the nonce and the signer bound in the quote, the session signature, Intel's signature and an `UpToDate` TCB with collateral from `PCCS_URL` (12 s), and the measurements against an active pin set. A cycle has 60 s in all.
+- **Pins:** signed by `PROXY_PINS_PUBLIC_KEY`, with an `issuedAt` no older than 30 days and no more than 5 minutes ahead, and a version no lower than the one embedded in this release (23, `src/proxyPins.ts`, raised at each release) nor than the highest version seen since boot. Nothing is cached on disk; after a restart, a still-fresh signed document above the embedded floor is accepted.
+- **Gate:** only a verified cycle opens it, until `PROXY_ATTESTATION_INTERVAL_MS` + 60 s later on the monotonic clock. Any other outcome closes it at once, without grace: pins unreachable, invalid, stale or rolled back, the proxy unreachable, outside a TEE (`503 no-tee`) or answering something other than an attestation, Intel's collateral unreachable, the verifier failing to load, a refused quote, or a cycle past its 60 s.
+- **Schedule:** the first cycle runs at startup and is awaited, at most 60 s, before listening; the service listens whatever its outcome. The next cycle starts `PROXY_ATTESTATION_INTERVAL_MS` (15 minutes) after a verified one, `PROXY_ATTESTATION_RETRY_MS` (30 s) after any other; cycles never overlap, and a timed-out one or one ending after shutdown changes nothing.
+- **Calls:** every POST to wisp-proxy goes through `proxyFetch`, which checks the gate (`assertProxyAttested`) after the proxy token is in hand and before each provider, the fallback included. A closed gate fails the Turn `modelUnavailable` before any request leaves, and stops a Conversation's background title; streams already open finish. The refusal's outcome is `proxyUnattested`, which, like every outcome inside a seal, is not logged; the gate's own changes are. Knowledge Base embeddings are local, and ticket 25's transcription must go through `proxyFetch` too.
+- **Off:** `PROXY_ATTESTATION=off` skips the check, accepted only when `PROXY_URL`'s hostname is exactly `127.0.0.1`, `localhost` or `[::1]` (a local fake proxy).
+
 ## Turns
 
 `POST /v1/assistants/{assistantID}/conversations/{conversationID}/turns` takes either `{"message":{"text":"..."}}` or the results of the round the last Turn ended on, `{"toolResults":{"turnID":"<that Turn>","results":[{"callID":"...","outcome":{"status":"ok","result":...}}]}}`, where an outcome is `{status: "ok", result}` or `{status: "error", message}`.
@@ -302,16 +313,20 @@ pnpm --filter @wisp-embed/service start
 | `MAX_CHANNELS`, `MAX_OPEN_RESPONSES`, `MAX_PENDING_UPLOADS` | Live channels, open tunnel responses and tunnel bodies being read (each up to 32 MiB); defaults `10000`, `2000` and `64`. |
 | `HANDSHAKES_PER_SECOND`, `HANDSHAKE_BURST`, `MAX_PENDING_QUOTES` | The handshake token bucket and the quotes waiting on dstack; defaults `10`, `30` and `16`. |
 | `DSTACK_ENDPOINT` | dstack's socket or URL; the SDK's default when unset. |
+| `PROXY_ATTESTATION` | `on` (default) or `off`, the latter only for a loopback `PROXY_URL`. |
+| `PROXY_PINS_URL`, `PROXY_PINS_PUBLIC_KEY` | The proxy's signed pins and their Ed25519 key (SPKI PEM or raw base64); the Runtime's by default (`https://pins.usewisp.io/signed-pins.json`). |
+| `PCCS_URL` | Intel collateral for the proxy's quote; default Phala's `https://pccs.phala.network/tdx/certification/v4`. |
+| `PROXY_ATTESTATION_INTERVAL_MS`, `PROXY_ATTESTATION_RETRY_MS` | Time from a verified cycle to the next, at most and by default `900000`; from any other, default `30000`. |
 
 Clerk rotates the refresh token on every refresh, and reusing an old one revokes the whole Clerk session.
 - `PROXY_REFRESH_TOKEN` therefore only seeds the first refresh; the rotated token stays in memory.
 - After a restart, the variable needs a freshly issued token. Until then every Turn fails `modelUnavailable`.
 - Never run two processes with the same token.
 
-Ticket 01's service credential replaces this.
+Ticket 01's service credential replaces this. Ticket 30 sets `PROXY_URL` and every `PROXY_ATTESTATION*`, `PROXY_PINS_*` and `PCCS_URL` value as literal values of the measured compose, outside `allowed_envs`, so no operator can point the service at another proxy or trust root.
 
-Logs are JSON lines on stderr: one per outer request, `{route: "handshake" | "tunnel", status, durationMs, channelError?}`, measured when its response ends, and the retention sweep's outcomes under `retention sweep`. Nothing from inside a seal reaches them: no inner route, status, outcome, content, ID, key or token.
+Logs are JSON lines on stderr: one per outer request, `{route: "handshake" | "tunnel", status, durationMs, channelError?}`, measured when its response ends, the retention sweep's outcomes under `retention sweep`, and each change of the proxy attestation's outcome under `proxy attestation` (`status` 200 for `proxyAttested`, 503 for a failure class: `pinsUnavailable`, `pinsInvalid`, `pinsStale`, `pinsRollback`, `attestationUnreachable`, `proxyNoTEE`, `collateralUnavailable`, `verifierUnavailable`, `attestationRefused` or `attestationTimedOut`; never a nonce, quote, signature or pin). Nothing from inside a seal reaches them: no inner route, status, outcome, content, ID, key or token.
 
 ## Tests
 
-`pnpm test` runs the SDK and the HTTP API against the service in process, through its channel with verification off and a fake TDX quote (`tests/helpers/fakeEnclave.ts`, `tests/helpers/sealed.ts`). It uses a fake wisp-proxy (`tests/helpers/fakeProxy.ts`) and the compose PostgreSQL on `127.0.0.1:5441`. Set `TEST_DATABASE_URL` to use another database. `pnpm test:browser` runs, in headless Chromium through Playwright, the specification vectors (protocol and SDK) and a real round trip from the SDK on a page to the service through a recording forwarder, cross-origin and from the page's own origin. The schema test creates and drops a temporary database, so that role needs `CREATEDB`.
+`pnpm test` runs the SDK and the HTTP API against the service in process, through its channel with verification off and a fake TDX quote (`tests/helpers/fakeEnclave.ts`, `tests/helpers/sealed.ts`). It uses a fake wisp-proxy (`tests/helpers/fakeProxy.ts`), with the proxy attestation off except in its own tests: those replay a real wisp-proxy attestation recorded for a known nonce with its Intel collateral (`tests/fixtures/proxy-attestation.json`), through the real verifier, with pins signed by a test key and the clock at the recording time (`tests/proxyAttestation.live.test.ts` runs the cycle against the deployed proxy when `LIVE_PROXY_URL` is set); and the compose PostgreSQL on `127.0.0.1:5441`. Set `TEST_DATABASE_URL` to use another database. `pnpm test:browser` runs, in headless Chromium through Playwright, the specification vectors (protocol and SDK) and a real round trip from the SDK on a page to the service through a recording forwarder, cross-origin and from the page's own origin. The schema test creates and drops a temporary database, so that role needs `CREATEDB`.

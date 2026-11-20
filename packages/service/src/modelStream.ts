@@ -6,13 +6,14 @@ import { isContextOverflow } from "./contextOverflow.js";
 import { requestBody } from "./modelRequest.js";
 import type { ModelRequest } from "./modelRequest.js";
 import { ProxyAuthRefusedError } from "./proxyAuth.js";
+import { proxyFetch } from "./proxyFetch.js";
+import type { ProxyEndpoint } from "./proxyFetch.js";
 import { createCallDrafts, toolCallDeltaSchema } from "./toolCalls.js";
 import { TurnFailure } from "./turnFailure.js";
 import { reportedUsage } from "./usageMeter.js";
 import type { UsageMeter } from "./usageMeter.js";
 
-export interface ProxySettings {
-  proxyURL: string;
+export interface ProxySettings extends ProxyEndpoint {
   stallTimeoutMs: number;
   bearer: () => Promise<string>;
 }
@@ -72,7 +73,8 @@ interface OpenedStream {
  * answers, pinning each pair as "<provider>:fixed:<model>" so the proxy never
  * routes the prompt to a pair Wisp did not evaluate. Only a failure before the
  * stream starts (unreachable proxy or a 5xx) moves on to the next provider;
- * a 402 (the proxy's account has no allowance left) or a 429 stops at once;
+ * a 402 (the proxy's account has no allowance left), a 429 or a closed
+ * attestation gate before any POST, the fallback's included, stops at once;
  * each attempt starts a fresh stall window through onAttempt. A 400 whose
  * body is the provider's context-length refusal, as wisp-proxy recognizes it,
  * fails as contextTooLong so the caller can send a shorter history.
@@ -93,15 +95,16 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
   let failure = unavailable;
   for (const { providerID } of call.model.providers) {
     onAttempt();
+    const sending = proxyFetch(call.proxy, "/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "text/event-stream", "x-wisp-proxy-auth": authorization },
+      body: requestBody(`${providerID}:fixed:${call.model.modelID}`, request),
+      redirect: "manual",
+      signal,
+    });
     let response: Response;
     try {
-      response = await fetch(`${call.proxy.proxyURL}/v1/chat/completions`, {
-        method: "POST",
-        headers: { "content-type": "application/json", accept: "text/event-stream", "x-wisp-proxy-auth": authorization },
-        body: requestBody(`${providerID}:fixed:${call.model.modelID}`, request),
-        redirect: "manual",
-        signal,
-      });
+      response = await sending;
     } catch {
       failure = unreachable;
       if (signal.aborted) {

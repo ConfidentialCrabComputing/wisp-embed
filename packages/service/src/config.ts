@@ -1,9 +1,32 @@
 import { fileURLToPath } from "node:url";
+import { toEd25519PublicKeyPem } from "@confidentialcrabcomputing/attestation-schema";
 import { z } from "zod";
 import { defaultChannelLimits } from "./channelRoutes.js";
 import type { ChannelLimits } from "./channelRoutes.js";
+import type { ProxyAttestationSettings } from "./proxyAttestation.js";
 
 const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+const runtimePinsURL = "https://pins.usewisp.io/signed-pins.json";
+
+const runtimePinsPublicKey = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAZEnCiKij/IfKa94PEzg3CCtzPfAIwpeY12olOoR76Js=\n-----END PUBLIC KEY-----\n";
+
+const phalaPCCSURL = "https://pccs.phala.network/tdx/certification/v4";
+
+const maxAttestationIntervalMs = 900_000;
+
+function isRemote(value: string): boolean {
+  return URL.canParse(value) && !loopbackHosts.has(new URL(value).hostname);
+}
+
+const pinsPublicKey = z.string().transform((value, context) => {
+  try {
+    return toEd25519PublicKeyPem(value);
+  } catch {
+    context.addIssue({ code: "custom", message: "must be an Ed25519 public key" });
+    return z.NEVER;
+  }
+});
 
 function isSafeEndpoint(value: string): boolean {
   if (!URL.canParse(value)) {
@@ -45,6 +68,16 @@ const environmentSchema = z.object({
     .regex(/^[0-9a-fA-F]{64}$/)
     .transform((value) => Buffer.from(value, "hex")),
   OPERATOR_TOKEN: z.string().min(32).optional(),
+  PROXY_ATTESTATION: z.enum(["on", "off"]).default("on"),
+  PROXY_PINS_URL: endpoint.default(runtimePinsURL),
+  PROXY_PINS_PUBLIC_KEY: pinsPublicKey.default(runtimePinsPublicKey),
+  PCCS_URL: endpoint.default(phalaPCCSURL),
+  PROXY_ATTESTATION_INTERVAL_MS: z.coerce.number().int().positive().max(maxAttestationIntervalMs).default(maxAttestationIntervalMs),
+  PROXY_ATTESTATION_RETRY_MS: z.coerce.number().int().positive().default(30_000),
+}).superRefine((values, context) => {
+  if (values.PROXY_ATTESTATION === "off" && isRemote(values.PROXY_URL)) {
+    context.addIssue({ code: "custom", path: ["PROXY_ATTESTATION"], message: "off only when PROXY_URL is on 127.0.0.1, localhost or [::1]" });
+  }
 });
 
 export interface ServiceConfig {
@@ -63,6 +96,20 @@ export interface ServiceConfig {
   dstackEndpoint: string | undefined;
   rootKey: Buffer;
   operatorToken: string | undefined;
+  proxyAttestation: ProxyAttestationSettings | "off";
+}
+
+function proxyAttestation(values: z.infer<typeof environmentSchema>): ProxyAttestationSettings | "off" {
+  if (values.PROXY_ATTESTATION === "off") {
+    return "off";
+  }
+  return {
+    pinsURL: values.PROXY_PINS_URL,
+    pinsPublicKey: values.PROXY_PINS_PUBLIC_KEY,
+    pccsURL: values.PCCS_URL,
+    intervalMs: values.PROXY_ATTESTATION_INTERVAL_MS,
+    retryMs: values.PROXY_ATTESTATION_RETRY_MS,
+  };
 }
 
 export function parseConfig(environment: Record<string, string | undefined>): ServiceConfig {
@@ -95,5 +142,6 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     dstackEndpoint: values.DSTACK_ENDPOINT,
     rootKey: values.ROOT_KEY,
     operatorToken: values.OPERATOR_TOKEN,
+    proxyAttestation: proxyAttestation(values),
   };
 }

@@ -73,6 +73,7 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     dstackEndpoint: undefined,
     rootKey,
     operatorToken,
+    proxyAttestation: "off",
     ...overrides,
   };
 }

@@ -37,7 +37,22 @@ export type Outcome =
   | "streamBroken"
   | "streamIncomplete"
   | "stalled"
-  | "contextTooLong";
+  | "contextTooLong"
+  | "proxyUnattested"
+  | ProxyCheckOutcome;
+
+export type ProxyCheckOutcome =
+  | "proxyAttested"
+  | "pinsUnavailable"
+  | "pinsInvalid"
+  | "pinsStale"
+  | "pinsRollback"
+  | "attestationUnreachable"
+  | "proxyNoTEE"
+  | "collateralUnavailable"
+  | "verifierUnavailable"
+  | "attestationRefused"
+  | "attestationTimedOut";
 
 export interface LogRecord {
   route: string;

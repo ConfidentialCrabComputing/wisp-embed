@@ -83,7 +83,7 @@ describe("the inner request", () => {
       keyring: createKeyring(randomBytes(32)),
       operatorToken: undefined,
       catalogue: loadCatalogue(cataloguePath),
-      proxy: { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1000, bearer: async () => "unused" },
+      proxy: { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1000, bearer: async () => "unused", assertProxyAttested: () => undefined },
       turnTimeoutMs: 1000,
     });
     harness = await startHarness({ inner: app });

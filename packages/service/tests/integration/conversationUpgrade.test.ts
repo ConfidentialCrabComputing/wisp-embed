@@ -42,9 +42,9 @@ afterAll(async () => {
   await fresh.drop();
 });
 
-async function migrateBeforeScopedIDs(): Promise<void> {
-  await database.query("CREATE TABLE schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())");
-  for (const name of readdirSync(migrations).filter((file) => file.endsWith(".sql") && file < "012").sort()) {
+async function migrateBetween(from: string, to: string): Promise<void> {
+  await database.query("CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())");
+  for (const name of readdirSync(migrations).filter((file) => file.endsWith(".sql") && file >= from && file < to).sort()) {
     await database.query(readFileSync(`${migrations}/${name}`, "utf8"));
     await database.query("INSERT INTO schema_migrations (name) VALUES ($1)", [name]);
   }
@@ -65,10 +65,10 @@ async function populate(): Promise<void> {
   await database.query("INSERT INTO conversation_images (conversation_id, sequence, position, organization_id, content) VALUES ($1, $2, 0, $3, '\\x0304')", [vectorConversationID, vectorSequence, vectorOrganizationID]);
 }
 
-async function rows(join: string): Promise<unknown[]> {
+async function rows(join: string, lease = ", turn_id, turn_expires_at"): Promise<unknown[]> {
   const read = async (sql: string) => (await database.query(sql)).rows;
   return [
-    await read("SELECT conversation_id, organization_id, assistant_id, end_user_hash, title, history_start, created_at, last_message_at, turn_id, turn_expires_at FROM conversations"),
+    await read(`SELECT conversation_id, organization_id, assistant_id, end_user_hash, title, history_start, created_at, last_message_at${lease} FROM conversations`),
     await read(`SELECT c.conversation_id, x.sequence, x.organization_id, x.content, x.created_at FROM conversation_entries x JOIN conversations c ON ${join}`),
     await read(`SELECT c.conversation_id, x.sequence, x.organization_id, x.content, x.created_at FROM contextual_updates x JOIN conversations c ON ${join}`),
     await read(`SELECT c.conversation_id, x.sequence, x.position, x.organization_id, x.content FROM conversation_images x JOIN conversations c ON ${join}`),
@@ -77,11 +77,14 @@ async function rows(join: string): Promise<unknown[]> {
 
 describe("upgrading a populated database to scoped Conversation ids", () => {
   it("keeps every row, its ownership, times, lease and ciphertext, which still opens, and cascades deletions through the new key", async () => {
-    await migrateBeforeScopedIDs();
+    await migrateBetween("0", "012");
     await populate();
     const before = await rows("c.conversation_id = x.conversation_id AND c.organization_id = x.organization_id");
-    expect(await migrate(fresh.url)).toEqual(readdirSync(migrations).filter((file) => file.endsWith(".sql") && file >= "012").sort());
+    await migrateBetween("012", "013");
     expect(await rows("c.conversation_key = x.conversation_key")).toEqual(before);
+    const kept = await rows("c.conversation_key = x.conversation_key", "");
+    expect(await migrate(fresh.url)).toEqual(readdirSync(migrations).filter((file) => file.endsWith(".sql") && file >= "013").sort());
+    expect(await rows("c.conversation_key = x.conversation_key", "")).toEqual(kept);
     const fake = await startFakeProxy();
     const service = await startTestService(serviceConfig(fake, { databaseURL: fresh.url, rootKey: vectorRoot }), () => undefined);
     try {

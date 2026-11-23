@@ -72,7 +72,7 @@ describe("stored Conversations through the SDK", () => {
     const titleCall = stack.fake.requests.find((request) => request.body.includes("What is my balance?") && !modelRequests(stack.fake).includes(request));
     expect(titleCall?.body).toContain("Your balance is fine");
     const record = await client.openConversation(conversation.conversationID).read();
-    expect(record).toMatchObject({ conversationID: conversation.conversationID, title: "Balance check", openTurn: null });
+    expect(record).toMatchObject({ conversationID: conversation.conversationID, title: "Balance check", runningMessageID: null });
     expect(record.entries.map((entry) => [entry.sequence, entry.kind])).toEqual([
       [1, "endUserMessage"],
       [2, "assistantMessage"],

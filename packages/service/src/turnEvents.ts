@@ -4,7 +4,7 @@ import type { LimitScope, StreamFailureReason, ToolCall } from "@wisp-embed/prot
 const maxQueuedBytes = 1024 * 1024;
 
 export type UnsequencedEvent =
-  | { kind: "turn.started"; turnID: string; expiresAt: string }
+  | { kind: "turn.started"; turnID: string }
   | { kind: "text.delta"; text: string }
   | ({ kind: "tool.call" } & ToolCall)
   | { kind: "turn.completed" }

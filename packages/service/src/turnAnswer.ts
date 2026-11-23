@@ -1,3 +1,4 @@
+import type { TurnFailureReason } from "@wisp-embed/protocol/turn";
 import type { EntryContent } from "./entryCodec.js";
 import { streamModel } from "./modelStream.js";
 import type { ModelRequest } from "./modelRequest.js";
@@ -49,10 +50,14 @@ async function runModel(call: ModelCall, request: ModelRequest, send: Send, sign
     }
     return { content: { kind: "assistantMessage", text } };
   } catch (error) {
+    let reason: TurnFailureReason = "modelFailed";
     if (error instanceof TurnFailure) {
-      return { content: { kind: "turnFailed", reason: error.reason } };
+      reason = error.reason;
     }
-    return { content: { kind: "turnFailed", reason: "modelFailed" } };
+    if (text === "") {
+      return { content: { kind: "turnFailed", reason } };
+    }
+    return { content: { kind: "turnFailed", reason, partialText: text } };
   } finally {
     await stream.return([]);
   }
@@ -97,9 +102,6 @@ export async function answerWithinContext(call: ModelCall, first: AssembledReque
 export function turnEnding(settlement: Settlement, result: ModelResult): UnsequencedEvent[] {
   if (settlement === "deleted") {
     return [{ kind: "turn.failed", failure: { reason: "conversationDeleted" } }];
-  }
-  if (settlement === "expired") {
-    return [{ kind: "turn.failed", failure: { reason: "turnExpired" } }];
   }
   if (result.content.kind === "turnFailed") {
     return [{ kind: "turn.failed", failure: { reason: result.content.reason } }];

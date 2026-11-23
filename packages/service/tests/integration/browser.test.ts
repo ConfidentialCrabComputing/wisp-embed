@@ -3,6 +3,7 @@ import { sessionTokenPath } from "@wisp-embed/protocol/sessionToken";
 import { turnPath } from "@wisp-embed/protocol/turn";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { call, testDocument } from "../helpers/api.js";
+import { withMessageID } from "../helpers/messageIDs.js";
 import { createConversationFor, modelRequests, postTurn, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { openChannel, postFrame, readReply, sealFrame } from "../helpers/fakeEnclave.js";
@@ -33,7 +34,7 @@ async function sealedTurn(outerOrigin: string | undefined, options: { token?: st
     path: turnPath(stack.assistant.assistantID, stack.conversation.conversationID),
     headers: { authorization: `Bearer ${options.token ?? (await stack.token())}`, "content-type": "application/json", ...options.sealedHeaders },
   };
-  const body = new TextEncoder().encode(options.body ?? JSON.stringify({ message: { text: "Hi" }, createsConversation: true }));
+  const body = new TextEncoder().encode(withMessageID(options.body ?? JSON.stringify({ message: { text: "Hi" }, createsConversation: true })));
   const outer = await postFrame(channel, await sealFrame(channel, counter, head, body), { origin: outerOrigin });
   return { outer, reply: await readReply(channel, counter, outer) };
 }

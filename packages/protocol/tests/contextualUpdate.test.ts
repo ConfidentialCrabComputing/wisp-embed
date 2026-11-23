@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { contextualUpdatesPath, contextualUpdatesRequestSchema, fitsContextualUpdate, maxContextualUpdatesJSONBytes } from "../src/contextualUpdate.js";
 import { turnEventSchema, turnRequestSchema } from "../src/turn.js";
 
+const messageID = "00000000-0000-4000-8000-000000000001";
+
 describe("Contextual Updates", () => {
   it("are at most 4 KB of UTF-8 each, counted in bytes, not characters", () => {
     expect([fitsContextualUpdate("a".repeat(4_096)), fitsContextualUpdate("a".repeat(4_097))]).toEqual([true, false]);
@@ -12,19 +14,19 @@ describe("Contextual Updates", () => {
     expect(contextualUpdatesRequestSchema.safeParse({ contextualUpdates: ["On the invoices page"] }).success).toBe(true);
     for (const contextualUpdates of [[], [""], Array.from({ length: 11 }, () => "x"), ["a".repeat(4_097)]]) {
       expect(contextualUpdatesRequestSchema.safeParse({ contextualUpdates }).success).toBe(false);
-      expect(turnRequestSchema.safeParse({ message: { text: "Hi" }, contextualUpdates }).success).toBe(false);
+      expect(turnRequestSchema.safeParse({ messageID, message: { text: "Hi" }, contextualUpdates }).success).toBe(false);
     }
-    expect(turnRequestSchema.safeParse({ message: { text: "Hi" }, contextualUpdates: ["x"] }).success).toBe(true);
+    expect(turnRequestSchema.safeParse({ messageID, message: { text: "Hi" }, contextualUpdates: ["x"] }).success).toBe(true);
     const results = { turnID: "00000000-0000-4000-8000-000000000000", results: [{ callID: "a", outcome: { status: "ok", result: 1 } }] };
-    expect(turnRequestSchema.safeParse({ toolResults: results, contextualUpdates: ["x"] }).success).toBe(true);
-    expect(turnRequestSchema.safeParse({ contextualUpdates: ["x"] }).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ messageID, toolResults: results, contextualUpdates: ["x"] }).success).toBe(true);
+    expect(turnRequestSchema.safeParse({ messageID, contextualUpdates: ["x"] }).success).toBe(false);
   });
 
   it("say whether a Turn creates its Conversation with an optional boolean, absent meaning it does not", () => {
     const message = { message: { text: "Hi" } };
-    expect([true, false, undefined].map((createsConversation) => turnRequestSchema.safeParse({ ...message, createsConversation }).data?.createsConversation)).toEqual([true, false, undefined]);
+    expect([true, false, undefined].map((createsConversation) => turnRequestSchema.safeParse({ messageID, ...message, createsConversation }).data?.createsConversation)).toEqual([true, false, undefined]);
     for (const createsConversation of ["true", 1, null, {}]) {
-      expect(turnRequestSchema.safeParse({ ...message, createsConversation }).success).toBe(false);
+      expect(turnRequestSchema.safeParse({ messageID, ...message, createsConversation }).success).toBe(false);
     }
   });
 

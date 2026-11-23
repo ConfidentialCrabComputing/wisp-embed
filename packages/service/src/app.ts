@@ -19,6 +19,7 @@ import { registerOperatorRoutes } from "./operatorRoutes.js";
 import { registerSessionTokenRoutes } from "./sessionTokenRoutes.js";
 import type { Catalogue } from "./catalogue.js";
 import type { ProxySettings } from "./modelStream.js";
+import { createRunningTurns } from "./runningTurns.js";
 import { registerTurnRoute } from "./turnRoute.js";
 import { registerUsageRoutes } from "./usageRoutes.js";
 
@@ -30,7 +31,7 @@ export interface AppDependencies {
   operatorToken: string | undefined;
   catalogue: Catalogue;
   proxy: ProxySettings;
-  turnTimeoutMs: number;
+  turnMaxMs: number;
   knowledgeIndexer: Pick<KnowledgeIndexer, "enqueue">;
   knowledgeRetriever: KnowledgeRetriever;
   transcription: TranscriptionSettings;
@@ -39,14 +40,15 @@ export interface AppDependencies {
 export function createApp(dependencies: AppDependencies): Hono<Environment> {
   const app = new Hono<Environment>();
   const http = createHttp();
+  const runningTurns = createRunningTurns();
   registerOperatorRoutes(app, http, dependencies);
   registerAssistantRoutes(app, http, dependencies);
   registerAPIKeyRoutes(app, http, dependencies);
   registerModelRoutes(app, http, dependencies);
   registerSessionTokenRoutes(app, http, dependencies);
-  registerConversationRoutes(app, http, dependencies);
+  registerConversationRoutes(app, http, { ...dependencies, runningTurns });
   registerErasureRoutes(app, http, dependencies);
-  registerTurnRoute(app, http, dependencies);
+  registerTurnRoute(app, http, { ...dependencies, runningTurns });
   registerCapabilitiesRoute(app, http, dependencies);
   registerUsageRoutes(app, http, dependencies);
   registerKnowledgeRoutes(app, http, dependencies);

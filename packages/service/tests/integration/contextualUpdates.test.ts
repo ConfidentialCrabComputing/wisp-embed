@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { contextualUpdatesPath } from "@wisp-embed/protocol/contextualUpdate";
 import { turnPath } from "@wisp-embed/protocol/turn";
 import { createAssistantClient } from "@wisp-embed/sdk/client";
@@ -109,7 +110,7 @@ describe("Contextual Updates", () => {
     const refused = [["a".repeat(4_097)], ["é".repeat(2_049)], Array.from({ length: 11 }, () => "x"), [""], []];
     for (const contextualUpdates of refused) {
       expect((await call(stack.service.url, "POST", contextualUpdatesPath(assistantID, conversationID), { key: token, body: { contextualUpdates } })).status).toBe(400);
-      expect((await call(stack.service.url, "POST", turnPath(assistantID, conversationID), { key: token, body: { message: { text: "Hi" }, contextualUpdates } })).status).toBe(400);
+      expect((await call(stack.service.url, "POST", turnPath(assistantID, conversationID), { key: token, body: { messageID: randomUUID(), message: { text: "Hi" }, contextualUpdates } })).status).toBe(400);
     }
     expect((await call(stack.service.url, "POST", contextualUpdatesPath(assistantID, conversationID), { key: token, rawBody: "{" })).status).toBe(400);
     expect((await call(stack.service.url, "POST", contextualUpdatesPath(assistantID, "00000000-0000-4000-8000-000000000000"), { key: token, body: { contextualUpdates: ["x"] } })).status).toBe(404);

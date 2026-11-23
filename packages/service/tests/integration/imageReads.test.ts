@@ -1,4 +1,5 @@
 import { imagePath } from "@wisp-embed/protocol/image";
+import { withMessageID } from "../helpers/messageIDs.js";
 import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -86,7 +87,7 @@ describe("an image row moved or altered in PostgreSQL", () => {
     const turn = async () => (await serviceFetch(`${stack.service.url}/v1/assistants/${stack.assistant.assistantID}/conversations/${conversationID}/turns`, {
       method: "POST",
       headers: { authorization: `Bearer ${owner}`, "content-type": "application/json" },
-      body: JSON.stringify({ message: { text: "Next" } }),
+      body: withMessageID(JSON.stringify({ message: { text: "Next" } })),
     })).status;
 
     await setContent(0, second);

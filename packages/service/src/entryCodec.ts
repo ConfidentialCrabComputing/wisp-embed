@@ -38,10 +38,11 @@ export type ImageDescription = z.output<typeof imageDescriptionSchema>;
 
 const entryPayloadSchema = z.strictObject({
   turnID: z.uuid(),
+  messageID: z.uuid().optional(),
   content: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("endUserMessage"), text: z.string(), images: z.array(imageDescriptionSchema).min(1).max(maxImagesPerMessageCeiling).optional() }),
     z.strictObject({ kind: z.literal("assistantMessage"), text: z.string() }),
-    z.strictObject({ kind: z.literal("turnFailed"), reason: z.enum(turnFailureReasons) }),
+    z.strictObject({ kind: z.literal("turnFailed"), reason: z.enum(turnFailureReasons), partialText: z.string().min(1).optional() }),
     z.strictObject({ kind: z.literal("toolCalls"), text: z.string(), calls: z.array(z.strictObject(toolCallSchema.shape)).min(1).max(maxCallsPerRound) }),
     z.strictObject({ kind: z.literal("toolResults"), results: z.array(toolResultSchema).min(1).max(maxCallsPerRound) }),
   ]),

@@ -1,27 +1,36 @@
 import { describe, expect, it } from "vitest";
 import { maxCallsPerRound, maxMessageBytes, turnEventSchema, turnPath, turnRequestSchema } from "../src/turn.js";
 
+const messageID = "00000000-0000-4000-8000-000000000001";
+
 describe("turn request", () => {
   it("accepts one non-empty message of at most 16 KB, counted in bytes", () => {
-    expect(turnRequestSchema.safeParse({ message: { text: "a".repeat(maxMessageBytes) } }).success).toBe(true);
-    expect(turnRequestSchema.safeParse({ message: { text: "é".repeat(maxMessageBytes / 2 + 1) } }).success).toBe(false);
-    expect(turnRequestSchema.safeParse({ message: { text: "" } }).success).toBe(false);
-    expect(turnRequestSchema.safeParse({ message: { text: "hi", images: [] } }).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ messageID, message: { text: "a".repeat(maxMessageBytes) } }).success).toBe(true);
+    expect(turnRequestSchema.safeParse({ messageID, message: { text: "é".repeat(maxMessageBytes / 2 + 1) } }).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ messageID, message: { text: "" } }).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ messageID, message: { text: "hi", images: [] } }).success).toBe(false);
+  });
+
+  it("names its message with a UUID the SDK made, required on every kind of Turn", () => {
+    const message = { message: { text: "Hi" } };
+    expect(turnRequestSchema.safeParse(message).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ ...message, messageID: "not-a-uuid" }).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ ...message, messageID }).data?.messageID).toBe(messageID);
   });
 
   it("carries either a message or the results of one round, 1 to 16 of them", () => {
     const turnID = "7d6c5b4a-3928-4170-8a6b-5c4d3e2f1a0b";
     const result = (callID: string) => ({ callID, outcome: { status: "ok", result: { label: callID } } });
     const round = (count: number) => ({ toolResults: { turnID, results: Array.from({ length: count }, (_unused, index) => result(`c${index}`)) } });
-    expect(turnRequestSchema.safeParse(round(1)).success).toBe(true);
-    expect(turnRequestSchema.safeParse(round(maxCallsPerRound)).success).toBe(true);
-    expect(turnRequestSchema.safeParse(round(maxCallsPerRound + 1)).success).toBe(false);
-    expect(turnRequestSchema.safeParse(round(0)).success).toBe(false);
-    expect(turnRequestSchema.safeParse({ ...round(1), message: { text: "hi" } }).error?.issues.map((issue) => issue.message)).toEqual(["A Turn carries either a message or tool results"]);
-    expect(turnRequestSchema.safeParse({}).success).toBe(false);
-    expect(turnRequestSchema.safeParse({ toolResults: { turnID, results: [{ ...result("c"), callID: "x".repeat(257) }] } }).success).toBe(false);
-    expect(turnRequestSchema.safeParse({ toolResults: { turnID, results: [{ callID: "c", outcome: { status: "cancelled" } }] } }).success).toBe(false);
-    expect(turnRequestSchema.safeParse({ toolResults: { turnID: "t", results: [result("c")] } }).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ messageID, ...round(1) }).success).toBe(true);
+    expect(turnRequestSchema.safeParse({ messageID, ...round(maxCallsPerRound) }).success).toBe(true);
+    expect(turnRequestSchema.safeParse({ messageID, ...round(maxCallsPerRound + 1) }).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ messageID, ...round(0) }).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ messageID, ...round(1), message: { text: "hi" } }).error?.issues.map((issue) => issue.message)).toEqual(["A Turn carries either a message or tool results"]);
+    expect(turnRequestSchema.safeParse({ messageID }).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ messageID, toolResults: { turnID, results: [{ ...result("c"), callID: "x".repeat(257) }] } }).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ messageID, toolResults: { turnID, results: [{ callID: "c", outcome: { status: "cancelled" } }] } }).success).toBe(false);
+    expect(turnRequestSchema.safeParse({ messageID, toolResults: { turnID: "t", results: [result("c")] } }).success).toBe(false);
   });
 });
 

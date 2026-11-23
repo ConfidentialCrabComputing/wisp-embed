@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { imageReferenceSchema } from "./image.js";
-import { openTurnSchema, toolCallSchema, toolResultSchema, turnFailureReasons } from "./turn.js";
+import { toolCallSchema, toolResultSchema, turnFailureReasons } from "./turn.js";
 
 const conversationSummarySchema = z.object({
   conversationID: z.string().min(1),
@@ -16,12 +16,12 @@ export const conversationPageSchema = z.object({
 
 export type ConversationPage = z.infer<typeof conversationPageSchema>;
 
-const entryBase = { sequence: z.int().positive(), turnID: z.string().min(1), createdAt: z.string() };
+const entryBase = { sequence: z.int().positive(), turnID: z.string().min(1), messageID: z.uuid().optional(), createdAt: z.string() };
 
 export const entrySchema = z.discriminatedUnion("kind", [
   z.object({ ...entryBase, kind: z.literal("endUserMessage"), text: z.string(), images: z.array(imageReferenceSchema).min(1).optional() }),
   z.object({ ...entryBase, kind: z.literal("assistantMessage"), text: z.string() }),
-  z.object({ ...entryBase, kind: z.literal("turnFailed"), reason: z.enum(turnFailureReasons) }),
+  z.object({ ...entryBase, kind: z.literal("turnFailed"), reason: z.enum(turnFailureReasons), partialText: z.string().min(1).optional() }),
   z.object({ ...entryBase, kind: z.literal("toolCalls"), text: z.string(), calls: z.array(toolCallSchema).min(1), outstanding: z.boolean() }),
   z.object({ ...entryBase, kind: z.literal("toolResults"), results: z.array(toolResultSchema).min(1) }),
 ]);
@@ -33,7 +33,7 @@ export const conversationRecordSchema = z.object({
   title: z.string().nullable(),
   createdAt: z.string(),
   lastMessageAt: z.string().nullable(),
-  openTurn: openTurnSchema.nullable(),
+  runningMessageID: z.uuid().nullable(),
   entries: z.array(entrySchema),
 });
 

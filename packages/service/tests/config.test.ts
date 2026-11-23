@@ -22,7 +22,7 @@ describe("parseConfig", () => {
       oidcClientID: "client",
       proxyRefreshToken: "secret-refresh-token",
       stallTimeoutMs: 60000,
-      turnTimeoutMs: 300000,
+      turnMaxMs: 300000,
       retentionSweepMs: 60000,
       channelLimits: { maxChannels: 10000, maxOpenResponses: 2000, maxPendingUploads: 64, handshakesPerSecond: 10, handshakeBurst: 30, maxPendingQuotes: 16 },
       dstackEndpoint: undefined,

@@ -8,6 +8,7 @@ import type { ConversationScope, EntryContent } from "./entryCodec.js";
 export interface StoredEntry {
   sequence: number;
   turnID: string;
+  messageID?: string;
   createdAt: string;
   content: EntryContent;
 }
@@ -29,7 +30,6 @@ export interface ConversationRecord {
   title: string | null;
   createdAt: string;
   lastMessageAt: string | null;
-  openTurn: { turnID: string; expiresAt: string } | null;
   entries: StoredEntry[];
 }
 
@@ -49,8 +49,6 @@ interface ConversationRow {
   created_at: Date;
   last_message_at: Date | null;
   position: string | null;
-  turn_id: string | null;
-  turn_expires_at: Date | null;
 }
 
 interface EntryRow {
@@ -64,11 +62,10 @@ export const conversationInScope = `${inScope} AND conversation_id = $4`;
 export const joinedInScope = "c.organization_id = $1 AND c.assistant_id = $2 AND c.end_user_hash = $3 AND c.conversation_id = $4";
 export const joinEntries = "e.conversation_key = c.conversation_key";
 const joinUpdates = "u.conversation_key = c.conversation_key";
-const conversationColumns = "conversation_id, title, created_at, last_message_at, last_message_at::text AS position, turn_id, turn_expires_at";
-const leaseActive = "coalesce(turn_expires_at > now(), false) AS lease_active";
+const conversationColumns = "conversation_id, title, created_at, last_message_at, last_message_at::text AS position";
 
-type LeasedRow = ConversationRow & { lease_active: boolean; history_start: Buffer | null; conversation_key: string };
-const selectInScope = `SELECT ${conversationColumns}, ${leaseActive}, history_start, conversation_key FROM conversations WHERE ${conversationInScope}`;
+type KeyedRow = ConversationRow & { history_start: Buffer | null; conversation_key: string };
+const selectInScope = `SELECT ${conversationColumns}, history_start, conversation_key FROM conversations WHERE ${conversationInScope}`;
 
 export function scopeParameters(scope: ConversationScope): (string | Buffer)[] {
   return [scope.organizationID, scope.assistantID, scope.endUserHash];
@@ -97,7 +94,12 @@ export async function entriesOf(db: Queryable, scope: ConversationScope, convers
   }));
 }
 
-export async function appendEntry(db: Queryable, scope: ConversationScope, conversationID: string, turnID: string, content: EntryContent): Promise<StoredEntry> {
+export interface EntryTurn {
+  turnID: string;
+  messageID: string;
+}
+
+export async function appendEntry(db: Queryable, scope: ConversationScope, conversationID: string, turn: EntryTurn, content: EntryContent): Promise<StoredEntry> {
   const { next: sequence } = insertedRow(
     await db.query<{ next: number }>(
       `SELECT coalesce(max(e.sequence), 0)::int + 1 AS next
@@ -110,10 +112,10 @@ export async function appendEntry(db: Queryable, scope: ConversationScope, conve
     await db.query<{ created_at: Date }>(
       `INSERT INTO conversation_entries (conversation_key, sequence, organization_id, content)
        SELECT conversation_key, $5, organization_id, $6 FROM conversations WHERE ${conversationInScope} RETURNING created_at`,
-      [...scopeParameters(scope), conversationID, sequence, sealEntry({ ...scope, conversationID, sequence }, { turnID, content })],
+      [...scopeParameters(scope), conversationID, sequence, sealEntry({ ...scope, conversationID, sequence }, { turnID: turn.turnID, messageID: turn.messageID, content })],
     ),
   );
-  return { sequence, turnID, createdAt: inserted.created_at.toISOString(), content };
+  return { sequence, ...turn, createdAt: inserted.created_at.toISOString(), content };
 }
 
 export interface StoredConversation {
@@ -124,18 +126,16 @@ export interface StoredConversation {
 export interface LockedConversation {
   conversationKey: string;
   title: Buffer;
-  leaseTurnID: string | null;
-  leaseActive: boolean;
   historyStart: Buffer | null;
 }
 
 export async function lockConversation(db: Queryable, scope: ConversationScope, conversationID: string): Promise<LockedConversation | undefined> {
-  const { rows } = await db.query<LeasedRow>(`${selectInScope} FOR UPDATE`, [...scopeParameters(scope), conversationID]);
+  const { rows } = await db.query<KeyedRow>(`${selectInScope} FOR UPDATE`, [...scopeParameters(scope), conversationID]);
   const [row] = rows;
   if (!row) {
     return undefined;
   }
-  return { conversationKey: row.conversation_key, title: row.title, leaseTurnID: row.turn_id, leaseActive: row.lease_active, historyStart: row.history_start };
+  return { conversationKey: row.conversation_key, title: row.title, historyStart: row.history_start };
 }
 
 export async function setHistoryStart(db: Queryable, scope: ConversationScope, conversationID: string, sealed: Buffer): Promise<void> {
@@ -224,30 +224,29 @@ export async function listConversations(db: Queryable, scope: ConversationScope,
 }
 
 /*
- * Reads a Conversation and its entries from one snapshot, so a Turn is never
- * shown open beside its own terminal entry.
+ * Reads a Conversation and its entries from one snapshot, so what a Turn
+ * stored is never seen half written.
  */
 export async function readConversation(pool: pg.Pool, scope: ConversationScope, conversationID: string): Promise<ConversationRecord | undefined> {
   return inTransaction(pool, async (client) => {
     await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
-    const { rows } = await client.query<LeasedRow>(selectInScope, [...scopeParameters(scope), conversationID]);
+    const { rows } = await client.query<KeyedRow>(selectInScope, [...scopeParameters(scope), conversationID]);
     const [row] = rows;
     if (!row) {
       return undefined;
-    }
-    let openTurn: ConversationRecord["openTurn"] = null;
-    if (row.turn_id && row.turn_expires_at && row.lease_active) {
-      openTurn = { turnID: row.turn_id, expiresAt: row.turn_expires_at.toISOString() };
     }
     return {
       conversationID: row.conversation_id,
       title: titleOf(scope, row),
       createdAt: row.created_at.toISOString(),
       lastMessageAt: row.last_message_at?.toISOString() ?? null,
-      openTurn,
       entries: await entriesOf(client, scope, conversationID),
     };
   });
+}
+
+export async function conversationExists(db: Queryable, scope: ConversationScope, conversationID: string): Promise<boolean> {
+  return ((await db.query(`SELECT 1 FROM conversations WHERE ${conversationInScope}`, [...scopeParameters(scope), conversationID])).rowCount ?? 0) > 0;
 }
 
 export async function deleteConversation(db: Queryable, scope: ConversationScope, conversationID: string): Promise<boolean> {
@@ -255,22 +254,12 @@ export async function deleteConversation(db: Queryable, scope: ConversationScope
   return rowCount === 1;
 }
 
-export async function takeLease(db: Queryable, scope: ConversationScope, conversationID: string, lease: { turnID: string; seconds: number; title: Buffer }): Promise<string> {
-  const leased = await db.query<{ turn_expires_at: Date }>(
-    `UPDATE conversations
-        SET turn_id = $5, turn_expires_at = now() + make_interval(secs => $6), last_message_at = now(), title = $7
-      WHERE ${conversationInScope} RETURNING turn_expires_at`,
-    [...scopeParameters(scope), conversationID, lease.turnID, lease.seconds, lease.title],
-  );
-  return insertedRow(leased).turn_expires_at.toISOString();
+export async function stampAccepted(db: Queryable, scope: ConversationScope, conversationID: string, title: Buffer): Promise<void> {
+  await db.query(`UPDATE conversations SET last_message_at = now(), title = $5 WHERE ${conversationInScope}`, [...scopeParameters(scope), conversationID, title]);
 }
 
 export async function stampLastMessage(db: Queryable, scope: ConversationScope, conversationID: string): Promise<void> {
   await db.query(`UPDATE conversations SET last_message_at = now() WHERE ${conversationInScope}`, [...scopeParameters(scope), conversationID]);
-}
-
-export async function releaseLease(db: Queryable, scope: ConversationScope, conversationID: string): Promise<void> {
-  await db.query(`UPDATE conversations SET turn_id = NULL, turn_expires_at = NULL, last_message_at = now() WHERE ${conversationInScope}`, [...scopeParameters(scope), conversationID]);
 }
 
 export async function setGeneratedTitle(pool: pg.Pool, scope: ConversationScope, conversation: StoredConversation, title: string): Promise<void> {

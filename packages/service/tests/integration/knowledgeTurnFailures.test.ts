@@ -120,7 +120,7 @@ describe("Knowledge Base retrieval failures", () => {
   });
 
   it("calls no model when retrieval uses up the Turn's deadline", { timeout: 120_000 }, async () => {
-    stack = await startStack({ turnTimeoutMs: 1 });
+    stack = await startStack({ turnMaxMs: 1 });
     await uploadKnowledge(stack, "help-center.md", helpCenter);
     expect(await stack.conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "modelFailed" });
     expect(modelRequests(stack.fake)).toHaveLength(0);

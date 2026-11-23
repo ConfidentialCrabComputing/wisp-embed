@@ -78,7 +78,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     keyring,
     operatorToken: config.operatorToken,
     catalogue,
-    turnTimeoutMs: config.turnTimeoutMs,
+    turnMaxMs: config.turnMaxMs,
     knowledgeIndexer,
     knowledgeRetriever,
     transcription: config.transcription,

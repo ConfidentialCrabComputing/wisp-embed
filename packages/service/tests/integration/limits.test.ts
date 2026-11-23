@@ -75,7 +75,7 @@ describe("the End User's daily tokens", () => {
     const stored = (await conversation.read()).entries.length;
     expect(await conversation.sendMessage("Three")).toEqual({ status: "limit", scope: "endUserDay", retryAt: nextUTCMidnight() });
     const record = await conversation.read();
-    expect([record.entries.length, record.openTurn]).toEqual([stored, null]);
+    expect([record.entries.length, record.runningMessageID]).toEqual([stored, null]);
     await shiftUsage(assistantID, "1 day");
     expect(await conversation.sendMessage("Three again")).toMatchObject({ status: "completed" });
   });
@@ -98,7 +98,7 @@ describe("the End User's daily tokens", () => {
 });
 
 describe("the End User's open Turns", () => {
-  it("refuse a Turn on another Conversation while one is live, with a short retry, and let it through once that one ends or its lease expires", async () => {
+  it("refuse a Turn on another Conversation while one runs, with a short retry, and let it through once that one ends", async () => {
     const { assistantID, clientFor } = await assistantWith({ concurrentTurnsPerEndUser: 1 });
     const client = clientFor("concurrent");
     const [live, other] = [client.startConversation(), client.startConversation()];
@@ -113,10 +113,6 @@ describe("the End User's open Turns", () => {
     expect(await first).toMatchObject({ status: "completed" });
     stack.fake.set({ frameDelayMs: 0 });
     expect(await other.sendMessage("Released")).toMatchObject({ status: "completed" });
-    await database.query("UPDATE conversations SET turn_id = gen_random_uuid(), turn_expires_at = now() + interval '1 minute' WHERE conversation_id = $1", [live.conversationID]);
-    expect(await other.sendMessage("Still blocked")).toMatchObject({ status: "limit", scope: "concurrentTurns" });
-    await database.query("UPDATE conversations SET turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [live.conversationID]);
-    expect(await other.sendMessage("Expired")).toMatchObject({ status: "completed" });
   });
 });
 
@@ -162,7 +158,7 @@ describe("a limit", () => {
     expect(await conversation.sendMessage("Balance?")).toEqual({ status: "limit", scope: "endUserDay", retryAt: nextUTCMidnight() });
     expect(await lastMessage()).toBeGreaterThan(aged + 30 * 60 * 1000);
     const stored = await conversation.read();
-    expect([stored.entries.map((entry) => entry.kind), stored.openTurn]).toEqual([["endUserMessage", "toolCalls", "toolResults"], null]);
+    expect([stored.entries.map((entry) => entry.kind), stored.runningMessageID]).toEqual([["endUserMessage", "toolCalls", "toolResults"], null]);
     const round = stored.entries.find((entry) => entry.kind === "toolCalls");
     const token = (await mintSessionToken({ serviceURL: stack.service.url, apiKey: stack.key, assistantID, endUserID: "tools", promptVariables: { plan: "pro" } })).token;
     const again = await postTurn(stack.service.url, turnPath(assistantID, conversation.conversationID), JSON.stringify({ toolResults: { turnID: round?.turnID, results: [{ callID: "c1", outcome: { status: "ok", result: 42 } }] } }), token);

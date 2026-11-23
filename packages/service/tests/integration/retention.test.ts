@@ -76,10 +76,10 @@ describe("an Assistant's retention", () => {
     const conversation = client.startConversation();
     stack.fake.set({ frameDelayMs: 150 });
     const pending = conversation.sendMessage("Still talking");
-    await waitFor(async () => (await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1 AND turn_expires_at > now()", [conversation.conversationID])).rows.length === 1);
+    await waitFor(async () => (await database.query("SELECT 1 FROM conversation_entries JOIN conversations USING (conversation_key) WHERE conversation_id = $1", [conversation.conversationID])).rows.length === 1);
     const conversationKey = await keyOf(database, conversation.conversationID);
     await age(database, conversation.conversationID, 20);
-    expect(await pending).toEqual({ status: "failed", reason: "conversationDeleted" });
+    expect(await pending).toMatchObject({ status: "failed", reason: "conversationDeleted" });
     expect([await exists(database, conversation.conversationID), await holds(database, "conversation_entries", conversationKey)]).toEqual([false, false]);
   });
 });

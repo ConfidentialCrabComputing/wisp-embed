@@ -4,11 +4,8 @@ import type { AssistantClient } from "@wisp-embed/sdk/client";
 import type { Conversation } from "@wisp-embed/sdk/conversation";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { acceptTurn } from "../../src/turnStore.js";
-import { conversationScope } from "../../src/entryCodec.js";
-import { createKeyring } from "../../src/rootKey.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
-import { databaseURL, endUserID, modelRequests, postTurn, rootKey, startStack, tokenSource, waitFor } from "../helpers/stack.js";
+import { databaseURL, modelRequests, postTurn, startStack, tokenSource, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { transcript } from "../helpers/tools.js";
 import type { ChatRequest } from "../helpers/tools.js";
@@ -130,37 +127,11 @@ describe("one Turn at a time", () => {
     expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage", "endUserMessage", "assistantMessage"]);
   });
 
-  it("recovers a lease left by a crashed request once it expires, and not before", async () => {
-    const conversationID = stack.conversation.conversationID;
-    const scope = conversationScope(createKeyring(rootKey), { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserID });
-    await acceptTurn(database, scope, conversationID, { kind: "message", text: "lost in a crash", images: [], provisionalTitle: "lost in a crash", contextualUpdates: [], createsConversation: true }, {
-      limits: { tokensPerEndUserPerDay: 100_000, concurrentTurnsPerEndUser: 2 },
-      leaseSeconds: 60,
-      readsImages: true,
-      prepare: () => ({ assembled: undefined, holdTokens: 0 }),
-    });
-    expect(await stack.conversation.sendMessage("blocked")).toEqual({ status: "failed", reason: "refused", httpStatus: 409, code: "turnInProgress" });
-    await database.query("UPDATE conversations SET turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [conversationID]);
-    expect(await stack.conversation.sendMessage("after the crash")).toMatchObject({ status: "completed" });
-    expect(await entryKinds(conversationID)).toEqual(["endUserMessage", "turnFailed", "endUserMessage", "assistantMessage"]);
-  });
 });
 
 describe("bounds of a Turn", () => {
-  it("holds the lease for TURN_TIMEOUT_MS plus 30 seconds", async () => {
-    stack.fake.set({ frameDelayMs: 60 });
-    const pending = stack.conversation.sendMessage("Hi");
-    await untilModelCalled();
-    const { rows } = await database.query<{ seconds: number }>("SELECT extract(epoch FROM turn_expires_at - now())::float AS seconds FROM conversations WHERE conversation_id = $1", [
-      stack.conversation.conversationID,
-    ]);
-    expect(rows[0]?.seconds).toBeGreaterThan(48);
-    expect(rows[0]?.seconds).toBeLessThanOrEqual(50);
-    await pending;
-  });
-
-  it("fails a model call that outlasts TURN_TIMEOUT_MS, an answer over 1 MB, and one cut short by its length", async () => {
-    const short = await startStack({ turnTimeoutMs: 150 });
+  it("fails a model call that outlasts TURN_MAX, an answer over 1 MB, and one cut short by its length", async () => {
+    const short = await startStack({ turnMaxMs: 150 });
     try {
       short.fake.set({ frameDelayMs: 100 });
       expect(await short.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelFailed" });
@@ -168,9 +139,9 @@ describe("bounds of a Turn", () => {
       await short.close();
     }
     stack.fake.set({ deltas: ["é".repeat(300_000), "é".repeat(300_000)] });
-    expect(await stack.conversation.sendMessage("Long")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("Long")).toMatchObject({ status: "failed", reason: "modelFailed" });
     stack.fake.set({ scenario: "lengthLimited", deltas: ["Half an"] });
-    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("Cut")).toMatchObject({ status: "failed", reason: "modelFailed" });
     expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "turnFailed", "endUserMessage", "turnFailed"]);
   });
 });
@@ -239,22 +210,10 @@ describe("the stored outcome", () => {
     const { rows } = await database.query<{ conversation_key: string }>("SELECT conversation_key FROM conversations WHERE conversation_id = $1", [stack.conversation.conversationID]);
     expect((await database.query("SELECT 1 FROM conversation_entries WHERE conversation_key = $1", [rows[0]?.conversation_key])).rowCount).toBe(1);
     await stack.client.deleteConversation(stack.conversation.conversationID);
-    expect(await pending).toEqual({ status: "failed", reason: "conversationDeleted" });
+    expect(await pending).toMatchObject({ status: "failed", reason: "conversationDeleted" });
     const { rowCount } = await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [stack.conversation.conversationID]);
     expect(rowCount).toBe(0);
     expect((await database.query("SELECT 1 FROM conversation_entries WHERE conversation_key = $1", [rows[0]?.conversation_key])).rowCount).toBe(0);
   });
 
-  it("records a Turn whose expired lease another Turn took over as expired, once, and leaves the new Turn alone", async () => {
-    stack.fake.set({ frameDelayMs: 60 });
-    const slow = stack.conversation.sendMessage("slow");
-    await untilModelCalled();
-    await database.query("UPDATE conversations SET turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [stack.conversation.conversationID]);
-    const takeover = anotherTab().sendMessage("takeover");
-    expect(await slow).toEqual({ status: "failed", reason: "turnExpired" });
-    expect(await takeover).toMatchObject({ status: "completed" });
-    const { entries } = await stack.conversation.read();
-    expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "turnFailed", "endUserMessage", "assistantMessage"]);
-    expect([entries[1]?.turnID, entries[3]?.turnID]).toEqual([entries[0]?.turnID, entries[2]?.turnID]);
-  });
 });

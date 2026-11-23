@@ -170,7 +170,7 @@ describe("a Conversation created by its first Turn", () => {
     const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: old?.end_user_hash ?? Buffer.alloc(32), endUserKey: randomBytes(32) };
     const stale = { conversationID, conversationKey: old?.conversation_key ?? "" };
     await setGeneratedTitle(database, scope, stale, "Stale title");
-    expect(await settleTurn(database, scope, stale, randomUUID(), { outcome: { kind: "assistantMessage", text: "Late" }, usage: [] })).toBe("deleted");
+    expect(await settleTurn(database, scope, stale, { turnID: randomUUID(), messageID: randomUUID() }, { outcome: { kind: "assistantMessage", text: "Late" }, usage: [] })).toBe("deleted");
     const read = await call<{ title: string; entries: unknown[] }>(stack.service.url, "GET", conversationPath(stack.assistant.assistantID, conversationID), { key: await stack.token() });
     expect([read.status, read.body.title, read.body.entries.length]).toEqual([200, "New question", 2]);
   });
@@ -219,8 +219,8 @@ describe("a Conversation created by its first Turn", () => {
     await turn(randomUUID(), { ...message("Hi"), createsConversation: true });
     const { rows } = await database.query<{ end_user_hash: Buffer }>("SELECT end_user_hash FROM conversations WHERE assistant_id = $1 LIMIT 1", [stack.assistant.assistantID]);
     const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: rows[0]?.end_user_hash ?? Buffer.alloc(32), endUserKey: randomBytes(32) };
-    const input = { kind: "message" as const, text: "Hi", images: [], provisionalTitle: "Hi", contextualUpdates: ["x"], createsConversation: true };
-    const failing = { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 1, imagesPerMessage: 1 }, leaseSeconds: 60, readsImages: false, prepare: () => {
+    const input = { kind: "message" as const, text: "Hi", images: [], provisionalTitle: "Hi", messageID: randomUUID(), contextualUpdates: ["x"], createsConversation: true };
+    const failing = { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 1, imagesPerMessage: 1 }, holdSeconds: 60, liveTurns: 0, readsImages: false, prepare: () => {
       throw new Error("assembly failed");
     } };
     await expect(acceptTurn(database, scope, conversationID, input, failing)).rejects.toThrow("assembly failed");

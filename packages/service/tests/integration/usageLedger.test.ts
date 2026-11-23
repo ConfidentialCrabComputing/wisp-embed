@@ -85,9 +85,9 @@ describe("the usage ledger", () => {
 
   it("gets a flagged estimate for a call that streamed without a usage report, or broke, and the Turn without a report fails", async () => {
     stack.fake.set({ scenario: "noUsage" });
-    expect(await stack.conversation.sendMessage("No usage")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("No usage")).toMatchObject({ status: "failed", reason: "modelFailed" });
     stack.fake.set({ scenario: "dropMidStream" });
-    expect(await stack.conversation.sendMessage("Broken")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("Broken")).toMatchObject({ status: "failed", reason: "modelFailed" });
     const rows = await ledger();
     expect(rows.map((row) => [row.kind, row.estimated, row.output_tokens])).toEqual([
       ["turn", true, 4],
@@ -131,16 +131,16 @@ describe("the usage ledger", () => {
 
   it("settles a Turn whose earlier settlement committed without an answer as stored, not expired, and counts its usage once", async () => {
     const owner = scope();
-    const input = { kind: "message" as const, text: "Twice", images: [], provisionalTitle: "Twice", contextualUpdates: [], createsConversation: true };
-    const accepted = await acceptTurn(database, owner, stack.conversation.conversationID, input, { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2 }, leaseSeconds: 60, readsImages: true, prepare: () => ({ assembled: undefined, holdTokens: 50 }) });
+    const input = { kind: "message" as const, text: "Twice", images: [], provisionalTitle: "Twice", messageID: randomUUID(), contextualUpdates: [], createsConversation: true };
+    const accepted = await acceptTurn(database, owner, stack.conversation.conversationID, input, { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2 }, holdSeconds: 60, liveTurns: 0, readsImages: true, prepare: () => ({ assembled: undefined, holdTokens: 50 }) });
     if (accepted.state !== "accepted") {
       throw new Error(accepted.state);
     }
     const conversation = { conversationID: stack.conversation.conversationID, conversationKey: accepted.conversationKey };
     const usage = [{ turnID: accepted.turnID, kind: "turn" as const, attempt: 0, modelID: "fake-model", inputTokens: 7, cachedInputTokens: 0, outputTokens: 1, estimated: false }];
     const settlement = { outcome: { kind: "assistantMessage" as const, text: "Once" }, usage, titleHold: 90 };
-    expect(await settleTurn(database, owner, conversation, accepted.turnID, settlement)).toBe("stored");
-    expect(await settleTurn(database, owner, conversation, accepted.turnID, settlement)).toBe("stored");
+    expect(await settleTurn(database, owner, conversation, { turnID: accepted.turnID, messageID: input.messageID }, settlement)).toBe("stored");
+    expect(await settleTurn(database, owner, conversation, { turnID: accepted.turnID, messageID: input.messageID }, settlement)).toBe("stored");
     expect((await ledger()).map((row) => row.input_tokens)).toEqual([7]);
     expect((await database.query("SELECT tokens FROM usage_holds WHERE turn_id = $1", [accepted.turnID])).rows).toEqual([{ tokens: 90 }]);
     expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);

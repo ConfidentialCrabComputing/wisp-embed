@@ -14,12 +14,15 @@ import {
   vectorConversationID,
   vectorEndUserHash,
   vectorEndUserID,
+  vectorMessageID,
   vectorOrganizationID,
   vectorRoot,
   vectorSealedAPIKeyName,
   vectorSealedAssistant,
   vectorSealedEntry,
+  vectorSealedMessageEntry,
   vectorSealedOrganizationName,
+  vectorSealedPartialEntry,
   vectorSealedTitle,
   vectorSequence,
   vectorTurnID,
@@ -56,6 +59,9 @@ describe("rows sealed by this storage format", () => {
       hex(vectorSealedTitle),
     ]);
     await database.query("INSERT INTO conversation_entries (conversation_key, sequence, organization_id, content) SELECT conversation_key, $2, $3, $4 FROM conversations WHERE conversation_id = $1", [vectorConversationID, vectorSequence, vectorOrganizationID, hex(vectorSealedEntry)]);
+    for (const [sequence, sealed] of [[vectorSequence + 1, vectorSealedMessageEntry], [vectorSequence + 2, vectorSealedPartialEntry]] as const) {
+      await database.query("INSERT INTO conversation_entries (conversation_key, sequence, organization_id, content) SELECT conversation_key, $2, $3, $4 FROM conversations WHERE conversation_id = $1", [vectorConversationID, sequence, vectorOrganizationID, hex(sealed)]);
+    }
     const fake = await startFakeProxy();
     const service = await startTestService(serviceConfig(fake, { databaseURL: fresh.url, rootKey: vectorRoot }), () => undefined);
     try {
@@ -84,7 +90,11 @@ describe("rows sealed by this storage format", () => {
       const record = (await read.json()) as { title: string; entries: Record<string, unknown>[] };
       expect([record.title, record.entries.map(({ createdAt: _createdAt, ...entry }) => entry)]).toEqual([
         "Payment links",
-        [{ sequence: vectorSequence, turnID: vectorTurnID, kind: "endUserMessage", text: "Hi" }],
+        [
+          { sequence: vectorSequence, turnID: vectorTurnID, kind: "endUserMessage", text: "Hi" },
+          { sequence: vectorSequence + 1, turnID: vectorTurnID, messageID: vectorMessageID, kind: "endUserMessage", text: "Again" },
+          { sequence: vectorSequence + 2, turnID: vectorTurnID, messageID: vectorMessageID, kind: "turnFailed", reason: "modelFailed", partialText: "Half an" },
+        ],
       ]);
     } finally {
       await service.close();

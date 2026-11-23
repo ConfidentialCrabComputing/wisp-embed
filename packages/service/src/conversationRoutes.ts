@@ -11,6 +11,9 @@ import { cursorIssue, decodeCursor, encodeCursor, isDataException } from "./curs
 import { parseUUID, uuidSchema } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
+import { runningKey } from "./runningTurns.js";
+import type { RunningTurns } from "./runningTurns.js";
+import type { ConversationScope } from "./entryCodec.js";
 
 const collectionRoute = "/v1/assistants/:assistantID/conversations";
 const itemRoute = "/v1/assistants/:assistantID/conversations/:conversationID";
@@ -22,7 +25,10 @@ const indexPattern = /^(0|[1-9][0-9]{0,8})$/;
 const positionSchema = z.strictObject({ lastMessageAt: z.string().min(1).max(64), conversationID: uuidSchema });
 
 function publicEntry(entry: StoredEntry, last: boolean): Entry {
-  const base = { sequence: entry.sequence, turnID: entry.turnID, createdAt: entry.createdAt };
+  const base: { sequence: number; turnID: string; messageID?: string; createdAt: string } = { sequence: entry.sequence, turnID: entry.turnID, createdAt: entry.createdAt };
+  if (entry.messageID) {
+    base.messageID = entry.messageID;
+  }
   if (entry.content.kind === "toolCalls") {
     return { ...base, ...entry.content, outstanding: last };
   }
@@ -40,12 +46,35 @@ function pathIndex(value: string): number | undefined {
   return Number(value);
 }
 
-function publicRecord(record: ConversationRecord): PublicConversation {
-  return { ...record, entries: record.entries.map((entry, index) => publicEntry(entry, index === record.entries.length - 1)) };
+function publicRecord(record: ConversationRecord, runningMessageID: string | null): PublicConversation {
+  return { ...record, runningMessageID, entries: record.entries.map((entry, index) => publicEntry(entry, index === record.entries.length - 1)) };
 }
 
-export function registerConversationRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring }): void {
-  const { pool } = dependencies;
+/*
+ * Reads a Conversation and the Turn running on it together, under the
+ * shared side of its running lock, so neither an acceptance nor a
+ * settlement lands between the snapshot and the note. A Conversation absent
+ * from the database while the Turn that creates it runs reads as empty,
+ * named by that Turn and dated by its acceptance.
+ */
+async function readWithRunning(pool: pg.Pool, runningTurns: RunningTurns, scope: ConversationScope, conversationID: string): Promise<PublicConversation | undefined> {
+  const key = runningKey(scope, conversationID);
+  return runningTurns.shared(key, async () => {
+    const record = await readConversation(pool, scope, conversationID);
+    const note = runningTurns.note(key);
+    const runningMessageID = note?.messageID ?? null;
+    if (record) {
+      return publicRecord(record, runningMessageID);
+    }
+    if (note?.creates) {
+      return { conversationID, title: null, createdAt: note.acceptedAt.toISOString(), lastMessageAt: null, runningMessageID: note.messageID, entries: [] };
+    }
+    return undefined;
+  });
+}
+
+export function registerConversationRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; runningTurns: RunningTurns }): void {
+  const { pool, runningTurns } = dependencies;
   const admit = requireSessionToken(http, dependencies);
   app.get(collectionRoute, admit, async (context) => {
     const cursor = context.req.query("cursor");
@@ -74,14 +103,14 @@ export function registerConversationRoutes(app: Hono<Environment>, http: Http, d
   });
   app.get(itemRoute, admit, async (context) => {
     const conversationID = parseUUID(context.req.param("conversationID"));
-    let record: ConversationRecord | undefined;
+    let record: PublicConversation | undefined;
     if (conversationID) {
-      record = await readConversation(pool, context.get("admission").scope, conversationID);
+      record = await readWithRunning(pool, runningTurns, context.get("admission").scope, conversationID);
     }
     if (!record) {
       return http.fail(context, 404, "conversationNotFound");
     }
-    return http.reply(context, 200, publicRecord(record));
+    return http.reply(context, 200, record);
   });
   app.delete(itemRoute, admit, async (context) => {
     const conversationID = parseUUID(context.req.param("conversationID"));

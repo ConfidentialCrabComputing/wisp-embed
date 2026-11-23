@@ -6,6 +6,8 @@ import { readImageHeader } from "../src/imageHeader.js";
 import { turnRequestSchema } from "../src/turn.js";
 import { imageFixtures } from "./fixtures/images.js";
 
+const messageID = "00000000-0000-4000-8000-000000000001";
+
 function joined(...parts: (Uint8Array | number[])[]): Uint8Array {
   return Uint8Array.from(parts.flatMap((part) => [...part]));
 }
@@ -114,10 +116,10 @@ describe("reading an image header", () => {
 describe("images in the protocol", () => {
   it("carry 1 to 20 base64 images of an allowed type beside a message's text", () => {
     const image = { mediaType: "image/png", data: "iVBORw0KGgo=" };
-    expect(turnRequestSchema.safeParse({ message: { text: "This invoice", images: [image] } }).success).toBe(true);
-    expect(turnRequestSchema.safeParse({ message: { text: "Twenty", images: Array.from({ length: 20 }, () => image) } }).success).toBe(true);
+    expect(turnRequestSchema.safeParse({ messageID, message: { text: "This invoice", images: [image] } }).success).toBe(true);
+    expect(turnRequestSchema.safeParse({ messageID, message: { text: "Twenty", images: Array.from({ length: 20 }, () => image) } }).success).toBe(true);
     for (const images of [[], Array.from({ length: 21 }, () => image), [{ ...image, mediaType: "image/gif" }], [{ ...image, data: "" }], [{ ...image, extra: 1 }]]) {
-      expect(turnRequestSchema.safeParse({ message: { text: "Hi", images } }).success).toBe(false);
+      expect(turnRequestSchema.safeParse({ messageID, message: { text: "Hi", images } }).success).toBe(false);
     }
     expect(messageImageSchema.safeParse({ mediaType: "image/webp", data: "UklGRg==" }).success).toBe(true);
   });

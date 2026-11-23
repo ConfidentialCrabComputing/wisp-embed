@@ -1,5 +1,6 @@
 import { parseKey } from "../../src/apiKeys.js";
 import { operatorTokenHeader } from "../../src/authentication.js";
+import { withMessageID } from "./messageIDs.js";
 import { serviceFetch } from "./sealed.js";
 
 export const operatorToken = "operator-token-for-tests-0123456789abcdef";
@@ -53,6 +54,9 @@ export async function call<T = Record<string, unknown>>(serviceURL: string, meth
   let body = options.rawBody;
   if (options.body !== undefined) {
     body = JSON.stringify(options.body);
+  }
+  if (method === "POST" && path.endsWith("/turns") && body !== undefined) {
+    body = withMessageID(body);
   }
   const response = await serviceFetch(`${serviceURL}${path}`, { method, headers, body });
   const text = await response.text();

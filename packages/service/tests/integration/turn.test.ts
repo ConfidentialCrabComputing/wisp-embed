@@ -1,5 +1,5 @@
 import { turnPath } from "@wisp-embed/protocol/turn";
-import type { TurnEvent } from "@wisp-embed/protocol/turn";
+import type { ConversationEvent } from "@wisp-embed/sdk/turnStream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { servicePrompt } from "../../src/servicePrompt.js";
 import { call, testDocument } from "../helpers/api.js";
@@ -15,8 +15,8 @@ afterEach(async () => {
   stack = undefined;
 });
 
-async function send(text: string): Promise<{ events: TurnEvent[]; outcome: unknown }> {
-  const events: TurnEvent[] = [];
+async function send(text: string): Promise<{ events: ConversationEvent[]; outcome: unknown }> {
+  const events: ConversationEvent[] = [];
   const outcome = await stack?.conversation.sendMessage(text, { onEvent: (event) => events.push(event) });
   return { events, outcome };
 }
@@ -28,7 +28,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     const { events, outcome } = await send("Hi");
     expect(outcome).toEqual({ status: "completed", text: "Hello there!" });
     expect(events).toEqual([
-      { seq: 1, kind: "turn.started", turnID: expect.any(String), expiresAt: expect.any(String) },
+      { seq: 1, kind: "turn.started", turnID: expect.any(String) },
       { seq: 2, kind: "text.delta", text: "Hello" },
       { seq: 3, kind: "text.delta", text: " there" },
       { seq: 4, kind: "text.delta", text: "!" },
@@ -91,7 +91,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     stack = await startStack();
     stack.fake.set({ scenario });
     const { events, outcome: result } = await send("Hi");
-    expect(result).toEqual({ status: "failed", reason });
+    expect(result).toMatchObject({ status: "failed", reason });
     const terminals = events.filter((event) => event.kind === "turn.completed" || event.kind === "turn.failed");
     expect(terminals).toEqual([{ seq: events.length, kind: "turn.failed", failure: { reason } }]);
   });

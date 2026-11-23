@@ -1,4 +1,4 @@
-import type { TurnEvent } from "@wisp-embed/protocol/turn";
+import type { ConversationEvent } from "@wisp-embed/sdk/turnStream";
 import { createAssistantClient } from "@wisp-embed/sdk/client";
 import type { AssistantClient } from "@wisp-embed/sdk/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -95,7 +95,7 @@ describe("a Client Tool call that ends without its normal result", () => {
     stack.fake.set({ responder: scriptedModel("createPaymentLink") });
     const { handler, signals } = waitingHandler();
     stack.client.registerTool("createPaymentLink", handler);
-    const events: TurnEvent[] = [];
+    const events: ConversationEvent[] = [];
     const startedAt = Date.now();
     const outcome = await stack.conversation.sendMessage("Do it", { onEvent: (event) => events.push(event) });
     expect(Date.now() - startedAt).toBeGreaterThanOrEqual(3_000);

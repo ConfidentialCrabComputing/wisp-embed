@@ -107,9 +107,9 @@ describe("deleting a named End User's Conversations with an API key", () => {
   it("ends a Turn that runs on a deleted Conversation as conversationDeleted", async () => {
     stack.fake.set({ frameDelayMs: 150 });
     const pending = stack.conversation.sendMessage("still running");
-    await waitFor(async () => (await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1 AND turn_expires_at > now()", [stack.conversation.conversationID])).rows.length === 1);
+    await waitFor(async () => (await database.query("SELECT 1 FROM conversation_entries JOIN conversations USING (conversation_key) WHERE conversation_id = $1", [stack.conversation.conversationID])).rows.length === 1);
     expect((await erase({ endUserID })).body).toEqual({ deletedCount: 1 });
-    expect(await pending).toEqual({ status: "failed", reason: "conversationDeleted" });
+    expect(await pending).toMatchObject({ status: "failed", reason: "conversationDeleted" });
   });
 });
 

@@ -36,6 +36,7 @@ export type ToolResult = z.infer<typeof toolResultSchema>;
 
 export const turnRequestSchema = z
   .strictObject({
+    messageID: z.uuid(),
     message: z
       .strictObject({
         text: z
@@ -72,9 +73,9 @@ export type LimitScope = (typeof limitScopes)[number];
 
 const sequenced = { seq: z.number().int().positive() };
 
-export const openTurnSchema = z.object({ turnID: z.string().min(1), expiresAt: z.iso.datetime() });
-export type OpenTurn = z.infer<typeof openTurnSchema>;
-const turnStartedSchema = z.object({ ...sequenced, kind: z.literal("turn.started"), ...openTurnSchema.shape });
+export const startedTurnSchema = z.object({ turnID: z.string().min(1) });
+export type StartedTurn = z.infer<typeof startedTurnSchema>;
+const turnStartedSchema = z.object({ ...sequenced, kind: z.literal("turn.started"), ...startedTurnSchema.shape });
 
 const textDeltaSchema = z.object({ ...sequenced, kind: z.literal("text.delta"), text: z.string() });
 

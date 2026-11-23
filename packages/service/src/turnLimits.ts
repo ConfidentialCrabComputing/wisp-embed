@@ -28,11 +28,12 @@ export function limitHit(windows: UsageWindows, limits: TurnLimits): LimitHit | 
 /*
  * Decides whether a Turn may start, inside the transaction that would admit
  * it. Admissions of one Organization wait for each other until that
- * transaction ends, so the hold and the lease each one adds are counted by
- * the next. Holds left by Turns that never settled are dropped once expired.
+ * transaction ends, so the hold each one adds is counted by the next; the
+ * End User's Turns already running are counted from memory by the caller.
+ * Holds left by Turns that never settled are dropped once expired.
  */
-export async function reachedLimit(db: Queryable, scope: ConversationScope, limits: TurnLimits): Promise<LimitHit | undefined> {
+export async function reachedLimit(db: Queryable, scope: ConversationScope, limits: TurnLimits, liveTurns: number): Promise<LimitHit | undefined> {
   await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [scope.organizationID]);
   await dropExpiredHolds(db, scope.organizationID);
-  return limitHit(await usageWindows(db, scope), limits);
+  return limitHit({ ...(await usageWindows(db, scope)), liveTurns }, limits);
 }

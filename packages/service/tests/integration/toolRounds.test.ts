@@ -54,7 +54,7 @@ function results(turnID: string, callIDs: string[]): unknown {
 }
 
 async function snapshot(): Promise<unknown> {
-  const conversation = await database.query("SELECT turn_id, turn_expires_at, last_message_at, title FROM conversations WHERE conversation_id = $1", [stack.conversation.conversationID]);
+  const conversation = await database.query("SELECT last_message_at, title FROM conversations WHERE conversation_id = $1", [stack.conversation.conversationID]);
   const entries = await database.query("SELECT sequence, content FROM conversation_entries WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) ORDER BY sequence", [stack.conversation.conversationID]);
   return [conversation.rows, entries.rows];
 }
@@ -160,20 +160,19 @@ describe("a results Turn", () => {
     expect(transcript(last).slice(-4).map((message) => message.role)).toEqual(["assistant", "tool", "tool", "user"]);
   });
 
-  it("refuses mismatched results against an expired results Turn without recording its expiry, which the next Turn records once", async () => {
+  it("refuses a copy of results while the Turn they opened runs, storing nothing, and lets the next message in once it ends", async () => {
     const turnID = await openRound();
     stack.fake.set({ frameDelayMs: 80, responder: () => textReply(...Array.from({ length: 25 }, () => "slowly ")) });
     const slow = post(results(turnID, ["a", "b"]));
     await vi.waitFor(() => expect(modelRequests(stack.fake)).toHaveLength(2));
-    await database.query("UPDATE conversations SET turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [stack.conversation.conversationID]);
     const before = await snapshot();
-    expect(await post(results(turnID, ["a", "b"]))).toEqual({ status: 409, frames: [], error: "toolResultsMismatch" });
+    expect(await post(results(turnID, ["a", "b"]))).toEqual({ status: 409, frames: [], error: "turnInProgress" });
     expect(await snapshot()).toEqual(before);
+    expect((await slow).frames.at(-1)?.event.kind).toBe("turn.completed");
     stack.fake.set({ frameDelayMs: 0, responder: () => textReply("Next answer") });
     expect((await post({ message: { text: "Next" } })).frames.at(-1)?.event.kind).toBe("turn.completed");
-    expect((await slow).frames.at(-1)?.event).toMatchObject({ kind: "turn.failed", failure: { reason: "turnExpired" } });
     const { entries } = await stack.conversation.read();
-    expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "turnFailed", "endUserMessage", "assistantMessage"]);
+    expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "assistantMessage", "endUserMessage", "assistantMessage"]);
   });
 });
 
@@ -201,10 +200,10 @@ describe("the model's tool calls", () => {
     expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed" });
     expect(handler).not.toHaveBeenCalled();
     stack.fake.set({ responder: () => toolCallReply([], "tool_calls", "Calling nothing") });
-    expect(await stack.conversation.sendMessage("Empty round")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("Empty round")).toMatchObject({ status: "failed", reason: "modelFailed" });
     const half = JSON.stringify({ currency: "x".repeat(600_000) });
     stack.fake.set({ responder: () => toolCallReply([{ callID: "big", name: "getBalance", parts: [half.slice(0, 300_000), half.slice(300_000)] }], "tool_calls", "y".repeat(500_000)) });
-    expect(await stack.conversation.sendMessage("Too much")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("Too much")).toMatchObject({ status: "failed", reason: "modelFailed" });
     stack.fake.set({
       responder: (request) => {
         if (request.messages.at(-1)?.role === "tool") {

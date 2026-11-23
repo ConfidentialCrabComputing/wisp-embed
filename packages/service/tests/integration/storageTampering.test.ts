@@ -12,6 +12,7 @@ import type { RunningService } from "../../src/service.js";
 import { call, createTestAssistant, createTestKey, createTestOrganization, operatorToken } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
 import type { FakeProxy } from "../helpers/fakeProxy.js";
+import { withMessageID } from "../helpers/messageIDs.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
 import { fixtureCataloguePath, modelRequests, rootKey, serviceConfig, startTestService, waitFor } from "../helpers/stack.js";
 
@@ -50,7 +51,11 @@ function endUser(owner: Party, assistantID: string, endUserID: string): EndUser 
 
 async function send(user: EndUser, method: string, path: string, body?: unknown): Promise<[number, unknown]> {
   const headers = { authorization: `Bearer ${await user.token()}`, "content-type": "application/json" };
-  const response = await serviceFetch(`${service.url}${user.path}${path}`, { method, headers, body: JSON.stringify(body) });
+  let sent = JSON.stringify(body);
+  if (path.endsWith("/turns")) {
+    sent = withMessageID(sent);
+  }
+  const response = await serviceFetch(`${service.url}${user.path}${path}`, { method, headers, body: sent });
   const text = await response.text();
   if (!text.startsWith("{")) {
     return [response.status, text];
@@ -224,24 +229,6 @@ describe("a row moved or altered in PostgreSQL", () => {
       expect(await send(user, "POST", `/${conversationID}/turns`, { message: { text: "Hi" } })).toEqual(refused);
     }
     expect(modelRequests(fake)).toHaveLength(1);
-  });
-
-  it("refuses a lease no Turn wrote, on an empty or a completed Conversation, without recording a failure", async () => {
-    const first = await party("First");
-    const owner = endUser(first, first.assistantIDs[0] ?? "", "owner");
-    const empty = await emptyConversation(first, first.assistantIDs[0] ?? "", "owner");
-    const completed = await conversation(owner);
-    const [, record] = await send(owner, "GET", `/${completed}`);
-    const completedTurnID = (record as { entries: { turnID: string }[] }).entries.at(-1)?.turnID;
-    for (const [conversationID, turnID] of [
-      [empty, "7d6c5b4a-3f2e-4d1c-9b8a-7f6e5d4c3b2a"],
-      [completed, completedTurnID],
-    ]) {
-      await database.query("UPDATE conversations SET turn_id = $2, turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [conversationID, turnID]);
-      const { rows } = await database.query<{ count: number }>("SELECT count(*)::int AS count FROM conversation_entries WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1)", [conversationID]);
-      expect(await send(owner, "POST", `/${conversationID}/turns`, { message: { text: "Hi" } })).toEqual(refused);
-      expect((await database.query<{ count: number }>("SELECT count(*)::int AS count FROM conversation_entries WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1)", [conversationID])).rows).toEqual(rows);
-    }
   });
 
   it("refuses a flipped, truncated, extended or unknown-version entry, and serves it again once restored", async () => {

@@ -84,7 +84,7 @@ describe("the inner request", () => {
       operatorToken: undefined,
       catalogue: loadCatalogue(cataloguePath),
       proxy: { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1000, bearer: async () => "unused", assertProxyAttested: () => undefined },
-      turnTimeoutMs: 1000,
+      turnMaxMs: 1000,
       knowledgeIndexer: { enqueue: () => undefined },
       knowledgeRetriever: { retrieve: async () => [] },
       transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 1000 },

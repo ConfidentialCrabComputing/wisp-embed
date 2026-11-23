@@ -1,5 +1,5 @@
 import { maxToolResultBytes, toolResultCutNote } from "@wisp-embed/protocol/toolResult";
-import type { TurnEvent } from "@wisp-embed/protocol/turn";
+import type { ConversationEvent } from "@wisp-embed/sdk/turnStream";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToolDeclined } from "@wisp-embed/sdk/toolRound";
@@ -32,7 +32,7 @@ describe("a Client Tool round trip", () => {
     stack.fake.set({ responder: answering([{ callID: "call_1", name: "getBalance", parts: ['{"currency":', '"EUR"}'] }]) });
     const handler = vi.fn(async () => ({ balance: 42 }));
     stack.client.registerTool("getBalance", handler);
-    const events: TurnEvent[] = [];
+    const events: ConversationEvent[] = [];
     const outcome = await stack.conversation.sendMessage("What is my balance?", { onEvent: (event) => events.push(event) });
     expect(outcome).toEqual({ status: "completed", text: 'Read: {"status":"ok","result":{"balance":42}}' });
     expect(handler).toHaveBeenCalledWith({ currency: "EUR" }, { signal: expect.any(AbortSignal) });
@@ -149,7 +149,7 @@ describe("a Client Tool round trip", () => {
     stack.client.registerTool("deleteEverything", ran);
     stack.client.registerTool("refund", ran);
     stack.client.unregisterTool("refund");
-    const events: TurnEvent[] = [];
+    const events: ConversationEvent[] = [];
     await stack.conversation.sendMessage("Try everything", { onEvent: (event) => events.push(event) });
     expect(ran).not.toHaveBeenCalled();
     expect(events.filter((event) => event.kind === "tool.call")).toMatchObject([
@@ -179,7 +179,7 @@ describe("a Client Tool round trip", () => {
     });
     const handler = vi.fn((_args: Record<string, unknown>) => ({ balance: 7 }));
     stack.client.registerTool("getBalance", handler);
-    const events: TurnEvent[] = [];
+    const events: ConversationEvent[] = [];
     expect(await stack.conversation.sendMessage("Balance?", { onEvent: (event) => events.push(event) })).toEqual({ status: "completed", text: 'Read: {"status":"ok","result":{"balance":7}}' });
     expect(handler.mock.calls.map(([args]) => args)).toEqual([{ currency: "EUR" }]);
     expect(events.find((event) => event.kind === "tool.call")).toMatchObject({ callID: "wrong", arguments: { currency: 5 }, problem: "invalidArguments", violations: ["/currency must be string"] });

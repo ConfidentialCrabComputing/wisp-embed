@@ -203,7 +203,7 @@ describe("pinned providers", () => {
 
   it("never moves on once a stream has started, after a metadata mismatch or after a redirect", async () => {
     const opened = await conversation();
-    const expected: [Scenario, unknown][] = [
+    const expected: [Scenario, object][] = [
       ["dropMidStream", { status: "failed", reason: "modelFailed" }],
       ["noFinish", { status: "failed", reason: "modelFailed" }],
       ["otherModel", { status: "failed", reason: "modelMismatch" }],
@@ -211,7 +211,7 @@ describe("pinned providers", () => {
     ];
     for (const [index, [scenario, outcome]] of expected.entries()) {
       fake.set({ scenario });
-      expect(await opened.sendMessage("Hi"), scenario).toEqual(outcome);
+      expect(await opened.sendMessage("Hi"), scenario).toMatchObject(outcome);
       expect(pinnedModels(), scenario).toHaveLength(index + 1);
     }
   });

@@ -6,6 +6,8 @@ import type { ChannelLimits } from "./channelRoutes.js";
 import { embeddingModelID } from "./onnxEmbedder.js";
 import type { ProxyAttestationSettings } from "./proxyAttestation.js";
 
+export const turnMaxMs = 300_000;
+
 const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 const runtimePinsURL = "https://pins.usewisp.io/signed-pins.json";
@@ -76,7 +78,6 @@ const environmentSchema = z.object({
   OIDC_CLIENT_ID: z.string().min(1),
   PROXY_REFRESH_TOKEN: z.string().min(1),
   STALL_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
-  TURN_TIMEOUT_MS: z.coerce.number().int().positive().default(300_000),
   RETENTION_SWEEP_MS: z.coerce.number().int().positive().default(60_000),
   MAX_CHANNELS: z.coerce.number().int().positive().default(defaultChannelLimits.maxChannels),
   MAX_OPEN_RESPONSES: z.coerce.number().int().positive().default(defaultChannelLimits.maxOpenResponses),
@@ -117,7 +118,7 @@ export interface ServiceConfig {
   oidcClientID: string;
   proxyRefreshToken: string;
   stallTimeoutMs: number;
-  turnTimeoutMs: number;
+  turnMaxMs: number;
   retentionSweepMs: number;
   channelLimits: ChannelLimits;
   dstackEndpoint: string | undefined;
@@ -160,7 +161,7 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     oidcClientID: values.OIDC_CLIENT_ID,
     proxyRefreshToken: values.PROXY_REFRESH_TOKEN,
     stallTimeoutMs: values.STALL_TIMEOUT_MS,
-    turnTimeoutMs: values.TURN_TIMEOUT_MS,
+    turnMaxMs,
     retentionSweepMs: values.RETENTION_SWEEP_MS,
     channelLimits: {
       maxChannels: values.MAX_CHANNELS,

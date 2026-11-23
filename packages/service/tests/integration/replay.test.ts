@@ -73,7 +73,7 @@ describe("a recorded frame sent again", () => {
     const before = await conversations();
     const channel = await openChannel(stack.service.url);
     const head = { method: "POST", path: turnPath(assistantID, randomUUID()), headers: { authorization: `Bearer ${await stack.token()}`, "content-type": "application/json", accept: "text/event-stream" } };
-    const frame = await sealFrame(channel, 1, head, new TextEncoder().encode(JSON.stringify({ message: { text: "Hi" }, createsConversation: true })));
+    const frame = await sealFrame(channel, 1, head, new TextEncoder().encode(JSON.stringify({ messageID: randomUUID(), message: { text: "Hi" }, createsConversation: true })));
     const answers = await Promise.all([postFrame(channel, frame), postFrame(channel, frame)]);
     const executed = answers.filter((answer) => answer.status === 200);
     const refused = answers.filter((answer) => answer.status === 409);

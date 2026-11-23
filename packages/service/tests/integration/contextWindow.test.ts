@@ -129,7 +129,7 @@ describe("a Conversation longer than the model's context", () => {
 
   it("retries within the Turn's own deadline, not a fresh one", async () => {
     await stack.close();
-    stack = await startStack({ modelCataloguePath: smallWindowCatalogue(), turnTimeoutMs: 1_500, stallTimeoutMs: 1_200 });
+    stack = await startStack({ modelCataloguePath: smallWindowCatalogue(), turnMaxMs: 1_500, stallTimeoutMs: 1_200 });
     stack.fake.set({ responder: () => textReply("ok") });
     await stack.conversation.sendMessage(question(0));
     await stack.conversation.sendMessage(question(1));
@@ -142,7 +142,7 @@ describe("a Conversation longer than the model's context", () => {
         return textReply("too late");
       },
     });
-    expect(await stack.conversation.sendMessage("slow")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("slow")).toMatchObject({ status: "failed", reason: "modelFailed" });
     expect(modelRequests(stack.fake).filter((request) => request.body.includes("slow"))).toHaveLength(2);
   });
 

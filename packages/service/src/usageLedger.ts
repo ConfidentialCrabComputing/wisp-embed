@@ -29,7 +29,6 @@ interface WindowRow {
   month_end: Date;
   end_user_used: string;
   day_end: Date;
-  live_turns: string;
   concurrency_retry_at: Date;
 }
 
@@ -81,10 +80,9 @@ export async function dropExpiredHolds(db: Queryable, organizationID: string): P
  * Reads, on the database clock, what limits a Turn of this End User: the
  * Organization's tokens this UTC month and the End User's tokens on this
  * Assistant this UTC day, each counting the live holds of admitted Turns
- * not yet settled, the End User's live leases on the Assistant, and when
- * each window ends.
+ * not yet settled, and when each window ends.
  */
-export async function usageWindows(db: Queryable, scope: ConversationScope): Promise<UsageWindows> {
+export async function usageWindows(db: Queryable, scope: ConversationScope): Promise<Omit<UsageWindows, "liveTurns">> {
   const { rows } = await db.query<WindowRow>(
     `WITH bounds AS (${utcBounds})
      SELECT o.monthly_token_limit::text AS organization_limit,
@@ -92,7 +90,6 @@ export async function usageWindows(db: Queryable, scope: ConversationScope): Pro
               + ${organizationHeld})::text AS organization_used,
             ((SELECT coalesce(sum(input_tokens + output_tokens), 0) FROM usage_records WHERE ${inScope} AND created_at >= b.day_start AND created_at < b.day_end)
               + (SELECT coalesce(sum(tokens), 0) FROM usage_holds WHERE ${inScope} AND expires_at > now()))::text AS end_user_used,
-            (SELECT count(*) FROM conversations WHERE ${inScope} AND turn_expires_at > now())::text AS live_turns,
             b.month_end, b.day_end, now() + interval '5 seconds' AS concurrency_retry_at
        FROM organizations o, bounds b WHERE o.organization_id = $1`,
     [scope.organizationID, scope.assistantID, scope.endUserHash],
@@ -107,7 +104,6 @@ export async function usageWindows(db: Queryable, scope: ConversationScope): Pro
     monthEnd: row.month_end.toISOString(),
     endUserUsed: Number(row.end_user_used),
     dayEnd: row.day_end.toISOString(),
-    liveTurns: Number(row.live_turns),
     concurrencyRetryAt: row.concurrency_retry_at.toISOString(),
   };
 }

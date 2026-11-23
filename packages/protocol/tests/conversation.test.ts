@@ -13,7 +13,7 @@ describe("conversation contract", () => {
     expect(entrySchema.parse({ ...base, kind: "endUserMessage", text: "Hi" })).toEqual({ ...base, kind: "endUserMessage", text: "Hi" });
     expect(entrySchema.parse({ ...base, kind: "turnFailed", reason: "turnExpired" }).kind).toBe("turnFailed");
     expect(entrySchema.safeParse({ ...base, kind: "turnFailed", reason: "other" }).success).toBe(false);
-    expect(conversationRecordSchema.safeParse({ conversationID: "c", title: null, createdAt: "x", lastMessageAt: null, openTurn: null, entries: [] }).success).toBe(true);
+    expect(conversationRecordSchema.safeParse({ conversationID: "c", title: null, createdAt: "x", lastMessageAt: null, runningMessageID: null, entries: [] }).success).toBe(true);
   });
 
   it("reads a round of tool calls with its outstanding mark, and the results that answer it", () => {
@@ -26,7 +26,18 @@ describe("conversation contract", () => {
     expect(entrySchema.parse({ ...base, kind: "toolResults", results })).toEqual({ ...base, kind: "toolResults", results });
   });
 
-  it("opens a Turn stream with its id and lease expiry", () => {
-    expect(turnEventSchema.parse({ seq: 1, kind: "turn.started", turnID: "t", expiresAt: "2026-11-17T12:05:30.000Z" }).kind).toBe("turn.started");
+  it("opens a Turn stream with its id alone", () => {
+    expect(turnEventSchema.parse({ seq: 1, kind: "turn.started", turnID: "t", expiresAt: "2026-11-17T12:05:30.000Z" })).toEqual({ seq: 1, kind: "turn.started", turnID: "t" });
+  });
+
+  it("carries each entry's message id when the Turn that wrote it had one, partial text on a failure, and the running Turn's message id", () => {
+    const messageID = "00000000-0000-4000-8000-000000000001";
+    const base = { sequence: 1, turnID: "t", messageID, createdAt: "2026-11-17T12:00:00.000Z" };
+    expect(entrySchema.parse({ ...base, kind: "turnFailed", reason: "modelFailed", partialText: "Half an" })).toEqual({ ...base, kind: "turnFailed", reason: "modelFailed", partialText: "Half an" });
+    expect(entrySchema.safeParse({ ...base, messageID: "m", kind: "endUserMessage", text: "Hi" }).success).toBe(false);
+    expect(entrySchema.safeParse({ ...base, kind: "turnFailed", reason: "modelFailed", partialText: "" }).success).toBe(false);
+    const record = { conversationID: "c", title: null, createdAt: "x", lastMessageAt: null, entries: [] };
+    expect(conversationRecordSchema.parse({ ...record, runningMessageID: messageID }).runningMessageID).toBe(messageID);
+    expect([conversationRecordSchema.safeParse({ ...record, runningMessageID: true }).success, conversationRecordSchema.safeParse(record).success]).toEqual([false, false]);
   });
 });

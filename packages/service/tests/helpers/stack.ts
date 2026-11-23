@@ -17,6 +17,7 @@ import { fakeQuoteSource } from "./fakeEnclave.js";
 import type { TestAssistant, TestOrganization } from "./api.js";
 import { clientID, isTitleRequest, startFakeProxy } from "./fakeProxy.js";
 import type { FakeProxy, RecordedRequest } from "./fakeProxy.js";
+import { withMessageID } from "./messageIDs.js";
 import { mintSessionToken, serviceFetch } from "./sealed.js";
 
 export const databaseURL = process.env.TEST_DATABASE_URL ?? "postgres://wisp:wisp@127.0.0.1:5441/wisp_embed";
@@ -68,7 +69,7 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     oidcClientID: clientID,
     proxyRefreshToken: fake.initialRefreshToken,
     stallTimeoutMs: 300,
-    turnTimeoutMs: 20_000,
+    turnMaxMs: 20_000,
     retentionSweepMs: 60_000,
     channelLimits: defaultChannelLimits,
     dstackEndpoint: undefined,
@@ -88,7 +89,7 @@ export function startTestService(config: ServiceConfig, log: ServiceLogSink = ()
 }
 
 export function postTurn(serviceURL: string, path: string, body: string, token: string, headers: Record<string, string> = {}): Promise<Response> {
-  return serviceFetch(`${serviceURL}${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...headers }, body });
+  return serviceFetch(`${serviceURL}${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...headers }, body: withMessageID(body) });
 }
 
 export function modelRequests(fake: FakeProxy): RecordedRequest[] {

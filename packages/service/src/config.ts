@@ -35,6 +35,7 @@ const environmentSchema = z.object({
   RETENTION_SWEEP_MS: z.coerce.number().int().positive().default(60_000),
   MAX_CHANNELS: z.coerce.number().int().positive().default(defaultChannelLimits.maxChannels),
   MAX_OPEN_RESPONSES: z.coerce.number().int().positive().default(defaultChannelLimits.maxOpenResponses),
+  MAX_PENDING_UPLOADS: z.coerce.number().int().positive().default(defaultChannelLimits.maxPendingUploads),
   HANDSHAKES_PER_SECOND: z.coerce.number().positive().default(defaultChannelLimits.handshakesPerSecond),
   HANDSHAKE_BURST: z.coerce.number().int().positive().default(defaultChannelLimits.handshakeBurst),
   MAX_PENDING_QUOTES: z.coerce.number().int().positive().default(defaultChannelLimits.maxPendingQuotes),
@@ -86,6 +87,7 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     channelLimits: {
       maxChannels: values.MAX_CHANNELS,
       maxOpenResponses: values.MAX_OPEN_RESPONSES,
+      maxPendingUploads: values.MAX_PENDING_UPLOADS,
       handshakesPerSecond: values.HANDSHAKES_PER_SECOND,
       handshakeBurst: values.HANDSHAKE_BURST,
       maxPendingQuotes: values.MAX_PENDING_QUOTES,

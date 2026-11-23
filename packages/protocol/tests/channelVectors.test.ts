@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import vectors from "../../../docs/spec/encrypted-channel-vectors.json" with { type: "json" };
 import { fromB64u, toB64u, utf8 } from "../src/channelBytes.js";
+import { maxDataLineCharacters, maxEventPlaintext } from "../src/channelConstants.js";
 import type { Bytes } from "../src/channelBytes.js";
 import { deriveKeyMaterial, importPeerKey, keyHash } from "../src/channelKeys.js";
 import { encodeRequestPayload, encodeResponsePayload, openRequest, openResponseFrame, sealRequest, sealResponseFrame } from "../src/channelFrames.js";
@@ -100,7 +101,9 @@ describe("the channel's response vectors", () => {
     expect(await openResponseFrame(key, response.request_counter, 1, third)).toBeUndefined();
     const flagged = await sealResponseFrame(key, 9, 1, Uint8Array.of(0x02, 0x41));
     expect(await openResponseFrame(key, 9, 1, flagged.slice(6, -2))).toBeUndefined();
-    expect(await openResponseFrame(key, 9, 1, "A".repeat(1_398_124))).toBeUndefined();
+    const oversized = (await sealResponseFrame(key, 9, 1, new Uint8Array(maxEventPlaintext))).slice(6, -2);
+    expect(oversized.length).toBeGreaterThan(maxDataLineCharacters);
+    expect(await openResponseFrame(key, 9, 1, oversized)).toBeUndefined();
     expect(fromB64u(third)).toBeDefined();
   });
 });

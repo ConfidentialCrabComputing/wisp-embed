@@ -17,6 +17,7 @@ import type { InnerApp } from "./tunnel.js";
 export interface ChannelLimits {
   maxChannels: number;
   maxOpenResponses: number;
+  maxPendingUploads: number;
   handshakesPerSecond: number;
   handshakeBurst: number;
   maxPendingQuotes: number;
@@ -25,12 +26,15 @@ export interface ChannelLimits {
 export const defaultChannelLimits: ChannelLimits = {
   maxChannels: 10_000,
   maxOpenResponses: 2_000,
+  maxPendingUploads: 64,
   handshakesPerSecond: 10,
   handshakeBurst: 30,
   maxPendingQuotes: 16,
 };
 
 export const defaultPumpTiming: PumpTiming = { coalesceMs, keepaliveMs };
+
+const uploadIdleMs = 30_000;
 
 export interface ChannelDependencies {
   quoteSource: QuoteSource;
@@ -57,7 +61,7 @@ export function createChannelRoutes(innerApp: InnerApp, dependencies: ChannelDep
   const table = createChannelTable({ maxChannels: limits.maxChannels, lifetimeMs, now });
   const gate = createHandshakeGate({ perSecond: limits.handshakesPerSecond, burst: limits.handshakeBurst, maxPendingQuotes: limits.maxPendingQuotes, now });
   const handshake = createHandshake({ table, quoteSource: dependencies.quoteSource, gate });
-  const tunnel = createTunnel({ table, innerApp, maxOpenResponses: limits.maxOpenResponses, timing: { ...defaultPumpTiming, ...dependencies.timing } });
+  const tunnel = createTunnel({ table, innerApp, maxOpenResponses: limits.maxOpenResponses, maxPendingUploads: limits.maxPendingUploads, uploadIdleMs, timing: { ...defaultPumpTiming, ...dependencies.timing } });
   const record = (context: ChannelContext, route: ChannelRoute, status: number, channelError?: ChannelErrorCode) => {
     const entry: ChannelLogRecord = { route, status, durationMs: Math.round(performance.now() - context.get("started")) };
     if (channelError !== undefined) {

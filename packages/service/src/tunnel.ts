@@ -1,6 +1,7 @@
 import { maxTunnelBody } from "@wisp-embed/protocol/channelConstants";
 import { frameCounter, openRequest } from "@wisp-embed/protocol/channelFrames";
 import { declaredTooLarge, readBounded } from "./boundedBody.js";
+import type { BoundedBody } from "./boundedBody.js";
 import { answer } from "./channelResponses.js";
 import type { Refusal } from "./channelResponses.js";
 import type { ChannelTable } from "./channels.js";
@@ -17,6 +18,8 @@ export interface TunnelOptions {
   table: ChannelTable;
   innerApp: InnerApp;
   maxOpenResponses: number;
+  maxPendingUploads: number;
+  uploadIdleMs: number;
   timing: PumpTiming;
 }
 
@@ -33,15 +36,18 @@ function windowRefusal(decision: WindowDecision): Refusal | undefined {
 }
 
 /*
- * Section 8.1 on one frame: every refusal but counter_replayed is decided
- * before the counter is recorded, the open-response slot is taken before it
- * too, and the second window check, the record and the hold on the channel
- * run in one synchronous step, so of two copies of a frame only one reaches
- * the router. The outer 200 leaves at once; the router's answer follows in
- * sealed frames, and the slot and the hold end with the stream.
+ * Section 8.1 on one frame: at most maxPendingUploads bodies are read at
+ * once, each given up after uploadIdleMs without a chunk. Every refusal but
+ * counter_replayed is decided before the counter is recorded, the
+ * open-response slot is taken before it too, and the second window check,
+ * the record and the hold on the channel run in one synchronous step, so of
+ * two copies of a frame only one reaches the router. The outer 200 leaves
+ * at once; the router's answer follows in sealed frames, and the slot and
+ * the hold end with the stream.
  */
 export function createTunnel(options: TunnelOptions): Tunnel {
   let openResponses = 0;
+  let pendingUploads = 0;
   return async (outer, channelID, onEnd) => {
     const channel = options.table.find(channelID);
     if (!channel) {
@@ -50,7 +56,16 @@ export function createTunnel(options: TunnelOptions): Tunnel {
     if (declaredTooLarge(outer.headers.get("content-length") ?? undefined, maxTunnelBody)) {
       return { code: "too_large" };
     }
-    const frame = await readBounded(outer.body, maxTunnelBody);
+    if (pendingUploads >= options.maxPendingUploads) {
+      return { code: "busy", retryAfter: "1" };
+    }
+    pendingUploads += 1;
+    let frame: BoundedBody;
+    try {
+      frame = await readBounded(outer.body, maxTunnelBody, options.uploadIdleMs);
+    } finally {
+      pendingUploads -= 1;
+    }
     if (frame === "tooLarge") {
       return { code: "too_large" };
     }

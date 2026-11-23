@@ -8,7 +8,7 @@ The service listens on two routes only, `POST /v1/handshake` and `POST /v1/c/{ch
 
 - **Quotes:** each handshake gets a fresh enclave key and channel ID, and a quote over them from dstack (`DSTACK_ENDPOINT`, the simulator in local development). Tests inject a TDX-layout fake.
 - **State:** channels live in memory, at most `MAX_CHANNELS`, the oldest evicted first, never one with a response in flight. After a restart or an eviction a frame gets `unknown_channel` and the client opens a new channel.
-- **`busy`:** a 429 with `Retry-After` when handshakes exceed `HANDSHAKES_PER_SECOND` (burst `HANDSHAKE_BURST`), when `MAX_PENDING_QUOTES` quotes are pending, or when `MAX_OPEN_RESPONSES` responses are open.
+- **`busy`:** a 429 with `Retry-After` when handshakes exceed `HANDSHAKES_PER_SECOND` (burst `HANDSHAKE_BURST`), when `MAX_PENDING_QUOTES` quotes are pending, when `MAX_OPEN_RESPONSES` responses are open, or when `MAX_PENDING_UPLOADS` tunnel bodies are still being read. A tunnel body on which no chunk arrived for 30 seconds is given up as `bad_frame`.
 - **CORS:** both routes answer any origin with the specification's fixed headers and never use cookies. Inner responses carry no CORS header.
 - **Origin:** the router takes the outer request's `Origin` as the request's origin, and ignores an `origin` sealed inside.
 - **Clients:** the browser uses `createAssistantClient` from `@wisp-embed/sdk/client`; the Organization's backend uses `createServerClient` from `@wisp-embed/server/serverClient`. Both take `verification`, which is `"off"` only for `localhost`, `127.0.0.1` or `[::1]` until ticket 22 verifies attestation. The service must not be deployed until then.
@@ -299,7 +299,7 @@ pnpm --filter @wisp-embed/service start
 | `HOST`, `PORT`, `STALL_TIMEOUT_MS` | Defaults `127.0.0.1`, `8787` and `60000` (longest silence of the model stream before the Turn fails). |
 | `TURN_TIMEOUT_MS` | Longest whole model call of a Turn; default `300000`. The Turn's lease ends 30 s later. |
 | `RETENTION_SWEEP_MS` | Time between the starts of two retention sweeps; default `60000`. |
-| `MAX_CHANNELS`, `MAX_OPEN_RESPONSES` | Live channels and open tunnel responses; defaults `10000` and `2000`. |
+| `MAX_CHANNELS`, `MAX_OPEN_RESPONSES`, `MAX_PENDING_UPLOADS` | Live channels, open tunnel responses and tunnel bodies being read (each up to 32 MiB); defaults `10000`, `2000` and `64`. |
 | `HANDSHAKES_PER_SECOND`, `HANDSHAKE_BURST`, `MAX_PENDING_QUOTES` | The handshake token bucket and the quotes waiting on dstack; defaults `10`, `30` and `16`. |
 | `DSTACK_ENDPOINT` | dstack's socket or URL; the SDK's default when unset. |
 

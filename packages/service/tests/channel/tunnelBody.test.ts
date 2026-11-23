@@ -49,6 +49,28 @@ describe("the tunnel body", () => {
     expect(await readBounded(broken(), 10)).toBe("unreadable");
   });
 
+  it("gives up a body on which no chunk arrived in time, and stops reading it", async () => {
+    let cancelled = false;
+    const silent = new ReadableStream<Uint8Array>({
+      start: (controller) => controller.enqueue(new Uint8Array(3)),
+      cancel: () => {
+        cancelled = true;
+      },
+    });
+    expect([await readBounded(silent, 10, 20), cancelled]).toEqual(["unreadable", true]);
+  });
+
+  it("answers busy while maxPendingUploads bodies are being read, and frees the slot once one is given up", async () => {
+    const table = createChannelTable({ maxChannels: 1, lifetimeMs, now: () => 0 });
+    table.add("channel", {} as ChannelKeys);
+    const tunnel = createTunnel({ table, innerApp: { fetch: () => new Response(null) }, maxOpenResponses: 1, maxPendingUploads: 1, uploadIdleMs: 50, timing: defaultPumpTiming });
+    const upload = (body: ReadableStream<Uint8Array>) => tunnel(new Request("http://enclave/v1/c/channel", { method: "POST", body, duplex: "half" } as RequestInit), "channel", () => undefined);
+    const stalled = upload(new ReadableStream<Uint8Array>());
+    expect(await upload(chunks([4]))).toEqual({ code: "busy", retryAfter: "1" });
+    expect(await stalled).toEqual({ code: "bad_frame" });
+    expect(await upload(chunks([4]))).toEqual({ code: "bad_frame" });
+  });
+
   it("judges only a declared length made of digits", () => {
     expect([declaredTooLarge("11", 10), declaredTooLarge("10", 10), declaredTooLarge(undefined, 10), declaredTooLarge("1e3", 10), declaredTooLarge("-1", 10)]).toEqual([true, false, false, false, false]);
   });
@@ -56,7 +78,7 @@ describe("the tunnel body", () => {
   it("answers bad_frame when the tunnel body breaks off", async () => {
     const table = createChannelTable({ maxChannels: 1, lifetimeMs, now: () => 0 });
     table.add("channel", {} as ChannelKeys);
-    const tunnel = createTunnel({ table, innerApp: { fetch: () => new Response(null) }, maxOpenResponses: 1, timing: defaultPumpTiming });
+    const tunnel = createTunnel({ table, innerApp: { fetch: () => new Response(null) }, maxOpenResponses: 1, maxPendingUploads: 1, uploadIdleMs: 30_000, timing: defaultPumpTiming });
     const outer = new Request("http://enclave/v1/c/channel", { method: "POST", body: broken(), duplex: "half" } as RequestInit);
     expect(await tunnel(outer, "channel", () => undefined)).toEqual({ code: "bad_frame" });
   });
@@ -75,6 +97,8 @@ describe("the tunnel body", () => {
         },
       },
       maxOpenResponses: 2,
+      maxPendingUploads: 2,
+      uploadIdleMs: 30_000,
       timing: defaultPumpTiming,
     });
     const frame = await sealRequest(keys.client.clientToEnclave, 9, encodeRequestPayload({ method: "POST", path: "/once", headers: {} }, utf8("body")));

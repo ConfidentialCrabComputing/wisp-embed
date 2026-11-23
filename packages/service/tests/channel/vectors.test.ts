@@ -23,7 +23,7 @@ async function vectorTunnel() {
       return new Response(content, { headers: { "content-type": "text/event-stream" } });
     },
   };
-  const tunnel = createTunnel({ table, innerApp, maxOpenResponses: 10, timing: { coalesceMs: 50, keepaliveMs: 15_000 } });
+  const tunnel = createTunnel({ table, innerApp, maxOpenResponses: 10, maxPendingUploads: 10, uploadIdleMs: 30_000, timing: { coalesceMs: 50, keepaliveMs: 15_000 } });
   const post = (hex: string) => tunnel(new Request("http://enclave.test/v1/c/vector", { method: "POST", body: fromHex(hex) }), handshake.channel_id_b64u, () => undefined);
   return { post, received };
 }

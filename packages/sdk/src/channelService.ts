@@ -1,3 +1,6 @@
+import { concatBytes } from "@wisp-embed/protocol/channelBytes";
+import type { Bytes } from "@wisp-embed/protocol/channelBytes";
+import { idleMaxMs } from "@wisp-embed/protocol/channelConstants";
 import type { Verification } from "./channelHandshake.js";
 
 export interface ServiceSettings {
@@ -74,4 +77,42 @@ export function errorCode(text: string): string | undefined {
 
 export function mediaType(value: string | null): string | undefined {
   return value?.split(";")[0]?.trim().toLowerCase();
+}
+
+/*
+ * Reads a body that is not an open response, up to limit bytes: one over
+ * the limit, or one on which no byte arrived for IDLE_MAX (empty chunks are
+ * not bytes), throws.
+ */
+export async function boundedText(body: ReadableStream<Uint8Array> | null, limit: number, signal: AbortSignal): Promise<string> {
+  if (!body) {
+    return "";
+  }
+  const reader = body.getReader();
+  const idle = new AbortController();
+  let timer = setTimeout(() => idle.abort(), idleMaxMs);
+  const stop = AbortSignal.any([signal, idle.signal]);
+  const parts: Bytes[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const chunk = await abortable(reader.read(), stop);
+      if (chunk.done) {
+        return new TextDecoder().decode(concatBytes(...parts));
+      }
+      if (chunk.value.length === 0) {
+        continue;
+      }
+      size += chunk.value.length;
+      if (size > limit) {
+        throw new RangeError("The body is too long");
+      }
+      parts.push(new Uint8Array(chunk.value));
+      clearTimeout(timer);
+      timer = setTimeout(() => idle.abort(), idleMaxMs);
+    }
+  } finally {
+    clearTimeout(timer);
+    void reader.cancel().catch(() => undefined);
+  }
 }

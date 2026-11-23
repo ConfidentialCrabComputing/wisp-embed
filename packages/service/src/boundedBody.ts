@@ -7,7 +7,18 @@ export function declaredTooLarge(contentLength: string | undefined, limit: numbe
   return contentLength !== undefined && /^[0-9]+$/.test(contentLength) && Number(contentLength) > limit;
 }
 
-export async function readBounded(body: ReadableStream<Uint8Array> | null, limit: number): Promise<BoundedBody> {
+function readWithin(reader: ReadableStreamDefaultReader<Uint8Array>, idleMs: number | undefined): Promise<ReadableStreamReadResult<Uint8Array> | "idle"> {
+  if (idleMs === undefined) {
+    return reader.read();
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const idle = new Promise<"idle">((resolve) => {
+    timer = setTimeout(() => resolve("idle"), idleMs);
+  });
+  return Promise.race([reader.read(), idle]).finally(() => clearTimeout(timer));
+}
+
+export async function readBounded(body: ReadableStream<Uint8Array> | null, limit: number, idleMs?: number): Promise<BoundedBody> {
   if (!body) {
     return new Uint8Array(0);
   }
@@ -16,7 +27,12 @@ export async function readBounded(body: ReadableStream<Uint8Array> | null, limit
   let length = 0;
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const result = await readWithin(reader, idleMs);
+      if (result === "idle") {
+        void reader.cancel().catch(() => undefined);
+        return "unreadable";
+      }
+      const { done, value } = result;
       if (done) {
         return concatBytes(...chunks);
       }

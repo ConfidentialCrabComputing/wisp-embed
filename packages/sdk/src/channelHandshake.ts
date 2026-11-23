@@ -1,14 +1,16 @@
 import { equalBytes, fromB64u, fromBase64, randomBytes, toB64u } from "@wisp-embed/protocol/channelBytes";
 import type { Bytes } from "@wisp-embed/protocol/channelBytes";
-import { channelErrorStatuses, channelIDBytes, channelVersion, handshakePath, handshakeWaitMs, nonceBytes } from "@wisp-embed/protocol/channelConstants";
+import { channelIDBytes, channelVersion, handshakePath, handshakeWaitMs, nonceBytes } from "@wisp-embed/protocol/channelConstants";
 import { deriveChannelKeys, generateChannelKeyPair, importPeerKey, keyHash } from "@wisp-embed/protocol/channelKeys";
 import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
 import { retryAtFrom } from "@wisp-embed/protocol/channelRetryAfter";
 import { quoteReportData } from "@wisp-embed/protocol/tdxReportData";
 import { withRetryAt } from "./channelFailure.js";
 import type { HandshakeFailure } from "./channelFailure.js";
-import { abortable, errorCode, isRecord, outerRequest, parseJSON } from "./channelService.js";
+import { abortable, boundedText, isRecord, outerRequest, parseJSON } from "./channelService.js";
 import type { ServiceSettings } from "./channelService.js";
+
+const maxAnswerBytes = 1_048_576;
 
 export interface ComposeInfo {
   composeHash: string;
@@ -84,7 +86,8 @@ function reportDataMatches(quote: string, expectedKeyHash: Bytes, nonce: Bytes):
  * clock is compared once the answer passed its checks and again once
  * verification ended, since timers stop while a device sleeps. A 200 that
  * fails a check is a verification failure however late it comes; anything
- * that did not complete is channelFailed, with the retry time of a busy.
+ * that did not complete is channelFailed, with the retry time of any answer
+ * other than a 200. Only a 200's body is read, up to 1 MiB.
  */
 export async function handshake(settings: HandshakeSettings, closing: AbortSignal): Promise<EstablishedChannel | HandshakeFailure> {
   const attempt = new AbortController();
@@ -98,14 +101,11 @@ export async function handshake(settings: HandshakeSettings, closing: AbortSigna
     const late = () => settings.now() - sentAt >= handshakeWaitMs;
     const response = await abortable(settings.fetch(`${settings.origin}${handshakePath}`, outerRequest("application/json", handshakeBody(nonce, keyPair.publicKey), signal)), signal);
     const arrivedAt = settings.now();
-    const text = await abortable(response.text(), signal);
     if (response.status !== 200) {
-      let retryAt: number | undefined;
-      if (response.status === channelErrorStatuses.busy && errorCode(text) === "busy") {
-        retryAt = retryAtFrom(response.headers.get("retry-after"), arrivedAt);
-      }
-      return withRetryAt("channelFailed", retryAt);
+      void response.body?.cancel().catch(() => undefined);
+      return withRetryAt("channelFailed", retryAtFrom(response.headers.get("retry-after"), arrivedAt));
     }
+    const text = await boundedText(response.body, maxAnswerBytes, signal);
     const answer = await checkedAnswer(text);
     if (!answer) {
       return { failure: "attestationFailed" };

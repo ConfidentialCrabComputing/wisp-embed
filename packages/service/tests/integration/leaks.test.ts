@@ -116,7 +116,8 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     const secrets = [...keys, ...keys.map(secretOf)];
     const output = captured.join("\n");
     expect(output).toContain('"route":"tunnel"');
-    expect([output.includes("/v1/"), output.includes('"outcome"')]).toEqual([false, false]);
+    const channelRecords = output.split("\n").filter((line) => line.includes('"route":"tunnel"') || line.includes('"route":"handshake"'));
+    expect([output.includes("/v1/"), channelRecords.some((line) => line.includes('"outcome"'))]).toEqual([false, false]);
     await request("PUT", `/v1/operator/organizations/${stack.organization.organizationID}/monthly-token-limit`, { operator: operatorToken, body: { monthlyTokenLimit: 1 } });
     for (const secret of [...secrets, promptMarker, operatorToken]) {
       expect(output).not.toContain(secret);

@@ -93,13 +93,14 @@ describe("a Verifier", () => {
 
 describe("a handshake that did not complete", () => {
   it.each([
-    ["attestation_unavailable", () => channelError("attestation_unavailable", { "retry-after": "30" })],
+    ["attestation_unavailable", () => channelError("attestation_unavailable")],
     ["bad_handshake", () => channelError("bad_handshake")],
     ["a 5xx", () => new Response("upstream error", { status: 502 })],
     ["a gateway's 403 page", () => new Response("<html>Forbidden</html>", { status: 403, headers: { "content-type": "text/html" } })],
     ["a 404", () => new Response("not found", { status: 404 })],
     ["a lost connection", () => Promise.reject(new TypeError("network error"))],
     ["a body that breaks", () => new Response(new ReadableStream({ pull: (controller) => controller.error(new TypeError("reset")) }))],
+    ["a 200 over 1 MiB", () => new Response(new Uint8Array(1_048_577), { status: 200 })],
   ])("fails the request as channelFailed on %s, and the next request tries again", async (_name, script) => {
     const { enclave, channel } = setup();
     enclave.handshakes.push(script);

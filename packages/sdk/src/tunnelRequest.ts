@@ -1,12 +1,11 @@
-import { concatBytes } from "@wisp-embed/protocol/channelBytes";
 import type { Bytes } from "@wisp-embed/protocol/channelBytes";
-import { channelErrorStatuses, idleMaxMs, tunnelErrors, tunnelPathPrefix } from "@wisp-embed/protocol/channelConstants";
+import { channelErrorStatuses, tunnelErrors, tunnelPathPrefix } from "@wisp-embed/protocol/channelConstants";
 import { sealRequest } from "@wisp-embed/protocol/channelFrames";
 import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
 import { retryAtFrom } from "@wisp-embed/protocol/channelRetryAfter";
 import { withRetryAt } from "./channelFailure.js";
 import type { ChannelFailure } from "./channelFailure.js";
-import { abortable, errorCode, mediaType, outerRequest } from "./channelService.js";
+import { abortable, boundedText, errorCode, mediaType, outerRequest } from "./channelService.js";
 import type { ServiceSettings } from "./channelService.js";
 import { readFrames } from "./tunnelStream.js";
 
@@ -48,44 +47,6 @@ function rejectionOutcome(response: Response, text: string, arrivedAt: number): 
 }
 
 /*
- * Reads the body of an answer that is not an open response, which is at
- * most a small channel error: one over the limit, or one on which no byte
- * arrived for IDLE_MAX (empty chunks are not bytes), throws.
- */
-async function errorBodyText(body: ReadableStream<Uint8Array> | null, signal: AbortSignal): Promise<string> {
-  if (!body) {
-    return "";
-  }
-  const reader = body.getReader();
-  const idle = new AbortController();
-  let timer = setTimeout(() => idle.abort(), idleMaxMs);
-  const stop = AbortSignal.any([signal, idle.signal]);
-  const parts: Bytes[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const chunk = await abortable(reader.read(), stop);
-      if (chunk.done) {
-        return new TextDecoder().decode(concatBytes(...parts));
-      }
-      if (chunk.value.length === 0) {
-        continue;
-      }
-      size += chunk.value.length;
-      if (size > maxErrorBodyBytes) {
-        throw new RangeError("The error body is too long");
-      }
-      parts.push(new Uint8Array(chunk.value));
-      clearTimeout(timer);
-      timer = setTimeout(() => idle.abort(), idleMaxMs);
-    }
-  } finally {
-    clearTimeout(timer);
-    void reader.cancel().catch(() => undefined);
-  }
-}
-
-/*
  * Seals one request under the lease's counter and posts it to the tunnel.
  * The lease is released once the response has ended, which for an event
  * stream is after the caller's body ends. The stop signal (caller or close)
@@ -111,7 +72,7 @@ export async function sendTunnel(settings: ServiceSettings, lease: TunnelLease, 
     if (response.status === 200) {
       return { failure: "streamBroken" };
     }
-    return rejectionOutcome(response, await errorBodyText(response.body, signal), arrivedAt);
+    return rejectionOutcome(response, await boundedText(response.body, maxErrorBodyBytes, signal), arrivedAt);
   } catch {
     stop.throwIfAborted();
     return responseLost;

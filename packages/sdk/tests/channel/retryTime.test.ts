@@ -49,13 +49,18 @@ describe("a handshake answered busy", () => {
     expect(enclave.handshakeCount()).toBe(2);
   });
 
-  it("gives a retry time only for the exact busy tuple", async () => {
-    const { enclave, channel } = setup();
-    enclave.handshakes.push(() => jsonResponse({ error: "busy", detail: 1 }, 429, { "retry-after": "30" }));
-    enclave.handshakes.push(() => jsonResponse({ error: "busy" }, 503, { "retry-after": "30" }));
-    enclave.handshakes.push(() => channelError("attestation_unavailable", { "retry-after": "30" }));
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      expect(await channel.request(call("GET"))).toEqual({ failure: "channelFailed" });
+  it("takes the retry time from any answer other than a 200, a gateway's page included", async () => {
+    const { enclave, clock, channel } = setup();
+    const answers = [
+      () => jsonResponse({ error: "busy", detail: 1 }, 429, { "retry-after": "30" }),
+      () => new Response("<html>Unavailable</html>", { status: 503, headers: { "content-type": "text/html", "retry-after": "30" } }),
+      () => channelError("attestation_unavailable", { "retry-after": "30" }),
+    ];
+    for (const answer of answers) {
+      enclave.handshakes.push(answer);
+      const arrival = clock.value;
+      expect(await channel.request(call("GET"))).toEqual({ failure: "channelFailed", retryAt: arrival + 30_000 });
+      clock.value = arrival + 30_000;
     }
     expect(enclave.handshakeCount()).toBe(3);
   });

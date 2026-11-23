@@ -197,7 +197,7 @@ describe("a Turn whose Knowledge Base load uses up its deadline", () => {
 });
 
 describe("the score floor on the pinned model", () => {
-  it("keeps the best passage of every related question of the committed help center above 0.82 and of every unrelated one below it", { timeout: 120_000 }, async () => {
+  it("keeps related questions of the committed help center above 0.82, and below it unrelated ones, wrong best passages and the cross-language or terse questions it gives up", { timeout: 120_000 }, async () => {
     const embedder = new OnnxEmbedder(defaultEmbeddingModelDirectory);
     const helpCenter = readFileSync(new URL("./fixtures/knowledge/help-center.md", import.meta.url), "utf8");
     const budget = { measure: await embedder.inputTokens(EmbedKind.Passage), maxTokens: maxInputTokens, maxCharacters: maxEmbedCharacters, targetWords: 300 };
@@ -206,7 +206,9 @@ describe("the score floor on the pinned model", () => {
     const measure = await embedder.inputTokens(EmbedKind.Query);
     const best = async (messages: string[]) => {
       const [query = new Float32Array(embeddingDimensions)] = await embedder.embed([retrievalQuery(messages, measure)], EmbedKind.Query);
-      return Math.max(...vectors.map((vector) => dot(query, vector)));
+      const scores = vectors.map((vector) => dot(query, vector));
+      const score = Math.max(...scores);
+      return { score, section: passages[scores.indexOf(score)]?.headingPath.at(-1) };
     };
     const related = [
       ["How do I cancel a subscription?"],
@@ -216,6 +218,19 @@ describe("the score floor on the pinned model", () => {
       ["How long does shipping take?"],
       ["Combien de temps prend la livraison en Europe ?"],
       ["I want to delete my account"],
+      ["¿Cómo cancelo mi suscripción?"],
+      ["cancel sub"],
+    ];
+    const rightPassageGivenUp: [string, string][] = [
+      ["Comment annuler mon abonnement ?", "Cancelling a subscription"],
+      ["如何取消订阅？", "Cancelling a subscription"],
+      ["where's my order", "Shipping"],
+      ["サブスクリプションを解約するには？", "Cancelling a subscription"],
+    ];
+    const wrongPassageAboveEighty: [string, string][] = [
+      ["Как отменить подписку?", "Account deletion"],
+      ["I can't log in", "Account deletion"],
+      ["Can you help me?", "Requesting a refund"],
     ];
     const unrelated = [
       ["Hello!"],
@@ -226,10 +241,18 @@ describe("the score floor on the pinned model", () => {
       ["Who won the 2018 football World Cup?"],
     ];
     for (const messages of related) {
-      expect(await best(messages), messages[0]).toBeGreaterThanOrEqual(0.84);
+      expect((await best(messages)).score, messages[0]).toBeGreaterThanOrEqual(0.84);
     }
     for (const messages of unrelated) {
-      expect(await best(messages), messages[0]).toBeLessThanOrEqual(0.8);
+      expect((await best(messages)).score, messages[0]).toBeLessThanOrEqual(0.8);
+    }
+    for (const [question, expected] of rightPassageGivenUp) {
+      const { score, section } = await best([question]);
+      expect([score < 0.82, section], question).toEqual([true, expected]);
+    }
+    for (const [question, expected] of wrongPassageAboveEighty) {
+      const { score, section } = await best([question]);
+      expect([score > 0.8 && score < 0.82, section], question).toEqual([true, expected]);
     }
   });
 });

@@ -198,7 +198,7 @@ describe("the stored outcome", () => {
     const events: string[] = [];
     cutting.arm();
     expect(await conversation.sendMessage("Hi", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "completed", text: "one two three" });
-    expect([events[0], events.includes("turn.completed")]).toEqual(["turn.started", false]);
+    expect([events.slice(0, 2), events.includes("turn.completed")]).toEqual([["turn.sending", "turn.started"], false]);
     expect(modelRequests(stack.fake)).toHaveLength(1);
     client.close();
   });

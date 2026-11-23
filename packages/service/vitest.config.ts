@@ -2,10 +2,12 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    include: ["tests/**/*.test.ts"],
-    exclude: ["tests/browser/**"],
     testTimeout: 20000,
     maxWorkers: 8,
+    projects: [
+      { extends: true, test: { name: "node", include: ["tests/**/*.test.ts"], exclude: ["tests/browser/**"] } },
+      { extends: true, test: { name: "dom", include: ["tests/**/*.test.tsx"], exclude: ["tests/browser/**"], environment: "./tests/helpers/jsdomEnvironment.ts" } },
+    ],
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],

@@ -17,7 +17,13 @@ afterEach(async () => {
 
 async function send(text: string): Promise<{ events: ConversationEvent[]; outcome: unknown }> {
   const events: ConversationEvent[] = [];
-  const outcome = await stack?.conversation.sendMessage(text, { onEvent: (event) => events.push(event) });
+  const outcome = await stack?.conversation.sendMessage(text, {
+    onEvent: (event) => {
+      if ("seq" in event) {
+        events.push(event);
+      }
+    },
+  });
   return { events, outcome };
 }
 
@@ -153,7 +159,14 @@ describe("a Turn from the SDK through the service to the model", () => {
     stack = await startStack();
     stack.fake.set({ deltas: ["Still", " answered"], frameDelayMs: 60 });
     const controller = new AbortController();
-    const pending = stack.conversation.sendMessage("Hi", { signal: controller.signal, onEvent: () => controller.abort() });
+    const pending = stack.conversation.sendMessage("Hi", {
+      signal: controller.signal,
+      onEvent: (event) => {
+        if (event.kind === "turn.started") {
+          controller.abort();
+        }
+      },
+    });
     expect(await pending).toEqual({ status: "failed", reason: "aborted" });
     await waitFor(async () => (await stack?.conversation.read())?.entries.length === 2);
     expect(stack.fake.disconnects()).toBe(0);

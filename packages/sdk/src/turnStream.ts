@@ -1,16 +1,20 @@
 import { readSSE } from "@wisp-embed/protocol/sse";
 import { knownKinds, sequencedEventSchema, turnEventSchema } from "@wisp-embed/protocol/turn";
-import type { LimitScope, OpenTurn, StreamFailureReason, ToolCall, TurnEvent } from "@wisp-embed/protocol/turn";
+import type { LimitScope, StartedTurn, StreamFailureReason, ToolCall, TurnEvent } from "@wisp-embed/protocol/turn";
 import { parseJSON } from "./channelService.js";
 import { failureFromError, RequestFailed } from "./transport.js";
 import type { LocalFailureReason } from "./transport.js";
 
 export type TurnOutcome =
   | { status: "completed"; text: string }
-  | { status: "failed"; reason: StreamFailureReason | LocalFailureReason; httpStatus?: number; code?: string; retryAt?: string }
+  | { status: "failed"; reason: StreamFailureReason | LocalFailureReason; httpStatus?: number; code?: string; retryAt?: string; partialText?: string }
   | { status: "limit"; scope: LimitScope; retryAt: string };
 
-export type TurnEnd = TurnOutcome | { status: "toolResultsRequired"; turnID: string; calls: ToolCall[] };
+export type TurnEnd = TurnOutcome | { status: "toolResultsRequired"; turnID: string; calls: ToolCall[]; recovered?: true };
+
+export type ConversationEvent = TurnEvent | { kind: "turn.unfinished" };
+
+export const interrupted: TurnOutcome = { status: "failed", reason: "interrupted" };
 
 export function failedOutcome(failure: RequestFailed): TurnOutcome {
   const outcome: Extract<TurnOutcome, { status: "failed" }> = { status: "failed", reason: failure.reason, httpStatus: failure.httpStatus };
@@ -43,14 +47,14 @@ const protocolError: TurnOutcome = { status: "failed", reason: "protocolError" }
  * stays readable. A Turn refused by a limit is that one event, numbered 1. A
  * stream that ends before the terminal event is a broken stream, and one that
  * fails is reported by its cause (streamBroken, responseLost or aborted), with
- * the Turn it had started so the caller can recover the stored outcome;
- * errors thrown by onEvent reach the caller.
+ * the Turn it had started; a failed Turn keeps the text it streamed before
+ * failing as partial text. Errors thrown by onEvent reach the caller.
  */
-export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((event: TurnEvent) => void) | undefined): Promise<{ outcome: TurnEnd; started?: OpenTurn }> {
+export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((event: TurnEvent) => void) | undefined): Promise<{ outcome: TurnEnd }> {
   const frames = readSSE(body);
   let lastSeq = 0;
   let text = "";
-  let started: OpenTurn | undefined;
+  let started: StartedTurn | undefined;
   const calls: ToolCall[] = [];
   try {
     for (;;) {
@@ -58,10 +62,10 @@ export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((even
       try {
         next = await frames.next();
       } catch (error) {
-        return { outcome: failedOutcome(failureFromError(error)), started };
+        return { outcome: failedOutcome(failureFromError(error)) };
       }
       if (next.done) {
-        return { outcome: streamBroken, started };
+        return { outcome: streamBroken };
       }
       const payload = parseJSON(next.value.data);
       const sequenced = sequencedEventSchema.safeParse(payload);
@@ -87,7 +91,7 @@ export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((even
         return { outcome: { status: "limit", scope: event.data.scope, retryAt: event.data.retryAt } };
       }
       if (event.data.kind === "turn.started") {
-        started = { turnID: event.data.turnID, expiresAt: event.data.expiresAt };
+        started = { turnID: event.data.turnID };
       }
       if (event.data.kind === "text.delta") {
         text += event.data.text;
@@ -106,7 +110,11 @@ export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((even
         return { outcome: { status: "completed", text } };
       }
       if (event.data.kind === "turn.failed") {
-        return { outcome: { status: "failed", reason: event.data.failure.reason } };
+        const failed: TurnOutcome = { status: "failed", reason: event.data.failure.reason };
+        if (text !== "") {
+          failed.partialText = text;
+        }
+        return { outcome: failed };
       }
     }
   } finally {

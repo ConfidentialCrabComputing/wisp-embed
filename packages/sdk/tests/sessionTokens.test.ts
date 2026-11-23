@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 function completed(): Response {
-  return new Response('id: 1\ndata: {"seq":1,"kind":"turn.started","turnID":"t","expiresAt":"2099-01-01T00:00:00Z"}\n\nid: 2\ndata: {"seq":2,"kind":"turn.completed"}\n\n', {
+  return new Response('id: 1\ndata: {"seq":1,"kind":"turn.started","turnID":"t"}\n\nid: 2\ndata: {"seq":2,"kind":"turn.completed"}\n\n', {
     headers: { "content-type": "text/event-stream" },
   });
 }

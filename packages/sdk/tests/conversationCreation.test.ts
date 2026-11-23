@@ -148,14 +148,14 @@ describe("Contextual Updates before the Conversation is stored", () => {
 
   it("stay queued, with the creation claim, after a first Turn aborted or whose stream broke before it started", async () => {
     const broken = () => new Response(new ReadableStream({ start: (controller) => controller.error(new Error("reset")) }), { headers: { "content-type": "text/event-stream" } });
-    const { client, bodies } = scripted([broken, () => sse([started("t1"), ...completed("In")])]);
+    const { client, bodies } = scripted([broken, refused(404, "conversationNotFound"), () => sse([started("t1"), ...completed("In")])]);
     const conversation = client.startConversation({ contextualUpdates: ["page"] });
     const aborted = new AbortController();
     aborted.abort();
     expect(await conversation.sendMessage("Never sent", { signal: aborted.signal })).toMatchObject({ status: "failed", reason: "aborted" });
-    expect(await conversation.sendMessage("Broken")).toMatchObject({ status: "failed" });
+    expect(await conversation.sendMessage("Broken")).toEqual({ status: "failed", reason: "streamBroken" });
     expect(await conversation.sendMessage("Again")).toEqual({ status: "completed", text: "In" });
-    expect(sent(bodies).map((body) => [body.createsConversation, body.contextualUpdates])).toEqual([
+    expect(sent(bodies.filter((body) => body !== "")).map((body) => [body.createsConversation, body.contextualUpdates])).toEqual([
       [true, ["page"]],
       [true, ["page"]],
     ]);

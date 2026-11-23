@@ -3,9 +3,9 @@ import type { Capabilities } from "@wisp-embed/protocol/capabilities";
 import type { MessageImage } from "@wisp-embed/protocol/image";
 import { imageMediaTypes, readImageHeader } from "@wisp-embed/protocol/imageHeader";
 import { maxMessageBytes } from "@wisp-embed/protocol/turn";
-import type { TurnRequest } from "@wisp-embed/protocol/turn";
 import { expectOK, failureFromError, RequestFailed } from "./transport.js";
 import type { Transport } from "./transport.js";
+import type { TurnDraft } from "./conversationState.js";
 
 export type InvalidMessageReason = "textTooLong" | "imagesNotReadable" | "tooManyImages" | "imageTypeNotAllowed" | "imageTooLarge" | "imageTypeMismatch" | "imageTruncated" | "imageMalformed";
 
@@ -72,7 +72,7 @@ async function encodedImages(files: Blob[], capabilities: () => Promise<Capabili
   return images;
 }
 
-export function imageMessage(request: TurnRequest, text: string, files: Blob[], capabilities: () => Promise<Capabilities>, admit: () => void): Promise<TurnRequest> | undefined {
+export function imageMessage(request: TurnDraft, text: string, files: Blob[], capabilities: () => Promise<Capabilities>, admit: () => void): Promise<TurnDraft> | undefined {
   if (files.length === 0) {
     return undefined;
   }

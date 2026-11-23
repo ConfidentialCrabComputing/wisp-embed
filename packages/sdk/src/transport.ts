@@ -14,7 +14,7 @@ export interface TransportOptions {
   fetch?: typeof fetch;
 }
 
-export type LocalFailureReason = ChannelFailure["failure"] | "refused" | "protocolError" | "unauthenticated" | "aborted";
+export type LocalFailureReason = ChannelFailure["failure"] | "refused" | "protocolError" | "unauthenticated" | "aborted" | "interrupted";
 
 export type Failure = ChannelFailure | { failure: "unauthenticated" } | { failure: "aborted" };
 
@@ -28,8 +28,17 @@ export function isResponse(answer: Answer): answer is Response {
   return answer instanceof Response;
 }
 
+export interface SendInit {
+  method: string;
+  body?: string | Blob;
+  contentType?: string;
+  accept?: string;
+  signal?: AbortSignal;
+  resendAfterRenewal?: false;
+}
+
 export interface Transport {
-  send: (path: string, init: { method: string; body?: string | Blob; contentType?: string; accept?: string; signal?: AbortSignal }) => Promise<Answer>;
+  send: (path: string, init: SendInit) => Promise<Answer>;
   closing: AbortSignal;
   status: () => ChannelStatus;
 }
@@ -87,7 +96,9 @@ async function unauthorizedKind(response: Response): Promise<"tokenExpired" | "o
 /*
  * Sends every request of one client through its encrypted channel, with its
  * current Session Token sealed inside, asking for a fresh token once when the
- * service answers tokenExpired. The caller's signal and close() end every
+ * service answers tokenExpired and sending the request again with it, unless
+ * the caller resends nothing after a renewal: it then gets that answer once
+ * the fresh token is in hand. The caller's signal and close() end every
  * wait, the token's included, as aborted. A channel is never used after a
  * newer token arrived. Once a verification failed nothing more leaves, not
  * even a renewal. The answer is the inner response, or why there is none.
@@ -140,6 +151,10 @@ export function createTransport(options: TransportOptions): Transport & { close:
         return answer;
       }
       let unauthorized = await unauthorizedKind(answer);
+      if (unauthorized === "tokenExpired" && init.resendAfterRenewal === false) {
+        await unlessStopped(keeper.afterExpired(token));
+        return answer;
+      }
       if (unauthorized === "tokenExpired") {
         token = await unlessStopped(keeper.afterExpired(token));
         if (signal.aborted) {

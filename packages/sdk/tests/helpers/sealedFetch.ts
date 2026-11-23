@@ -9,6 +9,13 @@ import { tdxQuote } from "./fakeEnclave.js";
 
 const sse = { headers: { "content-type": "text/event-stream" } };
 
+const outerAnswers = new WeakSet<Response>();
+
+export function outer(response: Response): Response {
+  outerAnswers.add(response);
+  return response;
+}
+
 async function bodyBytes(body: BodyInit | null | undefined): Promise<Bytes> {
   return new Uint8Array(await new Response(body).arrayBuffer());
 }
@@ -71,7 +78,8 @@ function sealedStream(keys: ChannelKeys, counter: number, inner: Response): Read
  * answers handshakes with a TDX-layout quote, opens each tunnel frame,
  * passes the inner request (URL rebuilt on the base, sealed headers, body as
  * text) with the outer signal to the inner fetch, and seals what that answers.
- * An inner fetch that rejects rejects the outer one.
+ * An inner fetch that rejects rejects the outer one, and an answer marked
+ * outer is the channel's own answer to the frame, sent unsealed.
  */
 export function sealedFetch(inner: typeof fetch, base = "https://embed.example"): typeof fetch {
   const channels = new Map<string, ChannelKeys>();
@@ -96,6 +104,9 @@ export function sealedFetch(inner: typeof fetch, base = "https://embed.example")
       innerBody = new Uint8Array(opened.body);
     }
     const answer = await inner(`${base}${head.path}`, { method: head.method, headers: head.headers, body: innerBody, signal: init?.signal });
+    if (outerAnswers.has(answer)) {
+      return answer;
+    }
     return new Response(sealedStream(keys, opened.counter, answer), sse);
   };
 }

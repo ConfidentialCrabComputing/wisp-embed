@@ -3,29 +3,24 @@ import { conversationPath, conversationRecordSchema } from "@wisp-embed/protocol
 import type { ConversationRecord, Entry } from "@wisp-embed/protocol/conversation";
 import { imagePath } from "@wisp-embed/protocol/image";
 import { turnPath } from "@wisp-embed/protocol/turn";
-import type { ToolCall, ToolResult, TurnEvent, TurnRequest } from "@wisp-embed/protocol/turn";
+import type { ToolCall, ToolResult } from "@wisp-embed/protocol/turn";
 import { readCapabilities } from "./capabilities.js";
 import { checkedContextualUpdates, keptContextualUpdates } from "./contextualUpdates.js";
-import { deliver, storedState } from "./conversationState.js";
-import type { Chain, ConversationState } from "./conversationState.js";
+import { storedState } from "./conversationState.js";
+import type { Chain, ConversationState, TurnDraft } from "./conversationState.js";
 import { checkedText, imageMessage, readImageFile } from "./messageImages.js";
 import { inConversationOrder } from "./sendQueue.js";
 import { interruptedResults, notRunWhileClosing } from "./toolOutcomes.js";
 import { startRound } from "./toolRound.js";
 import type { ToolHandler } from "./toolRound.js";
-import { anySignal, expectOK, failureOf, isResponse, parsed, RequestFailed } from "./transport.js";
+import { anySignal, expectOK, parsed, RequestFailed } from "./transport.js";
 import type { Transport } from "./transport.js";
-import { recover } from "./turnRecovery.js";
-import type { Read } from "./turnRecovery.js";
-import { aborted, failedOutcome, failedSendOutcome, readTurn } from "./turnStream.js";
-import type { TurnEnd, TurnOutcome } from "./turnStream.js";
+import { deliverTurn } from "./turnDelivery.js";
+import type { DeliveryOptions, DeliveryTarget, Read } from "./turnDelivery.js";
+import { aborted, failedOutcome, failedSendOutcome } from "./turnStream.js";
+import type { ConversationEvent, TurnOutcome } from "./turnStream.js";
 
-export interface SendOptions {
-  onEvent?: (event: TurnEvent) => void;
-  signal?: AbortSignal;
-}
-
-export interface MessageOptions extends SendOptions {
+export interface MessageOptions extends DeliveryOptions {
   contextualUpdates?: string[];
   images?: Blob[];
 }
@@ -47,11 +42,8 @@ export interface ConversationContext {
   activeTurnIDs: Set<string>;
 }
 
-interface Target {
+interface Target extends DeliveryTarget {
   context: ConversationContext;
-  state: ConversationState;
-  path: string;
-  fetchRecord: Read;
 }
 
 type ToolCallsEntry = Extract<Entry, { kind: "toolCalls" }>;
@@ -62,31 +54,7 @@ export function createConversationContext(transport: Transport, assistantID: str
   return { transport, assistantID, handlers, conversations: new Map<string, ConversationState>(), activeTurnIDs: new Set<string>() };
 }
 
-async function runTurn(target: Target, request: TurnRequest, options: SendOptions, own: (turnID: string) => void): Promise<TurnEnd> {
-  const { transport } = target.context;
-  const delivery = deliver(target.state, request);
-  try {
-    const answer = await transport.send(target.path, { method: "POST", body: JSON.stringify(delivery.request), accept: "text/event-stream", signal: options.signal });
-    if (!isResponse(answer) || !answer.ok || !answer.body) {
-      return failedOutcome(await failureOf(answer));
-    }
-    const streamed = await readTurn(answer.body, (event) => {
-      if (event.kind === "turn.started") {
-        delivery.started();
-        own(event.turnID);
-      }
-      options.onEvent?.(event);
-    });
-    if (streamed.started) {
-      return recover(target.fetchRecord, streamed.started, streamed.outcome, transport.closing, options.signal);
-    }
-    return streamed.outcome;
-  } finally {
-    delivery.ended();
-  }
-}
-
-async function resultsFor(target: Target, calls: ToolCall[], options: SendOptions, chain: Chain, handling: Handling): Promise<ToolResult[] | undefined> {
+async function resultsFor(target: Target, calls: ToolCall[], options: DeliveryOptions, chain: Chain, handling: Handling): Promise<ToolResult[] | undefined> {
   if (handling === "decline") {
     return calls.map((call) => ({ callID: call.callID, outcome: notRunWhileClosing() }));
   }
@@ -108,11 +76,13 @@ async function resultsFor(target: Target, calls: ToolCall[], options: SendOption
  * with one results Turn for the whole round, until a Turn completes or fails.
  * With "run", the handlers run (a newer message on this Conversation stops
  * them, or answers a later round cancelled without running them); with
- * "decline", no handler runs. A refused results Turn, such as a round another
- * page answered first, ends the chain: nothing is sent again. From its start
- * until its results are stored, a Turn and its round belong to this client.
+ * "decline", no handler runs. A round recovered from history instead of a
+ * live stream is answered interrupted without running anything; rounds the
+ * live answer to that ends on follow the chain's handling. A refused results Turn, such as a round another page
+ * answered first, ends the chain: nothing is sent again. From its start until
+ * its results are stored, a Turn and its round belong to this client.
  */
-async function converse(target: Target, first: TurnRequest, options: SendOptions, chain: Chain, handling: Handling): Promise<TurnOutcome> {
+async function converse(target: Target, first: TurnDraft, options: DeliveryOptions, chain: Chain, handling: Handling): Promise<TurnOutcome> {
   const { activeTurnIDs } = target.context;
   let owned: string | undefined;
   const release = () => {
@@ -129,11 +99,15 @@ async function converse(target: Target, first: TurnRequest, options: SendOptions
   let request = first;
   try {
     for (;;) {
-      const ended = await runTurn(target, request, options, own);
+      const ended = await deliverTurn(target, request, options, own);
       if (ended.status !== "toolResultsRequired") {
         return ended;
       }
       own(ended.turnID);
+      if (ended.recovered) {
+        request = { toolResults: { turnID: ended.turnID, results: interruptedResults(ended.calls) } };
+        continue;
+      }
       const results = await resultsFor(target, ended.calls, options, chain, handling);
       if (!results) {
         return aborted;
@@ -159,7 +133,7 @@ async function inChain<T>(state: ConversationState, sendCount: number, work: (ch
 
 function staleRound(record: ConversationRecord, context: ConversationContext): ToolCallsEntry | undefined {
   const last = record.entries.at(-1);
-  if (last?.kind !== "toolCalls" || !last.outstanding || record.openTurn || context.activeTurnIDs.has(last.turnID)) {
+  if (last?.kind !== "toolCalls" || !last.outstanding || record.runningMessageID !== null || context.activeTurnIDs.has(last.turnID)) {
     return undefined;
   }
   return last;
@@ -174,13 +148,13 @@ function staleRound(record: ConversationRecord, context: ConversationContext): T
  * results Turn is still open is left alone. Answers undefined when there was
  * nothing to close; closed tells whether the service took the results.
  */
-async function closeStaleRound(target: Target, chain: Chain, options: SendOptions): Promise<{ outcome: TurnOutcome; closed: boolean } | undefined> {
+async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOptions): Promise<{ outcome: TurnOutcome; closed: boolean } | undefined> {
   const round = staleRound(await target.fetchRecord(options.signal), target.context);
   if (!round) {
     return undefined;
   }
   let closed = false;
-  const onEvent = (event: TurnEvent) => {
+  const onEvent = (event: ConversationEvent) => {
     if (event.kind === "turn.started") {
       closed = true;
     }
@@ -201,11 +175,13 @@ export function createConversationHandle(context: ConversationContext, conversat
   const fetchRecord: Read = async (signal) => {
     const response = await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "GET", signal }), 200);
     const record = await parsed(response, conversationRecordSchema);
-    state.needsCreation = false;
+    if (record.entries.length > 0 || record.runningMessageID === null) {
+      state.needsCreation = false;
+    }
     return record;
   };
-  const target: Target = { context, state, path: turnPath(assistantID, conversationID), fetchRecord };
-  const sendText = async (request: TurnRequest, options: SendOptions, chain: Chain): Promise<TurnOutcome> => {
+  const target: Target = { context, transport, state, path: turnPath(assistantID, conversationID), fetchRecord };
+  const sendText = async (request: TurnDraft, options: DeliveryOptions, chain: Chain): Promise<TurnOutcome> => {
     const outcome = await converse(target, request, options, chain, "run");
     if (!isRefused(outcome, "toolResultsRequired")) {
       return outcome;
@@ -259,7 +235,7 @@ export function createConversationHandle(context: ConversationContext, conversat
     },
     readImage: (sequence, position) => readImageFile(transport, imagePath(assistantID, conversationID, sequence, position)),
     sendMessage: (text, options = {}) => {
-      let request: TurnRequest;
+      let request: TurnDraft;
       try {
         request = { message: { text: checkedText(text) }, contextualUpdates: checkedContextualUpdates(options.contextualUpdates) };
       } catch (error) {
@@ -279,7 +255,7 @@ export function createConversationHandle(context: ConversationContext, conversat
       const admitted = imageMessage(request, text, [...(options.images ?? [])], () => readCapabilities(transport, assistantID, stopped), () => supersede(state.chain));
       const active = state.chain;
       const sent = inConversationOrder(state, stopped, async () => {
-        let ready: TurnRequest | undefined = request;
+        let ready: TurnDraft | undefined = request;
         if (admitted) {
           ready = await admitted.catch(() => undefined);
         }

@@ -36,7 +36,7 @@ function event(seq: number, rest: Record<string, unknown>): Frame {
   return { eventID: String(seq), data: { seq, ...rest } };
 }
 
-const started = event(1, { kind: "turn.started", turnID: "t", expiresAt: "2099-01-01T00:00:00Z" });
+const started = event(1, { kind: "turn.started", turnID: "t" });
 
 function conversationAnswering(response: () => Response | Promise<Response>) {
   const fetcher = vi.fn<typeof fetch>(async () => response());
@@ -51,13 +51,14 @@ describe("a Conversation", () => {
     const onEvent = vi.fn();
     expect(await conversation.sendMessage("Hello", { onEvent })).toEqual({ status: "completed", text: "Hi" });
     expect(onEvent.mock.calls.map(([received]) => received)).toEqual([
-      { seq: 1, kind: "turn.started", turnID: "t", expiresAt: "2099-01-01T00:00:00Z" },
+      { seq: 1, kind: "turn.started", turnID: "t" },
       { seq: 2, kind: "text.delta", text: "Hi" },
       { seq: 3, kind: "turn.completed" },
     ]);
     const [url, init] = fetcher.mock.calls[0] ?? [];
     expect(url).toBe("https://embed.example/v1/assistants/a%20b/conversations/c/turns");
-    expect(init).toMatchObject({ method: "POST", body: JSON.stringify({ message: { text: "Hello" } }) });
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({ messageID: expect.stringMatching(/^[0-9a-f-]{36}$/), message: { text: "Hello" } });
     expect(init?.headers).toEqual({ authorization: "Bearer wst_test", "content-type": "application/json", accept: "text/event-stream" });
   });
 
@@ -73,7 +74,7 @@ describe("a Conversation", () => {
       [started, event(3, { kind: "text.delta", text: "a" }), event(3, { kind: "turn.completed" })],
       [started, { eventID: "9", data: { seq: 2, kind: "turn.completed" } }],
       [event(1, { kind: "text.delta", text: "before the start" })],
-      [started, event(2, { kind: "turn.started", turnID: "u", expiresAt: "2099-01-01T00:00:00Z" })],
+      [started, event(2, { kind: "turn.started", turnID: "u" })],
       [{ data: { seq: 1, kind: "turn.completed" } }],
       [{ eventID: "1", data: "not json" }],
       [event(1, { kind: "text.delta" })],

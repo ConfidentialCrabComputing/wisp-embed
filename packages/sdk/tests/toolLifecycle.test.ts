@@ -147,7 +147,7 @@ describe("opening a Conversation left with outstanding calls", () => {
   });
 
   it("leaves a round alone while its results Turn is open, or while this client is running it", async () => {
-    const answered = { ...record([entry(1, "t1", { kind: "endUserMessage", text: "Hi" }), entry(2, "t1", { kind: "toolCalls", text: "", outstanding: false, calls: [storedCall] }), entry(3, "t2", { kind: "toolResults", results: [{ callID: "c1", outcome: { status: "ok", result: 1 } }] })]), openTurn: { turnID: "t2", expiresAt: "2099-01-01T00:00:00.000Z" } };
+    const answered = { ...record([entry(1, "t1", { kind: "endUserMessage", text: "Hi" }), entry(2, "t1", { kind: "toolCalls", text: "", outstanding: false, calls: [storedCall] }), entry(3, "t2", { kind: "toolResults", results: [{ callID: "c1", outcome: { status: "ok", result: 1 } }] })]), runningMessageID: "00000000-0000-4000-8000-0000000000aa" };
     const open = scripted([() => json(answered)]);
     expect(await open.conversation.read()).toEqual(answered);
     const signals: AbortSignal[] = [];

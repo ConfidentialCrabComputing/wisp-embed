@@ -14,7 +14,7 @@ vi.mock("@confidentialcrabcomputing/attestation-schema", async (importOriginal) 
 });
 
 const sseHead = { status: 200, headers: { "content-type": "text/event-stream" } };
-const started = 'id: 1\ndata: {"seq":1,"kind":"turn.started","turnID":"t","expiresAt":"2099-01-01T00:00:00Z"}\n\n';
+const started = 'id: 1\ndata: {"seq":1,"kind":"turn.started","turnID":"t"}\n\n';
 const completed = 'id: 2\ndata: {"seq":2,"kind":"turn.completed"}\n\n';
 
 afterEach(() => {

@@ -18,9 +18,13 @@ export interface ConversationState extends Queue {
   chain?: Chain;
 }
 
+export type TurnDraft = Omit<TurnRequest, "messageID" | "createsConversation">;
+
 export interface Delivery {
-  request: TurnRequest;
-  started: () => void;
+  messageID: string;
+  creates: boolean;
+  body: string;
+  stored: () => void;
   ended: () => void;
 }
 
@@ -33,27 +37,28 @@ export function startedState(contextualUpdates: string[]): ConversationState {
 }
 
 /*
- * Completes a Turn as it leaves: the Contextual Updates still waiting for
- * storage go first, the latest ten kept, and a Conversation not yet known to
- * be stored is created by it. A creating Turn stays in creating until it
- * starts or ends, so a deletion can wait for it; once it starts, the
- * Conversation is stored and the updates it carried are no longer waiting.
+ * Fixes a Turn as it first leaves, for every send of it: a message id of its
+ * own, the Contextual Updates still waiting for storage first, the latest
+ * ten kept, and the creation of a Conversation not yet known to be stored. A
+ * creating Turn stays in creating until it is known stored or ends, so a
+ * deletion can wait for it; once it is stored, so is the Conversation, and
+ * the updates it carried are no longer waiting.
  */
-export function deliver(state: ConversationState, request: TurnRequest): Delivery {
+export function deliver(state: ConversationState, draft: TurnDraft): Delivery {
   const pending = [...state.pending];
-  const ready = outgoingTurn(state, request, pending);
+  const ready = outgoingTurn(state, { ...draft, messageID: crypto.randomUUID() }, pending);
   let ended: () => void = () => undefined;
   if (ready.createsConversation) {
     state.creating = new Promise<void>((resolve) => {
       ended = resolve;
     });
   }
-  const started = () => {
+  const stored = () => {
     state.needsCreation = false;
     state.pending.splice(0, pending.length);
     ended();
   };
-  return { request: ready, started, ended: () => ended() };
+  return { messageID: ready.messageID, creates: ready.createsConversation === true, body: JSON.stringify(ready), stored, ended: () => ended() };
 }
 
 function outgoingTurn(state: ConversationState, request: TurnRequest, pending: string[]): TurnRequest {

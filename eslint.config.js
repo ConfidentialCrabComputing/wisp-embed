@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/node_modules/", "**/coverage/", "**/dist/", "**/results/", ".remember/", ".orca/"] },
+  { ignores: ["**/node_modules/", "**/coverage/", "**/dist/", "**/results/", ".remember/", ".orca/", "docs/"] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {

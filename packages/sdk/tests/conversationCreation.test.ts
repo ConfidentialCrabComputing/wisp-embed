@@ -105,6 +105,17 @@ describe("a Conversation started in the SDK", () => {
     expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([true, true, undefined]);
   });
 
+  it("starts a Conversation under an id the caller chose, claiming its creation, and refuses an id that is not a new UUID", async () => {
+    const { client, bodies } = scripted([() => sse([started("t1"), ...completed("One")])]);
+    const chosen = "0F8FAD5B-D9CB-469F-A165-70867728950E";
+    const conversation = client.startConversation({ conversationID: chosen });
+    expect(conversation.conversationID).toBe(chosen.toLowerCase());
+    expect(() => client.startConversation({ conversationID: chosen })).toThrow(RangeError);
+    expect(() => client.startConversation({ conversationID: "not-a-uuid" })).toThrow(RangeError);
+    await conversation.sendMessage("One");
+    expect(sent(bodies).map((body) => body.createsConversation)).toEqual([true]);
+  });
+
   it("never claims creation for an id it did not start, and not again after deleting its Conversation", async () => {
     const { client, bodies } = scripted([() => sse([started("t1"), ...completed("One")]), noContent, refused(404, "conversationNotFound"), refused(404, "conversationNotFound")]);
     const conversation = client.startConversation();

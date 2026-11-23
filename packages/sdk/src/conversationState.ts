@@ -15,10 +15,17 @@ export interface ConversationState extends Queue {
   needsCreation: boolean;
   pending: string[];
   creating?: Promise<void>;
+  creatingTurn?: CreatingTurn;
+  storeCreation?: () => void;
   chain?: Chain;
 }
 
 export type TurnDraft = Omit<TurnRequest, "messageID" | "createsConversation">;
+
+export interface CreatingTurn {
+  settled: Promise<void>;
+  settle: () => void;
+}
 
 export interface Delivery {
   messageID: string;
@@ -26,6 +33,32 @@ export interface Delivery {
   body: string;
   stored: () => void;
   ended: () => void;
+}
+
+export async function creationSettled(state: ConversationState): Promise<void> {
+  await state.creatingTurn?.settled;
+  await state.creating;
+}
+
+export function confirmStored(state: ConversationState): void {
+  if (state.storeCreation) {
+    state.storeCreation();
+  } else if (state.needsCreation) {
+    state.pending.splice(0);
+  }
+  state.needsCreation = false;
+}
+
+export function claimCreation(state: ConversationState): () => void {
+  if (!state.needsCreation) {
+    return () => undefined;
+  }
+  let settle: () => void = () => undefined;
+  const settled = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  state.creatingTurn = { settled, settle };
+  return settle;
 }
 
 export function storedState(): ConversationState {
@@ -56,8 +89,12 @@ export function deliver(state: ConversationState, draft: TurnDraft): Delivery {
   const stored = () => {
     state.needsCreation = false;
     state.pending.splice(0, pending.length);
+    state.creatingTurn?.settle();
     ended();
   };
+  if (ready.createsConversation) {
+    state.storeCreation = stored;
+  }
   return { messageID: ready.messageID, creates: ready.createsConversation === true, body: JSON.stringify(ready), stored, ended: () => ended() };
 }
 

@@ -43,9 +43,12 @@ describe("a failed verification", () => {
     vi.setSystemTime(Date.now() + 15 * 60 * 1000);
     pins.answers.push(await pinsAnswer([{ ...(await testPins()), mrtd: "00".repeat(48) }]));
     expect(await client.listConversations().catch((error: unknown) => error)).toMatchObject({ reason: "attestationFailed" });
-    expect(client.status).toBe("attestationFailed");
+    expect([client.status, client.getStatus()]).toEqual(["attestationFailed", { state: "attestationFailed" }]);
+    await client.capabilities().catch(() => undefined);
+    expect(client.getStatus()).toEqual({ state: "attestationFailed" });
     await finish();
     expect(await turn).toEqual({ status: "completed", text: "" });
+    expect(client.getStatus()).toEqual({ state: "attestationFailed" });
     expect(await update).toMatchObject({ reason: "attestationFailed" });
     const asked = getSessionToken.mock.calls.length;
     await advance(30 * 60 * 1000);
@@ -66,6 +69,13 @@ describe("a failed verification", () => {
     const fresh = await embedClient();
     expect(await listed(fresh.enclave, fresh.client)).toEqual({ conversations: [] });
     expect(fresh.client.status).toBe("active");
+  });
+
+  it("is shown in the client's status even when the request that met it was asked not to observe the status", async () => {
+    const { pins, client } = await embedClient();
+    pins.answers.push(await pinsAnswer([{ ...(await testPins()), appId: "0bad" }]));
+    await expect(client.openConversation("c").readHistory(undefined, { observeStatus: false })).rejects.toMatchObject({ reason: "attestationFailed" });
+    expect(client.getStatus()).toEqual({ state: "attestationFailed" });
   });
 
   it("is not undone by a response in flight answering tokenExpired: no token is asked for and that request fails for good too", async () => {

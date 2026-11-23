@@ -113,7 +113,7 @@ describe("a Turn whose answer was lost", () => {
     const elsewhere = () => json(record([entry(1, "t1", { kind: "endUserMessage", text: "Hi", messageID: sentMessageID(0) }), entry(2, "t1", { kind: "assistantMessage", text: "Mine", messageID: sentMessageID(0) })], "00000000-0000-4000-8000-0000000000bb"));
     const events: ConversationEvent[] = [];
     expect(await scripted([dropped, elsewhere]).conversation.sendMessage("Hi", { onEvent: (event) => events.push(event) })).toEqual({ status: "completed", text: "Mine" });
-    expect(events).toEqual([]);
+    expect(events.map((event) => event.kind)).toEqual(["turn.sending"]);
   });
 
   it("whose stream broke mid-run is reported unfinished once, read again every two seconds while running, then answered from storage, never sent again", async () => {
@@ -122,14 +122,14 @@ describe("a Turn whose answer was lost", () => {
     const events: string[] = [];
     const pending = conversation.sendMessage("Hi", { onEvent: (event) => events.push(event.kind) });
     await advance(100);
-    expect([reads(urls), events]).toEqual([1, ["turn.started", "turn.unfinished"]]);
+    expect([reads(urls), events]).toEqual([1, ["turn.sending", "turn.started", "turn.unfinished"]]);
     await advance(1_800);
     expect(reads(urls)).toBe(1);
     await advance(300);
     expect(reads(urls)).toBe(2);
     await advance(2_100);
     expect(await pending).toEqual({ status: "completed", text: "Late" });
-    expect([posts(urls), reads(urls), events]).toEqual([1, 3, ["turn.started", "turn.unfinished"]]);
+    expect([posts(urls), reads(urls), events]).toEqual([1, 3, ["turn.sending", "turn.started", "turn.unfinished"]]);
   });
 
   it("never sends a new Turn when a wait read, not the Turn, is answered tokenExpired", async () => {

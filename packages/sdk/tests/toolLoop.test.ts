@@ -16,7 +16,8 @@ describe("Client Tools in a Conversation", () => {
     expect(await conversation.sendMessage("Balance?", { onEvent: (event) => events.push(event) })).toEqual({ status: "completed", text: "You have 42" });
     expect(handler).toHaveBeenCalledWith({ currency: "EUR" }, { signal: expect.any(AbortSignal) });
     expect(JSON.parse(bodies[1] ?? "")).toEqual({ toolResults: { turnID: "t1", results: [{ callID: "c1", outcome: { status: "ok", result: { balance: 42 } } }] } });
-    expect(events.map((event) => event.kind)).toEqual(["turn.started", "tool.call", "turn.toolResultsRequired", "turn.started", "text.delta", "turn.completed"]);
+    expect(events.map((event) => event.kind)).toEqual(["turn.sending", "turn.started", "tool.call", "turn.toolResultsRequired", "tool.results", "turn.sending", "turn.started", "text.delta", "turn.completed"]);
+    expect(events.find((event) => event.kind === "tool.results")).toEqual({ kind: "tool.results", turnID: "t1", results: [{ callID: "c1", outcome: { status: "ok", result: { balance: 42 } } }] });
   });
 
   it("treats the end of a round without any call as a protocol error", async () => {
@@ -31,7 +32,9 @@ describe("Client Tools in a Conversation", () => {
     const handler = vi.fn(() => "done");
     const recovered = scripted([lost, history(true), () => sse([started("t2"), { kind: "text.delta", text: "Noted" }, { kind: "turn.completed" }])]);
     recovered.client.registerTool("getBalance", handler);
-    expect(await recovered.conversation.sendMessage("Hi")).toEqual({ status: "completed", text: "Noted" });
+    const events: ConversationEvent[] = [];
+    expect(await recovered.conversation.sendMessage("Hi", { onEvent: (event) => events.push(event) })).toEqual({ status: "completed", text: "Noted" });
+    expect(events.find((event) => event.kind === "tool.results")).toMatchObject({ turnID: "t1", recovered: true });
     expect(handler).not.toHaveBeenCalled();
     expect(JSON.parse(recovered.bodies[2] ?? "")).toEqual({ toolResults: { turnID: "t1", results: [{ callID: "c1", outcome: interrupted }] } });
     expect([new Set([sentMessageID(0), sentMessageID(1)]).size, sentMessageID(0) === sentMessageID(-1)]).toEqual([2, false]);

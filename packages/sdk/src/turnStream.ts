@@ -1,6 +1,6 @@
 import { readSSE } from "@wisp-embed/protocol/sse";
 import { knownKinds, sequencedEventSchema, turnEventSchema } from "@wisp-embed/protocol/turn";
-import type { LimitScope, StartedTurn, StreamFailureReason, ToolCall, TurnEvent } from "@wisp-embed/protocol/turn";
+import type { LimitScope, StartedTurn, StreamFailureReason, ToolCall, ToolResult, TurnEvent } from "@wisp-embed/protocol/turn";
 import { parseJSON } from "./channelService.js";
 import { failureFromError, RequestFailed } from "./transport.js";
 import type { LocalFailureReason } from "./transport.js";
@@ -12,9 +12,16 @@ export type TurnOutcome =
 
 export type TurnEnd = TurnOutcome | { status: "toolResultsRequired"; turnID: string; calls: ToolCall[]; recovered?: true };
 
-export type ConversationEvent = TurnEvent | { kind: "turn.unfinished" };
+export type ConversationEvent = TurnEvent | { kind: "turn.unfinished" } | { kind: "turn.sending"; messageID: string } | { kind: "tool.results"; turnID: string; results: ToolResult[]; recovered?: true };
 
 export const interrupted: TurnOutcome = { status: "failed", reason: "interrupted" };
+
+export function withPartialText<End extends TurnEnd>(end: End, text: string | undefined): End {
+  if (end.status !== "failed" || end.partialText || !text) {
+    return end;
+  }
+  return { ...end, partialText: text };
+}
 
 export function failedOutcome(failure: RequestFailed): TurnOutcome {
   const outcome: Extract<TurnOutcome, { status: "failed" }> = { status: "failed", reason: failure.reason, httpStatus: failure.httpStatus };
@@ -62,10 +69,10 @@ export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((even
       try {
         next = await frames.next();
       } catch (error) {
-        return { outcome: failedOutcome(failureFromError(error)) };
+        return { outcome: withPartialText(failedOutcome(failureFromError(error)), text) };
       }
       if (next.done) {
-        return { outcome: streamBroken };
+        return { outcome: withPartialText(streamBroken, text) };
       }
       const payload = parseJSON(next.value.data);
       const sequenced = sequencedEventSchema.safeParse(payload);

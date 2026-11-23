@@ -82,8 +82,8 @@ export function imageMessage(request: TurnDraft, text: string, files: Blob[], ca
   });
 }
 
-export async function readImageFile(transport: Transport, path: string): Promise<Blob> {
-  const response = await expectOK(await transport.send(path, { method: "GET", accept: imageMediaTypes.join(", ") }), 200);
+export async function readImageFile(transport: Transport, path: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await expectOK(await transport.send(path, { method: "GET", accept: imageMediaTypes.join(", "), signal }), 200);
   const mediaType = imageMediaTypeSchema.safeParse(response.headers.get("content-type"));
   if (!mediaType.success) {
     await response.body?.cancel().catch(() => undefined);

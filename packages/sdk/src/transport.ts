@@ -1,3 +1,6 @@
+import { answerStatus, createStatusFeed } from "./clientStatus.js";
+import type { ClientStatus, StatusFeed } from "./clientStatus.js";
+import { retryAtFrom } from "@wisp-embed/protocol/channelRetryAfter";
 import { tokenExpired } from "@wisp-embed/protocol/sessionToken";
 import { createChannel } from "./channel.js";
 import { StreamBroken } from "./channelFailure.js";
@@ -35,12 +38,14 @@ export interface SendInit {
   accept?: string;
   signal?: AbortSignal;
   resendAfterRenewal?: false;
+  observeStatus?: false;
 }
 
 export interface Transport {
   send: (path: string, init: SendInit) => Promise<Answer>;
   closing: AbortSignal;
   status: () => ChannelStatus;
+  statusFeed: StatusFeed;
 }
 
 export class RequestFailed extends Error {
@@ -119,7 +124,7 @@ export function createTransport(options: TransportOptions): Transport & { close:
       return { failure: "aborted" };
     }
   };
-  return {
+  const unobserved: Omit<Transport, "statusFeed"> & { close: () => void } = {
     send: async (path, init) => {
       const signal = anySignal(closing.signal, init.signal);
       const stopped = new Promise<undefined>((resolve) => signal.addEventListener("abort", () => resolve(undefined), { once: true }));
@@ -185,6 +190,27 @@ export function createTransport(options: TransportOptions): Transport & { close:
       channel.close();
     },
   };
+  const statusFeed = createStatusFeed();
+  return {
+    ...unobserved,
+    send: async (path, init) => {
+      if (init.observeStatus === false) {
+        const unwatched = await unobserved.send(path, init);
+        if (!isResponse(unwatched) && unwatched.failure === "attestationFailed") {
+          statusFeed.observe(statusFeed.begin(), { state: "attestationFailed" });
+        }
+        return unwatched;
+      }
+      const token = statusFeed.begin();
+      const answer = await unobserved.send(path, init);
+      if (!isResponse(answer) || !answer.ok || !answer.body) {
+        statusFeed.observe(token, answerStatus(answer, Date.now()));
+        return answer;
+      }
+      return withWatchedBody(answer, (completed) => statusFeed.observe(token, completed));
+    },
+    statusFeed,
+  };
 }
 
 function retryTime(failure: Failure): string | undefined {
@@ -208,6 +234,10 @@ export async function failureOf(answer: Answer): Promise<RequestFailed> {
   if (answer.status === 401) {
     return new RequestFailed("unauthenticated", 401, code);
   }
+  const retryAt = retryAtFrom(answer.headers.get("retry-after"), Date.now());
+  if (answer.status >= 500 && retryAt !== undefined) {
+    return new RequestFailed("refused", answer.status, code, new Date(retryAt).toISOString());
+  }
   return new RequestFailed("refused", answer.status, code);
 }
 
@@ -230,4 +260,31 @@ export async function parsed<T>(response: Response, schema: { safeParse: (value:
     throw new RequestFailed("protocolError");
   }
   return result.data;
+}
+
+/*
+ * Hands back a successful answer whose status is published only once its
+ * body has been read to the end: ok then, unavailable when the body breaks
+ * off; a body the caller cancels publishes nothing.
+ */
+function withWatchedBody(answer: Response, completed: (status: ClientStatus) => void): Response {
+  const reader = answer.body?.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const next = await reader?.read();
+        if (!next || next.done) {
+          completed({ state: "ok" });
+          controller.close();
+          return;
+        }
+        controller.enqueue(next.value);
+      } catch (error) {
+        completed({ state: "unavailable" });
+        controller.error(error);
+      }
+    },
+    cancel: (reason) => reader?.cancel(reason),
+  });
+  return new Response(body, { status: answer.status, statusText: answer.statusText, headers: answer.headers });
 }

@@ -1,13 +1,14 @@
 import type { ConversationRecord } from "@wisp-embed/protocol/conversation";
-import { deliver } from "./conversationState.js";
+import { claimCreation, deliver } from "./conversationState.js";
 import type { ConversationState, Delivery, TurnDraft } from "./conversationState.js";
 import { anySignal, failureOf, isResponse, RequestFailed } from "./transport.js";
 import type { Transport } from "./transport.js";
-import { aborted, failedOutcome, readTurn } from "./turnStream.js";
+import { aborted, failedOutcome, readTurn, withPartialText } from "./turnStream.js";
 import type { ConversationEvent, TurnEnd } from "./turnStream.js";
 import { storedOutcome } from "./turnOutcomes.js";
+import { turnStatus } from "./clientStatus.js";
 
-export type Read = (signal?: AbortSignal) => Promise<ConversationRecord>;
+export type Read = (signal?: AbortSignal, observeStatus?: false) => Promise<ConversationRecord>;
 
 export interface DeliveryTarget {
   transport: Transport;
@@ -21,7 +22,7 @@ export interface DeliveryOptions {
   signal?: AbortSignal;
 }
 
-type Sent = { kind: "answered"; end: TurnEnd } | { kind: "rejected" | "lost"; failure: RequestFailed };
+type Sent = { kind: "answered"; end: TurnEnd } | { kind: "rejected" | "lost"; failure: RequestFailed; partialText?: string };
 
 type Recovery = { kind: "read"; record: ConversationRecord } | { kind: "absent" } | { kind: "incomplete"; failure: RequestFailed };
 
@@ -48,7 +49,7 @@ function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
 }
 
 async function transmit(target: DeliveryTarget, delivery: Delivery, options: DeliveryOptions, own: (turnID: string) => void): Promise<Sent> {
-  const answer = await target.transport.send(target.path, { method: "POST", body: delivery.body, accept: "text/event-stream", signal: options.signal, resendAfterRenewal: false });
+  const answer = await target.transport.send(target.path, { method: "POST", body: delivery.body, accept: "text/event-stream", signal: options.signal, resendAfterRenewal: false, observeStatus: false });
   if (!isResponse(answer) && answer.failure === "requestRejected") {
     return { kind: "rejected", failure: await failureOf(answer) };
   }
@@ -68,14 +69,14 @@ async function transmit(target: DeliveryTarget, delivery: Delivery, options: Del
   });
   const { outcome } = streamed;
   if (outcome.status === "failed" && (outcome.reason === "responseLost" || outcome.reason === "streamBroken")) {
-    return { kind: "lost", failure: new RequestFailed(outcome.reason) };
+    return { kind: "lost", failure: new RequestFailed(outcome.reason), partialText: outcome.partialText };
   }
   return { kind: "answered", end: outcome };
 }
 
 async function recoveryRead(target: DeliveryTarget, delivery: Delivery, signal: AbortSignal | undefined): Promise<Recovery> {
   try {
-    return { kind: "read", record: await target.fetchRecord(signal) };
+    return { kind: "read", record: await target.fetchRecord(signal, false) };
   } catch (error) {
     if (!(error instanceof RequestFailed)) {
       throw error;
@@ -153,12 +154,13 @@ interface Delivered {
 async function sendOnce(target: DeliveryTarget, draft: TurnDraft, options: DeliveryOptions, own: (turnID: string) => void): Promise<Delivered> {
   const delivery = deliver(target.state, draft);
   try {
+    options.onEvent?.({ kind: "turn.sending", messageID: delivery.messageID });
     const first = await transmit(target, delivery, options, own);
     if (first.kind === "answered") {
       return { end: first.end, tokenExpired: tokenExpiredEnd(first.end) };
     }
     if (first.kind === "lost") {
-      return { end: await afterLoss(target, delivery, first.failure, options), tokenExpired: false };
+      return { end: withPartialText(await afterLoss(target, delivery, first.failure, options), first.partialText), tokenExpired: false };
     }
     const read = await recoveryRead(target, delivery, options.signal);
     if (anySignal(target.transport.closing, options.signal).aborted) {
@@ -177,7 +179,7 @@ async function sendOnce(target: DeliveryTarget, draft: TurnDraft, options: Deliv
     if (second.kind === "rejected") {
       return { end: failedOutcome(second.failure), tokenExpired: false };
     }
-    return { end: await afterLoss(target, delivery, second.failure, options), tokenExpired: false };
+    return { end: withPartialText(await afterLoss(target, delivery, second.failure, options), second.partialText), tokenExpired: false };
   } finally {
     delivery.ended();
   }
@@ -193,9 +195,17 @@ function tokenExpiredEnd(end: TurnEnd): boolean {
  * message id and sends.
  */
 export async function deliverTurn(target: DeliveryTarget, draft: TurnDraft, options: DeliveryOptions, own: (turnID: string) => void): Promise<TurnEnd> {
-  const sent = await sendOnce(target, draft, options, own);
-  if (!sent.tokenExpired) {
+  const { statusFeed } = target.transport;
+  const token = statusFeed.begin();
+  const settle = claimCreation(target.state);
+  try {
+    let sent = await sendOnce(target, draft, options, own);
+    if (sent.tokenExpired) {
+      sent = await sendOnce(target, draft, options, own);
+    }
+    statusFeed.observe(token, turnStatus(sent.end), "turn");
     return sent.end;
+  } finally {
+    settle();
   }
-  return (await sendOnce(target, draft, options, own)).end;
 }

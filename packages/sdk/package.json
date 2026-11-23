@@ -11,7 +11,9 @@
     "./messageImages": "./src/messageImages.ts",
     "./channel": "./src/channel.ts",
     "./channelFailure": "./src/channelFailure.ts",
-    "./channelHandshake": "./src/channelHandshake.ts"
+    "./channelHandshake": "./src/channelHandshake.ts",
+    "./clientStatus": "./src/clientStatus.ts",
+    "./transport": "./src/transport.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

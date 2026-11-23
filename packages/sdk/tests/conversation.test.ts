@@ -51,6 +51,7 @@ describe("a Conversation", () => {
     const onEvent = vi.fn();
     expect(await conversation.sendMessage("Hello", { onEvent })).toEqual({ status: "completed", text: "Hi" });
     expect(onEvent.mock.calls.map(([received]) => received)).toEqual([
+      { kind: "turn.sending", messageID: JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body)).messageID },
       { seq: 1, kind: "turn.started", turnID: "t" },
       { seq: 2, kind: "text.delta", text: "Hi" },
       { seq: 3, kind: "turn.completed" },

@@ -2,11 +2,11 @@ import { contextualUpdatesPath } from "@wisp-embed/protocol/contextualUpdate";
 import { conversationPath, conversationRecordSchema } from "@wisp-embed/protocol/conversation";
 import type { ConversationRecord, Entry } from "@wisp-embed/protocol/conversation";
 import { imagePath } from "@wisp-embed/protocol/image";
-import { turnPath } from "@wisp-embed/protocol/turn";
-import type { ToolCall, ToolResult } from "@wisp-embed/protocol/turn";
+import { streamFailureReasons, turnPath } from "@wisp-embed/protocol/turn";
+import type { StreamFailureReason, ToolCall, ToolResult } from "@wisp-embed/protocol/turn";
 import { readCapabilities } from "./capabilities.js";
 import { checkedContextualUpdates, keptContextualUpdates } from "./contextualUpdates.js";
-import { storedState } from "./conversationState.js";
+import { confirmStored, creationSettled, storedState } from "./conversationState.js";
 import type { Chain, ConversationState, TurnDraft } from "./conversationState.js";
 import { checkedText, imageMessage, readImageFile } from "./messageImages.js";
 import { inConversationOrder } from "./sendQueue.js";
@@ -14,7 +14,7 @@ import { interruptedResults, notRunWhileClosing } from "./toolOutcomes.js";
 import { startRound } from "./toolRound.js";
 import type { ToolHandler } from "./toolRound.js";
 import { anySignal, expectOK, parsed, RequestFailed } from "./transport.js";
-import type { Transport } from "./transport.js";
+import type { LocalFailureReason, Transport } from "./transport.js";
 import { deliverTurn } from "./turnDelivery.js";
 import type { DeliveryOptions, DeliveryTarget, Read } from "./turnDelivery.js";
 import { aborted, failedOutcome, failedSendOutcome } from "./turnStream.js";
@@ -28,9 +28,12 @@ export interface MessageOptions extends DeliveryOptions {
 export interface Conversation {
   conversationID: string;
   sendMessage: (text: string, options?: MessageOptions) => Promise<TurnOutcome>;
-  addContextualUpdate: (text: string) => Promise<void>;
-  read: () => Promise<ConversationRecord>;
-  readImage: (sequence: number, position: number) => Promise<Blob>;
+  addContextualUpdate: (text: string, signal?: AbortSignal) => Promise<void>;
+  read: (signal?: AbortSignal) => Promise<ConversationRecord>;
+  readHistory: (signal?: AbortSignal, options?: { observeStatus?: false }) => Promise<ConversationRecord>;
+  readImage: (sequence: number, position: number, signal?: AbortSignal) => Promise<Blob>;
+  creationSettled: () => Promise<void>;
+  abandon: () => void;
 }
 
 
@@ -97,13 +100,18 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
     activeTurnIDs.add(turnID);
   };
   let request = first;
+  let recovered: true | undefined;
   try {
     for (;;) {
+      if (request.toolResults) {
+        options.onEvent?.({ kind: "tool.results", turnID: request.toolResults.turnID, results: request.toolResults.results, recovered });
+      }
       const ended = await deliverTurn(target, request, options, own);
       if (ended.status !== "toolResultsRequired") {
         return ended;
       }
       own(ended.turnID);
+      recovered = ended.recovered;
       if (ended.recovered) {
         request = { toolResults: { turnID: ended.turnID, results: interruptedResults(ended.calls) } };
         continue;
@@ -164,6 +172,10 @@ async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOp
   return { outcome, closed };
 }
 
+function isLocal(reason: StreamFailureReason | LocalFailureReason): reason is LocalFailureReason {
+  return !(streamFailureReasons as readonly string[]).includes(reason);
+}
+
 function isRefused(outcome: TurnOutcome, code?: string): boolean {
   return outcome.status === "failed" && outcome.httpStatus === 409 && (code === undefined || outcome.code === code);
 }
@@ -172,11 +184,11 @@ export function createConversationHandle(context: ConversationContext, conversat
   const { transport, assistantID } = context;
   const state = context.conversations.get(conversationID.toLowerCase()) ?? storedState();
   context.conversations.set(conversationID.toLowerCase(), state);
-  const fetchRecord: Read = async (signal) => {
-    const response = await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "GET", signal }), 200);
+  const fetchRecord: Read = async (signal, observeStatus) => {
+    const response = await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "GET", signal, observeStatus }), 200);
     const record = await parsed(response, conversationRecordSchema);
     if (record.entries.length > 0 || record.runningMessageID === null) {
-      state.needsCreation = false;
+      confirmStored(state);
     }
     return record;
   };
@@ -205,35 +217,47 @@ export function createConversationHandle(context: ConversationContext, conversat
   };
   return {
     conversationID,
-    read: async () => {
-      const record = await fetchRecord();
+    readHistory: (signal, options = {}) => fetchRecord(signal, options.observeStatus),
+    creationSettled: () => creationSettled(state),
+    abandon: () => {
+      state.needsCreation = false;
+      state.pending.splice(0);
+    },
+    read: async (signal) => {
+      const record = await fetchRecord(signal);
       if (!staleRound(record, context)) {
         return record;
       }
-      return inConversationOrder(state, transport.closing, async () => {
-        if (transport.closing.aborted) {
+      const stopped = anySignal(transport.closing, signal);
+      return inConversationOrder(state, stopped, async () => {
+        if (stopped.aborted) {
           throw new RequestFailed("aborted");
         }
         return inChain(state, state.sendCount, async (chain) => {
-          await closeStaleRound(target, chain, {});
-          return fetchRecord();
+          const closure = await closeStaleRound(target, chain, { signal });
+          if (closure && !closure.closed && closure.outcome.status === "failed" && isLocal(closure.outcome.reason)) {
+            const { reason, httpStatus, code, retryAt } = closure.outcome;
+            throw new RequestFailed(reason, httpStatus, code, retryAt);
+          }
+          return fetchRecord(signal, false);
         });
       });
     },
-    addContextualUpdate: async (text) => {
+    addContextualUpdate: async (text, signal) => {
       const body = JSON.stringify({ contextualUpdates: checkedContextualUpdates([text]) });
-      await inConversationOrder(state, transport.closing, async () => {
-        if (transport.closing.aborted) {
+      const stopped = anySignal(transport.closing, signal);
+      await inConversationOrder(state, stopped, async () => {
+        if (stopped.aborted) {
           throw new RequestFailed("aborted");
         }
         if (state.needsCreation || state.pending.length > 0) {
           state.pending = keptContextualUpdates([...state.pending, text]);
           return;
         }
-        await expectOK(await transport.send(contextualUpdatesPath(assistantID, conversationID), { method: "POST", body }), 204);
+        await expectOK(await transport.send(contextualUpdatesPath(assistantID, conversationID), { method: "POST", body, signal }), 204);
       });
     },
-    readImage: (sequence, position) => readImageFile(transport, imagePath(assistantID, conversationID, sequence, position)),
+    readImage: (sequence, position, signal) => readImageFile(transport, imagePath(assistantID, conversationID, sequence, position), signal),
     sendMessage: (text, options = {}) => {
       let request: TurnDraft;
       try {

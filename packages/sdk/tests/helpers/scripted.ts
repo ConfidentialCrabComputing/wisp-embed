@@ -12,7 +12,7 @@ afterEach(() => {
   }
 });
 
-export type Answer = (body: string) => Response;
+export type Answer = (body: string) => Response | Promise<Response>;
 
 export function sse(events: Record<string, unknown>[]): Response {
   const text = events.map((event, index) => `id: ${index + 1}\ndata: ${JSON.stringify({ seq: index + 1, ...event })}\n\n`).join("");

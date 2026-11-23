@@ -21,7 +21,7 @@ Sign-up is closed. Only Wisp's Operator creates an Organization, with the `x-wis
 |---|---|---|
 | `POST /v1/operator/organizations` | `{name, monthlyTokenLimit}` | 201: the Organization and its `bootstrapKey`, whose `key` is shown only here |
 | `PUT /v1/operator/organizations/{organizationID}/monthly-token-limit` | `{monthlyTokenLimit}` | 200: the Organization |
-| `GET /v1/operator/usage?month=YYYY-MM` | | 200 `{month, rows: [{organizationID, assistantID, modelID, inputTokens, cachedInputTokens, outputTokens, records, estimatedRecords}]}`, the current UTC month by default |
+| `GET /v1/operator/usage?month=YYYY-MM` | | 200 `{month, rows: [{organizationID, assistantID, modelID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds, records, estimatedRecords}]}`, the current UTC month by default |
 
 The Organization uses its bootstrap key to create its own keys, then revokes it. The service refuses to revoke the Organization's last key that reaches every Assistant, so an Organization cannot lock itself out.
 
@@ -40,7 +40,7 @@ These routes carry prompts, so ADR 0001 puts them behind the encrypted channel: 
 | `DELETE /v1/assistants/{assistantID}` | 204 |
 | `POST /v1/api-keys` `{name, assistantIDs?}` | 201: the key's metadata and its `key`, shown only here |
 | `GET /v1/api-keys` | `{apiKeys: [{keyID, name, assistantIDs, createdAt, lastUsedAt}]}` |
-| `GET /v1/usage` | this UTC month: `{month, organization: {monthlyTokenLimit, usedTokens, remainingTokens}, assistants: [{assistantID, inputTokens, cachedInputTokens, outputTokens}]}`. `remainingTokens` also leaves out what Turns in flight hold. Every key sees the Organization's totals; a key limited to some Assistants sees only their rows |
+| `GET /v1/usage` | this UTC month: `{month, organization: {monthlyTokenLimit, usedTokens, remainingTokens}, assistants: [{assistantID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds}]}`. `remainingTokens` also leaves out what Turns in flight hold. Every key sees the Organization's totals; a key limited to some Assistants sees only their rows |
 | `DELETE /v1/api-keys/{keyID}` | 204: the key is refused from its next request on. 409 for the Organization's last key that reaches every Assistant. |
 | `GET /v1/models` | `{models: [{modelID, label, default, images, price, regions}]}`, for any key |
 | `POST /v1/assistants/{assistantID}/session-tokens` `{endUserID, promptVariables?}` | 201 `{token, expiresAt, expiresIn}`, for a key that reaches the Assistant |
@@ -149,7 +149,7 @@ Every browser route below takes `Authorization: Bearer wst_…`. It reaches only
 | `POST /v1/assistants/{assistantID}/conversations/{conversationID}/turns` | the Turn, as server-sent events |
 | `POST /v1/assistants/{assistantID}/conversations/{conversationID}/contextual-updates`, body `{contextualUpdates}` | 204 |
 | `GET /v1/assistants/{assistantID}/conversations/{conversationID}/images/{sequence}/{position}` | the image's bytes, with its type |
-| `GET /v1/assistants/{assistantID}/capabilities` | `{maxMessageBytes, images: {readable, mediaTypes, maxImageBytes, maxImagesPerMessage}}` |
+| `GET /v1/assistants/{assistantID}/capabilities` | `{maxMessageBytes, images: {readable, mediaTypes, maxImageBytes, maxImagesPerMessage}, dictation}` |
 
 - **Listing:**
   - Newest message first, 20 per page, with an opaque keyset cursor.
@@ -197,6 +197,18 @@ Each Assistant has its own Knowledge Base. The Organization's backend manages it
   - **Query:** the latest End User message, then the one before it, joined by a newline, each cut to half of the model's 512 tokens and 2,000 characters with the `query: ` framing counted; a tool results Turn uses the same two messages. Embedded once with the pinned model, in the service's process (the indexer has its own, in its child); at most 4 Turns load and embed at once; the others wait without holding a Knowledge Base, and one whose deadline passes while it waits gets nothing and fails `modelFailed`.
   - **Selection:** every passage's dot product with the query; the Runtime's relative cutoff (above zero and within 0.05 of the best), then at least `KNOWLEDGE_MIN_SCORE` (0.82), at most 10, best first. The Runtime selects with the cutoff alone, which always keeps a best candidate. On the committed help-center fixture, the pinned model gives full questions in English or Spanish and terse ones such as "cancel sub" at least 0.842, and unrelated questions at most 0.784. The two bands overlap below 0.82, though: the right passage of some cross-language or terse questions scores 0.788 to 0.819 (French, Chinese and Japanese ones, "where's my order") and is given up, while a wrong or unrelated best passage reaches 0.812 (a Russian question answered with account deletion, "I can't log in", "Can you help me?"). 0.82 keeps precision over recall: such a question gets no reference material rather than the wrong one. A test keeps each of these questions on its side.
   - **Failures:** a load, integrity, model or inference failure ends the Turn `knowledgeBaseUnavailable`, stored like any outcome, without a model call, even when the deadline has also passed; retrieval that succeeds but uses up `TURN_TIMEOUT_MS` (measured on the monotonic clock) ends it `modelFailed`, also without one. Inference is awaited even past the deadline, since it cannot be stopped, and no model POST starts once the deadline has passed: the Turn checks it on the monotonic clock right before each POST, the overflow retry and the fallback provider included. Like every outcome inside a seal, these are not logged.
+
+## Dictation
+
+`POST /v1/assistants/{assistantID}/dictations` takes one whole clip, `audio/webm` or `audio/mp4`, under the Session Token, and answers 200 `{text}` for the End User to send. It never creates or changes a Conversation and starts no Turn.
+
+- **Checks, before the proxy is called:** an Assistant with `dictation` off answers 403 `dictationOff` before the clip is read. Another media type is 415. Over 4 MiB, or over 120 s, is 413 `clipTooLong`; an empty clip, a missing WebM or MP4 signature, or a duration that cannot be read is 400 `invalidClip`.
+- **Duration without decoding audio** (`src/clipDuration.ts`, `clipWebm.ts`, `clipMp4.ts`): the latest of the container's timestamps: for WebM the declared Duration and the end of the last block (its BlockDuration, or its frames at the track's DefaultDuration, or, when nothing gives it, at 120 ms, the longest Opus frame), Segments and Clusters of unknown size included, as MediaRecorder writes them, a Cluster ending only at a Segment-level element and needing exactly one Timestamp, wherever it sits, and one track only, as MediaRecorder writes audio; for MP4 the movie and media headers, the sample table and the end of the last fragment, a fragment without a decode time starting where the track's samples so far end. The parse is bounded (depth 8, 200,000 elements, 64-bit values checked) and refuses truncated or timeless files, a Cluster child it does not know, an MP4 sample without a positive duration (in a sample table or a run), and a fragment's decode time after its run or given twice. Timestamps can be forged: the seconds the proxy bills are the backstop, and a clip billed over 120 s is recorded but its text withheld (413 `clipTooLong`).
+- **One at a time:** a second dictation by the same End User of the Organization, from any client or Assistant, answers 409 `dictationInProgress` while one runs. The lock lives in the instance's memory, so two instances do not share it.
+- **Proxy:** the clip goes as multipart `file` and `model` to wisp-proxy's `/v1/audio/transcriptions`, with the service's proxy credential, behind the attestation gate, redirects refused, within `TRANSCRIPTION_TIMEOUT_MS` (30 s). `TRANSCRIPTION_MODEL` is the only model setting (`<proxy model id>,<provider>,<upstream model>`, `whisper-large-v3,redpill,openai/whisper-large-v3` by default, the dictation evaluation's preregistered choice); there is none per Assistant and no fallback provider. An answer that names another model, provider or upstream model, or bills seconds without a usable text, returns no text; its billed seconds are still recorded.
+- **Refusals:** the proxy's 429 `busy` is 503 `busy` with its `Retry-After` in whole seconds (from seconds or an HTTP date; without one it is `dictationUnavailable`), and 429 `rate_limited` is `busy` with 5 s, a service policy. A file the provider refuses is 400 `invalidClip`. Every other failure (unverified provider, quota, timeout, unavailable provider, mismatched model, redirect) is 502 `dictationUnavailable`, without the proxy's body.
+- **Ledger:** the seconds the proxy bills are recorded as a `dictation` row (migration `011`: nullable `seconds`, zero tokens, attempt 0, by a dictation id the service makes) before the text is returned; no text is returned if the row cannot be written. They show as `dictatedSeconds` in `GET /v1/usage` and the operator's monthly report, and count against no token limit.
+- **Privacy:** audio and text stay in the request's memory; only the ledger row is written, and nothing is logged inside the sealed request.
 
 ## Encryption at rest
 
@@ -340,6 +352,8 @@ pnpm --filter @wisp-embed/service start
 | `EMBEDDING_MODEL_DIR` | The pinned embedding model; default `models/multilingual-e5-small` in this package. |
 | `KNOWLEDGE_MIN_SCORE` | Lowest similarity a retrieved passage needs, from -1 to 1; default 0.82. |
 | `KNOWLEDGE_CACHE_BYTES` | Memory for decrypted Knowledge Bases in one instance; default 536870912 (512 MiB). |
+| `TRANSCRIPTION_MODEL` | `<proxy model id>,<provider>,<upstream model>` of the dictation model; default `whisper-large-v3,redpill,openai/whisper-large-v3`. |
+| `TRANSCRIPTION_TIMEOUT_MS` | Longest wait for one transcription from the proxy; default 30000. |
 | `PROXY_ATTESTATION` | `on` (default) or `off`, the latter only for a loopback `PROXY_URL`. |
 | `PROXY_PINS_URL`, `PROXY_PINS_PUBLIC_KEY` | The proxy's signed pins and their Ed25519 key (SPKI PEM or raw base64); the Runtime's by default (`https://pins.usewisp.io/signed-pins.json`). |
 | `PCCS_URL` | Intel collateral for the proxy's quote; default Phala's `https://pccs.phala.network/tdx/certification/v4`. |

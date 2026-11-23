@@ -160,7 +160,7 @@ describe("images in the model request", () => {
     expect((await stack.client.capabilities()).images).toEqual({ readable: true, mediaTypes: ["image/jpeg", "image/png", "image/webp"], maxImageBytes: 2 * 1024 * 1024, maxImagesPerMessage: 5 });
     const replaced = await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ model: "fake-other" }) });
     expect(replaced.status).toBe(200);
-    expect(await stack.client.capabilities()).toEqual({ maxMessageBytes: 16_384, images: { readable: false, mediaTypes: ["image/jpeg", "image/png", "image/webp"], maxImageBytes: 2 * 1024 * 1024, maxImagesPerMessage: 0 } });
+    expect(await stack.client.capabilities()).toEqual({ maxMessageBytes: 16_384, images: { readable: false, mediaTypes: ["image/jpeg", "image/png", "image/webp"], maxImageBytes: 2 * 1024 * 1024, maxImagesPerMessage: 0 }, dictation: false });
     stack.sdkRequests.length = 0;
     await expect(stack.conversation.sendMessage("Another", { images: [file(png, "image/png")] })).rejects.toMatchObject({ reason: "imagesNotReadable" });
     expect(stack.sdkRequests).toHaveLength(1);

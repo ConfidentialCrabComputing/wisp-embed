@@ -9,6 +9,8 @@ import { createHttp } from "./http.js";
 import type { Environment } from "./http.js";
 import type { KnowledgeIndexer } from "./knowledgeIndexer.js";
 import type { KnowledgeRetriever } from "./knowledgeRetrieval.js";
+import { registerDictationRoute } from "./dictationRoute.js";
+import type { TranscriptionSettings } from "./config.js";
 import { registerKnowledgeRoutes } from "./knowledgeRoutes.js";
 import type { Keyring } from "./rootKey.js";
 import { StoredDataIntegrityError } from "./sealedBox.js";
@@ -31,6 +33,7 @@ export interface AppDependencies {
   turnTimeoutMs: number;
   knowledgeIndexer: Pick<KnowledgeIndexer, "enqueue">;
   knowledgeRetriever: KnowledgeRetriever;
+  transcription: TranscriptionSettings;
 }
 
 export function createApp(dependencies: AppDependencies): Hono<Environment> {
@@ -47,6 +50,7 @@ export function createApp(dependencies: AppDependencies): Hono<Environment> {
   registerCapabilitiesRoute(app, http, dependencies);
   registerUsageRoutes(app, http, dependencies);
   registerKnowledgeRoutes(app, http, dependencies);
+  registerDictationRoute(app, http, dependencies);
   app.notFound((context) => http.fail(context, 404, "routeNotFound"));
   app.onError((error, context) => {
     if (error instanceof StoredDataIntegrityError) {

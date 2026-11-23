@@ -11,6 +11,7 @@
     "./contextualUpdate": "./src/contextualUpdate.ts",
     "./image": "./src/image.ts",
     "./capabilities": "./src/capabilities.ts",
+    "./dictation": "./src/dictation.ts",
     "./imageHeader": "./src/imageHeader.ts",
     "./channelConstants": "./src/channelConstants.ts",
     "./channelBytes": "./src/channelBytes.ts",

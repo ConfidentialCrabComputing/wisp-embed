@@ -66,7 +66,7 @@ describe("the usage ledger", () => {
     const expected = { assistant_id: stack.assistant.assistantID, end_user_hash: scope().endUserHash, model_id: "fake-model", input_tokens: 10, cached_input_tokens: 0, output_tokens: 2, estimated: false };
     expect(turn).toMatchObject({ kind: "turn", attempt: 0, ...expected });
     expect(title).toMatchObject({ kind: "title", attempt: 0, turn_id: turn?.turn_id, ...expected });
-    expect(Object.keys(turn ?? {}).sort()).toEqual(["assistant_id", "attempt", "cached_input_tokens", "created_at", "end_user_hash", "estimated", "input_tokens", "kind", "model_id", "organization_id", "output_tokens", "turn_id"]);
+    expect(Object.keys(turn ?? {}).sort()).toEqual(["assistant_id", "attempt", "cached_input_tokens", "created_at", "end_user_hash", "estimated", "input_tokens", "kind", "model_id", "organization_id", "output_tokens", "seconds", "turn_id"]);
     expect((await database.query("SELECT 1 FROM usage_holds WHERE organization_id = $1", [stack.organization.organizationID])).rows).toEqual([]);
   });
 

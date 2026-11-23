@@ -88,9 +88,12 @@ export function sealedFetch(inner: typeof fetch, base = "https://embed.example")
       return Response.json({ error: "bad_frame" }, { status: 400 });
     }
     const head = opened.head as RequestHead;
-    let innerBody: string | undefined;
+    let innerBody: string | Uint8Array<ArrayBuffer> | undefined;
     if (opened.body.length > 0) {
       innerBody = fromUTF8(opened.body);
+    }
+    if ((head.headers["content-type"] ?? "").startsWith("audio/")) {
+      innerBody = new Uint8Array(opened.body);
     }
     const answer = await inner(`${base}${head.path}`, { method: head.method, headers: head.headers, body: innerBody, signal: init?.signal });
     return new Response(sealedStream(keys, opened.counter, answer), sse);

@@ -48,8 +48,8 @@ describe("usage", () => {
     await seed(organizationID, second, "fake-other", [5_000, 0, 500], false, nextMonth);
     await seed(elsewhere.organizationID, (await createTestAssistant(stack.service.url, elsewhere.bootstrapKey.key)).assistantID, "fake-model", [9, 0, 9]);
     const totals = { monthlyTokenLimit: 1_000_000_000, usedTokens: 385, remainingTokens: 1_000_000_000 - 385 };
-    const firstTotals = { assistantID: first, inputTokens: 150, cachedInputTokens: 40, outputTokens: 15 };
-    const secondTotals = { assistantID: second, inputTokens: 200, cachedInputTokens: 0, outputTokens: 20 };
+    const firstTotals = { assistantID: first, inputTokens: 150, cachedInputTokens: 40, outputTokens: 15, dictatedSeconds: 0 };
+    const secondTotals = { assistantID: second, inputTokens: 200, cachedInputTokens: 0, outputTokens: 20, dictatedSeconds: 0 };
     const full = await call(stack.service.url, "GET", "/v1/usage", { key: stack.key });
     expect(full).toMatchObject({ status: 200, body: { month: month(0), organization: totals } });
     expect((full.body as { assistants: unknown[] }).assistants).toEqual([firstTotals, secondTotals].sort((a, b) => a.assistantID.localeCompare(b.assistantID)));
@@ -72,12 +72,12 @@ describe("usage", () => {
       200,
       month(0),
       [
-        { organizationID, assistantID, modelID: "fake-model", inputTokens: 150, cachedInputTokens: 40, outputTokens: 15, records: 2, estimatedRecords: 1 },
-        { organizationID, assistantID, modelID: "fake-other", inputTokens: 7, cachedInputTokens: 0, outputTokens: 1, records: 1, estimatedRecords: 0 },
+        { organizationID, assistantID, modelID: "fake-model", inputTokens: 150, cachedInputTokens: 40, outputTokens: 15, dictatedSeconds: 0, records: 2, estimatedRecords: 1 },
+        { organizationID, assistantID, modelID: "fake-other", inputTokens: 7, cachedInputTokens: 0, outputTokens: 1, dictatedSeconds: 0, records: 1, estimatedRecords: 0 },
       ],
     ]);
     const previous = await report(`?month=${month(-1)}`);
-    expect([previous.body.month, mine(previous.body.rows)]).toEqual([month(-1), [{ organizationID, assistantID, modelID: "fake-model", inputTokens: 1_000, cachedInputTokens: 0, outputTokens: 100, records: 1, estimatedRecords: 0 }]]);
+    expect([previous.body.month, mine(previous.body.rows)]).toEqual([month(-1), [{ organizationID, assistantID, modelID: "fake-model", inputTokens: 1_000, cachedInputTokens: 0, outputTokens: 100, dictatedSeconds: 0, records: 1, estimatedRecords: 0 }]]);
     expect(await report("?month=1999-01")).toMatchObject({ status: 200, body: { month: "1999-01", rows: [] } });
     expect((await report("?month=2026-13")).status).toBe(400);
     expect((await call(stack.service.url, "GET", "/v1/operator/usage", { key: stack.key })).status).toBe(401);

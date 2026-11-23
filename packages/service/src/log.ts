@@ -1,4 +1,5 @@
 import type { ChannelErrorCode } from "@wisp-embed/protocol/channelConstants";
+import type { DictationRefusal } from "@wisp-embed/protocol/dictation";
 
 export type Outcome =
   | "assistantNotFound"
@@ -44,6 +45,7 @@ export type Outcome =
   | "knowledgeBaseFull"
   | "knowledgeFileNotFound"
   | "knowledgeIndexFailed"
+  | DictationRefusal
   | ProxyCheckOutcome;
 
 export type ProxyCheckOutcome =

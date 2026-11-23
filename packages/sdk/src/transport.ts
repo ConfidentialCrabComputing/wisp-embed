@@ -29,7 +29,7 @@ export function isResponse(answer: Answer): answer is Response {
 }
 
 export interface Transport {
-  send: (path: string, init: { method: string; body?: string; accept?: string; signal?: AbortSignal }) => Promise<Answer>;
+  send: (path: string, init: { method: string; body?: string | Blob; contentType?: string; accept?: string; signal?: AbortSignal }) => Promise<Answer>;
   closing: AbortSignal;
   status: () => ChannelStatus;
 }
@@ -97,13 +97,13 @@ export function createTransport(options: TransportOptions): Transport & { close:
   const channel = createChannel({ serviceURL: options.serviceURL, verification: options.verification, fetch: options.fetch, generation: keeper.generation, onAttestationFailed: keeper.close });
   const closing = new AbortController();
   const failedForGood = () => channel.status() === "attestationFailed";
-  const attempt = async (token: string, path: string, init: Parameters<Transport["send"]>[1], signal: AbortSignal): Promise<Answer> => {
+  const attempt = async (token: string, path: string, init: Parameters<Transport["send"]>[1], body: Uint8Array | string | undefined, signal: AbortSignal): Promise<Answer> => {
     const headers: Record<string, string> = { authorization: `Bearer ${token}`, accept: init.accept ?? "application/json" };
-    if (init.body !== undefined) {
-      headers["content-type"] = "application/json";
+    if (body !== undefined) {
+      headers["content-type"] = init.contentType ?? "application/json";
     }
     try {
-      return await channel.request({ method: init.method, path, headers, body: init.body, signal });
+      return await channel.request({ method: init.method, path, headers, body, signal });
     } catch {
       return { failure: "aborted" };
     }
@@ -119,6 +119,12 @@ export function createTransport(options: TransportOptions): Transport & { close:
       if (failedForGood()) {
         return { failure: "attestationFailed" };
       }
+      let body: Uint8Array | string | undefined;
+      if (init.body instanceof Blob) {
+        body = new Uint8Array(await init.body.arrayBuffer());
+      } else {
+        body = init.body;
+      }
       let token = await unlessStopped(keeper.usable());
       if (signal.aborted) {
         return { failure: "aborted" };
@@ -129,7 +135,7 @@ export function createTransport(options: TransportOptions): Transport & { close:
       if (!token) {
         return { failure: "unauthenticated" };
       }
-      let answer = await attempt(token, path, init, signal);
+      let answer = await attempt(token, path, init, body, signal);
       if (!isResponse(answer)) {
         return answer;
       }
@@ -145,7 +151,7 @@ export function createTransport(options: TransportOptions): Transport & { close:
         if (!token) {
           return { failure: "unauthenticated" };
         }
-        answer = await attempt(token, path, init, signal);
+        answer = await attempt(token, path, init, body, signal);
         if (!isResponse(answer)) {
           return answer;
         }

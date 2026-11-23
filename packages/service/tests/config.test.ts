@@ -38,7 +38,14 @@ describe("parseConfig", () => {
       embeddingModelDirectory: expect.stringMatching(/packages\/service\/models\/multilingual-e5-small$/),
       knowledgeMinScore: 0.82,
       knowledgeCacheBytes: 536_870_912,
+      transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 30_000 },
     });
+    expect(parseConfig({ ...environment, TRANSCRIPTION_MODEL: "voxtral, redpill, mistralai/voxtral-small-24b-2507", TRANSCRIPTION_TIMEOUT_MS: "10000" })).toMatchObject({
+      transcription: { modelID: "voxtral", provider: "redpill", upstreamModel: "mistralai/voxtral-small-24b-2507", timeoutMs: 10_000 },
+    });
+    for (const TRANSCRIPTION_MODEL of ["whisper", "whisper,redpill", "a,b,c,d", ",redpill,x"]) {
+      expect(() => parseConfig({ ...environment, TRANSCRIPTION_MODEL }), TRANSCRIPTION_MODEL).toThrow();
+    }
     expect(parseConfig({ ...environment, KNOWLEDGE_MIN_SCORE: "0.9", KNOWLEDGE_CACHE_BYTES: "1048576" })).toMatchObject({ knowledgeMinScore: 0.9, knowledgeCacheBytes: 1_048_576 });
     expect(() => parseConfig({ ...environment, KNOWLEDGE_MIN_SCORE: "1.5" })).toThrow();
     expect(() => parseConfig({ ...environment, KNOWLEDGE_CACHE_BYTES: "0" })).toThrow();

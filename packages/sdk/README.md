@@ -9,7 +9,10 @@ await conversation.addContextualUpdate("Selected invoice INV-42");   // stored, 
 await conversation.sendMessage("Hi", { onEvent, contextualUpdates }); // { status: "completed", text }, { status: "failed", reason } or { status: "limit", scope, retryAt }
 await conversation.sendMessage("This invoice", { images: [file] });  // JPEG, PNG or WEBP Blobs
 await conversation.readImage(sequence, position);                   // a Blob of the image's type
-await client.capabilities();                                         // { maxMessageBytes, images: { readable, … } }
+await client.capabilities();                                         // { maxMessageBytes, images: { readable, … }, dictation }
+await client.dictation.start();                                      // asks for the microphone and records
+client.dictation.stop();                                             // sends the clip; the text arrives in the snapshot's result
+client.dictation.subscribe(() => render(client.dictation.getSnapshot())); // { state, level, result? }
 await client.listConversations({ cursor });
 await client.openConversation(conversationID).read();
 await client.deleteConversation(conversationID);
@@ -30,6 +33,10 @@ client.close();
 - **Images:** `sendMessage(text, {images})` takes `Blob`s (a `File` is one) whose `type` is their media type. It reads the Assistant's capabilities, then runs the service's checks on each file's bytes and refuses, before sending anything, with an `InvalidMessage` (from `@wisp-embed/sdk/messageImages`) whose `reason` is `imagesNotReadable`, `tooManyImages`, `imageTypeNotAllowed`, `imageTooLarge`, `imageTypeMismatch`, `imageTruncated` or `imageMalformed`, with the image's `imageIndex`. A text over 16 KB is refused the same way (`textTooLong`) before any request. A failed capabilities read is the send's failed outcome.
   - The message takes its place in the Conversation's order when called, but stops a running round only once its images pass: a refused one stops nothing, and a message sent meanwhile still comes after it.
   - `readImage(sequence, position)` reads one image of the history when the UI needs it.
+- **Dictation:** `client.dictation` records one clip at a time and is shaped for `useSyncExternalStore`: `getSnapshot()` gives `{state, level, result?}`, `state` going `idle → starting → recording → transcribing → idle`, `level` the input level from 0 to 1 while recording, never any text before the end.
+  - `start()` reads the capabilities first and refuses an Assistant with dictation off (`dictationOff`) or a browser without WebM/Opus or MP4 recording (`unsupported`) before asking for the microphone; a denied microphone is `microphoneDenied`. Recording uses MediaRecorder and stops by itself at 119 s.
+  - `stop()` measures the clip from the recorder's own start and stop events, refuses one under 0.5 s (`clipTooShort`) or over 120 s (`clipTooLong`) without sending it, and otherwise sends it whole through the encrypted channel. `result` is `{kind: "text", text}` or `{kind: "refused", reason, retryAt?}`, `reason` being the service's code (`busy` carries `retryAt` from `Retry-After`) or `failed`; it is cleared by the next `start()`.
+  - `cancel()` and `client.close()` stop the microphone's tracks and the AudioContext, drop the clip, abort a request under way (which may already have reached the service) and make a late microphone grant or answer a no-op.
 - **Failures:** a refused request is `refused` with `httpStatus` and the service's `code` (such as `turnInProgress`); a 401 is `unauthenticated` with its code. Channel outcomes are `requestRejected`, `responseLost`, `streamBroken`, `busy`, `tooLarge`, `channelFailed` and `attestationFailed`, with `retryAt` (an ISO time) when the service gave one. `aborted` is the caller's abort or `close()`.
 - **Deleted Conversation:** a Conversation deleted during a Turn, by the retention sweep or by the End User, ends it with `{status: "failed", reason: "conversationDeleted"}` while its stream lasts. When the stream was lost first, or for a results Turn sent after the deletion, the same deletion is `{status: "failed", reason: "refused", httpStatus: 404, code: "conversationNotFound"}`. A host handles both.
 - **Limits:** a Turn refused by a limit resolves `{status: "limit", scope, retryAt}`, so the Organization can tell the End User when to come back. When it answers a round's results, the chain ends there; the results are stored, and the next message's request reads them.

@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { answerTranscription, defaultTranscriber } from "./fakeTranscription.js";
+import type { Transcriber, TranscriptionInput } from "./fakeTranscription.js";
 import { createServer } from "node:http";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -38,6 +40,7 @@ export interface RecordedRequest {
 export interface FakeProxy {
   url: string;
   requests: RecordedRequest[];
+  transcriptions: TranscriptionInput[];
   grants: string[];
   issued: string[];
   disconnects: () => number;
@@ -54,6 +57,7 @@ export interface FakeProxy {
     titleFailure?: "cutShort" | "slow";
     responder?: Responder;
     attestation?: AttestationAnswer;
+    transcriber?: Transcriber;
   }) => void;
   revokeChain: () => void;
   close: () => Promise<void>;
@@ -84,6 +88,8 @@ export function isTitleRequest(body: string): boolean {
  */
 export async function startFakeProxy(): Promise<FakeProxy> {
   const requests: RecordedRequest[] = [];
+  const transcriptions: TranscriptionInput[] = [];
+  let transcriber: Transcriber = defaultTranscriber;
   const grants: string[] = [];
   const issued: string[] = [];
   const used = new Set<string>();
@@ -216,7 +222,8 @@ export async function startFakeProxy(): Promise<FakeProxy> {
     const chunks: Buffer[] = [];
     incoming.on("data", (part: Buffer) => chunks.push(part));
     incoming.on("end", () => {
-      const body = Buffer.concat(chunks).toString("utf8");
+      const raw = Buffer.concat(chunks);
+      const body = raw.toString("utf8");
       const authorization = String(incoming.headers["x-wisp-proxy-auth"] ?? "");
       const authValid = authorization.startsWith("Bearer ") && verifyJWT(authorization.slice("Bearer ".length), { issuer: url, audience: clientID });
       const recorded = { method: incoming.method ?? "", path: incoming.url ?? "", headers: incoming.headers, body, authValid };
@@ -229,6 +236,12 @@ export async function startFakeProxy(): Promise<FakeProxy> {
         response.writeHead(attestation.status, { "content-type": "application/json", ...attestation.headers }).end(JSON.stringify(attestation.body ?? {}));
         return;
       }
+      if (recorded.path === "/v1/audio/transcriptions") {
+        void answerTranscription({ url: `${url}${recorded.path}`, contentType: String(recorded.headers["content-type"] ?? ""), raw, authValid: recorded.authValid }, transcriber, transcriptions, response).catch(() =>
+          response.socket?.destroy(),
+        );
+        return;
+      }
       void chat(recorded, response);
     });
   });
@@ -237,6 +250,7 @@ export async function startFakeProxy(): Promise<FakeProxy> {
   return {
     url,
     requests,
+    transcriptions,
     grants,
     issued,
     disconnects: () => disconnects,
@@ -253,6 +267,7 @@ export async function startFakeProxy(): Promise<FakeProxy> {
       titleDeltas = options.titleDeltas ?? titleDeltas;
       responder = options.responder ?? responder;
       attestation = options.attestation ?? attestation;
+      transcriber = options.transcriber ?? transcriber;
     },
     revokeChain() {
       currentRefreshToken = null;

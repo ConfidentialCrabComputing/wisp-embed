@@ -13,13 +13,13 @@ const capabilitiesRoute = "/v1/assistants/:assistantID/capabilities";
 export function registerCapabilitiesRoute(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; catalogue: Catalogue }): void {
   const { catalogue } = dependencies;
   app.get(capabilitiesRoute, requireSessionToken(http, dependencies), (context) => {
-    const { model, limits } = context.get("admission").assistant.document;
+    const { model, limits, dictation } = context.get("admission").assistant.document;
     const readable = (catalogue.find(model) ?? catalogue.defaultModel).images;
     let maxImagesPerMessage = 0;
     if (readable) {
       maxImagesPerMessage = limits.imagesPerMessage;
     }
-    const body: Capabilities = { maxMessageBytes, images: { readable, mediaTypes: [...imageMediaTypes], maxImageBytes: limits.imageBytes, maxImagesPerMessage } };
+    const body: Capabilities = { maxMessageBytes, images: { readable, mediaTypes: [...imageMediaTypes], maxImageBytes: limits.imageBytes, maxImagesPerMessage }, dictation };
     return http.reply(context, 200, body);
   });
 }

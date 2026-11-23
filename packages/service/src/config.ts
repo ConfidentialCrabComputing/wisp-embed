@@ -47,6 +47,25 @@ const endpoint = z
   .refine(isSafeEndpoint, { message: "must be https (http only on loopback), without query, fragment or credentials" })
   .transform((value) => value.replace(/\/$/, ""));
 
+export interface TranscriptionModel {
+  modelID: string;
+  provider: string;
+  upstreamModel: string;
+}
+
+export interface TranscriptionSettings extends TranscriptionModel {
+  timeoutMs: number;
+}
+
+const transcriptionModel = z.string().transform((value, context): TranscriptionModel => {
+  const [modelID = "", provider = "", upstreamModel = "", ...rest] = value.split(",").map((part) => part.trim());
+  if (modelID === "" || provider === "" || upstreamModel === "" || rest.length > 0) {
+    context.addIssue({ code: "custom", message: "TRANSCRIPTION_MODEL is <proxy model id>,<provider>,<upstream model>" });
+    return z.NEVER;
+  }
+  return { modelID, provider, upstreamModel };
+});
+
 const environmentSchema = z.object({
   HOST: z.string().min(1).default("127.0.0.1"),
   PORT: z.coerce.number().int().min(0).max(65535).default(8787),
@@ -80,6 +99,8 @@ const environmentSchema = z.object({
   EMBEDDING_MODEL_DIR: z.string().min(1).default(defaultEmbeddingModelDirectory),
   KNOWLEDGE_MIN_SCORE: z.coerce.number().min(-1).max(1).default(0.82),
   KNOWLEDGE_CACHE_BYTES: z.coerce.number().int().positive().default(512 * 1024 * 1024),
+  TRANSCRIPTION_MODEL: transcriptionModel.default({ modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3" }),
+  TRANSCRIPTION_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
 }).superRefine((values, context) => {
   if (values.PROXY_ATTESTATION === "off" && isRemote(values.PROXY_URL)) {
     context.addIssue({ code: "custom", path: ["PROXY_ATTESTATION"], message: "off only when PROXY_URL is on 127.0.0.1, localhost or [::1]" });
@@ -106,6 +127,7 @@ export interface ServiceConfig {
   embeddingModelDirectory: string;
   knowledgeMinScore: number;
   knowledgeCacheBytes: number;
+  transcription: TranscriptionSettings;
 }
 
 function proxyAttestation(values: z.infer<typeof environmentSchema>): ProxyAttestationSettings | "off" {
@@ -155,5 +177,6 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     embeddingModelDirectory: values.EMBEDDING_MODEL_DIR,
     knowledgeMinScore: values.KNOWLEDGE_MIN_SCORE,
     knowledgeCacheBytes: values.KNOWLEDGE_CACHE_BYTES,
+    transcription: { ...values.TRANSCRIPTION_MODEL, timeoutMs: values.TRANSCRIPTION_TIMEOUT_MS },
   };
 }

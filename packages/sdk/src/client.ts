@@ -4,6 +4,8 @@ import type { Capabilities } from "@wisp-embed/protocol/capabilities";
 import { readCapabilities } from "./capabilities.js";
 import { checkedContextualUpdates } from "./contextualUpdates.js";
 import { createConversationContext, createConversationHandle } from "./conversation.js";
+import { createDictation } from "./dictation.js";
+import type { Dictation } from "./dictation.js";
 import type { Conversation } from "./conversation.js";
 import type { ToolHandler } from "./toolRound.js";
 import type { ChannelStatus } from "./channel.js";
@@ -23,6 +25,7 @@ export interface AssistantClient {
   registerTool: (name: string, handler: ToolHandler) => void;
   unregisterTool: (name: string) => void;
   readonly status: ChannelStatus;
+  dictation: Dictation;
   close: () => void;
 }
 
@@ -31,6 +34,7 @@ export function createAssistantClient(options: ClientOptions): AssistantClient {
   const handlers = new Map<string, ToolHandler>();
   const context = createConversationContext(transport, options.assistantID, handlers);
   const open = (conversationID: string) => createConversationHandle(context, conversationID);
+  const dictation = createDictation(transport, options.assistantID);
   return {
     capabilities: () => readCapabilities(transport, options.assistantID),
     createConversation: async (creation = {}) => {
@@ -63,6 +67,10 @@ export function createAssistantClient(options: ClientOptions): AssistantClient {
     get status() {
       return transport.status();
     },
-    close: transport.close,
+    dictation,
+    close: () => {
+      dictation.close();
+      transport.close();
+    },
   };
 }

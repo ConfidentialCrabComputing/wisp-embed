@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./client": "./src/client.ts",
+    "./dictation": "./src/dictation.ts",
     "./conversation": "./src/conversation.ts",
     "./turnStream": "./src/turnStream.ts",
     "./toolRound": "./src/toolRound.ts",

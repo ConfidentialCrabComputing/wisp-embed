@@ -81,6 +81,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     turnTimeoutMs: config.turnTimeoutMs,
     knowledgeIndexer,
     knowledgeRetriever,
+    transcription: config.transcription,
     proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer, assertProxyAttested: proxyAttestation.assertProxyAttested },
   });
   const routes = createChannelRoutes(innerApp, { quoteSource: options.quoteSource ?? dstackQuoteSource(config.dstackEndpoint), log, limits: config.channelLimits });

@@ -5,6 +5,7 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     exclude: ["tests/browser/**"],
     testTimeout: 20000,
+    maxWorkers: 8,
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],

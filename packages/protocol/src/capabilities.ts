@@ -9,6 +9,7 @@ export const capabilitiesSchema = z.object({
     maxImageBytes: z.int().nonnegative(),
     maxImagesPerMessage: z.int().nonnegative(),
   }),
+  dictation: z.boolean(),
 });
 
 export type Capabilities = z.infer<typeof capabilitiesSchema>;

@@ -78,6 +78,7 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     embeddingModelDirectory: defaultEmbeddingModelDirectory,
     knowledgeMinScore: 0.82,
     knowledgeCacheBytes: 512 * 1024 * 1024,
+    transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 5_000 },
     ...overrides,
   };
 }

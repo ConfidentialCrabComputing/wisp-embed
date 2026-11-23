@@ -3,34 +3,37 @@ import { insertedRow } from "./database.js";
 import type { Queryable } from "./database.js";
 import { organizationHeld, utcBounds } from "./usageLedger.js";
 
-interface TokenTotals {
+interface UsageTotals {
   inputTokens: number;
   cachedInputTokens: number;
   outputTokens: number;
+  dictatedSeconds: number;
 }
 
 export interface CurrentUsage {
   month: string;
   organization: { monthlyTokenLimit: number; usedTokens: number; remainingTokens: number };
-  assistants: (TokenTotals & { assistantID: string })[];
+  assistants: (UsageTotals & { assistantID: string })[];
 }
 
 export interface MonthlyReport {
   month: string;
-  rows: (TokenTotals & { organizationID: string; assistantID: string; modelID: string; records: number; estimatedRecords: number })[];
+  rows: (UsageTotals & { organizationID: string; assistantID: string; modelID: string; records: number; estimatedRecords: number })[];
 }
 
 interface TotalsRow {
   input_tokens: string;
   cached_input_tokens: string;
   output_tokens: string;
+  seconds: string;
 }
 
-const totals = "sum(input_tokens)::text AS input_tokens, sum(cached_input_tokens)::text AS cached_input_tokens, sum(output_tokens)::text AS output_tokens";
+const totals =
+  "sum(input_tokens)::text AS input_tokens, sum(cached_input_tokens)::text AS cached_input_tokens, sum(output_tokens)::text AS output_tokens, coalesce(sum(seconds), 0)::text AS seconds";
 const thisMonth = "created_at >= b.month_start AND created_at < b.month_end";
 
-function tokenTotals(row: TotalsRow): TokenTotals {
-  return { inputTokens: Number(row.input_tokens), cachedInputTokens: Number(row.cached_input_tokens), outputTokens: Number(row.output_tokens) };
+function usageTotals(row: TotalsRow): UsageTotals {
+  return { inputTokens: Number(row.input_tokens), cachedInputTokens: Number(row.cached_input_tokens), outputTokens: Number(row.output_tokens), dictatedSeconds: Number(row.seconds) };
 }
 
 export async function currentUsage(db: Queryable, principal: Principal): Promise<CurrentUsage> {
@@ -56,7 +59,7 @@ export async function currentUsage(db: Queryable, principal: Principal): Promise
   return {
     month: organization.month,
     organization: { monthlyTokenLimit: limit, usedTokens: used, remainingTokens: Math.max(0, limit - used - Number(organization.held)) },
-    assistants: assistants.rows.map((assistant) => ({ assistantID: assistant.assistant_id, ...tokenTotals(assistant) })),
+    assistants: assistants.rows.map((assistant) => ({ assistantID: assistant.assistant_id, ...usageTotals(assistant) })),
   };
 }
 
@@ -79,7 +82,7 @@ export async function monthlyReport(db: Queryable, month: string | undefined): P
       organizationID: row.organization_id,
       assistantID: row.assistant_id,
       modelID: row.model_id,
-      ...tokenTotals(row),
+      ...usageTotals(row),
       records: Number(row.records),
       estimatedRecords: Number(row.estimated_records),
     })),

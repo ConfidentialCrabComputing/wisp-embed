@@ -8,7 +8,7 @@ import { sealedFetch } from "./helpers/sealedFetch.js";
 import { advance } from "./helpers/realTime.js";
 
 const capabilities = (images: Partial<{ readable: boolean; maxImageBytes: number; maxImagesPerMessage: number }> = {}) => () =>
-  json({ maxMessageBytes: 16_384, images: { readable: true, mediaTypes: ["image/jpeg", "image/png", "image/webp"], maxImageBytes: 2_097_152, maxImagesPerMessage: 5, ...images } });
+  json({ maxMessageBytes: 16_384, images: { readable: true, mediaTypes: ["image/jpeg", "image/png", "image/webp"], maxImageBytes: 2_097_152, maxImagesPerMessage: 5, ...images }, dictation: false });
 const completed = (turnID: string, text: string) => () => sse([started(turnID), { kind: "text.delta", text }, { kind: "turn.completed" }]);
 const roundEnd = { kind: "turn.toolResultsRequired" };
 const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));

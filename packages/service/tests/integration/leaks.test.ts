@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { stderrSink } from "../../src/log.js";
 import { conversationsPath } from "@wisp-embed/protocol/conversation";
@@ -9,6 +11,7 @@ import { call, operatorToken, secretOf, testDocument } from "../helpers/api.js";
 import type { CallOptions, CreatedKey, TestAssistant } from "../helpers/api.js";
 import { errorMarker } from "../helpers/fakeStreams.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
+import { sweep } from "../helpers/storage.js";
 import type { Scenario } from "../helpers/fakeStreams.js";
 import { modelRequests, postTurn, rawFrames, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
@@ -186,6 +189,46 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     expect(proxyBodies).not.toContain(endUserMarker);
     for (const token of presented) {
       expect(proxyBodies).not.toContain(token);
+    }
+  });
+
+  it("keeps dictated audio and transcripts out of every table and output, and changes no row but the ledger's", async () => {
+    const transcript = "DictatedTranscriptMarker-5d1e";
+    const clip = new Uint8Array(readFileSync(new URL("../../../../evals/dictation/data/clips/en-1-sarah.webm", import.meta.url)));
+    const database = new pg.Pool({ connectionString: fresh.url, max: 1 });
+    try {
+      await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ dictation: true }) });
+      const counts = async () =>
+        (await database.query<{ name: string }>("SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> 'usage_records' ORDER BY 1")).rows.map(
+          async ({ name }) => `${name} ${(await database.query<{ count: string }>(`SELECT count(*)::text AS count FROM "${name}"`)).rows[0]?.count}`,
+        );
+      const before = await Promise.all(await counts());
+      const answers = [
+        { status: 200, body: { text: transcript, model: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", usage: { seconds: 3.7, cost: 0 } } },
+        { status: 502, body: { code: "unverified", error: transcript } },
+      ];
+      const seen: number[] = [];
+      for (const answer of answers) {
+        stack.fake.set({ transcriber: () => answer });
+        const response = await serviceFetch(`${stack.service.url}/v1/assistants/${stack.assistant.assistantID}/dictations`, {
+          method: "POST",
+          headers: { "content-type": "audio/webm", authorization: `Bearer ${await stack.token()}` },
+          body: clip,
+        });
+        seen.push(response.status);
+        await response.text();
+      }
+      expect(seen).toEqual([200, 502]);
+      const audio = Buffer.from(clip.subarray(200, 248));
+      expect(await sweep(database, [transcript, audio])).toEqual([]);
+      const output = captured.join("\n");
+      expect(output).not.toContain(transcript);
+      expect(output).not.toContain(audio.toString("base64"));
+      expect(output).not.toContain(audio.toString("hex"));
+      expect(await Promise.all(await counts())).toEqual(before);
+      expect((await database.query("SELECT kind FROM usage_records WHERE kind = 'dictation'")).rows).toHaveLength(1);
+    } finally {
+      await database.end();
     }
   });
 });

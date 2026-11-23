@@ -50,6 +50,14 @@ export async function recordUsage(db: Queryable, scope: ConversationScope, recor
   }
 }
 
+export async function recordDictation(db: Queryable, scope: ConversationScope, dictationID: string, modelID: string, seconds: number): Promise<void> {
+  await db.query(
+    `INSERT INTO usage_records (turn_id, kind, attempt, organization_id, assistant_id, end_user_hash, model_id, input_tokens, cached_input_tokens, output_tokens, estimated, seconds)
+     VALUES ($1, 'dictation', 0, $2, $3, $4, $5, 0, 0, 0, false, $6) ON CONFLICT DO NOTHING`,
+    [dictationID, scope.organizationID, scope.assistantID, scope.endUserHash, modelID, seconds],
+  );
+}
+
 export async function placeHold(db: Queryable, scope: ConversationScope, turnID: string, tokens: number, seconds: number): Promise<void> {
   await db.query("INSERT INTO usage_holds (turn_id, organization_id, assistant_id, end_user_hash, tokens, expires_at) VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6))", [
     turnID,

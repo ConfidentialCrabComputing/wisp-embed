@@ -33,5 +33,5 @@ client.close();
 - **Deleted Conversation:** a Conversation deleted during a Turn, by the retention sweep or by the End User, ends it with `{status: "failed", reason: "conversationDeleted"}` while its stream lasts. When the stream was lost first, or for a results Turn sent after the deletion, the same deletion is `{status: "failed", reason: "refused", httpStatus: 404, code: "conversationNotFound"}`. A host handles both.
 - **Limits:** a Turn refused by a limit resolves `{status: "limit", scope, retryAt}`, so the Organization can tell the End User when to come back. When it answers a round's results, the chain ends there; the results are stored, and the next message's request reads them.
 - **One send at a time:** a message sent on a Conversation while the client is still answering an earlier one, its Client Tools included, waits for that answer.
-- **Lost streams:** a Turn recovered from history that ended on calls runs them only while they are still outstanding.
+- **Lost streams:** a Turn recovered from history that ended on calls runs them only while they are still outstanding. While the Turn holds the Conversation, a read answered `busy` or `channelFailed` is made again, not before its retry time; `attestationFailed` ends the wait.
 

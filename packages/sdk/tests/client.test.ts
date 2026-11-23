@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAssistantClient } from "../src/client.js";
 import type { AssistantClient } from "../src/client.js";
+import { channelError } from "./helpers/fakeEnclave.js";
 import { sealedFetch, trustingVerifier } from "./helpers/sealedFetch.js";
 import { advance } from "./helpers/realTime.js";
 
@@ -117,6 +118,35 @@ describe("recovering a Turn whose stream was lost", () => {
     deleted.client.close();
     const abandoned = clientAnswering([brokenStream, () => json(record([]))]);
     expect(await abandoned.client.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "streamBroken" });
+  });
+
+  it.each([
+    ["busy", { tunnel: channelError("busy", { "retry-after": "3" }) }],
+    ["channelFailed", { tunnel: channelError("unknown_channel"), handshake: channelError("busy", { "retry-after": "3" }) }],
+  ])("reads again after a %s read, not before its retry time, and resolves from the stored answer", async (_name, second: { tunnel: Response; handshake?: Response }) => {
+    const answers = [brokenStream, stored];
+    const inner = vi.fn<typeof fetch>(async () => (answers.shift() ?? (() => json({}, 500)))());
+    const sealed = sealedFetch(inner);
+    const sent = { tunnel: 0, handshake: 0 };
+    const outer: typeof fetch = async (input, init) => {
+      let route: "tunnel" | "handshake" = "tunnel";
+      if (String(input).endsWith("/v1/handshake")) {
+        route = "handshake";
+      }
+      sent[route] += 1;
+      const refusal = second[route];
+      if (sent[route] === 2 && refusal) {
+        return refusal;
+      }
+      return sealed(input, init);
+    };
+    client = createAssistantClient({ serviceURL: "https://embed.example/", assistantID: "a", getSessionToken, fetch: outer, verification: trustingVerifier });
+    const pending = client.openConversation("c").sendMessage("Hi");
+    await advance(2_800);
+    expect(inner).toHaveBeenCalledTimes(1);
+    await advance(400);
+    expect(await pending).toEqual({ status: "completed", text: "Stored" });
+    expect(inner).toHaveBeenCalledTimes(2);
   });
 
   it("stops waiting when the caller aborts, and never resends the message", async () => {

@@ -12,9 +12,18 @@ const firstPollMs = 500;
 const longestPollMs = 2_000;
 const readTimeoutMs = 10_000;
 
+const retriedReasons: readonly string[] = ["responseLost", "streamBroken", "busy", "channelFailed"];
+
 function isRetryable(failure: RequestFailed, stopped: AbortSignal): boolean {
   const timedOut = failure.reason === "aborted" && !stopped.aborted;
-  return timedOut || failure.reason === "responseLost" || failure.reason === "streamBroken" || (failure.reason === "refused" && (failure.httpStatus ?? 0) >= 500);
+  return timedOut || retriedReasons.includes(failure.reason) || (failure.reason === "refused" && (failure.httpStatus ?? 0) >= 500);
+}
+
+function untilRetryTime(failure: RequestFailed | undefined): number {
+  if (failure?.retryAt === undefined) {
+    return 0;
+  }
+  return Date.parse(failure.retryAt) - Date.now();
 }
 
 function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
@@ -50,10 +59,12 @@ function readBudget(leaseLeft: number): number {
  * aborted; a Turn that let go without an outcome or the lease's expiry, by
  * the browser's clock, with the failure that lost the stream; a deleted
  * Conversation or another failure of a read with that failure. Lost
- * responses, broken streams, 5xx answers and reads that ran out of time are
- * read again. The first read always happens, so a browser clock
- * ahead of the service's cannot skip it; each read and pause stays within ten
- * seconds and, while any is left, the lease. Nothing is resent.
+ * responses, broken streams, 5xx answers, reads that ran out of time, busy
+ * and channelFailed are read again, the last two not before the retry time
+ * they carry. The first read always happens, so a browser clock ahead of the
+ * service's cannot skip it; each read stays within ten seconds, each pause
+ * within ten seconds or until that retry time, and both, while any is left,
+ * within the lease. attestationFailed ends the wait. Nothing is resent.
  */
 export async function recover(read: Read, started: OpenTurn, lost: TurnEnd, closing: AbortSignal, signal: AbortSignal | undefined): Promise<TurnEnd> {
   const leaseEndsAt = Date.parse(started.expiresAt);
@@ -67,6 +78,7 @@ export async function recover(read: Read, started: OpenTurn, lost: TurnEnd, clos
       return lost;
     }
     let record: ConversationRecord | undefined;
+    let failure: RequestFailed | undefined;
     try {
       record = await read(anySignal(AbortSignal.timeout(readBudget(left)), signal));
     } catch (error) {
@@ -76,6 +88,7 @@ export async function recover(read: Read, started: OpenTurn, lost: TurnEnd, clos
       if (!isRetryable(error, stopped)) {
         return failedOutcome(error);
       }
+      failure = error;
     }
     const terminal = record?.entries.find((entry) => entry.turnID === started.turnID && terminalKinds.includes(entry.kind));
     if (terminal?.kind === "assistantMessage") {
@@ -93,6 +106,6 @@ export async function recover(read: Read, started: OpenTurn, lost: TurnEnd, clos
     if (record && record.openTurn?.turnID !== started.turnID) {
       return lost;
     }
-    await pause(Math.min(wait, leaseEndsAt - Date.now()), stopped);
+    await pause(Math.min(Math.max(wait, untilRetryTime(failure)), leaseEndsAt - Date.now()), stopped);
   }
 }

@@ -1,13 +1,8 @@
 import type pg from "pg";
 import type { PoolOptions } from "./database.js";
-import { EmbedKind, maxEmbedCharacters, maxInputTokens } from "./embedder.js";
-import type { Embedder } from "./embedder.js";
 import { fileToIndex, markFailed, markIndexed, passageAllowance, unfinishedJobs } from "./knowledgeIndexing.js";
 import type { IndexingJob, RescanCursor } from "./knowledgeIndexing.js";
-import { embeddedText, splitSections } from "./knowledgeSplit.js";
-import type { Passage } from "./knowledgeSplit.js";
-import { reduceToSections } from "./knowledgeText.js";
-import type { KnowledgeMediaType } from "./knowledgeText.js";
+import type { FileProcessor } from "./knowledgeProcessing.js";
 import type { LogSink, Outcome } from "./log.js";
 import type { Keyring } from "./rootKey.js";
 import { StoredDataIntegrityError } from "./sealedBox.js";
@@ -25,10 +20,6 @@ const rescanMs = 60_000;
 
 const queueCapacity = 1_000;
 
-const embeddingBatch = 16;
-
-const targetWords = 300;
-
 class IndexingRefused extends Error {
   constructor(readonly outcome: Outcome = "knowledgeIndexFailed") {
     super(outcome);
@@ -37,37 +28,25 @@ class IndexingRefused extends Error {
 
 class IndexingStopped extends Error {}
 
-async function failureAsUndefined<T>(work: () => Promise<T>): Promise<T | undefined> {
-  try {
-    return await work();
-  } catch (error) {
-    if (error instanceof IndexingStopped) {
-      throw error;
-    }
-    return undefined;
-  }
-}
-
 function jobKey(job: IndexingJob): string {
   return `${job.organizationID}/${job.assistantID}/${job.fileID}/${job.uploadID}`;
 }
 
 /*
- * Indexes uploaded files one at a time, in the order they were queued:
- * reduce, split, refuse a file that would pass the passage ceiling, embed in
- * batches of embeddingBatch awaited one by one, then store. A file that
- * cannot be processed (no model, an inference error, the ceiling) is marked
- * failed; content that does not open under this service's keys, or a
+ * Indexes uploaded files one at a time, in the order they were queued: the
+ * processor reduces, splits and embeds each, then it is stored. A file the
+ * processor rejects (no model, an inference error, the passage ceiling, no
+ * progress in time) is marked failed; content that does not open under this service's keys, or a
  * database error, leaves it indexing for the next rescan. At most
  * queueCapacity files wait in the queue; one found beyond that, uploaded or
  * rescanned, stays indexing until a rescan reaches it. Rescans run at start
  * and every rescanMs, reading as many unfinished files as the queue has
  * room for, in creation order, and go on from where they stopped as soon
- * as the queue empties. stop() lets the running batch, or a commit
- * already under way, finish, starts nothing else and leaves an unfinished
- * file indexing. Logs carry outcomes only.
+ * as the queue empties. stop() closes the processor, lets a commit already
+ * under way finish, starts nothing else and leaves an unfinished file
+ * indexing. Logs carry outcomes only.
  */
-export function startKnowledgeIndexer(pool: pg.Pool, keyring: Keyring, embedder: Embedder, log: LogSink): KnowledgeIndexer {
+export function startKnowledgeIndexer(pool: pg.Pool, keyring: Keyring, processor: FileProcessor, log: LogSink): KnowledgeIndexer {
   const queue: IndexingJob[] = [];
   const pending = new Set<string>();
   let stopped = false;
@@ -81,23 +60,6 @@ export function startKnowledgeIndexer(pool: pg.Pool, keyring: Keyring, embedder:
       status = 422;
     }
     log({ route: indexerRoute, status, durationMs: Math.round(performance.now() - started), outcome });
-  };
-
-  const passagesOf = async (mediaType: KnowledgeMediaType, content: string, allowance: number): Promise<Passage[]> => {
-    const measure = await embedder.inputTokens(EmbedKind.Passage);
-    return splitSections(reduceToSections(mediaType, content), { measure, maxTokens: maxInputTokens, maxCharacters: maxEmbedCharacters, targetWords }, allowance);
-  };
-
-  const embedAll = async (passages: Passage[]): Promise<Float32Array[]> => {
-    const vectors: Float32Array[] = [];
-    for (let start = 0; start < passages.length; start += embeddingBatch) {
-      if (stopped) {
-        throw new IndexingStopped();
-      }
-      const batch = passages.slice(start, start + embeddingBatch).map(embeddedText);
-      vectors.push(...(await embedder.embed(batch, EmbedKind.Passage)));
-    }
-    return vectors;
   };
 
   const refuse = async (job: IndexingJob): Promise<never> => {
@@ -122,18 +84,14 @@ export function startKnowledgeIndexer(pool: pg.Pool, keyring: Keyring, embedder:
       return;
     }
     const allowance = await passageAllowance(pool, job);
-    const passages = await failureAsUndefined(() => passagesOf(file.mediaType, file.content, allowance));
-    if (passages === undefined || passages.length > allowance) {
-      return refuse(job);
-    }
-    const vectors = await failureAsUndefined(() => embedAll(passages));
-    if (vectors === undefined) {
-      return refuse(job);
-    }
+    const processed = await processor.process({ mediaType: file.mediaType, content: file.content, allowance }).catch(() => undefined);
     if (stopped) {
       throw new IndexingStopped();
     }
-    if ((await markIndexed(pool, keyring, job, embedder.model, passages, vectors)) === "failed") {
+    if (!processed) {
+      return refuse(job);
+    }
+    if ((await markIndexed(pool, keyring, job, processor.model, processed.passages, processed.vectors)) === "failed") {
       throw new IndexingRefused();
     }
   };
@@ -210,6 +168,7 @@ export function startKnowledgeIndexer(pool: pg.Pool, keyring: Keyring, embedder:
     stop: async () => {
       stopped = true;
       clearTimeout(timer);
+      processor.close();
       await running;
     },
   };

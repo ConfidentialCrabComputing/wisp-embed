@@ -32,6 +32,7 @@ describe("the pinned embedding model", () => {
     }
     expect(dot(query as Float32Array, refund as Float32Array)).toBeGreaterThan(dot(query as Float32Array, unrelated as Float32Array));
     expect(dot(query as Float32Array, samePassage as Float32Array)).toBeLessThan(0.999);
+    expect((await import("@huggingface/transformers")).env.useFSCache).toBe(false);
   });
 
   it("counts the tokens of exactly what it embeds, prefix and cut included", { timeout: 60_000 }, async () => {

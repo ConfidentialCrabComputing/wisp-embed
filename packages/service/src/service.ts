@@ -9,9 +9,9 @@ import { createPool, requestPoolOptions } from "./database.js";
 import { createChannelRoutes } from "./channelRoutes.js";
 import { stderrSink } from "./log.js";
 import type { ServiceLogSink } from "./log.js";
+import { isolatedProcessor } from "./knowledgeChild.js";
 import { indexerPoolOptions, startKnowledgeIndexer } from "./knowledgeIndexer.js";
 import { migrate } from "./migrate.js";
-import { OnnxEmbedder } from "./onnxEmbedder.js";
 import { startProxyAttestation } from "./proxyAttestation.js";
 import type { ProxyAttestation } from "./proxyAttestation.js";
 import { createProxyAuth } from "./proxyAuth.js";
@@ -63,7 +63,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
   const proxyAttestation = startProxyAttestationUnlessOff(config, log);
   await proxyAttestation.firstCycle;
   const indexerPool = createPool(config.databaseURL, indexerPoolOptions);
-  const knowledgeIndexer = startKnowledgeIndexer(indexerPool, keyring, new OnnxEmbedder(config.embeddingModelDirectory), log);
+  const knowledgeIndexer = startKnowledgeIndexer(indexerPool, keyring, isolatedProcessor(config.embeddingModelDirectory), log);
   const auth = createProxyAuth({ issuer: config.oidcIssuer, clientID: config.oidcClientID, refreshToken: config.proxyRefreshToken });
   const innerApp = createApp({
     pool,

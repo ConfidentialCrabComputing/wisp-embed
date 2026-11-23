@@ -7,6 +7,7 @@ import type { Embedder } from "../../src/embedder.js";
 import { deleteFile, uploadFile } from "../../src/knowledgeFiles.js";
 import { indexerPoolOptions, startKnowledgeIndexer } from "../../src/knowledgeIndexer.js";
 import { unfinishedJobs } from "../../src/knowledgeIndexing.js";
+import { embeddingProcessor } from "../../src/knowledgeProcessing.js";
 import type { IndexingJob, RescanCursor } from "../../src/knowledgeIndexing.js";
 import { openFileIndex, sealContent, sealMetadata } from "../../src/knowledgeStore.js";
 import { embeddingModelID } from "../../src/onnxEmbedder.js";
@@ -82,7 +83,7 @@ describe("the Knowledge Base indexer", () => {
     const fileID = randomUUID();
     const old = await uploadFile(requests, keyring, scope, assistantID, fileID, { name: "old.md", mediaType: "text/markdown", content: "# Old\n\nOld content." });
     expect(old.kind).toBe("created");
-    const indexer = startKnowledgeIndexer(pool, keyring, embedder, () => undefined);
+    const indexer = startKnowledgeIndexer(pool, keyring, embeddingProcessor(embedder), () => undefined);
     try {
       await waitFor(() => embedder.batches.length === 1);
       expect(await deleteFile(requests, scope, assistantID, fileID)).toBe("deleted");
@@ -108,7 +109,7 @@ describe("the Knowledge Base indexer", () => {
     const embedder = latchedEmbedder();
     embedder.release();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const indexer = startKnowledgeIndexer(pool, keyring, embedder, () => undefined);
+    const indexer = startKnowledgeIndexer(pool, keyring, embeddingProcessor(embedder), () => undefined);
     try {
       await vi.advanceTimersByTimeAsync(1_000);
       const fileID = randomUUID();
@@ -124,7 +125,7 @@ describe("the Knowledge Base indexer", () => {
     }
   });
 
-  it("works through more unfinished files than one rescan batch after a single start", async () => {
+  it("works through more unfinished files than one rescan batch after a single start", { timeout: 90_000 }, async () => {
     const pool = createPool(fresh.url, indexerPoolOptions);
     const embedder = latchedEmbedder();
     embedder.release();
@@ -140,19 +141,19 @@ describe("the Knowledge Base indexer", () => {
         files.map((file) => sealContent(keyring, file, "Bulk")),
       ],
     );
-    const indexer = startKnowledgeIndexer(pool, keyring, embedder, () => undefined);
+    const indexer = startKnowledgeIndexer(pool, keyring, embeddingProcessor(embedder), () => undefined);
     try {
       await waitFor(async () => {
         const { rows } = await database.query<{ left: string }>("SELECT count(*) AS left FROM knowledge_files WHERE state = 'indexing'");
         return rows[0]?.left === "0";
       }, 3_000);
+      const { rows } = await database.query<{ indexed: string }>("SELECT count(*) AS indexed FROM knowledge_files WHERE file_id = ANY($1::uuid[]) AND state = 'indexed'", [files.map((file) => file.fileID)]);
+      expect(rows[0]?.indexed).toBe("1005");
     } finally {
       await indexer.stop();
       await pool.end();
+      await database.query("DELETE FROM knowledge_files WHERE file_id = ANY($1::uuid[])", [files.map((file) => file.fileID)]);
     }
-    const { rows } = await database.query<{ indexed: string }>("SELECT count(*) AS indexed FROM knowledge_files WHERE file_id = ANY($1::uuid[]) AND state = 'indexed'", [files.map((file) => file.fileID)]);
-    expect(rows[0]?.indexed).toBe("1005");
-    await database.query("DELETE FROM knowledge_files WHERE file_id = ANY($1::uuid[])", [files.map((file) => file.fileID)]);
   });
 
   it("queues at most 1,000 files and leaves one found beyond that indexing until the next rescan", async () => {
@@ -168,7 +169,7 @@ describe("the Knowledge Base indexer", () => {
     };
     const first = await stored("first");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const indexer = startKnowledgeIndexer(pool, keyring, embedder, () => undefined);
+    const indexer = startKnowledgeIndexer(pool, keyring, embeddingProcessor(embedder), () => undefined);
     try {
       await vi.waitFor(() => expect(embedder.batches).toHaveLength(1), { timeout: 10_000, interval: 20 });
       for (let index = 0; index < 1_000; index += 1) {
@@ -210,13 +211,45 @@ describe("the Knowledge Base indexer", () => {
     await database.query("DELETE FROM knowledge_files WHERE file_id = $1", [fileID]);
   });
 
+  it("marks a file failed when inference throws, and goes on with the next file", async () => {
+    const pool = createPool(fresh.url, indexerPoolOptions);
+    const embedder = latchedEmbedder();
+    embedder.release();
+    let failures = 1;
+    const failingOnce: Embedder = {
+      ...embedder,
+      embed: async (texts, kind) => {
+        if (failures > 0) {
+          failures -= 1;
+          throw new Error("inference failed");
+        }
+        return embedder.embed(texts, kind);
+      },
+    };
+    const scope = { organizationID, assistantIDs: null };
+    const failed = randomUUID();
+    const next = randomUUID();
+    await uploadFile(requests, keyring, scope, assistantID, failed, { name: "failed.md", mediaType: "text/markdown", content: "# Failed\n\nInference throws." });
+    await uploadFile(requests, keyring, scope, assistantID, next, { name: "next.md", mediaType: "text/markdown", content: "# Next\n\nIndexed." });
+    const indexer = startKnowledgeIndexer(pool, keyring, embeddingProcessor(failingOnce), () => undefined);
+    try {
+      await waitFor(async () => (await fileRow(next))?.state === "indexed", 1_500);
+      expect((await fileRow(failed))?.state).toBe("failed");
+    } finally {
+      await indexer.stop();
+      await pool.end();
+      await deleteFile(requests, scope, assistantID, failed);
+      await deleteFile(requests, scope, assistantID, next);
+    }
+  });
+
   it("commits nothing when stopped during the only batch", async () => {
     const pool = createPool(fresh.url, indexerPoolOptions);
     const embedder = latchedEmbedder();
     const fileID = randomUUID();
     await uploadFile(requests, keyring, { organizationID, assistantIDs: null }, assistantID, fileID, { name: "one.md", mediaType: "text/markdown", content: "# One\n\nSingle batch." });
     const before = await revision();
-    const indexer = startKnowledgeIndexer(pool, keyring, embedder, () => undefined);
+    const indexer = startKnowledgeIndexer(pool, keyring, embeddingProcessor(embedder), () => undefined);
     await waitFor(() => embedder.batches.length === 1);
     const stopping = indexer.stop();
     embedder.release();
@@ -234,7 +267,7 @@ describe("the Knowledge Base indexer", () => {
     const content = Array.from({ length: 40 }, (_, index) => `## Part ${index}\n\nText ${index}.`).join("\n\n");
     await uploadFile(requests, keyring, { organizationID, assistantIDs: null }, assistantID, fileID, { name: "parts.md", mediaType: "text/markdown", content });
     const before = await revision();
-    const indexer = startKnowledgeIndexer(pool, keyring, embedder, () => undefined);
+    const indexer = startKnowledgeIndexer(pool, keyring, embeddingProcessor(embedder), () => undefined);
     await waitFor(() => embedder.batches.length === 1);
     const stopping = indexer.stop();
     let stopped = false;

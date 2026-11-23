@@ -53,7 +53,7 @@ function flipped(bytes: Buffer): Buffer {
 async function uploadIndexed(name: string, content: string): Promise<string> {
   const fileID = randomUUID();
   await call(service.url, "PUT", `/v1/assistants/${assistantID}/knowledge-base/files/${fileID}`, { key, body: { name, mediaType: "text/markdown", content } });
-  await waitFor(async () => (await database.query("SELECT 1 FROM knowledge_files WHERE file_id = $1 AND state = 'indexed'", [fileID])).rows.length === 1);
+  await waitFor(async () => (await database.query("SELECT 1 FROM knowledge_files WHERE file_id = $1 AND state = 'indexed'", [fileID])).rows.length === 1, 1_500);
   return fileID;
 }
 

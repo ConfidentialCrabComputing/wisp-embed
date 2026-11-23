@@ -208,7 +208,7 @@ Wisp:
 
 ### Knowledge Base
 
-- Each Assistant has its own Knowledge Base. A Member uploads files in the Console, or the backend sends them over the API: text, Markdown or HTML, at most 5 MB a file and 50 MB of text an Assistant.
+- Each Assistant has its own Knowledge Base. A Member uploads files in the Console, or the backend sends them over the API: text, Markdown or HTML, at most 5 MiB a file, 50 MiB of text, 1,000 files and 50,000 indexed passages an Assistant.
 - Inside the enclave a file is reduced to text, split into passages of a few hundred words along headings and paragraphs, and each passage is embedded with the multilingual embedding model the Runtime already ships (multilingual-e5-small, on CPU). The file, its passages and its vectors are encrypted under the Organization's key and stored; the Knowledge Base's revision goes up and the file shows as indexed.
 - An instance loads an Assistant's Knowledge Base on first use, decrypts it and holds passages and vectors in memory. Every Turn compares the stored revision with one light query and reloads on a difference, so a change in the Console reaches every instance without other machinery.
 - Retrieval runs on every user message, with the last two user messages as the query, so that a follow-up such as "and for refunds?" still finds something. Vectors are compared in memory one by one; passages that pass the relative cutoff the Runtime already uses are added to the tail of the request as reference material, and when none pass, nothing is added. There is no retrieval tool and so no extra model round trip. Nothing is searched in the database, which only stores ciphertext.

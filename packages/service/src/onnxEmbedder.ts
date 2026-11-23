@@ -42,6 +42,7 @@ export async function loadEmbeddingPipeline(modelDirectory: string): Promise<Fea
   }
   const { env, pipeline } = await import("@huggingface/transformers");
   env.allowRemoteModels = false;
+  env.useFSCache = false;
   env.localModelPath = dirname(modelDirectory);
   return pipeline("feature-extraction", basename(modelDirectory), { dtype: "q8" });
 }

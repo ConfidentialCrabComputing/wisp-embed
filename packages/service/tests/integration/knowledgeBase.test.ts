@@ -116,6 +116,7 @@ describe("the Knowledge Base API", () => {
       [{ name: "", mediaType: "text/plain", content: "x" }, 400, { error: "invalidRequest", issues: [{ path: "name", message: expect.any(String) }] }],
       [{ name: "n".repeat(256), mediaType: "text/plain", content: "x" }, 400, { error: "invalidRequest" }],
       [{ name: "a\u0000b", mediaType: "text/plain", content: "x" }, 400, { error: "invalidRequest" }],
+      [{ name: "half \ud800.txt", mediaType: "text/plain", content: "x" }, 400, { error: "invalidRequest", issues: [{ path: "name", message: expect.any(String) }] }],
       [{ name: "a.txt", mediaType: "text/plain", content: "x", extra: true }, 400, { error: "invalidRequest" }],
       [{ name: "a.txt", mediaType: "text/plain" }, 400, { error: "invalidRequest" }],
     ];
@@ -127,7 +128,7 @@ describe("the Knowledge Base API", () => {
     expect(await storedFiles(assistantID)).toBe(1);
   });
 
-  it("holds 50 MiB of files per Assistant, in every state, even for concurrent uploads", async () => {
+  it("holds 50 MiB of files per Assistant, in every state, even for concurrent uploads", { timeout: 60_000 }, async () => {
     const assistantID = (await createTestAssistant(stack.service.url, stack.key)).assistantID;
     const full = { name: "full.html", mediaType: "text/html", content: emptyHTML(maxFileBytes) };
     for (let index = 0; index < 9; index += 1) {

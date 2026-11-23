@@ -113,6 +113,9 @@ function refusal(upload: KnowledgeUpload, bytes: number): UploadOutcome | undefi
   if (characters < 1 || characters > maxNameCharacters || upload.name.includes("\u0000")) {
     return { kind: "invalid", path: "name", message: "The name must be 1 to 255 characters without NUL" };
   }
+  if (/\p{Cs}/u.test(upload.name)) {
+    return { kind: "invalid", path: "name", message: "The name must be well-formed Unicode, without unpaired surrogates" };
+  }
   return undefined;
 }
 

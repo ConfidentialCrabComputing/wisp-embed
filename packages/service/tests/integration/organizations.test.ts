@@ -99,7 +99,6 @@ describe("the operator path", () => {
       "DELETE /v1/api-keys/:keyID",
       "GET /v1/models",
       "POST /v1/assistants/:assistantID/session-tokens",
-      "POST /v1/assistants/:assistantID/conversations",
       "GET /v1/assistants/:assistantID/conversations",
       "GET /v1/assistants/:assistantID/conversations/:conversationID",
       "DELETE /v1/assistants/:assistantID/conversations/:conversationID",

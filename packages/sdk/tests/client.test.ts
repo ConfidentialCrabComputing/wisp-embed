@@ -69,16 +69,15 @@ function clientAnswering(answers: ((init?: RequestInit) => Response | Promise<Re
 }
 
 describe("the assistant client", () => {
-  it("creates, lists with a cursor, opens and deletes Conversations", async () => {
+  it("starts without a request, lists with a cursor, opens and deletes Conversations", async () => {
     const page = { conversations: [{ conversationID: "c", title: null, createdAt: "x", lastMessageAt: "y" }], nextCursor: "next" };
-    const { client, calls } = clientAnswering([() => json({ conversationID: "c", createdAt: "x" }, 201), () => json(page), () => json(page), () => new Response(null, { status: 204 }), () => json(record([]))]);
-    expect((await client.createConversation()).conversationID).toBe("c");
+    const { client, calls } = clientAnswering([() => json(page), () => json(page), () => new Response(null, { status: 204 }), () => json(record([]))]);
+    expect(client.startConversation().conversationID).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(await client.listConversations()).toEqual(page);
     await client.listConversations({ cursor: "a b" });
     await client.deleteConversation("c");
     expect((await client.openConversation("c").read()).entries).toEqual([]);
     expect(calls()).toEqual([
-      "POST /v1/assistants/a/conversations",
       "GET /v1/assistants/a/conversations",
       "GET /v1/assistants/a/conversations?cursor=a%20b",
       "DELETE /v1/assistants/a/conversations/c",
@@ -87,10 +86,10 @@ describe("the assistant client", () => {
   });
 
   it("reports refusals, lost connections and malformed answers as failures", async () => {
-    const { client } = clientAnswering([() => json({ error: "conversationNotFound" }, 404), () => json({ error: "unauthenticated" }, 401), () => json({ wrong: true }, 201), () => new Response("not json", { status: 200 })]);
+    const { client } = clientAnswering([() => json({ error: "conversationNotFound" }, 404), () => json({ error: "unauthenticated" }, 401), () => json({ wrong: true }), () => new Response("not json", { status: 200 })]);
     await expect(client.deleteConversation("c")).rejects.toMatchObject({ reason: "refused", httpStatus: 404, code: "conversationNotFound" });
     await expect(client.listConversations()).rejects.toMatchObject({ reason: "unauthenticated", httpStatus: 401 });
-    await expect(client.createConversation()).rejects.toMatchObject({ reason: "protocolError" });
+    await expect(client.listConversations()).rejects.toMatchObject({ reason: "protocolError" });
     await expect(client.listConversations()).rejects.toMatchObject({ reason: "protocolError" });
     await expect(client.listConversations()).rejects.toMatchObject({ reason: "responseLost" });
   });
@@ -238,9 +237,10 @@ describe("recovering a Turn whose stream was lost", () => {
   });
 
   it("refuses every request once the client is closed", async () => {
-    const { client, calls } = clientAnswering([() => json({ conversationID: "c", createdAt: "x" }, 201)]);
+    const { client, calls } = clientAnswering([]);
     client.close();
-    await expect(client.createConversation()).rejects.toMatchObject({ reason: "aborted" });
+    await expect(client.startConversation().sendMessage("Hi")).resolves.toMatchObject({ status: "failed", reason: "aborted" });
+    await expect(client.listConversations()).rejects.toMatchObject({ reason: "aborted" });
     expect(calls()).toEqual([]);
   });
 

@@ -1,16 +1,15 @@
 import { contextualUpdatesRequestSchema, maxContextualUpdatesJSONBytes } from "@wisp-embed/protocol/contextualUpdate";
-import { createConversationRequestSchema } from "@wisp-embed/protocol/conversation";
 import type { ConversationPage, ConversationRecord as PublicConversation, Entry } from "@wisp-embed/protocol/conversation";
 import type { Hono } from "hono";
 import type pg from "pg";
 import { z } from "zod";
 import { requireSessionToken } from "./browserAccess.js";
 import { readImage } from "./conversationImages.js";
-import { createConversation, deleteConversation, listConversations, readConversation, storeContextualUpdates } from "./conversations.js";
+import { deleteConversation, listConversations, readConversation, storeContextualUpdates } from "./conversations.js";
 import type { ConversationListing, ConversationRecord, ListPosition, StoredEntry } from "./conversations.js";
 import { cursorIssue, decodeCursor, encodeCursor, isDataException } from "./cursors.js";
 import { parseUUID, uuidSchema } from "./fieldSchemas.js";
-import type { AppContext, Environment, Http } from "./http.js";
+import type { Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
 
 const collectionRoute = "/v1/assistants/:assistantID/conversations";
@@ -21,12 +20,6 @@ const pageSize = 20;
 const indexPattern = /^(0|[1-9][0-9]{0,8})$/;
 
 const positionSchema = z.strictObject({ lastMessageAt: z.string().min(1).max(64), conversationID: uuidSchema });
-async function creationRequest(http: Http, context: AppContext): Promise<z.output<typeof createConversationRequestSchema> | Response> {
-  if ((await context.req.text()) === "") {
-    return {};
-  }
-  return http.readBody(context, createConversationRequestSchema);
-}
 
 function publicEntry(entry: StoredEntry, last: boolean): Entry {
   const base = { sequence: entry.sequence, turnID: entry.turnID, createdAt: entry.createdAt };
@@ -54,13 +47,6 @@ function publicRecord(record: ConversationRecord): PublicConversation {
 export function registerConversationRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring }): void {
   const { pool } = dependencies;
   const admit = requireSessionToken(http, dependencies);
-  app.post(collectionRoute, admit, http.limitBody(maxContextualUpdatesJSONBytes), async (context) => {
-    const request = await creationRequest(http, context);
-    if (request instanceof Response) {
-      return request;
-    }
-    return http.reply(context, 201, await createConversation(pool, context.get("admission").scope, request.contextualUpdates ?? []));
-  });
   app.get(collectionRoute, admit, async (context) => {
     const cursor = context.req.query("cursor");
     let after: ListPosition | undefined;

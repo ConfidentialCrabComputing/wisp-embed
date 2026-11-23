@@ -97,7 +97,7 @@ export function modelRequests(fake: FakeProxy): RecordedRequest[] {
 
 export async function createConversationFor(serviceURL: string, apiKey: string, assistantID: string): Promise<{ client: AssistantClient; conversation: Conversation }> {
   const client = createAssistantClient({ serviceURL, assistantID, getSessionToken: tokenSource(serviceURL, apiKey, assistantID), verification: "off" });
-  return { client, conversation: await client.createConversation() };
+  return { client, conversation: client.startConversation() };
 }
 
 export function tokenSource(serviceURL: string, apiKey: string, assistantID: string): () => Promise<SessionToken> {
@@ -138,7 +138,8 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: S
   const promptVariables: Record<string, string> = { plan: "pro" };
   const mint = () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID: assistant.assistantID, endUserID, promptVariables });
   const client = createAssistantClient({ serviceURL: service.url, assistantID: assistant.assistantID, getSessionToken: mint, fetch: recordingFetch, verification: "off" });
-  const conversation = await client.createConversation();
+  await client.capabilities();
+  const conversation = client.startConversation();
   logs.length = 0;
   sdkRequests.length = 0;
   return {

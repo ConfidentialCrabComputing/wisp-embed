@@ -135,7 +135,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     stack = await startStack();
     const limits = { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 3 };
     expect((await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ limits }) })).status).toBe(200);
-    const conversations = [stack.conversation, await stack.client.createConversation(), await stack.client.createConversation()];
+    const conversations = [stack.conversation, stack.client.startConversation(), stack.client.startConversation()];
     const outcomes = await Promise.all(conversations.map((conversation) => conversation.sendMessage("Hi")));
     expect(outcomes.map((outcome) => outcome.status)).toEqual(["completed", "completed", "completed"]);
     expect(stack.fake.grants).toHaveLength(1);

@@ -44,12 +44,13 @@ function turnBodyBytes(limits: AssistantLimits): number {
 
 function turnInput(request: TurnRequest, images: CheckedImage[]): TurnInput {
   const contextualUpdates = request.contextualUpdates ?? [];
+  const createsConversation = request.createsConversation ?? false;
   if (request.toolResults) {
     const results = request.toolResults.results.map((result) => ({ callID: result.callID, outcome: boundedToolOutcome(result.outcome) }));
-    return { kind: "results", roundTurnID: request.toolResults.turnID, results, contextualUpdates };
+    return { kind: "results", roundTurnID: request.toolResults.turnID, results, contextualUpdates, createsConversation };
   }
   const text = request.message?.text ?? "";
-  return { kind: "message", text, images, provisionalTitle: provisionalTitle(text), contextualUpdates };
+  return { kind: "message", text, images, provisionalTitle: provisionalTitle(text), contextualUpdates, createsConversation };
 }
 
 function movedStart(snapshot: ConversationSnapshot, used: number | undefined): number | undefined {
@@ -155,6 +156,7 @@ export function registerTurnRoute(
       return http.fail(context, status, outcome);
     }
     const { entries } = accepted;
+    const conversation = { conversationID, conversationKey: accepted.conversationKey };
     const since = sinceLastMessage(entries);
     const modelRequest = { tools: document.clientTools, toolsDisabled: since.toolRounds >= maxToolRounds, maxOutputTokens: budget.outputTokens };
     const firstExchange = !entries.some((entry) => entry.content.kind === "assistantMessage");
@@ -182,7 +184,7 @@ export function registerTurnRoute(
         exchange.answer = result.content.text;
         titleHold = titleHoldTokens(exchange);
       }
-      const settle = () => settleTurn(pool, scope, conversationID, accepted.turnID, { outcome: result.content, usage, movedStart: movedStart(accepted, historyStart), titleHold });
+      const settle = () => settleTurn(pool, scope, conversation, accepted.turnID, { outcome: result.content, usage, movedStart: movedStart(accepted, historyStart), titleHold });
       const settlement = await withRetries(settle, settleAttempts, settleRetryMs);
       if (!settlement) {
         return;
@@ -191,7 +193,7 @@ export function registerTurnRoute(
         send(event);
       }
       if (settlement === "stored" && titleHold !== undefined) {
-        void titleConversation(pool, scope, { conversationID, turnID: accepted.turnID }, call, exchange);
+        void titleConversation(pool, scope, { ...conversation, turnID: accepted.turnID }, call, exchange);
       }
     });
   });

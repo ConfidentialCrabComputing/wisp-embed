@@ -93,12 +93,13 @@ describe("one Turn at a time", () => {
   });
 
   it("lets exactly one of five simultaneous Turns in", async () => {
+    expect(await stack.conversation.sendMessage("opening")).toMatchObject({ status: "completed" });
     stack.fake.set({ frameDelayMs: 30 });
     const outcomes = await Promise.all(Array.from({ length: 5 }, (_unused, index) => anotherTab().sendMessage(`attempt ${index}`)));
     expect(outcomes.filter((outcome) => outcome.status === "completed")).toHaveLength(1);
     expect(outcomes.filter((outcome) => outcome.status === "failed" && outcome.httpStatus === 409)).toHaveLength(4);
-    expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage"]);
-    expect(modelRequests(stack.fake)).toHaveLength(1);
+    expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage", "endUserMessage", "assistantMessage"]);
+    expect(modelRequests(stack.fake)).toHaveLength(2);
   });
 
   it("sends a message written on the same page while the previous one is answered once that answer is stored", async () => {
@@ -132,7 +133,7 @@ describe("one Turn at a time", () => {
   it("recovers a lease left by a crashed request once it expires, and not before", async () => {
     const conversationID = stack.conversation.conversationID;
     const scope = conversationScope(createKeyring(rootKey), { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserID });
-    await acceptTurn(database, scope, conversationID, { kind: "message", text: "lost in a crash", images: [], provisionalTitle: "lost in a crash", contextualUpdates: [] }, {
+    await acceptTurn(database, scope, conversationID, { kind: "message", text: "lost in a crash", images: [], provisionalTitle: "lost in a crash", contextualUpdates: [], createsConversation: true }, {
       limits: { tokensPerEndUserPerDay: 100_000, concurrentTurnsPerEndUser: 2 },
       leaseSeconds: 60,
       readsImages: true,
@@ -186,7 +187,7 @@ describe("the stored outcome", () => {
         "CREATE CONSTRAINT TRIGGER slow_commit AFTER INSERT ON conversation_entries DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.sequence % 2 = 0) EXECUTE FUNCTION slow_commit()",
       );
       const storedWhenSeen = async (terminal: string): Promise<number> => {
-        const response = await postTurn(slow.service.url, turnPath(slow.assistant.assistantID, slow.conversation.conversationID), JSON.stringify({ message: { text: "Hi" } }), await slow.token());
+        const response = await postTurn(slow.service.url, turnPath(slow.assistant.assistantID, slow.conversation.conversationID), JSON.stringify({ message: { text: "Hi" }, createsConversation: true }), await slow.token());
         const reader = response.body?.getReader();
         let received = "";
         while (reader && !received.includes(terminal)) {
@@ -222,7 +223,7 @@ describe("the stored outcome", () => {
       fetch: cutting.fetch,
       verification: "off",
     });
-    const conversation = await client.createConversation();
+    const conversation = client.startConversation();
     const events: string[] = [];
     cutting.arm();
     expect(await conversation.sendMessage("Hi", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "completed", text: "one two three" });
@@ -235,11 +236,13 @@ describe("the stored outcome", () => {
     stack.fake.set({ frameDelayMs: 60 });
     const pending = stack.conversation.sendMessage("Hi");
     await untilModelCalled();
+    const { rows } = await database.query<{ conversation_key: string }>("SELECT conversation_key FROM conversations WHERE conversation_id = $1", [stack.conversation.conversationID]);
+    expect((await database.query("SELECT 1 FROM conversation_entries WHERE conversation_key = $1", [rows[0]?.conversation_key])).rowCount).toBe(1);
     await stack.client.deleteConversation(stack.conversation.conversationID);
     expect(await pending).toEqual({ status: "failed", reason: "conversationDeleted" });
     const { rowCount } = await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [stack.conversation.conversationID]);
     expect(rowCount).toBe(0);
-    expect((await database.query("SELECT 1 FROM conversation_entries WHERE conversation_id = $1", [stack.conversation.conversationID])).rowCount).toBe(0);
+    expect((await database.query("SELECT 1 FROM conversation_entries WHERE conversation_key = $1", [rows[0]?.conversation_key])).rowCount).toBe(0);
   });
 
   it("records a Turn whose expired lease another Turn took over as expired, once, and leaves the new Turn alone", async () => {

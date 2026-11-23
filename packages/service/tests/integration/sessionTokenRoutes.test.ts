@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 
 function turn(token: string, assistantID = stack.assistant.assistantID): Promise<Response> {
-  return postTurn(stack.service.url, turnPath(assistantID, stack.conversation.conversationID), JSON.stringify({ message: { text: "Hi" } }), token);
+  return postTurn(stack.service.url, turnPath(assistantID, stack.conversation.conversationID), JSON.stringify({ message: { text: "Hi" }, createsConversation: true }), token);
 }
 
 describe("minting a Session Token", () => {

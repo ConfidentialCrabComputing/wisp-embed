@@ -44,7 +44,7 @@ async function post(body: unknown, serviceURL = stack.service.url, token?: strin
 
 async function openRound(calls = twoCalls): Promise<string> {
   stack.fake.set({ responder: answering(calls) });
-  const { frames } = await post({ message: { text: "Do it" } });
+  const { frames } = await post({ message: { text: "Do it" }, createsConversation: true });
   expect(frames.map((frame) => frame.event.kind)).toEqual(["turn.started", ...calls.map(() => "tool.call"), "turn.toolResultsRequired"]);
   return (frames[0]?.event as unknown as { turnID: string }).turnID;
 }
@@ -55,7 +55,7 @@ function results(turnID: string, callIDs: string[]): unknown {
 
 async function snapshot(): Promise<unknown> {
   const conversation = await database.query("SELECT turn_id, turn_expires_at, last_message_at, title FROM conversations WHERE conversation_id = $1", [stack.conversation.conversationID]);
-  const entries = await database.query("SELECT sequence, content FROM conversation_entries WHERE conversation_id = $1 ORDER BY sequence", [stack.conversation.conversationID]);
+  const entries = await database.query("SELECT sequence, content FROM conversation_entries WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) ORDER BY sequence", [stack.conversation.conversationID]);
   return [conversation.rows, entries.rows];
 }
 
@@ -111,7 +111,7 @@ describe("a results Turn", () => {
     }
     const [before, after] = fakes;
     const first = await startTestService(serviceConfig(before ?? stack.fake), () => undefined);
-    const opened = await post({ message: { text: "Do it" } }, first.url);
+    const opened = await post({ message: { text: "Do it" }, createsConversation: true }, first.url);
     await first.close();
     const second = await startTestService(serviceConfig(after ?? stack.fake), () => undefined);
     try {

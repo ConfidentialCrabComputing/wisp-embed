@@ -131,15 +131,16 @@ describe("the usage ledger", () => {
 
   it("settles a Turn whose earlier settlement committed without an answer as stored, not expired, and counts its usage once", async () => {
     const owner = scope();
-    const input = { kind: "message" as const, text: "Twice", images: [], provisionalTitle: "Twice", contextualUpdates: [] };
+    const input = { kind: "message" as const, text: "Twice", images: [], provisionalTitle: "Twice", contextualUpdates: [], createsConversation: true };
     const accepted = await acceptTurn(database, owner, stack.conversation.conversationID, input, { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2 }, leaseSeconds: 60, readsImages: true, prepare: () => ({ assembled: undefined, holdTokens: 50 }) });
     if (accepted.state !== "accepted") {
       throw new Error(accepted.state);
     }
+    const conversation = { conversationID: stack.conversation.conversationID, conversationKey: accepted.conversationKey };
     const usage = [{ turnID: accepted.turnID, kind: "turn" as const, attempt: 0, modelID: "fake-model", inputTokens: 7, cachedInputTokens: 0, outputTokens: 1, estimated: false }];
     const settlement = { outcome: { kind: "assistantMessage" as const, text: "Once" }, usage, titleHold: 90 };
-    expect(await settleTurn(database, owner, stack.conversation.conversationID, accepted.turnID, settlement)).toBe("stored");
-    expect(await settleTurn(database, owner, stack.conversation.conversationID, accepted.turnID, settlement)).toBe("stored");
+    expect(await settleTurn(database, owner, conversation, accepted.turnID, settlement)).toBe("stored");
+    expect(await settleTurn(database, owner, conversation, accepted.turnID, settlement)).toBe("stored");
     expect((await ledger()).map((row) => row.input_tokens)).toEqual([7]);
     expect((await database.query("SELECT tokens FROM usage_holds WHERE turn_id = $1", [accepted.turnID])).rows).toEqual([{ tokens: 90 }]);
     expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);
@@ -158,7 +159,7 @@ describe("the usage ledger", () => {
 
   it("gets the row of a Turn whose browser left before its end", async () => {
     stack.fake.set({ frameDelayMs: 150 });
-    const response = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), JSON.stringify({ message: { text: "Leaving" } }), await stack.token(), {});
+    const response = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), JSON.stringify({ message: { text: "Leaving" }, createsConversation: true }), await stack.token(), {});
     const reader = response.body?.getReader();
     await reader?.read();
     await reader?.cancel();

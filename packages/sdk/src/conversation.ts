@@ -5,13 +5,14 @@ import { imagePath } from "@wisp-embed/protocol/image";
 import { turnPath } from "@wisp-embed/protocol/turn";
 import type { ToolCall, ToolResult, TurnEvent, TurnRequest } from "@wisp-embed/protocol/turn";
 import { readCapabilities } from "./capabilities.js";
-import { checkedContextualUpdates } from "./contextualUpdates.js";
+import { checkedContextualUpdates, keptContextualUpdates } from "./contextualUpdates.js";
+import { deliver, storedState } from "./conversationState.js";
+import type { Chain, ConversationState } from "./conversationState.js";
 import { checkedText, imageMessage, readImageFile } from "./messageImages.js";
 import { inConversationOrder } from "./sendQueue.js";
-import type { Queue } from "./sendQueue.js";
 import { interruptedResults, notRunWhileClosing } from "./toolOutcomes.js";
 import { startRound } from "./toolRound.js";
-import type { Round, ToolHandler } from "./toolRound.js";
+import type { ToolHandler } from "./toolRound.js";
 import { anySignal, expectOK, failureOf, isResponse, parsed, RequestFailed } from "./transport.js";
 import type { Transport } from "./transport.js";
 import { recover } from "./turnRecovery.js";
@@ -37,16 +38,6 @@ export interface Conversation {
   readImage: (sequence: number, position: number) => Promise<Blob>;
 }
 
-interface Chain {
-  sendCount: number;
-  round?: Round;
-}
-
-interface ConversationState extends Queue {
-  sendCount: number;
-  ticketCount: number;
-  chain?: Chain;
-}
 
 export interface ConversationContext {
   transport: Transport;
@@ -73,20 +64,26 @@ export function createConversationContext(transport: Transport, assistantID: str
 
 async function runTurn(target: Target, request: TurnRequest, options: SendOptions, own: (turnID: string) => void): Promise<TurnEnd> {
   const { transport } = target.context;
-  const answer = await transport.send(target.path, { method: "POST", body: JSON.stringify(request), accept: "text/event-stream", signal: options.signal });
-  if (!isResponse(answer) || !answer.ok || !answer.body) {
-    return failedOutcome(await failureOf(answer));
-  }
-  const streamed = await readTurn(answer.body, (event) => {
-    if (event.kind === "turn.started") {
-      own(event.turnID);
+  const delivery = deliver(target.state, request);
+  try {
+    const answer = await transport.send(target.path, { method: "POST", body: JSON.stringify(delivery.request), accept: "text/event-stream", signal: options.signal });
+    if (!isResponse(answer) || !answer.ok || !answer.body) {
+      return failedOutcome(await failureOf(answer));
     }
-    options.onEvent?.(event);
-  });
-  if (streamed.started) {
-    return recover(target.fetchRecord, streamed.started, streamed.outcome, transport.closing, options.signal);
+    const streamed = await readTurn(answer.body, (event) => {
+      if (event.kind === "turn.started") {
+        delivery.started();
+        own(event.turnID);
+      }
+      options.onEvent?.(event);
+    });
+    if (streamed.started) {
+      return recover(target.fetchRecord, streamed.started, streamed.outcome, transport.closing, options.signal);
+    }
+    return streamed.outcome;
+  } finally {
+    delivery.ended();
   }
-  return streamed.outcome;
 }
 
 async function resultsFor(target: Target, calls: ToolCall[], options: SendOptions, chain: Chain, handling: Handling): Promise<ToolResult[] | undefined> {
@@ -199,11 +196,13 @@ function isRefused(outcome: TurnOutcome, code?: string): boolean {
 
 export function createConversationHandle(context: ConversationContext, conversationID: string): Conversation {
   const { transport, assistantID } = context;
-  const state = context.conversations.get(conversationID) ?? { sendCount: 0, ticketCount: 0 };
-  context.conversations.set(conversationID, state);
+  const state = context.conversations.get(conversationID.toLowerCase()) ?? storedState();
+  context.conversations.set(conversationID.toLowerCase(), state);
   const fetchRecord: Read = async (signal) => {
     const response = await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "GET", signal }), 200);
-    return parsed(response, conversationRecordSchema);
+    const record = await parsed(response, conversationRecordSchema);
+    state.needsCreation = false;
+    return record;
   };
   const target: Target = { context, state, path: turnPath(assistantID, conversationID), fetchRecord };
   const sendText = async (request: TurnRequest, options: SendOptions, chain: Chain): Promise<TurnOutcome> => {
@@ -250,6 +249,10 @@ export function createConversationHandle(context: ConversationContext, conversat
       await inConversationOrder(state, transport.closing, async () => {
         if (transport.closing.aborted) {
           throw new RequestFailed("aborted");
+        }
+        if (state.needsCreation || state.pending.length > 0) {
+          state.pending = keptContextualUpdates([...state.pending, text]);
+          return;
         }
         await expectOK(await transport.send(contextualUpdatesPath(assistantID, conversationID), { method: "POST", body }), 204);
       });

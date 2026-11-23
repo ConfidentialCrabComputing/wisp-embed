@@ -59,8 +59,8 @@ async function deleteIdleConversations(db: Queryable, assistantID: string, reten
   for (;;) {
     try {
       const result = await db.query(
-        `DELETE FROM conversations WHERE conversation_id IN (
-           SELECT conversation_id FROM conversations WHERE assistant_id = $2 AND ${idleLongerThanMinutesInFirstValue}
+        `DELETE FROM conversations WHERE conversation_key IN (
+           SELECT conversation_key FROM conversations WHERE assistant_id = $2 AND ${idleLongerThanMinutesInFirstValue}
             ORDER BY ${lastMessageOrCreation} LIMIT $3 FOR UPDATE SKIP LOCKED)`,
         [retentionMinutes, assistantID, limit],
       );

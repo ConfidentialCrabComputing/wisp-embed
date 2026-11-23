@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { ToolResult } from "@wisp-embed/protocol/turn";
 import type pg from "pg";
 import { appendImages, imagesOf } from "./conversationImages.js";
-import { appendContextualUpdates, appendEntry, entriesOf, latestContextualUpdates, lockConversation, releaseLease, setHistoryStart, stampLastMessage, takeLease } from "./conversations.js";
-import type { StoredContextualUpdate, StoredEntry } from "./conversations.js";
+import { appendContextualUpdates, appendEntry, entriesOf, insertConversation, latestContextualUpdates, lockConversation, releaseLease, setHistoryStart, stampLastMessage, takeLease } from "./conversations.js";
+import type { LockedConversation, StoredContextualUpdate, StoredConversation, StoredEntry } from "./conversations.js";
 import { inTransaction } from "./database.js";
 import type { Queryable } from "./database.js";
 import { openHistoryStart, openTitle, sealHistoryStart, sealTitle } from "./entryCodec.js";
@@ -17,7 +17,7 @@ import type { LimitHit, TurnLimits } from "./turnLimits.js";
 import { placeHold, recordUsage, releaseHold } from "./usageLedger.js";
 import type { UsageRecord } from "./usageLedger.js";
 
-export type TurnInput = ({ kind: "message"; text: string; images: CheckedImage[]; provisionalTitle: string } | { kind: "results"; roundTurnID: string; results: ToolResult[] }) & { contextualUpdates: string[] };
+export type TurnInput = ({ kind: "message"; text: string; images: CheckedImage[]; provisionalTitle: string } | { kind: "results"; roundTurnID: string; results: ToolResult[] }) & { contextualUpdates: string[]; createsConversation: boolean };
 
 export interface ConversationSnapshot {
   turnID: string;
@@ -41,7 +41,7 @@ export interface TurnSettings {
   prepare: (snapshot: ConversationSnapshot) => PreparedRequest;
 }
 
-export type Acceptance = ({ state: "accepted"; expiresAt: string; prepared: PreparedRequest } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "notFound" | "busy" | Refusal };
+export type Acceptance = ({ state: "accepted"; expiresAt: string; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "notFound" | "busy" | Refusal };
 
 export type Settlement = "stored" | "expired" | "deleted";
 
@@ -50,11 +50,13 @@ const titleHoldSeconds = 120;
 export const settleAttempts = 3;
 export const settleRetryMs = 100;
 
-class LimitReached extends Error {
-  constructor(readonly hit: LimitHit) {
-    super("A limit refused the Turn");
+class Refused extends Error {
+  constructor(readonly acceptance: Exclude<Acceptance, { state: "accepted" }>) {
+    super("A refused Turn rolls back what it wrote");
   }
 }
+
+const insertAttempts = 3;
 
 /*
  * Decides what opens a Turn, from the authenticated entries alone and before
@@ -86,6 +88,29 @@ function openingOf(input: TurnInput, entries: StoredEntry[]): EntryContent | Ref
 }
 
 /*
+ * Locks the End User's Conversation, first inserting it when a creating
+ * message Turn finds none. A Conversation deleted between a conflicting
+ * insert and the lock is inserted again, a few times at most.
+ */
+async function lockOrInsert(client: Queryable, scope: ConversationScope, conversationID: string, input: TurnInput): Promise<(LockedConversation & { inserted: boolean }) | undefined> {
+  const creates = input.createsConversation && input.kind === "message";
+  for (let attempt = 0; attempt < insertAttempts; attempt += 1) {
+    let inserted = false;
+    if (creates) {
+      inserted = await insertConversation(client, scope, conversationID);
+    }
+    const locked = await lockConversation(client, scope, conversationID);
+    if (locked) {
+      return { ...locked, inserted };
+    }
+    if (!creates) {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+/*
  * Opens a Turn in one transaction, under a row lock: authenticates the
  * Conversation's sealed title and its entries, refuses a Conversation whose
  * lease is still live and decides what opens the Turn (refusals write
@@ -100,25 +125,35 @@ function openingOf(input: TurnInput, entries: StoredEntry[]): EntryContent | Ref
  * stored, stamping the last message time, without a lease or a model call.
  * An admitted Turn takes the lease, stamps the last message time, titles an
  * untitled Conversation with a message's provisional title and holds the
- * tokens its request may use.
+ * tokens its request may use. A creating message Turn inserts a missing
+ * Conversation first; every refusal of a Conversation it inserted rolls the
+ * insertion back.
  */
 export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
   try {
     return await inTransaction(pool, (client) => openTurn(client, scope, conversationID, input, settings));
   } catch (error) {
-    if (error instanceof LimitReached) {
-      return { state: "limit", ...error.hit };
+    if (error instanceof Refused) {
+      return error.acceptance;
     }
     throw error;
   }
 }
 
 async function openTurn(client: Queryable, scope: ConversationScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
-  const titleContext = { ...scope, conversationID };
-  const locked = await lockConversation(client, scope, conversationID);
+  const locked = await lockOrInsert(client, scope, conversationID, input);
   if (!locked) {
     return { state: "notFound" };
   }
+  const acceptance = await openLocked(client, scope, conversationID, input, settings, locked);
+  if (locked.inserted && acceptance.state !== "accepted") {
+    throw new Refused(acceptance);
+  }
+  return acceptance;
+}
+
+async function openLocked(client: Queryable, scope: ConversationScope, conversationID: string, input: TurnInput, settings: TurnSettings, locked: LockedConversation): Promise<Acceptance> {
+  const titleContext = { ...scope, conversationID };
   let title = locked.title;
   if (openTitle(titleContext, locked.title).state === "untitled" && input.kind === "message") {
     title = sealTitle(titleContext, { state: "provisional", title: input.provisionalTitle });
@@ -157,7 +192,7 @@ async function openTurn(client: Queryable, scope: ConversationScope, conversatio
   const prepared = settings.prepare(snapshot);
   const hit = await reachedLimit(client, scope, settings.limits);
   if (hit && input.kind === "message") {
-    throw new LimitReached(hit);
+    throw new Refused({ state: "limit", ...hit });
   }
   if (hit) {
     await stampLastMessage(client, scope, conversationID);
@@ -165,7 +200,7 @@ async function openTurn(client: Queryable, scope: ConversationScope, conversatio
   }
   const expiresAt = await takeLease(client, scope, conversationID, { turnID, seconds: settings.leaseSeconds, title });
   await placeHold(client, scope, turnID, prepared.holdTokens, settings.leaseSeconds);
-  return { state: "accepted", expiresAt, prepared, ...snapshot };
+  return { state: "accepted", expiresAt, prepared, conversationKey: locked.conversationKey, ...snapshot };
 }
 
 function settledBefore(entries: StoredEntry[], turnID: string): boolean {
@@ -182,9 +217,13 @@ function settledBefore(entries: StoredEntry[], turnID: string): boolean {
  * Conversation; a Turn whose outcome is already stored, by an attempt whose
  * commit went unacknowledged, is stored.
  */
-export async function settleTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, turnID: string, settlement: { outcome: EntryContent; usage: UsageRecord[]; movedStart?: number; titleHold?: number }): Promise<Settlement> {
+export async function settleTurn(pool: pg.Pool, scope: ConversationScope, conversation: StoredConversation, turnID: string, settlement: { outcome: EntryContent; usage: UsageRecord[]; movedStart?: number; titleHold?: number }): Promise<Settlement> {
+  const { conversationID } = conversation;
   return inTransaction(pool, async (client) => {
-    const locked = await lockConversation(client, scope, conversationID);
+    let locked = await lockConversation(client, scope, conversationID);
+    if (locked?.conversationKey !== conversation.conversationKey) {
+      locked = undefined;
+    }
     await recordUsage(client, scope, settlement.usage);
     if (locked && locked.leaseTurnID !== turnID && settledBefore(await entriesOf(client, scope, conversationID), turnID)) {
       return "stored";

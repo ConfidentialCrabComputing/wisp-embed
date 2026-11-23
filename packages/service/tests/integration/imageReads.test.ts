@@ -80,9 +80,9 @@ describe("an image row moved or altered in PostgreSQL", () => {
     const conversationID = await sendBoth();
     const owner = await stack.token();
     const path = (position: number) => imagePath(stack.assistant.assistantID, conversationID, 1, position);
-    const rows = (await database.query<{ position: number; content: Buffer }>("SELECT position, content FROM conversation_images WHERE conversation_id = $1 ORDER BY position", [conversationID])).rows;
+    const rows = (await database.query<{ position: number; content: Buffer }>("SELECT position, content FROM conversation_images WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) ORDER BY position", [conversationID])).rows;
     const [first, second] = rows.map((row) => row.content);
-    const setContent = (position: number, content: Buffer | undefined) => database.query("UPDATE conversation_images SET content = $3 WHERE conversation_id = $1 AND sequence = 1 AND position = $2", [conversationID, position, content]);
+    const setContent = (position: number, content: Buffer | undefined) => database.query("UPDATE conversation_images SET content = $3 WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) AND sequence = 1 AND position = $2", [conversationID, position, content]);
     const turn = async () => (await serviceFetch(`${stack.service.url}/v1/assistants/${stack.assistant.assistantID}/conversations/${conversationID}/turns`, {
       method: "POST",
       headers: { authorization: `Bearer ${owner}`, "content-type": "application/json" },
@@ -94,20 +94,24 @@ describe("an image row moved or altered in PostgreSQL", () => {
     expect(await turn()).toBe(500);
     await setContent(0, first);
 
-    await database.query("DELETE FROM conversation_images WHERE conversation_id = $1 AND position = 1", [conversationID]);
+    await database.query("DELETE FROM conversation_images WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) AND position = 1", [conversationID]);
     expect((await read(path(1), owner)).slice(0, 2)).toEqual(refused);
     expect((await read(path(0), owner)).slice(0, 2)).toEqual([200, invoicePNG]);
     expect(await turn()).toBe(500);
-    await database.query("INSERT INTO conversation_images (conversation_id, sequence, position, organization_id, content) VALUES ($1, 1, 1, $2, $3)", [conversationID, stack.organization.organizationID, second]);
+    await database.query("INSERT INTO conversation_images (conversation_key, sequence, position, organization_id, content) SELECT conversation_key, 1, 1, $2, $3 FROM conversations WHERE conversation_id = $1", [conversationID, stack.organization.organizationID, second]);
     expect((await read(path(1), owner)).slice(0, 2)).toEqual([200, Buffer.from(imageFixtures.png)]);
 
-    const another = await stack.client.createConversation();
+    const another = stack.client.startConversation();
     expect(await another.sendMessage("Elsewhere", { images: [new Blob([invoicePNG], { type: "image/png" }), new Blob([imageFixtures.png], { type: "image/png" })] })).toMatchObject({ status: "completed" });
-    await database.query("UPDATE conversation_images SET content = $2 WHERE conversation_id = $1 AND sequence = 1 AND position = 0", [another.conversationID, first]);
+    await database.query("UPDATE conversation_images SET content = $2 WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) AND sequence = 1 AND position = 0", [another.conversationID, first]);
     expect((await read(imagePath(stack.assistant.assistantID, another.conversationID, 1, 0), owner)).slice(0, 2)).toEqual(refused);
 
     expect(await turn()).toBe(200);
+    const imagesOf = async (conversationKey: string | undefined) => (await database.query("SELECT 1 FROM conversation_images WHERE conversation_key = $1", [conversationKey])).rows.length;
+    const keyed = await database.query<{ conversation_key: string }>("SELECT conversation_key FROM conversations WHERE conversation_id = $1", [conversationID]);
+    const conversationKey = keyed.rows[0]?.conversation_key;
+    expect(await imagesOf(conversationKey)).toBeGreaterThan(0);
     await stack.client.deleteConversation(conversationID);
-    expect((await database.query("SELECT 1 FROM conversation_images WHERE conversation_id = $1", [conversationID])).rows).toEqual([]);
+    expect(await imagesOf(conversationKey)).toBe(0);
   });
 });

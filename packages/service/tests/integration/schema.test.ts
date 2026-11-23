@@ -40,6 +40,27 @@ describe("the database schema", () => {
     await expect(waiting).resolves.toEqual([]);
   });
 
+  it("keys Conversations by an internal key, unique per Organization, Assistant, End User and public id, and their children through it", async () => {
+    await migrate(fresh.url);
+    const { rows } = await database.query<{ table: string; definition: string }>(
+      `SELECT conrelid::regclass::text AS table, pg_get_constraintdef(oid) AS definition FROM pg_constraint
+        WHERE conrelid::regclass::text IN ('conversations', 'conversation_entries', 'contextual_updates', 'conversation_images') AND contype IN ('p', 'u', 'f')
+          AND pg_get_constraintdef(oid) LIKE '%conversation_%' ORDER BY 1, 2`,
+    );
+    expect(rows.map((row) => `${row.table}: ${row.definition}`)).toEqual([
+      "contextual_updates: FOREIGN KEY (conversation_key, organization_id) REFERENCES conversations(conversation_key, organization_id) ON DELETE CASCADE",
+      "contextual_updates: PRIMARY KEY (conversation_key, sequence)",
+      "conversation_entries: FOREIGN KEY (conversation_key, organization_id) REFERENCES conversations(conversation_key, organization_id) ON DELETE CASCADE",
+      "conversation_entries: PRIMARY KEY (conversation_key, sequence)",
+      "conversation_images: FOREIGN KEY (conversation_key, organization_id) REFERENCES conversations(conversation_key, organization_id) ON DELETE CASCADE",
+      "conversation_images: FOREIGN KEY (conversation_key, sequence) REFERENCES conversation_entries(conversation_key, sequence) ON DELETE CASCADE",
+      'conversation_images: PRIMARY KEY (conversation_key, sequence, "position")',
+      "conversations: PRIMARY KEY (conversation_key)",
+      "conversations: UNIQUE (conversation_key, organization_id)",
+      "conversations: UNIQUE (organization_id, assistant_id, end_user_hash, conversation_id)",
+    ]);
+  });
+
   it("puts a non-null Organization id on every domain table", async () => {
     await migrate(fresh.url);
     const { rows } = await database.query<{ table_name: string; is_nullable: string | null; data_type: string | null }>(

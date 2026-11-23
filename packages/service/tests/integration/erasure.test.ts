@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createAssistantClient } from "@wisp-embed/sdk/client";
 import type { AssistantClient } from "@wisp-embed/sdk/client";
 import pg from "pg";
@@ -5,7 +6,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cursorIssue, encodeCursor } from "../../src/cursors.js";
 import { call, createTestAssistant, createTestKey } from "../helpers/api.js";
 import { mintSessionToken } from "../helpers/sealed.js";
-import { databaseURL, endUserID, startStack, waitFor } from "../helpers/stack.js";
+import { conversationScope, sealTitle } from "../../src/entryCodec.js";
+import { createKeyring } from "../../src/rootKey.js";
+import { databaseURL, endUserID, rootKey, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
@@ -43,9 +46,22 @@ function erase(body: Record<string, unknown>, key = stack.key, assistantID = sta
 }
 
 async function talkedTo(client: AssistantClient, text: string): Promise<string> {
-  const conversation = await client.createConversation();
+  const conversation = client.startConversation();
   expect(await conversation.sendMessage(text)).toMatchObject({ status: "completed" });
   return conversation.conversationID;
+}
+
+async function emptyConversation(): Promise<string> {
+  const conversationID = randomUUID();
+  const scope = conversationScope(createKeyring(rootKey), { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserID });
+  await database.query("INSERT INTO conversations (conversation_id, organization_id, assistant_id, end_user_hash, title) VALUES ($1, $2, $3, $4, $5)", [
+    conversationID,
+    scope.organizationID,
+    scope.assistantID,
+    scope.endUserHash,
+    sealTitle({ ...scope, conversationID }, { state: "untitled", title: "" }),
+  ]);
+  return conversationID;
 }
 
 describe("listing a named End User's Conversations with an API key", () => {
@@ -53,7 +69,7 @@ describe("listing a named End User's Conversations with an API key", () => {
     expect(await stack.conversation.sendMessage(`${marker} first`)).toMatchObject({ status: "completed" });
     const second = await talkedTo(stack.client, `${marker} second`);
     const third = await talkedTo(stack.client, `${marker} third`);
-    const empty = (await stack.client.createConversation()).conversationID;
+    const empty = await emptyConversation();
     await talkedTo(clientFor(stack.assistant.assistantID, "someone-else"), `${marker} other`);
     const first = await search({ endUserID, limit: 2 });
     expect(first.status).toBe(200);
@@ -74,6 +90,7 @@ describe("listing a named End User's Conversations with an API key", () => {
 
 describe("deleting a named End User's Conversations with an API key", () => {
   it("removes only the selected ones of that End User, at once, and then the End User can neither list, read nor continue them", async () => {
+    expect(await stack.conversation.sendMessage("erase me")).toMatchObject({ status: "completed" });
     const kept = await talkedTo(stack.client, "keep me");
     const other = await talkedTo(clientFor(stack.assistant.assistantID, "someone-else"), "not mine");
     const deleted = await erase({ endUserID, conversationIDs: [stack.conversation.conversationID, stack.conversation.conversationID, other] });
@@ -98,6 +115,7 @@ describe("deleting a named End User's Conversations with an API key", () => {
 
 describe("the erasure routes' access", () => {
   it("need an API key that reaches the Assistant, refuse Session Tokens and invalid bodies, and leave other Assistants alone", async () => {
+    expect(await stack.conversation.sendMessage("erase me")).toMatchObject({ status: "completed" });
     const otherAssistant = await createTestAssistant(stack.service.url, stack.key);
     const elsewhere = await talkedTo(clientFor(otherAssistant.assistantID, endUserID), "elsewhere");
     const scoped = await createTestKey(stack.service.url, stack.key, { name: "scoped", assistantIDs: [stack.assistant.assistantID] });

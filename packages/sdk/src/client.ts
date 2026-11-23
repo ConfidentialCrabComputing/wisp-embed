@@ -1,9 +1,9 @@
-import { conversationPageSchema, conversationPath, conversationsPath, createdConversationSchema } from "@wisp-embed/protocol/conversation";
+import { conversationPageSchema, conversationPath, conversationsPath } from "@wisp-embed/protocol/conversation";
 import type { ConversationPage } from "@wisp-embed/protocol/conversation";
 import type { Capabilities } from "@wisp-embed/protocol/capabilities";
 import { readCapabilities } from "./capabilities.js";
-import { checkedContextualUpdates } from "./contextualUpdates.js";
 import { createConversationContext, createConversationHandle } from "./conversation.js";
+import { startedState } from "./conversationState.js";
 import { createDictation } from "./dictation.js";
 import type { Dictation } from "./dictation.js";
 import type { Conversation } from "./conversation.js";
@@ -18,7 +18,7 @@ export interface ClientOptions extends TransportOptions {
 
 export interface AssistantClient {
   capabilities: () => Promise<Capabilities>;
-  createConversation: (options?: { contextualUpdates?: string[] }) => Promise<Conversation>;
+  startConversation: (options?: { contextualUpdates?: string[] }) => Conversation;
   openConversation: (conversationID: string) => Conversation;
   listConversations: (options?: { cursor?: string }) => Promise<ConversationPage>;
   deleteConversation: (conversationID: string) => Promise<void>;
@@ -37,14 +37,15 @@ export function createAssistantClient(options: ClientOptions): AssistantClient {
   const dictation = createDictation(transport, options.assistantID);
   return {
     capabilities: () => readCapabilities(transport, options.assistantID),
-    createConversation: async (creation = {}) => {
-      const contextualUpdates = checkedContextualUpdates(creation.contextualUpdates);
-      let body: string | undefined;
-      if (contextualUpdates) {
-        body = JSON.stringify({ contextualUpdates });
+    startConversation: (start = {}) => {
+      let contextualUpdates = start.contextualUpdates;
+      if (contextualUpdates === undefined) {
+        contextualUpdates = [];
       }
-      const response = await expectOK(await transport.send(conversationsPath(options.assistantID), { method: "POST", body }), 201);
-      return open((await parsed(response, createdConversationSchema)).conversationID);
+      const state = startedState(contextualUpdates);
+      const conversationID = crypto.randomUUID();
+      context.conversations.set(conversationID, state);
+      return open(conversationID);
     },
     openConversation: open,
     listConversations: async (listOptions = {}) => {
@@ -56,6 +57,11 @@ export function createAssistantClient(options: ClientOptions): AssistantClient {
       return parsed(response, conversationPageSchema);
     },
     deleteConversation: async (conversationID) => {
+      const state = context.conversations.get(conversationID.toLowerCase());
+      if (state) {
+        state.needsCreation = false;
+        await state.creating;
+      }
       await expectOK(await transport.send(conversationPath(options.assistantID, conversationID), { method: "DELETE" }), 204);
     },
     registerTool: (name, handler) => {

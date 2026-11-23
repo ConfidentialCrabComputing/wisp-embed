@@ -13,7 +13,7 @@ interface ImageRow {
   content: Buffer;
 }
 
-const joinImages = "i.conversation_id = c.conversation_id AND i.organization_id = c.organization_id";
+const joinImages = "i.conversation_key = c.conversation_key";
 
 function matches(image: StoredImage, description: ImageDescription | undefined): boolean {
   return description !== undefined && image.mediaType === description.mediaType && image.bytes.length === description.byteLength;
@@ -23,8 +23,8 @@ export async function appendImages(db: Queryable, scope: ConversationScope, conv
   for (const [position, image] of images.entries()) {
     insertedRow(
       await db.query(
-        `INSERT INTO conversation_images (conversation_id, sequence, position, organization_id, content)
-         SELECT conversation_id, $5, $6, organization_id, $7 FROM conversations WHERE ${conversationInScope} RETURNING position`,
+        `INSERT INTO conversation_images (conversation_key, sequence, position, organization_id, content)
+         SELECT conversation_key, $5, $6, organization_id, $7 FROM conversations WHERE ${conversationInScope} RETURNING position`,
         [...scopeParameters(scope), conversationID, sequence, position, sealImage({ ...scope, conversationID, sequence, position }, image)],
       ),
     );

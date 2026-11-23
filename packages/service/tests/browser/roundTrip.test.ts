@@ -53,7 +53,7 @@ describe("the SDK in Chromium", () => {
     const { serviceURL, assistantID } = await backend<{ serviceURL: string; assistantID: string }>("/setup", { origin: location.origin });
     const tokens: string[] = [];
     const client = createAssistantClient({ serviceURL, assistantID, getSessionToken: sessionTokens(assistantID, tokens), verification: "off" });
-    const conversation = await client.createConversation();
+    const conversation = client.startConversation();
     expect(await conversation.sendMessage(`${markers.message} hello`)).toEqual({ status: "completed", text: markers.reply });
     expect((await conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);
     await client.deleteConversation(conversation.conversationID);
@@ -82,8 +82,9 @@ describe("the SDK in Chromium", () => {
     const start = await recordedCount();
     const { assistantID } = await backend<{ assistantID: string }>("/setup", { origin: location.origin });
     const client = createAssistantClient({ serviceURL: location.origin, assistantID, getSessionToken: sessionTokens(assistantID), verification: "off" });
-    const conversation = await client.createConversation();
-    expect((await conversation.read()).entries).toEqual([]);
+    const conversation = client.startConversation();
+    expect(await conversation.sendMessage("Hi")).toMatchObject({ status: "completed" });
+    expect((await conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);
     client.close();
     await (await fetch(`${location.origin}/v1/handshake`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).text();
     const { exchanges } = await recordedSince(start);

@@ -1,4 +1,4 @@
-import { conversationsPath } from "@wisp-embed/protocol/conversation";
+import { randomUUID } from "node:crypto";
 import { sessionTokenPath } from "@wisp-embed/protocol/sessionToken";
 import { turnPath } from "@wisp-embed/protocol/turn";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +7,6 @@ import { createConversationFor, modelRequests, postTurn, startStack } from "../h
 import type { Stack } from "../helpers/stack.js";
 import { openChannel, postFrame, readReply, sealFrame } from "../helpers/fakeEnclave.js";
 import type { SealedReply, TestChannel } from "../helpers/fakeEnclave.js";
-import { serviceFetch } from "../helpers/sealed.js";
 import { tailBlock } from "../helpers/tools.js";
 import type { ChatRequest } from "../helpers/tools.js";
 
@@ -34,7 +33,7 @@ async function sealedTurn(outerOrigin: string | undefined, options: { token?: st
     path: turnPath(stack.assistant.assistantID, stack.conversation.conversationID),
     headers: { authorization: `Bearer ${options.token ?? (await stack.token())}`, "content-type": "application/json", ...options.sealedHeaders },
   };
-  const body = new TextEncoder().encode(options.body ?? JSON.stringify({ message: { text: "Hi" } }));
+  const body = new TextEncoder().encode(options.body ?? JSON.stringify({ message: { text: "Hi" }, createsConversation: true }));
   const outer = await postFrame(channel, await sealFrame(channel, counter, head, body), { origin: outerOrigin });
   return { outer, reply: await readReply(channel, counter, outer) };
 }
@@ -128,9 +127,8 @@ describe("the largest valid token", () => {
       body: { endUserID: "\u0001".repeat(256), promptVariables: { plan: "\u0001".repeat(1363) } },
     });
     expect([mint.status, mint.body.token.length > 13_000]).toEqual([201, true]);
-    const opened = await serviceFetch(`${stack.service.url}${conversationsPath(stack.assistant.assistantID)}`, { method: "POST", headers: { authorization: `Bearer ${mint.body.token}`, origin: allowed } });
-    const { conversationID } = (await opened.json()) as { conversationID: string };
-    const response = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, conversationID), JSON.stringify({ message: { text: "Hi" } }), mint.body.token, { origin: allowed });
+    const conversationID = randomUUID();
+    const response = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, conversationID), JSON.stringify({ message: { text: "Hi" }, createsConversation: true }), mint.body.token, { origin: allowed });
     expect(response.status).toBe(200);
     expect(await response.text()).toContain("turn.completed");
   });

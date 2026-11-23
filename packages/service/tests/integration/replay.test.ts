@@ -1,4 +1,5 @@
-import { conversationsPath } from "@wisp-embed/protocol/conversation";
+import { randomUUID } from "node:crypto";
+import { turnPath } from "@wisp-embed/protocol/turn";
 import { createAssistantClient } from "@wisp-embed/sdk/client";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -37,13 +38,14 @@ describe("a recorded frame sent again", () => {
     };
     const { assistantID } = stack.assistant;
     const client = createAssistantClient({ serviceURL: stack.service.url, assistantID, getSessionToken: tokenSource(stack.service.url, stack.key, assistantID), fetch: recording, verification: "off" });
-    const conversation = await client.createConversation();
+    const conversation = client.startConversation();
     expect(await conversation.sendMessage("Hi")).toMatchObject({ status: "completed" });
+    await conversation.addContextualUpdate("On the invoices page");
     client.close();
     expect(frames).toHaveLength(2);
     const state = async () => [
       await count("SELECT count(*)::int AS count FROM conversations WHERE assistant_id = $1", assistantID),
-      await count("SELECT count(*)::int AS count FROM conversation_entries e JOIN conversations c USING (conversation_id) WHERE c.assistant_id = $1", assistantID),
+      await count("SELECT count(*)::int AS count FROM conversation_entries e JOIN conversations c USING (conversation_key) WHERE c.assistant_id = $1", assistantID),
       modelRequests(stack.fake).length,
     ];
     const before = await state();
@@ -70,14 +72,14 @@ describe("a recorded frame sent again", () => {
     const conversations = () => count("SELECT count(*)::int AS count FROM conversations WHERE assistant_id = $1", assistantID);
     const before = await conversations();
     const channel = await openChannel(stack.service.url);
-    const head = { method: "POST", path: conversationsPath(assistantID), headers: { authorization: `Bearer ${await stack.token()}`, "content-type": "application/json" } };
-    const frame = await sealFrame(channel, 1, head, new TextEncoder().encode("{}"));
+    const head = { method: "POST", path: turnPath(assistantID, randomUUID()), headers: { authorization: `Bearer ${await stack.token()}`, "content-type": "application/json", accept: "text/event-stream" } };
+    const frame = await sealFrame(channel, 1, head, new TextEncoder().encode(JSON.stringify({ message: { text: "Hi" }, createsConversation: true })));
     const answers = await Promise.all([postFrame(channel, frame), postFrame(channel, frame)]);
     const executed = answers.filter((answer) => answer.status === 200);
     const refused = answers.filter((answer) => answer.status === 409);
     expect([executed.length, refused.length]).toEqual([1, 1]);
     expect(await refused[0]?.json()).toEqual({ error: "counter_replayed" });
-    expect((await readReply(channel, 1, executed[0] ?? new Response())).head.status).toBe(201);
+    expect((await readReply(channel, 1, executed[0] ?? new Response())).head.status).toBe(200);
     expect(await conversations()).toBe(before + 1);
   });
 });

@@ -68,7 +68,7 @@ async function shiftUsage(assistantID: string, interval: string): Promise<void> 
 describe("the End User's daily tokens", () => {
   it("refuse the Turn once used up, with the next UTC midnight and nothing stored, and the Conversation answers again after the reset", async () => {
     const { assistantID, clientFor } = await assistantWith({ tokensPerEndUserPerDay: 30 });
-    const conversation = await clientFor("daily").createConversation();
+    const conversation = clientFor("daily").startConversation();
     expect(await conversation.sendMessage("One")).toMatchObject({ status: "completed" });
     await titleUsage(assistantID, 1);
     expect(await conversation.sendMessage("Two")).toMatchObject({ status: "completed" });
@@ -83,12 +83,12 @@ describe("the End User's daily tokens", () => {
   it("count the hold of a Turn still running, and one End User's limit leaves another's Turns alone", async () => {
     const { assistantID, clientFor } = await assistantWith({ tokensPerEndUserPerDay: 1_000 });
     const client = clientFor("holder");
-    const [running, waiting] = [await client.createConversation(), await client.createConversation()];
+    const [running, waiting] = [client.startConversation(), client.startConversation()];
     stack.fake.set({ frameDelayMs: 150 });
     const first = running.sendMessage("Slow");
     await waitFor(async () => (await holdsOf(assistantID)) === 1);
     expect(await waiting.sendMessage("Meanwhile")).toEqual({ status: "limit", scope: "endUserDay", retryAt: nextUTCMidnight() });
-    expect(await (await clientFor("someone-else").createConversation()).sendMessage("Mine")).toMatchObject({ status: "completed" });
+    expect(await (clientFor("someone-else").startConversation()).sendMessage("Mine")).toMatchObject({ status: "completed" });
     expect(await first).toMatchObject({ status: "completed" });
     stack.fake.set({ frameDelayMs: 0 });
     expect(await waiting.sendMessage("After")).toMatchObject({ status: "completed" });
@@ -101,7 +101,7 @@ describe("the End User's open Turns", () => {
   it("refuse a Turn on another Conversation while one is live, with a short retry, and let it through once that one ends or its lease expires", async () => {
     const { assistantID, clientFor } = await assistantWith({ concurrentTurnsPerEndUser: 1 });
     const client = clientFor("concurrent");
-    const [live, other] = [await client.createConversation(), await client.createConversation()];
+    const [live, other] = [client.startConversation(), client.startConversation()];
     stack.fake.set({ frameDelayMs: 150 });
     const first = live.sendMessage("Slow");
     await waitFor(async () => (await holdsOf(assistantID)) === 1);
@@ -123,7 +123,7 @@ describe("the End User's open Turns", () => {
 describe("the Organization's monthly tokens", () => {
   it("refuse every End User of the Organization until the next UTC month", async () => {
     const { assistantID, clientFor } = await assistantWith({});
-    const [first, second] = [await clientFor("first").createConversation(), await clientFor("second").createConversation()];
+    const [first, second] = [clientFor("first").startConversation(), clientFor("second").startConversation()];
     expect(await first.sendMessage("Spend")).toMatchObject({ status: "completed" });
     await titleUsage(assistantID, 1);
     const limited = await call(stack.service.url, "PUT", `/v1/operator/organizations/${stack.organization.organizationID}/monthly-token-limit`, { operator: operatorToken, body: { monthlyTokenLimit: 20 } });
@@ -139,7 +139,7 @@ describe("the Organization's monthly tokens", () => {
 describe("a limit", () => {
   it("is one turn.limit event in a successful stream, logged as limit", async () => {
     const { assistantID, clientFor } = await assistantWith({ tokensPerEndUserPerDay: 1 });
-    const conversation = await clientFor("raw").createConversation();
+    const conversation = clientFor("raw").startConversation();
     expect(await conversation.sendMessage("Spend")).toMatchObject({ status: "completed" });
     const token = (await mintSessionToken({ serviceURL: stack.service.url, apiKey: stack.key, assistantID, endUserID: "raw", promptVariables: { plan: "pro" } })).token;
     const response = await postTurn(stack.service.url, turnPath(assistantID, conversation.conversationID), JSON.stringify({ message: { text: "More" } }), token);
@@ -151,7 +151,7 @@ describe("a limit", () => {
     const { assistantID, clientFor } = await assistantWith({ tokensPerEndUserPerDay: 12 }, { clientTools });
     const client = clientFor("tools");
     stack.fake.set({ responder: answering([{ callID: "c1", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
-    const conversation = await client.createConversation();
+    const conversation = client.startConversation();
     const lastMessage = () => lastMessageAt(database, conversation.conversationID);
     let aged = 0;
     client.registerTool("getBalance", async () => {

@@ -6,7 +6,7 @@ import { startRetentionSweeps, sweepPoolOptions, sweepRetention, sweepRoute } fr
 import type { SweepOutcome } from "../../src/retentionSweep.js";
 import { createKeyring } from "../../src/rootKey.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
-import { age, exists, forget, idleRows, startRetentionStack, unreadableAssistant } from "../helpers/retention.js";
+import { age, exists, forget, idleRows, startRetentionStack, storedConversation, unreadableAssistant } from "../helpers/retention.js";
 import type { RetainedAssistant, RetentionStack } from "../helpers/retention.js";
 import { rootKey, waitFor } from "../helpers/stack.js";
 import { queriesThrough } from "../helpers/storage.js";
@@ -36,7 +36,7 @@ afterEach(() => stack.close());
 describe("the retention sweep", () => {
   it("deletes in batches of 500 on the database clock, from two instances at once, and skips rows another sweep holds", async () => {
     const { assistantID, organizationID, client } = await stack.assistant(15);
-    const recent = await client.createConversation();
+    const recent = await storedConversation(client);
     const remaining = async () => (await database.query<{ conversationID: string }>('SELECT conversation_id AS "conversationID" FROM conversations WHERE assistant_id = $1', [assistantID])).rows.map((row) => row.conversationID);
     const deletes: string[] = [];
     const counting = queriesThrough(database, (text) => {
@@ -76,10 +76,10 @@ describe("the retention sweep", () => {
 
   it("keeps a Conversation created long ago whose last message is recent", async () => {
     const { client } = await stack.assistant(15);
-    const conversation = await client.createConversation();
+    const conversation = await storedConversation(client);
     await database.query("UPDATE conversations SET created_at = now() - interval '1 day', last_message_at = now() WHERE conversation_id = $1", [conversation.conversationID]);
     await sweepRetention(database, keyring, ignoreReports);
-    expect(await exists(database, "conversations", conversation.conversationID)).toBe(true);
+    expect(await exists(database, conversation.conversationID)).toBe(true);
   });
 
   it("halves a batch cancelled for the statement timeout until it goes through", async () => {
@@ -104,7 +104,7 @@ describe("the retention sweep", () => {
     const stuck = await stack.assistant(15);
     const next = await stack.assistant(15);
     const idleConversation = async (owner: RetainedAssistant, minutes: number) => {
-      const conversation = await owner.client.createConversation();
+      const conversation = owner.client.startConversation();
       expect(await conversation.sendMessage("Hi")).toMatchObject({ status: "completed" });
       await age(database, conversation.conversationID, minutes);
       return conversation.conversationID;
@@ -118,21 +118,21 @@ describe("the retention sweep", () => {
     const reported: SweepOutcome[] = [];
     try {
       await holder.query("BEGIN");
-      await holder.query("SELECT 1 FROM conversation_entries WHERE conversation_id = $1 FOR UPDATE", [held]);
+      await holder.query("SELECT 1 FROM conversation_entries WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) FOR UPDATE", [held]);
       await sweepRetention(stuckFirst, keyring, (outcome) => reported.push(outcome));
-      expect([reported, await exists(database, "conversations", held), await exists(database, "conversations", freed), await exists(database, "conversations", other)]).toEqual([["internalError"], true, false, false]);
+      expect([reported, await exists(database, held), await exists(database, freed), await exists(database, other)]).toEqual([["internalError"], true, false, false]);
     } finally {
       await holder.query("ROLLBACK");
       holder.release();
     }
     await sweepRetention(shortTimeout, keyring, (outcome) => reported.push(outcome));
     await shortTimeout.end();
-    expect([reported, await exists(database, "conversations", held)]).toEqual([["internalError"], false]);
+    expect([reported, await exists(database, held)]).toEqual([["internalError"], false]);
   });
 
   it("logs a failure or an unreadable Assistant without content, keeps that Assistant's Conversations, and tries again at the next sweep", async () => {
     const { organizationID, client } = await stack.assistant(15);
-    const conversation = await client.createConversation();
+    const conversation = await storedConversation(client);
     await age(database, conversation.conversationID, 20);
     const unreadable = await unreadableAssistant(stack.service.url, database);
     let failures = 1;
@@ -145,7 +145,7 @@ describe("the retention sweep", () => {
     const sweepLogs: LogRecord[] = [];
     const sweeps = startRetentionSweeps(flaky, keyring, 50, (record) => sweepLogs.push(record));
     try {
-      await waitFor(async () => !(await exists(database, "conversations", conversation.conversationID)));
+      await waitFor(async () => !(await exists(database, conversation.conversationID)));
     } finally {
       await sweeps.stop();
     }
@@ -159,7 +159,7 @@ describe("the retention sweep", () => {
 
   it("reports an Assistant whose document read fails and sweeps the next one", async () => {
     const owners = [await stack.assistant(15), await stack.assistant(15)];
-    const conversations = await Promise.all(owners.map((owner) => owner.client.createConversation()));
+    const conversations = await Promise.all(owners.map((owner) => storedConversation(owner.client)));
     await Promise.all(conversations.map((conversation) => age(database, conversation.conversationID, 20)));
     let failures = 1;
     const failingRead = queriesThrough(database, (text) => {
@@ -170,13 +170,13 @@ describe("the retention sweep", () => {
     });
     const reported: SweepOutcome[] = [];
     await sweepRetention(failingRead, keyring, (outcome) => reported.push(outcome));
-    const kept = await Promise.all(conversations.map((conversation) => exists(database, "conversations", conversation.conversationID)));
+    const kept = await Promise.all(conversations.map((conversation) => exists(database, conversation.conversationID)));
     expect([reported, kept.filter(Boolean).length]).toEqual([["internalError"], 1]);
   });
 
   it("logs an unreadable Assistant and a failed one in the same sweep, once each", async () => {
     const { client } = await stack.assistant(15);
-    const conversation = await client.createConversation();
+    const conversation = await storedConversation(client);
     await age(database, conversation.conversationID, 20);
     const unreadable = await unreadableAssistant(stack.service.url, database);
     const failingDeletes = queriesThrough(database, (text) => {
@@ -187,7 +187,7 @@ describe("the retention sweep", () => {
     const logged: LogRecord[] = [];
     await startRetentionSweeps(failingDeletes, keyring, 3_600_000, (record) => logged.push(record)).stop();
     expect(logged.map((record) => record.outcome).sort()).toEqual(["internalError", "storedDataIntegrity"]);
-    expect(await exists(database, "conversations", conversation.conversationID)).toBe(true);
+    expect(await exists(database, conversation.conversationID)).toBe(true);
     await forget(database, unreadable);
   });
 

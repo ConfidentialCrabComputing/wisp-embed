@@ -1,5 +1,6 @@
 import { createAssistantClient } from "@wisp-embed/sdk/client";
 import type { AssistantClient } from "@wisp-embed/sdk/client";
+import type { Conversation } from "@wisp-embed/sdk/conversation";
 import type pg from "pg";
 import type { ServiceLogRecord } from "../../src/log.js";
 import type { RunningService } from "../../src/service.js";
@@ -7,7 +8,7 @@ import { createTestAssistant, createTestOrganization, testDocument } from "./api
 import { startFakeProxy } from "./fakeProxy.js";
 import type { FakeProxy } from "./fakeProxy.js";
 import { mintSessionToken } from "./sealed.js";
-import { serviceConfig, startTestService } from "./stack.js";
+import { serviceConfig, startTestService, waitFor } from "./stack.js";
 
 export interface RetainedAssistant {
   key: string;
@@ -57,8 +58,16 @@ export async function age(database: pg.Pool, conversationID: string, minutes: nu
   await database.query(`UPDATE conversations SET created_at = now() - make_interval(mins => $2), last_message_at = now() - make_interval(mins => $2) WHERE conversation_id = $1`, [conversationID, minutes]);
 }
 
-export async function exists(database: pg.Pool, table: string, conversationID: string): Promise<boolean> {
-  return (await database.query(`SELECT 1 FROM ${table} WHERE conversation_id = $1`, [conversationID])).rows.length > 0;
+export async function exists(database: pg.Pool, conversationID: string): Promise<boolean> {
+  return (await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [conversationID])).rows.length > 0;
+}
+
+export async function keyOf(database: pg.Pool, conversationID: string): Promise<string> {
+  return (await database.query<{ conversation_key: string }>("SELECT conversation_key FROM conversations WHERE conversation_id = $1", [conversationID])).rows[0]?.conversation_key ?? "";
+}
+
+export async function holds(database: pg.Pool, table: string, conversationKey: string): Promise<boolean> {
+  return (await database.query(`SELECT 1 FROM ${table} WHERE conversation_key = $1`, [conversationKey])).rows.length > 0;
 }
 
 export async function idleRows(database: pg.Pool, organizationID: string, assistantID: string, count: number): Promise<void> {
@@ -79,4 +88,11 @@ export async function unreadableAssistant(serviceURL: string, database: pg.Pool)
 
 export async function forget(database: pg.Pool, assistantID: string): Promise<void> {
   await database.query("DELETE FROM conversations WHERE assistant_id = $1", [assistantID]);
+}
+
+export async function storedConversation(client: AssistantClient): Promise<Conversation> {
+  const conversation = client.startConversation();
+  await conversation.sendMessage("Hi");
+  await waitFor(async () => (await conversation.read()).title !== "Hi");
+  return conversation;
 }

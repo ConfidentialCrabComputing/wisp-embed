@@ -38,7 +38,7 @@ const activity = "coalesce(c.last_message_at, c.created_at)";
 export async function listEndUserConversations(db: Queryable, scope: ConversationScope, after: ActivityPosition | undefined, limit: number): Promise<EndUserConversationPage> {
   const { rows } = await db.query<ListedRow>(
     `SELECT c.conversation_id, c.created_at, c.last_message_at, ${activity}::text AS position,
-            (SELECT count(*) FROM conversation_entries e WHERE e.conversation_id = c.conversation_id)::int AS message_count
+            (SELECT count(*) FROM conversation_entries e WHERE e.conversation_key = c.conversation_key)::int AS message_count
        FROM conversations c
       WHERE ${inScope} AND ($4::timestamptz IS NULL OR (${activity}, c.conversation_id) < ($4::timestamptz, $5::uuid))
       ORDER BY ${activity} DESC, c.conversation_id DESC LIMIT $6`,

@@ -84,7 +84,7 @@ describe("what PostgreSQL holds", () => {
       const { assistantID } = await createTestAssistant(service.url, key, document);
       const getSessionToken = () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID, endUserID: markers.endUser, promptVariables: { plan: markers.variable } });
       const client = createAssistantClient({ verification: "off", serviceURL: service.url, assistantID, getSessionToken });
-      const conversation = await client.createConversation({ contextualUpdates: [`${markers.contextualUpdate} created`] });
+      const conversation = client.startConversation({ contextualUpdates: [`${markers.contextualUpdate} created`] });
       await conversation.addContextualUpdate(`${markers.contextualUpdate} added`);
       fake.set({ deltas: [markers.reply], titleDeltas: [markers.title] });
       const images = [new Blob([invoicePNG], { type: "image/png" }), new Blob([imageFixtures.baselineJPEG], { type: "image/jpeg" }), new Blob([imageFixtures.lossyWEBP], { type: "image/webp" })];
@@ -131,7 +131,9 @@ describe("what PostgreSQL holds", () => {
       for (const assistantName of ["a", "b"]) {
         const { assistantID } = await createTestAssistant(service.url, key, testDocument({ name: assistantName }));
         const client = createAssistantClient({ verification: "off", serviceURL: service.url, assistantID, getSessionToken: () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID, endUserID: "shared-end-user" }) });
-        const { conversationID } = await client.createConversation();
+        const conversation = client.startConversation();
+        await conversation.sendMessage("Hi");
+        const { conversationID } = conversation;
         const { rows } = await database.query<{ hash: string }>("SELECT encode(end_user_hash, 'hex') AS hash FROM conversations WHERE conversation_id = $1", [conversationID]);
         hashes.push(rows[0]?.hash ?? "");
         client.close();
@@ -149,7 +151,7 @@ describe("what PostgreSQL holds", () => {
     const subject = { organizationID: organization.organizationID, assistantID, endUserID: "restarted-end-user", promptVariables: { plan: "pro" } };
     const tokenFor = (serviceURL: string) => () => mintSessionToken({ serviceURL, apiKey: key, assistantID, endUserID: subject.endUserID, promptVariables: subject.promptVariables });
     const first = createAssistantClient({ verification: "off", serviceURL: before.url, assistantID, getSessionToken: tokenFor(before.url) });
-    const conversation = await first.createConversation();
+    const conversation = first.startConversation();
     expect(await conversation.sendMessage("Remember this")).toMatchObject({ status: "completed" });
     await waitFor(async () => (await conversation.read()).title === "Hello world");
     const stored = await conversation.read();
@@ -171,7 +173,7 @@ describe("what PostgreSQL holds", () => {
     expect([read.status, await read.json()]).toEqual([500, { error: "storedDataIntegrity" }]);
     expect((await call(other.url, "GET", `/v1/assistants/${assistantID}`, { key })).status).toBe(401);
     const { rows } = await database.query<{ title: Buffer; hash: Buffer; content: Buffer }>(
-      "SELECT c.title, c.end_user_hash AS hash, e.content FROM conversations c JOIN conversation_entries e USING (conversation_id) WHERE conversation_id = $1 AND e.sequence = 1",
+      "SELECT c.title, c.end_user_hash AS hash, e.content FROM conversations c JOIN conversation_entries e USING (conversation_key) WHERE c.conversation_id = $1 AND e.sequence = 1",
       [conversation.conversationID],
     );
     const empty = Buffer.alloc(0);

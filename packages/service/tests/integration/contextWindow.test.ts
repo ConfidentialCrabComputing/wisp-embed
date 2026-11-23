@@ -154,7 +154,7 @@ describe("a Conversation longer than the model's context", () => {
     stack.fake.set({ responder: () => overflow });
     expect(await stack.conversation.sendMessage("too long twice")).toEqual({ status: "failed", reason: "contextTooLong" });
     expect(modelRequests(stack.fake)).toHaveLength(before + 2);
-    const fresh = await stack.client.createConversation();
+    const fresh = stack.client.startConversation();
     expect(await fresh.sendMessage("too long alone")).toEqual({ status: "failed", reason: "contextTooLong" });
     expect(modelRequests(stack.fake)).toHaveLength(before + 3);
     stack.fake.set({ responder: () => ({ status: 400, body: '{"error":{"message":"max_tokens is too large"}}' }) });

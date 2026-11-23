@@ -55,7 +55,7 @@ describe("rows sealed by this storage format", () => {
       hex(vectorEndUserHash),
       hex(vectorSealedTitle),
     ]);
-    await database.query("INSERT INTO conversation_entries (conversation_id, sequence, organization_id, content) VALUES ($1, $2, $3, $4)", [vectorConversationID, vectorSequence, vectorOrganizationID, hex(vectorSealedEntry)]);
+    await database.query("INSERT INTO conversation_entries (conversation_key, sequence, organization_id, content) SELECT conversation_key, $2, $3, $4 FROM conversations WHERE conversation_id = $1", [vectorConversationID, vectorSequence, vectorOrganizationID, hex(vectorSealedEntry)]);
     const fake = await startFakeProxy();
     const service = await startTestService(serviceConfig(fake, { databaseURL: fresh.url, rootKey: vectorRoot }), () => undefined);
     try {

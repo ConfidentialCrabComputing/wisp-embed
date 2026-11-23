@@ -52,6 +52,7 @@ export const turnRequestSchema = z
       })
       .optional(),
     contextualUpdates: contextualUpdatesSchema.optional(),
+    createsConversation: z.boolean().optional(),
   })
   .refine((request) => (request.message === undefined) !== (request.toolResults === undefined), { message: "A Turn carries either a message or tool results" });
 

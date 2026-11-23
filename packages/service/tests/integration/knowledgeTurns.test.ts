@@ -31,7 +31,7 @@ describe("Knowledge Base retrieval in a Turn", () => {
       getSessionToken: () => mintSessionToken({ serviceURL: stack.service.url, apiKey: stack.key, assistantID: stack.assistant.assistantID, endUserID: "end-user-other", promptVariables: { plan: "enterprise" } }),
     });
     try {
-      await (await other.createConversation()).sendMessage("How do I cancel a subscription?");
+      await (other.startConversation()).sendMessage("How do I cancel a subscription?");
     } finally {
       other.close();
     }
@@ -56,7 +56,7 @@ describe("Knowledge Base retrieval in a Turn", () => {
     await uploadKnowledge(stack, "help-center.md", helpCenter);
     await stack.conversation.sendMessage("How do I cancel a subscription?");
     await stack.conversation.sendMessage("and for refunds?");
-    const keys = await stack.client.createConversation();
+    const keys = stack.client.startConversation();
     await keys.sendMessage("How do I create an API key?");
     await keys.sendMessage("and how do I change it later?");
     const [, refunds = "", , followUp = ""] = tails();
@@ -70,7 +70,7 @@ describe("Knowledge Base retrieval in a Turn", () => {
     await uploadKnowledge(stack, "help-center.md", helpCenter);
     await stack.conversation.sendMessage("Recommend a good pizza recipe.");
     await stack.conversation.sendMessage("What is the capital of Australia?");
-    const carried = await stack.client.createConversation();
+    const carried = stack.client.startConversation();
     await carried.sendMessage("How do I cancel a subscription?");
     await carried.sendMessage("What's the weather like in Paris today?");
     await carried.sendMessage("Tell me a joke about cats.");

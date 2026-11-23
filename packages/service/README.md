@@ -140,9 +140,11 @@ The Organization's backend mints a Session Token for one End User of one Assista
 
 Every browser route below takes `Authorization: Bearer wst_…`. It reaches only the Conversations of the token's Organization, Assistant and End User; anything else gets the same 404 `conversationNotFound`.
 
+- **Creation:** there is no creation route. The browser picks the Conversation's id (a UUID), and the first Turn sent with `"createsConversation": true` creates it when the Turn is accepted, in the same transaction as its message, Contextual Updates and lease; a Turn refused, by a limit or otherwise, leaves nothing behind. A creating Turn on a stored Conversation is an ordinary Turn, and only a message Turn creates: a creating results Turn, or any Turn without the flag, on a missing Conversation gets 404. A flag that is not a boolean gets 400.
+- **Scope:** a Conversation is identified by its Organization, Assistant, End User and id together, so the same id under another End User or Assistant is another Conversation. Rows are keyed by an internal `conversation_key` that never leaves the service; sealed data stays bound to the public id and its scope.
+
 | Route | Answer |
 |---|---|
-| `POST /v1/assistants/{assistantID}/conversations`, optional body `{contextualUpdates}` | 201 `{conversationID, createdAt}` |
 | `GET /v1/assistants/{assistantID}/conversations?cursor=` | `{conversations: [{conversationID, title, createdAt, lastMessageAt}], nextCursor?}` |
 | `GET /v1/assistants/{assistantID}/conversations/{conversationID}` | `{conversationID, title, createdAt, lastMessageAt, openTurn, entries}` |
 | `DELETE /v1/assistants/{assistantID}/conversations/{conversationID}` | 204 |
@@ -258,7 +260,7 @@ The service calls wisp-proxy only while the proxy's attestation is verified, wit
 
 ## Turns
 
-`POST /v1/assistants/{assistantID}/conversations/{conversationID}/turns` takes either `{"message":{"text":"..."}}` or the results of the round the last Turn ended on, `{"toolResults":{"turnID":"<that Turn>","results":[{"callID":"...","outcome":{"status":"ok","result":...}}]}}`, where an outcome is `{status: "ok", result}` or `{status: "error", message}`.
+`POST /v1/assistants/{assistantID}/conversations/{conversationID}/turns` takes, with an optional `"createsConversation": true` (see Conversations), either `{"message":{"text":"..."}}` or the results of the round the last Turn ended on, `{"toolResults":{"turnID":"<that Turn>","results":[{"callID":"...","outcome":{"status":"ok","result":...}}]}}`, where an outcome is `{status: "ok", result}` or `{status: "error", message}`.
 - **One Turn at a time:**
   - Accepting a Turn takes the Conversation's lease, in PostgreSQL, under a row lock, together with the End User's message or the tool round's results. A second Turn gets 409 `turnInProgress`.
   - A Turn body is at most 16 × 33 KB plus room for 10 Contextual Updates, enough for a full tool round's results, plus the Assistant's `imagesPerMessage` images of `imageBytes` in base64; a message's text is still at most 16 KB.

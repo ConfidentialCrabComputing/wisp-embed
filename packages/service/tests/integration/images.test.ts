@@ -59,11 +59,11 @@ function clientFor(assistantID: string, serviceURL = stack.service.url): Assista
 
 async function assistantWith(limits: Record<string, number>): Promise<{ assistantID: string; conversation: Conversation }> {
   const { assistantID } = await createTestAssistant(stack.service.url, stack.key, testDocument({ limits: { tokensPerEndUserPerDay: 100_000, concurrentTurnsPerEndUser: 2, ...limits } }));
-  return { assistantID, conversation: await clientFor(assistantID).createConversation() };
+  return { assistantID, conversation: clientFor(assistantID).startConversation() };
 }
 
 async function storedImages(conversationID: string): Promise<number> {
-  return (await database.query("SELECT 1 FROM conversation_images WHERE conversation_id = $1", [conversationID])).rows.length;
+  return (await database.query("SELECT 1 FROM conversation_images WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1)", [conversationID])).rows.length;
 }
 
 describe("an image in a message", () => {
@@ -118,7 +118,7 @@ describe("an image in a message", () => {
     }
     const token = (await mintSessionToken({ serviceURL: stack.service.url, apiKey: stack.key, assistantID, endUserID })).token;
     const post = async (message: Record<string, unknown>) => {
-      const response = await postTurn(stack.service.url, turnPath(assistantID, conversation.conversationID), JSON.stringify({ message }), token);
+      const response = await postTurn(stack.service.url, turnPath(assistantID, conversation.conversationID), JSON.stringify({ message, createsConversation: true }), token);
       return [response.status, ((await response.json()) as { issues: { message: string }[] }).issues[0]?.message];
     };
     const text = "Look";
@@ -130,7 +130,9 @@ describe("an image in a message", () => {
     expect(await post({ text, images: [1, 2, 3].map(() => messageImage(png, "image/png")) })).toEqual([400, "A message carries at most 2 images"]);
     expect(await post({ text, images: [{ mediaType: "image/png", data: `${base64Of(png)}\n` }] })).toEqual([400, "The image is not canonical base64"]);
     expect(await post({ text: `${"é".repeat(8_192)}a`, images: [messageImage(png, "image/png")] })).toEqual([400, "The message is longer than 16 KB"]);
-    expect([(await conversation.read()).entries, await storedImages(conversation.conversationID), modelRequests(stack.fake)]).toEqual([[], 0, []]);
+    await expect(conversation.read()).rejects.toMatchObject({ httpStatus: 404 });
+    const { rows } = await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [conversation.conversationID]);
+    expect([rows, await storedImages(conversation.conversationID), modelRequests(stack.fake)]).toEqual([[], 0, []]);
   });
 
   it("limits a Turn's body by the Assistant's image limits", async () => {

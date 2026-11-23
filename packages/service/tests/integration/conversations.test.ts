@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createAssistantClient } from "@wisp-embed/sdk/client";
 import type { AssistantClient } from "@wisp-embed/sdk/client";
 import { mintSessionToken } from "../helpers/sealed.js";
@@ -5,7 +6,9 @@ import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestAssistant, testDocument } from "../helpers/api.js";
 import { isTitleRequest } from "../helpers/fakeProxy.js";
-import { databaseURL, endUserID, modelRequests, serviceConfig, startStack, startTestService, waitFor } from "../helpers/stack.js";
+import { conversationScope, sealTitle } from "../../src/entryCodec.js";
+import { createKeyring } from "../../src/rootKey.js";
+import { databaseURL, endUserID, modelRequests, rootKey, serviceConfig, startStack, startTestService, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { requestBodies, transcript } from "../helpers/tools.js";
 
@@ -47,14 +50,23 @@ describe("stored Conversations through the SDK", () => {
     stack.fake.set({ deltas: ["Your balance", " is fine"], titleDeltas: ["Balance check"] });
     const client = stack.client;
     const conversation = stack.conversation;
-    const empty = await client.createConversation();
-    const older = await client.createConversation();
+    const empty = randomUUID();
+    const scope = conversationScope(createKeyring(rootKey), { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserID });
+    await database.query("INSERT INTO conversations (conversation_id, organization_id, assistant_id, end_user_hash, title) VALUES ($1, $2, $3, $4, $5)", [
+      empty,
+      scope.organizationID,
+      scope.assistantID,
+      scope.endUserHash,
+      sealTitle({ ...scope, conversationID: empty }, { state: "untitled", title: "" }),
+    ]);
+    expect((await client.openConversation(empty).read()).entries).toEqual([]);
+    const older = client.startConversation();
     expect(await older.sendMessage("Hello")).toMatchObject({ status: "completed" });
     expect(await conversation.sendMessage("What is my balance?")).toEqual({ status: "completed", text: "Your balance is fine" });
     expect(await conversation.sendMessage("And refunds?")).toEqual({ status: "completed", text: "Your balance is fine" });
     const listed = await client.listConversations();
     expect(listed.conversations.map((summary) => summary.conversationID)).toEqual([conversation.conversationID, older.conversationID]);
-    expect(listed.conversations.map((summary) => summary.conversationID)).not.toContain(empty.conversationID);
+    expect(listed.conversations.map((summary) => summary.conversationID)).not.toContain(empty);
     await waitFor(async () => (await client.listConversations()).conversations[0]?.title === "Balance check");
     expect((await client.listConversations()).conversations[0]?.title).toBe("Balance check");
     const titleCall = stack.fake.requests.find((request) => request.body.includes("What is my balance?") && !modelRequests(stack.fake).includes(request));
@@ -115,7 +127,7 @@ describe("stored Conversations through the SDK", () => {
     expect(await stack.conversation.sendMessage("Create a payment link for Northwind Bakery for 450 euros please")).toMatchObject({ status: "failed" });
     const listed = await stack.client.listConversations();
     expect(listed.conversations[0]?.title).toBe("Create a payment link for Northwind Bakery for 450 euros ple");
-    const emoji = await stack.client.createConversation();
+    const emoji = stack.client.startConversation();
     await emoji.sendMessage(`${"a".repeat(59)}😀 and more`);
     expect((await emoji.read()).title).toBe(`${"a".repeat(59)}😀`);
   });
@@ -123,7 +135,7 @@ describe("stored Conversations through the SDK", () => {
   it("loses nothing across a restart, and the next model request carries the stored history", async () => {
     stack.fake.set({ deltas: ["Stored answer"] });
     const before = await startTestService(serviceConfig(stack.fake), () => undefined);
-    const conversation = await clientFor(endUserID, stack.assistant.assistantID, before.url).createConversation();
+    const conversation = clientFor(endUserID, stack.assistant.assistantID, before.url).startConversation();
     await conversation.sendMessage("Before the restart");
     await before.close();
     const restarted = await startTestService(serviceConfig(stack.fake, { proxyRefreshToken: stack.fake.issued.at(-1) ?? "" }), () => undefined);
@@ -155,7 +167,9 @@ describe("stored Conversations through the SDK", () => {
   it("pages the history newest first with an opaque cursor", async () => {
     const created: string[] = [];
     for (let index = 0; index < 22; index += 1) {
-      created.push((await stack.client.createConversation()).conversationID);
+      const conversation = stack.client.startConversation();
+      await conversation.sendMessage("Hi");
+      created.push(conversation.conversationID);
     }
     await database.query("UPDATE conversations SET last_message_at = now() - make_interval(mins => array_position($1::uuid[], conversation_id)) WHERE conversation_id = ANY($1::uuid[])", [created]);
     const first = await stack.client.listConversations();

@@ -10,22 +10,12 @@ const noContent = () => new Response(null, { status: 204 });
 const staleRound = record([entry(1, "t1", { kind: "endUserMessage", text: "Hi" }), entry(2, "t1", { kind: "toolCalls", text: "", outstanding: true, calls: [storedCall] })]);
 
 describe("Contextual Updates", () => {
-  it("are sent when a Conversation is created, through their own call, and with a message", async () => {
-    const { client, bodies, conversation } = scripted([
-      () => new Response(JSON.stringify({ conversationID: "c2", createdAt: "x" }), { status: 201, headers: { "content-type": "application/json" } }),
-      () => new Response(JSON.stringify({ conversationID: "c3", createdAt: "x" }), { status: 201, headers: { "content-type": "application/json" } }),
-      noContent,
-      () => sse([started("t1"), ...completed("Seen")]),
-      () => sse([started("t2"), ...completed("Plain")]),
-    ]);
-    expect((await client.createConversation({ contextualUpdates: ["On the invoices page"] })).conversationID).toBe("c2");
-    expect((await client.createConversation()).conversationID).toBe("c3");
+  it("are sent through their own call on a stored Conversation, and with a message", async () => {
+    const { bodies, conversation } = scripted([noContent, () => sse([started("t1"), ...completed("Seen")]), () => sse([started("t2"), ...completed("Plain")])]);
     expect(await conversation.addContextualUpdate("Selected INV-42")).toBeUndefined();
     expect(await conversation.sendMessage("What is this?", { contextualUpdates: ["Scrolled down"] })).toEqual({ status: "completed", text: "Seen" });
     expect(await conversation.sendMessage("Plain", { contextualUpdates: [] })).toEqual({ status: "completed", text: "Plain" });
     expect(bodies).toEqual([
-      JSON.stringify({ contextualUpdates: ["On the invoices page"] }),
-      "",
       JSON.stringify({ contextualUpdates: ["Selected INV-42"] }),
       JSON.stringify({ message: { text: "What is this?" }, contextualUpdates: ["Scrolled down"] }),
       JSON.stringify({ message: { text: "Plain" } }),
@@ -47,7 +37,9 @@ describe("Contextual Updates", () => {
     await vi.waitFor(() => expect(signals).toHaveLength(1));
     for (const contextualUpdates of [["a".repeat(4_097)], ["é".repeat(2_049)], [""], Array.from({ length: 11 }, () => "x")]) {
       await expect(conversation.sendMessage("Again", { contextualUpdates })).rejects.toThrow(RangeError);
-      await expect(client.createConversation({ contextualUpdates })).rejects.toThrow(RangeError);
+    }
+    for (const contextualUpdates of [["a".repeat(4_097)], ["é".repeat(2_049)], [""], "abc" as unknown as string[], null as unknown as string[]]) {
+      expect(() => client.startConversation({ contextualUpdates })).toThrow(RangeError);
     }
     await expect(conversation.addContextualUpdate("a".repeat(4_097))).rejects.toThrow(RangeError);
     await expect(conversation.addContextualUpdate("")).rejects.toThrow(RangeError);

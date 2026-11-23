@@ -1,6 +1,7 @@
 import type pg from "pg";
 import { estimatedTokens } from "./contextWindow.js";
 import { setGeneratedTitle } from "./conversations.js";
+import type { StoredConversation } from "./conversations.js";
 import { inTransaction, withRetries } from "./database.js";
 import type { ConversationScope } from "./entryCodec.js";
 import { streamModel } from "./modelStream.js";
@@ -64,7 +65,7 @@ export function titleHoldTokens(exchange: { question: string; answer: string }):
 export async function titleConversation(
   pool: pg.Pool,
   scope: ConversationScope,
-  source: { conversationID: string; turnID: string },
+  source: StoredConversation & { turnID: string },
   call: ModelCall,
   exchange: { question: string; answer: string },
 ): Promise<void> {
@@ -97,6 +98,6 @@ export async function titleConversation(
   };
   const title = bareTitle(reply);
   if ((await withRetries(settled, settleAttempts, settleRetryMs)) && !failed && title) {
-    await setGeneratedTitle(pool, scope, source.conversationID, title).catch(() => undefined);
+    await setGeneratedTitle(pool, scope, source, title).catch(() => undefined);
   }
 }

@@ -38,7 +38,7 @@ describe("the model request", () => {
     });
     try {
       await stack.conversation.sendMessage("Hello from the first", { contextualUpdates: ["Viewing customer Ada"] });
-      await (await other.createConversation({ contextualUpdates: ["Viewing customer Bob"] })).sendMessage("Hello from the second");
+      await (other.startConversation({ contextualUpdates: ["Viewing customer Bob"] })).sendMessage("Hello from the second");
     } finally {
       other.close();
     }

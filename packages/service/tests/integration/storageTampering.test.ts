@@ -1,10 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { reconcileWithdrawnModel } from "../../src/assistants.js";
 import { loadCatalogue } from "../../src/catalogue.js";
 import type { ServiceLogRecord } from "../../src/log.js";
-import { conversationScope, sealHistoryStart } from "../../src/entryCodec.js";
+import { conversationScope, sealHistoryStart, sealTitle } from "../../src/entryCodec.js";
 import { createKeyring } from "../../src/rootKey.js";
 import { StoredDataIntegrityError } from "../../src/sealedBox.js";
 import type { RunningService } from "../../src/service.js";
@@ -58,17 +59,29 @@ async function send(user: EndUser, method: string, path: string, body?: unknown)
 }
 
 async function conversation(user: EndUser): Promise<string> {
-  const [, created] = await send(user, "POST", "");
-  const { conversationID } = created as { conversationID: string };
-  await send(user, "POST", `/${conversationID}/turns`, { message: { text: `${secret} question` } });
+  const conversationID = randomUUID();
+  await send(user, "POST", `/${conversationID}/turns`, { message: { text: `${secret} question` }, createsConversation: true });
   const titleOf = async () => ((await send(user, "GET", `/${conversationID}`))[1] as { title?: string }).title;
   await waitFor(async () => (await titleOf()) === `${secret} answer`);
   expect(await titleOf()).toBe(`${secret} answer`);
   return conversationID;
 }
 
+async function emptyConversation(owner: Party, assistantID: string, endUserID: string): Promise<string> {
+  const conversationID = randomUUID();
+  const scope = conversationScope(createKeyring(rootKey), { organizationID: owner.organizationID, assistantID, endUserID });
+  await database.query("INSERT INTO conversations (conversation_id, organization_id, assistant_id, end_user_hash, title) VALUES ($1, $2, $3, $4, $5)", [
+    conversationID,
+    owner.organizationID,
+    assistantID,
+    scope.endUserHash,
+    sealTitle({ ...scope, conversationID }, { state: "untitled", title: "" }),
+  ]);
+  return conversationID;
+}
+
 async function copyEntry(from: [string, number], to: [string, number]): Promise<void> {
-  await database.query("UPDATE conversation_entries SET content = (SELECT content FROM conversation_entries WHERE conversation_id = $1 AND sequence = $2) WHERE conversation_id = $3 AND sequence = $4", [
+  await database.query("UPDATE conversation_entries SET content = (SELECT content FROM conversation_entries WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) AND sequence = $2) WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $3) AND sequence = $4", [
     ...from,
     ...to,
   ]);
@@ -140,7 +153,7 @@ describe("a row moved or altered in PostgreSQL", () => {
     const mover = await database.connect();
     try {
       await mover.query("SET session_replication_role = replica");
-      await mover.query("UPDATE conversation_entries SET organization_id = $2 WHERE conversation_id = $1", [toOrganization, second.organizationID]);
+      await mover.query("UPDATE conversation_entries SET organization_id = $2 WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1)", [toOrganization, second.organizationID]);
       await mover.query("UPDATE conversations SET organization_id = $2, assistant_id = $3, end_user_hash = $4 WHERE conversation_id = $1", [
         toOrganization,
         second.organizationID,
@@ -157,7 +170,7 @@ describe("a row moved or altered in PostgreSQL", () => {
     await database.query("UPDATE conversations SET title = (SELECT title FROM conversations WHERE conversation_id = $2) WHERE conversation_id = $1", [titled, await conversation(owner)]);
     expect(await send(owner, "GET", `/${titled}`)).toEqual(refused);
     const entryAsTitle = await conversation(owner);
-    await database.query("UPDATE conversations SET title = (SELECT content FROM conversation_entries WHERE conversation_id = $1 AND sequence = 1) WHERE conversation_id = $1", [entryAsTitle]);
+    await database.query("UPDATE conversations SET title = (SELECT content FROM conversation_entries WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) AND sequence = 1) WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1)", [entryAsTitle]);
     expect(await send(owner, "GET", `/${entryAsTitle}`)).toEqual(refused);
   });
 
@@ -170,14 +183,14 @@ describe("a row moved or altered in PostgreSQL", () => {
       expect((await send(owner, "POST", `/${conversationID}/contextual-updates`, { contextualUpdates: [`${secret} ${text}`] }))[0]).toBe(204);
     }
     const turn = () => send(owner, "POST", `/${target}/turns`, { message: { text: "Next" } });
-    const entries = async () => (await database.query("SELECT 1 FROM conversation_entries WHERE conversation_id = $1", [target])).rows.length;
+    const entries = async () => (await database.query("SELECT 1 FROM conversation_entries WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1)", [target])).rows.length;
     const stored = await entries();
-    const update = async (sequence: number, sql: string, parameters: unknown[]) => database.query(`UPDATE contextual_updates SET content = (${sql}) WHERE conversation_id = $1 AND sequence = ${sequence}`, [target, ...parameters]);
-    const original = (await database.query<{ content: Buffer }>("SELECT content FROM contextual_updates WHERE conversation_id = $1 AND sequence = 2", [target])).rows[0]?.content;
+    const update = async (sequence: number, sql: string, parameters: unknown[]) => database.query(`UPDATE contextual_updates SET content = (${sql}) WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) AND sequence = ${sequence}`, [target, ...parameters]);
+    const original = (await database.query<{ content: Buffer }>("SELECT content FROM contextual_updates WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) AND sequence = 2", [target])).rows[0]?.content;
     for (const [sql, parameters] of [
-      ["SELECT content FROM contextual_updates WHERE conversation_id = $1 AND sequence = 1", []],
-      ["SELECT content FROM contextual_updates WHERE conversation_id = $2 AND sequence = 1", [other]],
-      ["SELECT content FROM conversation_entries WHERE conversation_id = $1 AND sequence = 1", []],
+      ["SELECT content FROM contextual_updates WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) AND sequence = 1", []],
+      ["SELECT content FROM contextual_updates WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $2) AND sequence = 1", [other]],
+      ["SELECT content FROM conversation_entries WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) AND sequence = 1", []],
     ] as const) {
       await update(2, sql, [...parameters]);
       expect(await turn()).toEqual(refused);
@@ -198,7 +211,6 @@ describe("a row moved or altered in PostgreSQL", () => {
   it("refuses an empty Conversation moved to another End User or Assistant, for reading and for a Turn", async () => {
     const first = await party("First");
     const [a1, a2] = first.assistantIDs as [string, string];
-    const owner = endUser(first, a1, "owner");
     const neighbour = endUser(first, a1, "neighbour");
     const sibling = endUser(first, a2, "owner");
     const neighbourConversation = await conversation(neighbour);
@@ -206,8 +218,7 @@ describe("a row moved or altered in PostgreSQL", () => {
       [neighbour, "end_user_hash = (SELECT end_user_hash FROM conversations WHERE conversation_id = $2)", neighbourConversation],
       [sibling, "assistant_id = $2", a2],
     ] as const) {
-      const [, created] = await send(owner, "POST", "");
-      const { conversationID } = created as { conversationID: string };
+      const conversationID = await emptyConversation(first, a1, "owner");
       await database.query(`UPDATE conversations SET ${change} WHERE conversation_id = $1`, [conversationID, value]);
       expect(await send(user, "GET", `/${conversationID}`)).toEqual(refused);
       expect(await send(user, "POST", `/${conversationID}/turns`, { message: { text: "Hi" } })).toEqual(refused);
@@ -218,8 +229,7 @@ describe("a row moved or altered in PostgreSQL", () => {
   it("refuses a lease no Turn wrote, on an empty or a completed Conversation, without recording a failure", async () => {
     const first = await party("First");
     const owner = endUser(first, first.assistantIDs[0] ?? "", "owner");
-    const [, created] = await send(owner, "POST", "");
-    const empty = (created as { conversationID: string }).conversationID;
+    const empty = await emptyConversation(first, first.assistantIDs[0] ?? "", "owner");
     const completed = await conversation(owner);
     const [, record] = await send(owner, "GET", `/${completed}`);
     const completedTurnID = (record as { entries: { turnID: string }[] }).entries.at(-1)?.turnID;
@@ -228,9 +238,9 @@ describe("a row moved or altered in PostgreSQL", () => {
       [completed, completedTurnID],
     ]) {
       await database.query("UPDATE conversations SET turn_id = $2, turn_expires_at = now() - interval '1 second' WHERE conversation_id = $1", [conversationID, turnID]);
-      const { rows } = await database.query<{ count: number }>("SELECT count(*)::int AS count FROM conversation_entries WHERE conversation_id = $1", [conversationID]);
+      const { rows } = await database.query<{ count: number }>("SELECT count(*)::int AS count FROM conversation_entries WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1)", [conversationID]);
       expect(await send(owner, "POST", `/${conversationID}/turns`, { message: { text: "Hi" } })).toEqual(refused);
-      expect((await database.query<{ count: number }>("SELECT count(*)::int AS count FROM conversation_entries WHERE conversation_id = $1", [conversationID])).rows).toEqual(rows);
+      expect((await database.query<{ count: number }>("SELECT count(*)::int AS count FROM conversation_entries WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1)", [conversationID])).rows).toEqual(rows);
     }
   });
 
@@ -238,16 +248,16 @@ describe("a row moved or altered in PostgreSQL", () => {
     const first = await party("First");
     const owner = endUser(first, first.assistantIDs[0] ?? "", "owner");
     const conversationID = await conversation(owner);
-    const { rows } = await database.query<{ content: Buffer }>("SELECT content FROM conversation_entries WHERE conversation_id = $1 AND sequence = 2", [conversationID]);
+    const { rows } = await database.query<{ content: Buffer }>("SELECT content FROM conversation_entries WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) AND sequence = 2", [conversationID]);
     const original = rows[0]?.content ?? Buffer.alloc(0);
     const flipped = Buffer.from(original);
     flipped[40] = (flipped[40] ?? 0) ^ 0x01;
     const variants = [flipped, original.subarray(0, original.length - 1), original.subarray(0, 20), Buffer.concat([original, Buffer.from([0])]), Buffer.concat([Buffer.from([2]), original.subarray(1)])];
     for (const variant of variants) {
-      await database.query("UPDATE conversation_entries SET content = $2 WHERE conversation_id = $1 AND sequence = 2", [conversationID, variant]);
+      await database.query("UPDATE conversation_entries SET content = $2 WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) AND sequence = 2", [conversationID, variant]);
       expect(await send(owner, "GET", `/${conversationID}`)).toEqual(refused);
     }
-    await database.query("UPDATE conversation_entries SET content = $2 WHERE conversation_id = $1 AND sequence = 2", [conversationID, original]);
+    await database.query("UPDATE conversation_entries SET content = $2 WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) AND sequence = 2", [conversationID, original]);
     expect((await send(owner, "GET", `/${conversationID}`))[0]).toBe(200);
   });
 
@@ -261,7 +271,7 @@ describe("a row moved or altered in PostgreSQL", () => {
     const reply = (response: { status: number; body: unknown }) => [response.status, response.body];
     expect(reply(await call(service.url, "GET", `/v1/assistants/${a2}`, { key: first.key }))).toEqual(refused);
     expect(reply(await call(service.url, "POST", `/v1/assistants/${a2}/session-tokens`, { key: first.key, body: { endUserID: "owner" } }))).toEqual(refused);
-    expect(await send({ ...endUser(first, a2, "owner"), token: async () => minted }, "POST", "")).toEqual(refused);
+    expect(await send({ ...endUser(first, a2, "owner"), token: async () => minted }, "POST", `/${randomUUID()}/turns`, { message: { text: "Hi" }, createsConversation: true })).toEqual(refused);
     await expect(reconcileWithdrawnModel(database, createKeyring(rootKey), loadCatalogue(fixtureCataloguePath), a2)).rejects.toThrow(StoredDataIntegrityError);
     await copyDocument(a1, second.assistantIDs[0] ?? "");
     expect(reply(await call(service.url, "GET", "/v1/assistants", { key: second.key }))).toEqual(refused);

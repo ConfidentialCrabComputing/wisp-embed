@@ -61,7 +61,7 @@ describe("a failed verification", () => {
     vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
     await realTurns(5);
     expect(await client.openConversation("c").sendMessage("Again")).toEqual({ status: "failed", reason: "attestationFailed" });
-    await expect(client.createConversation()).rejects.toMatchObject({ reason: "attestationFailed" });
+    await expect(client.listConversations()).rejects.toMatchObject({ reason: "attestationFailed" });
     expect([enclave.handshakeCount(), enclave.tunnelRequests().length, client.status]).toEqual([1, 0, "attestationFailed"]);
     const fresh = await embedClient();
     expect(await listed(fresh.enclave, fresh.client)).toEqual({ conversations: [] });
@@ -80,7 +80,7 @@ describe("a failed verification", () => {
     await vi.waitFor(() => expect(enclave.opened).toHaveLength(1));
     vi.setSystemTime(Date.now() + 15 * 60 * 1000);
     pins.answers.push(await pinsAnswer([{ ...(await testPins()), mrtd: "00".repeat(48) }]));
-    expect(await client.createConversation().catch((error: unknown) => error)).toMatchObject({ reason: "attestationFailed" });
+    expect(await client.listConversations().catch((error: unknown) => error)).toMatchObject({ reason: "attestationFailed" });
     const asked = getSessionToken.mock.calls.length;
     answering.open();
     expect(await inFlight).toMatchObject({ reason: "attestationFailed" });

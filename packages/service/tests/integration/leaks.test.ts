@@ -1,8 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { stderrSink } from "../../src/log.js";
-import { conversationsPath } from "@wisp-embed/protocol/conversation";
 import { turnPath } from "@wisp-embed/protocol/turn";
 import { createAssistantClient } from "@wisp-embed/sdk/client";
 import { createServerClient } from "@wisp-embed/server/serverClient";
@@ -83,7 +83,7 @@ describe("content and credentials stay out of logs, paths, headers and the brows
   it("sends the browser only numbered events, never an upstream body, usage or token", async () => {
     for (const scenario of scenarios) {
       stack.fake.set({ scenario, deltas: ["Sure"] });
-      const response = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), JSON.stringify({ message: { text: "Hi" } }), await stack.token());
+      const response = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), JSON.stringify({ message: { text: "Hi" }, createsConversation: true }), await stack.token());
       const body = await response.text();
       const events = rawFrames(body).map((frame) => frame.event);
       expect(events.map((event) => event.seq)).toEqual(events.map((_event, index) => index + 1));
@@ -117,11 +117,10 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     await request("GET", "/v1/assistants", { key: created.body.key });
     await request("GET", "/v1/assistants", { key: `${scoped.body.key.slice(0, -1)}0` });
     const sessionToken = (await mintSessionToken({ serviceURL: stack.service.url, apiKey: stack.key, assistantID: assistant.body.assistantID, endUserID: "leak-test", promptVariables: { plan: "basic" } })).token;
-    const opened = await serviceFetch(`${stack.service.url}${conversationsPath(assistant.body.assistantID)}`, { method: "POST", headers: { authorization: `Bearer ${sessionToken}` } });
-    const { conversationID } = (await opened.json()) as { conversationID: string };
+    const conversationID = randomUUID();
     for (const scenario of scenarios) {
       stack.fake.set({ scenario, deltas: ["Sure"] });
-      const turn = await postTurn(stack.service.url, turnPath(assistant.body.assistantID, conversationID), JSON.stringify({ message: { text: "Hi" } }), sessionToken);
+      const turn = await postTurn(stack.service.url, turnPath(assistant.body.assistantID, conversationID), JSON.stringify({ message: { text: "Hi" }, createsConversation: true }), sessionToken);
       await turn.text();
       visible.push(`POST ${turnPath(assistant.body.assistantID, conversationID)} ${JSON.stringify([...turn.headers])}`);
     }
@@ -164,7 +163,7 @@ describe("content and credentials stay out of logs, paths, headers and the brows
       return minted;
     };
     const client = createAssistantClient({ verification: "off", serviceURL: stack.service.url, assistantID: assistant.body.assistantID, getSessionToken, fetch: recording });
-    const conversation = await client.createConversation();
+    const conversation = client.startConversation();
     for (const scenario of ["reply", "unavailable", "inBandError"] as const) {
       stack.fake.set({ scenario });
       await conversation.sendMessage("Hi");

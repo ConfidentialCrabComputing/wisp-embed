@@ -6,7 +6,7 @@ import { createKeyring } from "../../src/rootKey.js";
 import { call, createTestOrganization, testDocument } from "../helpers/api.js";
 import { isTitleRequest } from "../helpers/fakeProxy.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
-import { age, exists, startRetentionStack } from "../helpers/retention.js";
+import { age, exists, holds, keyOf, startRetentionStack } from "../helpers/retention.js";
 import type { RetentionStack } from "../helpers/retention.js";
 import { rootKey, waitFor } from "../helpers/stack.js";
 import { lastMessageAt } from "../helpers/storage.js";
@@ -43,16 +43,18 @@ describe("an Assistant's retention", () => {
 
   it("deletes, without any request, an idle Conversation and every row under it, keeps a recent one and the usage ledger, and the End User then finds nothing", async () => {
     const { client } = await stack.assistant(15);
-    const idle = await client.createConversation({ contextualUpdates: ["On the invoices page"] });
+    const idle = client.startConversation({ contextualUpdates: ["On the invoices page"] });
     expect(await idle.sendMessage("Old", { images: [new Blob([Uint8Array.from(imageFixtures.png)], { type: "image/png" })] })).toMatchObject({ status: "completed" });
-    const recent = await client.createConversation();
+    const recent = client.startConversation();
     expect(await recent.sendMessage("New")).toMatchObject({ status: "completed" });
     const usage = async () => (await database.query("SELECT 1 FROM usage_records")).rows.length;
     await waitFor(async () => (await usage()) === 4);
+    const idleKey = await keyOf(database, idle.conversationID);
+    expect(await Promise.all(["conversation_entries", "conversation_images", "contextual_updates"].map((table) => holds(database, table, idleKey)))).toEqual([true, true, true]);
     await age(database, idle.conversationID, 16);
-    await waitFor(async () => !(await exists(database, "conversations", idle.conversationID)));
-    expect(await Promise.all(["conversations", "conversation_entries", "conversation_images", "contextual_updates"].map((table) => exists(database, table, idle.conversationID)))).toEqual([false, false, false, false]);
-    expect([await exists(database, "conversations", recent.conversationID), await usage()]).toEqual([true, 4]);
+    await waitFor(async () => !(await exists(database, idle.conversationID)));
+    expect(await Promise.all(["conversation_entries", "conversation_images", "contextual_updates"].map((table) => holds(database, table, idleKey)))).toEqual([false, false, false]);
+    expect([await exists(database, recent.conversationID), await usage()]).toEqual([true, 4]);
     await expect(idle.read()).rejects.toMatchObject({ reason: "refused", httpStatus: 404 });
     expect((await client.listConversations()).conversations.map((conversation) => conversation.conversationID)).toEqual([recent.conversationID]);
     expect(stack.logs.filter((record) => record.route === sweepRoute)).toEqual([]);
@@ -60,31 +62,32 @@ describe("an Assistant's retention", () => {
 
   it("applies a shortened retention to existing Conversations at the next sweep", async () => {
     const { key, assistantID, client } = await stack.assistant(60);
-    const conversation = await client.createConversation();
+    const conversation = client.startConversation();
     expect(await conversation.sendMessage("Kept for an hour")).toMatchObject({ status: "completed" });
     await age(database, conversation.conversationID, 30);
     await sweepRetention(database, keyring, ignoreReports);
-    expect(await exists(database, "conversations", conversation.conversationID)).toBe(true);
+    expect(await exists(database, conversation.conversationID)).toBe(true);
     expect((await call(stack.service.url, "PUT", `/v1/assistants/${assistantID}`, { key, body: testDocument({ retentionMinutes: 15 }) })).status).toBe(200);
-    await waitFor(async () => !(await exists(database, "conversations", conversation.conversationID)));
+    await waitFor(async () => !(await exists(database, conversation.conversationID)));
   });
 
   it("deletes an open Conversation too, and its Turn ends conversationDeleted without storing or recreating anything", async () => {
     const { client } = await stack.assistant(15);
-    const conversation = await client.createConversation();
+    const conversation = client.startConversation();
     stack.fake.set({ frameDelayMs: 150 });
     const pending = conversation.sendMessage("Still talking");
     await waitFor(async () => (await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1 AND turn_expires_at > now()", [conversation.conversationID])).rows.length === 1);
+    const conversationKey = await keyOf(database, conversation.conversationID);
     await age(database, conversation.conversationID, 20);
     expect(await pending).toEqual({ status: "failed", reason: "conversationDeleted" });
-    expect([await exists(database, "conversations", conversation.conversationID), await exists(database, "conversation_entries", conversation.conversationID)]).toEqual([false, false]);
+    expect([await exists(database, conversation.conversationID), await holds(database, "conversation_entries", conversationKey)]).toEqual([false, false]);
   });
 });
 
 describe("the retention clock", () => {
   it("is not moved by reading the Conversation, listing or a Contextual Update", async () => {
     const { client } = await stack.assistant(15);
-    const conversation = await client.createConversation();
+    const conversation = client.startConversation();
     expect(await conversation.sendMessage("Hi")).toMatchObject({ status: "completed" });
     await age(database, conversation.conversationID, 10);
     const before = await lastMessageAt(database, conversation.conversationID);
@@ -96,7 +99,7 @@ describe("the retention clock", () => {
 
   it("is moved by a stored tool round, tool results, a stored answer and a stored failure, each aged an hour before", async () => {
     const { client } = await stack.assistant(120, { clientTools });
-    const conversation = await client.createConversation();
+    const conversation = client.startConversation();
     const sinceLastMessage = async () => Date.now() - (await lastMessageAt(database, conversation.conversationID));
     const anHourAgo = () => age(database, conversation.conversationID, 60);
     let duringAnswer = Infinity;

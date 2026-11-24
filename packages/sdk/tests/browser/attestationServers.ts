@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import type { TestProject } from "vitest/node";
 import recorded from "../fixtures/proxy-attestation.json" with { type: "json" };
 import { pinsDocument, signedPins } from "../helpers/attestation.js";
+import { recordedCollateral } from "../helpers/recordedAttestation.js";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -22,12 +23,13 @@ export default async function setup(project: TestProject): Promise<() => Promise
     response.writeHead(200, { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-store" }).end(pins);
   });
   const pccsServer = createServer((request, response) => {
-    const hit = recorded.responses.find((entry) => entry.url.endsWith((request.url ?? "").replace(/^\/tdx\/certification\/v4/, "")));
+    const hit = recordedCollateral(request.url ?? "");
     if (!hit) {
       response.writeHead(404, { "access-control-allow-origin": "*" }).end();
       return;
     }
-    response.writeHead(hit.status, hit.headers).end(hit.body);
+    const exposed = Object.keys(hit.headers).filter((name) => name !== "content-type").join(", ");
+    response.writeHead(hit.status, { ...hit.headers, "access-control-allow-origin": "*", "access-control-expose-headers": exposed }).end(hit.body);
   });
   project.provide("pinsOrigin", await listen(pinsServer));
   project.provide("pccsOrigin", await listen(pccsServer));

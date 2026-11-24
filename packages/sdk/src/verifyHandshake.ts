@@ -57,7 +57,7 @@ function activePinSets(schema: AttestationSchema, text: string): ExpectedPinSet[
  * signal, aborted by its timer, stops the quote check between its stages,
  * and HANDSHAKE_WAIT is compared on the wall clock before each step here,
  * so none of them starts after it.
- * Whatever did not complete (the library or its WASM not loading, the pins
+ * Whatever did not complete (the library not loading, the pins
  * or the collateral not fetched, HANDSHAKE_WAIT passed) throws, which the
  * handshake reports as channelFailed; anything that completed and does not
  * verify is false.

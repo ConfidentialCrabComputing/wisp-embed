@@ -25,4 +25,4 @@
 - [ ] The bound counts time the device spent asleep: a handshake whose Embed pins arrive after the device slept past `HANDSHAKE_WAIT` yields `channel_failed`.
 - [ ] No request for the Embed pins leaves the SDK after a handshake answer other than a `200`, or after a `200` that fails check 1.
 - [ ] The verification-off switch is rejected in a browser whose `location.hostname` is not exactly `localhost`, `127.0.0.1` or `[::1]`, and in Node when the `hostname` of the parsed service URL is not exactly one of the three.
-- [ ] The verifier WASM is not loaded until a channel is first opened.
+- [ ] The verifier library is not loaded until a channel is first opened.

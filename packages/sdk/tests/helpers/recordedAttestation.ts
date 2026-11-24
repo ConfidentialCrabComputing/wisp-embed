@@ -19,3 +19,27 @@ export function recordedEvidence(change: Partial<AttestationEvidence> = {}): Att
     ...change,
   };
 }
+
+export interface RecordedCollateral {
+  status: number;
+  headers: Record<string, string>;
+  body: Uint8Array<ArrayBuffer>;
+}
+
+export function recordedCollateral(path: string): RecordedCollateral | undefined {
+  const entry = recorded.pccs.find((candidate) => candidate.path === path);
+  if (!entry) {
+    return undefined;
+  }
+  let body = new TextEncoder().encode(entry.body ?? "");
+  if (entry.bodyBase64 !== undefined) {
+    body = fromBase64(entry.bodyBase64) ?? new Uint8Array(0);
+  }
+  const headers: Record<string, string> = {};
+  for (const [name, value] of Object.entries(entry.headers)) {
+    if (value !== undefined) {
+      headers[name] = value;
+    }
+  }
+  return { status: entry.status, headers, body };
+}

@@ -38,7 +38,7 @@ describe("the Embed verifier's quote check", () => {
 
   it("makes a verifier that did not load or collateral that could not be fetched a handshake that did not complete", async () => {
     const { VerifierLoadError, CollateralFetchError } = await import("@confidentialcrabcomputing/attestation-schema");
-    library.quoteCheck = () => Promise.reject(new VerifierLoadError(new Error("WebAssembly missing")));
+    library.quoteCheck = () => Promise.reject(new VerifierLoadError(new Error("Failed to fetch dynamically imported module")));
     await expect(attempt()).rejects.toBeInstanceOf(VerifierLoadError);
     library.quoteCheck = () => Promise.reject(new CollateralFetchError("https://pccs.test/tcb", new Error("status 500")));
     await expect(attempt()).rejects.toBeInstanceOf(CollateralFetchError);

@@ -11,6 +11,7 @@ The Embed pins use the same envelope as the proxy's, signed with a separate Ed25
 - [ ] A separate Embed pins file can be published (CI-authenticated) and read publicly. It uses the proxy pins' envelope, signed with its own key, and its CI publish contract is documented.
 - [ ] Publishing an Embed pins file whose version is not higher than that of the file pins-worker holds is refused, and the file it holds stays.
 - [ ] PCCS collateral requests are proxied to the configured Phala PCCS and cached for at most 900 seconds, never past the collateral's `nextUpdate`.
+- [ ] Since issue #54 the proxy also serves the PCK CRL (`/sgx/certification/v4/pckcrl?ca=processor|platform`, as DER) and the root CA CRL (`/sgx/certification/v4/rootcacrl`), which `@phala/dcap-qvl` requests, and caches each CRL no longer than its own `nextUpdate`.
 - [ ] Both answer cross-origin requests from any origin, preflight included.
-- [ ] The PCCS proxy forwards the issuer-chain headers (`TCB-Info-Issuer-Chain`, `SGX-TCB-Info-Issuer-Chain`, `SGX-Enclave-Identity-Issuer-Chain`) and lists them in `Access-Control-Expose-Headers`. The browser verifier reads them from the response, and without that header a cross-origin page sees them as null.
+- [ ] The PCCS proxy forwards the issuer-chain headers (`TCB-Info-Issuer-Chain`, `SGX-TCB-Info-Issuer-Chain`, `SGX-Enclave-Identity-Issuer-Chain`, `SGX-PCK-CRL-Issuer-Chain`) and lists them in `Access-Control-Expose-Headers`. The browser verifier reads them from the response, and without that header a cross-origin page sees them as null.
 - [ ] Publishing the proxy's pins is unaffected.

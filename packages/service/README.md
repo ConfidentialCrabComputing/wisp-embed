@@ -266,7 +266,7 @@ Everything an Organization or an End User writes is sealed inside the service be
 
 The service calls wisp-proxy only while the proxy's attestation is verified, with the Node verifier of `@confidentialcrabcomputing/attestation-schema` that the Runtime uses.
 
-- **Cycle:** fetch the proxy's signed pins (`PROXY_PINS_URL`, no cache, redirects refused, 10 s), ask `${PROXY_URL}/attestation` for a fresh 32-byte nonce (redirects refused, 30 s), and verify the answer: the nonce and the signer bound in the quote, the session signature, Intel's signature and an `UpToDate` TCB with collateral from `PCCS_URL` (12 s), and the measurements against an active pin set. A cycle has 60 s in all.
+- **Cycle:** fetch the proxy's signed pins (`PROXY_PINS_URL`, no cache, redirects refused, 10 s), ask `${PROXY_URL}/attestation` for a fresh 32-byte nonce (redirects refused, 30 s), and verify the answer: the nonce and the signer bound in the quote, the session signature, Intel's signatures, the QE Identity, the PCK and root CA CRLs and an `UpToDate` TCB with collateral from `PCCS_URL` (12 s), and the measurements against an active pin set. A cycle has 60 s in all.
 - **Pins:** signed by `PROXY_PINS_PUBLIC_KEY`, with an `issuedAt` no older than 30 days and no more than 5 minutes ahead, and a version no lower than the one embedded in this release (23, `src/proxyPins.ts`, raised at each release) nor than the highest version seen since boot. Nothing is cached on disk; after a restart, a still-fresh signed document above the embedded floor is accepted.
 - **Gate:** only a verified cycle opens it, until `PROXY_ATTESTATION_INTERVAL_MS` + 60 s later on the monotonic clock. Any other outcome closes it at once, without grace: pins unreachable, invalid, stale or rolled back, the proxy unreachable, outside a TEE (`503 no-tee`) or answering something other than an attestation, Intel's collateral unreachable, the verifier failing to load, a refused quote, or a cycle past its 60 s.
 - **Schedule:** the first cycle runs at startup and is awaited, at most 60 s, before listening; the service listens whatever its outcome. The next cycle starts `PROXY_ATTESTATION_INTERVAL_MS` (15 minutes) after a verified one, `PROXY_ATTESTATION_RETRY_MS` (30 s) after any other; cycles never overlap, and a timed-out one or one ending after shutdown changes nothing.
@@ -376,7 +376,7 @@ pnpm --filter @wisp-embed/service start
 | `TRANSCRIPTION_TIMEOUT_MS` | Longest wait for one transcription from the proxy; default 30000. |
 | `PROXY_ATTESTATION` | `on` (default) or `off`, the latter only for a loopback `PROXY_URL`. |
 | `PROXY_PINS_URL`, `PROXY_PINS_PUBLIC_KEY` | The proxy's signed pins and their Ed25519 key (SPKI PEM or raw base64); the Runtime's by default (`https://pins.usewisp.io/signed-pins.json`). |
-| `PCCS_URL` | Intel collateral for the proxy's quote; default Phala's `https://pccs.phala.network/tdx/certification/v4`. |
+| `PCCS_URL` | Intel collateral for the proxy's quote; default Phala's `https://pccs.phala.network/tdx/certification/v4`. The verifier also requests the PCK CRL and root CA CRL under `<base>/sgx/certification/v4`. |
 | `PROXY_ATTESTATION_INTERVAL_MS`, `PROXY_ATTESTATION_RETRY_MS` | Time from a verified cycle to the next, at most and by default `900000`; from any other, default `30000`. |
 
 Clerk rotates the refresh token on every refresh, and reusing an old one revokes the whole Clerk session.

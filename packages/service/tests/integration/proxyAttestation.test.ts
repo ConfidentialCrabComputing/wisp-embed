@@ -56,7 +56,13 @@ describe("the service verifying wisp-proxy's attestation", () => {
     expect(await current.conversation.sendMessage("Hi")).toMatchObject({ status: "completed" });
     await waitFor(() => chatRequests(current).titles === 1);
     expect(chatRequests(current).turns).toBe(1);
-    expect(sources.requests).toEqual(expect.arrayContaining(["/signed-pins.json", `/pccs/tdx/certification/v4/tcb?fmspc=${recordedAttestation.fmspc}`, "/pccs/tdx/certification/v4/qe/identity"]));
+    expect(sources.requests).toEqual([
+      "/signed-pins.json",
+      "/pccs/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+      `/pccs/tdx/certification/v4/tcb?fmspc=${recordedAttestation.fmspc}`,
+      "/pccs/tdx/certification/v4/qe/identity?update=standard",
+      "/pccs/sgx/certification/v4/rootcacrl",
+    ]);
   });
 
   it("sends no model request when the quote fails at startup: the Turn ends failed with modelUnavailable", async () => {

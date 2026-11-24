@@ -1,4 +1,4 @@
-import { randomBytes } from "@wisp-embed/protocol/channelBytes";
+import { fromBase64, randomBytes, toBase64 } from "@wisp-embed/protocol/channelBytes";
 import { COLLATERAL_RETRY_DELAY_MS } from "@confidentialcrabcomputing/attestation-schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { embedVerifier } from "../../src/verifyHandshake.js";
@@ -6,8 +6,10 @@ import recorded from "../fixtures/proxy-attestation.json" with { type: "json" };
 import proxyPins from "../fixtures/proxy-signed-pins.json" with { type: "json" };
 import { pinsDocument, signedPins, withPins } from "../helpers/attestation.js";
 import type { PinsAnswer, PinSet } from "../helpers/attestation.js";
-import { recordedEvidence, recordedPins } from "../helpers/recordedAttestation.js";
+import { recordedCollateral, recordedEvidence, recordedPins } from "../helpers/recordedAttestation.js";
 import { otherPrivateKey, testPCCSURL, testPinsKeyID } from "../helpers/trustRoots.js";
+
+const testPCCSBase = testPCCSURL.replace(/\/tdx\/certification\/v4$/, "");
 
 vi.mock("../../src/embedPins.js", async () => (await import("../helpers/trustRoots.js")).mockedEmbedPins);
 
@@ -40,13 +42,17 @@ beforeEach(() => {
   vi.setSystemTime(new Date(recorded.recordedAt));
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = urlOf(input);
-    if (!url.startsWith(testPCCSURL)) {
+    if (!url.startsWith(testPCCSBase)) {
       return realFetch(input, init);
     }
-    const hit = recorded.responses.find((response) => response.url.endsWith(url.slice(testPCCSURL.length)));
-    const replaced = collateral.get(url.slice(testPCCSURL.length).split("?")[0] ?? "");
-    const headers = Object.entries(hit?.headers ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string");
-    let response = new Response(hit?.body ?? "", { status: hit?.status ?? 404, headers });
+    init?.signal?.throwIfAborted();
+    const path = url.slice(testPCCSBase.length);
+    const hit = recordedCollateral(path);
+    if (!hit) {
+      throw new TypeError(`unrecorded collateral request: ${url}`);
+    }
+    const replaced = collateral.get(path.replace(/^\/(?:sgx|tdx)\/certification\/v4/, "").split("?")[0] ?? "");
+    let response = new Response(hit.body, { status: hit.status, headers: hit.headers });
     if (replaced) {
       response = await replaced();
     }
@@ -97,8 +103,38 @@ describe("the Embed verifier on a recorded attestation of a real TDX machine", (
     expect(await verify(recordedEvidence({ nonce: randomBytes(32) }), new AbortController().signal)).toBe(false);
   });
 
-  it("refuses collateral past its nextUpdate", async () => {
-    vi.setSystemTime(new Date("2026-12-20T00:00:00Z"));
+  it("refuses, without fetching collateral, a quote whose PCK certificate data does not parse", async () => {
+    const evidence = recordedEvidence();
+    const bytes = fromBase64(evidence.quote) ?? new Uint8Array(0);
+    const start = new TextDecoder("latin1").decode(bytes).indexOf("-----BEGIN CERTIFICATE-----");
+    const truncated = recordedEvidence({ quote: toBase64(bytes.slice(0, start + 40)) });
+    expect(await verifier(await pinsFor([recordedPins])).verify(truncated, new AbortController().signal)).toBe(false);
+    expect(vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => urlOf(input).startsWith(testPCCSBase))).toEqual([]);
+  });
+
+  it("verifies on a device clock ten minutes behind the TCB Info and QE Identity Intel issued that day", async () => {
+    const issued = (part: string) => {
+      const document = JSON.parse(recorded.pccs.find((entry) => entry.path.includes(part))?.body ?? "{}") as {
+        tcbInfo?: { issueDate: string };
+        enclaveIdentity?: { issueDate: string };
+      };
+      return Date.parse(document.tcbInfo?.issueDate ?? document.enclaveIdentity?.issueDate ?? "");
+    };
+    vi.setSystemTime(Math.min(issued("/tcb?"), issued("/qe/identity")) - 10 * 60_000);
+    expect(await verifier(await pinsFor([recordedPins])).verify(recordedEvidence(), new AbortController().signal)).toBe(true);
+  });
+
+  it("refuses a PCK CRL with one byte flipped", async () => {
+    const entry = recordedCollateral("/sgx/certification/v4/pckcrl?ca=platform&encoding=der");
+    const body = entry?.body.slice() ?? new Uint8Array(0);
+    body.set([(body.at(-10) ?? 0) ^ 1], body.length - 10);
+    collateral.set("/pckcrl", () => new Response(body, { status: 200, headers: entry?.headers }));
+    expect(await verifier(await pinsFor([recordedPins])).verify(recordedEvidence(), new AbortController().signal)).toBe(false);
+  });
+
+  it("refuses collateral one second past its nextUpdate", async () => {
+    const tcb = recorded.pccs.find((entry) => entry.path.includes("/tcb?"))?.body ?? "{}";
+    vi.setSystemTime(Date.parse((JSON.parse(tcb) as { tcbInfo: { nextUpdate: string } }).tcbInfo.nextUpdate) + 1000);
     expect(await verifier(await pinsFor([recordedPins])).verify(recordedEvidence(), new AbortController().signal)).toBe(false);
   });
 
@@ -111,8 +147,9 @@ describe("the Embed verifier on a recorded attestation of a real TDX machine", (
 
   it("throws when the pins cannot be fetched, answer an error status, break off, or arrive after HANDSHAKE_WAIT", async () => {
     const broken = () => new Response(new ReadableStream({ start: (controller) => controller.error(new TypeError("reset")) }));
+    const handshake = new AbortController();
     for (const pins of [() => Promise.reject(new TypeError("connection lost")), () => new Response("not found", { status: 404 }), broken]) {
-      await expect(verifier(pins).verify(recordedEvidence(), new AbortController().signal)).rejects.toThrow();
+      await expect(verifier(pins).verify(recordedEvidence(), handshake.signal)).rejects.toThrow();
     }
     const text = await pinsFor([recordedPins]);
     let pinsArrived = false;
@@ -120,7 +157,8 @@ describe("the Embed verifier on a recorded attestation of a real TDX machine", (
       pinsArrived = true;
       return new Response(text);
     };
-    await expect(verifier(latePins).verify(recordedEvidence({ late: () => pinsArrived }), new AbortController().signal)).rejects.toThrow("HANDSHAKE_WAIT");
+    await expect(verifier(latePins).verify(recordedEvidence({ late: () => pinsArrived }), handshake.signal)).rejects.toThrow("HANDSHAKE_WAIT");
+    handshake.abort(new DOMException("handshake over", "AbortError"));
   });
 
   it("fetches no pins when HANDSHAKE_WAIT passed or the handshake's signal aborted before verification started", async () => {

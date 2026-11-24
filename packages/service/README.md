@@ -35,7 +35,7 @@ A Member is a person signed in to the Console through Clerk. When `MEMBER_JWT_IS
 - be RS256, signed by a key of `MEMBER_JWKS_URL`, with the configured issuer and audience, an `exp` and a nonempty `sub`;
 - name a linked Clerk Organization in `o.id` or `org_id`;
 - carry an `azp` in `CONSOLE_ORIGINS` and arrive on an outer request whose `Origin` is in `CONSOLE_ORIGINS`. An `origin` header sealed inside the channel is ignored;
-- carry no `act` claim, so Clerk impersonation sessions are refused.
+- carry no `act` claim, or a `null` one, so Clerk impersonation sessions are refused.
 
 Any other token gets the same 401 `unauthenticated`. When the JWKS cannot be fetched the answer is 503 `memberAuthUnavailable`. Fetched keys are shared by all requests and refreshed at most hourly, or at once for an unknown `kid`.
 
@@ -359,7 +359,7 @@ pnpm --filter @wisp-embed/service start
 | `DATABASE_URL` | PostgreSQL. At boot the service checks it with `SELECT 1` and applies `migrations/*.sql` under an advisory lock, waiting as long as another instance migrates. |
 | `ROOT_KEY` | 64 hex characters. API key verifiers, Session Tokens and every stored ciphertext derive from it, so changing it invalidates every key and token and leaves stored content unreadable. |
 | `OPERATOR_TOKEN` | At least 32 characters; unset closes the operator routes. |
-| `MEMBER_JWT_ISSUER`, `MEMBER_JWKS_URL`, `MEMBER_JWT_AUDIENCE`, `CONSOLE_ORIGINS` | Member sign-in: the Clerk issuer, its JWKS URL, the Console JWT template's audience, and the comma-separated Console origins. All unset disables Member sign-in; setting only some refuses startup. |
+| `MEMBER_JWT_ISSUER`, `MEMBER_JWKS_URL`, `MEMBER_JWT_AUDIENCE`, `CONSOLE_ORIGINS` | Member sign-in: the issuer of the Console's own Clerk application, its JWKS URL, the Console JWT template's audience, and the comma-separated Console origins. All unset disables Member sign-in; setting only some refuses startup. |
 | `PROXY_URL` | wisp-proxy origin, https (http only on loopback). |
 | `MODEL_CATALOGUE_PATH` | The model catalogue; defaults to `catalogue.json` next to this README. |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | Clerk issuer and OAuth client of the dedicated Wisp user, as in wisp-agent. |

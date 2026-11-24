@@ -18,7 +18,7 @@ The service must list the Console's origin in `CONSOLE_ORIGINS` and set `MEMBER_
 
 ## Clerk settings
 
-Use the shared Wisp instance with a dedicated JWT template:
+Use a separate Clerk application for the Console, in development and in production. Do not use the Wisp App's application: restricted sign-up, required Organizations and the role settings below would break the Wisp App. The service reads the issuer and the JWKS of this application from `MEMBER_JWT_ISSUER` and `MEMBER_JWKS_URL`.
 
 1. **JWT template** named `wisp-embed-console`, signed RS256 by the instance, with a lifetime of at most 5 minutes and these claims:
    ```json
@@ -28,15 +28,16 @@ Use the shared Wisp instance with a dedicated JWT template:
      "act": "{{session.actor}}"
    }
    ```
-   The audience matches `MEMBER_JWT_AUDIENCE`. `act` is set only during impersonation, and the service refuses any token that carries it.
-2. **Allowed origins / authorized parties**: the Console's origin, which must equal an entry of `CONSOLE_ORIGINS`, so that `azp` is accepted.
+   The audience matches `MEMBER_JWT_AUDIENCE`. `act` is `null` except during impersonation, and the service refuses any token whose `act` is not `null`.
+2. **Authorized party**: Clerk sets `azp` to the origin of the page that asks for the token. The Console's origin must equal an entry of `CONSOLE_ORIGINS`, so that `azp` is accepted.
 3. **Sign-up mode: Restricted**. People join only through an Organization invitation.
-4. **Organizations**: enabled; personal accounts off; _Allow new members to create organizations_ off and the creation limit at 0. Wisp's operator creates each Clerk Organization.
-5. **Roles**: one role, the default for creators and invitees, holding `org:sys_memberships:read`, `org:sys_memberships:manage` and `org:sys_profile:read`. Every Member can then invite and remove Members, and no Member has more authority than another.
+4. **Organizations**: enabled; personal accounts off (_Membership required_); _Allow new members to create organizations_ off. Wisp's operator creates each Clerk Organization.
+5. **Roles**: keep `org:admin` as the Creator role. Clerk requires `org:sys_profile:delete` on the Creator role, so it cannot be the Member role. Nobody holds `org:admin`, because users cannot create Organizations and the operator creates them without a creator. Set `org:member` as the default role for new members. On `org:member`, enable only _Read members_ (`org:sys_memberships:read`) and _Manage members_ (`org:sys_memberships:manage`). Every Member can then invite and remove Members, and no Member has more authority than another.
+6. **Paths**: set the home URL and the after-sign-up URL to the Console's origin. The invitation link opens Clerk's Account Portal, which cannot redirect to the Console without these paths.
 
 ## Provisioning an Organization
 
-1. The operator creates the Clerk Organization and invites its first Member in Clerk.
+1. The operator creates the Clerk Organization with the Clerk Backend API (`POST /v1/organizations` without `created_by`), then invites its first Member with the role `org:member` (`POST /v1/organizations/{organization_id}/invitations`).
 2. The operator calls `POST /v1/operator/organizations` with `clerkOrganizationID`, or links an existing Organization with `PUT /v1/operator/organizations/{organizationID}/clerk-organization`.
 3. A token for an unlinked Clerk Organization gets 401.
 
@@ -50,7 +51,7 @@ When the channel cannot confirm a result (`requestRejected`, `responseLost`, `st
 
 Switching Organization or signing out discards every screen, draft and pending result of the previous Organization and closes its channel.
 
-There is no deletion, role, version, change log, playground or Conversation view.
+There is no deletion, version, change log, playground or Conversation view. Every Member has the role `org:member`.
 
 ## Tests
 

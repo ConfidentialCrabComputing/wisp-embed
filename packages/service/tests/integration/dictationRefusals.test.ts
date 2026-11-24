@@ -73,8 +73,8 @@ describe("dictation refusals in the service", () => {
     const second = await post(clip, { token: await tokenFor(other.assistantID, "same-user"), assistantID: other.assistantID });
     const stranger = await post(clip, { token: await tokenFor(stack.assistant.assistantID, "another-user") });
     const elsewhere = await createTestOrganization(stack.service.url, "Elsewhere");
-    const theirs = await createTestAssistant(stack.service.url, elsewhere.bootstrapKey.key, testDocument({ dictation: true }));
-    const theirToken = (await mintSessionToken({ serviceURL: stack.service.url, apiKey: elsewhere.bootstrapKey.key, assistantID: theirs.assistantID, endUserID: "same-user", promptVariables: { plan: "pro" } })).token;
+    const theirs = await createTestAssistant(stack.service.url, elsewhere.apiKey.key, testDocument({ dictation: true }));
+    const theirToken = (await mintSessionToken({ serviceURL: stack.service.url, apiKey: elsewhere.apiKey.key, assistantID: theirs.assistantID, endUserID: "same-user", promptVariables: { plan: "pro" } })).token;
     expect(await post(clip, { token: theirToken, assistantID: theirs.assistantID })).toMatchObject({ status: 200 });
     expect(second).toMatchObject({ status: 409, body: { error: "dictationInProgress" } });
     expect(stranger).toMatchObject({ status: 200, body: { text: "Hello there" } });

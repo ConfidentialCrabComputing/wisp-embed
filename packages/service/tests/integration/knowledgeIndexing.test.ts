@@ -36,8 +36,8 @@ async function start(embeddingModelDirectory?: string): Promise<RunningService> 
 
 async function setUp(service: RunningService): Promise<{ key: string; organizationID: string; assistantID: string }> {
   const organization = await createTestOrganization(service.url);
-  const assistant = await createTestAssistant(service.url, organization.bootstrapKey.key);
-  return { key: organization.bootstrapKey.key, organizationID: organization.organizationID, assistantID: assistant.assistantID };
+  const assistant = await createTestAssistant(service.url, organization.apiKey.key);
+  return { key: organization.apiKey.key, organizationID: organization.organizationID, assistantID: assistant.assistantID };
 }
 
 function uploadTo(service: RunningService, key: string, assistantID: string, fileID: string, content: string) {

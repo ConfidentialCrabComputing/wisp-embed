@@ -64,7 +64,7 @@ describe("minting a Session Token", () => {
     expect((await call(stack.service.url, "POST", sessionTokenPath(stack.assistant.assistantID), { key: scoped.key, body })).status).toBe(201);
     const refusals = [
       await call(stack.service.url, "POST", sessionTokenPath(other.assistantID), { key: scoped.key, body }),
-      await call(stack.service.url, "POST", sessionTokenPath(stack.assistant.assistantID), { key: foreign.bootstrapKey.key, body }),
+      await call(stack.service.url, "POST", sessionTokenPath(stack.assistant.assistantID), { key: foreign.apiKey.key, body }),
       await call(stack.service.url, "POST", sessionTokenPath(randomUUID()), { key: stack.key, body }),
       await call(stack.service.url, "POST", sessionTokenPath("not-a-uuid"), { key: stack.key, body }),
     ];

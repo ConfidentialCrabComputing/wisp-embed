@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type pg from "pg";
-import { createAPIKey } from "./apiKeys.js";
-import type { CreatedAPIKey, CredentialKeys } from "./apiKeys.js";
 import { insertedRow, inTransaction } from "./database.js";
+import { enrollmentBinding } from "./enrollment.js";
 import { organizationNameData } from "./recordData.js";
 import type { Keyring } from "./rootKey.js";
 import { openText, sealText } from "./sealedBox.js";
@@ -45,12 +44,13 @@ function isClerkOrganizationConflict(error: unknown): boolean {
 
 export async function createOrganization(
   pool: pg.Pool,
-  keys: CredentialKeys,
-  request: { name: string; monthlyTokenLimit: number },
+  keys: { keyring: Keyring; enrollmentBindingKey: Buffer },
+  request: { name: string; monthlyTokenLimit: number; enrollmentPublicKey: Buffer },
   clerk: ClerkLink | undefined,
-): Promise<{ organization: Organization; bootstrapKey: CreatedAPIKey } | "clerkOrganizationAlreadyLinked"> {
+): Promise<Organization | "clerkOrganizationAlreadyLinked"> {
   const organizationID = randomUUID();
   const name = sealText(keys.keyring.organizationKey(organizationID), request.name, organizationNameData(organizationID));
+  const binding = enrollmentBinding(keys.enrollmentBindingKey, organizationID, request.enrollmentPublicKey);
   let clerkOrganizationID: string | null = null;
   let clerkBinding: Buffer | null = null;
   if (clerk) {
@@ -58,15 +58,12 @@ export async function createOrganization(
     clerkBinding = organizationBinding(clerk.bindingKey, clerk.issuer, clerk.clerkOrganizationID, organizationID);
   }
   try {
-    return await inTransaction(pool, async (client) => {
-      const result = await client.query<OrganizationRow>(
-        `INSERT INTO organizations (organization_id, name, monthly_token_limit, clerk_organization_id, clerk_binding) VALUES ($1, $2, $3, $4, $5) RETURNING ${columns}`,
-        [organizationID, name, request.monthlyTokenLimit, clerkOrganizationID, clerkBinding],
-      );
-      const organization = toOrganization(keys.keyring, insertedRow(result));
-      const bootstrapKey = await createAPIKey(client, keys, { organizationID, name: "bootstrap", assistantIDs: null });
-      return { organization, bootstrapKey };
-    });
+    const result = await pool.query<OrganizationRow>(
+      `INSERT INTO organizations (organization_id, name, monthly_token_limit, clerk_organization_id, clerk_binding, enrollment_public_key, enrollment_binding)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${columns}`,
+      [organizationID, name, request.monthlyTokenLimit, clerkOrganizationID, clerkBinding, request.enrollmentPublicKey, binding],
+    );
+    return toOrganization(keys.keyring, insertedRow(result));
   } catch (error) {
     if (isClerkOrganizationConflict(error)) {
       return "clerkOrganizationAlreadyLinked";

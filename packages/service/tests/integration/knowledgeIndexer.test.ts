@@ -62,7 +62,7 @@ beforeAll(async () => {
   const service = await startTestService(serviceConfig(fake, { databaseURL: fresh.url }));
   const organization = await createTestOrganization(service.url);
   organizationID = organization.organizationID;
-  assistantID = (await createTestAssistant(service.url, organization.bootstrapKey.key)).assistantID;
+  assistantID = (await createTestAssistant(service.url, organization.apiKey.key)).assistantID;
   await service.close();
   await fake.close();
   database = new pg.Pool({ connectionString: fresh.url, max: 2 });

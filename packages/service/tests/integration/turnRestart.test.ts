@@ -28,8 +28,8 @@ describe("a service killed during a Turn", () => {
     const config = serviceConfig(fake, { port: await freePort(), stallTimeoutMs: 10_000 });
     child = await startChildService(config);
     const organization = await createTestOrganization(child.url);
-    const assistant = await createTestAssistant(child.url, organization.bootstrapKey.key);
-    const { token } = await mintSessionToken({ serviceURL: child.url, apiKey: organization.bootstrapKey.key, assistantID: assistant.assistantID, endUserID: "restarted", promptVariables: { plan: "pro" } });
+    const assistant = await createTestAssistant(child.url, organization.apiKey.key);
+    const { token } = await mintSessionToken({ serviceURL: child.url, apiKey: organization.apiKey.key, assistantID: assistant.assistantID, endUserID: "restarted", promptVariables: { plan: "pro" } });
     const conversationID = randomUUID();
     const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
     fake.set({ scenario: "stall", deltas: ["Half"] });
@@ -62,8 +62,8 @@ describe("a service killed during a Turn", () => {
     const config = serviceConfig(fake, { port: await freePort() });
     child = await startChildService(config);
     const organization = await createTestOrganization(child.url);
-    const assistant = await createTestAssistant(child.url, organization.bootstrapKey.key);
-    const client = createAssistantClient({ serviceURL: child.url, assistantID: assistant.assistantID, getSessionToken: tokenSource(child.url, organization.bootstrapKey.key, assistant.assistantID), verification: "off" });
+    const assistant = await createTestAssistant(child.url, organization.apiKey.key);
+    const client = createAssistantClient({ serviceURL: child.url, assistantID: assistant.assistantID, getSessionToken: tokenSource(child.url, organization.apiKey.key, assistant.assistantID), verification: "off" });
     const stored = client.startConversation();
     expect(await stored.sendMessage("Before")).toEqual({ status: "completed", text: "Hello world" });
     await child.kill();

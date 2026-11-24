@@ -39,7 +39,7 @@ let logs: ServiceLogRecord[] = [];
 
 async function party(name: string): Promise<Party> {
   const organization = await createTestOrganization(service.url, name);
-  const key = organization.bootstrapKey.key;
+  const key = organization.apiKey.key;
   const assistantIDs = [(await createTestAssistant(service.url, key)).assistantID, (await createTestAssistant(service.url, key)).assistantID];
   return { organizationID: organization.organizationID, key, assistantIDs };
 }

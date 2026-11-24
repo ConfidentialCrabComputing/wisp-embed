@@ -61,7 +61,7 @@ describe("the database schema", () => {
     ]);
   });
 
-  it("puts a non-null Organization id on every domain table", async () => {
+  it("puts a non-null Organization ID on every domain table", async () => {
     await migrate(fresh.url);
     const { rows } = await database.query<{ table_name: string; is_nullable: string | null; data_type: string | null }>(
       `SELECT t.table_name, c.is_nullable, c.data_type
@@ -71,8 +71,25 @@ describe("the database schema", () => {
         WHERE t.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND t.table_name <> 'schema_migrations'
         ORDER BY t.table_name`,
     );
-    expect(rows.map((row) => row.table_name)).toEqual(["api_keys", "assistants", "contextual_updates", "conversation_entries", "conversation_images", "conversations", "knowledge_files", "organizations", "usage_holds", "usage_records"]);
+    expect(rows.map((row) => row.table_name)).toEqual(["api_keys", "assistants", "contextual_updates", "conversation_entries", "conversation_images", "conversations", "enrollment_requests", "knowledge_files", "organizations", "usage_holds", "usage_records"]);
     expect(rows.filter((row) => row.is_nullable !== "NO" || row.data_type !== "uuid")).toEqual([]);
+  });
+
+  it("stores an enrollment public key only together with its binding, each 32 bytes, and request IDs of 32 bytes", async () => {
+    await migrate(fresh.url);
+    const insert = (publicKey: Buffer | null, binding: Buffer | null) =>
+      database.query("INSERT INTO organizations (organization_id, name, monthly_token_limit, enrollment_public_key, enrollment_binding) VALUES (gen_random_uuid(), 'x', 1, $1, $2) RETURNING organization_id", [publicKey, binding]);
+    const [bytes31, bytes32, bytes33] = [Buffer.alloc(31), Buffer.alloc(32), Buffer.alloc(33)];
+    const accepted = await Promise.all([insert(null, null), insert(bytes32, bytes32)]);
+    const refused: [Buffer | null, Buffer | null][] = [[null, bytes32], [bytes32, null], [bytes31, bytes32], [bytes33, bytes32], [bytes32, bytes31], [bytes32, bytes33]];
+    for (const [publicKey, binding] of refused) {
+      await expect(insert(publicKey, binding)).rejects.toThrow("organizations_enrollment_key");
+    }
+    const organizationID = String(accepted[1]?.rows[0]?.organization_id);
+    await expect(database.query("INSERT INTO enrollment_requests (request_id, organization_id) VALUES ($1, $2)", [bytes31, organizationID])).rejects.toThrow("enrollment_requests_request_id_check");
+    await database.query("INSERT INTO enrollment_requests (request_id, organization_id) VALUES ($1, $2)", [bytes32, organizationID]);
+    await database.query("DELETE FROM organizations WHERE organization_id = ANY($1::uuid[])", [accepted.map((result) => result.rows[0]?.organization_id)]);
+    expect((await database.query("SELECT 1 FROM enrollment_requests")).rows).toEqual([]);
   });
 
   it("refuses to seal a database that already holds plaintext, and leaves it as it was", async () => {

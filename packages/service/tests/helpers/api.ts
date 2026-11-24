@@ -1,3 +1,4 @@
+import { enroll, generateEnrollmentKeyPair } from "@wisp-embed/server/enrollment";
 import { parseKey } from "../../src/apiKeys.js";
 import { operatorTokenHeader } from "../../src/authentication.js";
 import { withMessageID } from "./messageIDs.js";
@@ -20,12 +21,16 @@ export interface CreatedKey {
   key: string;
 }
 
-export interface TestOrganization {
+export interface CreatedOrganization {
   organizationID: string;
   name: string;
   monthlyTokenLimit: number;
   createdAt: string;
-  bootstrapKey: CreatedKey;
+}
+
+export interface TestOrganization extends CreatedOrganization {
+  enrollmentPrivateKey: string;
+  apiKey: CreatedKey;
 }
 
 export interface TestAssistant {
@@ -85,14 +90,17 @@ export function testDocument(overrides: Record<string, unknown> = {}): Record<st
 }
 
 export async function createTestOrganization(serviceURL: string, name = "Example", clerkOrganizationID?: string): Promise<TestOrganization> {
-  const response = await call<TestOrganization>(serviceURL, "POST", "/v1/operator/organizations", {
+  const pair = generateEnrollmentKeyPair();
+  const response = await call<CreatedOrganization>(serviceURL, "POST", "/v1/operator/organizations", {
     operator: operatorToken,
-    body: { name, monthlyTokenLimit: 1_000_000_000, clerkOrganizationID },
+    body: { name, monthlyTokenLimit: 1_000_000_000, enrollmentPublicKey: pair.publicKey, clerkOrganizationID },
   });
   if (response.status !== 201) {
     throw new Error(`Creating an Organization answered ${response.status}`);
   }
-  return response.body;
+  const { organizationID } = response.body;
+  const enrolled = await enroll({ serviceURL, organizationID, privateKey: pair.privateKey, verification: "off" });
+  return { ...response.body, enrollmentPrivateKey: pair.privateKey, apiKey: enrolled.apiKey };
 }
 
 export async function createTestAssistant(serviceURL: string, key: string, document = testDocument()): Promise<TestAssistant> {

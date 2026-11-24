@@ -19,7 +19,8 @@
     "./channelSeal": "./src/channelSeal.ts",
     "./channelFrames": "./src/channelFrames.ts",
     "./channelRetryAfter": "./src/channelRetryAfter.ts",
-    "./tdxReportData": "./src/tdxReportData.ts"
+    "./tdxReportData": "./src/tdxReportData.ts",
+    "./enrollment": "./src/enrollment.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

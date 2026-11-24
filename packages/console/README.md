@@ -38,8 +38,9 @@ Use a separate Clerk application for the Console, in development and in producti
 ## Provisioning an Organization
 
 1. The operator creates the Clerk Organization with the Clerk Backend API (`POST /v1/organizations` without `created_by`), then invites its first Member with the role `org:member` (`POST /v1/organizations/{organization_id}/invitations`).
-2. The operator calls `POST /v1/operator/organizations` with `clerkOrganizationID`, or links an existing Organization with `PUT /v1/operator/organizations/{organizationID}/clerk-organization`.
+2. The operator calls `POST /v1/operator/organizations` with the Organization's `enrollmentPublicKey` and `clerkOrganizationID`, or links an existing Organization with `PUT /v1/operator/organizations/{organizationID}/clerk-organization`.
 3. A token for an unlinked Clerk Organization gets 401.
+4. The Organization's backend enrolls with its private key to get its first API key (`packages/service/README.md`, Backend enrollment). The operator and Members never receive a key.
 
 ## What a Member can do
 

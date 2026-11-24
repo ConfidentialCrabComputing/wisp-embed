@@ -81,6 +81,7 @@ describe("the inner request", () => {
       verifierKey: randomBytes(32),
       sessionTokenKey: randomBytes(32),
       keyring: createKeyring(randomBytes(32)),
+      enrollmentBindingKey: randomBytes(32),
       operatorToken: undefined,
       catalogue: loadCatalogue(cataloguePath),
       proxy: { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1000, bearer: async () => "unused", assertProxyAttested: () => undefined },

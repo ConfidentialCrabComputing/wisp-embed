@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { generateEnrollmentKeyPair } from "@wisp-embed/server/enrollment";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -61,7 +62,7 @@ beforeAll(async () => {
     organization,
     assistant: await createTestAssistant(
       stack.service.url,
-      organization.bootstrapKey.key,
+      organization.apiKey.key,
     ),
   };
 });
@@ -95,7 +96,7 @@ async function lastUsed(keyID: string): Promise<Date | null> {
 
 describe("Member credentials", () => {
   it("manage Assistants, models, usage, the Knowledge Base and key listing without recording API-key use", async () => {
-    const before = await lastUsed(stack.organization.bootstrapKey.keyID);
+    const before = await lastUsed(stack.organization.apiKey.keyID);
     expect((await asMember("GET", "/v1/assistants")).status).toBe(200);
     const created = await asMember(
       "POST",
@@ -124,7 +125,7 @@ describe("Member credentials", () => {
     ).toBe(200);
     const listed = await asMember("GET", "/v1/api-keys");
     expect(listed.status).toBe(200);
-    expect(await lastUsed(stack.organization.bootstrapKey.keyID)).toEqual(
+    expect(await lastUsed(stack.organization.apiKey.keyID)).toEqual(
       before,
     );
   });
@@ -142,7 +143,7 @@ describe("Member credentials", () => {
       (
         await asMember(
           "DELETE",
-          `/v1/api-keys/${stack.organization.bootstrapKey.keyID}`,
+          `/v1/api-keys/${stack.organization.apiKey.keyID}`,
         )
       ).body,
     ).toEqual({ error: "lastFullAccessKey" });
@@ -397,7 +398,12 @@ describe("Clerk Organization linkage", () => {
       "/v1/operator/organizations",
       {
         operator: operatorToken,
-        body: { name: "Duplicate", monthlyTokenLimit: 1, clerkOrganizationID },
+        body: {
+          name: "Duplicate",
+          monthlyTokenLimit: 1,
+          enrollmentPublicKey: generateEnrollmentKeyPair().publicKey,
+          clerkOrganizationID,
+        },
       },
     );
     expect(duplicate).toMatchObject({
@@ -568,6 +574,7 @@ describe("Member authentication outages and disabled configuration", () => {
           body: {
             name: "Disabled",
             monthlyTokenLimit: 1,
+            enrollmentPublicKey: generateEnrollmentKeyPair().publicKey,
             clerkOrganizationID: clerk("Disabled"),
           },
         },

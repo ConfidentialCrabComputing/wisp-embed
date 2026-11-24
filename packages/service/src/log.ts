@@ -7,6 +7,7 @@ export type Outcome =
   | "clerkOrganizationAlreadyLinked"
   | "apiKeyNotFound"
   | "lastFullAccessKey"
+  | "enrollmentReplayed"
   | "unauthenticated"
   | "memberAuthUnavailable"
   | "memberAuthDisabled"

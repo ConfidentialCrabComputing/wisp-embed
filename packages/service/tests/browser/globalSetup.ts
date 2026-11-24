@@ -1,12 +1,10 @@
 import { createServer, request as httpRequest } from "node:http";
 import type { IncomingHttpHeaders, IncomingMessage, Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { createChannel } from "@wisp-embed/sdk/channel";
 import { createServerClient } from "@wisp-embed/server/serverClient";
 import type { TestProject } from "vitest/node";
-import { operatorTokenHeader } from "../../src/authentication.js";
 import { defaultChannelLimits } from "../../src/channelRoutes.js";
-import { operatorToken, testDocument } from "../helpers/api.js";
+import { createTestOrganization, testDocument } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
 import { serviceConfig, startTestService } from "../helpers/stack.js";
 import { markers } from "./markers.js";
@@ -79,17 +77,6 @@ function backendServer(handle: (path: string, body: Record<string, string>) => P
   });
 }
 
-async function bootstrapKey(serviceURL: string): Promise<string> {
-  const operator = createChannel({ serviceURL, verification: "off" });
-  const headers = { [operatorTokenHeader]: operatorToken, "content-type": "application/json" };
-  const created = await operator.request({ method: "POST", path: "/v1/operator/organizations", headers, body: JSON.stringify({ name: "Browser", monthlyTokenLimit: 1_000_000_000 }) });
-  operator.close();
-  if (!(created instanceof Response) || created.status !== 201) {
-    throw new Error("Creating the Organization failed");
-  }
-  return ((await created.json()) as { bootstrapKey: { key: string } }).bootstrapKey.key;
-}
-
 /*
  * Starts what a browser page talks to, once for every project of the run:
  * the service behind a forwarder that records every outer exchange (also
@@ -114,7 +101,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const forwarder = recordingForwarder(service.url, exchanges);
   const serviceURL = `http://localhost:${await listen(forwarder)}`;
   process.env.WISP_FORWARDER_URL = serviceURL;
-  const apiKey = await bootstrapKey(service.url);
+  const apiKey = (await createTestOrganization(service.url, "Browser")).apiKey.key;
   const server = createServerClient({ serviceURL, apiKey, verification: "off" });
   const backend = backendServer(async (path, body) => {
     if (path === "/setup") {

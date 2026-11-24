@@ -46,8 +46,8 @@ describe("API keys", () => {
     });
     const listed = await call<{ apiKeys: Record<string, unknown>[] }>(stack.service.url, "GET", "/v1/api-keys", { key: stack.key });
     const { key: _key, ...metadata } = created;
-    const { key: _bootstrapKey, ...bootstrap } = stack.organization.bootstrapKey;
-    expect(listed.body.apiKeys).toEqual([{ ...bootstrap, lastUsedAt: expect.any(String) }, metadata]);
+    const { key: _secret, ...enrolled } = stack.organization.apiKey;
+    expect(listed.body.apiKeys).toEqual([{ ...enrolled, lastUsedAt: expect.any(String) }, metadata]);
     const secret = secretOf(created.key);
     const reads = [
       listed,
@@ -111,14 +111,14 @@ describe("API keys", () => {
   });
 
   it("refuses to revoke the Organization's last key that reaches every Assistant, even under concurrent revocations", async () => {
-    const bootstrapPath = `/v1/api-keys/${stack.organization.bootstrapKey.keyID}`;
+    const enrolledPath = `/v1/api-keys/${stack.organization.apiKey.keyID}`;
     const scoped = await createKey({ name: "scoped", assistantIDs: [stack.assistant.assistantID] });
-    expect(await call(stack.service.url, "DELETE", bootstrapPath, { key: stack.key })).toMatchObject({ status: 409, body: { error: "lastFullAccessKey" } });
+    expect(await call(stack.service.url, "DELETE", enrolledPath, { key: stack.key })).toMatchObject({ status: 409, body: { error: "lastFullAccessKey" } });
     expect(await status(stack.key)).toBe(200);
     expect((await call(stack.service.url, "DELETE", `/v1/api-keys/${scoped.keyID}`, { key: stack.key })).status).toBe(204);
     const second = await createKey({ name: "second" });
     const statuses = await Promise.all([
-      call(stack.service.url, "DELETE", bootstrapPath, { key: second.key }).then((response) => response.status),
+      call(stack.service.url, "DELETE", enrolledPath, { key: second.key }).then((response) => response.status),
       call(stack.service.url, "DELETE", `/v1/api-keys/${second.keyID}`, { key: stack.key }).then((response) => response.status),
     ]);
     expect(statuses.filter((code) => code === 204)).toHaveLength(1);
@@ -136,9 +136,9 @@ describe("API keys", () => {
     expect(principal && (await recordUse(database, principal))).toBe(false);
   });
 
-  it("lets the Organization replace and revoke its bootstrap key", async () => {
+  it("lets the Organization replace and revoke its enrolled key", async () => {
     const replacement = await createKey({ name: "production backend" });
-    const revoked = await call(stack.service.url, "DELETE", `/v1/api-keys/${stack.organization.bootstrapKey.keyID}`, { key: replacement.key });
+    const revoked = await call(stack.service.url, "DELETE", `/v1/api-keys/${stack.organization.apiKey.keyID}`, { key: replacement.key });
     expect(revoked.status).toBe(204);
     expect(await status(stack.key)).toBe(401);
     expect(await status(replacement.key)).toBe(200);
@@ -170,7 +170,7 @@ describe("API keys", () => {
 
   it("limits a key only to existing Assistants of its own Organization", async () => {
     const other = await createTestOrganization(stack.service.url, "Other");
-    const foreign = await createTestAssistant(stack.service.url, other.bootstrapKey.key);
+    const foreign = await createTestAssistant(stack.service.url, other.apiKey.key);
     for (const assistantIDs of [[foreign.assistantID], ["2f1b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"], [], ["not-a-uuid"], [stack.assistant.assistantID, foreign.assistantID], "all"]) {
       const response = await call(stack.service.url, "POST", "/v1/api-keys", { key: stack.key, body: { name: "scoped", assistantIDs } });
       expect(response.status, JSON.stringify(assistantIDs)).toBe(400);
@@ -187,9 +187,9 @@ describe("API keys", () => {
 
   it("keeps each Organization's keys to itself", async () => {
     const other = await createTestOrganization(stack.service.url, "Other");
-    const listed = await call<{ apiKeys: { keyID: string }[] }>(stack.service.url, "GET", "/v1/api-keys", { key: other.bootstrapKey.key });
-    expect(listed.body.apiKeys.map((entry) => entry.keyID)).toEqual([other.bootstrapKey.keyID]);
-    const revoke = await call(stack.service.url, "DELETE", `/v1/api-keys/${stack.organization.bootstrapKey.keyID}`, { key: other.bootstrapKey.key });
+    const listed = await call<{ apiKeys: { keyID: string }[] }>(stack.service.url, "GET", "/v1/api-keys", { key: other.apiKey.key });
+    expect(listed.body.apiKeys.map((entry) => entry.keyID)).toEqual([other.apiKey.keyID]);
+    const revoke = await call(stack.service.url, "DELETE", `/v1/api-keys/${stack.organization.apiKey.keyID}`, { key: other.apiKey.key });
     expect(revoke).toMatchObject({ status: 404, body: { error: "apiKeyNotFound" } });
     expect(await status(stack.key)).toBe(200);
   });

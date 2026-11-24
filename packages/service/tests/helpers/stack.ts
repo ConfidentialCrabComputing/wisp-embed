@@ -125,7 +125,7 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: S
   };
   const service = await startTestService(serviceConfig(fake, overrides), log ?? collect);
   const organization = await createTestOrganization(service.url);
-  const key = organization.bootstrapKey.key;
+  const key = organization.apiKey.key;
   const assistant = await createTestAssistant(service.url, key);
   logs.length = 0;
   const sdkRequests: Stack["sdkRequests"] = [];

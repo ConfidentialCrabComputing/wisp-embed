@@ -24,6 +24,7 @@ import { startRetentionSweeps, sweepPoolOptions } from "./retentionSweep.js";
 import { createKeyring, deriveKey } from "./rootKey.js";
 import { sessionTokenPurpose } from "./sessionTokens.js";
 import { organizationBindingPurpose } from "./organizations.js";
+import { enrollmentBindingPurpose } from "./enrollment.js";
 import { createMemberAuthSettings } from "./memberTokens.js";
 
 function startProxyAttestationUnlessOff(config: ServiceConfig, log: ServiceLogSink): ProxyAttestation {
@@ -78,6 +79,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     verifierKey: deriveKey(config.rootKey, verifierPurpose),
     sessionTokenKey: deriveKey(config.rootKey, sessionTokenPurpose),
     keyring,
+    enrollmentBindingKey: deriveKey(config.rootKey, enrollmentBindingPurpose),
     operatorToken: config.operatorToken,
     catalogue,
     turnMaxMs: config.turnMaxMs,

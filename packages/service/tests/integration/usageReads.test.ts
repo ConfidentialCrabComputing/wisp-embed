@@ -46,7 +46,7 @@ describe("usage", () => {
     await seed(organizationID, second, "fake-other", [200, 0, 20]);
     await seed(organizationID, first, "fake-model", [1_000, 0, 100], false, previousMonth);
     await seed(organizationID, second, "fake-other", [5_000, 0, 500], false, nextMonth);
-    await seed(elsewhere.organizationID, (await createTestAssistant(stack.service.url, elsewhere.bootstrapKey.key)).assistantID, "fake-model", [9, 0, 9]);
+    await seed(elsewhere.organizationID, (await createTestAssistant(stack.service.url, elsewhere.apiKey.key)).assistantID, "fake-model", [9, 0, 9]);
     const totals = { monthlyTokenLimit: 1_000_000_000, usedTokens: 385, remainingTokens: 1_000_000_000 - 385 };
     const firstTotals = { assistantID: first, inputTokens: 150, cachedInputTokens: 40, outputTokens: 15, dictatedSeconds: 0 };
     const secondTotals = { assistantID: second, inputTokens: 200, cachedInputTokens: 0, outputTokens: 20, dictatedSeconds: 0 };

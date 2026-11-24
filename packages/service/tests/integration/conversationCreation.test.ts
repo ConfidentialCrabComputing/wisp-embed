@@ -195,8 +195,8 @@ describe("a Conversation created by its first Turn", () => {
   it("keeps one public id separate under two Organizations, and refuses ciphertext moved between Conversations sharing that id", async () => {
     const conversationID = randomUUID();
     const organization = await createTestOrganization(stack.service.url, "Other");
-    const elsewhere = await createTestAssistant(stack.service.url, organization.bootstrapKey.key);
-    const foreignToken = (await mintSessionToken({ serviceURL: stack.service.url, apiKey: organization.bootstrapKey.key, assistantID: elsewhere.assistantID, endUserID, promptVariables: { plan: "pro" } })).token;
+    const elsewhere = await createTestAssistant(stack.service.url, organization.apiKey.key);
+    const foreignToken = (await mintSessionToken({ serviceURL: stack.service.url, apiKey: organization.apiKey.key, assistantID: elsewhere.assistantID, endUserID, promptVariables: { plan: "pro" } })).token;
     const foreign = { token: foreignToken, assistantID: elsewhere.assistantID };
     expect((await turn(conversationID, { ...message("Mine"), createsConversation: true })).status).toBe(200);
     expect((await turn(conversationID, { ...message("Theirs"), createsConversation: true }, foreign)).status).toBe(200);

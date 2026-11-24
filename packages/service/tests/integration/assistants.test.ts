@@ -86,7 +86,7 @@ describe("Assistant documents", () => {
 
   it("keeps Organizations apart: another Organization's key cannot list, read, replace or delete an Assistant", async () => {
     const other = await createTestOrganization(stack.service.url, "Other");
-    const key = other.bootstrapKey.key;
+    const key = other.apiKey.key;
     const target = itemPath(stack.assistant.assistantID);
     const unknown = itemPath(randomUUID());
     const listed = await call<{ assistants: TestAssistant[] }>(stack.service.url, "GET", "/v1/assistants", { key });

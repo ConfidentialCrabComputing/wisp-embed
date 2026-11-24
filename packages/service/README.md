@@ -19,14 +19,46 @@ Sign-up is closed. Only Wisp's Operator creates an Organization, with the `x-wis
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /v1/operator/organizations` | `{name, monthlyTokenLimit, clerkOrganizationID?}` | 201: the Organization and its `bootstrapKey`, whose `key` is shown only here; 409 `clerkOrganizationAlreadyLinked` or `memberAuthDisabled` |
+| `POST /v1/operator/organizations` | `{name, monthlyTokenLimit, enrollmentPublicKey, clerkOrganizationID?}` | 201 `{organizationID, name, monthlyTokenLimit, createdAt}`, with no key and no other secret; 400 when `enrollmentPublicKey` is not a 32-byte Ed25519 public key in unpadded base64url; 409 `clerkOrganizationAlreadyLinked` or `memberAuthDisabled` |
 | `PUT /v1/operator/organizations/{organizationID}/monthly-token-limit` | `{monthlyTokenLimit}` | 200: the Organization |
 | `PUT /v1/operator/organizations/{organizationID}/clerk-organization` | `{clerkOrganizationID}` | 204, with no secret; 404 `organizationNotFound`; 409 `clerkOrganizationAlreadyLinked` or `memberAuthDisabled` |
 | `GET /v1/operator/usage?month=YYYY-MM` | | 200 `{month, rows: [{organizationID, assistantID, modelID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds, records, estimatedRecords}]}`, the current UTC month by default |
 
-The Organization uses its bootstrap key to create its own keys, then revokes it. The service refuses to revoke the Organization's last key that reaches every Assistant, so an Organization cannot lock itself out.
+To provision an Organization, the operator asks the Organization for its enrollment public key and sends it in `enrollmentPublicKey`. The operator gets the Organization ID back and gives it to the Organization. The operator never gets an API key or another Organization secret, and no operator route creates a key, mints a Session Token or replaces an enrollment key. The Organization's backend then gets its first API key through enrollment (below). The service refuses to revoke the Organization's last key that reaches every Assistant, so an Organization cannot lock itself out.
 
 `clerkOrganizationID` (`org_…`) links the Organization to the Clerk Organization whose Members use the Console. The service stores an HMAC-SHA-256 of the Clerk issuer, the Clerk Organization ID and the Organization ID, under a key derived from `ROOT_KEY`, and checks it in constant time on every Member request. A database writer who moves a Clerk ID to another Organization therefore gets 401. One Clerk Organization links to at most one Organization; relinking replaces the earlier link and never changes the Organization's keys.
+
+## Backend enrollment
+
+The Organization's backend gets its full-access API keys by signing a request with its enrollment private key. Wisp never holds that private key, so Wisp cannot enroll for the Organization.
+
+1. The backend runs `generateEnrollmentKeyPair()` from `@wisp-embed/server/enrollment`. It keeps `privateKey` (PKCS#8 PEM) in its own secret store and gives `publicKey` (32 bytes, unpadded base64url) to the operator.
+2. With the Organization ID, the backend runs `enroll({serviceURL, organizationID, privateKey, name?})`. The helper signs a fresh request, sends it through the attested channel with no `Authorization` header, and returns `{organizationID, apiKey, requestID}`. It throws `EnrollmentFailed` (`refused`, `replayed`, `unexpectedBody`, `wrongOrganization` or a channel failure) and keeps `requestID` on the error. It returns the key only when the answer names the expected Organization.
+
+`POST /v1/enrollments` takes `{organizationID, requestID, timestamp, signature, name?}`. The signature is Ed25519 over the length-prefixed (u32 big-endian) fields `wisp-embed/enrollment/v1`, the Organization ID, the 32 request-ID bytes, the timestamp in decimal seconds and the name (empty when absent); `@wisp-embed/protocol/enrollment` holds the encoding. The service:
+
+- reads the Organization's public key and binding under a row lock, and checks the binding in constant time;
+- refuses a timestamp more than 300 seconds from its clock, a bad signature, an unknown Organization, an Organization with no enrollment key and a binding that does not match, all with the same 401 `unauthenticated`;
+- records the request ID in the same transaction as the key, and refuses a request ID it has already recorded with 409 `enrollmentReplayed`. It deletes recorded IDs older than 15 minutes, which can no longer pass the time check;
+- answers 201 `{organizationID, apiKey: {keyID, name, assistantIDs: null, createdAt, lastUsedAt: null, key}}`. The key reaches every Assistant. Its name is `name` (or `enrollment`), a space and the first 16 characters of the request ID.
+
+No bearer credential authenticates enrollment: an API key, a Member token or the operator token is ignored on this route. An enrollment signature authenticates no other route.
+
+The binding is HMAC-SHA-256 of `ed25519`, `v1`, the Organization ID and the public key, under a key derived from `ROOT_KEY` for this purpose alone. A database writer without `ROOT_KEY` cannot put another public key on the Organization, not even for a short time, and a binding copied from another Organization does not match.
+
+**Lost answer.** When the answer to an enrollment does not arrive, the key may exist. The backend enrolls again with a fresh request, lists its keys with the new key, finds the key whose name ends with the first 16 characters of the lost `requestID`, and revokes it.
+
+**Rotation.** `PUT /v1/enrollment-public-key` `{enrollmentPublicKey}` replaces the public key and its binding together and answers 204. Only an API key that reaches every Assistant may use it. A restricted key or a Member gets 403 `forbidden`, the operator token gets 401. A rotation that has returned is seen by every later enrollment, because both use the same row lock. The backend can send it with `createServerClient(...).request({method: "PUT", path: "/v1/enrollment-public-key", body: {enrollmentPublicKey}})`.
+
+**Theft of the private key.** Rotate the enrollment key with a full-access key, list the keys, and revoke every key the backend does not know.
+
+**Loss of the private key.** Rotate the enrollment key with a full-access key the backend still holds.
+
+**Loss of the private key and of every full-access key.** No route replaces the enrollment key without a full-access key, and the operator has none. The Organization asks for a new Organization.
+
+**Operator trust at creation.** The operator can register a public key of its own when it creates the Organization. The service cannot stop this. The Organization detects it: enrollment with the Organization's own private key then fails with 401, and the server helper also refuses a key answered for another Organization. An Organization that cannot enroll after creation must not use that Organization and must ask for a new one.
+
+**Rollback limit.** Restoring an earlier `api_keys` row gives nothing to a party without the key's secret, and enrollment never gives Wisp a secret. Restoring an earlier enrollment public key with its binding re-enables the former private key. So after a theft, rotation and revocation do not protect against a database writer who keeps an old row and the stolen private key.
 
 ## Members
 
@@ -39,7 +71,7 @@ A Member is a person signed in to the Console through Clerk. When `MEMBER_JWT_IS
 
 Any other token gets the same 401 `unauthenticated`. When the JWKS cannot be fetched the answer is 503 `memberAuthUnavailable`. Fetched keys are shared by all requests and refreshed at most hourly, or at once for an unknown `kid`.
 
-A Member reaches every Assistant of its Organization and uses Assistants, models, usage, the Knowledge Base, and API-key listing and revocation. A Member cannot mint Session Tokens, create API keys, or list or delete End User Conversations: these routes accept API keys only, and a valid Member token gets 403 `forbidden` (503 `memberAuthUnavailable` while the JWKS cannot be fetched). Member requests never update a key's `lastUsedAt`.
+A Member reaches every Assistant of its Organization and uses Assistants, models, usage, the Knowledge Base, and API-key listing and revocation. A Member cannot mint Session Tokens, create API keys, rotate the enrollment key, or list or delete End User Conversations: these routes accept API keys only, and a valid Member token gets 403 `forbidden` (503 `memberAuthUnavailable` while the JWKS cannot be fetched). Member requests never update a key's `lastUsedAt`.
 
 ## Organization backend
 
@@ -58,6 +90,7 @@ These routes carry prompts, so ADR 0001 puts them behind the encrypted channel: 
 | `GET /v1/api-keys` | `{apiKeys: [{keyID, name, assistantIDs, createdAt, lastUsedAt}]}` |
 | `GET /v1/usage` | this UTC month: `{month, organization: {monthlyTokenLimit, usedTokens, remainingTokens}, assistants: [{assistantID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds}]}`. `remainingTokens` also leaves out what Turns in flight hold. Every key sees the Organization's totals; a key limited to some Assistants sees only their rows |
 | `DELETE /v1/api-keys/{keyID}` | 204: the key is refused from its next request on. 409 for the Organization's last key that reaches every Assistant. |
+| `PUT /v1/enrollment-public-key` `{enrollmentPublicKey}` | 204: the enrollment public key and its binding are replaced (see Backend enrollment) |
 | `GET /v1/models` | `{models: [{modelID, label, default, images, price, regions}]}`, for any key |
 | `POST /v1/assistants/{assistantID}/session-tokens` `{endUserID, promptVariables?}` | 201 `{token, expiresAt, expiresIn}`, for a key that reaches the Assistant |
 | `POST /v1/assistants/{assistantID}/end-user-conversations/search` `{endUserID, cursor?, limit?}` | `{conversations: [{conversationID, createdAt, lastMessageAt, messageCount}], nextCursor?}`: one End User's Conversations on the Assistant, newest activity first, `limit` 1 to 100 (default 50). An unknown End User gets an empty list |
@@ -65,7 +98,7 @@ These routes carry prompts, so ADR 0001 puts them behind the encrypted channel: 
 
 - **Erasure:** the End User ID travels only in the sealed body, never in a path or query. Answers hold IDs, dates and the number of stored entries, never content or titles. Deletion is immediate, and the usage ledger keeps its rows. Session Tokens get 401.
 - A key with `assistantIDs` reaches only those Assistants. Without them, it reaches all of the Organization's Assistants.
-- Only a key that reaches all Assistants may create Assistants and create, list or revoke keys. A limited key gets 403.
+- Only a key that reaches all Assistants may create Assistants, create, list or revoke keys, and rotate the enrollment key. A limited key gets 403.
 - An Assistant of another Organization, outside the key's list, or unknown gets the same 404.
 - An invalid body gets 400 `{error: "invalidRequest", issues: [{path, message}]}`. An issue names the field at fault and never repeats its value.
 - A document body is at most 256 KB, every other body 64 KB. No text may contain a NUL character.

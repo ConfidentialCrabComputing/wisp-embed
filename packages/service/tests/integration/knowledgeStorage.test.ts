@@ -63,7 +63,7 @@ beforeAll(async () => {
   fake = await startFakeProxy();
   service = await startTestService(serviceConfig(fake, { databaseURL: fresh.url }));
   const organization = await createTestOrganization(service.url);
-  key = organization.bootstrapKey.key;
+  key = organization.apiKey.key;
   organizationID = organization.organizationID;
   assistantID = (await createTestAssistant(service.url, key)).assistantID;
 });

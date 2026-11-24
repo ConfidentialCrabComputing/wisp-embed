@@ -57,11 +57,11 @@ describe("reading an image", () => {
     const assistantID = stack.assistant.assistantID;
     const other = await createTestAssistant(stack.service.url, stack.key);
     const elsewhere = await createTestOrganization(stack.service.url, "Elsewhere");
-    const elsewhereAssistant = await createTestAssistant(stack.service.url, elsewhere.bootstrapKey.key);
+    const elsewhereAssistant = await createTestAssistant(stack.service.url, elsewhere.apiKey.key);
     const outsiders: [string, string][] = [
       [imagePath(assistantID, conversationID, 1, 0), await tokenOf(stack.key, assistantID, "someone-else")],
       [imagePath(other.assistantID, conversationID, 1, 0), await tokenOf(stack.key, other.assistantID)],
-      [imagePath(elsewhereAssistant.assistantID, conversationID, 1, 0), await tokenOf(elsewhere.bootstrapKey.key, elsewhereAssistant.assistantID)],
+      [imagePath(elsewhereAssistant.assistantID, conversationID, 1, 0), await tokenOf(elsewhere.apiKey.key, elsewhereAssistant.assistantID)],
     ];
     for (const [path, token] of outsiders) {
       expect((await read(path, token)).slice(0, 2)).toEqual(notFound);

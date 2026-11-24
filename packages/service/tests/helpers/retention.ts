@@ -32,7 +32,7 @@ export async function startRetentionStack(databaseURL: string, retentionSweepMs:
   const clients: AssistantClient[] = [];
   const assistant = async (retentionMinutes: number, extra: Record<string, unknown> = {}): Promise<RetainedAssistant> => {
     const organization = await createTestOrganization(service.url);
-    const key = organization.bootstrapKey.key;
+    const key = organization.apiKey.key;
     const { assistantID } = await createTestAssistant(service.url, key, testDocument({ retentionMinutes, ...extra }));
     const getSessionToken = () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID, endUserID: "retained", promptVariables: { plan: "pro" } });
     const client = createAssistantClient({ serviceURL: service.url, assistantID, getSessionToken, verification: "off" });
@@ -80,7 +80,7 @@ export async function idleRows(database: pg.Pool, organizationID: string, assist
 
 export async function unreadableAssistant(serviceURL: string, database: pg.Pool): Promise<string> {
   const organization = await createTestOrganization(serviceURL);
-  const { assistantID } = await createTestAssistant(serviceURL, organization.bootstrapKey.key);
+  const { assistantID } = await createTestAssistant(serviceURL, organization.apiKey.key);
   await database.query("UPDATE assistants SET document = $2 WHERE assistant_id = $1", [assistantID, Buffer.from([1, 2, 3])]);
   await idleRows(database, organization.organizationID, assistantID, 1);
   return assistantID;

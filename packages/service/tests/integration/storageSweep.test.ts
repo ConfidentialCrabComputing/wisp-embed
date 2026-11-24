@@ -32,7 +32,7 @@ const markers = {
   variable: "VariableMarker-d41c",
   contextualUpdate: "PageContextMarker-19b2",
 };
-const clearLabels = ["endUserMessage", "assistantMessage", "turnFailed", "provisional", "generated", "bootstrap", "dashboard"];
+const clearLabels = ["endUserMessage", "assistantMessage", "turnFailed", "provisional", "generated", "dashboard"];
 
 let database: pg.Pool;
 let fake: FakeProxy;
@@ -77,7 +77,7 @@ describe("what PostgreSQL holds", () => {
     const queries = recordQueries();
     try {
       const organization = await createTestOrganization(service.url, markers.organization);
-      const key = organization.bootstrapKey.key;
+      const key = organization.apiKey.key;
       await createTestKey(service.url, key, { name: markers.apiKey, assistantIDs: null });
       const prompt = { template: `${markers.prompt} for the {{plan}} plan.`, variables: ["plan"] };
       const document = testDocument({ name: markers.assistant, prompt, allowedOrigins: [`https://${markers.origin}.example`] });
@@ -93,7 +93,7 @@ describe("what PostgreSQL holds", () => {
       fake.set({ scenario: "unavailable" });
       expect(await conversation.sendMessage(`${markers.message} second`)).toMatchObject({ status: "failed" });
       client.close();
-      const everything = [...Object.values(markers), ...clearLabels];
+      const everything = [...Object.values(markers), ...clearLabels, organization.apiKey.name];
       expect(await sweep(database, everything)).toEqual([]);
       expect(queries.hits(everything)).toEqual([]);
       const signatures = [invoicePNG.subarray(0, 16), invoicePNG.subarray(2_000, 2_032), Buffer.from(imageFixtures.baselineJPEG.subarray(0, 11)), Buffer.from(imageFixtures.lossyWEBP.subarray(8, 16))];
@@ -109,6 +109,7 @@ describe("what PostgreSQL holds", () => {
         `conversation_entries: ${organization.organizationID}`,
         `conversation_images: ${organization.organizationID}`,
         `conversations: ${organization.organizationID}`,
+        `enrollment_requests: ${organization.organizationID}`,
         `organizations: ${organization.organizationID}`,
         "sweep_probe: ProbeMarker",
         "sweep_probe: ProbeText",
@@ -127,7 +128,7 @@ describe("what PostgreSQL holds", () => {
     const service = await start();
     const hashes: string[] = [];
     for (const name of ["First", "Second"]) {
-      const key = (await createTestOrganization(service.url, name)).bootstrapKey.key;
+      const key = (await createTestOrganization(service.url, name)).apiKey.key;
       for (const assistantName of ["a", "b"]) {
         const { assistantID } = await createTestAssistant(service.url, key, testDocument({ name: assistantName }));
         const client = createAssistantClient({ verification: "off", serviceURL: service.url, assistantID, getSessionToken: () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID, endUserID: "shared-end-user" }) });
@@ -146,7 +147,7 @@ describe("what PostgreSQL holds", () => {
   it("reads everything back after a restart with the same root, and nothing with another root", async () => {
     const before = await start();
     const organization = await createTestOrganization(before.url, "Restarted");
-    const key = organization.bootstrapKey.key;
+    const key = organization.apiKey.key;
     const { assistantID } = await createTestAssistant(before.url, key);
     const subject = { organizationID: organization.organizationID, assistantID, endUserID: "restarted-end-user", promptVariables: { plan: "pro" } };
     const tokenFor = (serviceURL: string) => () => mintSessionToken({ serviceURL, apiKey: key, assistantID, endUserID: subject.endUserID, promptVariables: subject.promptVariables });

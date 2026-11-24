@@ -3,6 +3,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { requireOperator } from "./authentication.js";
 import { nameSchema, parseUUID } from "./fieldSchemas.js";
+import { enrollmentPublicKeyField } from "./enrollment.js";
 import type { Environment, Http } from "./http.js";
 import { createOrganization, linkClerkOrganization, setMonthlyTokenLimit } from "./organizations.js";
 import type { ClerkLink, Organization } from "./organizations.js";
@@ -15,14 +16,14 @@ const clerkOrganizationRoute = "/v1/operator/organizations/:organizationID/clerk
 
 const tokenLimitSchema = z.int().min(0);
 const clerkOrganizationIDSchema = z.string().regex(/^org_[A-Za-z0-9]+$/);
-const createSchema = z.strictObject({ name: nameSchema, monthlyTokenLimit: tokenLimitSchema, clerkOrganizationID: clerkOrganizationIDSchema.optional() });
+const createSchema = z.strictObject({ name: nameSchema, monthlyTokenLimit: tokenLimitSchema, enrollmentPublicKey: enrollmentPublicKeyField, clerkOrganizationID: clerkOrganizationIDSchema.optional() });
 const monthlyTokenLimitSchema = z.strictObject({ monthlyTokenLimit: tokenLimitSchema });
 const clerkOrganizationSchema = z.strictObject({ clerkOrganizationID: clerkOrganizationIDSchema });
 
 export function registerOperatorRoutes(
   app: Hono<Environment>,
   http: Http,
-  dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; operatorToken: string | undefined; memberAuth: MemberAuthSettings | undefined },
+  dependencies: { pool: pg.Pool; keyring: Keyring; enrollmentBindingKey: Buffer; operatorToken: string | undefined; memberAuth: MemberAuthSettings | undefined },
 ): void {
   const { pool, keyring, operatorToken } = dependencies;
   app.post(organizationsRoute, requireOperator(http, operatorToken), http.limitBody(), async (context) => {
@@ -38,11 +39,11 @@ export function registerOperatorRoutes(
     if (request.clerkOrganizationID !== undefined && memberAuth) {
       clerk = { clerkOrganizationID: request.clerkOrganizationID, issuer: memberAuth.issuer, bindingKey: memberAuth.bindingKey };
     }
-    const created = await createOrganization(pool, dependencies, { name: request.name, monthlyTokenLimit: request.monthlyTokenLimit }, clerk);
+    const created = await createOrganization(pool, dependencies, { name: request.name, monthlyTokenLimit: request.monthlyTokenLimit, enrollmentPublicKey: request.enrollmentPublicKey }, clerk);
     if (created === "clerkOrganizationAlreadyLinked") {
       return http.fail(context, 409, created);
     }
-    return http.reply(context, 201, { ...created.organization, bootstrapKey: created.bootstrapKey });
+    return http.reply(context, 201, created);
   });
   app.put(monthlyTokenLimitRoute, requireOperator(http, operatorToken), http.limitBody(), async (context) => {
     const request = await http.readBody(context, monthlyTokenLimitSchema);

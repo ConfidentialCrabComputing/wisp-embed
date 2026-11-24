@@ -175,7 +175,7 @@ describe("the Knowledge Base API", () => {
     const scoped = await createTestKey(stack.service.url, stack.key, { name: "scoped", assistantIDs: [otherAssistant.assistantID] });
     const fileID = randomUUID();
     const body = { name: "a.txt", mediaType: "text/plain", content: "x" };
-    for (const [key, target] of [[other.bootstrapKey.key, assistantID], [scoped.key, assistantID], [stack.key, randomUUID()], [stack.key, "not-a-uuid"]] as const) {
+    for (const [key, target] of [[other.apiKey.key, assistantID], [scoped.key, assistantID], [stack.key, randomUUID()], [stack.key, "not-a-uuid"]] as const) {
       const answers = [
         await upload(target, fileID, body, key),
         await call(stack.service.url, "GET", `/v1/assistants/${target}/knowledge-base`, { key }),

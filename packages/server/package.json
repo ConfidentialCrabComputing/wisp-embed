@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./serverClient": "./src/serverClient.ts"
+    "./serverClient": "./src/serverClient.ts",
+    "./enrollment": "./src/enrollment.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

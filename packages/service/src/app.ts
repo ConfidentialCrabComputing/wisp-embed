@@ -10,6 +10,7 @@ import type { Environment } from "./http.js";
 import type { KnowledgeIndexer } from "./knowledgeIndexer.js";
 import type { KnowledgeRetriever } from "./knowledgeRetrieval.js";
 import { registerDictationRoute } from "./dictationRoute.js";
+import { registerEnrollmentRoutes } from "./enrollmentRoutes.js";
 import type { TranscriptionSettings } from "./config.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
 import { registerKnowledgeRoutes } from "./knowledgeRoutes.js";
@@ -29,6 +30,7 @@ export interface AppDependencies {
   verifierKey: Buffer;
   sessionTokenKey: Buffer;
   keyring: Keyring;
+  enrollmentBindingKey: Buffer;
   operatorToken: string | undefined;
   catalogue: Catalogue;
   proxy: ProxySettings;
@@ -46,6 +48,7 @@ export function createApp(dependencies: AppDependencies): Hono<Environment> {
   registerOperatorRoutes(app, http, dependencies);
   registerAssistantRoutes(app, http, dependencies);
   registerAPIKeyRoutes(app, http, dependencies);
+  registerEnrollmentRoutes(app, http, dependencies);
   registerModelRoutes(app, http, dependencies);
   registerSessionTokenRoutes(app, http, dependencies);
   registerConversationRoutes(app, http, { ...dependencies, runningTurns });

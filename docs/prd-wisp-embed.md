@@ -112,7 +112,7 @@ Organization's Member in the Console:
 38. As a Member, I want to sign in, invite colleagues and remove them, so that my team manages the assistant without asking Wisp.
 39. As a Member, I want to create an Assistant and edit its prompt, Client Tools, model, retention, origins, limits and whether dictation is on in a form, with a save that takes effect at once, so that I configure it without code.
 40. As a Member, I want to upload and delete Knowledge Base files and see whether they are indexed, so that the assistant answers from current documentation.
-41. As a Member, I want to create and revoke API keys, seeing a new key once, so that my backend can mint Session Tokens.
+41. As a Member, I want to see and revoke my Organization's API keys, so that I can stop a key my backend no longer uses or that leaked. My backend creates keys and mints Session Tokens itself.
 42. As a Member, I want to see this month's tokens per Assistant and what is left of my Organization's limit, so that I am not surprised by a cut-off.
 
 Organization's security and compliance owner, and the enterprise buyer they answer to:
@@ -170,20 +170,23 @@ Wisp:
 
 ### Credentials
 
-- An Organization has API keys, used only from its backend: minting Session Tokens, managing Assistants and the Knowledge Base, listing and deleting End Users' Conversations without their content. A key is shown once, stored as a hash, has a name and a last-used time, and may be limited to a list of Assistants; by default it reaches all of the Organization's Assistants. An Organization creates and revokes its own keys.
+- An Organization has API keys, used only from its backend: minting Session Tokens, managing Assistants and the Knowledge Base, listing and deleting End Users' Conversations without their content. A key is shown once, stored as a hash, has a name and a last-used time, and may be limited to a list of Assistants; by default it reaches all of the Organization's Assistants. The Organization's backend creates keys, and the backend or a Member revokes them. The last key that reaches every Assistant cannot be revoked.
+- The backend gets its first key by enrollment. It generates an Ed25519 key pair and keeps the private key. Wisp receives only the public key, at the Organization's creation. The backend signs an enrollment request with the private key and receives a full-access key through the attested channel; Wisp never holds a secret that gives it a key. A full-access key rotates the enrollment public key. After theft of the private key, the Organization rotates and revokes keys it does not know; after its loss, it rotates with a full-access key it still holds; losing both requires a new Organization. Restoring an old enrollment key and binding in the database re-enables the old private key; this is the rollback limit.
+- The Organization's backend can mint a Session Token for any End User id. The service gives no End User authorization of its own: the End User's privacy from Wisp and from Members depends on the backend.
 - Environments are separate Assistants (for example `dashboard-staging` and `dashboard-prod`), each with its own origins, retention, limits and history. There is no environment tag. Keeping their configuration alike is the Organization's deploy step.
 - A Session Token is minted for one Assistant and one End User id, and carries the Prompt Variables. It lives 15 minutes and is signed with a key derived from the root key inside the enclave, so it is verified without a database lookup and cannot be forged outside the enclave. The SDK obtains a new one through a callback the Organization supplies, 2 minutes before expiry. There is no revocation: the short life is the revocation, and revoking an API key stops new tokens.
 - The End User id is an opaque string of at most 256 characters, unique within the Organization. History is listed per Assistant, so staging and production never mix.
 - Everything the browser can do is bounded by its Session Token: open Turns in its own Conversations, read its own history, dictate.
 - Browser requests are accepted only from the origins listed on the Assistant. This stops another website from using a token in a browser; it does not stop a script that holds the token, which the 15-minute life bounds.
 - Dictation uses the Session Token. There is no separate single-use token.
-- Members sign in to the Console through Clerk, which the rest of Wisp already uses; an Organization is a Clerk Organization. The service verifies the Clerk token as wisp-proxy does. A Member may do everything an API key may, except list or delete Conversations.
-- Sign-up is closed. Wisp creates an Organization, sets its monthly token limit and invites its first Member; Members invite the rest.
+- Members sign in to the Console through Clerk, which the rest of Wisp already uses; an Organization is a Clerk Organization. The service verifies the Clerk token as wisp-proxy does. A Member configures Assistants, the Knowledge Base, models and usage, and lists and revokes API keys. A Member cannot mint Session Tokens, create API keys, rotate the enrollment key, or list or delete Conversations, so a Member sign-in gives no credential that reaches End User history.
+- Sign-up is closed. Wisp creates an Organization with the enrollment public key the Organization gives it, sets its monthly token limit and invites its first Member; Members invite the rest. Creation returns no key and no other secret. Wisp can register a public key of its own at creation; the Organization then sees its own enrollment fail, and must not use that Organization.
+- This must land before the first production Organization. If production Organizations already exist, route changes alone are not sufficient: revoke bootstrap and Member-created keys, and resolve existing Session Tokens and previously authorized images, before the guarantee is claimed.
 
 ### Console
 
 - A single-page web application in the same repo. It calls the same API as an Organization's backend, through the same encrypted channel (prompts are Organization content), with the Member's Clerk token in place of an API key.
-- Screens: the list of Assistants; one form per Assistant, saved as a whole and live at once; the Assistant's Knowledge Base files with their indexing state; API keys; this month's usage per Assistant and the Organization's remaining limit, as a table. Sign-in, invitations and the member list are Clerk's own components.
+- Screens: the list of Assistants; one form per Assistant, saved as a whole and live at once; the Assistant's Knowledge Base files with their indexing state; API keys, listed with their Assistant reach and last use, and revocable, with no creation and no secret shown (the backend creates keys); this month's usage per Assistant and the Organization's remaining limit, as a table. Sign-in, invitations and the member list are Clerk's own components.
 - Not in v1: roles, versions, a change log, a playground (Client Tools run only in the Organization's own frontend), charts, and any view of Conversations.
 
 ### Assistants
@@ -235,6 +238,7 @@ Wisp:
 - Only the End User reads the content of their Conversations, under their own Session Token through the SDK: list (paged, newest first, with titles), read one, delete. A read returns messages, images and tool calls with their results, so that the Organization's UI can rebuild its cards.
 - The Organization's backend, under an API key, lists a named End User's Conversations as metadata only (ids, dates, message counts) and deletes them. It never receives content, titles included, since a title is made from the content. There is no path in the API by which the Organization obtains a Conversation's content; this is what makes the End User's privacy from their own company a property of the code.
 - An option for an Organization to read Conversations, visible to End Users, may be added later for customers who need it for support or compliance. Not in v1.
+- Open conflict, for ticket 31 and the owner: this section, user story 13 and ticket 19 say nobody in the End User's company sees their Conversations. The Organization's backend can mint a Session Token for any End User id and read that history through it. Enrollment (Credentials) removes Wisp's and Members' credential paths; it does not give independent End User authorization.
 - An earlier Conversation can be continued until it is deleted.
 - A title is generated from the first exchange.
 
@@ -254,6 +258,7 @@ What the Organization must do for the guarantees above to hold. They are documen
 - The Organization's API checks the End User's permissions on every call the browser makes for a Client Tool.
 - Prompt templates and Prompt Variables hold nothing the End User must not see. A determined End User can make any model repeat its prompt.
 - Client Tool results hold nothing the model must not see.
+- Read-like Client Tool handlers do not send their arguments to third parties. Members and others who control an Assistant's configuration can change its prompt, and a later Turn sends that prompt with the stored history, so a handler that forwards arguments can disclose earlier content.
 - Replies are Markdown, and the SDK does not render them. The Organization renders them without raw HTML and without loading images or other resources from outside its own origins. Otherwise an injected instruction can make the model write an image link whose URL carries the End User's data to a third party, and the browser sends it by loading the image.
 
 ### Dictation

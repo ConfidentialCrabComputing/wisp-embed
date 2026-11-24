@@ -1,12 +1,10 @@
-import { randomBytes, randomUUID } from "node:crypto";
-import pg from "pg";
+import { randomUUID } from "node:crypto";
+import { enroll, generateEnrollmentKeyPair } from "@wisp-embed/server/enrollment";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createApp } from "../../src/app.js";
-import { loadCatalogue } from "../../src/catalogue.js";
-import { createKeyring } from "../../src/rootKey.js";
 import { call, operatorToken } from "../helpers/api.js";
-import type { TestOrganization } from "../helpers/api.js";
-import { fixtureCataloguePath, serviceConfig, startStack, startTestService } from "../helpers/stack.js";
+import type { CreatedOrganization } from "../helpers/api.js";
+import { routeInventory } from "../helpers/routes.js";
+import { serviceConfig, startStack, startTestService } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 const organizationsPath = "/v1/operator/organizations";
@@ -26,25 +24,17 @@ function limitPath(organizationID: string): string {
 }
 
 describe("the operator path", () => {
-  it("creates an Organization with its monthly token limit and one show-once bootstrap key", async () => {
-    const created = await call<TestOrganization>(stack.service.url, "POST", organizationsPath, { operator: operatorToken, body: { name: "Inflow", monthlyTokenLimit: 5_000_000 } });
-    expect(created.status).toBe(201);
-    expect(created.body).toEqual({
-      organizationID: expect.stringMatching(/^[0-9a-f-]{36}$/),
-      name: "Inflow",
-      monthlyTokenLimit: 5_000_000,
-      createdAt: expect.any(String),
-      bootstrapKey: {
-        keyID: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
-        name: "bootstrap",
-        assistantIDs: null,
-        createdAt: expect.any(String),
-        lastUsedAt: null,
-        key: expect.stringMatching(/^wek_[A-Za-z0-9_-]{22}_[A-Za-z0-9_-]{43}$/),
-      },
+  it("creates an Organization with its monthly token limit and enrollment public key, and returns no secret", async () => {
+    const pair = generateEnrollmentKeyPair();
+    const created = await call<CreatedOrganization>(stack.service.url, "POST", organizationsPath, {
+      operator: operatorToken,
+      body: { name: "Inflow", monthlyTokenLimit: 5_000_000, enrollmentPublicKey: pair.publicKey },
     });
-    expect(created.body.bootstrapKey.key).toContain(created.body.bootstrapKey.keyID);
-    const listed = await call(stack.service.url, "GET", "/v1/assistants", { key: created.body.bootstrapKey.key });
+    expect(created).toMatchObject({ status: 201 });
+    expect(created.body).toStrictEqual({ organizationID: expect.stringMatching(/^[0-9a-f-]{36}$/), name: "Inflow", monthlyTokenLimit: 5_000_000, createdAt: expect.any(String) });
+    expect(JSON.stringify(created.body)).not.toMatch(/wek_|key/i);
+    const enrolled = await enroll({ serviceURL: stack.service.url, organizationID: created.body.organizationID, privateKey: pair.privateKey, verification: "off" });
+    const listed = await call(stack.service.url, "GET", "/v1/assistants", { key: enrolled.apiKey.key });
     expect(listed).toMatchObject({ status: 200, body: { assistants: [] } });
   });
 
@@ -69,7 +59,7 @@ describe("the operator path", () => {
   });
 
   it("refuses every operator request without the operator token", async () => {
-    const body = { name: "Intruder", monthlyTokenLimit: 1 };
+    const body = { name: "Intruder", monthlyTokenLimit: 1, enrollmentPublicKey: generateEnrollmentKeyPair().publicKey };
     const attempts = [
       await call(stack.service.url, "POST", organizationsPath, { body }),
       await call(stack.service.url, "POST", organizationsPath, { operator: `${operatorToken}x`, body }),
@@ -81,11 +71,7 @@ describe("the operator path", () => {
   });
 
   it("keeps sign-up closed: the only route that creates an Organization is the operator's, and no operator token disables it", async () => {
-    const pool = new pg.Pool();
-    const proxy = { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1, bearer: async () => "", assertProxyAttested: () => undefined };
-    const app = createApp({ pool, verifierKey: randomBytes(32), operatorToken, sessionTokenKey: randomBytes(32), keyring: createKeyring(randomBytes(32)), catalogue: loadCatalogue(fixtureCataloguePath), proxy, turnMaxMs: 1000, knowledgeIndexer: { enqueue: () => undefined }, knowledgeRetriever: { retrieve: async () => [] }, transcription: { modelID: "m", provider: "p", upstreamModel: "u", timeoutMs: 1000 }, memberAuth: undefined });
-    await pool.end();
-    const routes = app.routes.filter((route) => route.method !== "ALL").map((route) => `${route.method} ${route.path}`);
+    const routes = await routeInventory();
     expect([...new Set(routes)]).toEqual([
       "POST /v1/operator/organizations",
       "PUT /v1/operator/organizations/:organizationID/monthly-token-limit",
@@ -98,6 +84,8 @@ describe("the operator path", () => {
       "POST /v1/api-keys",
       "GET /v1/api-keys",
       "DELETE /v1/api-keys/:keyID",
+      "POST /v1/enrollments",
+      "PUT /v1/enrollment-public-key",
       "GET /v1/models",
       "POST /v1/assistants/:assistantID/session-tokens",
       "GET /v1/assistants/:assistantID/conversations",
@@ -118,7 +106,7 @@ describe("the operator path", () => {
     ]);
     const closed = await startTestService(serviceConfig(stack.fake, { operatorToken: undefined }), () => undefined);
     try {
-      const response = await call(closed.url, "POST", organizationsPath, { operator: operatorToken, body: { name: "Self", monthlyTokenLimit: 1 } });
+      const response = await call(closed.url, "POST", organizationsPath, { operator: operatorToken, body: { name: "Self", monthlyTokenLimit: 1, enrollmentPublicKey: generateEnrollmentKeyPair().publicKey } });
       expect(response).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
     } finally {
       await closed.close();
@@ -126,11 +114,25 @@ describe("the operator path", () => {
   });
 
   it("validates the Organization before creating it", async () => {
-    const invalid = [{ name: "", monthlyTokenLimit: 1 }, { name: "x".repeat(101), monthlyTokenLimit: 1 }, { name: "a\u0000b", monthlyTokenLimit: 1 }, { name: "Valid" }, { name: "Valid", monthlyTokenLimit: 1, extra: true }];
+    const enrollmentPublicKey = generateEnrollmentKeyPair().publicKey;
+    const invalid = [
+      { name: "", monthlyTokenLimit: 1, enrollmentPublicKey },
+      { name: "x".repeat(101), monthlyTokenLimit: 1, enrollmentPublicKey },
+      { name: "a\u0000b", monthlyTokenLimit: 1, enrollmentPublicKey },
+      { name: "Valid", enrollmentPublicKey },
+      { name: "Valid", monthlyTokenLimit: 1, enrollmentPublicKey, extra: true },
+      { name: "Valid", monthlyTokenLimit: 1 },
+      { name: "Valid", monthlyTokenLimit: 1, enrollmentPublicKey: Buffer.alloc(33).toString("base64url") },
+      { name: "Valid", monthlyTokenLimit: 1, enrollmentPublicKey: Buffer.alloc(32).toString("base64url") },
+      { name: "Valid", monthlyTokenLimit: 1, enrollmentPublicKey: Buffer.alloc(32, 255).toString("base64url") },
+      { name: "Valid", monthlyTokenLimit: 1, enrollmentPublicKey: Buffer.from("01".padEnd(64, "0"), "hex").toString("base64url") },
+    ];
     for (const body of invalid) {
       const response = await call(stack.service.url, "POST", organizationsPath, { operator: operatorToken, body });
       expect(response.status, JSON.stringify(body)).toBe(400);
     }
     expect((await call(stack.service.url, "POST", organizationsPath, { operator: operatorToken, rawBody: "{" })).status).toBe(400);
+    const shortKey = await call(stack.service.url, "POST", organizationsPath, { operator: operatorToken, body: { name: "Valid", monthlyTokenLimit: 1, enrollmentPublicKey: Buffer.alloc(31).toString("base64url") } });
+    expect(shortKey).toMatchObject({ status: 400, body: { error: "invalidRequest", issues: [{ path: "enrollmentPublicKey" }] } });
   });
 });

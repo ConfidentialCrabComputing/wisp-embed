@@ -39,6 +39,7 @@ const uploadIdleMs = 30_000;
 export interface ChannelDependencies {
   quoteSource: QuoteSource;
   log: ChannelLogSink;
+  onInnerRequest?: (request: Request) => void;
   limits?: Partial<ChannelLimits>;
   timing?: Partial<PumpTiming>;
   now?: () => number;
@@ -61,7 +62,7 @@ export function createChannelRoutes(innerApp: InnerApp, dependencies: ChannelDep
   const table = createChannelTable({ maxChannels: limits.maxChannels, lifetimeMs, now });
   const gate = createHandshakeGate({ perSecond: limits.handshakesPerSecond, burst: limits.handshakeBurst, maxPendingQuotes: limits.maxPendingQuotes, now });
   const handshake = createHandshake({ table, quoteSource: dependencies.quoteSource, gate });
-  const tunnel = createTunnel({ table, innerApp, maxOpenResponses: limits.maxOpenResponses, maxPendingUploads: limits.maxPendingUploads, uploadIdleMs, timing: { ...defaultPumpTiming, ...dependencies.timing } });
+  const tunnel = createTunnel({ table, innerApp, onInnerRequest: dependencies.onInnerRequest, maxOpenResponses: limits.maxOpenResponses, maxPendingUploads: limits.maxPendingUploads, uploadIdleMs, timing: { ...defaultPumpTiming, ...dependencies.timing } });
   const record = (context: ChannelContext, route: ChannelRoute, status: number, channelError?: ChannelErrorCode) => {
     const entry: ChannelLogRecord = { route, status, durationMs: Math.round(performance.now() - context.get("started")) };
     if (channelError !== undefined) {

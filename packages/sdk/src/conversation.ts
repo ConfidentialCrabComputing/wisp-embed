@@ -82,7 +82,7 @@ async function resultsFor(target: Target, calls: ToolCall[], options: DeliveryOp
  * answered first, ends the chain: nothing is sent again. From its start until
  * its results are stored, a Turn and its round belong to this client.
  */
-async function converse(target: Target, first: TurnDraft, options: DeliveryOptions, chain: Chain, handling: Handling): Promise<TurnOutcome> {
+async function converse(target: Target, first: TurnDraft, options: DeliveryOptions, chain: Chain, handling: Handling, onStored?: () => void): Promise<TurnOutcome> {
   const { activeTurnIDs } = target.context;
   let owned: string | undefined;
   const release = () => {
@@ -99,7 +99,7 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
   let request = first;
   try {
     for (;;) {
-      const ended = await deliverTurn(target, request, options, own);
+      const ended = await deliverTurn(target, request, options, own, onStored);
       if (ended.status !== "toolResultsRequired") {
         return ended;
       }
@@ -160,7 +160,16 @@ async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOp
     }
     options.onEvent?.(event);
   };
-  const outcome = await converse(target, { toolResults: { turnID: round.turnID, results: interruptedResults(round.calls) } }, { signal: options.signal, onEvent }, chain, "decline");
+  const outcome = await converse(
+    target,
+    { toolResults: { turnID: round.turnID, results: interruptedResults(round.calls) } },
+    { signal: options.signal, onEvent },
+    chain,
+    "decline",
+    () => {
+      closed = true;
+    },
+  );
   return { outcome, closed };
 }
 

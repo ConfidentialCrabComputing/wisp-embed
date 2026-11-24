@@ -11,6 +11,7 @@ import type { KnowledgeIndexer } from "./knowledgeIndexer.js";
 import type { KnowledgeRetriever } from "./knowledgeRetrieval.js";
 import { registerDictationRoute } from "./dictationRoute.js";
 import type { TranscriptionSettings } from "./config.js";
+import type { MemberAuthSettings } from "./memberTokens.js";
 import { registerKnowledgeRoutes } from "./knowledgeRoutes.js";
 import type { Keyring } from "./rootKey.js";
 import { StoredDataIntegrityError } from "./sealedBox.js";
@@ -35,6 +36,7 @@ export interface AppDependencies {
   knowledgeIndexer: Pick<KnowledgeIndexer, "enqueue">;
   knowledgeRetriever: KnowledgeRetriever;
   transcription: TranscriptionSettings;
+  memberAuth: MemberAuthSettings | undefined;
 }
 
 export function createApp(dependencies: AppDependencies): Hono<Environment> {

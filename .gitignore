@@ -7,3 +7,4 @@ evals/dictation/recorder/.work/
 .vitest-attachments/
 __screenshots__/
 packages/service/models/
+dist/

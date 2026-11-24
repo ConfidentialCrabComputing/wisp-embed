@@ -23,6 +23,8 @@ import type { QuoteSource } from "./quoteSource.js";
 import { startRetentionSweeps, sweepPoolOptions } from "./retentionSweep.js";
 import { createKeyring, deriveKey } from "./rootKey.js";
 import { sessionTokenPurpose } from "./sessionTokens.js";
+import { organizationBindingPurpose } from "./organizations.js";
+import { createMemberAuthSettings } from "./memberTokens.js";
 
 function startProxyAttestationUnlessOff(config: ServiceConfig, log: ServiceLogSink): ProxyAttestation {
   if (config.proxyAttestation === "off") {
@@ -82,6 +84,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     knowledgeIndexer,
     knowledgeRetriever,
     transcription: config.transcription,
+    memberAuth: config.memberAuth && createMemberAuthSettings(config.memberAuth, deriveKey(config.rootKey, organizationBindingPurpose)),
     proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer, assertProxyAttested: proxyAttestation.assertProxyAttested },
   });
   const routes = createChannelRoutes(innerApp, { quoteSource: options.quoteSource ?? dstackQuoteSource(config.dstackEndpoint), log, limits: config.channelLimits });

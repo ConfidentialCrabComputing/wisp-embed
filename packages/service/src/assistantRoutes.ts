@@ -2,9 +2,10 @@ import type { Hono } from "hono";
 import type pg from "pg";
 import { documentSchemaFor } from "./assistantDocument.js";
 import { createAssistant, deleteAssistant, listAssistants, readAssistant, replaceAssistant } from "./assistants.js";
-import { requireKey } from "./authentication.js";
+import { requireCredential } from "./authentication.js";
 import type { Catalogue } from "./catalogue.js";
 import type { KeyAccess } from "./authentication.js";
+import type { MemberAuthSettings } from "./memberTokens.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
@@ -13,11 +14,11 @@ const collectionRoute = "/v1/assistants";
 const itemRoute = "/v1/assistants/:assistantID";
 const maxDocumentBytes = 256 * 1024;
 
-export function registerAssistantRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; catalogue: Catalogue }): void {
+export function registerAssistantRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; catalogue: Catalogue; memberAuth: MemberAuthSettings | undefined }): void {
   const { pool, verifierKey, keyring } = dependencies;
   const createSchema = documentSchemaFor(dependencies.catalogue, "create");
   const replaceSchema = documentSchemaFor(dependencies.catalogue, "replace");
-  const requireAccess = (access: KeyAccess) => requireKey(http, pool, verifierKey, access);
+  const requireAccess = (access: KeyAccess) => requireCredential(http, pool, verifierKey, dependencies.memberAuth, access, "apiKeyOrMember");
   const withAssistantID = async <T>(context: AppContext, use: (assistantID: string) => Promise<T>): Promise<T | undefined> => {
     const assistantID = parseUUID(context.req.param("assistantID") ?? "");
     if (!assistantID) {

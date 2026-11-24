@@ -1,12 +1,13 @@
 import type { Hono } from "hono";
 import type pg from "pg";
 import { z } from "zod";
-import { requireKey } from "./authentication.js";
+import { requireCredential } from "./authentication.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import { assistantInScope, deleteFile, listFiles, uploadFile } from "./knowledgeFiles.js";
 import type { KnowledgeIndexer } from "./knowledgeIndexer.js";
 import type { Keyring } from "./rootKey.js";
+import type { MemberAuthSettings } from "./memberTokens.js";
 
 const knowledgeBaseRoute = "/v1/assistants/:assistantID/knowledge-base";
 const fileRoute = `${knowledgeBaseRoute}/files/:fileID`;
@@ -19,6 +20,7 @@ export interface KnowledgeDependencies {
   verifierKey: Buffer;
   keyring: Keyring;
   knowledgeIndexer: Pick<KnowledgeIndexer, "enqueue">;
+  memberAuth: MemberAuthSettings | undefined;
 }
 
 const refusals = { unsupportedFormat: 415, fileTooLarge: 413, knowledgeBaseFull: 409, assistantNotFound: 404 } as const;
@@ -27,7 +29,7 @@ const deletionRefusals = { assistantNotFound: "assistantNotFound", fileNotFound:
 
 export function registerKnowledgeRoutes(app: Hono<Environment>, http: Http, dependencies: KnowledgeDependencies): void {
   const { pool, keyring } = dependencies;
-  const requireAccess = requireKey(http, pool, dependencies.verifierKey, "anyKey");
+  const requireAccess = requireCredential(http, pool, dependencies.verifierKey, dependencies.memberAuth, "anyKey", "apiKeyOrMember");
   const identifyFile = async (context: AppContext): Promise<{ assistantID: string; fileID: string } | Response> => {
     const assistantID = parseUUID(context.req.param("assistantID") ?? "");
     if (!assistantID || !(await assistantInScope(pool, context.get("principal"), assistantID))) {

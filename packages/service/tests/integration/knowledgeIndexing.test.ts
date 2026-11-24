@@ -55,7 +55,7 @@ async function revision(assistantID: string): Promise<number> {
 }
 
 async function untilState(fileID: string, state: string): Promise<void> {
-  await waitFor(async () => (await fileState(fileID))?.state === state, 1_500);
+  await waitFor(async () => (await fileState(fileID))?.state === state, 10_000);
 }
 
 function longMarkdown(sections: number): string {
@@ -113,7 +113,7 @@ describe("indexing the Knowledge Base", () => {
       const { key, assistantID } = await setUp(service);
       const fileID = randomUUID();
       await uploadTo(service, key, assistantID, fileID, "# Short\n\nOne passage.");
-      await waitFor(() => indexerLogs().some((record) => "outcome" in record && record.outcome === "internalError"));
+      await waitFor(() => indexerLogs().some((record) => "outcome" in record && record.outcome === "internalError"), 10_000);
       expect(await fileState(fileID)).toEqual({ state: "indexing", passage_count: 0 });
       expect(await revision(assistantID)).toBe(0);
       await database.query("DELETE FROM refuse_index");

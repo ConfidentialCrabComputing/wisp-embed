@@ -39,6 +39,7 @@ export interface TestAssistant {
 export interface CallOptions {
   key?: string;
   operator?: string;
+  origin?: string;
   body?: unknown;
   rawBody?: string;
 }
@@ -50,6 +51,9 @@ export async function call<T = Record<string, unknown>>(serviceURL: string, meth
   }
   if (options.operator !== undefined) {
     headers[operatorTokenHeader] = options.operator;
+  }
+  if (options.origin !== undefined) {
+    headers.origin = options.origin;
   }
   let body = options.rawBody;
   if (options.body !== undefined) {
@@ -80,8 +84,11 @@ export function testDocument(overrides: Record<string, unknown> = {}): Record<st
   };
 }
 
-export async function createTestOrganization(serviceURL: string, name = "Example"): Promise<TestOrganization> {
-  const response = await call<TestOrganization>(serviceURL, "POST", "/v1/operator/organizations", { operator: operatorToken, body: { name, monthlyTokenLimit: 1_000_000_000 } });
+export async function createTestOrganization(serviceURL: string, name = "Example", clerkOrganizationID?: string): Promise<TestOrganization> {
+  const response = await call<TestOrganization>(serviceURL, "POST", "/v1/operator/organizations", {
+    operator: operatorToken,
+    body: { name, monthlyTokenLimit: 1_000_000_000, clerkOrganizationID },
+  });
   if (response.status !== 201) {
     throw new Error(`Creating an Organization answered ${response.status}`);
   }

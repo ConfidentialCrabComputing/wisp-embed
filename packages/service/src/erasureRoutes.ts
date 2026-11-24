@@ -3,7 +3,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { readAssistant } from "./assistants.js";
 import type { StoredAssistant } from "./assistants.js";
-import { requireKey } from "./authentication.js";
+import { requireCredential } from "./authentication.js";
 import { cursorIssue, decodeCursor, encodeCursor, isDataException } from "./cursors.js";
 import { deleteEndUserConversations, listEndUserConversations } from "./endUserConversations.js";
 import type { ActivityPosition, EndUserConversationPage } from "./endUserConversations.js";
@@ -12,6 +12,7 @@ import type { ConversationScope } from "./entryCodec.js";
 import { endUserIDSchema, parseUUID, uuidSchema } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
+import type { MemberAuthSettings } from "./memberTokens.js";
 
 const searchRoute = "/v1/assistants/:assistantID/end-user-conversations/search";
 const deleteRoute = "/v1/assistants/:assistantID/end-user-conversations/delete";
@@ -24,6 +25,7 @@ interface Dependencies {
   pool: pg.Pool;
   verifierKey: Buffer;
   keyring: Keyring;
+  memberAuth: MemberAuthSettings | undefined;
 }
 
 async function endUserScope(context: AppContext, dependencies: Dependencies, endUserID: string): Promise<ConversationScope | undefined> {
@@ -41,7 +43,7 @@ async function endUserScope(context: AppContext, dependencies: Dependencies, end
 
 export function registerErasureRoutes(app: Hono<Environment>, http: Http, dependencies: Dependencies): void {
   const { pool, verifierKey } = dependencies;
-  const requireAnyKey = requireKey(http, pool, verifierKey, "anyKey");
+  const requireAnyKey = requireCredential(http, pool, verifierKey, dependencies.memberAuth, "anyKey", "apiKeyOnly");
   app.post(searchRoute, requireAnyKey, http.limitBody(), async (context) => {
     const request = await http.readBody(context, searchSchema);
     if (request instanceof Response) {

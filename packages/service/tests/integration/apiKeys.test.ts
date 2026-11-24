@@ -131,7 +131,7 @@ describe("API keys", () => {
   it("refuses a key revoked between its verification and the recording of its use", async () => {
     const created = await createKey({ name: "backend" });
     const principal = await authenticate(database, deriveKey(rootKey, verifierPurpose), created.key);
-    expect(principal).toEqual({ organizationID: stack.organization.organizationID, keyID: created.keyID, assistantIDs: null });
+    expect(principal).toEqual({ credential: "apiKey", organizationID: stack.organization.organizationID, keyID: created.keyID, assistantIDs: null });
     await call(stack.service.url, "DELETE", `/v1/api-keys/${created.keyID}`, { key: stack.key });
     expect(principal && (await recordUse(database, principal))).toBe(false);
   });

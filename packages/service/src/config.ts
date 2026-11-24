@@ -49,6 +49,19 @@ const endpoint = z
   .refine(isSafeEndpoint, { message: "must be https (http only on loopback), without query, fragment or credentials" })
   .transform((value) => value.replace(/\/$/, ""));
 
+function isSafeOrigin(url: URL): boolean {
+  return url.protocol === "https:" || (url.protocol === "http:" && loopbackHosts.has(url.hostname));
+}
+
+const consoleOrigins = z.string().transform((value, context) => {
+  const origins = value.split(",").map((origin) => origin.trim()).filter(Boolean);
+  if (origins.length === 0 || origins.some((origin) => !URL.canParse(origin) || new URL(origin).origin !== origin || !isSafeOrigin(new URL(origin)))) {
+    context.addIssue({ code: "custom", message: "must be comma-separated https origins (http only on loopback)" });
+    return z.NEVER;
+  }
+  return new Set(origins);
+});
+
 export interface TranscriptionModel {
   modelID: string;
   provider: string;
@@ -102,9 +115,21 @@ const environmentSchema = z.object({
   KNOWLEDGE_CACHE_BYTES: z.coerce.number().int().positive().default(512 * 1024 * 1024),
   TRANSCRIPTION_MODEL: transcriptionModel.default({ modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3" }),
   TRANSCRIPTION_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
+  MEMBER_JWT_ISSUER: z.url().refine(isSafeEndpoint, { message: "must be https (http only on loopback), without query, fragment or credentials" }).optional(),
+  MEMBER_JWKS_URL: endpoint.optional(),
+  MEMBER_JWT_AUDIENCE: z.string().min(1).optional(),
+  CONSOLE_ORIGINS: consoleOrigins.optional(),
 }).superRefine((values, context) => {
   if (values.PROXY_ATTESTATION === "off" && isRemote(values.PROXY_URL)) {
     context.addIssue({ code: "custom", path: ["PROXY_ATTESTATION"], message: "off only when PROXY_URL is on 127.0.0.1, localhost or [::1]" });
+  }
+  const memberSettings = { MEMBER_JWT_ISSUER: values.MEMBER_JWT_ISSUER, MEMBER_JWKS_URL: values.MEMBER_JWKS_URL, MEMBER_JWT_AUDIENCE: values.MEMBER_JWT_AUDIENCE, CONSOLE_ORIGINS: values.CONSOLE_ORIGINS };
+  if (Object.values(memberSettings).some((value) => value !== undefined)) {
+    for (const [name, value] of Object.entries(memberSettings)) {
+      if (value === undefined) {
+        context.addIssue({ code: "custom", path: [name], message: "must be configured with the other Member settings" });
+      }
+    }
   }
 });
 
@@ -129,6 +154,7 @@ export interface ServiceConfig {
   knowledgeMinScore: number;
   knowledgeCacheBytes: number;
   transcription: TranscriptionSettings;
+  memberAuth?: { issuer: string; jwksURL: string; audience: string; origins: ReadonlySet<string> };
 }
 
 function proxyAttestation(values: z.infer<typeof environmentSchema>): ProxyAttestationSettings | "off" {
@@ -151,7 +177,7 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     throw new Error(`Invalid or missing environment variables: ${names.join(", ")}`);
   }
   const values = parsed.data;
-  return {
+  const config: ServiceConfig = {
     host: values.HOST,
     port: values.PORT,
     databaseURL: values.DATABASE_URL,
@@ -180,4 +206,8 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     knowledgeCacheBytes: values.KNOWLEDGE_CACHE_BYTES,
     transcription: { ...values.TRANSCRIPTION_MODEL, timeoutMs: values.TRANSCRIPTION_TIMEOUT_MS },
   };
+  if (values.MEMBER_JWT_ISSUER && values.MEMBER_JWKS_URL && values.MEMBER_JWT_AUDIENCE && values.CONSOLE_ORIGINS) {
+    config.memberAuth = { issuer: values.MEMBER_JWT_ISSUER, jwksURL: values.MEMBER_JWKS_URL, audience: values.MEMBER_JWT_AUDIENCE, origins: values.CONSOLE_ORIGINS };
+  }
+  return config;
 }

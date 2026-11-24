@@ -4,9 +4,10 @@ import { z } from "zod";
 import { variableNamePattern } from "./assistantDocument.js";
 import { readAssistant } from "./assistants.js";
 import type { StoredAssistant } from "./assistants.js";
-import { requireKey } from "./authentication.js";
+import { requireCredential } from "./authentication.js";
 import { endUserIDSchema, parseUUID } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
+import type { MemberAuthSettings } from "./memberTokens.js";
 import type { Keyring } from "./rootKey.js";
 import { sealSessionToken } from "./sessionTokens.js";
 
@@ -28,9 +29,13 @@ const mintSchema = z.strictObject({
     .refine((variables) => Buffer.byteLength(JSON.stringify(variables), "utf8") <= maxPromptVariablesBytes, { message: `The Prompt Variables are larger than ${maxPromptVariablesBytes} bytes` }),
 });
 
-export function registerSessionTokenRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; sessionTokenKey: Buffer; keyring: Keyring }): void {
+export function registerSessionTokenRoutes(
+  app: Hono<Environment>,
+  http: Http,
+  dependencies: { pool: pg.Pool; verifierKey: Buffer; sessionTokenKey: Buffer; keyring: Keyring; memberAuth: MemberAuthSettings | undefined },
+): void {
   const { pool, verifierKey, sessionTokenKey, keyring } = dependencies;
-  app.post(mintRoute, requireKey(http, pool, verifierKey, "anyKey"), http.limitBody(), async (context) => {
+  app.post(mintRoute, requireCredential(http, pool, verifierKey, dependencies.memberAuth, "anyKey", "apiKeyOnly"), http.limitBody(), async (context) => {
     const request = await http.readBody(context, mintSchema);
     if (request instanceof Response) {
       return request;

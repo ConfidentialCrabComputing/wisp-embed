@@ -1,9 +1,13 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+
+const zstdShim = fileURLToPath(new URL("./tests/helpers/zstdShim.cjs", import.meta.url));
 
 export default defineConfig({
   test: {
     testTimeout: 20000,
-    maxWorkers: 8,
+    maxWorkers: 2,
+    execArgv: ["--require", zstdShim],
     projects: [
       { extends: true, test: { name: "node", include: ["tests/**/*.test.ts"], exclude: ["tests/browser/**"] } },
       { extends: true, test: { name: "dom", include: ["tests/**/*.test.tsx"], exclude: ["tests/browser/**"], environment: "./tests/helpers/jsdomEnvironment.ts" } },

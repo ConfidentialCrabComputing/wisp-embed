@@ -4,10 +4,11 @@ import { z } from "zod";
 import { createAPIKey, isKeyID, listAPIKeys, revokeAPIKey } from "./apiKeys.js";
 import type { Revocation } from "./apiKeys.js";
 import { allInOrganization } from "./assistants.js";
-import { requireKey } from "./authentication.js";
+import { requireCredential } from "./authentication.js";
 import { isUnique, nameSchema, uuidSchema } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
+import type { MemberAuthSettings } from "./memberTokens.js";
 
 const collectionRoute = "/v1/api-keys";
 const itemRoute = "/v1/api-keys/:keyID";
@@ -23,10 +24,11 @@ const createSchema = z.strictObject({
     .default(null),
 });
 
-export function registerAPIKeyRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring }): void {
+export function registerAPIKeyRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; memberAuth: MemberAuthSettings | undefined }): void {
   const { pool, verifierKey, keyring } = dependencies;
-  const requireFullAccess = requireKey(http, pool, verifierKey, "fullAccess");
-  app.post(collectionRoute, requireFullAccess, http.limitBody(), async (context) => {
+  const requireMemberOrKey = requireCredential(http, pool, verifierKey, dependencies.memberAuth, "fullAccess", "apiKeyOrMember");
+  const requireAPIKey = requireCredential(http, pool, verifierKey, dependencies.memberAuth, "fullAccess", "apiKeyOnly");
+  app.post(collectionRoute, requireAPIKey, http.limitBody(), async (context) => {
     const request = await http.readBody(context, createSchema);
     if (request instanceof Response) {
       return request;
@@ -37,10 +39,10 @@ export function registerAPIKeyRoutes(app: Hono<Environment>, http: Http, depende
     }
     return http.reply(context, 201, await createAPIKey(pool, dependencies, { organizationID, ...request }));
   });
-  app.get(collectionRoute, requireFullAccess, async (context) => {
+  app.get(collectionRoute, requireMemberOrKey, async (context) => {
     return http.reply(context, 200, { apiKeys: await listAPIKeys(pool, keyring, context.get("principal").organizationID) });
   });
-  app.delete(itemRoute, requireFullAccess, async (context) => {
+  app.delete(itemRoute, requireMemberOrKey, async (context) => {
     const keyID = context.req.param("keyID");
     let revocation: Revocation = "apiKeyNotFound";
     if (isKeyID(keyID)) {

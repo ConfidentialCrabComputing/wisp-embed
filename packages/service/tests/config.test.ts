@@ -115,4 +115,35 @@ describe("parseConfig", () => {
     expect(() => parseConfig({ ...environment, PROXY_URL: "//user:secret-refresh-token@proxy.example" })).toThrow(/^Invalid or missing environment variables: PROXY_URL$/);
     expect(() => parseConfig({ ...environment, OIDC_ISSUER: "" })).toThrow(/^Invalid or missing environment variables: OIDC_ISSUER$/);
   });
+
+  it("enables Member authentication only when every dedicated setting is present", () => {
+    const member = {
+      MEMBER_JWT_ISSUER: "https://clerk.example",
+      MEMBER_JWKS_URL: "https://clerk.example/.well-known/jwks.json",
+      MEMBER_JWT_AUDIENCE: "wisp-embed-console",
+      CONSOLE_ORIGINS: "https://console.example, https://staging-console.example",
+    };
+    expect(parseConfig({ ...environment, ...member }).memberAuth).toEqual({
+      issuer: "https://clerk.example",
+      jwksURL: "https://clerk.example/.well-known/jwks.json",
+      audience: "wisp-embed-console",
+      origins: new Set(["https://console.example", "https://staging-console.example"]),
+    });
+    const partials = [
+      { MEMBER_JWKS_URL: member.MEMBER_JWKS_URL, MEMBER_JWT_AUDIENCE: member.MEMBER_JWT_AUDIENCE, CONSOLE_ORIGINS: member.CONSOLE_ORIGINS },
+      { MEMBER_JWT_ISSUER: member.MEMBER_JWT_ISSUER, MEMBER_JWT_AUDIENCE: member.MEMBER_JWT_AUDIENCE, CONSOLE_ORIGINS: member.CONSOLE_ORIGINS },
+      { MEMBER_JWT_ISSUER: member.MEMBER_JWT_ISSUER, MEMBER_JWKS_URL: member.MEMBER_JWKS_URL, CONSOLE_ORIGINS: member.CONSOLE_ORIGINS },
+      { MEMBER_JWT_ISSUER: member.MEMBER_JWT_ISSUER, MEMBER_JWKS_URL: member.MEMBER_JWKS_URL, MEMBER_JWT_AUDIENCE: member.MEMBER_JWT_AUDIENCE },
+    ];
+    const missing = ["MEMBER_JWT_ISSUER", "MEMBER_JWKS_URL", "MEMBER_JWT_AUDIENCE", "CONSOLE_ORIGINS"];
+    partials.forEach((partial, index) => {
+      expect(() => parseConfig({ ...environment, ...partial })).toThrow(`Invalid or missing environment variables: ${missing[index]}`);
+    });
+    expect(() => parseConfig({ ...environment, ...member, CONSOLE_ORIGINS: "https://console.example/path" })).toThrow("CONSOLE_ORIGINS");
+    expect(parseConfig({ ...environment, ...member, MEMBER_JWT_ISSUER: "https://clerk.example/" }).memberAuth?.issuer).toBe("https://clerk.example/");
+    for (const insecure of ["http://console.example", "ftp://console.example", "chrome-extension://abc"]) {
+      expect(() => parseConfig({ ...environment, ...member, CONSOLE_ORIGINS: insecure })).toThrow("CONSOLE_ORIGINS");
+    }
+    expect(parseConfig({ ...environment, ...member, CONSOLE_ORIGINS: "http://localhost:5173" }).memberAuth?.origins).toEqual(new Set(["http://localhost:5173"]));
+  });
 });

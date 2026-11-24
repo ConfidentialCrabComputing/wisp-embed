@@ -88,6 +88,7 @@ describe("the inner request", () => {
       knowledgeIndexer: { enqueue: () => undefined },
       knowledgeRetriever: { retrieve: async () => [] },
       transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 1000 },
+      memberAuth: undefined,
     });
     harness = await startHarness({ inner: app });
     try {

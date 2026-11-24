@@ -1,0 +1,92 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { createRemoteJWKSet, errors, jwtVerify } from "jose";
+import type { JWTPayload } from "jose";
+import type { Queryable } from "./database.js";
+import type { MemberPrincipal } from "./apiKeys.js";
+import { lengthPrefixed } from "./rootKey.js";
+
+export interface MemberAuthSettings {
+  issuer: string;
+  audience: string;
+  origins: ReadonlySet<string>;
+  bindingKey: Buffer;
+  jwks: ReturnType<typeof createRemoteJWKSet>;
+}
+
+export interface MemberAuthConfig {
+  issuer: string;
+  jwksURL: string;
+  audience: string;
+  origins: ReadonlySet<string>;
+}
+
+export type MemberAuthentication = MemberPrincipal | "unavailable" | undefined;
+
+export function createMemberAuthSettings(config: MemberAuthConfig, bindingKey: Buffer): MemberAuthSettings {
+  return { issuer: config.issuer, audience: config.audience, origins: config.origins, bindingKey, jwks: createRemoteJWKSet(new URL(config.jwksURL), { cacheMaxAge: 60 * 60 * 1000 }) };
+}
+
+export function organizationBinding(key: Buffer, issuer: string, clerkOrganizationID: string, organizationID: string): Buffer {
+  const hmac = createHmac("sha256", key);
+  hmac.update(lengthPrefixed([issuer, clerkOrganizationID, organizationID]));
+  return hmac.digest();
+}
+
+function isJWKSUnavailable(error: unknown): boolean {
+  return error instanceof TypeError || error instanceof errors.JWKSTimeout || error instanceof errors.JWKSInvalid || (error instanceof errors.JOSEError && error.code === "ERR_JOSE_GENERIC");
+}
+
+function organizationID(claims: Record<string, unknown>): string | undefined {
+  let value = claims.org_id;
+  if (claims.o && typeof claims.o === "object" && "id" in claims.o) {
+    value = claims.o.id;
+  }
+  if (typeof value === "string" && /^org_[A-Za-z0-9]+$/.test(value)) {
+    return value;
+  }
+  return undefined;
+}
+
+/*
+ * Clerk tokens are accepted only for the dedicated Console audience.  The
+ * database binding means a token for a Clerk Organization has no authority
+ * until an operator explicitly links that Organization to an internal one.
+ */
+export async function authenticateMember(
+  db: Queryable,
+  settings: MemberAuthSettings | undefined,
+  presented: string,
+  origin: string | undefined,
+): Promise<MemberAuthentication> {
+  if (!settings || !origin || !settings.origins.has(origin)) {
+    return undefined;
+  }
+  let payload: JWTPayload;
+  try {
+    ({ payload } = await jwtVerify(presented, settings.jwks, { issuer: settings.issuer, audience: settings.audience, algorithms: ["RS256"], clockTolerance: 5, maxTokenAge: "5m", requiredClaims: ["iat"] }));
+  } catch (error) {
+    if (isJWKSUnavailable(error)) {
+      return "unavailable";
+    }
+    return undefined;
+  }
+  if (typeof payload.exp !== "number" || !Number.isFinite(payload.exp) || typeof payload.sub !== "string" || payload.sub.length === 0 || (payload.act !== undefined && payload.act !== null)) {
+    return undefined;
+  }
+  const clerkOrganizationID = organizationID(payload);
+  if (!clerkOrganizationID || typeof payload.azp !== "string" || !settings.origins.has(payload.azp)) {
+    return undefined;
+  }
+  const { rows } = await db.query<{ organization_id: string; clerk_binding: Buffer }>("SELECT organization_id, clerk_binding FROM organizations WHERE clerk_organization_id = $1", [
+    clerkOrganizationID,
+  ]);
+  const row = rows[0];
+  if (!row) {
+    return undefined;
+  }
+  const expected = organizationBinding(settings.bindingKey, settings.issuer, clerkOrganizationID, row.organization_id);
+  if (row.clerk_binding.length !== expected.length || !timingSafeEqual(row.clerk_binding, expected)) {
+    return undefined;
+  }
+  return { credential: "member", organizationID: row.organization_id, assistantIDs: null };
+}

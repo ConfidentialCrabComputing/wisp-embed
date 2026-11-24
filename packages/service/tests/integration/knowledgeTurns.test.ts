@@ -35,16 +35,28 @@ describe("Knowledge Base retrieval in a Turn", () => {
     } finally {
       other.close();
     }
-    const [hello = "", cancel = "", , otherCancel = ""] = tails();
+    const requests = requestBodies(stack.fake);
+    const requestWithUserMessages = (count: number) =>
+      requests.find((request) => transcript(request).filter((message) => message.role === "user").length === count);
+    const helloRequest = requestWithUserMessages(1);
+    const cancelRequest = requestWithUserMessages(2);
+    const pizzaRequest = requestWithUserMessages(3);
+    const otherRequest = requests.find(
+      (request) => transcript(request).filter((message) => message.role === "user").map((message) => message.content).join("\n") === "How do I cancel a subscription?",
+    );
+    const hello = tailBlock(helloRequest);
+    const cancel = tailBlock(cancelRequest);
+    const otherCancel = tailBlock(otherRequest);
     expect(otherCancel).toContain(cancelling);
     expect(hello).not.toContain("Reference material");
     expect(cancel).toContain(`Reference material from the business's Knowledge Base, best match first:\n<third-party-content>\n${cancelling}`);
-    const [first = "", second = "", , fourth = ""] = modelRequests(stack.fake).map((request) => request.body);
+    const first = modelRequests(stack.fake).find((request) => request.body.includes('"content":"Hello!"'))?.body ?? "";
+    const second = modelRequests(stack.fake).find((request) => request.body.includes('"content":"How do I cancel a subscription?"') && request.body.includes('"content":"Hello!"'))?.body ?? "";
+    const fourth = modelRequests(stack.fake).find((request) => request.body.includes('"content":"How do I cancel a subscription?"') && !request.body.includes('"content":"Hello!"'))?.body ?? "";
     const prefixEnd = first.indexOf('},{"role":"user"');
     expect(second.slice(0, prefixEnd)).toBe(first.slice(0, prefixEnd));
     expect(fourth.slice(0, prefixEnd)).toBe(first.slice(0, prefixEnd));
     expect(first.slice(0, prefixEnd)).not.toContain("open Settings, then Billing");
-    const [helloRequest, cancelRequest, pizzaRequest, otherRequest] = requestBodies(stack.fake);
     expect(JSON.stringify(cancelRequest?.tools)).toBe(JSON.stringify(helloRequest?.tools));
     expect(JSON.stringify(otherRequest?.tools)).toBe(JSON.stringify(helloRequest?.tools));
     expect(JSON.stringify(otherRequest?.tools ?? [])).not.toContain("open Settings, then Billing");

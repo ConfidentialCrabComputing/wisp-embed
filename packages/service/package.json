@@ -29,12 +29,14 @@
     "ajv": "^8.20.0",
     "hono": "^4.13.19",
     "htmlparser2": "^12.0.0",
+    "jose": "^6.2.2",
     "mdast-util-from-markdown": "^2.1.0",
     "pg": "^8.23.1",
     "re2js": "^2.10.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@clerk/react": "^6.19.5",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
     "@types/mdast": "^4.0.4",
@@ -44,6 +46,7 @@
     "@types/react-dom": "19.2.7",
     "@vitest/browser-playwright": "4.1.12",
     "@vitest/coverage-v8": "^4.1.12",
+    "@wisp-embed/console": "workspace:*",
     "@wisp-embed/react": "workspace:*",
     "@wisp-embed/sdk": "workspace:*",
     "@wisp-embed/server": "workspace:*",

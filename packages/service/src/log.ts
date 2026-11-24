@@ -4,9 +4,12 @@ import type { DictationRefusal } from "@wisp-embed/protocol/dictation";
 export type Outcome =
   | "assistantNotFound"
   | "organizationNotFound"
+  | "clerkOrganizationAlreadyLinked"
   | "apiKeyNotFound"
   | "lastFullAccessKey"
   | "unauthenticated"
+  | "memberAuthUnavailable"
+  | "memberAuthDisabled"
   | "forbidden"
   | "tokenExpired"
   | "originNotAllowed"

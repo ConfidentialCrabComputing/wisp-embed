@@ -1,8 +1,8 @@
 import { sessionTokenPath, sessionTokenSchema } from "@wisp-embed/protocol/sessionToken";
 import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
-import { createChannel } from "@wisp-embed/sdk/channel";
-import type { ChannelStatus } from "@wisp-embed/sdk/channel";
 import type { ChannelFailure } from "@wisp-embed/sdk/channelFailure";
+import { createManagementClient } from "@wisp-embed/sdk/managementClient";
+import type { ChannelStatus } from "@wisp-embed/sdk/channel";
 
 export interface ServerClientOptions {
   serviceURL: string;
@@ -44,16 +44,8 @@ export class MintFailed extends Error {
 }
 
 export function createServerClient(options: ServerClientOptions): ServerClient {
-  const channel = createChannel({ serviceURL: options.serviceURL, verification: options.verification, fetch: options.fetch });
-  const request: ServerClient["request"] = (call) => {
-    const headers: Record<string, string> = { authorization: `Bearer ${options.apiKey}` };
-    let body: string | undefined;
-    if (call.body !== undefined) {
-      headers["content-type"] = "application/json";
-      body = JSON.stringify(call.body);
-    }
-    return channel.request({ method: call.method, path: call.path, headers, body, signal: call.signal });
-  };
+  const client = createManagementClient({ serviceURL: options.serviceURL, getCredential: async () => options.apiKey, verification: options.verification, fetch: options.fetch });
+  const request: ServerClient["request"] = client.request;
   return {
     request,
     mintSessionToken: async (mint) => {
@@ -72,8 +64,8 @@ export function createServerClient(options: ServerClientOptions): ServerClient {
       return minted.data;
     },
     get status() {
-      return channel.status();
+      return client.status;
     },
-    close: channel.close,
+    close: client.close,
   };
 }

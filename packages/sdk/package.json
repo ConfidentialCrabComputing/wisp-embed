@@ -13,7 +13,8 @@
     "./channelFailure": "./src/channelFailure.ts",
     "./channelHandshake": "./src/channelHandshake.ts",
     "./clientStatus": "./src/clientStatus.ts",
-    "./transport": "./src/transport.ts"
+    "./transport": "./src/transport.ts",
+    "./managementClient": "./src/managementClient.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

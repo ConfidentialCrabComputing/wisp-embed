@@ -14,11 +14,20 @@ const keyIDLength = 22;
 const secretLength = 43;
 const keyIDPattern = new RegExp(`^[A-Za-z0-9_-]{${keyIDLength}}$`);
 
-export interface Principal {
+export interface APIKeyPrincipal {
+  credential: "apiKey";
   organizationID: string;
   keyID: string;
   assistantIDs: string[] | null;
 }
+
+export interface MemberPrincipal {
+  credential: "member";
+  organizationID: string;
+  assistantIDs: null;
+}
+
+export type Principal = APIKeyPrincipal | MemberPrincipal;
 
 interface APIKeyRecord {
   keyID: string;
@@ -61,7 +70,7 @@ export function isKeyID(value: string): boolean {
   return keyIDPattern.test(value);
 }
 
-export function verifierOf(verifierKey: Buffer, binding: Principal, secret: string): Buffer {
+export function verifierOf(verifierKey: Buffer, binding: Omit<APIKeyPrincipal, "credential">, secret: string): Buffer {
   let reach = ["all"];
   if (binding.assistantIDs !== null) {
     reach = ["some", String(binding.assistantIDs.length), ...[...binding.assistantIDs].sort()];
@@ -101,7 +110,7 @@ export async function createAPIKey(
   return { ...toRecord(keyring, request.organizationID, insertedRow(result)), key: `${prefix}${keyID}_${secret}` };
 }
 
-export async function authenticate(db: Queryable, verifierKey: Buffer, presented: string): Promise<Principal | undefined> {
+export async function authenticate(db: Queryable, verifierKey: Buffer, presented: string): Promise<APIKeyPrincipal | undefined> {
   const parsed = parseKey(presented);
   if (!parsed) {
     return undefined;
@@ -114,7 +123,7 @@ export async function authenticate(db: Queryable, verifierKey: Buffer, presented
   if (!row) {
     return undefined;
   }
-  const principal = { organizationID: row.organization_id, keyID: parsed.keyID, assistantIDs: row.assistant_ids };
+  const principal: APIKeyPrincipal = { credential: "apiKey", organizationID: row.organization_id, keyID: parsed.keyID, assistantIDs: row.assistant_ids };
   const expected = verifierOf(verifierKey, principal, parsed.secret);
   if (row.verifier.length !== expected.length || !timingSafeEqual(row.verifier, expected)) {
     return undefined;
@@ -122,7 +131,7 @@ export async function authenticate(db: Queryable, verifierKey: Buffer, presented
   return principal;
 }
 
-export async function recordUse(db: Queryable, principal: Principal): Promise<boolean> {
+export async function recordUse(db: Queryable, principal: APIKeyPrincipal): Promise<boolean> {
   const { rowCount } = await db.query("UPDATE api_keys SET last_used_at = now() WHERE key_id = $1 AND organization_id = $2", [principal.keyID, principal.organizationID]);
   return rowCount === 1;
 }

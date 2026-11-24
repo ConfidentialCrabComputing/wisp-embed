@@ -19,11 +19,27 @@ Sign-up is closed. Only Wisp's Operator creates an Organization, with the `x-wis
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /v1/operator/organizations` | `{name, monthlyTokenLimit}` | 201: the Organization and its `bootstrapKey`, whose `key` is shown only here |
+| `POST /v1/operator/organizations` | `{name, monthlyTokenLimit, clerkOrganizationID?}` | 201: the Organization and its `bootstrapKey`, whose `key` is shown only here; 409 `clerkOrganizationAlreadyLinked` or `memberAuthDisabled` |
 | `PUT /v1/operator/organizations/{organizationID}/monthly-token-limit` | `{monthlyTokenLimit}` | 200: the Organization |
+| `PUT /v1/operator/organizations/{organizationID}/clerk-organization` | `{clerkOrganizationID}` | 204, with no secret; 404 `organizationNotFound`; 409 `clerkOrganizationAlreadyLinked` or `memberAuthDisabled` |
 | `GET /v1/operator/usage?month=YYYY-MM` | | 200 `{month, rows: [{organizationID, assistantID, modelID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds, records, estimatedRecords}]}`, the current UTC month by default |
 
 The Organization uses its bootstrap key to create its own keys, then revokes it. The service refuses to revoke the Organization's last key that reaches every Assistant, so an Organization cannot lock itself out.
+
+`clerkOrganizationID` (`org_…`) links the Organization to the Clerk Organization whose Members use the Console. The service stores an HMAC-SHA-256 of the Clerk issuer, the Clerk Organization ID and the Organization ID, under a key derived from `ROOT_KEY`, and checks it in constant time on every Member request. A database writer who moves a Clerk ID to another Organization therefore gets 401. One Clerk Organization links to at most one Organization; relinking replaces the earlier link and never changes the Organization's keys.
+
+## Members
+
+A Member is a person signed in to the Console through Clerk. When `MEMBER_JWT_ISSUER`, `MEMBER_JWKS_URL`, `MEMBER_JWT_AUDIENCE` and `CONSOLE_ORIGINS` are all set, the backend routes below also accept `Authorization: Bearer <Clerk JWT>` sealed in the channel. The token must:
+
+- be RS256, signed by a key of `MEMBER_JWKS_URL`, with the configured issuer and audience, an `exp` and a nonempty `sub`;
+- name a linked Clerk Organization in `o.id` or `org_id`;
+- carry an `azp` in `CONSOLE_ORIGINS` and arrive on an outer request whose `Origin` is in `CONSOLE_ORIGINS`. An `origin` header sealed inside the channel is ignored;
+- carry no `act` claim, so Clerk impersonation sessions are refused.
+
+Any other token gets the same 401 `unauthenticated`. When the JWKS cannot be fetched the answer is 503 `memberAuthUnavailable`. Fetched keys are shared by all requests and refreshed at most hourly, or at once for an unknown `kid`.
+
+A Member reaches every Assistant of its Organization and uses Assistants, models, usage, the Knowledge Base, and API-key listing and revocation. A Member cannot mint Session Tokens, create API keys, or list or delete End User Conversations: these routes accept API keys only, and a valid Member token gets 403 `forbidden` (503 `memberAuthUnavailable` while the JWKS cannot be fetched). Member requests never update a key's `lastUsedAt`.
 
 ## Organization backend
 
@@ -343,6 +359,7 @@ pnpm --filter @wisp-embed/service start
 | `DATABASE_URL` | PostgreSQL. At boot the service checks it with `SELECT 1` and applies `migrations/*.sql` under an advisory lock, waiting as long as another instance migrates. |
 | `ROOT_KEY` | 64 hex characters. API key verifiers, Session Tokens and every stored ciphertext derive from it, so changing it invalidates every key and token and leaves stored content unreadable. |
 | `OPERATOR_TOKEN` | At least 32 characters; unset closes the operator routes. |
+| `MEMBER_JWT_ISSUER`, `MEMBER_JWKS_URL`, `MEMBER_JWT_AUDIENCE`, `CONSOLE_ORIGINS` | Member sign-in: the Clerk issuer, its JWKS URL, the Console JWT template's audience, and the comma-separated Console origins. All unset disables Member sign-in; setting only some refuses startup. |
 | `PROXY_URL` | wisp-proxy origin, https (http only on loopback). |
 | `MODEL_CATALOGUE_PATH` | The model catalogue; defaults to `catalogue.json` next to this README. |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | Clerk issuer and OAuth client of the dedicated Wisp user, as in wisp-agent. |

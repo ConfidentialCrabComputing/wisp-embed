@@ -1,15 +1,11 @@
-import type { ManagementClient } from "@wisp-embed/sdk/managementClient";
 import { useEffect, useRef, useState } from "react";
-import { AssistantEditor } from "./assistantEditor.js";
-import {
-  emptyDraft,
-  issueErrors,
-  toDocument,
-  toDraft,
-} from "./assistantForm.js";
-import type { Assistant, Draft, FieldErrors, Model } from "./assistantForm.js";
-import { modelLabel } from "./modelLabels.js";
-import { createManagementAPI } from "./managementAPI.js";
+import { AssistantEditor, NoAssistantSelected } from "./assistantEditor.js";
+import { emptyDraft, issueErrors, toDocument, toDraft } from "./assistantForm.js";
+import type { Assistant, Draft, Model } from "./assistantForm.js";
+import { AssistantList } from "./assistantList.js";
+import { routePath } from "./consoleRoutes.js";
+import type { Route } from "./consoleRoutes.js";
+import { KnowledgeBaseScreen } from "./knowledgeBaseScreen.js";
 import {
   refusalMessage,
   uncertainCreate,
@@ -18,31 +14,18 @@ import {
   unreadableAfterUncertainSave,
 } from "./workspaceMessages.js";
 import type { ManagementAPI, Outcome } from "./managementAPI.js";
-
-interface Selection {
-  assistant: Assistant | undefined;
-  draft: Draft;
-  errors: FieldErrors;
-}
-
-function withDraft(selection: Selection, draft: Draft): Selection {
-  if (draft.clientTools.length === selection.draft.clientTools.length) {
-    return { ...selection, draft };
-  }
-  const errors = Object.fromEntries(
-    Object.entries(selection.errors).filter(
-      ([field]) => !field.startsWith("clientTools."),
-    ),
-  );
-  return { ...selection, draft, errors };
-}
+import { isUnchanged, mayReplace, withDraft } from "./workspaceSelection.js";
+import type { Selection } from "./workspaceSelection.js";
 
 export function OrganizationWorkspace({
-  createClient,
+  api,
+  route,
+  navigate,
 }: {
-  createClient: () => ManagementClient;
+  api: ManagementAPI;
+  route: Route;
+  navigate: (route: Route) => void;
 }) {
-  const [api, setAPI] = useState<ManagementAPI>();
   const [assistants, setAssistants] = useState<Assistant[]>([]);
   const [models, setModels] = useState<Model[]>([]);
   const [selection, setSelection] = useState<Selection>();
@@ -53,21 +36,30 @@ export function OrganizationWorkspace({
   const [saveBlocked, setSaveBlocked] = useState(false);
   const current = useRef<ManagementAPI>(undefined);
   const reloads = useRef(0);
+  const latest = useRef({ route, selection });
+  latest.current = { route, selection };
 
   useEffect(() => {
-    const client = createClient();
-    const created = createManagementAPI(client);
-    current.current = created;
-    setAPI(created);
-    void reload(created);
-    void loadModels(created);
+    current.current = api;
+    void reload(api);
+    void loadModels(api);
     return () => {
-      if (current.current === created) {
+      if (current.current === api) {
         current.current = undefined;
       }
-      client.close();
     };
-  }, []);
+  }, [api]);
+
+  const shownID = (route.view === "knowledgeBase" && route.assistantID) || "";
+  useEffect(() => {
+    const shown = assistants.find(
+      (assistant) => assistant.assistantID === shownID,
+    );
+    const other = selection?.assistant?.assistantID !== shownID;
+    if (shown && other && isUnchanged(selection) && !saving) {
+      select(shown, toDraft(shown.document));
+    }
+  }, [shownID, assistants, saving]);
 
   function report(outcome: Exclude<Outcome<unknown>, { kind: "ok" }>): void {
     if (outcome.kind === "refused") {
@@ -114,24 +106,65 @@ export function OrganizationWorkspace({
   }
 
   function select(assistant: Assistant | undefined, draft: Draft): void {
-    setSelection({ assistant, draft, errors: {} });
+    setSelection({ assistant, draft, pristine: draft, errors: {} });
     setSaveBlocked(false);
   }
 
-  async function newAssistant(): Promise<void> {
-    if (!api) {
+  function open(assistant: Assistant): void {
+    const keep = selection?.assistant?.assistantID === assistant.assistantID && !isUnchanged(selection);
+    if (!keep && !mayReplace(selection)) {
       return;
     }
+    if (!keep) {
+      select(assistant, toDraft(assistant.document));
+    }
+    if (route.view === "knowledgeBase") {
+      navigate({ view: "knowledgeBase", assistantID: assistant.assistantID });
+    }
+  }
+
+  async function editShown(assistantID: string): Promise<void> {
+    if (saving || selection?.assistant?.assistantID === assistantID) {
+      navigate({ view: "assistants" });
+      return;
+    }
+    const started = selection;
+    let shown = assistants.find((assistant) => assistant.assistantID === assistantID);
+    if (!shown) {
+      const read = await api.readAssistant(assistantID);
+      const now = latest.current.route;
+      const stillShown = now.view === "knowledgeBase" && now.assistantID === assistantID;
+      if (current.current !== api || !stillShown || latest.current.selection !== started) {
+        return;
+      }
+      if (read.kind !== "ok") {
+        report(read);
+        return;
+      }
+      shown = read.value;
+    }
+    if (!mayReplace(latest.current.selection)) {
+      return;
+    }
+    select(shown, toDraft(shown.document));
+    navigate({ view: "assistants" });
+  }
+
+  async function newAssistant(): Promise<void> {
+    const started = selection;
+    const startedPath = routePath(route);
     let catalogue = models;
     if (catalogue.length === 0) {
       catalogue = await loadModels(api);
     }
     const model = catalogue.find((entry) => entry.default) ?? catalogue[0];
-    if (!model) {
+    const moved = routePath(latest.current.route) !== startedPath;
+    if (!model || moved || latest.current.selection !== started || !mayReplace(started)) {
       return;
     }
     select(undefined, emptyDraft(model.modelID));
     setNotice(undefined);
+    navigate({ view: "assistants" });
   }
 
   async function rereadAfterUncertainSave(
@@ -186,7 +219,7 @@ export function OrganizationWorkspace({
   }
 
   async function save(): Promise<void> {
-    if (!api || !selection) {
+    if (!selection) {
       return;
     }
     const { document, errors } = toDocument(selection.draft);
@@ -212,12 +245,7 @@ export function OrganizationWorkspace({
     }
   }
 
-  let editor = (
-    <div className="empty">
-      <h2>Select an Assistant</h2>
-      <p>Create one to configure its model, prompt, Client Tools and limits.</p>
-    </div>
-  );
+  let editor = <NoAssistantSelected />;
   if (selection) {
     editor = (
       <AssistantEditor
@@ -231,58 +259,40 @@ export function OrganizationWorkspace({
           setSelection((latest) => latest && withDraft(latest, draft))
         }
         onSave={() => void save()}
+        onOpenKnowledgeBase={(assistantID) => {
+          setNotice(undefined);
+          navigate({ view: "knowledgeBase", assistantID });
+        }}
       />
     );
   }
-  let list = assistants.map((assistant) => (
-    <li key={assistant.assistantID}>
-      <button
-        className="assistant-row"
-        disabled={saving}
-        onClick={() => select(assistant, toDraft(assistant.document))}
-        aria-current={
-          selection?.assistant?.assistantID === assistant.assistantID
-        }
-      >
-        <strong>{assistant.document.name}</strong>
-        <span>{modelLabel(models, assistant.document.model)}</span>
-        <time dateTime={assistant.updatedAt}>
-          Updated {new Date(assistant.updatedAt).toLocaleString()}
-        </time>
-      </button>
-    </li>
-  ));
-  if (loadFailed) {
-    list = [
-      <li key="failed" className="muted">
-        The Assistants could not be loaded.
-      </li>,
-    ];
-  } else if (!loading && assistants.length === 0) {
-    list = [
-      <li key="empty" className="muted">
-        No Assistants yet.
-      </li>,
-    ];
+  let panel = editor;
+  let selectedID = selection?.assistant?.assistantID;
+  if (route.view === "knowledgeBase") {
+    const { assistantID } = route;
+    selectedID = assistantID;
+    const name = assistants.find((entry) => entry.assistantID === assistantID)?.document.name;
+    panel = <KnowledgeBaseScreen key={assistantID} api={api} assistantID={assistantID} assistantName={name} onEdit={() => void editShown(assistantID)} />;
   }
   return (
     <section className="workspace">
-      <aside>
-        <div className="aside-heading">
-          <h1>Assistants</h1>
-          <button onClick={() => void newAssistant()} disabled={!api || saving}>
-            New Assistant
-          </button>
-        </div>
-        <ul aria-label="Assistants">{list}</ul>
-      </aside>
+      <AssistantList
+        assistants={assistants}
+        models={models}
+        selectedID={selectedID}
+        loading={loading}
+        loadFailed={loadFailed}
+        saving={saving}
+        onOpen={open}
+        onNew={() => void newAssistant()}
+      />
       <section className="editor">
         {notice && (
           <p className="message" role="status">
             {notice}
           </p>
         )}
-        {editor}
+        {panel}
       </section>
     </section>
   );

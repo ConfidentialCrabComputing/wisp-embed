@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createManagementAPI } from "../src/managementAPI.js";
-import { assistant, document, fakeClient, json, models } from "./fixtures.js";
+import {
+  apiKey,
+  assistant,
+  document,
+  fakeClient,
+  json,
+  knowledgeFile,
+  models,
+} from "./fixtures.js";
 
 describe("the management API", () => {
   it("sends each operation as one request and reads its body", async () => {
@@ -110,5 +118,77 @@ describe("the management API", () => {
   it("treats a request aborted by closing the channel as unknown", async () => {
     const aborted = fakeClient(() => Promise.reject(new DOMException("The channel was closed.", "AbortError")));
     expect(await createManagementAPI(aborted).listAssistants()).toEqual({ kind: "unknown" });
+  });
+
+  it("sends the Knowledge Base, API key and usage operations to their routes", async () => {
+    const usage = {
+      month: "2026-11",
+      organization: { monthlyTokenLimit: 10, usedTokens: 4, remainingTokens: 5 },
+      assistants: [],
+    };
+    const upload = { name: "a.md", mediaType: "text/markdown", content: "# A" };
+    const client = fakeClient((request) => {
+      if (request.method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      if (request.path === "/v1/api-keys") {
+        return json(200, { apiKeys: [apiKey()] });
+      }
+      if (request.path === "/v1/usage") {
+        return json(200, usage);
+      }
+      if (request.method === "PUT") {
+        return json(202, knowledgeFile({ state: "indexing" }));
+      }
+      return json(200, { revision: 2, files: [knowledgeFile()] });
+    });
+    const api = createManagementAPI(client);
+    expect(await api.listFiles("a/1")).toEqual({
+      kind: "ok",
+      value: { revision: 2, files: [knowledgeFile()] },
+    });
+    expect(await api.uploadFile("a1", "f/1", upload)).toEqual({
+      kind: "ok",
+      value: knowledgeFile({ state: "indexing" }),
+    });
+    expect(await api.deleteFile("a1", "f1")).toEqual({
+      kind: "ok",
+      value: undefined,
+    });
+    expect(await api.listAPIKeys()).toEqual({ kind: "ok", value: [apiKey()] });
+    expect(await api.revokeAPIKey("k/1")).toEqual({
+      kind: "ok",
+      value: undefined,
+    });
+    expect(await api.readUsage()).toEqual({ kind: "ok", value: usage });
+    expect(
+      client.requests.map(({ method, path, body }) => ({ method, path, body })),
+    ).toEqual([
+      { method: "GET", path: "/v1/assistants/a%2F1/knowledge-base", body: undefined },
+      { method: "PUT", path: "/v1/assistants/a1/knowledge-base/files/f%2F1", body: upload },
+      { method: "DELETE", path: "/v1/assistants/a1/knowledge-base/files/f1", body: undefined },
+      { method: "GET", path: "/v1/api-keys", body: undefined },
+      { method: "DELETE", path: "/v1/api-keys/k%2F1", body: undefined },
+      { method: "GET", path: "/v1/usage", body: undefined },
+    ]);
+  });
+
+  it("reads a 204 without a body as success, and keeps refusals of deletions", async () => {
+    const empty = fakeClient(() => new Response(null, { status: 204 }));
+    expect(await createManagementAPI(empty).deleteFile("a1", "f1")).toEqual({ kind: "ok", value: undefined });
+    expect(await createManagementAPI(empty).revokeAPIKey("k1")).toEqual({ kind: "ok", value: undefined });
+    expect(
+      await createManagementAPI(fakeClient(() => json(404, { error: "knowledgeFileNotFound" }))).deleteFile("a1", "f1"),
+    ).toEqual({ kind: "refused", status: 404, error: "knowledgeFileNotFound" });
+    expect(
+      await createManagementAPI(fakeClient(() => json(409, { error: "lastFullAccessKey" }))).revokeAPIKey("k1"),
+    ).toEqual({ kind: "refused", status: 409, error: "lastFullAccessKey" });
+    expect(
+      await createManagementAPI(fakeClient(() => ({ failure: "responseLost" }))).revokeAPIKey("k1"),
+    ).toEqual({ kind: "unknown" });
+    const api = createManagementAPI(empty);
+    expect(await api.listAPIKeys()).toEqual({ kind: "unknown" });
+    expect(await api.listFiles("a1")).toEqual({ kind: "unknown" });
+    expect(await api.readUsage()).toEqual({ kind: "unknown" });
   });
 });

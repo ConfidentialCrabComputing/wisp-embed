@@ -1,0 +1,18 @@
+import type { ReactNode } from "react";
+
+export interface ClerkState {
+  organizationID: string;
+  getToken: (options: { template: string; organizationId?: string }) => Promise<string | null>;
+}
+
+export function signedInClerk(clerk: ClerkState) {
+  return {
+    Show: ({ when, children }: { when: string; children: ReactNode }) => (when === "signed-in" && <>{children}</>) || null,
+    SignIn: () => null,
+    OrganizationSwitcher: () => null,
+    OrganizationProfile: () => null,
+    UserButton: () => null,
+    useAuth: () => ({ getToken: clerk.getToken }),
+    useOrganization: () => ({ organization: { id: clerk.organizationID } }),
+  };
+}

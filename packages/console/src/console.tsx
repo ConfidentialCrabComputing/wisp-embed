@@ -8,8 +8,10 @@ import {
   useOrganization,
 } from "@clerk/react";
 import { createManagementClient } from "@wisp-embed/sdk/managementClient";
-import { useRef, useState } from "react";
-import { OrganizationWorkspace } from "./organizationWorkspace.js";
+import { useRef } from "react";
+import { useRoute } from "./consoleRoutes.js";
+import type { Route } from "./consoleRoutes.js";
+import { OrganizationConsole } from "./organizationConsole.js";
 
 export const memberTokenTemplate = "wisp-embed-console";
 
@@ -22,6 +24,20 @@ export function verificationFor(serviceURL: string): "off" | undefined {
   return undefined;
 }
 
+const tabs: [string, Route][] = [
+  ["Assistants", { view: "assistants" }],
+  ["API keys", { view: "apiKeys" }],
+  ["Usage", { view: "usage" }],
+  ["Members", { view: "members" }],
+];
+
+function tabView(route: Route): Route["view"] {
+  if (route.view === "knowledgeBase") {
+    return "assistants";
+  }
+  return route.view;
+}
+
 export interface ConsoleProps {
   serviceURL: string;
   fetch?: typeof globalThis.fetch;
@@ -32,7 +48,10 @@ export function Console(props: ConsoleProps) {
     <>
       <Show when="signed-out">
         <main className="sign-in">
-          <SignIn routing="hash" />
+          <SignIn
+            routing="hash"
+            fallbackRedirectUrl={window.location.pathname}
+          />
         </main>
       </Show>
       <Show when="signed-in">
@@ -46,7 +65,7 @@ function SignedInConsole({ serviceURL, fetch }: ConsoleProps) {
   const { getToken } = useAuth();
   const { organization } = useOrganization();
   const organizationID = organization?.id;
-  const [view, setView] = useState<"assistants" | "members">("assistants");
+  const [route, navigate] = useRoute(organizationID);
   const tokens = useRef(getToken);
   tokens.current = getToken;
   const getCredential = async () => {
@@ -72,19 +91,19 @@ function SignedInConsole({ serviceURL, fetch }: ConsoleProps) {
   if (organization) {
     content = (
       <div key={organization.id}>
-        <div hidden={view !== "assistants"}>
-          <OrganizationWorkspace
-            createClient={() =>
-              createManagementClient({
-                serviceURL,
-                getCredential,
-                verification: verificationFor(serviceURL),
-                fetch,
-              })
-            }
-          />
-        </div>
-        <div hidden={view !== "members"} className="members">
+        <OrganizationConsole
+          route={route}
+          navigate={navigate}
+          createClient={() =>
+            createManagementClient({
+              serviceURL,
+              getCredential,
+              verification: verificationFor(serviceURL),
+              fetch,
+            })
+          }
+        />
+        <div hidden={route.view !== "members"} className="members">
           <OrganizationProfile routing="hash" />
         </div>
       </div>
@@ -98,20 +117,16 @@ function SignedInConsole({ serviceURL, fetch }: ConsoleProps) {
           <span>Console</span>
         </div>
         <nav aria-label="Console">
-          <button
-            className="tab"
-            aria-pressed={view === "assistants"}
-            onClick={() => setView("assistants")}
-          >
-            Assistants
-          </button>
-          <button
-            className="tab"
-            aria-pressed={view === "members"}
-            onClick={() => setView("members")}
-          >
-            Members
-          </button>
+          {tabs.map(([label, target]) => (
+            <button
+              key={label}
+              className="tab"
+              aria-pressed={tabView(route) === target.view}
+              onClick={() => navigate(target)}
+            >
+              {label}
+            </button>
+          ))}
           <OrganizationSwitcher hidePersonal />
           <UserButton />
         </nav>

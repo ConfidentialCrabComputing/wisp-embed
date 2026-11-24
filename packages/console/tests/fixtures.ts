@@ -8,6 +8,7 @@ import type {
   AssistantDocument,
   Model,
 } from "../src/assistantForm.js";
+import type { APIKey, KnowledgeFile } from "../src/managementAPI.js";
 
 export const models: Model[] = [
   {
@@ -73,6 +74,44 @@ export function assistant(overrides: Partial<Assistant> = {}): Assistant {
     modelWithdrawal: null,
     ...overrides,
   };
+}
+
+export function knowledgeFile(
+  overrides: Partial<KnowledgeFile> = {},
+): KnowledgeFile {
+  return {
+    fileID: "f1",
+    name: "guide.md",
+    mediaType: "text/markdown",
+    bytes: 2048,
+    state: "indexed",
+    passageCount: 3,
+    createdAt: "2026-01-03T00:00:00.000Z",
+    updatedAt: "2026-01-03T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+export function apiKey(overrides: Partial<APIKey> = {}): APIKey {
+  return {
+    keyID: "k1",
+    name: "Backend",
+    assistantIDs: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    lastUsedAt: null,
+    ...overrides,
+  };
+}
+
+export function deferred<T>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+} {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
 }
 
 export type Answer =

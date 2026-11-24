@@ -9,7 +9,7 @@ import {
 import type { ManagementRequest } from "@wisp-embed/sdk/managementClient";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { OrganizationWorkspace } from "../src/organizationWorkspace.js";
+import { OrganizationConsole } from "../src/organizationConsole.js";
 import {
   refusalMessage,
   uncertainCreate,
@@ -72,7 +72,13 @@ function service(
 }
 
 function renderWith(client: FakeClient) {
-  return render(<OrganizationWorkspace createClient={() => client} />);
+  return render(
+    <OrganizationConsole
+      createClient={() => client}
+      route={{ view: "assistants" }}
+      navigate={() => undefined}
+    />,
+  );
 }
 
 function change(label: string, value: string): void {
@@ -454,7 +460,9 @@ describe("the Organization workspace", () => {
     const clients: FakeClient[] = [];
     render(
       <StrictMode>
-        <OrganizationWorkspace
+        <OrganizationConsole
+          route={{ view: "assistants" }}
+          navigate={() => undefined}
           createClient={() => {
             const client = fakeClient(async (request) => {
               await new Promise((resolve) => setTimeout(resolve, 5));

@@ -15,6 +15,52 @@ export type Outcome<T> =
   | { kind: "refused"; status: number; error: string }
   | { kind: "unknown" };
 
+export interface KnowledgeFile {
+  fileID: string;
+  name: string;
+  mediaType: string;
+  bytes: number;
+  state: "indexing" | "indexed" | "failed";
+  passageCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KnowledgeBase {
+  revision: number;
+  files: KnowledgeFile[];
+}
+
+export interface KnowledgeUpload {
+  name: string;
+  mediaType: string;
+  content: string;
+}
+
+export interface APIKey {
+  keyID: string;
+  name: string;
+  assistantIDs: string[] | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface Usage {
+  month: string;
+  organization: {
+    monthlyTokenLimit: number;
+    usedTokens: number;
+    remainingTokens: number;
+  };
+  assistants: {
+    assistantID: string;
+    inputTokens: number;
+    cachedInputTokens: number;
+    outputTokens: number;
+    dictatedSeconds: number;
+  }[];
+}
+
 export interface ManagementAPI {
   listAssistants: () => Promise<Outcome<Assistant[]>>;
   readAssistant: (assistantID: string) => Promise<Outcome<Assistant>>;
@@ -24,7 +70,27 @@ export interface ManagementAPI {
     assistantID: string,
     document: AssistantDocument,
   ) => Promise<Outcome<Assistant>>;
+  listFiles: (assistantID: string) => Promise<Outcome<KnowledgeBase>>;
+  uploadFile: (
+    assistantID: string,
+    fileID: string,
+    upload: KnowledgeUpload,
+  ) => Promise<Outcome<KnowledgeFile>>;
+  deleteFile: (assistantID: string, fileID: string) => Promise<Outcome<void>>;
+  listAPIKeys: () => Promise<Outcome<APIKey[]>>;
+  revokeAPIKey: (keyID: string) => Promise<Outcome<void>>;
+  readUsage: () => Promise<Outcome<Usage>>;
 }
+
+function knowledgeBasePath(assistantID: string): string {
+  return `/v1/assistants/${encodeURIComponent(assistantID)}/knowledge-base`;
+}
+
+function filePath(assistantID: string, fileID: string): string {
+  return `${knowledgeBasePath(assistantID)}/files/${encodeURIComponent(fileID)}`;
+}
+
+function nothing(): void {}
 
 const uncertainFailures = new Set([
   "requestRejected",
@@ -36,6 +102,7 @@ async function send<T>(
   client: Pick<ManagementClient, "request">,
   request: ManagementRequest,
   read: (body: unknown) => T,
+  expectsBody = true,
 ): Promise<Outcome<T>> {
   let answer: Awaited<ReturnType<ManagementClient["request"]>>;
   try {
@@ -51,6 +118,9 @@ async function send<T>(
       return { kind: "unknown" };
     }
     return { kind: "refused", status: 0, error: answer.failure };
+  }
+  if (answer.status === 204 && !expectsBody) {
+    return { kind: "ok", value: read(undefined) };
   }
   let body: unknown;
   try {
@@ -123,6 +193,47 @@ export function createManagementAPI(
           body: document,
         },
         (body) => body as Assistant,
+      ),
+    listFiles: (assistantID) =>
+      send(
+        client,
+        { method: "GET", path: knowledgeBasePath(assistantID) },
+        (body) => body as KnowledgeBase,
+      ),
+    uploadFile: (assistantID, fileID, upload) =>
+      send(
+        client,
+        { method: "PUT", path: filePath(assistantID, fileID), body: upload },
+        (body) => body as KnowledgeFile,
+      ),
+    deleteFile: (assistantID, fileID) =>
+      send(
+        client,
+        { method: "DELETE", path: filePath(assistantID, fileID) },
+        nothing,
+        false,
+      ),
+    listAPIKeys: () =>
+      send(
+        client,
+        { method: "GET", path: "/v1/api-keys" },
+        (body) => (body as { apiKeys: APIKey[] }).apiKeys,
+      ),
+    revokeAPIKey: (keyID) =>
+      send(
+        client,
+        {
+          method: "DELETE",
+          path: `/v1/api-keys/${encodeURIComponent(keyID)}`,
+        },
+        nothing,
+        false,
+      ),
+    readUsage: () =>
+      send(
+        client,
+        { method: "GET", path: "/v1/usage" },
+        (body) => body as Usage,
       ),
   };
 }

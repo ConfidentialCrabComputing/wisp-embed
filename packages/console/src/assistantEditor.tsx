@@ -19,6 +19,7 @@ export interface AssistantEditorProps {
   saveBlocked: boolean;
   onChange: (draft: Draft) => void;
   onSave: () => void;
+  onOpenKnowledgeBase: (assistantID: string) => void;
 }
 
 function WithdrawalNotice({
@@ -41,6 +42,15 @@ function WithdrawalNotice({
   );
 }
 
+export function NoAssistantSelected() {
+  return (
+    <div className="empty">
+      <h2>Select an Assistant</h2>
+      <p>Create one to configure its model, prompt, Client Tools and limits.</p>
+    </div>
+  );
+}
+
 export function AssistantEditor({
   assistant,
   draft,
@@ -50,6 +60,7 @@ export function AssistantEditor({
   saveBlocked,
   onChange,
   onSave,
+  onOpenKnowledgeBase,
 }: AssistantEditorProps) {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     onChange({ ...draft, [key]: value });
@@ -87,9 +98,21 @@ export function AssistantEditor({
     >
       <div className="editor-heading">
         <h2>{heading}</h2>
-        <button type="submit" disabled={saving || saveBlocked}>
-          {saveLabel}
-        </button>
+        <div className="actions">
+          {assistant && (
+            <button
+              type="button"
+              className="quiet"
+              disabled={saving}
+              onClick={() => onOpenKnowledgeBase(assistant.assistantID)}
+            >
+              Knowledge Base
+            </button>
+          )}
+          <button type="submit" disabled={saving || saveBlocked}>
+            {saveLabel}
+          </button>
+        </div>
       </div>
       <fieldset className="form-body" disabled={saving}>
         {assistant && (

@@ -1,0 +1,234 @@
+import { randomUUID } from "node:crypto";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import {
+  call,
+  createTestAssistant,
+  createTestKey,
+  testDocument,
+} from "../helpers/api.js";
+import { startConsoleService } from "../helpers/consoleService.js";
+import type { ConsoleService } from "../helpers/consoleService.js";
+import { consoleOrigin } from "../helpers/memberTokens.js";
+
+const clerk = vi.hoisted(() => ({
+  organizationID: "",
+  getToken: async (_options: {
+    template: string;
+    organizationId?: string;
+  }): Promise<string | null> => null,
+}));
+
+vi.mock("@clerk/react", async () => (await import("../helpers/clerkMock.js")).signedInClerk(clerk));
+const { Console } = await import("@wisp-embed/console/console");
+
+let service: ConsoleService;
+
+beforeAll(async () => {
+  service = await startConsoleService();
+  clerk.organizationID = service.clerkOrganizationID;
+  clerk.getToken = () => service.memberToken(clerk.organizationID);
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+afterAll(async () => {
+  await service.close();
+});
+
+function open(path: string): void {
+  window.history.replaceState(null, "", path);
+  render(
+    <Console
+      serviceURL={service.stack.service.url}
+      fetch={service.browserFetch}
+    />,
+  );
+}
+
+function find(text: string | RegExp): Promise<HTMLElement> {
+  return screen.findByText(text, undefined, { timeout: 10_000 });
+}
+
+function row(name: string): HTMLElement {
+  const cell = within(
+    screen.getByRole("table", { name: "API keys" }),
+  ).getByText(name);
+  return cell.closest("tr") as HTMLElement;
+}
+
+function revoke(name: string): void {
+  fireEvent.click(screen.getByRole("button", { name: `Revoke ${name}` }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm revoke" }));
+}
+
+async function asMember(method: string, path: string, body?: unknown) {
+  return call(service.stack.service.url, method, path, {
+    key: await service.memberToken(service.clerkOrganizationID),
+    origin: consoleOrigin,
+    body,
+  });
+}
+
+describe("the Console's API keys against the service", () => {
+  it("lists keys with their reach and last use, revokes one so it gets 401, and explains lastFullAccessKey", async () => {
+    const { url } = service.stack.service;
+    const assistantID = service.stack.assistant.assistantID;
+    const second = await createTestAssistant(
+      url,
+      service.stack.key,
+      testDocument({ name: "second-assistant" }),
+    );
+    const restricted = await createTestKey(url, service.stack.key, {
+      name: "widget-key",
+      assistantIDs: [assistantID],
+    });
+    const stale = await createTestKey(url, service.stack.key, {
+      name: "stale-key",
+      assistantIDs: [second.assistantID],
+    });
+    open("/api-keys");
+    await find("widget-key");
+    expect(
+      await within(row("widget-key")).findByText("dashboard-staging"),
+    ).toBeTruthy();
+    expect(within(row("widget-key")).getByText("Never")).toBeTruthy();
+    expect(
+      within(row(service.stack.organization.apiKey.name)).getByText(
+        "All Assistants",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /create|new key/i }),
+    ).toBeNull();
+    expect(document.body.textContent).not.toContain(restricted.key);
+
+    expect(
+      (
+        await call(url, "GET", `/v1/assistants/${assistantID}`, {
+          key: restricted.key,
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await call(url, "GET", `/v1/assistants/${second.assistantID}`, {
+          key: restricted.key,
+        })
+      ).status,
+    ).toBe(404);
+    fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
+    await waitFor(() =>
+      expect(within(row("widget-key")).queryByText("Never")).toBeNull(),
+    );
+
+    revoke("widget-key");
+    await find("Revoked widget-key.");
+    expect(screen.queryByText("widget-key")).toBeNull();
+    expect(
+      (
+        await call(url, "GET", `/v1/assistants/${assistantID}`, {
+          key: restricted.key,
+        })
+      ).status,
+    ).toBe(401);
+
+    expect(
+      (
+        await call(url, "DELETE", `/v1/api-keys/${stale.keyID}`, {
+          key: service.stack.key,
+        })
+      ).status,
+    ).toBe(204);
+    revoke("stale-key");
+    await find("Revoked stale-key.");
+    expect(screen.queryByText("stale-key")).toBeNull();
+
+    revoke(service.stack.organization.apiKey.name);
+    await find(
+      /The Organization's backend must first create another key that reaches every Assistant/,
+    );
+    expect(
+      (await call(url, "GET", "/v1/assistants", { key: service.stack.key }))
+        .status,
+    ).toBe(200);
+  }, 60_000);
+
+  it("lets an Organization A Member reach none of Organization B's files, keys or usage", async () => {
+    const other = service.other.organization;
+    const otherAssistant = await createTestAssistant(
+      service.stack.service.url,
+      other.apiKey.key,
+      testDocument({ name: "other-assistant" }),
+    );
+    const fileID = randomUUID();
+    const filePath = `/v1/assistants/${otherAssistant.assistantID}/knowledge-base/files/${fileID}`;
+    expect(
+      (
+        await call(service.stack.service.url, "PUT", filePath, {
+          key: other.apiKey.key,
+          body: { name: "b.md", mediaType: "text/markdown", content: "# B" },
+        })
+      ).status,
+    ).toBe(202);
+    expect(
+      (
+        await asMember(
+          "GET",
+          `/v1/assistants/${otherAssistant.assistantID}/knowledge-base`,
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await asMember(
+          "PUT",
+          `/v1/assistants/${otherAssistant.assistantID}/knowledge-base/files/${randomUUID()}`,
+          { name: "a.md", mediaType: "text/markdown", content: "# A" },
+        )
+      ).status,
+    ).toBe(404);
+    expect((await asMember("DELETE", filePath)).status).toBe(404);
+    expect(
+      (await asMember("DELETE", `/v1/api-keys/${other.apiKey.keyID}`)).status,
+    ).toBe(404);
+    const keys = await asMember("GET", "/v1/api-keys");
+    expect(JSON.stringify(keys.body)).not.toContain(other.apiKey.keyID);
+    const usage = await asMember("GET", "/v1/usage");
+    expect(usage.status).toBe(200);
+    expect(JSON.stringify(usage.body)).not.toContain(
+      otherAssistant.assistantID,
+    );
+    const files = await call<{ files: unknown[] }>(
+      service.stack.service.url,
+      "GET",
+      `/v1/assistants/${otherAssistant.assistantID}/knowledge-base`,
+      { key: other.apiKey.key },
+    );
+    expect(files.body.files).toHaveLength(1);
+    expect(
+      (
+        await call(service.stack.service.url, "GET", "/v1/assistants", {
+          key: other.apiKey.key,
+        })
+      ).status,
+    ).toBe(200);
+  });
+});

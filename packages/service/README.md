@@ -230,7 +230,7 @@ Every browser route below takes `Authorization: Bearer wst_…`. It reaches only
 
 ## Knowledge Base
 
-Each Assistant has its own Knowledge Base. The Organization's backend manages it with any key that reaches the Assistant; the Console uses the same routes later (tickets 27 and 28). An Assistant unknown, of another Organization or outside the key's scope answers 404 `assistantNotFound` on every route, and a malformed file id 404 `knowledgeFileNotFound`.
+Each Assistant has its own Knowledge Base. The Organization's backend manages it with any key that reaches the Assistant; the Console's Knowledge Base screen uses the same routes with a Member token (ticket 28). An Assistant unknown, of another Organization or outside the key's scope answers 404 `assistantNotFound` on every route, and a malformed file id 404 `knowledgeFileNotFound`.
 
 | Route | Answer |
 |---|---|

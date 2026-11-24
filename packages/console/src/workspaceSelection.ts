@@ -1,0 +1,39 @@
+import type { Assistant, Draft, FieldErrors } from "./assistantForm.js";
+
+export interface Selection {
+  assistant: Assistant | undefined;
+  draft: Draft;
+  pristine: Draft;
+  errors: FieldErrors;
+}
+
+export function withDraft(selection: Selection, draft: Draft): Selection {
+  if (draft.clientTools.length === selection.draft.clientTools.length) {
+    return { ...selection, draft };
+  }
+  const errors = Object.fromEntries(
+    Object.entries(selection.errors).filter(
+      ([field]) => !field.startsWith("clientTools."),
+    ),
+  );
+  return { ...selection, draft, errors };
+}
+
+export function isUnchanged(selection: Selection | undefined): boolean {
+  if (!selection) {
+    return true;
+  }
+  return JSON.stringify(selection.draft) === JSON.stringify(selection.pristine);
+}
+
+export function discardQuestion(selection: Selection): string {
+  const name = selection.assistant?.document.name ?? "the new Assistant";
+  return `Discard the unsaved changes to ${name}?`;
+}
+
+export function mayReplace(selection: Selection | undefined): boolean {
+  if (!selection || isUnchanged(selection)) {
+    return true;
+  }
+  return window.confirm(discardQuestion(selection));
+}

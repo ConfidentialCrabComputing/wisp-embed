@@ -78,6 +78,25 @@ describe("a failed verification", () => {
     expect(client.getStatus()).toEqual({ state: "attestationFailed" });
   });
 
+  it("is shown in the client's status when the request that started the handshake was aborted before the verification failed", async () => {
+    const { pins, client } = await embedClient();
+    const answering = gate();
+    const refused = await pinsAnswer([{ ...(await testPins()), appId: "0bad" }]);
+    pins.answers.push(async (request) => {
+      await answering.opened;
+      return refused(request);
+    });
+    const stop = new AbortController();
+    const reading = client.openConversation("c").readHistory(stop.signal).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(pins.requests).toHaveLength(1));
+    stop.abort();
+    expect(await reading).toMatchObject({ reason: "aborted" });
+    expect(client.getStatus()).not.toEqual({ state: "attestationFailed" });
+    answering.open();
+    await vi.waitFor(() => expect(client.status).toBe("attestationFailed"));
+    expect(client.getStatus()).toEqual({ state: "attestationFailed" });
+  });
+
   it("is not undone by a response in flight answering tokenExpired: no token is asked for and that request fails for good too", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const { enclave, pins, client, getSessionToken } = await embedClient();

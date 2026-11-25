@@ -16,6 +16,8 @@ A deploy that stopped at any step is run again from step 1, also when the next d
 
 Along with the pins, CI publishes the source and build of every allowed compose hash. A managed PostgreSQL sits in the same region as the service and wisp-proxy, fixed at the first deploy, with backups kept 7 days and no longer. There is one instance; a second needs requests routed by channel id to the instance that holds the channel (see ADR 0001) and the running Turn shared between instances (ticket 32). The timelock on the contract is planned and not built.
 
+`MEMBER_JWT_ISSUER`, `MEMBER_JWKS_URL`, `MEMBER_JWT_AUDIENCE` and `CONSOLE_ORIGINS` are literals in the measured compose, like the other trust values (issue #49). Backend enrollment (issue #49) lands before the first production Organization is created.
+
 **Blocked by:** 13 (Encryption at rest), 21 (Service attestation and SDK verification), 22 (Service verifies wisp-proxy's attestation), 29 (Embed service credential).
 
 **Status:** ready-for-agent

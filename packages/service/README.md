@@ -33,13 +33,13 @@ To provision an Organization, the operator asks the Organization for its enrollm
 The Organization's backend gets its full-access API keys by signing a request with its enrollment private key. Wisp never holds that private key, so Wisp cannot enroll for the Organization.
 
 1. The backend runs `generateEnrollmentKeyPair()` from `@wisp-embed/server/enrollment`. It keeps `privateKey` (PKCS#8 PEM) in its own secret store and gives `publicKey` (32 bytes, unpadded base64url) to the operator.
-2. With the Organization ID, the backend runs `enroll({serviceURL, organizationID, privateKey, name?})`. The helper signs a fresh request, sends it through the attested channel with no `Authorization` header, and returns `{organizationID, apiKey, requestID}`. It throws `EnrollmentFailed` (`refused`, `replayed`, `unexpectedBody`, `wrongOrganization` or a channel failure) and keeps `requestID` on the error. It returns the key only when the answer names the expected Organization.
+2. With the Organization ID, the backend runs `enroll({serviceURL, organizationID, privateKey, name?})`. The helper signs a fresh request, sends it through the attested channel with no `Authorization` header, and returns `{organizationID, apiKey, requestID}`. It throws `EnrollmentFailed` and keeps `requestID` on the error. `invalidName` and `invalidPrivateKey` come before any request: fix the input, a retry fails the same way. `refused`, `replayed`, `unexpectedBody` and `wrongOrganization` come from the service's answer, and the other failures are channel failures. It returns the key only when the answer names the expected Organization.
 
 `POST /v1/enrollments` takes `{organizationID, requestID, timestamp, signature, name?}`. The signature is Ed25519 over the length-prefixed (u32 big-endian) fields `wisp-embed/enrollment/v1`, the Organization ID, the 32 request-ID bytes, the timestamp in decimal seconds and the name (empty when absent); `@wisp-embed/protocol/enrollment` holds the encoding. The service:
 
 - reads the Organization's public key and binding under a row lock, and checks the binding in constant time;
 - refuses a timestamp more than 300 seconds from its clock, a bad signature, an unknown Organization, an Organization with no enrollment key and a binding that does not match, all with the same 401 `unauthenticated`;
-- records the request ID in the same transaction as the key, and refuses a request ID it has already recorded with 409 `enrollmentReplayed`. It deletes recorded IDs older than 15 minutes, which can no longer pass the time check;
+- records the request ID in the same transaction as the key, and refuses a request ID it has already recorded with 409 `enrollmentReplayed`. The retention sweep deletes recorded IDs older than 15 minutes, which can no longer pass the time check;
 - answers 201 `{organizationID, apiKey: {keyID, name, assistantIDs: null, createdAt, lastUsedAt: null, key}}`. The key reaches every Assistant. Its name is `name` (or `enrollment`), a space and the first 16 characters of the request ID.
 
 No bearer credential authenticates enrollment: an API key, a Member token or the operator token is ignored on this route. An enrollment signature authenticates no other route.
@@ -52,11 +52,13 @@ The binding is HMAC-SHA-256 of `ed25519`, `v1`, the Organization ID and the publ
 
 **Theft of the private key.** Rotate the enrollment key with a full-access key, list the keys, and revoke every key the backend does not know.
 
+**Leak of a full-access key.** A full-access key can rotate the enrollment key, so its holder can install an enrollment key of its own and enroll again after a revocation. First rotate the enrollment key back to the backend's own public key, then list the keys and revoke every key the backend does not know.
+
 **Loss of the private key.** Rotate the enrollment key with a full-access key the backend still holds.
 
 **Loss of the private key and of every full-access key.** No route replaces the enrollment key without a full-access key, and the operator has none. The Organization asks for a new Organization.
 
-**Operator trust at creation.** The operator can register a public key of its own when it creates the Organization. The service cannot stop this. The Organization detects it: enrollment with the Organization's own private key then fails with 401, and the server helper also refuses a key answered for another Organization. An Organization that cannot enroll after creation must not use that Organization and must ask for a new one.
+**Operator trust at creation.** The operator can register a public key of its own when it creates the Organization. The service cannot stop this, and the operator can enroll with that key and then rotate to the Organization's public key, so the Organization's first enrollment succeeds. The Organization detects it from the key names: every enrolled key's name ends with the first 16 characters of the request ID of its enrollment, and the backend generates every request ID itself. After its first enrollment, the backend lists the keys. An active key whose name does not end with one of the backend's own request IDs means substitution: the Organization must not use that Organization and must ask for a new one. Enrollment with the Organization's private key fails with 401 when the operator did not rotate, and the server helper refuses a key answered for another Organization. The rule also covers a lost answer, since the backend knows the request ID it lost.
 
 **Rollback limit.** Restoring an earlier `api_keys` row gives nothing to a party without the key's secret, and enrollment never gives Wisp a secret. Restoring an earlier enrollment public key with its binding re-enables the former private key. So after a theft, rotation and revocation do not protect against a database writer who keeps an old row and the stolen private key.
 

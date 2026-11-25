@@ -113,7 +113,6 @@ export async function enroll(pool: pg.Pool, keys: EnrollmentKeys, request: Enrol
     if (!lockedKey || !lockedKey.equals(verifiedKey) || !boundPublicKey(keys.enrollmentBindingKey, organizationID, locked.rows[0])) {
       return "unauthenticated";
     }
-    await client.query("DELETE FROM enrollment_requests WHERE organization_id = $1 AND created_at < now() - interval '15 minutes'", [organizationID]);
     const recorded = await client.query("INSERT INTO enrollment_requests (request_id, organization_id) VALUES ($1, $2) ON CONFLICT (request_id) DO NOTHING RETURNING request_id", [
       requestID,
       organizationID,

@@ -1,5 +1,6 @@
 import type { ManagementClient } from "@wisp-embed/sdk/managementClient";
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { AssistantEditor } from "./assistantEditor.js";
 import {
   emptyDraft,
@@ -113,6 +114,15 @@ export function OrganizationWorkspace({
     return false;
   }
 
+  async function retryList(): Promise<void> {
+    if (!api) {
+      return;
+    }
+    setLoadFailed(false);
+    setLoading(true);
+    await reload(api);
+  }
+
   function select(assistant: Assistant | undefined, draft: Draft): void {
     setSelection({ assistant, draft, errors: {} });
     setSaveBlocked(false);
@@ -190,8 +200,8 @@ export function OrganizationWorkspace({
       return;
     }
     const { document, errors } = toDocument(selection.draft);
+    setSelection((latest) => latest && { ...latest, errors });
     if (Object.keys(errors).length > 0) {
-      setSelection((latest) => latest && { ...latest, errors });
       return;
     }
     setSaving(true);
@@ -252,16 +262,23 @@ export function OrganizationWorkspace({
       </button>
     </li>
   ));
+  let listNote: ReactNode;
   if (loadFailed) {
+    listNote = (
+      <>
+        The Assistants could not be loaded.{" "}
+        <button onClick={() => void retryList()}>Retry</button>
+      </>
+    );
+  } else if (loading) {
+    listNote = "Loading…";
+  } else if (assistants.length === 0) {
+    listNote = "No Assistants yet.";
+  }
+  if (listNote) {
     list = [
-      <li key="failed" className="muted">
-        The Assistants could not be loaded.
-      </li>,
-    ];
-  } else if (!loading && assistants.length === 0) {
-    list = [
-      <li key="empty" className="muted">
-        No Assistants yet.
+      <li key="note" className="muted">
+        {listNote}
       </li>,
     ];
   }

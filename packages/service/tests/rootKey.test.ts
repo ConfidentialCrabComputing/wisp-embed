@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { verifierPurpose } from "../src/apiKeys.js";
-import { createKeyring, deriveKey, lengthPrefixed } from "../src/rootKey.js";
+import { createKeyring, deriveKey, dstackRootKey, lengthPrefixed } from "../src/rootKey.js";
 import { sessionTokenPurpose } from "../src/sessionTokens.js";
 import { vectorEndUserHash, vectorEndUserID, vectorOrganizationID, vectorOrganizationKey, vectorRoot } from "./helpers/vectors.js";
 
@@ -30,6 +30,20 @@ describe("the root key derivations", () => {
     expect(elsewhere.toString("hex")).toBe("ea7cec9a2d38d35614395685d2942dfc6052d4cf0c0b3480cbd7f6ea4dc23680");
     expect(keyring.endUserKey(otherOrganizationID, elsewhere)).not.toEqual(keyring.endUserKey(vectorOrganizationID, keyring.endUserHash(vectorOrganizationID, vectorEndUserID)));
     expect(keyring.organizationKey(otherOrganizationID)).not.toEqual(keyring.organizationKey(vectorOrganizationID));
+  });
+
+  it("takes the dstack root from one frozen path and only at 32 bytes", async () => {
+    const paths: (string | undefined)[] = [];
+    const client = (key: Uint8Array) => ({
+      getKey: async (path?: string) => {
+        paths.push(path);
+        return { __name__: "GetKeyResponse" as const, key, signature_chain: [] };
+      },
+    });
+    expect(await dstackRootKey(client(new Uint8Array(32).fill(7)))).toEqual(Buffer.alloc(32, 7));
+    expect(paths).toEqual(["wisp-embed/root-key/v1"]);
+    await expect(dstackRootKey(client(new Uint8Array(31)))).rejects.toThrow("32-byte");
+    await expect(dstackRootKey(client(new Uint8Array(64)))).rejects.toThrow("32-byte");
   });
 
   it("derives nothing in common from another root", () => {

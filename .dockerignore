@@ -1,0 +1,10 @@
+.git
+.claude
+**/node_modules
+**/dist
+**/coverage
+**/models
+**/.env
+**/.env.*
+docs
+evals

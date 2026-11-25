@@ -391,6 +391,8 @@ pnpm --filter @wisp-embed/service start
 |---|---|
 | `DATABASE_URL` | PostgreSQL. At boot the service checks it with `SELECT 1` and applies `migrations/*.sql` under an advisory lock, waiting as long as another instance migrates. |
 | `ROOT_KEY` | 64 hex characters. API key verifiers, Session Tokens and every stored ciphertext derive from it, so changing it invalidates every key and token and leaves stored content unreadable. |
+| `ROOT_KEY_SOURCE` | `env` (default) reads `ROOT_KEY`. `dstack` is production: the root is dstack's key at `wisp-embed/root-key/v1`, the same for every image the application contract allows, and startup fails when dstack does not give 32 bytes. With `dstack` the service refuses `ROOT_KEY`, `DSTACK_ENDPOINT`, `DSTACK_SIMULATOR_ENDPOINT`, `PROXY_ATTESTATION=off` and a `DATABASE_URL` without `sslmode=verify-full`. |
+| `SILENT_MODE` | `on` runs the image without listening or touching the database: the deploy pause between capturing the quote and the pins reaching browsers. It still asks dstack for the root key. Default `off`. |
 | `OPERATOR_TOKEN` | At least 32 characters; unset closes the operator routes. |
 | `MEMBER_JWT_ISSUER`, `MEMBER_JWKS_URL`, `MEMBER_JWT_AUDIENCE`, `CONSOLE_ORIGINS` | Member sign-in: the issuer of the Console's own Clerk application, its JWKS URL, the Console JWT template's audience, and the comma-separated Console origins. All unset disables Member sign-in; setting only some refuses startup. |
 | `PROXY_URL` | wisp-proxy origin, https (http only on loopback). |

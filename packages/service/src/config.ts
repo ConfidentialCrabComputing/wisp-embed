@@ -24,7 +24,15 @@ function isRemote(value: string): boolean {
   return URL.canParse(value) && !loopbackHosts.has(new URL(value).hostname);
 }
 
-const pinsPublicKey = z.string().transform((value, context) => {
+function verifiesDatabaseCertificate(value: string): boolean {
+  if (!URL.canParse(value)) {
+    return false;
+  }
+  const modes = new URL(value).searchParams.getAll("sslmode");
+  return modes.length === 1 && modes[0] === "verify-full";
+}
+
+const pinsPublicKey =z.string().transform((value, context) => {
   try {
     return toEd25519PublicKeyPem(value);
   } catch {
@@ -99,10 +107,14 @@ const environmentSchema = z.object({
   HANDSHAKE_BURST: z.coerce.number().int().positive().default(defaultChannelLimits.handshakeBurst),
   MAX_PENDING_QUOTES: z.coerce.number().int().positive().default(defaultChannelLimits.maxPendingQuotes),
   DSTACK_ENDPOINT: z.string().min(1).optional(),
+  DSTACK_SIMULATOR_ENDPOINT: z.string().optional(),
+  ROOT_KEY_SOURCE: z.enum(["env", "dstack"]).default("env"),
   ROOT_KEY: z
     .string()
     .regex(/^[0-9a-fA-F]{64}$/)
-    .transform((value) => Buffer.from(value, "hex")),
+    .transform((value) => Buffer.from(value, "hex"))
+    .optional(),
+  SILENT_MODE: z.enum(["on", "off"]).default("off"),
   OPERATOR_TOKEN: z.string().min(32).optional(),
   PROXY_ATTESTATION: z.enum(["on", "off"]).default("on"),
   PROXY_PINS_URL: endpoint.default(runtimePinsURL),
@@ -122,6 +134,23 @@ const environmentSchema = z.object({
 }).superRefine((values, context) => {
   if (values.PROXY_ATTESTATION === "off" && isRemote(values.PROXY_URL)) {
     context.addIssue({ code: "custom", path: ["PROXY_ATTESTATION"], message: "off only when PROXY_URL is on 127.0.0.1, localhost or [::1]" });
+  }
+  if (values.ROOT_KEY_SOURCE === "env" && values.ROOT_KEY === undefined) {
+    context.addIssue({ code: "custom", path: ["ROOT_KEY"], message: "required unless ROOT_KEY_SOURCE is dstack" });
+  }
+  if (values.ROOT_KEY_SOURCE === "dstack") {
+    const refused = { ROOT_KEY: values.ROOT_KEY, DSTACK_ENDPOINT: values.DSTACK_ENDPOINT, DSTACK_SIMULATOR_ENDPOINT: values.DSTACK_SIMULATOR_ENDPOINT };
+    for (const [name, value] of Object.entries(refused)) {
+      if (value !== undefined) {
+        context.addIssue({ code: "custom", path: [name], message: "refused when ROOT_KEY_SOURCE is dstack" });
+      }
+    }
+    if (!verifiesDatabaseCertificate(values.DATABASE_URL)) {
+      context.addIssue({ code: "custom", path: ["DATABASE_URL"], message: "must carry sslmode=verify-full when ROOT_KEY_SOURCE is dstack" });
+    }
+    if (values.PROXY_ATTESTATION === "off") {
+      context.addIssue({ code: "custom", path: ["PROXY_ATTESTATION"], message: "must be on when ROOT_KEY_SOURCE is dstack" });
+    }
   }
   const memberSettings = { MEMBER_JWT_ISSUER: values.MEMBER_JWT_ISSUER, MEMBER_JWKS_URL: values.MEMBER_JWKS_URL, MEMBER_JWT_AUDIENCE: values.MEMBER_JWT_AUDIENCE, CONSOLE_ORIGINS: values.CONSOLE_ORIGINS };
   if (Object.values(memberSettings).some((value) => value !== undefined)) {
@@ -147,7 +176,8 @@ export interface ServiceConfig {
   retentionSweepMs: number;
   channelLimits: ChannelLimits;
   dstackEndpoint: string | undefined;
-  rootKey: Buffer;
+  rootKey: Buffer | "dstack";
+  silent?: boolean;
   operatorToken: string | undefined;
   proxyAttestation: ProxyAttestationSettings | "off";
   embeddingModelDirectory: string;
@@ -198,7 +228,7 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
       maxPendingQuotes: values.MAX_PENDING_QUOTES,
     },
     dstackEndpoint: values.DSTACK_ENDPOINT,
-    rootKey: values.ROOT_KEY,
+    rootKey: values.ROOT_KEY ?? "dstack",
     operatorToken: values.OPERATOR_TOKEN,
     proxyAttestation: proxyAttestation(values),
     embeddingModelDirectory: values.EMBEDDING_MODEL_DIR,
@@ -206,6 +236,9 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     knowledgeCacheBytes: values.KNOWLEDGE_CACHE_BYTES,
     transcription: { ...values.TRANSCRIPTION_MODEL, timeoutMs: values.TRANSCRIPTION_TIMEOUT_MS },
   };
+  if (values.SILENT_MODE === "on") {
+    config.silent = true;
+  }
   if (values.MEMBER_JWT_ISSUER && values.MEMBER_JWKS_URL && values.MEMBER_JWT_AUDIENCE && values.CONSOLE_ORIGINS) {
     config.memberAuth = { issuer: values.MEMBER_JWT_ISSUER, jwksURL: values.MEMBER_JWKS_URL, audience: values.MEMBER_JWT_AUDIENCE, origins: values.CONSOLE_ORIGINS };
   }

@@ -34,7 +34,7 @@ function exited(child: ChildProcess): Promise<void> {
  * on the same port, database and root key.
  */
 export async function startChildService(config: ServiceConfig): Promise<ChildService> {
-  const child = fork(entry, [JSON.stringify({ ...config, rootKey: config.rootKey.toString("hex") })], { cwd: servicePackage, execArgv: ["--import", "tsx"], stdio: ["ignore", "ignore", "inherit", "ipc"] });
+  const child = fork(entry, [JSON.stringify({ ...config, rootKey: Buffer.from(config.rootKey).toString("hex") })], { cwd: servicePackage, execArgv: ["--import", "tsx"], stdio: ["ignore", "ignore", "inherit", "ipc"] });
   const url = await new Promise<string>((resolve, reject) => {
     child.once("message", (message: { url: string }) => resolve(message.url));
     child.once("exit", (code) => reject(new Error(`The child service exited with ${code}`)));

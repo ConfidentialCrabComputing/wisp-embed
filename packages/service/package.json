@@ -12,6 +12,7 @@
   },
   "scripts": {
     "start": "tsx --env-file-if-exists=.env src/main.ts",
+    "build": "esbuild src/main.ts src/knowledgeWorker.ts --bundle --platform=node --format=esm --target=node22 --packages=external --alias:@wisp-embed/protocol=../protocol/src --outdir=dist",
     "typecheck": "tsc -p tsconfig.json",
     "fetch-model": "tsx scripts/fetchModel.ts",
     "test": "pnpm fetch-model && vitest run",
@@ -50,6 +51,7 @@
     "@wisp-embed/react": "workspace:*",
     "@wisp-embed/sdk": "workspace:*",
     "@wisp-embed/server": "workspace:*",
+    "esbuild": "0.28.2",
     "jsdom": "30.1.3",
     "playwright": "1.60.0",
     "react": "19.2.9",

@@ -32,6 +32,7 @@ const running = () => json(record([entry(1, "t1", { kind: "endUserMessage", text
 const posts = (urls: string[]) => urls.filter((url) => url.startsWith("POST")).length;
 const reads = (urls: string[]) => urls.filter((url) => url.startsWith("GET")).length;
 const sentIDs = (count: number) => Array.from({ length: count }, (_unused, index) => sentMessageID(index));
+const sent = (bodies: string[]) => bodies.filter((body) => body !== "").map((body) => JSON.parse(body) as { contextualUpdates?: string[] });
 
 afterEach(() => {
   vi.useRealTimers();
@@ -156,6 +157,17 @@ describe("a Turn whose answer was lost", () => {
     expect(posts(waiting.urls)).toBe(1);
   });
 
+  it("stops the wait when the client closes, without another read or send", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const waiting = scripted([dropped, running]);
+    const pending = waiting.conversation.sendMessage("Hi");
+    await advance(100);
+    waiting.client.close();
+    expect(await pending).toEqual({ status: "failed", reason: "aborted" });
+    await advance(4_000);
+    expect([posts(waiting.urls), reads(waiting.urls)]).toEqual([1, 1]);
+  });
+
   it("creating its Conversation, stays creating while named running on an absent one, and is interrupted once a 404 ends the wait", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const runningAlone = () => json(record([], sentMessageID(0)));
@@ -204,5 +216,28 @@ describe("a Turn's other answers", () => {
     const { conversation, urls } = scripted([refused(409, "toolResultsRequired"), stale, () => sse([started("t1"), ...completed("Closed")]), () => sse([started("t2"), ...completed("Hello")])]);
     expect(await conversation.sendMessage("Hi")).toEqual({ status: "completed", text: "Hello" });
     expect([posts(urls), new Set(sentIDs(3)).size]).toEqual([3, 3]);
+  });
+
+  it("sends the refused message after recovery shows its closing results Turn completed", async () => {
+    const stale = () => json(record([entry(1, "t0", { kind: "endUserMessage", text: "Before" }), entry(2, "t0", { kind: "toolCalls", text: "", calls: [storedCall], outstanding: true })]));
+    const closed = () => json(record([
+      entry(1, "t0", { kind: "endUserMessage", text: "Before" }),
+      entry(2, "t0", { kind: "toolCalls", text: "", calls: [storedCall], outstanding: true }),
+      entry(3, "t0", { kind: "assistantMessage", text: "Closed", messageID: sentMessageID(1) }),
+    ]));
+    const { conversation, urls } = scripted([refused(409, "toolResultsRequired"), stale, dropped, closed, () => sse([started("t2"), ...completed("Hello")])]);
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "completed", text: "Hello" });
+    expect([posts(urls), new Set(sentIDs(3)).size]).toEqual([3, 3]);
+  });
+
+  it("drops Contextual Updates once a recovery read shows the opening entry, even when its wait fails", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { client, bodies } = scripted([dropped, running, refused(500, "storedDataIntegrity"), () => sse([started("t2"), ...completed("Again")])]);
+    const conversation = client.startConversation({ contextualUpdates: ["a"] });
+    const pending = conversation.sendMessage("Hi");
+    await advance(2_100);
+    expect(await pending).toEqual({ status: "failed", reason: "refused", httpStatus: 500, code: "storedDataIntegrity" });
+    expect(await conversation.sendMessage("Again")).toEqual({ status: "completed", text: "Again" });
+    expect(sent(bodies).map((body) => body.contextualUpdates)).toEqual([["a"], undefined]);
   });
 });

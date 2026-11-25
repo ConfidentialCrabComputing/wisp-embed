@@ -17,6 +17,7 @@ export interface InnerApp {
 export interface TunnelOptions {
   table: ChannelTable;
   innerApp: InnerApp;
+  onInnerRequest?: (request: Request) => void;
   maxOpenResponses: number;
   maxPendingUploads: number;
   uploadIdleMs: number;
@@ -95,6 +96,7 @@ export function createTunnel(options: TunnelOptions): Tunnel {
     if (late) {
       return late;
     }
+    options.onInnerRequest?.(request);
     openResponses += 1;
     const release = options.table.hold(channel);
     const response = Promise.resolve(request).then((inner) => options.innerApp.fetch(inner));

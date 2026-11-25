@@ -5,10 +5,7 @@ const flat = { boxShadow: "none !important" };
 const font = "satoshi, ui-sans-serif, system-ui, sans-serif";
 const controlBorder = "1px solid #d9d3c7 !important";
 const popover = { boxShadow: "0 8px 24px rgb(16 15 13 / 0.12)" };
-const focusRing = {
-  borderColor: "#100f0d !important",
-  boxShadow: "0 0 0 3px rgba(255, 193, 109, 0.5) !important",
-};
+const focusOutline = { outline: "2px solid #100f0d", outlineOffset: "2px" };
 
 export const clerkAppearance: ComponentProps<
   typeof ClerkProvider
@@ -43,9 +40,9 @@ export const clerkAppearance: ComponentProps<
       borderRadius: "999px",
       fontWeight: 600,
       "&:hover, &:focus": { background: "#f5b763" },
-      "&:focus-visible": { outline: "2px solid #100f0d", outlineOffset: "2px" },
+      "&:focus-visible": focusOutline,
     },
-    formFieldInput: { ...flat, border: controlBorder, "&:focus": focusRing },
+    formFieldInput: { ...flat, border: controlBorder, "&:focus": { ...focusOutline, borderColor: "#100f0d !important" } },
     socialButtonsBlockButton: {
       ...flat,
       border: controlBorder,

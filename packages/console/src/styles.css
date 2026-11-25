@@ -26,6 +26,7 @@ h1, h2, h3 { letter-spacing: -.03em; margin: 0; }
 form { display: grid; gap: 1.25rem; }
 .field label { display: grid; font-weight: 700; gap: .45rem; }
 .field-error { color: #9b2c14; font-size: .9rem; margin: .35rem 0 0; }
+.field label > .field-error { font-weight: 400; margin: 0; }
 input, textarea, select { background: #fffdf8; border: 1px solid #b5b1a5; border-radius: .45rem; padding: .7rem; }
 input[type="checkbox"] { justify-self: start; width: auto; }
 textarea { min-height: 7rem; resize: vertical; }

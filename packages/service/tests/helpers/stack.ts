@@ -46,6 +46,7 @@ export interface Stack {
   client: AssistantClient;
   conversation: Conversation;
   sdkRequests: { url: string; headers: string; body: string; responseHeaders: string }[];
+  innerRequests: { method: string; path: string }[];
   promptVariables: Record<string, string>;
   token: () => Promise<string>;
   close: () => Promise<void>;
@@ -84,8 +85,8 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
   };
 }
 
-export function startTestService(config: ServiceConfig, log: ServiceLogSink = () => undefined): Promise<RunningService> {
-  return startService(config, log, { quoteSource: fakeQuoteSource() });
+export function startTestService(config: ServiceConfig, log: ServiceLogSink = () => undefined, onInnerRequest?: (request: Request) => void): Promise<RunningService> {
+  return startService(config, log, { quoteSource: fakeQuoteSource(), onInnerRequest });
 }
 
 export function postTurn(serviceURL: string, path: string, body: string, token: string, headers: Record<string, string> = {}): Promise<Response> {
@@ -123,7 +124,10 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: S
       logs.push(record);
     }
   };
-  const service = await startTestService(serviceConfig(fake, overrides), log ?? collect);
+  const innerRequests: Stack["innerRequests"] = [];
+  const service = await startTestService(serviceConfig(fake, overrides), log ?? collect, (request) => {
+    innerRequests.push({ method: request.method, path: new URL(request.url).pathname });
+  });
   const organization = await createTestOrganization(service.url);
   const key = organization.apiKey.key;
   const assistant = await createTestAssistant(service.url, key);
@@ -153,6 +157,7 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: S
     client,
     conversation,
     sdkRequests,
+    innerRequests,
     promptVariables,
     token: async () => (await mint()).token,
     close: async () => {

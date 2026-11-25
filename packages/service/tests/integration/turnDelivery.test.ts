@@ -124,10 +124,17 @@ describe("delivering a Turn through a faulty channel", () => {
   it("carries on from the stored Turn after a lost answer or an HTML page, with one model call each and no second send", async () => {
     for (const fault of ["lostAfter", "html"] as const) {
       stack.fake.set({ frameDelayMs: 20 });
-      const { client } = faultyClient([fault]);
+      const { client, tunnels } = faultyClient([fault]);
       const conversation = client.startConversation();
+      stack.innerRequests.length = 0;
       expect(await conversation.sendMessage("Hi"), fault).toEqual({ status: "completed", text: "Hello world" });
-      expect(await messagesOf(conversation.conversationID), fault).toBe(2);
+      const conversationPath = `/v1/assistants/${stack.assistant.assistantID}/conversations/${conversation.conversationID}`;
+      expect(stack.innerRequests.filter(({ path }) => path.startsWith(conversationPath)).map(({ method, path }) => `${method} ${path}`), fault).toEqual([
+        `POST ${conversationPath}/turns`,
+        `GET ${conversationPath}`,
+        `GET ${conversationPath}`,
+      ]);
+      expect([tunnels(), await messagesOf(conversation.conversationID)], fault).toEqual([3, 2]);
       client.close();
     }
     expect(modelRequests(stack.fake)).toHaveLength(2);

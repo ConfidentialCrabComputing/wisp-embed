@@ -27,6 +27,7 @@ type Sent = { kind: "answered"; end: TurnEnd } | { kind: "rejected" | "lost"; fa
 type Recovery = { kind: "read"; record: ConversationRecord } | { kind: "absent" } | { kind: "incomplete"; failure: RequestFailed };
 
 const waitMs = 2_000;
+const recoveryReadTimeoutMs = 10_000;
 
 const lostReasons: readonly string[] = ["responseLost", "streamBroken"];
 
@@ -75,8 +76,10 @@ async function transmit(target: DeliveryTarget, delivery: Delivery, options: Del
 }
 
 async function recoveryRead(target: DeliveryTarget, delivery: Delivery, signal: AbortSignal | undefined): Promise<Recovery> {
+  const timeout = AbortSignal.timeout(recoveryReadTimeoutMs);
+  const stopped = anySignal(target.transport.closing, signal);
   try {
-    return { kind: "read", record: await target.fetchRecord(signal, false) };
+    return { kind: "read", record: await target.fetchRecord(anySignal(timeout, stopped), false) };
   } catch (error) {
     if (!(error instanceof RequestFailed)) {
       throw error;
@@ -104,6 +107,9 @@ async function follow(target: DeliveryTarget, delivery: Delivery, record: Conver
   const stopped = anySignal(target.transport.closing, options.signal);
   let current = record;
   let announced = false;
+  if (current.entries.some((entry) => entry.messageID === delivery.messageID)) {
+    delivery.stored();
+  }
   while (current.runningMessageID === delivery.messageID) {
     if (!announced) {
       announced = true;
@@ -115,12 +121,18 @@ async function follow(target: DeliveryTarget, delivery: Delivery, record: Conver
     }
     const read = await recoveryRead(target, delivery, options.signal);
     if (read.kind === "incomplete") {
+      if (stopped.aborted) {
+        return aborted;
+      }
       return failedOutcome(read.failure);
     }
     if (read.kind === "absent") {
       return storedOutcome(undefined, delivery.messageID);
     }
     current = read.record;
+    if (current.entries.some((entry) => entry.messageID === delivery.messageID)) {
+      delivery.stored();
+    }
   }
   if (current.entries.some((entry) => entry.messageID === delivery.messageID)) {
     delivery.stored();
@@ -151,8 +163,20 @@ interface Delivered {
   tokenExpired: boolean;
 }
 
-async function sendOnce(target: DeliveryTarget, draft: TurnDraft, options: DeliveryOptions, own: (turnID: string) => void): Promise<Delivered> {
-  const delivery = deliver(target.state, draft);
+async function sendOnce(target: DeliveryTarget, draft: TurnDraft, options: DeliveryOptions, own: (turnID: string) => void, onStored?: () => void): Promise<Delivered> {
+  const initialDelivery = deliver(target.state, draft);
+  let stored = false;
+  const delivery: Delivery = {
+    ...initialDelivery,
+    stored: () => {
+      if (stored) {
+        return;
+      }
+      stored = true;
+      initialDelivery.stored();
+      onStored?.();
+    },
+  };
   try {
     options.onEvent?.({ kind: "turn.sending", messageID: delivery.messageID });
     const first = await transmit(target, delivery, options, own);
@@ -194,14 +218,14 @@ function tokenExpiredEnd(end: TurnEnd): boolean {
  * expired is sent once more, with the fresh token, as a new Turn with its own
  * message id and sends.
  */
-export async function deliverTurn(target: DeliveryTarget, draft: TurnDraft, options: DeliveryOptions, own: (turnID: string) => void): Promise<TurnEnd> {
+export async function deliverTurn(target: DeliveryTarget, draft: TurnDraft, options: DeliveryOptions, own: (turnID: string) => void, onStored?: () => void): Promise<TurnEnd> {
   const { statusFeed } = target.transport;
   const token = statusFeed.begin();
   const settle = claimCreation(target.state);
   try {
-    let sent = await sendOnce(target, draft, options, own);
+    let sent = await sendOnce(target, draft, options, own, onStored);
     if (sent.tokenExpired) {
-      sent = await sendOnce(target, draft, options, own);
+      sent = await sendOnce(target, draft, options, own, onStored);
     }
     statusFeed.observe(token, turnStatus(sent.end), "turn");
     return sent.end;

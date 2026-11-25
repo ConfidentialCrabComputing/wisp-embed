@@ -56,9 +56,8 @@ function activePinSets(schema: AttestationSchema, text: string): ExpectedPinSet[
  * with a rejection handler so neither can reject unhandled. The handshake's
  * signal, aborted by its timer, stops the quote check between its stages,
  * and HANDSHAKE_WAIT is compared on the wall clock before each step here,
- * so none of them starts after it. Before verify settles, it stops the
- * quote check and waits for its end, so no collateral request continues
- * after a refusal or a failure.
+ * so none of them starts after it. Before verify settles, it aborts the
+ * quote check, so no collateral request starts after a refusal or a failure.
  * Whatever did not complete (the library not loading, the pins
  * or the collateral not fetched, HANDSHAKE_WAIT passed) throws, which the
  * handshake reports as channelFailed; anything that completed and does not
@@ -79,10 +78,7 @@ export function embedVerifier(fetcher: ServiceSettings["fetch"]): Verifier {
       }
       const stopCheck = new AbortController();
       const quoteCheck = schema.loadDcapVerifyQuote(embedPCCSURL)(rawQuote, AbortSignal.any([signal, stopCheck.signal]));
-      const checkEnded = quoteCheck.then(
-        () => undefined,
-        () => undefined,
-      );
+      void quoteCheck.catch(() => undefined);
       try {
         const pinsBody = await abortable(pins, signal);
         stopIfLate(evidence);
@@ -120,7 +116,6 @@ export function embedVerifier(fetcher: ServiceSettings["fetch"]): Verifier {
         return result.status === schema.AttestationStatus.Verified;
       } finally {
         stopCheck.abort();
-        await checkEnded;
       }
     },
   };

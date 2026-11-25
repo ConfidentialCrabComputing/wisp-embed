@@ -56,7 +56,9 @@ function activePinSets(schema: AttestationSchema, text: string): ExpectedPinSet[
  * with a rejection handler so neither can reject unhandled. The handshake's
  * signal, aborted by its timer, stops the quote check between its stages,
  * and HANDSHAKE_WAIT is compared on the wall clock before each step here,
- * so none of them starts after it.
+ * so none of them starts after it. Before verify settles, it stops the
+ * quote check and waits for its end, so no collateral request continues
+ * after a refusal or a failure.
  * Whatever did not complete (the library not loading, the pins
  * or the collateral not fetched, HANDSHAKE_WAIT passed) throws, which the
  * handshake reports as channelFailed; anything that completed and does not
@@ -75,42 +77,51 @@ export function embedVerifier(fetcher: ServiceSettings["fetch"]): Verifier {
       if (!rawQuote) {
         return false;
       }
-      const quoteCheck = schema.loadDcapVerifyQuote(embedPCCSURL)(rawQuote, signal);
-      void quoteCheck.catch(() => undefined);
-      const pinsBody = await abortable(pins, signal);
-      stopIfLate(evidence);
-      const expected = activePinSets(schema, pinsBody);
-      if (expected.length === 0) {
-        return false;
-      }
-      let verification: QuoteVerification | undefined;
-      let failure: unknown;
-      try {
-        verification = await abortable(quoteCheck, signal);
-      } catch (error) {
-        if (signal.aborted || schema.isCollateralFetchError(error) || schema.isVerifierLoadError(error)) {
-          throw error;
-        }
-        failure = error;
-      }
-      stopIfLate(evidence);
-      const result = await schema.verifyAttestation(
-        {
-          response: { quote: evidence.quote, event_log: evidence.eventLog, info: { compose_hash: evidence.info.composeHash, app_compose: evidence.info.appCompose } },
-          nonce: hex(evidence.nonce),
-          expected,
-          reportDataBinding: evidence.expectedKeyHash,
-        },
-        {
-          verifyQuote: async () => {
-            if (verification === undefined) {
-              throw failure;
-            }
-            return verification;
-          },
-        },
+      const stopCheck = new AbortController();
+      const quoteCheck = schema.loadDcapVerifyQuote(embedPCCSURL)(rawQuote, AbortSignal.any([signal, stopCheck.signal]));
+      const checkEnded = quoteCheck.then(
+        () => undefined,
+        () => undefined,
       );
-      return result.status === schema.AttestationStatus.Verified;
+      try {
+        const pinsBody = await abortable(pins, signal);
+        stopIfLate(evidence);
+        const expected = activePinSets(schema, pinsBody);
+        if (expected.length === 0) {
+          return false;
+        }
+        let verification: QuoteVerification | undefined;
+        let failure: unknown;
+        try {
+          verification = await abortable(quoteCheck, signal);
+        } catch (error) {
+          if (signal.aborted || schema.isCollateralFetchError(error) || schema.isVerifierLoadError(error)) {
+            throw error;
+          }
+          failure = error;
+        }
+        stopIfLate(evidence);
+        const result = await schema.verifyAttestation(
+          {
+            response: { quote: evidence.quote, event_log: evidence.eventLog, info: { compose_hash: evidence.info.composeHash, app_compose: evidence.info.appCompose } },
+            nonce: hex(evidence.nonce),
+            expected,
+            reportDataBinding: evidence.expectedKeyHash,
+          },
+          {
+            verifyQuote: async () => {
+              if (verification === undefined) {
+                throw failure;
+              }
+              return verification;
+            },
+          },
+        );
+        return result.status === schema.AttestationStatus.Verified;
+      } finally {
+        stopCheck.abort();
+        await checkEnded;
+      }
     },
   };
 }

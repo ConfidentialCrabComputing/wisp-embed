@@ -1,0 +1,84 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { loadCatalogue } from "../src/catalogue.js";
+import { parseConfig } from "../src/config.js";
+
+interface VerdictPair {
+  pairID: string;
+  provider: string;
+  model: string;
+  status: string;
+  rates: { inputPerMillion: number; cachedInputPerMillion: number | null; outputPerMillion: number };
+  region: { name: string | null; provenance: { source: string; retrievedAt: string } };
+}
+
+interface Verdict {
+  baseline: string;
+  decision: string;
+  defaultModel: string;
+  models: { model: string; label: string; listed: boolean; pairIDs: string[] }[];
+  pairs: VerdictPair[];
+}
+
+interface EvaluatedCatalogue {
+  providers: { id: string; models: { id: string; capabilities: string[]; contextLength: number }[] }[];
+}
+
+function readJSON<T>(relativePath: string): T {
+  return JSON.parse(readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8")) as T;
+}
+
+const committed = readJSON<{ verdict: string }>("../catalogue.json");
+const verdict = readJSON<Verdict>(`../../../${committed.verdict}`);
+const evaluatedCatalogue = readJSON<EvaluatedCatalogue>(`../../../${committed.verdict.replace(/verdict\.json$/, "catalogue.json")}`);
+const baseline = readJSON<{ settings: { maxTokens: number } }>(`../../../evals/chat/${verdict.baseline}/manifest.json`);
+
+describe("the committed production catalogue", () => {
+  const environment = { DATABASE_URL: "postgres://x", PROXY_URL: "https://proxy.example", OIDC_ISSUER: "https://clerk.example", OIDC_CLIENT_ID: "c", PROXY_REFRESH_TOKEN: "r", ROOT_KEY: "ab".repeat(32) };
+  const catalogue = loadCatalogue(parseConfig(environment).modelCataloguePath);
+
+  it("is the default configuration and lists exactly the models the evaluation verdict passed, in its order, keeping qwen3-8-27b as default over the verdict's kimi-k2-6", () => {
+    expect(verdict.decision).toBe("default");
+    expect(catalogue.models.map((model) => model.modelID)).toEqual(verdict.models.filter((model) => model.listed).map((model) => model.model));
+    expect([verdict.defaultModel, catalogue.defaultModel.modelID]).toEqual(["kimi-k2-6", "qwen3-8-27b"]);
+    for (const model of catalogue.models) {
+      expect(model.label).toBe(verdict.models.find((entry) => entry.model === model.modelID)?.label);
+    }
+  });
+
+  it("routes each model only to its evaluated, passing pairs, with their published rates and regions", () => {
+    for (const model of catalogue.models) {
+      const listed = verdict.models.find((entry) => entry.model === model.modelID);
+      expect(model.providers.map((provider) => `${provider.providerID}:${model.modelID}`)).toEqual(listed?.pairIDs);
+      for (const provider of model.providers) {
+        const pair = verdict.pairs.find((entry) => entry.pairID === `${provider.providerID}:${model.modelID}`);
+        expect(pair?.status).toBe("pass");
+        expect(provider.rates).toEqual(pair?.rates);
+        expect({ region: provider.region, source: provider.regionSource, retrievedAt: provider.regionRetrievedAt }).toEqual({
+          region: pair?.region.name,
+          source: pair?.region.provenance.source,
+          retrievedAt: pair?.region.provenance.retrievedAt,
+        });
+      }
+    }
+  });
+
+  it("names the latest verdict, answers within the evaluated output tokens and gives each model the smallest context of its providers", () => {
+    expect(committed.verdict).toBe("evals/chat/results/catalogue-2026-11-19/verdict.json");
+    expect(catalogue.outputTokens).toBe(baseline.settings.maxTokens);
+    for (const model of catalogue.models) {
+      const contexts = model.providers.map((provider) => evaluatedCatalogue.providers.find((entry) => entry.id === provider.providerID)?.models.find((entry) => entry.id === model.modelID)?.contextLength ?? 0);
+      expect(model.contextTokens).toBe(Math.min(...contexts));
+    }
+  });
+
+  it("claims image support only when every evaluated provider of the model reads images", () => {
+    for (const model of catalogue.models) {
+      const capabilities = model.providers.map(
+        (provider) => evaluatedCatalogue.providers.find((entry) => entry.id === provider.providerID)?.models.find((entry) => entry.id === model.modelID)?.capabilities ?? [],
+      );
+      expect(model.images).toBe(capabilities.every((entry) => entry.includes("images")));
+    }
+  });
+});

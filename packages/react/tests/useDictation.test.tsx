@@ -1,0 +1,123 @@
+import { act, render, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { installFakeMicrophone } from "../../sdk/tests/helpers/fakeMicrophone.js";
+import type { FakeMicrophone } from "../../sdk/tests/helpers/fakeMicrophone.js";
+import type { StatusValue } from "../src/conversationStatus.js";
+import { useConversationStatus } from "../src/useConversationStatus.js";
+import { useDictation } from "../src/useDictation.js";
+import type { UseDictationValue } from "../src/useDictation.js";
+import { fakeService, providerFor } from "./helpers.js";
+
+let microphone: FakeMicrophone | undefined;
+
+afterEach(() => {
+  microphone?.uninstall();
+  microphone = undefined;
+});
+
+const seen: Record<string, UseDictationValue | undefined> = {};
+
+function Field({ name }: { name: string }) {
+  seen[name] = useDictation();
+  return <input readOnly value={seen[name]?.text ?? ""} aria-label={name} />;
+}
+
+function Page({ second }: { second: boolean }) {
+  return (
+    <>
+      <Field name="first" />
+      {second && <Field name="second" />}
+    </>
+  );
+}
+
+describe("useDictation", () => {
+  it("refuses dictationOff without asking for the microphone when the Assistant has dictation off", async () => {
+    const service = fakeService();
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page second={false} />, { wrapper: providerFor(service) });
+    let result: unknown;
+    await act(async () => {
+      result = await seen.first?.start();
+    });
+    expect([result, seen.first?.result, seen.first?.status, microphone.requests]).toEqual([{ kind: "refused", reason: "dictationOff" }, { kind: "refused", reason: "dictationOff" }, "idle", 0]);
+  });
+
+  it("records, shows the level, puts the text in the field, clears it on a new start, and is cancelled only by the unmount of the component that started it", async () => {
+    const service = fakeService();
+    service.dictation = true;
+    service.others.push(() => Response.json({ text: "Create a payment link" }));
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]), level: 0.4 });
+    const view = render(<Page second />, { wrapper: providerFor(service) });
+    await act(async () => {
+      expect(await seen.first?.start()).toBeUndefined();
+    });
+    await waitFor(() => expect(seen.second?.status).toBe("recording"));
+    await act(async () => {
+      expect(await seen.second?.start()).toBeUndefined();
+    });
+    await waitFor(() => expect(seen.first?.inputLevel).toBeGreaterThan(0));
+    expect(seen.first?.getInputVolume()).toBe(seen.first?.inputLevel);
+    view.rerender(<Page second={false} />);
+    expect(seen.first?.status).toBe("recording");
+    act(() => {
+      seen.first?.stop();
+    });
+    await waitFor(() => expect(seen.first?.status).toBe("idle"));
+    expect([seen.first?.text, (view.getByLabelText("first") as HTMLInputElement).value]).toEqual(["Create a payment link", "Create a payment link"]);
+    await act(async () => {
+      await seen.first?.start();
+    });
+    expect(seen.first?.text).toBe("");
+    const stopped = microphone.stoppedTracks;
+    view.unmount();
+    expect(microphone.stoppedTracks).toBeGreaterThan(stopped);
+  });
+
+  it("shows a busy transcription as unavailable until the retry time it gave", async () => {
+    const service = fakeService();
+    service.dictation = true;
+    service.others.push(() => Response.json({ error: "busy" }, { status: 503, headers: { "retry-after": "5" } }));
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    let status: StatusValue | undefined;
+    function Status() {
+      status = useConversationStatus();
+      return null;
+    }
+    render(
+      <>
+        <Page second={false} />
+        <Status />
+      </>,
+      { wrapper: providerFor(service) },
+    );
+    await act(async () => {
+      await seen.first?.start();
+    });
+    await waitFor(() => expect(seen.first?.status).toBe("recording"));
+    act(() => {
+      seen.first?.stop();
+    });
+    await waitFor(() => expect(seen.first?.result).toMatchObject({ kind: "refused", reason: "busy", retryAt: expect.any(String) }));
+    expect(status).toEqual({ status: "unavailable", retryAt: expect.any(String) });
+  });
+
+  it("records when a child starts dictating in its first effect, before the provider attaches its client", async () => {
+    const service = fakeService();
+    service.dictation = true;
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    let status = "";
+    function AutoStart() {
+      const dictation = useDictation();
+      status = dictation.status;
+      const { start } = dictation;
+      useEffect(() => {
+        void start();
+      }, [start]);
+      return null;
+    }
+    render(<AutoStart />, { wrapper: providerFor(service, { strict: true }) });
+    await waitFor(() => expect(status).toBe("recording"));
+  });
+});

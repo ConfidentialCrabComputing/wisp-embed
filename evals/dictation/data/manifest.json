@@ -1,0 +1,2292 @@
+{
+  "version": 1,
+  "clips": [
+    {
+      "clipID": "en-1-sarah.webm",
+      "language": "en",
+      "file": "clips/en-1-sarah.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 3.76,
+      "reference": "Create a payment link for Northwind Bakery for {450 euros|€450|450 €}.",
+      "voice": "sarah",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice sarah, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-1-george.mp4",
+      "language": "en",
+      "file": "clips/en-1-george.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 4.04,
+      "reference": "Create a payment link for Northwind Bakery for {450 euros|€450|450 €}.",
+      "voice": "george",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice george, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-2-charlie.mp4",
+      "language": "en",
+      "file": "clips/en-2-charlie.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2,
+      "reference": "How much did we refund last week?",
+      "voice": "charlie",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice charlie, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-2-alice.webm",
+      "language": "en",
+      "file": "clips/en-2-alice.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.37,
+      "reference": "How much did we refund last week?",
+      "voice": "alice",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice alice, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-3-sarah.webm",
+      "language": "en",
+      "file": "clips/en-3-sarah.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 4.92,
+      "reference": "Send invoice KS-2026-0419 to Kestrel Logistics.",
+      "voice": "sarah",
+      "tags": [
+        "entity",
+        "code"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice sarah, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-3-george.mp4",
+      "language": "en",
+      "file": "clips/en-3-george.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 5.34,
+      "reference": "Send invoice KS-2026-0419 to Kestrel Logistics.",
+      "voice": "george",
+      "tags": [
+        "entity",
+        "code"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice george, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-4-charlie.mp4",
+      "language": "en",
+      "file": "clips/en-4-charlie.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.16,
+      "reference": "Invite Léa Martin to the dashboard with the finance role.",
+      "voice": "charlie",
+      "tags": [
+        "entity",
+        "accent"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice charlie, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-4-alice.webm",
+      "language": "en",
+      "file": "clips/en-4-alice.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 3.44,
+      "reference": "Invite Léa Martin to the dashboard with the finance role.",
+      "voice": "alice",
+      "tags": [
+        "entity",
+        "accent"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice alice, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-5-sarah.webm",
+      "language": "en",
+      "file": "clips/en-5-sarah.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 4.09,
+      "reference": "Create a coupon called {WINTER20|winter 20} with {20 percent|20%} off for {3|three} months.",
+      "voice": "sarah",
+      "tags": [
+        "code",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice sarah, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-5-george.mp4",
+      "language": "en",
+      "file": "clips/en-5-george.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 4.55,
+      "reference": "Create a coupon called {WINTER20|winter 20} with {20 percent|20%} off for {3|three} months.",
+      "voice": "george",
+      "tags": [
+        "code",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice george, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-6-charlie.mp4",
+      "language": "en",
+      "file": "clips/en-6-charlie.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.28,
+      "reference": "Show me the failed payments from yesterday.",
+      "voice": "charlie",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice charlie, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-6-alice.webm",
+      "language": "en",
+      "file": "clips/en-6-alice.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.37,
+      "reference": "Show me the failed payments from yesterday.",
+      "voice": "alice",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice alice, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-7-sarah.webm",
+      "language": "en",
+      "file": "clips/en-7-sarah.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 3.44,
+      "reference": "Pause the subscription for {Maple and Rye|Maple & Rye} Café until next month.",
+      "voice": "sarah",
+      "tags": [
+        "entity",
+        "accent"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice sarah, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-7-george.mp4",
+      "language": "en",
+      "file": "clips/en-7-george.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.76,
+      "reference": "Pause the subscription for {Maple and Rye|Maple & Rye} Café until next month.",
+      "voice": "george",
+      "tags": [
+        "entity",
+        "accent"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice george, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-8-charlie.mp4",
+      "language": "en",
+      "file": "clips/en-8-charlie.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.18,
+      "reference": "What is our available balance right now?",
+      "voice": "charlie",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice charlie, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-8-alice.webm",
+      "language": "en",
+      "file": "clips/en-8-alice.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.23,
+      "reference": "What is our available balance right now?",
+      "voice": "alice",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice alice, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-9-sarah.webm",
+      "language": "en",
+      "file": "clips/en-9-sarah.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.74,
+      "reference": "Refund the last payment from Blue Heron Studio.",
+      "voice": "sarah",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice sarah, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-9-george.mp4",
+      "language": "en",
+      "file": "clips/en-9-george.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.93,
+      "reference": "Refund the last payment from Blue Heron Studio.",
+      "voice": "george",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice george, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-10-charlie.mp4",
+      "language": "en",
+      "file": "clips/en-10-charlie.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.97,
+      "reference": "Export all invoices from October as a spreadsheet.",
+      "voice": "charlie",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice charlie, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-10-alice.webm",
+      "language": "en",
+      "file": "clips/en-10-alice.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 3.62,
+      "reference": "Export all invoices from October as a spreadsheet.",
+      "voice": "alice",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice alice, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-1-laura.webm",
+      "language": "ru",
+      "file": "clips/ru-1-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 3.95,
+      "reference": "Создай ссылку на оплату для Northwind Bakery на {450 евро|€450|450 €}.",
+      "voice": "laura",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-1-brian.mp4",
+      "language": "ru",
+      "file": "clips/ru-1-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.81,
+      "reference": "Создай ссылку на оплату для Northwind Bakery на {450 евро|€450|450 €}.",
+      "voice": "brian",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-2-lily.mp4",
+      "language": "ru",
+      "file": "clips/ru-2-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.83,
+      "reference": "Сколько мы вернули клиентам на прошлой неделе?",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-2-will.webm",
+      "language": "ru",
+      "file": "clips/ru-2-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.55,
+      "reference": "Сколько мы вернули клиентам на прошлой неделе?",
+      "voice": "will",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-3-laura.webm",
+      "language": "ru",
+      "file": "clips/ru-3-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 3.62,
+      "reference": "Отмени подписку клиента Blue Heron Studio в конце периода.",
+      "voice": "laura",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-3-brian.mp4",
+      "language": "ru",
+      "file": "clips/ru-3-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.3,
+      "reference": "Отмени подписку клиента Blue Heron Studio в конце периода.",
+      "voice": "brian",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-4-lily.mp4",
+      "language": "ru",
+      "file": "clips/ru-4-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 1.67,
+      "reference": "Какая выручка была в октябре?",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-4-will.webm",
+      "language": "ru",
+      "file": "clips/ru-4-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 1.81,
+      "reference": "Какая выручка была в октябре?",
+      "voice": "will",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-5-laura.webm",
+      "language": "ru",
+      "file": "clips/ru-5-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.65,
+      "reference": "Верни {100 евро|€100|100 €} по платежу номер 204.",
+      "voice": "laura",
+      "tags": [
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-5-brian.mp4",
+      "language": "ru",
+      "file": "clips/ru-5-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.51,
+      "reference": "Верни {100 евро|€100|100 €} по платежу номер 204.",
+      "voice": "brian",
+      "tags": [
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-6-lily.mp4",
+      "language": "ru",
+      "file": "clips/ru-6-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.46,
+      "reference": "Покажи все неудачные платежи за вчера.",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-6-will.webm",
+      "language": "ru",
+      "file": "clips/ru-6-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.41,
+      "reference": "Покажи все неудачные платежи за вчера.",
+      "voice": "will",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-7-laura.webm",
+      "language": "ru",
+      "file": "clips/ru-7-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.37,
+      "reference": "Пригласи Анну Иванову с ролью бухгалтера.",
+      "voice": "laura",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-7-brian.mp4",
+      "language": "ru",
+      "file": "clips/ru-7-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.51,
+      "reference": "Пригласи Анну Иванову с ролью бухгалтера.",
+      "voice": "brian",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-8-lily.mp4",
+      "language": "ru",
+      "file": "clips/ru-8-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.18,
+      "reference": "Какой у нас сейчас доступный баланс?",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-8-will.webm",
+      "language": "ru",
+      "file": "clips/ru-8-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.28,
+      "reference": "Какой у нас сейчас доступный баланс?",
+      "voice": "will",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-9-laura.webm",
+      "language": "ru",
+      "file": "clips/ru-9-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.55,
+      "reference": "Отправь {счёт|счет} клиенту Kestrel Logistics.",
+      "voice": "laura",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-9-brian.mp4",
+      "language": "ru",
+      "file": "clips/ru-9-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.46,
+      "reference": "Отправь {счёт|счет} клиенту Kestrel Logistics.",
+      "voice": "brian",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-10-lily.mp4",
+      "language": "ru",
+      "file": "clips/ru-10-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.25,
+      "reference": "Создай купон на {10 процентов|10%|десять процентов} для новых клиентов.",
+      "voice": "lily",
+      "tags": [
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ru-10-will.webm",
+      "language": "ru",
+      "file": "clips/ru-10-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 3.16,
+      "reference": "Создай купон на {10 процентов|10%|десять процентов} для новых клиентов.",
+      "voice": "will",
+      "tags": [
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-1-laura.webm",
+      "language": "de",
+      "file": "clips/de-1-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 4.41,
+      "reference": "Erstelle einen Zahlungslink über {450 Euro|€450|450 €} für Northwind Bakery.",
+      "voice": "laura",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-1-brian.mp4",
+      "language": "de",
+      "file": "clips/de-1-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 4.32,
+      "reference": "Erstelle einen Zahlungslink über {450 Euro|€450|450 €} für Northwind Bakery.",
+      "voice": "brian",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-2-lily.mp4",
+      "language": "de",
+      "file": "clips/de-2-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.55,
+      "reference": "Wie viel Guthaben habe ich gerade verfügbar?",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-2-will.webm",
+      "language": "de",
+      "file": "clips/de-2-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.51,
+      "reference": "Wie viel Guthaben habe ich gerade verfügbar?",
+      "voice": "will",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-3-laura.webm",
+      "language": "de",
+      "file": "clips/de-3-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.65,
+      "reference": "Lade Paul Schneider mit der Rolle Support ein.",
+      "voice": "laura",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-3-brian.mp4",
+      "language": "de",
+      "file": "clips/de-3-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.6,
+      "reference": "Lade Paul Schneider mit der Rolle Support ein.",
+      "voice": "brian",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-4-lily.mp4",
+      "language": "de",
+      "file": "clips/de-4-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 4.04,
+      "reference": "Erstelle eine Rechnung über {780 Euro|€780|780 €} für Blue Heron Studio.",
+      "voice": "lily",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-4-will.webm",
+      "language": "de",
+      "file": "clips/de-4-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 3.76,
+      "reference": "Erstelle eine Rechnung über {780 Euro|€780|780 €} für Blue Heron Studio.",
+      "voice": "will",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-5-laura.webm",
+      "language": "de",
+      "file": "clips/de-5-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.04,
+      "reference": "Welche Auszahlungen sind noch offen?",
+      "voice": "laura",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-5-brian.mp4",
+      "language": "de",
+      "file": "clips/de-5-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.23,
+      "reference": "Welche Auszahlungen sind noch offen?",
+      "voice": "brian",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-6-lily.mp4",
+      "language": "de",
+      "file": "clips/de-6-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.25,
+      "reference": "Zeig mir alle fehlgeschlagenen Zahlungen von gestern.",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-6-will.webm",
+      "language": "de",
+      "file": "clips/de-6-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.88,
+      "reference": "Zeig mir alle fehlgeschlagenen Zahlungen von gestern.",
+      "voice": "will",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-7-laura.webm",
+      "language": "de",
+      "file": "clips/de-7-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.97,
+      "reference": "Pausiere das Abonnement von Kestrel Logistics.",
+      "voice": "laura",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-7-brian.mp4",
+      "language": "de",
+      "file": "clips/de-7-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.2,
+      "reference": "Pausiere das Abonnement von Kestrel Logistics.",
+      "voice": "brian",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-8-lily.mp4",
+      "language": "de",
+      "file": "clips/de-8-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.97,
+      "reference": "Erstatte die letzte Zahlung von Northwind Bakery.",
+      "voice": "lily",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-8-will.webm",
+      "language": "de",
+      "file": "clips/de-8-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.83,
+      "reference": "Erstatte die letzte Zahlung von Northwind Bakery.",
+      "voice": "will",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-9-laura.webm",
+      "language": "de",
+      "file": "clips/de-9-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.23,
+      "reference": "Wie hoch war unser Umsatz im Oktober?",
+      "voice": "laura",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-9-brian.mp4",
+      "language": "de",
+      "file": "clips/de-9-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.09,
+      "reference": "Wie hoch war unser Umsatz im Oktober?",
+      "voice": "brian",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-10-lily.mp4",
+      "language": "de",
+      "file": "clips/de-10-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.41,
+      "reference": "Exportiere alle Rechnungen als Tabelle.",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "de-10-will.webm",
+      "language": "de",
+      "file": "clips/de-10-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.37,
+      "reference": "Exportiere alle Rechnungen als Tabelle.",
+      "voice": "will",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-1-eric.webm",
+      "language": "fr",
+      "file": "clips/fr-1-eric.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 3.58,
+      "reference": "Crée un lien de paiement de {450 euros|€450|450 €} pour Northwind Bakery.",
+      "voice": "eric",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice eric, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-1-lily.mp4",
+      "language": "fr",
+      "file": "clips/fr-1-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.72,
+      "reference": "Crée un lien de paiement de {450 euros|€450|450 €} pour Northwind Bakery.",
+      "voice": "lily",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-2-brian.mp4",
+      "language": "fr",
+      "file": "clips/fr-2-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.88,
+      "reference": "Quel a été notre chiffre d'affaires en octobre ?",
+      "voice": "brian",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-2-laura.webm",
+      "language": "fr",
+      "file": "clips/fr-2-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.65,
+      "reference": "Quel a été notre chiffre d'affaires en octobre ?",
+      "voice": "laura",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-3-eric.webm",
+      "language": "fr",
+      "file": "clips/fr-3-eric.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.93,
+      "reference": "Rembourse {100 euros|€100|100 €} du paiement de Kestrel Logistics.",
+      "voice": "eric",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice eric, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-3-lily.mp4",
+      "language": "fr",
+      "file": "clips/fr-3-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.34,
+      "reference": "Rembourse {100 euros|€100|100 €} du paiement de Kestrel Logistics.",
+      "voice": "lily",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-4-brian.mp4",
+      "language": "fr",
+      "file": "clips/fr-4-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.6,
+      "reference": "Mets en pause l'abonnement de {Maple & Rye|Maple and Rye} Café.",
+      "voice": "brian",
+      "tags": [
+        "entity",
+        "accent"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-4-laura.webm",
+      "language": "fr",
+      "file": "clips/fr-4-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.74,
+      "reference": "Mets en pause l'abonnement de {Maple & Rye|Maple and Rye} Café.",
+      "voice": "laura",
+      "tags": [
+        "entity",
+        "accent"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-5-eric.webm",
+      "language": "fr",
+      "file": "clips/fr-5-eric.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 1.86,
+      "reference": "Montre-moi les litiges ouverts.",
+      "voice": "eric",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice eric, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-5-lily.mp4",
+      "language": "fr",
+      "file": "clips/fr-5-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 1.9,
+      "reference": "Montre-moi les litiges ouverts.",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-6-brian.mp4",
+      "language": "fr",
+      "file": "clips/fr-6-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2,
+      "reference": "Affiche les paiements échoués d'hier.",
+      "voice": "brian",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-6-laura.webm",
+      "language": "fr",
+      "file": "clips/fr-6-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 1.9,
+      "reference": "Affiche les paiements échoués d'hier.",
+      "voice": "laura",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-7-eric.webm",
+      "language": "fr",
+      "file": "clips/fr-7-eric.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.74,
+      "reference": "Invite Camille Dubois avec le rôle de comptable.",
+      "voice": "eric",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice eric, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-7-lily.mp4",
+      "language": "fr",
+      "file": "clips/fr-7-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.93,
+      "reference": "Invite Camille Dubois avec le rôle de comptable.",
+      "voice": "lily",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-8-brian.mp4",
+      "language": "fr",
+      "file": "clips/fr-8-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.65,
+      "reference": "Quel est notre solde disponible aujourd'hui ?",
+      "voice": "brian",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-8-laura.webm",
+      "language": "fr",
+      "file": "clips/fr-8-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.6,
+      "reference": "Quel est notre solde disponible aujourd'hui ?",
+      "voice": "laura",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-9-eric.webm",
+      "language": "fr",
+      "file": "clips/fr-9-eric.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.09,
+      "reference": "Envoie la facture à Blue Heron Studio.",
+      "voice": "eric",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice eric, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-9-lily.mp4",
+      "language": "fr",
+      "file": "clips/fr-9-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.41,
+      "reference": "Envoie la facture à Blue Heron Studio.",
+      "voice": "lily",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-10-brian.mp4",
+      "language": "fr",
+      "file": "clips/fr-10-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.65,
+      "reference": "Crée un coupon de {10 %|10 pour cent|dix pour cent} pour les nouveaux clients.",
+      "voice": "brian",
+      "tags": [
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "fr-10-laura.webm",
+      "language": "fr",
+      "file": "clips/fr-10-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.83,
+      "reference": "Crée un coupon de {10 %|10 pour cent|dix pour cent} pour les nouveaux clients.",
+      "voice": "laura",
+      "tags": [
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-1-laura.webm",
+      "language": "es",
+      "file": "clips/es-1-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 4.09,
+      "reference": "Crea un enlace de pago de {450 euros|€450|450 €} para Northwind Bakery.",
+      "voice": "laura",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-1-brian.mp4",
+      "language": "es",
+      "file": "clips/es-1-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.76,
+      "reference": "Crea un enlace de pago de {450 euros|€450|450 €} para Northwind Bakery.",
+      "voice": "brian",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-2-lily.mp4",
+      "language": "es",
+      "file": "clips/es-2-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.6,
+      "reference": "¿Cuánto dinero tengo disponible ahora mismo?",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-2-will.webm",
+      "language": "es",
+      "file": "clips/es-2-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.51,
+      "reference": "¿Cuánto dinero tengo disponible ahora mismo?",
+      "voice": "will",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-3-laura.webm",
+      "language": "es",
+      "file": "clips/es-3-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.65,
+      "reference": "Envía la factura a Kestrel Logistics hoy.",
+      "voice": "laura",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-3-brian.mp4",
+      "language": "es",
+      "file": "clips/es-3-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.28,
+      "reference": "Envía la factura a Kestrel Logistics hoy.",
+      "voice": "brian",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-4-lily.mp4",
+      "language": "es",
+      "file": "clips/es-4-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.79,
+      "reference": "Invita a Lucía García con el rol de finanzas.",
+      "voice": "lily",
+      "tags": [
+        "entity",
+        "accent"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-4-will.webm",
+      "language": "es",
+      "file": "clips/es-4-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.97,
+      "reference": "Invita a Lucía García con el rol de finanzas.",
+      "voice": "will",
+      "tags": [
+        "entity",
+        "accent"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-5-laura.webm",
+      "language": "es",
+      "file": "clips/es-5-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 3.3,
+      "reference": "Crea un cupón del {15 por ciento|15 %} durante {3|tres} meses.",
+      "voice": "laura",
+      "tags": [
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-5-brian.mp4",
+      "language": "es",
+      "file": "clips/es-5-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.48,
+      "reference": "Crea un cupón del {15 por ciento|15 %} durante {3|tres} meses.",
+      "voice": "brian",
+      "tags": [
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-6-lily.mp4",
+      "language": "es",
+      "file": "clips/es-6-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.18,
+      "reference": "Muéstrame los pagos fallidos de ayer.",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-6-will.webm",
+      "language": "es",
+      "file": "clips/es-6-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.23,
+      "reference": "Muéstrame los pagos fallidos de ayer.",
+      "voice": "will",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-7-laura.webm",
+      "language": "es",
+      "file": "clips/es-7-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.6,
+      "reference": "Pausa la suscripción de Blue Heron Studio.",
+      "voice": "laura",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-7-brian.mp4",
+      "language": "es",
+      "file": "clips/es-7-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.55,
+      "reference": "Pausa la suscripción de Blue Heron Studio.",
+      "voice": "brian",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-8-lily.mp4",
+      "language": "es",
+      "file": "clips/es-8-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.32,
+      "reference": "¿Cuál fue nuestra facturación en octubre?",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-8-will.webm",
+      "language": "es",
+      "file": "clips/es-8-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.28,
+      "reference": "¿Cuál fue nuestra facturación en octubre?",
+      "voice": "will",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-9-laura.webm",
+      "language": "es",
+      "file": "clips/es-9-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.88,
+      "reference": "Reembolsa el último pago de Northwind Bakery.",
+      "voice": "laura",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-9-brian.mp4",
+      "language": "es",
+      "file": "clips/es-9-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.69,
+      "reference": "Reembolsa el último pago de Northwind Bakery.",
+      "voice": "brian",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-10-lily.mp4",
+      "language": "es",
+      "file": "clips/es-10-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.32,
+      "reference": "Exporta todas las facturas de octubre.",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "es-10-will.webm",
+      "language": "es",
+      "file": "clips/es-10-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.41,
+      "reference": "Exporta todas las facturas de octubre.",
+      "voice": "will",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-1-laura.webm",
+      "language": "ja",
+      "file": "clips/ja-1-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 5.15,
+      "reference": "ノースウィンド・ベーカリーに{450|四百五十}ユーロの支払いリンクを作成してください。",
+      "voice": "laura",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-1-brian.mp4",
+      "language": "ja",
+      "file": "clips/ja-1-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 5.29,
+      "reference": "ノースウィンド・ベーカリーに{450|四百五十}ユーロの支払いリンクを作成してください。",
+      "voice": "brian",
+      "tags": [
+        "entity",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-2-lily.mp4",
+      "language": "ja",
+      "file": "clips/ja-2-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.28,
+      "reference": "先週の返金額はいくらですか。",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-2-will.webm",
+      "language": "ja",
+      "file": "clips/ja-2-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.41,
+      "reference": "先週の返金額はいくらですか。",
+      "voice": "will",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-3-laura.webm",
+      "language": "ja",
+      "file": "clips/ja-3-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 3.39,
+      "reference": "ケストレル・ロジスティクスに請求書を送ってください。",
+      "voice": "laura",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-3-brian.mp4",
+      "language": "ja",
+      "file": "clips/ja-3-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.44,
+      "reference": "ケストレル・ロジスティクスに請求書を送ってください。",
+      "voice": "brian",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-4-lily.mp4",
+      "language": "ja",
+      "file": "clips/ja-4-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 2.14,
+      "reference": "{10月|十月}の売上を教えてください。",
+      "voice": "lily",
+      "tags": [
+        "question",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-4-will.webm",
+      "language": "ja",
+      "file": "clips/ja-4-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.46,
+      "reference": "{10月|十月}の売上を教えてください。",
+      "voice": "will",
+      "tags": [
+        "question",
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-5-laura.webm",
+      "language": "ja",
+      "file": "clips/ja-5-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 3.16,
+      "reference": "サポート担当としてポールを招待してください。",
+      "voice": "laura",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-5-brian.mp4",
+      "language": "ja",
+      "file": "clips/ja-5-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.48,
+      "reference": "サポート担当としてポールを招待してください。",
+      "voice": "brian",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-6-lily.mp4",
+      "language": "ja",
+      "file": "clips/ja-6-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.02,
+      "reference": "昨日失敗した支払いを表示してください。",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-6-will.webm",
+      "language": "ja",
+      "file": "clips/ja-6-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 2.79,
+      "reference": "昨日失敗した支払いを表示してください。",
+      "voice": "will",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-7-laura.webm",
+      "language": "ja",
+      "file": "clips/ja-7-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 4.32,
+      "reference": "ブルー・ヘロン・スタジオのサブスクリプションを一時停止してください。",
+      "voice": "laura",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-7-brian.mp4",
+      "language": "ja",
+      "file": "clips/ja-7-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 4.27,
+      "reference": "ブルー・ヘロン・スタジオのサブスクリプションを一時停止してください。",
+      "voice": "brian",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-8-lily.mp4",
+      "language": "ja",
+      "file": "clips/ja-8-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.11,
+      "reference": "現在の利用可能残高を教えてください。",
+      "voice": "lily",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-8-will.webm",
+      "language": "ja",
+      "file": "clips/ja-8-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 3.02,
+      "reference": "現在の利用可能残高を教えてください。",
+      "voice": "will",
+      "tags": [
+        "question"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-9-laura.webm",
+      "language": "ja",
+      "file": "clips/ja-9-laura.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 3.76,
+      "reference": "ノースウィンド・ベーカリーの最後の支払いを返金してください。",
+      "voice": "laura",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice laura, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-9-brian.mp4",
+      "language": "ja",
+      "file": "clips/ja-9-brian.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 3.67,
+      "reference": "ノースウィンド・ベーカリーの最後の支払いを返金してください。",
+      "voice": "brian",
+      "tags": [
+        "entity"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice brian, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-10-lily.mp4",
+      "language": "ja",
+      "file": "clips/ja-10-lily.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 4.23,
+      "reference": "新規顧客向けに{10%|10パーセント|十パーセント}オフのクーポンを作成してください。",
+      "voice": "lily",
+      "tags": [
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice lily, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "ja-10-will.webm",
+      "language": "ja",
+      "file": "clips/ja-10-will.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 4.13,
+      "reference": "新規顧客向けに{10%|10パーセント|十パーセント}オフのクーポンを作成してください。",
+      "voice": "will",
+      "tags": [
+        "amount"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice will, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-latency.webm",
+      "language": "en",
+      "file": "clips/en-latency.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 14.95,
+      "reference": "Please create a payment link for Northwind Bakery for 450 euros, send it to their billing address, and then show me every payment we received from Kestrel Logistics in October, including the refunds and the open invoices that are still waiting for a reminder.",
+      "voice": "sarah",
+      "tags": [
+        "latency"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice sarah, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "en-latency.mp4",
+      "language": "en",
+      "file": "clips/en-latency.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 14.95,
+      "reference": "Please create a payment link for Northwind Bakery for 450 euros, send it to their billing address, and then show me every payment we received from Kestrel Logistics in October, including the refunds and the open invoices that are still waiting for a reminder.",
+      "voice": "sarah",
+      "tags": [
+        "latency"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "ElevenLabs eleven_multilingual_v2 voice sarah, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "silence.webm",
+      "language": "none",
+      "file": "clips/silence.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 5,
+      "reference": "",
+      "voice": "none",
+      "tags": [
+        "silence",
+        "hallucination"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "generated silence, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "noise.mp4",
+      "language": "none",
+      "file": "clips/noise.mp4",
+      "container": "mp4",
+      "codec": "mp4a.40.2",
+      "durationSeconds": 5,
+      "reference": "",
+      "voice": "none",
+      "tags": [
+        "noise",
+        "hallucination"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "generated noise, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    },
+    {
+      "clipID": "hum.webm",
+      "language": "none",
+      "file": "clips/hum.webm",
+      "container": "webm",
+      "codec": "opus",
+      "durationSeconds": 5,
+      "reference": "",
+      "voice": "none",
+      "tags": [
+        "noise",
+        "hallucination"
+      ],
+      "provenance": {
+        "kind": "synthetic-tts",
+        "tool": "generated hum, re-recorded through MediaRecorder in Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Safari/537.36",
+        "consent": "not applicable: synthetic voice, no personal data"
+      }
+    }
+  ],
+  "latencyClipIDs": [
+    "en-latency.webm",
+    "en-latency.mp4"
+  ]
+}

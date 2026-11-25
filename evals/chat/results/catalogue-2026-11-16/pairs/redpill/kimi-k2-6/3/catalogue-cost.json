@@ -1,0 +1,14 @@
+{
+  "rates": {
+    "inputPerMillion": 1.09,
+    "cachedInputPerMillion": 0.37,
+    "outputPerMillion": 4.6
+  },
+  "modelUsage": {
+    "inputTokens": 1399010,
+    "outputTokens": 34742,
+    "cachedInputTokens": 1052800
+  },
+  "candidateCostUsd": 0.9267181,
+  "judgeCostUsd": 0.519536
+}

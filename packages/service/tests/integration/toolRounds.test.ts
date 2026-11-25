@@ -1,0 +1,229 @@
+import { conversationPath } from "@wisp-embed/protocol/conversation";
+import { turnPath } from "@wisp-embed/protocol/turn";
+import pg from "pg";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { call, testDocument } from "../helpers/api.js";
+import { startFakeProxy } from "../helpers/fakeProxy.js";
+import { databaseURL, modelRequests, postTurn, rawFrames, serviceConfig, startStack, startTestService } from "../helpers/stack.js";
+import type { Stack } from "../helpers/stack.js";
+import { answering, clientTools, requestBodies, textReply, toolCallReply, toolContents, transcript } from "../helpers/tools.js";
+import type { ScriptedCall } from "../helpers/tools.js";
+
+const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
+let stack: Stack;
+const twoCalls: ScriptedCall[] = [
+  { callID: "a", name: "getBalance", parts: ['{"currency":"EUR"}'] },
+  { callID: "b", name: "refund", parts: ["{}"] },
+];
+
+beforeEach(async () => {
+  stack = await startStack();
+  await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ clientTools }) });
+});
+
+afterEach(async () => {
+  await stack.close();
+});
+
+afterAll(async () => {
+  await database.end();
+});
+
+function path(): string {
+  return turnPath(stack.assistant.assistantID, stack.conversation.conversationID);
+}
+
+async function post(body: unknown, serviceURL = stack.service.url, token?: string): Promise<{ status: number; frames: ReturnType<typeof rawFrames>; error?: string }> {
+  const response = await postTurn(serviceURL, path(), JSON.stringify(body), token ?? (await stack.token()));
+  const text = await response.text();
+  if (response.status !== 200) {
+    return { status: response.status, frames: [], error: (JSON.parse(text) as { error: string }).error };
+  }
+  return { status: 200, frames: rawFrames(text) };
+}
+
+async function openRound(calls = twoCalls): Promise<string> {
+  stack.fake.set({ responder: answering(calls) });
+  const { frames } = await post({ message: { text: "Do it" }, createsConversation: true });
+  expect(frames.map((frame) => frame.event.kind)).toEqual(["turn.started", ...calls.map(() => "tool.call"), "turn.toolResultsRequired"]);
+  return (frames[0]?.event as unknown as { turnID: string }).turnID;
+}
+
+function results(turnID: string, callIDs: string[]): unknown {
+  return { toolResults: { turnID, results: callIDs.map((callID) => ({ callID, outcome: { status: "ok", result: callID } })) } };
+}
+
+async function snapshot(): Promise<unknown> {
+  const conversation = await database.query("SELECT last_message_at, title FROM conversations WHERE conversation_id = $1", [stack.conversation.conversationID]);
+  const entries = await database.query("SELECT sequence, content FROM conversation_entries WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1) ORDER BY sequence", [stack.conversation.conversationID]);
+  return [conversation.rows, entries.rows];
+}
+
+describe("a results Turn", () => {
+  it("is refused whole, storing nothing, unless it answers each call of the open round exactly once", async () => {
+    const turnID = await openRound();
+    const before = await snapshot();
+    const refusals = [
+      results(turnID, ["a"]),
+      results(turnID, ["a", "b", "c"]),
+      results(turnID, ["a", "a"]),
+      results(turnID, ["a", "x"]),
+      results("00000000-0000-4000-8000-000000000000", ["a", "b"]),
+    ];
+    for (const body of refusals) {
+      expect(await post(body)).toEqual({ status: 409, frames: [], error: "toolResultsMismatch" });
+    }
+    expect(await post({ message: { text: "Something else" } })).toEqual({ status: 409, frames: [], error: "toolResultsRequired" });
+    expect(await snapshot()).toEqual(before);
+    const accepted = await post(results(turnID, ["b", "a"]));
+    expect(accepted.frames.at(-1)?.event.kind).toBe("turn.completed");
+    expect(toolContents(requestBodies(stack.fake)[1])).toEqual(['{"status":"ok","result":"a"}', '{"status":"ok","result":"b"}']);
+    expect(await post(results(turnID, ["a", "b"]))).toEqual({ status: 409, frames: [], error: "toolResultsMismatch" });
+    expect(await post({ toolResults: { turnID, results: [] } })).toMatchObject({ status: 400 });
+    let deep: unknown = "bottom";
+    for (let level = 0; level < 5_000; level += 1) {
+      deep = [deep];
+    }
+    expect(await post({ toolResults: { turnID, results: [{ callID: "a", outcome: { status: "ok", result: deep } }] } })).toMatchObject({ status: 400 });
+    expect(await post({ message: { text: "x" }, toolResults: { turnID, results: [] } })).toMatchObject({ status: 400 });
+  });
+
+  it("marks the open round outstanding in history until its results are stored", async () => {
+    const turnID = await openRound();
+    const read = async () => (await call<{ entries: { kind: string; outstanding?: boolean }[] }>(stack.service.url, "GET", conversationPath(stack.assistant.assistantID, stack.conversation.conversationID), { key: await stack.token() })).body.entries;
+    expect((await read()).map((entry) => [entry.kind, entry.outstanding])).toEqual([
+      ["endUserMessage", undefined],
+      ["toolCalls", true],
+    ]);
+    await post(results(turnID, ["a", "b"]));
+    expect((await read()).map((entry) => [entry.kind, entry.outstanding])).toEqual([
+      ["endUserMessage", undefined],
+      ["toolCalls", false],
+      ["toolResults", undefined],
+      ["assistantMessage", undefined],
+    ]);
+  });
+
+  it("is accepted after the service that ended the round was stopped and another one started", async () => {
+    const fakes = [await startFakeProxy(), await startFakeProxy()];
+    for (const fake of fakes) {
+      fake.set({ responder: answering(twoCalls) });
+    }
+    const [before, after] = fakes;
+    const first = await startTestService(serviceConfig(before ?? stack.fake), () => undefined);
+    const opened = await post({ message: { text: "Do it" }, createsConversation: true }, first.url);
+    await first.close();
+    const second = await startTestService(serviceConfig(after ?? stack.fake), () => undefined);
+    try {
+      const turnID = (opened.frames[0]?.event as unknown as { turnID: string }).turnID;
+      expect(opened.frames.at(-1)?.event.kind).toBe("turn.toolResultsRequired");
+      const accepted = await post(results(turnID, ["a", "b"]), second.url);
+      expect(accepted.frames.map((frame) => frame.event.kind)).toEqual(["turn.started", "text.delta", "turn.completed"]);
+      expect(toolContents(requestBodies(after ?? stack.fake)[0])).toEqual(['{"status":"ok","result":"a"}', '{"status":"ok","result":"b"}']);
+    } finally {
+      await second.close();
+      for (const fake of fakes) {
+        await fake.close();
+      }
+    }
+  });
+
+  it("refuses the results of an earlier round whose call ids the open round reuses, storing nothing", async () => {
+    const firstTurnID = await openRound();
+    stack.fake.set({ responder: () => toolCallReply(twoCalls) });
+    const second = await post(results(firstTurnID, ["a", "b"]));
+    expect(second.frames.map((frame) => frame.event.kind)).toEqual(["turn.started", "tool.call", "tool.call", "turn.toolResultsRequired"]);
+    const secondTurnID = (second.frames[0]?.event as unknown as { turnID: string }).turnID;
+    expect(secondTurnID).not.toBe(firstTurnID);
+    const before = await snapshot();
+    expect(await post(results(firstTurnID, ["a", "b"]))).toEqual({ status: 409, frames: [], error: "toolResultsMismatch" });
+    expect(await snapshot()).toEqual(before);
+    stack.fake.set({ responder: () => textReply("Done") });
+    expect((await post(results(secondTurnID, ["a", "b"]))).frames.at(-1)?.event.kind).toBe("turn.completed");
+  });
+
+  it("lets one of two simultaneous identical results in, with one model call", async () => {
+    const turnID = await openRound();
+    stack.fake.set({ frameDelayMs: 30 });
+    const both = await Promise.all([post(results(turnID, ["a", "b"])), post(results(turnID, ["a", "b"]))]);
+    expect(both.map((answer) => answer.status).sort()).toEqual([200, 409]);
+    expect(modelRequests(stack.fake)).toHaveLength(2);
+  });
+
+  it("keeps a stored round and its results in later requests when the Turn after them failed", async () => {
+    const turnID = await openRound();
+    stack.fake.set({ scenario: "unavailable" });
+    expect((await post(results(turnID, ["a", "b"]))).frames.at(-1)?.event).toMatchObject({ kind: "turn.failed", failure: { reason: "modelUnavailable" } });
+    stack.fake.set({ scenario: "reply", responder: () => textReply("Fine") });
+    expect((await post({ message: { text: "And now?" } })).frames.at(-1)?.event.kind).toBe("turn.completed");
+    const last = requestBodies(stack.fake).at(-1);
+    expect(transcript(last).slice(-4).map((message) => message.role)).toEqual(["assistant", "tool", "tool", "user"]);
+  });
+
+  it("refuses a copy of results while the Turn they opened runs, storing nothing, and lets the next message in once it ends", async () => {
+    const turnID = await openRound();
+    stack.fake.set({ frameDelayMs: 80, responder: () => textReply(...Array.from({ length: 25 }, () => "slowly ")) });
+    const slow = post(results(turnID, ["a", "b"]));
+    await vi.waitFor(() => expect(modelRequests(stack.fake)).toHaveLength(2));
+    const before = await snapshot();
+    expect(await post(results(turnID, ["a", "b"]))).toEqual({ status: 409, frames: [], error: "turnInProgress" });
+    expect(await snapshot()).toEqual(before);
+    expect((await slow).frames.at(-1)?.event.kind).toBe("turn.completed");
+    stack.fake.set({ frameDelayMs: 0, responder: () => textReply("Next answer") });
+    expect((await post({ message: { text: "Next" } })).frames.at(-1)?.event.kind).toBe("turn.completed");
+    const { entries } = await stack.conversation.read();
+    expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "assistantMessage", "endUserMessage", "assistantMessage"]);
+  });
+});
+
+describe("the model's tool calls", () => {
+  it("stop after 8 rounds for one message: the next request forbids tools and the answer is text", async () => {
+    stack.fake.set({
+      responder: (request) => {
+        if (request.tool_choice === "none") {
+          return textReply("Enough");
+        }
+        return toolCallReply([{ callID: "loop", name: "getBalance", parts: ['{"currency":"EUR"}'] }]);
+      },
+    });
+    stack.client.registerTool("getBalance", () => 1);
+    expect(await stack.conversation.sendMessage("Loop")).toEqual({ status: "completed", text: "Enough" });
+    expect(requestBodies(stack.fake).map((request) => request.tool_choice ?? "auto")).toEqual([...Array.from({ length: 8 }, () => "auto"), "none"]);
+    expect(await stack.conversation.sendMessage("Again")).toEqual({ status: "completed", text: "Enough" });
+    expect(requestBodies(stack.fake).at(-2)?.tool_choice).toBeUndefined();
+  });
+
+  it("count with a stop finish, as some servers send, but never with a length finish, and a tool_calls finish needs a call", async () => {
+    const handler = vi.fn(() => "ran");
+    stack.client.registerTool("getBalance", handler);
+    stack.fake.set({ responder: () => toolCallReply([{ callID: "x", name: "getBalance", parts: ['{"currency":"EUR"}'] }], "length") });
+    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(handler).not.toHaveBeenCalled();
+    stack.fake.set({ responder: () => toolCallReply([], "tool_calls", "Calling nothing") });
+    expect(await stack.conversation.sendMessage("Empty round")).toMatchObject({ status: "failed", reason: "modelFailed" });
+    const half = JSON.stringify({ currency: "x".repeat(600_000) });
+    stack.fake.set({ responder: () => toolCallReply([{ callID: "big", name: "getBalance", parts: [half.slice(0, 300_000), half.slice(300_000)] }], "tool_calls", "y".repeat(500_000)) });
+    expect(await stack.conversation.sendMessage("Too much")).toMatchObject({ status: "failed", reason: "modelFailed" });
+    stack.fake.set({
+      responder: (request) => {
+        if (request.messages.at(-1)?.role === "tool") {
+          return textReply("Done");
+        }
+        return toolCallReply([{ callID: "x", name: "getBalance", parts: ['{"currency":"EUR"}'] }], "stop");
+      },
+    });
+    expect(await stack.conversation.sendMessage("Stop finish")).toEqual({ status: "completed", text: "Done" });
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("fail the Turn, leaving no round open, when they come while tools are forbidden or the Assistant has none", async () => {
+    stack.fake.set({ responder: () => toolCallReply([{ callID: "loop", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
+    stack.client.registerTool("getBalance", () => 1);
+    expect(await stack.conversation.sendMessage("Loop")).toEqual({ status: "failed", reason: "modelFailed" });
+    await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument() });
+    expect(await stack.conversation.sendMessage("No tools")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(requestBodies(stack.fake).at(-1)?.tools).toBeUndefined();
+    stack.fake.set({ responder: () => textReply("Back") });
+    expect(await stack.conversation.sendMessage("Hello")).toEqual({ status: "completed", text: "Back" });
+  });
+});

@@ -1,0 +1,94 @@
+import type { ChannelErrorCode } from "@wisp-embed/protocol/channelConstants";
+import type { DictationRefusal } from "@wisp-embed/protocol/dictation";
+
+export type Outcome =
+  | "assistantNotFound"
+  | "organizationNotFound"
+  | "clerkOrganizationAlreadyLinked"
+  | "apiKeyNotFound"
+  | "lastFullAccessKey"
+  | "enrollmentReplayed"
+  | "unauthenticated"
+  | "memberAuthUnavailable"
+  | "memberAuthDisabled"
+  | "forbidden"
+  | "tokenExpired"
+  | "originNotAllowed"
+  | "conversationNotFound"
+  | "imageNotFound"
+  | "turnInProgress"
+  | "toolResultsRequired"
+  | "toolResultsMismatch"
+  | "toolCallsInvalid"
+  | "turnTimedOut"
+  | "answerTooLong"
+  | "invalidRequest"
+  | "payloadTooLarge"
+  | "unsupportedMediaType"
+  | "routeNotFound"
+  | "internalError"
+  | "storedDataIntegrity"
+  | "proxyAuthFailed"
+  | "proxyAuthRefused"
+  | "proxyUnreachable"
+  | "proxyRejected"
+  | "proxyUnavailable"
+  | "proxyQuota"
+  | "proxyRateLimited"
+  | "usageMissing"
+  | "modelMismatch"
+  | "metadataInvalid"
+  | "streamMalformed"
+  | "streamBroken"
+  | "streamIncomplete"
+  | "stalled"
+  | "contextTooLong"
+  | "proxyUnattested"
+  | "unsupportedFormat"
+  | "fileTooLarge"
+  | "knowledgeBaseFull"
+  | "knowledgeFileNotFound"
+  | "knowledgeIndexFailed"
+  | DictationRefusal
+  | ProxyCheckOutcome;
+
+export type ProxyCheckOutcome =
+  | "proxyAttested"
+  | "pinsUnavailable"
+  | "pinsInvalid"
+  | "pinsStale"
+  | "pinsRollback"
+  | "attestationUnreachable"
+  | "proxyNoTEE"
+  | "collateralUnavailable"
+  | "verifierUnavailable"
+  | "attestationRefused"
+  | "attestationTimedOut";
+
+export interface LogRecord {
+  route: string;
+  status: number;
+  durationMs: number;
+  outcome: Outcome;
+}
+
+export type LogSink = (record: LogRecord) => void;
+
+export type ChannelRoute = "handshake" | "tunnel";
+
+export interface ChannelLogRecord {
+  route: ChannelRoute;
+  status: number;
+  durationMs: number;
+  channelError?: ChannelErrorCode;
+}
+
+export type ChannelLogSink = (record: ChannelLogRecord) => void;
+
+export type ServiceLogRecord = LogRecord | ChannelLogRecord;
+
+export type ServiceLogSink = (record: ServiceLogRecord) => void;
+
+export const stderrSink: ServiceLogSink = (record) => {
+  process.stderr.write(`${JSON.stringify(record)}\n`);
+};

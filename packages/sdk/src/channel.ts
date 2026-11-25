@@ -1,0 +1,205 @@
+import { utf8 } from "@wisp-embed/protocol/channelBytes";
+import type { Bytes } from "@wisp-embed/protocol/channelBytes";
+import { idempotentMethods, maxCounter, refreshMs } from "@wisp-embed/protocol/channelConstants";
+import { encodeRequestPayload } from "@wisp-embed/protocol/channelFrames";
+import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
+import { closedError } from "./channelFailure.js";
+import type { ChannelFailure, HandshakeFailure } from "./channelFailure.js";
+import { handshake } from "./channelHandshake.js";
+import type { EstablishedChannel, HandshakeSettings } from "./channelHandshake.js";
+import { abortable, serviceOrigin } from "./channelService.js";
+import { sendTunnel } from "./tunnelRequest.js";
+import type { TunnelLease } from "./tunnelRequest.js";
+import { embedVerifier } from "./verifyHandshake.js";
+
+export type ChannelStatus = "active" | "attestationFailed";
+
+export interface ChannelOptions {
+  serviceURL: string;
+  verification?: "off";
+  fetch?: typeof fetch;
+  now?: () => number;
+  generation?: () => number;
+  onAttestationFailed?: () => void;
+}
+
+export interface ChannelRequest {
+  method: string;
+  path: string;
+  headers: Record<string, string>;
+  body?: Uint8Array | string;
+  signal?: AbortSignal;
+}
+
+export interface Channel {
+  request: (request: ChannelRequest) => Promise<Response | ChannelFailure>;
+  status: () => ChannelStatus;
+  close: () => void;
+}
+
+interface LiveChannel {
+  channelID: string;
+  keys: ChannelKeys | undefined;
+  createdAt: number;
+  generation: number;
+  nextCounter: number;
+  users: number;
+  retired: boolean;
+}
+
+const maxSends = 3;
+
+function payloadOf(request: ChannelRequest): Bytes {
+  const headers = Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name.toLowerCase(), value]));
+  let body = request.body ?? new Uint8Array(0);
+  if (typeof body === "string") {
+    body = utf8(body);
+  }
+  return encodeRequestPayload({ method: request.method, path: request.path, headers }, body);
+}
+
+/*
+ * The client side of the encrypted channel (sections 8.2 and 9). Requests
+ * that need a channel share one handshake; a caller's signal ends only its
+ * own wait. A channel REFRESH old by the wall clock, or out of counters, is
+ * never used again, and the first request after that opens a new one. A
+ * failed verification stops the instance for good; a handshake that did not
+ * complete fails the requests that waited, and a busy retry time refuses new
+ * handshakes until it. counter_too_old, unknown_channel and bad_frame resend
+ * an idempotent request, three sends in all; the last two discard the
+ * channel if it is still current. A retired channel keeps its keys until its
+ * last response has ended.
+ */
+export function createChannel(options: ChannelOptions): Channel {
+  const fetcher = options.fetch ?? globalThis.fetch;
+  const outerFetch = (url: string, init: RequestInit) => fetcher(url, init);
+  const settings: HandshakeSettings = {
+    origin: serviceOrigin(options.serviceURL, options.verification),
+    verification: options.verification ?? embedVerifier(outerFetch),
+    fetch: outerFetch,
+    now: options.now ?? (() => Date.now()),
+  };
+  const generation = options.generation ?? (() => 0);
+  const closing = new AbortController();
+  let current: LiveChannel | undefined;
+  let handshaking: Promise<EstablishedChannel | HandshakeFailure> | undefined;
+  let handshakeRetryAt: number | undefined;
+  let attestationFailed = false;
+
+  const stale = (channel: LiveChannel) => channel.retired || channel.generation < generation() || settings.now() - channel.createdAt >= refreshMs || channel.nextCounter > maxCounter;
+
+  const dropUnusedKeys = (channel: LiveChannel) => {
+    if (channel.retired && channel.users === 0) {
+      channel.keys = undefined;
+    }
+  };
+
+  const retire = (channel: LiveChannel) => {
+    channel.retired = true;
+    if (current === channel) {
+      current = undefined;
+    }
+    dropUnusedKeys(channel);
+  };
+
+  const lease = (channel: LiveChannel, keys: ChannelKeys): TunnelLease => {
+    const counter = channel.nextCounter;
+    channel.nextCounter += 1;
+    channel.users += 1;
+    let released = false;
+    const release = () => {
+      if (!released) {
+        released = true;
+        channel.users -= 1;
+        dropUnusedKeys(channel);
+      }
+    };
+    return { channelID: channel.channelID, keys, counter, release, usable: () => !attestationFailed && !stale(channel) };
+  };
+
+  const startHandshake = () => {
+    const startedFor = generation();
+    return handshake(settings, closing.signal).then((outcome) => {
+      handshaking = undefined;
+      handshakeRetryAt = undefined;
+      if (!("failure" in outcome)) {
+        if (!closing.signal.aborted && startedFor >= generation()) {
+          current = { ...outcome, generation: startedFor, nextCounter: 0, users: 0, retired: false };
+        }
+      } else if (outcome.failure === "attestationFailed") {
+        attestationFailed = true;
+        options.onAttestationFailed?.();
+      } else {
+        handshakeRetryAt = outcome.retryAt;
+      }
+      return outcome;
+    });
+  };
+
+  const acquire = async (stop: AbortSignal): Promise<TunnelLease | ChannelFailure> => {
+    for (;;) {
+      if (attestationFailed) {
+        return { failure: "attestationFailed" };
+      }
+      if (current && stale(current)) {
+        retire(current);
+      }
+      if (current?.keys) {
+        return lease(current, current.keys);
+      }
+      if (handshakeRetryAt !== undefined && settings.now() < handshakeRetryAt) {
+        return { failure: "channelFailed", retryAt: handshakeRetryAt };
+      }
+      handshaking ??= startHandshake();
+      const outcome = await abortable(handshaking, stop);
+      if ("failure" in outcome) {
+        return outcome;
+      }
+    }
+  };
+
+  return {
+    request: async (request) => {
+      const stop = AbortSignal.any([closing.signal, request.signal].filter((signal) => signal !== undefined));
+      stop.throwIfAborted();
+      const payload = payloadOf(request);
+      const resendable = idempotentMethods.includes(request.method.toUpperCase());
+      let sends = 0;
+      for (;;) {
+        const leased = await acquire(stop);
+        if ("failure" in leased) {
+          return leased;
+        }
+        const outcome = await sendTunnel(settings, leased, payload, stop);
+        if ("unsent" in outcome) {
+          continue;
+        }
+        sends += 1;
+        if (!("rejected" in outcome)) {
+          return outcome;
+        }
+        if (outcome.rejected !== "counter_too_old" && current?.channelID === leased.channelID) {
+          retire(current);
+        }
+        if (!resendable) {
+          return { failure: "requestRejected" };
+        }
+        if (sends === maxSends) {
+          return { failure: "channelFailed" };
+        }
+      }
+    },
+    status: () => {
+      if (attestationFailed) {
+        return "attestationFailed";
+      }
+      return "active";
+    },
+    close: () => {
+      closing.abort(closedError());
+      if (current) {
+        retire(current);
+      }
+    },
+  };
+}

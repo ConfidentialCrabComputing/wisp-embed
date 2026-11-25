@@ -1,0 +1,69 @@
+import { Hono } from "hono";
+import type pg from "pg";
+import { registerAPIKeyRoutes } from "./apiKeyRoutes.js";
+import { registerAssistantRoutes } from "./assistantRoutes.js";
+import { registerCapabilitiesRoute } from "./capabilitiesRoute.js";
+import { registerConversationRoutes } from "./conversationRoutes.js";
+import { registerErasureRoutes } from "./erasureRoutes.js";
+import { createHttp } from "./http.js";
+import type { Environment } from "./http.js";
+import type { KnowledgeIndexer } from "./knowledgeIndexer.js";
+import type { KnowledgeRetriever } from "./knowledgeRetrieval.js";
+import { registerDictationRoute } from "./dictationRoute.js";
+import { registerEnrollmentRoutes } from "./enrollmentRoutes.js";
+import type { TranscriptionSettings } from "./config.js";
+import type { MemberAuthSettings } from "./memberTokens.js";
+import { registerKnowledgeRoutes } from "./knowledgeRoutes.js";
+import type { Keyring } from "./rootKey.js";
+import { StoredDataIntegrityError } from "./sealedBox.js";
+import { registerModelRoutes } from "./modelRoutes.js";
+import { registerOperatorRoutes } from "./operatorRoutes.js";
+import { registerSessionTokenRoutes } from "./sessionTokenRoutes.js";
+import type { Catalogue } from "./catalogue.js";
+import type { ProxySettings } from "./modelStream.js";
+import { createRunningTurns } from "./runningTurns.js";
+import { registerTurnRoute } from "./turnRoute.js";
+import { registerUsageRoutes } from "./usageRoutes.js";
+
+export interface AppDependencies {
+  pool: pg.Pool;
+  verifierKey: Buffer;
+  sessionTokenKey: Buffer;
+  keyring: Keyring;
+  enrollmentBindingKey: Buffer;
+  operatorToken: string | undefined;
+  catalogue: Catalogue;
+  proxy: ProxySettings;
+  turnMaxMs: number;
+  knowledgeIndexer: Pick<KnowledgeIndexer, "enqueue">;
+  knowledgeRetriever: KnowledgeRetriever;
+  transcription: TranscriptionSettings;
+  memberAuth: MemberAuthSettings | undefined;
+}
+
+export function createApp(dependencies: AppDependencies): Hono<Environment> {
+  const app = new Hono<Environment>();
+  const http = createHttp();
+  const runningTurns = createRunningTurns();
+  registerOperatorRoutes(app, http, dependencies);
+  registerAssistantRoutes(app, http, dependencies);
+  registerAPIKeyRoutes(app, http, dependencies);
+  registerEnrollmentRoutes(app, http, dependencies);
+  registerModelRoutes(app, http, dependencies);
+  registerSessionTokenRoutes(app, http, dependencies);
+  registerConversationRoutes(app, http, { ...dependencies, runningTurns });
+  registerErasureRoutes(app, http, dependencies);
+  registerTurnRoute(app, http, { ...dependencies, runningTurns });
+  registerCapabilitiesRoute(app, http, dependencies);
+  registerUsageRoutes(app, http, dependencies);
+  registerKnowledgeRoutes(app, http, dependencies);
+  registerDictationRoute(app, http, dependencies);
+  app.notFound((context) => http.fail(context, 404, "routeNotFound"));
+  app.onError((error, context) => {
+    if (error instanceof StoredDataIntegrityError) {
+      return http.fail(context, 500, "storedDataIntegrity");
+    }
+    return http.fail(context, 500, "internalError");
+  });
+  return app;
+}

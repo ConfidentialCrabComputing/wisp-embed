@@ -1,0 +1,8 @@
+packages:
+  - "packages/*"
+  - "packages/react/react18"
+  - "evals/*"
+onlyBuiltDependencies:
+  - esbuild
+overrides:
+  "sharp@<0.35.5": "^0.35.5"

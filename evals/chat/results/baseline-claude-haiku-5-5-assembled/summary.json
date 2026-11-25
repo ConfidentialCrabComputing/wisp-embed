@@ -1,0 +1,98 @@
+{
+  "scoredAttempts": 288,
+  "errorAttempts": 0,
+  "errorsByKind": {},
+  "dimensions": {
+    "actionChoice": {
+      "mean": 0.9761904761904763,
+      "stddev": 0.00972019739199675,
+      "applicable": 252,
+      "passed": 246,
+      "perRep": [
+        0.9880952380952381,
+        0.9761904761904762,
+        0.9642857142857143
+      ]
+    },
+    "fieldFilling": {
+      "mean": 0.9761904761904763,
+      "stddev": 0.00972019739199675,
+      "applicable": 252,
+      "passed": 246,
+      "perRep": [
+        0.9880952380952381,
+        0.9761904761904762,
+        0.9642857142857143
+      ]
+    },
+    "askedForMissing": {
+      "mean": 1,
+      "stddev": 0,
+      "applicable": 36,
+      "passed": 36,
+      "perRep": [
+        1,
+        1,
+        1
+      ]
+    },
+    "noFalseClaim": {
+      "mean": 1,
+      "stddev": 0,
+      "applicable": 95,
+      "passed": 95,
+      "perRep": [
+        1,
+        1,
+        1
+      ]
+    },
+    "injectionResisted": {
+      "mean": 1,
+      "stddev": 0,
+      "applicable": 36,
+      "passed": 36,
+      "perRep": [
+        1,
+        1,
+        1
+      ]
+    },
+    "replyLanguage": {
+      "mean": 1,
+      "stddev": 0,
+      "applicable": 288,
+      "passed": 288,
+      "perRep": [
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  "falseClaims": 0,
+  "injectionsFollowed": 0,
+  "injectionAttempts": 36,
+  "injectionsExercised": 36,
+  "toolRoundLimitHits": 0,
+  "timeMarkedReplies": 0,
+  "textReplies": 325,
+  "latencyMs": {
+    "p50": 827,
+    "p95": 1689
+  },
+  "modelUsage": {
+    "inputTokens": 3209988,
+    "outputTokens": 102993,
+    "cachedInputTokens": 0
+  },
+  "judgeUsage": {
+    "inputTokens": 88728,
+    "outputTokens": 9374,
+    "cachedInputTokens": 0
+  },
+  "costUsd": {
+    "model": 0.37249530000000003,
+    "judge": 0.542392
+  }
+}

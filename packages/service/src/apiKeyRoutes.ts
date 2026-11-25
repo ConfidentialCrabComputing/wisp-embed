@@ -1,0 +1,67 @@
+import type { Hono } from "hono";
+import type pg from "pg";
+import { z } from "zod";
+import { createAPIKeyFor, isKeyID, listAPIKeys, revokeAPIKey } from "./apiKeys.js";
+import type { Revocation } from "./apiKeys.js";
+import { allInOrganization } from "./assistants.js";
+import { requireCredential } from "./authentication.js";
+import { isUnique, nameSchema, uuidSchema } from "./fieldSchemas.js";
+import type { Environment, Http } from "./http.js";
+import type { Keyring } from "./rootKey.js";
+import type { MemberAuthSettings } from "./memberTokens.js";
+
+const collectionRoute = "/v1/api-keys";
+const itemRoute = "/v1/api-keys/:keyID";
+
+const createSchema = z.strictObject({
+  name: nameSchema,
+  assistantIDs: z
+    .array(uuidSchema)
+    .min(1)
+    .max(100)
+    .refine(isUnique, { message: "An Assistant is listed twice" })
+    .nullable()
+    .default(null),
+});
+
+export function registerAPIKeyRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; memberAuth: MemberAuthSettings | undefined }): void {
+  const { pool, verifierKey, keyring } = dependencies;
+  const requireMemberOrKey = requireCredential(http, pool, verifierKey, dependencies.memberAuth, "fullAccess", "apiKeyOrMember");
+  const requireAPIKey = requireCredential(http, pool, verifierKey, dependencies.memberAuth, "fullAccess", "apiKeyOnly");
+  app.post(collectionRoute, requireAPIKey, http.limitBody(), async (context) => {
+    const request = await http.readBody(context, createSchema);
+    if (request instanceof Response) {
+      return request;
+    }
+    const principal = context.get("principal");
+    if (principal.credential !== "apiKey") {
+      return http.fail(context, 403, "forbidden");
+    }
+    const { organizationID } = principal;
+    if (request.assistantIDs && !(await allInOrganization(pool, organizationID, request.assistantIDs))) {
+      return http.invalid(context, [{ path: "assistantIDs", message: "An Assistant is not in this Organization" }]);
+    }
+    const created = await createAPIKeyFor(pool, dependencies, principal.keyID, { organizationID, ...request });
+    if (!created) {
+      return http.fail(context, 401, "unauthenticated");
+    }
+    return http.reply(context, 201, created);
+  });
+  app.get(collectionRoute, requireMemberOrKey, async (context) => {
+    return http.reply(context, 200, { apiKeys: await listAPIKeys(pool, keyring, context.get("principal").organizationID) });
+  });
+  app.delete(itemRoute, requireMemberOrKey, async (context) => {
+    const keyID = context.req.param("keyID");
+    let revocation: Revocation = "apiKeyNotFound";
+    if (isKeyID(keyID)) {
+      revocation = await revokeAPIKey(pool, context.get("principal").organizationID, keyID);
+    }
+    if (revocation === "apiKeyNotFound") {
+      return http.fail(context, 404, revocation);
+    }
+    if (revocation === "lastFullAccessKey") {
+      return http.fail(context, 409, revocation);
+    }
+    return http.noContent(context);
+  });
+}

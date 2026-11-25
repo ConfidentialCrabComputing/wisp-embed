@@ -1,0 +1,109 @@
+import { inScope } from "./conversations.js";
+import type { Queryable } from "./database.js";
+import type { ConversationScope } from "./entryCodec.js";
+
+export interface UsageRecord {
+  turnID: string;
+  kind: "turn" | "title";
+  attempt: number;
+  modelID: string;
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  estimated: boolean;
+}
+
+export interface UsageWindows {
+  organizationLimit: number;
+  organizationUsed: number;
+  monthEnd: string;
+  endUserUsed: number;
+  dayEnd: string;
+  liveTurns: number;
+  concurrencyRetryAt: string;
+}
+
+interface WindowRow {
+  organization_limit: string;
+  organization_used: string;
+  month_end: Date;
+  end_user_used: string;
+  day_end: Date;
+  concurrency_retry_at: Date;
+}
+
+export const organizationHeld = "(SELECT coalesce(sum(tokens), 0) FROM usage_holds WHERE organization_id = $1 AND expires_at > now())";
+
+export const utcBounds = `SELECT date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS month_start,
+         (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month') AT TIME ZONE 'UTC' AS month_end,
+         date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS day_start,
+         (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '1 day') AT TIME ZONE 'UTC' AS day_end`;
+
+export async function recordUsage(db: Queryable, scope: ConversationScope, records: UsageRecord[]): Promise<void> {
+  for (const record of records) {
+    await db.query(
+      `INSERT INTO usage_records (turn_id, kind, attempt, organization_id, assistant_id, end_user_hash, model_id, input_tokens, cached_input_tokens, output_tokens, estimated)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING`,
+      [record.turnID, record.kind, record.attempt, scope.organizationID, scope.assistantID, scope.endUserHash, record.modelID, record.inputTokens, record.cachedInputTokens, record.outputTokens, record.estimated],
+    );
+  }
+}
+
+export async function recordDictation(db: Queryable, scope: ConversationScope, dictationID: string, modelID: string, seconds: number): Promise<void> {
+  await db.query(
+    `INSERT INTO usage_records (turn_id, kind, attempt, organization_id, assistant_id, end_user_hash, model_id, input_tokens, cached_input_tokens, output_tokens, estimated, seconds)
+     VALUES ($1, 'dictation', 0, $2, $3, $4, $5, 0, 0, 0, false, $6) ON CONFLICT DO NOTHING`,
+    [dictationID, scope.organizationID, scope.assistantID, scope.endUserHash, modelID, seconds],
+  );
+}
+
+export async function placeHold(db: Queryable, scope: ConversationScope, turnID: string, tokens: number, seconds: number): Promise<void> {
+  await db.query("INSERT INTO usage_holds (turn_id, organization_id, assistant_id, end_user_hash, tokens, expires_at) VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6))", [
+    turnID,
+    scope.organizationID,
+    scope.assistantID,
+    scope.endUserHash,
+    tokens,
+    seconds,
+  ]);
+}
+
+export async function releaseHold(db: Queryable, turnID: string): Promise<void> {
+  await db.query("DELETE FROM usage_holds WHERE turn_id = $1", [turnID]);
+}
+
+export async function dropExpiredHolds(db: Queryable, organizationID: string): Promise<void> {
+  await db.query("DELETE FROM usage_holds WHERE organization_id = $1 AND expires_at <= now()", [organizationID]);
+}
+
+/*
+ * Reads, on the database clock, what limits a Turn of this End User: the
+ * Organization's tokens this UTC month and the End User's tokens on this
+ * Assistant this UTC day, each counting the live holds of admitted Turns
+ * not yet settled, and when each window ends.
+ */
+export async function usageWindows(db: Queryable, scope: ConversationScope): Promise<Omit<UsageWindows, "liveTurns">> {
+  const { rows } = await db.query<WindowRow>(
+    `WITH bounds AS (${utcBounds})
+     SELECT o.monthly_token_limit::text AS organization_limit,
+            ((SELECT coalesce(sum(input_tokens + output_tokens), 0) FROM usage_records WHERE organization_id = $1 AND created_at >= b.month_start AND created_at < b.month_end)
+              + ${organizationHeld})::text AS organization_used,
+            ((SELECT coalesce(sum(input_tokens + output_tokens), 0) FROM usage_records WHERE ${inScope} AND created_at >= b.day_start AND created_at < b.day_end)
+              + (SELECT coalesce(sum(tokens), 0) FROM usage_holds WHERE ${inScope} AND expires_at > now()))::text AS end_user_used,
+            b.month_end, b.day_end, now() + interval '5 seconds' AS concurrency_retry_at
+       FROM organizations o, bounds b WHERE o.organization_id = $1`,
+    [scope.organizationID, scope.assistantID, scope.endUserHash],
+  );
+  const [row] = rows;
+  if (!row) {
+    throw new Error("The Organization of an admitted Turn no longer exists");
+  }
+  return {
+    organizationLimit: Number(row.organization_limit),
+    organizationUsed: Number(row.organization_used),
+    monthEnd: row.month_end.toISOString(),
+    endUserUsed: Number(row.end_user_used),
+    dayEnd: row.day_end.toISOString(),
+    concurrencyRetryAt: row.concurrency_retry_at.toISOString(),
+  };
+}

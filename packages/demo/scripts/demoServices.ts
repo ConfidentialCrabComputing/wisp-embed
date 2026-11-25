@@ -1,0 +1,152 @@
+import { randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { parseConfig } from "../../service/src/config.js";
+import {
+  isTitleRequest,
+  startFakeProxy,
+} from "../../service/tests/helpers/fakeProxy.js";
+import {
+  serviceConfig,
+  startTestService,
+} from "../../service/tests/helpers/stack.js";
+import { textReply } from "../../service/tests/helpers/tools.js";
+import type { ChatRequest } from "../../service/tests/helpers/tools.js";
+import type { DemoEnv } from "./demoEnv.js";
+import { demoResponder, demoTitle } from "./demoResponder.js";
+
+export interface DemoService {
+  url: string;
+  operatorToken: string;
+  close: () => Promise<void>;
+}
+
+interface LoggedRecord {
+  route: string;
+  status: number;
+  outcome?: string;
+}
+
+const attestationRoute = "proxy attestation";
+
+function reportFailures(record: LoggedRecord): void {
+  if (record.status >= 500 && record.route !== attestationRoute) {
+    process.stderr.write(`service: ${JSON.stringify(record)}\n`);
+  }
+}
+
+function scriptedAnswer(request: ChatRequest) {
+  try {
+    return demoResponder(request);
+  } catch (error) {
+    process.stderr.write(
+      `The scripted model could not answer: ${String(error)}\n`,
+    );
+    return textReply("Sorry, the scripted demo model has no answer for that.");
+  }
+}
+
+function memberAuthOf(env: DemoEnv) {
+  return {
+    issuer: env.MEMBER_JWT_ISSUER,
+    jwksURL: env.MEMBER_JWKS_URL,
+    audience: env.MEMBER_JWT_AUDIENCE,
+    origins: new Set(env.CONSOLE_ORIGINS.split(",")),
+  };
+}
+
+export async function startScriptedService(
+  env: DemoEnv,
+  databaseURL: string,
+  port: number,
+): Promise<DemoService> {
+  const fake = await startFakeProxy();
+  fake.set({
+    frameDelayMs: 28,
+    responder: (request) => {
+      if (isTitleRequest(JSON.stringify(request))) {
+        fake.set({ titleDeltas: [demoTitle(request)] });
+        return undefined;
+      }
+      return scriptedAnswer(request);
+    },
+  });
+  const operatorToken = randomBytes(32).toString("hex");
+  const config = serviceConfig(fake, {
+    port,
+    databaseURL,
+    rootKey: randomBytes(32),
+    operatorToken,
+    modelCataloguePath: fileURLToPath(
+      new URL("../catalogue.json", import.meta.url),
+    ),
+    stallTimeoutMs: 30_000,
+    turnMaxMs: 60_000,
+    memberAuth: memberAuthOf(env),
+  });
+  const service = await startTestService(config, reportFailures).catch(
+    async (error: unknown) => {
+      await fake.close();
+      throw error;
+    },
+  );
+  return {
+    url: service.url,
+    operatorToken,
+    close: async () => {
+      await service.close();
+      await fake.close();
+    },
+  };
+}
+
+/*
+ * Starts the service against the real wisp-proxy: the production catalogue,
+ * the proxy attestation checked against the Runtime's signed pins and Phala's
+ * collateral, and the Wisp user's refresh token held only in this config.
+ * The service awaits its first attestation cycle before listening; any
+ * outcome other than a verified one stops the demo with its failure class.
+ */
+export async function startRealService(
+  env: DemoEnv,
+  databaseURL: string,
+  port: number,
+  refreshToken: string,
+): Promise<DemoService> {
+  const operatorToken = randomBytes(32).toString("hex");
+  const config = parseConfig({
+    PORT: String(port),
+    DATABASE_URL: databaseURL,
+    PROXY_URL: env.PROXY_URL,
+    OIDC_ISSUER: env.OIDC_ISSUER,
+    OIDC_CLIENT_ID: env.OIDC_CLIENT_ID,
+    PROXY_REFRESH_TOKEN: refreshToken,
+    ROOT_KEY: randomBytes(32).toString("hex"),
+    OPERATOR_TOKEN: operatorToken,
+    MEMBER_JWT_ISSUER: env.MEMBER_JWT_ISSUER,
+    MEMBER_JWKS_URL: env.MEMBER_JWKS_URL,
+    MEMBER_JWT_AUDIENCE: env.MEMBER_JWT_AUDIENCE,
+    CONSOLE_ORIGINS: env.CONSOLE_ORIGINS,
+  });
+  let attestation: LoggedRecord | undefined;
+  const service = await startTestService(config, (record) => {
+    if (record.route === attestationRoute) {
+      attestation = record;
+      process.stdout.write(
+        `proxy attestation: ${(record as LoggedRecord).outcome} (status ${record.status})\n`,
+      );
+      return;
+    }
+    reportFailures(record);
+  });
+  if (attestation?.status !== 200) {
+    await service.close();
+    let outcome = "no outcome within 60 s";
+    if (attestation?.outcome) {
+      outcome = attestation.outcome;
+    }
+    throw new Error(
+      `wisp-proxy's attestation did not verify (${outcome}): every Turn would fail modelUnavailable, so the demo stops.`,
+    );
+  }
+  return { url: service.url, operatorToken, close: () => service.close() };
+}

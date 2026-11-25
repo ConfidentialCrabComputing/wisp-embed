@@ -1,0 +1,182 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import { createChannel } from "@wisp-embed/sdk/channel";
+import {
+  enroll,
+  generateEnrollmentKeyPair,
+} from "@wisp-embed/server/enrollment";
+import { createServerClient } from "@wisp-embed/server/serverClient";
+import type {
+  ServerClient,
+  ServerRequest,
+} from "@wisp-embed/server/serverClient";
+import { clientToolDefinitions } from "../src/clientTools.js";
+import { promptTemplate } from "./assistantPrompt.js";
+
+export interface Provisioned {
+  organizationID: string;
+  assistantID: string;
+  server: ServerClient;
+}
+
+export interface ProvisionOptions {
+  serviceURL: string;
+  operatorToken: string;
+  clerkOrganizationID: string;
+  siteOrigin: string;
+  realModel: boolean;
+}
+
+const knowledgeDirectory = new URL("../knowledge/", import.meta.url);
+
+function scriptedModel(realModel: boolean): string | undefined {
+  if (realModel) {
+    return undefined;
+  }
+  return "scripted-demo";
+}
+
+async function answerOf<T>(
+  answer: Response | { failure: string },
+  expected: number,
+  what: string,
+): Promise<T> {
+  if (!(answer instanceof Response)) {
+    throw new Error(`${what} failed: ${answer.failure}`);
+  }
+  if (answer.status !== expected) {
+    throw new Error(
+      `${what} answered HTTP ${answer.status}: ${await answer.text()}`,
+    );
+  }
+  return (await answer.json()) as T;
+}
+
+async function createOrganization(
+  options: ProvisionOptions,
+  enrollmentPublicKey: string,
+): Promise<string> {
+  const channel = createChannel({
+    serviceURL: options.serviceURL,
+    verification: "off",
+  });
+  try {
+    const body = JSON.stringify({
+      name: "Tallyfox",
+      monthlyTokenLimit: 50_000_000,
+      enrollmentPublicKey,
+      clerkOrganizationID: options.clerkOrganizationID,
+    });
+    const answer = await channel.request({
+      method: "POST",
+      path: "/v1/operator/organizations",
+      headers: {
+        "content-type": "application/json",
+        "x-wisp-operator-token": options.operatorToken,
+      },
+      body,
+    });
+    const created = await answerOf<{ organizationID: string }>(
+      answer,
+      201,
+      "Creating the Organization",
+    );
+    return created.organizationID;
+  } finally {
+    channel.close();
+  }
+}
+
+async function send<T>(
+  server: ServerClient,
+  request: ServerRequest,
+  expected: number,
+  what: string,
+): Promise<T> {
+  return answerOf<T>(await server.request(request), expected, what);
+}
+
+async function uploadKnowledge(
+  server: ServerClient,
+  assistantID: string,
+): Promise<void> {
+  const base = `/v1/assistants/${assistantID}/knowledge-base`;
+  for (const name of readdirSync(knowledgeDirectory).sort()) {
+    const content = readFileSync(new URL(name, knowledgeDirectory), "utf8");
+    await send(
+      server,
+      {
+        method: "PUT",
+        path: `${base}/files/${randomUUID()}`,
+        body: { name, mediaType: "text/markdown", content },
+      },
+      202,
+      `Uploading ${name}`,
+    );
+  }
+  for (let attempt = 0; attempt < 240; attempt += 1) {
+    const listed = await send<{ files: { name: string; state: string }[] }>(
+      server,
+      { method: "GET", path: base },
+      200,
+      "Reading the Knowledge Base",
+    );
+    const failed = listed.files.find((file) => file.state === "failed");
+    if (failed) {
+      throw new Error(`Indexing ${failed.name} failed`);
+    }
+    if (listed.files.every((file) => file.state === "indexed")) {
+      return;
+    }
+    await sleep(500);
+  }
+  throw new Error("The Knowledge Base was not indexed within two minutes");
+}
+
+/*
+ * Provisions the demo the way a real Organization is set up: the operator
+ * creates the Organization with the backend's enrollment public key and the
+ * Clerk link, the backend enrolls with its private key for its first API key,
+ * then creates the Assistant and its Knowledge Base through the encrypted
+ * channel and waits until every file is indexed.
+ */
+export async function provision(
+  options: ProvisionOptions,
+): Promise<Provisioned> {
+  const pair = generateEnrollmentKeyPair();
+  const organizationID = await createOrganization(options, pair.publicKey);
+  const enrolled = await enroll({
+    serviceURL: options.serviceURL,
+    organizationID,
+    privateKey: pair.privateKey,
+    name: "tallyfox-backend",
+    verification: "off",
+  });
+  const server = createServerClient({
+    serviceURL: options.serviceURL,
+    apiKey: enrolled.apiKey.key,
+    verification: "off",
+  });
+  const document = {
+    name: "Tallyfox in-app assistant",
+    prompt: {
+      template: promptTemplate,
+      variables: ["firstName", "workspaceName"],
+    },
+    model: scriptedModel(options.realModel),
+    limits: { tokensPerEndUserPerDay: 2_000_000, concurrentTurnsPerEndUser: 2 },
+    retentionMinutes: 60 * 24 * 30,
+    allowedOrigins: [options.siteOrigin],
+    dictation: options.realModel,
+    clientTools: clientToolDefinitions,
+  };
+  const assistant = await send<{ assistantID: string }>(
+    server,
+    { method: "POST", path: "/v1/assistants", body: document },
+    201,
+    "Creating the Assistant",
+  );
+  await uploadKnowledge(server, assistant.assistantID);
+  return { organizationID, assistantID: assistant.assistantID, server };
+}

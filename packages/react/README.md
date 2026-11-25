@@ -1,0 +1,88 @@
+# Wisp Embed React
+
+React bindings for the framework-free SDK (`@wisp-embed/sdk`): a provider and hooks, no UI components. Names and shapes follow `@elevenlabs/react@1.23.1` wherever the concept matches, so one interface can sit in front of either provider. Peer dependency: React `^18.3.0 || ^19.0.0` (tested on 18.3 and 19).
+
+```tsx
+import { ConversationProvider } from "@wisp-embed/react/conversationProvider";
+import { useConversation } from "@wisp-embed/react/useConversation";
+import { useConversationClientTool } from "@wisp-embed/react/useConversationClientTool";
+import { useDictation } from "@wisp-embed/react/useDictation";
+
+<ConversationProvider key={endUserID} serviceURL={serviceURL} assistantID={assistantID} getSessionToken={mintFromYourBackend} onMessage={log} onStatusChange={track} onError={report}>
+  <Chat />
+</ConversationProvider>;
+
+function Chat() {
+  const { status, messages, reply, isReplying, startSession, sendUserMessage } = useConversation();
+  useConversationClientTool("createPaymentLink", async ({ amount }, { signal }) => createLink(amount, signal));
+  const { status: dictating, text, start, stop } = useDictation();
+  // startSession() once, then sendUserMessage(text, { images }) per message
+}
+```
+
+## Provider
+
+`ConversationProvider({serviceURL, assistantID, getSessionToken, fetch?, verification?, onMessage?, onStatusChange?, onError?, children})`
+
+- One client per provider, created by an effect and closed by its cleanup. Under StrictMode, setup–cleanup–setup leaves one live client with every Client Tool, subscription and the current session attached again. A change of `serviceURL`, `assistantID`, `fetch` or `verification` replaces the client and keeps the session; callbacks and `getSessionToken` are read through refs and never replace it. Give `fetch` a stable identity (a module-level function or `useCallback`): an inline arrow is a new `fetch` on every render, so it replaces the client and cuts off a streaming Turn and dictation.
+- **When the End User changes, remount the provider** (`key={endUserID}`): a client belongs to one End User's Session Tokens, and its Conversations, tools and status must not carry over.
+- `verification="off"` skips the service's attestation and is accepted only when the page (or, outside a browser, the service URL) is on `localhost`, `127.0.0.1` or `[::1]`: for local development and tests only, never in production.
+
+| Callback | Wisp Embed | ElevenLabs |
+|---|---|---|
+| `onMessage` | `{message, role: "user" \| "agent", turnID?}`, once per message the End User sends and per completed answer | `MessagePayload {message, role: "user" \| "agent", source: "user" \| "ai", event_id, response_id?, attachments?}`, per transcribed or spoken message |
+| `onStatusChange` | `{status}` with the statuses below, when the status changes | `{status}`: `disconnected`, `connecting`, `connected`, `disconnecting` |
+| `onError` | `(message, context?)`: the failure code (`conversationNotFound`, `limit`, `busy`, …) and the outcome or error | `(message, context?)` |
+
+## One interface in front of both providers
+
+```tsx
+interface AssistantPanel {
+  status: string;
+  start: () => void;
+  send: (text: string) => void;
+  end: () => void;
+}
+
+function useWispPanel(): AssistantPanel {
+  const { status, startSession, sendUserMessage, endSession } = useConversation();
+  return { status, start: () => void startSession(), send: (text) => void sendUserMessage(text), end: endSession };
+}
+
+function useElevenLabsPanel(agentId: string): AssistantPanel {
+  const { status, startSession, sendUserMessage, endSession } = useElevenLabsConversation();
+  return { status, start: () => startSession({ agentId }), send: sendUserMessage, end: endSession };
+}
+```
+
+`useElevenLabsConversation` is `useConversation` from `@elevenlabs/react`, under its own `ConversationProvider`. The panel renders the same whichever hook feeds it; Wisp-only state (`messages`, `reply`, `retryAt`, Client Tool cards) is read from `useConversation()` where the panel wants it.
+
+## Hooks
+
+| Wisp Embed | Returns | ElevenLabs counterpart |
+|---|---|---|
+| `useConversation()` | `status`, `message`, `retryAt`, `messages`, `reply`, `isReplying`, `capabilities`, `conversationID`, `startSession({conversationID?}) → string`, `endSession()`, `sendUserMessage(text, {images?}) → Promise<TurnOutcome>`, `sendContextualUpdate(text) → Promise<void>`, `listConversations({cursor?})`, `deleteConversation(id)`, `readImage(sequence, position) → Promise<Blob>`, `getID() → string` | `useConversation()`: `status`, `message`, `startSession(options) → void`, `endSession`, `sendUserMessage(text) → void`, `sendContextualUpdate(text) → void`, `getId`, plus audio state and controls |
+| `useConversationStatus()` | `{status, message?, retryAt?}`, re-rendering only when it changes | `useConversationStatus()`: `{status, message?}` |
+| `useConversationControls()` | the stable actions of `useConversation()` | `useConversationControls()` |
+| `useConversationClientTool(name, handler)` | — ; `handler(args, {signal})` returns the result or throws (`ToolDeclined` to decline) | `useConversationClientTool(name, handler)`; `handler(params)` returns `string \| number \| void` |
+| `useDictation()` | `status` (`idle`, `starting`, `recording`, `transcribing`), `inputLevel`, `text`, `result`, `start() → Promise<DictationResult \| undefined>`, `stop()`, `cancel()`, `getInputVolume()` | `useScribe()`: `status`, `partialTranscript`, `committedTranscripts`, `connect`, `disconnect`, `commit`, … |
+
+- **Status:** `disconnected` (no session), `connecting` (a reopened Conversation reading its history), `connected`, `error` (the last operation's own failure, such as `conversationNotFound`), `limit` and `unavailable` with `retryAt` when known, and `attestation_failed`, final for the client instance. A later success clears `error`, `unavailable` and, once a Turn runs again, `limit`. Only a new client clears `attestation_failed`: a remount, or a change of `serviceURL`, `assistantID`, `fetch` or `verification`, which replaces the client.
+- **Messages** (`conversationStore.ts`): `{key, role: "user", text, images, messageID?, turnID?, createdAt?}`, `{key, role: "assistant", text, failure?}` (a failed Turn keeps the text streamed before it, with `failure` set to its reason), and `{key, role: "tools", text, calls: [{callID, name, arguments, problem?, outcome?}], outstanding}` for a round of Client Tool calls with the text that came with them and each call's full `ToolOutcome`. Keys are stable: a sent message keeps its key through the message ids its Turns go out under, its answer is keyed by that message (so a recovered answer keeps its key), and rounds are keyed by their Turn. Results are paired with the round they answer, which is stored by the Turn before them.
+- **Sessions:** `startSession()` returns a new id from `crypto.randomUUID()` and makes no request; the first Turn creates the Conversation. `startSession({conversationID})` reads that Conversation's history (closing a round left outstanding as `interrupted`, without running its handler); sends wait for it. Starting another session or `endSession()` ends the current one: its late reads and events change nothing. Deleting the active Conversation ends it locally.
+- **Replies:** `reply` is the newest send's streamed text; `isReplying` stays true until the newest send's chain ends, an earlier send never clears it. After every send chain, including one recovered after a lost stream, the messages are replaced by the stored history.
+- **Client Tools:** one handler per name across mounted components (a second mount of the same name throws in every build); the handler of the latest render runs; unmounting stops serving the name. Handlers get an `AbortSignal` aborted by a timeout or a newer message.
+- **Dictation:** record-then-transcribe through the service, not a live transcript; `text` is cleared by a new `start()`; a recording is cancelled when the component that started it unmounts, never by another one. With dictation off, `start()` resolves `{kind: "refused", reason: "dictationOff"}` without opening the microphone.
+
+## Differences from `@elevenlabs/react`
+
+- **Turn-based, not a voice session:** `startSession` opens no socket; nothing runs between messages. There is no `mode`, `isSpeaking`, `isListening`, mute, volume, device, feedback, MCP, multimodal upload or user-activity API (`useConversationInput`, `useConversationMode`, `useConversationFeedback` and the audio controls are omitted).
+- **Statuses:** ElevenLabs' four plus `limit`, `unavailable` and `attestation_failed`, with `retryAt`.
+- **History and message state:** stored Conversations can be listed, reopened and deleted; `messages`, `reply` and `isReplying` are kept for you instead of left to `onMessage`.
+- **Return values:** `startSession` returns the Conversation id; `sendUserMessage` resolves with the Turn's outcome (`completed`, `failed` with a reason and any partial text, or `limit`).
+- **Images:** `sendUserMessage(text, {images: Blob[]})` and `readImage`, instead of `sendMultimodalMessage`/`uploadFile`.
+- **Client Tool results and abort signals:** handlers receive `{signal}` and may return any JSON value; each call ends `ok`, `error`, `declined`, `cancelled`, `timed_out` or `interrupted`, shown on its card.
+- **Turns from another tab:** a tab watching another tab's Turn shows that Turn's Client Tool round as pending, and closes it as `interrupted` only on its own next send or when the Conversation is reopened, never while watching.
+- **Dictation:** `useDictation` records a whole clip and returns its text (`useScribe` streams partial transcripts).
+- **Hooks:** the provider, `useConversation`, `useConversationStatus`, `useConversationControls`, `useConversationClientTool` and `useDictation`; no `useRawConversation`.
+- **Names:** `getID()` where ElevenLabs has `getId()`.

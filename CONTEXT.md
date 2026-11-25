@@ -14,6 +14,10 @@ _Avoid_: customer, tenant, client, account
 A person of an Organization who signs in to the Console. Never an End User, even when the same person is both.
 _Avoid_: admin, user, operator
 
+**Operator**:
+Wisp's own staff, who create Organizations and set their monthly token limit. Never a Member.
+_Avoid_: admin, superuser
+
 **End User**:
 A person signed in to the Organization's product who talks to an Assistant, known to Wisp Embed only by an opaque id.
 _Avoid_: user, customer, merchant
@@ -53,6 +57,10 @@ _Avoid_: session, chat, thread
 **Turn**:
 One request from the browser and the streamed answer to it, ending when the model has finished or needs Client Tool results.
 _Avoid_: run, round
+
+**Tool round**:
+The Client Tool calls one Turn ended on, answered together by the results of the next Turn.
+_Avoid_: batch; never call a Turn a round
 
 **Contextual Update**:
 Text the browser adds to a Conversation that the model reads as data and does not answer.

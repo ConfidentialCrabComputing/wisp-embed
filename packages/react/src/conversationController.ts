@@ -1,0 +1,292 @@
+import { createAssistantClient } from "@wisp-embed/sdk/client";
+import type { AssistantClient, ClientOptions } from "@wisp-embed/sdk/client";
+import type { Conversation } from "@wisp-embed/sdk/conversation";
+import { statusOf } from "./conversationStatus.js";
+import type { ConversationStatus } from "./conversationStatus.js";
+import { createDictationBinding } from "./dictationBinding.js";
+import type { DictationBinding } from "./dictationBinding.js";
+import { describeFailure, isAborted, safely, sendMessage } from "./sendChain.js";
+import { closeSession, createSessionLoader, isAbsent, newSession, readyConversation, rememberUpdate } from "./sessionLoader.js";
+import { createCapabilityReader } from "./capabilityReader.js";
+import { RequestFailed } from "@wisp-embed/sdk/transport";
+import type { SendHost } from "./sendChain.js";
+import { createToolRegistry } from "./toolRegistry.js";
+import { initialSnapshot } from "./conversationTypes.js";
+import type { ConversationCallbacks, ConversationControls, ConversationSnapshot, Session, SessionKind } from "./conversationTypes.js";
+import type { ToolRegistry } from "./toolRegistry.js";
+
+export interface ConversationController {
+  subscribe: (listener: () => void) => () => void;
+  getSnapshot: () => ConversationSnapshot;
+  attach: (options: ClientOptions) => () => void;
+  setCallbacks: (callbacks: ConversationCallbacks) => void;
+  loadCapabilities: () => void;
+  controls: ConversationControls;
+  tools: ToolRegistry;
+  dictation: DictationBinding;
+}
+
+/*
+ * The framework-free state behind a ConversationProvider: one client at a
+ * time (replaced when the provider remounts it), at most one session, and
+ * the messages, reply and status shown for it. Every asynchronous step checks
+ * it still belongs to the current client and session before it changes
+ * anything.
+ */
+export function createConversationController(): ConversationController {
+  const listeners = new Set<() => void>();
+  const tools = createToolRegistry();
+  const dictation = createDictationBinding();
+  let callbacks: ConversationCallbacks = {};
+  let client: AssistantClient | undefined;
+  let attached: (client: AssistantClient) => void = () => undefined;
+  let whenAttached = new Promise<AssistantClient>((resolve) => {
+    attached = resolve;
+  });
+  let session: Session | undefined;
+  let loading = false;
+  let sessionFailure: string | undefined;
+  let operationFailure: string | undefined;
+  let attachment = 0;
+  let snapshot = initialSnapshot;
+  let shown: ConversationStatus = "disconnected";
+  let sends = 0;
+  let keys = 0;
+  let running = 0;
+  let operations = 0;
+  const notifyError = (message: string, context?: unknown) => {
+    show({});
+    safely(() => callbacks.onError?.(message, context));
+  };
+  const setSessionError = (message: string, context?: unknown) => {
+    sessionFailure = message;
+    notifyError(message, context);
+  };
+  const host: SendHost = {
+    snapshot: () => snapshot,
+    attachment: () => attachment,
+    current: (candidate, from) => candidate === session && from === attachment,
+    localKey: () => `local:${(keys += 1)}`,
+    beginSend: () => (sends += 1),
+    newest: (send) => send !== 0 && send === sends,
+    running: (change) => {
+      running += change;
+      if (running === 0) {
+        show({ isReplying: false, reply: "" });
+        return;
+      }
+      show({ isReplying: true });
+    },
+    beginOperation: () => {
+      operations += 1;
+      return operations;
+    },
+    show: (change) => show(change),
+    sessionSucceeded: (mark) => {
+      capabilities.read();
+      sessionFailure = undefined;
+      if (mark === operations) {
+        operationFailure = undefined;
+      }
+      show({});
+    },
+    setSessionError,
+    notifyError,
+    message: (payload) => safely(() => callbacks.onMessage?.(payload)),
+  };
+  const show = (change: Partial<ConversationSnapshot>) => {
+    const status = statusOf({ client: client?.getStatus(), session: session !== undefined, loading, failure: sessionFailure ?? operationFailure });
+    const next = { ...snapshot, ...change, status: status.status, message: status.message, retryAt: status.retryAt };
+    const changed = Object.keys(next).some((key) => next[key as keyof ConversationSnapshot] !== snapshot[key as keyof ConversationSnapshot]);
+    if (!changed) {
+      return;
+    }
+    snapshot = next;
+    if (shown !== status.status) {
+      shown = status.status;
+      safely(() => callbacks.onStatusChange?.({ status: status.status }));
+    }
+    for (const listener of [...listeners]) {
+      listener();
+    }
+  };
+  const loader = createSessionLoader({
+    current: (target, on) => target === session && on === client,
+    messages: () => snapshot.messages,
+    show: (change) => show(change),
+    setLoading: (value) => {
+      loading = value;
+      show({});
+    },
+    loaded: () => {
+      sessionFailure = undefined;
+    },
+    failed: (error) => setSessionError(describeFailure(error), error),
+    running: (change) => host.running(change),
+  });
+  const ended = () => {
+    closeSession(session);
+    session = undefined;
+    loading = false;
+    running = 0;
+    sessionFailure = undefined;
+  };
+  const activeConversation = async (): Promise<{ target: Session; conversation: Conversation }> => {
+    const target = session;
+    if (!target) {
+      throw new Error("Start a session first");
+    }
+    return readyConversation(target, () => target === session);
+  };
+  const attachedClient = async (): Promise<{ on: AssistantClient; from: number }> => {
+    for (;;) {
+      await Promise.resolve();
+      if (client) {
+        return { on: client, from: attachment };
+      }
+      if (attachment > 0) {
+        throw new RequestFailed("aborted");
+      }
+      await whenAttached;
+    }
+  };
+  const guarded = async <T>(work: (on: AssistantClient) => Promise<T>, within?: Session, internal = false): Promise<T> => {
+    operations += Number(!internal);
+    const mine = operations;
+    const { on, from } = await attachedClient();
+    const latest = () => mine === operations && from === attachment && (within === undefined || within === session);
+    try {
+      const result = await work(on);
+      capabilities.read();
+      if (latest()) {
+        operationFailure = undefined;
+        show({});
+      }
+      return result;
+    } catch (error) {
+      if (latest() && !isAborted(error)) {
+        operationFailure = describeFailure(error);
+      }
+      if (from === attachment && (within === undefined || within === session) && !isAborted(error)) {
+        notifyError(describeFailure(error), error);
+      }
+      throw error;
+    }
+  };
+  const capabilities = createCapabilityReader({
+    client: () => client,
+    read: (on) => guarded(() => on.capabilities(), undefined, true),
+    show: (value) => show({ capabilities: value }),
+  });
+  const controls: ConversationControls = {
+    startSession: (options = {}) => {
+      ended();
+      let conversationID: string = crypto.randomUUID();
+      let kind: SessionKind = "started";
+      if (options.conversationID !== undefined) {
+        conversationID = options.conversationID.toLowerCase();
+        kind = "reopened";
+      }
+      const next = newSession(conversationID, kind);
+      session = next;
+      loading = kind !== "started";
+      show({ conversationID, messages: [], reply: "", isReplying: false });
+      if (client && session === next) {
+        loader.openOn(client, next);
+      }
+      return conversationID;
+    },
+    endSession: () => {
+      ended();
+      show({ conversationID: undefined, messages: [], reply: "", isReplying: false });
+    },
+    sendUserMessage: async (text, options = {}) => {
+      const { target, conversation } = await activeConversation();
+      return sendMessage(host, target, conversation, text, options.images ?? []);
+    },
+    sendContextualUpdate: async (text) => {
+      const { target, conversation } = await activeConversation();
+      await guarded(() => conversation.addContextualUpdate(text, target.abort.signal), target);
+      rememberUpdate(target, text);
+    },
+    listConversations: (options) => guarded((on) => on.listConversations(options)),
+    deleteConversation: async (conversationID) => {
+      const target = session;
+      const from = attachment;
+      const bound = () => target === session && from === attachment;
+      const active = target?.conversationID === conversationID.toLowerCase();
+      if (active && (target?.kind === "started" || (target?.kind === "creating" && target.conversation && (await isAbsent(target, target.conversation))))) {
+        if (!bound()) {
+          throw new RequestFailed("aborted");
+        }
+        target?.conversation?.abandon();
+        controls.endSession();
+        return;
+      }
+      if (!bound()) {
+        throw new RequestFailed("aborted");
+      }
+      await guarded((on) => on.deleteConversation(conversationID), target);
+      if (active && bound()) {
+        controls.endSession();
+      }
+    },
+    readImage: async (sequence, position) => {
+      const { target, conversation } = await activeConversation();
+      return guarded(() => conversation.readImage(sequence, position, target.abort.signal), target);
+    },
+    getID: () => session?.conversationID ?? "",
+  };
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot: () => snapshot,
+    setCallbacks: (next) => {
+      callbacks = next;
+    },
+    loadCapabilities: capabilities.want,
+    attach: (options) => {
+      const next = createAssistantClient(options);
+      client = next;
+      attachment += 1;
+      running = 0;
+      capabilities.forget();
+      loading = session !== undefined && session.kind !== "started";
+      show({ capabilities: undefined, isReplying: false, reply: "" });
+      tools.attach(next);
+      dictation.attach(next);
+      const unsubscribe = next.subscribeStatus(() => {
+        show({});
+        if (next.getStatus().state === "ok") {
+          capabilities.read();
+        }
+      });
+      if (session) {
+        loader.openOn(next, session);
+      }
+      attached(next);
+      capabilities.read();
+      return () => {
+        unsubscribe();
+        if (client === next) {
+          attachment += 1;
+          client = undefined;
+          tools.detach();
+          dictation.detach();
+          whenAttached = new Promise<AssistantClient>((resolve) => {
+            attached = resolve;
+          });
+          session?.markReady();
+        }
+        next.close();
+      };
+    },
+    controls,
+    tools,
+    dictation,
+  };
+}

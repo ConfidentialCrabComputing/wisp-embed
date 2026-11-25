@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { verifierPurpose } from "../src/apiKeys.js";
+import { createKeyring, deriveKey, lengthPrefixed } from "../src/rootKey.js";
+import { sessionTokenPurpose } from "../src/sessionTokens.js";
+import { vectorEndUserHash, vectorEndUserID, vectorOrganizationID, vectorOrganizationKey, vectorRoot } from "./helpers/vectors.js";
+
+const otherOrganizationID = "0b9e3c7a-2f4d-4e1b-8a6c-5d7e9f0a1b2c";
+
+describe("the root key derivations", () => {
+  it("encodes fields as a 4-byte big-endian length followed by their bytes", () => {
+    expect(lengthPrefixed(["ab", Buffer.from([1, 2]), ""]).toString("hex")).toBe("00000002616200000002010200000000");
+  });
+
+  it("keeps the API key verifier and Session Token keys byte for byte", () => {
+    expect(deriveKey(vectorRoot, verifierPurpose).toString("hex")).toBe("60f0f7a12cc5c03e8f83e6aeeb4d2a85ca203539f828b5bc6451c6e23bc99151");
+    expect(deriveKey(vectorRoot, sessionTokenPurpose).toString("hex")).toBe("295cbe96428bdef371ab4c4b51826d1dd0172dfb4f8b721399db13b706c3aac0");
+  });
+
+  it("derives the End User hash and both content keys from frozen labels", () => {
+    const keyring = createKeyring(vectorRoot);
+    const endUserHash = keyring.endUserHash(vectorOrganizationID, vectorEndUserID);
+    expect(endUserHash.toString("hex")).toBe(vectorEndUserHash);
+    expect(keyring.endUserKey(vectorOrganizationID, endUserHash).toString("hex")).toBe("dff399575c6075fa6fd191e6467d031806f837c19a08272614e594c967cf77af");
+    expect(keyring.organizationKey(vectorOrganizationID).toString("hex")).toBe(vectorOrganizationKey);
+  });
+
+  it("gives the same End User id in two Organizations unlinkable hashes and separate keys", () => {
+    const keyring = createKeyring(vectorRoot);
+    const elsewhere = keyring.endUserHash(otherOrganizationID, vectorEndUserID);
+    expect(elsewhere.toString("hex")).toBe("ea7cec9a2d38d35614395685d2942dfc6052d4cf0c0b3480cbd7f6ea4dc23680");
+    expect(keyring.endUserKey(otherOrganizationID, elsewhere)).not.toEqual(keyring.endUserKey(vectorOrganizationID, keyring.endUserHash(vectorOrganizationID, vectorEndUserID)));
+    expect(keyring.organizationKey(otherOrganizationID)).not.toEqual(keyring.organizationKey(vectorOrganizationID));
+  });
+
+  it("derives nothing in common from another root", () => {
+    const keyring = createKeyring(vectorRoot);
+    const other = createKeyring(Buffer.alloc(32, 7));
+    const hash = keyring.endUserHash(vectorOrganizationID, vectorEndUserID);
+    expect(other.endUserHash(vectorOrganizationID, vectorEndUserID)).not.toEqual(hash);
+    expect(other.endUserKey(vectorOrganizationID, hash)).not.toEqual(keyring.endUserKey(vectorOrganizationID, hash));
+    expect(other.organizationKey(vectorOrganizationID)).not.toEqual(keyring.organizationKey(vectorOrganizationID));
+  });
+});

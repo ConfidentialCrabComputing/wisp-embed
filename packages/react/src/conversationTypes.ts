@@ -1,0 +1,60 @@
+import type { Capabilities } from "@wisp-embed/protocol/capabilities";
+import type { ConversationPage } from "@wisp-embed/protocol/conversation";
+import type { Conversation } from "@wisp-embed/sdk/conversation";
+import type { TurnOutcome } from "@wisp-embed/sdk/turnStream";
+import type { Message } from "./conversationStore.js";
+import type { ConversationStatus, StatusValue } from "./conversationStatus.js";
+
+export interface ConversationSnapshot extends StatusValue {
+  conversationID?: string;
+  messages: readonly Message[];
+  reply: string;
+  isReplying: boolean;
+  capabilities?: Capabilities;
+}
+
+export interface MessagePayload {
+  message: string;
+  role: "user" | "agent";
+  turnID?: string;
+}
+
+export interface ConversationCallbacks {
+  onMessage?: (payload: MessagePayload) => void;
+  onStatusChange?: (payload: { status: ConversationStatus }) => void;
+  onError?: (message: string, context?: unknown) => void;
+}
+
+export interface ConversationControls {
+  startSession: (options?: { conversationID?: string }) => string;
+  endSession: () => void;
+  sendUserMessage: (text: string, options?: { images?: Blob[] }) => Promise<TurnOutcome>;
+  sendContextualUpdate: (text: string) => Promise<void>;
+  listConversations: (options?: { cursor?: string }) => Promise<ConversationPage>;
+  deleteConversation: (conversationID: string) => Promise<void>;
+  readImage: (sequence: number, position: number) => Promise<Blob>;
+  getID: () => string;
+}
+
+export type SessionKind = "started" | "creating" | "reopened" | "stored";
+
+export interface Session {
+  conversationID: string;
+  kind: SessionKind;
+  abort: AbortController;
+  conversation?: Conversation;
+  ready: Promise<void>;
+  markReady: () => void;
+  aliases: Map<string, string>;
+  pending: Set<string>;
+  revision: number;
+  chains: SentChain[];
+  updates: string[];
+}
+
+export interface SentChain {
+  key: string;
+  deliveries: { messageID: string; round?: string }[];
+}
+
+export const initialSnapshot: ConversationSnapshot = { status: "disconnected", messages: [], reply: "", isReplying: false };

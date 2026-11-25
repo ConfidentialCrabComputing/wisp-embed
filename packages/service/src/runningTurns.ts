@@ -1,0 +1,126 @@
+import { randomUUID } from "node:crypto";
+import type { ConversationScope } from "./entryCodec.js";
+
+export interface RunningNote {
+  noteID: string;
+  messageID: string;
+  creates: boolean;
+  acceptedAt: Date;
+  reservedAt: number;
+  order: number;
+  endUser: string;
+}
+
+interface KeyLock {
+  readers: number;
+  writing: boolean;
+  writers: (() => void)[];
+  readersWaiting: (() => void)[];
+}
+
+export interface RunningTurns {
+  shared: <T>(key: string, work: () => Promise<T>) => Promise<T>;
+  exclusive: <T>(key: string, work: () => Promise<T>) => Promise<T>;
+  note: (key: string) => RunningNote | undefined;
+  reserve: (key: string, scope: ConversationScope, turn: { messageID: string; creates: boolean }) => RunningNote;
+  drop: (key: string, noteID: string) => void;
+  runningBefore: (note: RunningNote) => number;
+}
+
+export function runningKey(scope: ConversationScope, conversationID: string): string {
+  return `${endUserKey(scope)}/${conversationID}`;
+}
+
+function endUserKey(scope: ConversationScope): string {
+  return `${scope.organizationID}/${scope.assistantID}/${scope.endUserHash.toString("hex")}`;
+}
+
+/*
+ * Keeps, in this process's memory only, the one Turn running on each of an
+ * End User's Conversations, keyed before any row exists, with a
+ * writer-preferring read/write lock per key: reads share it, while setting
+ * or dropping a note and storing what a Turn writes take it alone, and a
+ * waiting writer goes before readers that arrive after it. A key's lock and
+ * entry are forgotten once nothing holds, waits on or runs under it.
+ */
+export function createRunningTurns(): RunningTurns {
+  const notes = new Map<string, RunningNote>();
+  const locks = new Map<string, KeyLock>();
+  let reserved = 0;
+  const lockOf = (key: string): KeyLock => {
+    let lock = locks.get(key);
+    if (!lock) {
+      lock = { readers: 0, writing: false, writers: [], readersWaiting: [] };
+      locks.set(key, lock);
+    }
+    return lock;
+  };
+  const forgetIdle = (key: string, lock: KeyLock) => {
+    if (lock.readers === 0 && !lock.writing && lock.writers.length === 0 && lock.readersWaiting.length === 0) {
+      locks.delete(key);
+    }
+  };
+  const handOver = (key: string, lock: KeyLock) => {
+    const writer = lock.writers[0];
+    if (writer && lock.readers === 0) {
+      lock.writers.shift();
+      lock.writing = true;
+      writer();
+      return;
+    }
+    if (writer) {
+      return;
+    }
+    const readers = lock.readersWaiting.splice(0);
+    lock.readers += readers.length;
+    for (const reader of readers) {
+      reader();
+    }
+    forgetIdle(key, lock);
+  };
+  const shared = async <T>(key: string, work: () => Promise<T>): Promise<T> => {
+    const lock = lockOf(key);
+    if (lock.writing || lock.writers.length > 0) {
+      await new Promise<void>((resolve) => lock.readersWaiting.push(resolve));
+    } else {
+      lock.readers += 1;
+    }
+    try {
+      return await work();
+    } finally {
+      lock.readers -= 1;
+      handOver(key, lock);
+    }
+  };
+  const exclusive = async <T>(key: string, work: () => Promise<T>): Promise<T> => {
+    const lock = lockOf(key);
+    if (lock.writing || lock.readers > 0) {
+      await new Promise<void>((resolve) => lock.writers.push(resolve));
+    } else {
+      lock.writing = true;
+    }
+    try {
+      return await work();
+    } finally {
+      lock.writing = false;
+      handOver(key, lock);
+    }
+  };
+  return {
+    shared,
+    exclusive,
+    note: (key) => notes.get(key),
+    reserve: (key, scope, turn) => {
+      reserved += 1;
+      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope) };
+      notes.set(key, note);
+      return note;
+    },
+    drop: (key, noteID) => {
+      if (notes.get(key)?.noteID === noteID) {
+        notes.delete(key);
+      }
+    },
+    runningBefore: (note) => [...notes.values()].filter((other) => other.endUser === note.endUser && other.order < note.order).length,
+  };
+}

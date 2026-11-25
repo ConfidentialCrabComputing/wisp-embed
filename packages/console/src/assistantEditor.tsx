@@ -1,0 +1,262 @@
+import { emptyTool, promptVariables } from "./assistantForm.js";
+import type {
+  Assistant,
+  Draft,
+  FieldErrors,
+  Model,
+  ToolDraft,
+} from "./assistantForm.js";
+import { Field } from "./formField.js";
+import { modelLabel, priceLabel, regionLabel } from "./modelLabels.js";
+import { ToolEditor } from "./toolEditor.js";
+
+export interface AssistantEditorProps {
+  assistant: Assistant | undefined;
+  draft: Draft;
+  models: Model[];
+  errors: FieldErrors;
+  saving: boolean;
+  saveBlocked: boolean;
+  onChange: (draft: Draft) => void;
+  onSave: () => void;
+  onOpenKnowledgeBase: (assistantID: string) => void;
+}
+
+function WithdrawalNotice({
+  assistant,
+  models,
+}: {
+  assistant: Assistant;
+  models: Model[];
+}) {
+  const withdrawal = assistant.modelWithdrawal;
+  if (!withdrawal) {
+    return null;
+  }
+  return (
+    <p className="notice" role="status">
+      Model {withdrawal.previousModelID} was withdrawn on{" "}
+      {new Date(withdrawal.movedAt).toLocaleString()}. This Assistant now uses{" "}
+      {modelLabel(models, assistant.document.model)}. Saving clears this notice.
+    </p>
+  );
+}
+
+export function NoAssistantSelected() {
+  return (
+    <div className="empty">
+      <h2>Select an Assistant</h2>
+      <p>Create one to configure its model, prompt, Client Tools and limits.</p>
+    </div>
+  );
+}
+
+export function AssistantEditor({
+  assistant,
+  draft,
+  models,
+  errors,
+  saving,
+  saveBlocked,
+  onChange,
+  onSave,
+  onOpenKnowledgeBase,
+}: AssistantEditorProps) {
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
+    onChange({ ...draft, [key]: value });
+  const setTool = (index: number, tool: ToolDraft) =>
+    set(
+      "clientTools",
+      draft.clientTools.map((current, position) => {
+        if (position === index) {
+          return tool;
+        }
+        return current;
+      }),
+    );
+  const variables = promptVariables(draft.template);
+  let heading = "New Assistant";
+  if (assistant) {
+    heading = `Edit ${assistant.document.name}`;
+  }
+  let variableText = "none";
+  if (variables.length > 0) {
+    variableText = variables.join(", ");
+  }
+  let saveLabel = "Save Assistant";
+  if (saving) {
+    saveLabel = "Saving…";
+  }
+  return (
+    <form
+      noValidate
+      aria-label="Assistant"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave();
+      }}
+    >
+      <div className="editor-heading">
+        <h2>{heading}</h2>
+        <div className="actions">
+          {assistant && (
+            <button
+              type="button"
+              className="quiet"
+              disabled={saving}
+              onClick={() => onOpenKnowledgeBase(assistant.assistantID)}
+            >
+              Knowledge Base
+            </button>
+          )}
+          <button type="submit" disabled={saving || saveBlocked}>
+            {saveLabel}
+          </button>
+        </div>
+      </div>
+      <fieldset className="form-body" disabled={saving}>
+        {assistant && (
+          <WithdrawalNotice assistant={assistant} models={models} />
+        )}
+        {errors.form && (
+          <p className="error" role="alert">
+            {errors.form}
+          </p>
+        )}
+        <Field label="Name" error={errors.name}>
+          <input
+            value={draft.name}
+            onChange={(event) => set("name", event.target.value)}
+          />
+        </Field>
+        <Field label="Model" error={errors.model}>
+          <select
+            value={draft.model}
+            onChange={(event) => set("model", event.target.value)}
+          >
+            {models.map((model) => (
+              <option key={model.modelID} value={model.modelID}>
+                {model.label} — {priceLabel(model)} — {regionLabel(model)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Prompt template" error={errors.template}>
+          <textarea
+            value={draft.template}
+            onChange={(event) => set("template", event.target.value)}
+          />
+        </Field>
+        <p className="variables" aria-label="Prompt Variables">
+          Prompt Variables: {variableText}
+        </p>
+        <section className="tools" aria-label="Client Tools">
+          <div className="section-heading">
+            <h3>Client Tools</h3>
+            <button
+              type="button"
+              className="quiet"
+              onClick={() =>
+                set("clientTools", [...draft.clientTools, emptyTool()])
+              }
+            >
+              Add Client Tool
+            </button>
+          </div>
+          {errors.clientTools && (
+            <p className="field-error" role="alert">
+              {errors.clientTools}
+            </p>
+          )}
+          {draft.clientTools.map((tool, index) => (
+            <ToolEditor
+              key={index}
+              tool={tool}
+              index={index}
+              errors={errors}
+              onChange={(next) => setTool(index, next)}
+              onRemove={() =>
+                set(
+                  "clientTools",
+                  draft.clientTools.filter(
+                    (_tool, position) => position !== index,
+                  ),
+                )
+              }
+            />
+          ))}
+        </section>
+        <fieldset className="limits">
+          <legend>Limits</legend>
+          <Field
+            label="Tokens per End User per day"
+            error={errors.tokensPerEndUserPerDay}
+          >
+            <input
+              type="number"
+              min="1"
+              value={draft.tokensPerEndUserPerDay}
+              onChange={(event) =>
+                set("tokensPerEndUserPerDay", event.target.value)
+              }
+            />
+          </Field>
+          <Field
+            label="Concurrent Turns per End User"
+            error={errors.concurrentTurnsPerEndUser}
+          >
+            <input
+              type="number"
+              min="1"
+              max="100"
+              value={draft.concurrentTurnsPerEndUser}
+              onChange={(event) =>
+                set("concurrentTurnsPerEndUser", event.target.value)
+              }
+            />
+          </Field>
+          <Field label="Image bytes" error={errors.imageBytes}>
+            <input
+              type="number"
+              min="1"
+              value={draft.imageBytes}
+              onChange={(event) => set("imageBytes", event.target.value)}
+            />
+          </Field>
+          <Field label="Images per message" error={errors.imagesPerMessage}>
+            <input
+              type="number"
+              min="0"
+              value={draft.imagesPerMessage}
+              onChange={(event) => set("imagesPerMessage", event.target.value)}
+            />
+          </Field>
+        </fieldset>
+        <Field label="Retention (minutes)" error={errors.retentionMinutes}>
+          <input
+            type="number"
+            min="15"
+            value={draft.retentionMinutes}
+            onChange={(event) => set("retentionMinutes", event.target.value)}
+          />
+        </Field>
+        <Field
+          label="Allowed origins (one per line)"
+          error={errors.allowedOrigins}
+        >
+          <textarea
+            value={draft.allowedOrigins}
+            onChange={(event) => set("allowedOrigins", event.target.value)}
+          />
+        </Field>
+        <Field label="Enable dictation" error={errors.dictation}>
+          <input
+            type="checkbox"
+            checked={draft.dictation}
+            onChange={(event) => set("dictation", event.target.checked)}
+          />
+        </Field>
+      </fieldset>
+    </form>
+  );
+}

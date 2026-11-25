@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** done — wisp-attestation-schema 0.3.0 (PR #6)
+**Status:** done — wisp-attestation-schema 0.3.0 (PR #6). Superseded by issue #54: since 0.4.0 the verifier is `@phala/dcap-qvl`, pure JavaScript, with no WASM; it is still imported only on the first verification.
 
 - [x] The same recorded quotes the Node tests use verify in a browser test environment with the same results.
 - [x] The browser build imports nothing from `node:*`.

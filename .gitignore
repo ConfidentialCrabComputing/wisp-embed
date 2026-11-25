@@ -1,1 +1,10 @@
 .DS_Store
+node_modules/
+coverage/
+.env
+.env.*
+evals/dictation/recorder/.work/
+.vitest-attachments/
+__screenshots__/
+packages/service/models/
+dist/

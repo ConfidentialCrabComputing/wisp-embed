@@ -1,0 +1,36 @@
+{
+  "name": "@wisp-embed/sdk",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./client": "./src/client.ts",
+    "./dictation": "./src/dictation.ts",
+    "./conversation": "./src/conversation.ts",
+    "./turnStream": "./src/turnStream.ts",
+    "./toolRound": "./src/toolRound.ts",
+    "./messageImages": "./src/messageImages.ts",
+    "./channel": "./src/channel.ts",
+    "./channelFailure": "./src/channelFailure.ts",
+    "./channelHandshake": "./src/channelHandshake.ts",
+    "./clientStatus": "./src/clientStatus.ts",
+    "./transport": "./src/transport.ts",
+    "./managementClient": "./src/managementClient.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:browser": "vitest run --config vitest.browser.config.ts"
+  },
+  "dependencies": {
+    "@confidentialcrabcomputing/attestation-schema": "^0.4.0",
+    "@wisp-embed/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@vitest/browser-playwright": "4.1.12",
+    "@vitest/coverage-v8": "^4.1.12",
+    "playwright": "1.60.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

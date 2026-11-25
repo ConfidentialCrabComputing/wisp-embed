@@ -1,0 +1,61 @@
+{
+  "name": "@wisp-embed/service",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./assistantDocument": "./src/assistantDocument.ts",
+    "./contextWindow": "./src/contextWindow.ts",
+    "./conversations": "./src/conversations.ts",
+    "./entryCodec": "./src/entryCodec.ts",
+    "./modelRequest": "./src/modelRequest.ts",
+    "./requestAssembly": "./src/requestAssembly.ts"
+  },
+  "scripts": {
+    "start": "tsx --env-file-if-exists=.env src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "fetch-model": "tsx scripts/fetchModel.ts",
+    "test": "pnpm fetch-model && vitest run",
+    "test:coverage": "pnpm fetch-model && vitest run --coverage",
+    "test:browser": "vitest run --config vitest.browser.config.ts"
+  },
+  "dependencies": {
+    "@confidentialcrabcomputing/attestation-schema": "^0.4.0",
+    "@hono/node-server": "^2.1.8",
+    "@huggingface/transformers": "4.2.0",
+    "@noble/curves": "^1.9.7",
+    "@noble/hashes": "^1.8.0",
+    "@phala/dstack-sdk": "^0.5.8",
+    "@wisp-embed/protocol": "workspace:*",
+    "ajv": "^8.20.0",
+    "hono": "^4.13.19",
+    "htmlparser2": "^12.0.0",
+    "jose": "^6.2.2",
+    "mdast-util-from-markdown": "^2.1.0",
+    "pg": "^8.23.1",
+    "re2js": "^2.10.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@clerk/react": "^6.19.5",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/mdast": "^4.0.4",
+    "@types/node": "^22.19.0",
+    "@types/pg": "^8.23.1",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "@vitest/browser-playwright": "4.1.12",
+    "@vitest/coverage-v8": "^4.1.12",
+    "@wisp-embed/console": "workspace:*",
+    "@wisp-embed/react": "workspace:*",
+    "@wisp-embed/sdk": "workspace:*",
+    "@wisp-embed/server": "workspace:*",
+    "jsdom": "30.1.3",
+    "playwright": "1.60.0",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

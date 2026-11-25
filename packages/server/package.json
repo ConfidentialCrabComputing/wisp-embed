@@ -1,0 +1,24 @@
+{
+  "name": "@wisp-embed/server",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./serverClient": "./src/serverClient.ts",
+    "./enrollment": "./src/enrollment.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@wisp-embed/protocol": "workspace:*",
+    "@wisp-embed/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@confidentialcrabcomputing/attestation-schema": "^0.4.0",
+    "@vitest/coverage-v8": "^4.1.12",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

@@ -1,0 +1,130 @@
+import { serve } from "@hono/node-server";
+import type { AddressInfo } from "node:net";
+import { verifierPurpose } from "./apiKeys.js";
+import { createApp } from "./app.js";
+import { reconcileWithdrawnModels } from "./assistants.js";
+import { loadCatalogue } from "./catalogue.js";
+import type { ServiceConfig } from "./config.js";
+import { createPool, requestPoolOptions } from "./database.js";
+import { createChannelRoutes } from "./channelRoutes.js";
+import { stderrSink } from "./log.js";
+import type { ServiceLogSink } from "./log.js";
+import { createKnowledgeCache, knowledgeLoadPoolOptions } from "./knowledgeCache.js";
+import { isolatedProcessor } from "./knowledgeChild.js";
+import { indexerPoolOptions, startKnowledgeIndexer } from "./knowledgeIndexer.js";
+import { createKnowledgeRetriever } from "./knowledgeRetrieval.js";
+import { migrate } from "./migrate.js";
+import { OnnxEmbedder } from "./onnxEmbedder.js";
+import { startProxyAttestation } from "./proxyAttestation.js";
+import type { ProxyAttestation } from "./proxyAttestation.js";
+import { createProxyAuth } from "./proxyAuth.js";
+import { dstackQuoteSource } from "./quoteSource.js";
+import type { QuoteSource } from "./quoteSource.js";
+import { startRetentionSweeps, sweepPoolOptions } from "./retentionSweep.js";
+import { createKeyring, deriveKey } from "./rootKey.js";
+import { sessionTokenPurpose } from "./sessionTokens.js";
+import { organizationBindingPurpose } from "./organizations.js";
+import { enrollmentBindingPurpose } from "./enrollment.js";
+import { createMemberAuthSettings } from "./memberTokens.js";
+
+function startProxyAttestationUnlessOff(config: ServiceConfig, log: ServiceLogSink): ProxyAttestation {
+  if (config.proxyAttestation === "off") {
+    return { firstCycle: Promise.resolve(), assertProxyAttested: () => undefined, stop: () => undefined };
+  }
+  return startProxyAttestation(config.proxyURL, config.proxyAttestation, log);
+}
+
+export interface RunningService {
+  url: string;
+  close: () => Promise<void>;
+}
+
+/*
+ * Starts the service behind its encrypted channel: the application router is
+ * private and only the handshake and tunnel routes listen, so the router logs
+ * nothing and every log record is the channel's own, the retention sweep's or
+ * the proxy attestation's.
+ * Tests pass their own quote source; everywhere else dstack produces quotes.
+ * The first check of wisp-proxy's attestation is awaited, within its
+ * timeout, before listening; the service listens whatever its outcome, and
+ * model calls fail until the gate opens.
+ */
+export async function startService(config: ServiceConfig, log: ServiceLogSink = stderrSink, options: { quoteSource?: QuoteSource; onInnerRequest?: (request: Request) => void } = {}): Promise<RunningService> {
+  const catalogue = loadCatalogue(config.modelCataloguePath);
+  const keyring = createKeyring(config.rootKey);
+  const pool = createPool(config.databaseURL, requestPoolOptions);
+  try {
+    await pool.query("SELECT 1");
+  } catch {
+    await pool.end();
+    throw new Error("The database is unreachable");
+  }
+  try {
+    await migrate(config.databaseURL);
+    await reconcileWithdrawnModels(pool, keyring, catalogue);
+  } catch {
+    await pool.end();
+    throw new Error("The database could not be migrated and reconciled with the model catalogue");
+  }
+  const proxyAttestation = startProxyAttestationUnlessOff(config, log);
+  await proxyAttestation.firstCycle;
+  const indexerPool = createPool(config.databaseURL, indexerPoolOptions);
+  const knowledgePool = createPool(config.databaseURL, knowledgeLoadPoolOptions);
+  const embedder = new OnnxEmbedder(config.embeddingModelDirectory);
+  const knowledgeIndexer = startKnowledgeIndexer(indexerPool, keyring, isolatedProcessor(config.embeddingModelDirectory), log);
+  const knowledgeRetriever = createKnowledgeRetriever(createKnowledgeCache(knowledgePool, keyring, embedder.model, config.knowledgeCacheBytes), embedder, config.knowledgeMinScore);
+  const auth = createProxyAuth({ issuer: config.oidcIssuer, clientID: config.oidcClientID, refreshToken: config.proxyRefreshToken });
+  const innerApp = createApp({
+    pool,
+    verifierKey: deriveKey(config.rootKey, verifierPurpose),
+    sessionTokenKey: deriveKey(config.rootKey, sessionTokenPurpose),
+    keyring,
+    enrollmentBindingKey: deriveKey(config.rootKey, enrollmentBindingPurpose),
+    operatorToken: config.operatorToken,
+    catalogue,
+    turnMaxMs: config.turnMaxMs,
+    knowledgeIndexer,
+    knowledgeRetriever,
+    transcription: config.transcription,
+    memberAuth: config.memberAuth && createMemberAuthSettings(config.memberAuth, deriveKey(config.rootKey, organizationBindingPurpose)),
+    proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer, assertProxyAttested: proxyAttestation.assertProxyAttested },
+  });
+  const routes = createChannelRoutes(innerApp, { quoteSource: options.quoteSource ?? dstackQuoteSource(config.dstackEndpoint), log, onInnerRequest: options.onInnerRequest, limits: config.channelLimits });
+  const server = serve({ fetch: routes.fetch, hostname: config.host, port: config.port });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+  } catch {
+    proxyAttestation.stop();
+    await knowledgeIndexer.stop();
+    await indexerPool.end();
+    await knowledgePool.end();
+    await pool.end();
+    throw new Error("The service could not listen on its host and port");
+  }
+  const address = server.address() as AddressInfo;
+  const sweepPool = createPool(config.databaseURL, sweepPoolOptions);
+  const sweeps = startRetentionSweeps(sweepPool, keyring, config.retentionSweepMs, log);
+  return {
+    url: `http://${config.host}:${address.port}`,
+    close: async () => {
+      proxyAttestation.stop();
+      const sweepsStopped = sweeps.stop();
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        if ("closeAllConnections" in server) {
+          server.closeAllConnections();
+        }
+      });
+      routes.close();
+      await sweepsStopped;
+      await knowledgeIndexer.stop();
+      await indexerPool.end();
+      await knowledgePool.end();
+      await sweepPool.end();
+      await pool.end();
+    },
+  };
+}

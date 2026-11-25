@@ -81,7 +81,7 @@ describe("the Embed verifier on a recorded attestation of a real TDX machine", (
     expect(await verifier(await signedPins(pinsDocument([], [recordedPins]))).verify(recordedEvidence(), new AbortController().signal)).toBe(false);
   });
 
-  it("stops its quote check before it refuses for lack of active pins, so no collateral request follows the answer", async () => {
+  it("aborts its quote check when it refuses for lack of active pins, so no collateral request follows the answer", async () => {
     expect(await verifier(await signedPins(pinsDocument([], [recordedPins]))).verify(recordedEvidence(), new AbortController().signal)).toBe(false);
     const answered = sentCollateral.length;
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -118,7 +118,7 @@ describe("the Embed verifier on a recorded attestation of a real TDX machine", (
     const start = new TextDecoder("latin1").decode(bytes).indexOf("-----BEGIN CERTIFICATE-----");
     const truncated = recordedEvidence({ quote: toBase64(bytes.slice(0, start + 40)) });
     expect(await verifier(await pinsFor([recordedPins])).verify(truncated, new AbortController().signal)).toBe(false);
-    expect(vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => urlOf(input).startsWith(testPCCSBase))).toEqual([]);
+    expect(sentCollateral).toEqual([]);
   });
 
   it("verifies on a device clock ten minutes behind the TCB Info and QE Identity Intel issued that day", async () => {

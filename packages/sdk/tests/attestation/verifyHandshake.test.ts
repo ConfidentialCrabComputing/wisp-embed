@@ -14,6 +14,7 @@ const testPCCSBase = testPCCSURL.replace(/\/tdx\/certification\/v4$/, "");
 vi.mock("../../src/embedPins.js", async () => (await import("../helpers/trustRoots.js")).mockedEmbedPins);
 
 const collateral = new Map<string, () => Response | Promise<Response>>();
+const sentCollateral: string[] = [];
 
 function urlOf(input: RequestInfo | URL): string {
   if (input instanceof Request) {
@@ -45,6 +46,7 @@ beforeEach(() => {
       throw new TypeError(`unexpected request: ${url}`);
     }
     init?.signal?.throwIfAborted();
+    sentCollateral.push(url);
     const path = url.slice(testPCCSBase.length);
     const hit = recordedCollateral(path);
     if (!hit) {
@@ -64,6 +66,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   collateral.clear();
+  sentCollateral.length = 0;
 });
 
 describe("the Embed verifier on a recorded attestation of a real TDX machine", () => {
@@ -76,6 +79,13 @@ describe("the Embed verifier on a recorded attestation of a real TDX machine", (
   it("refuses another pinned identity, and pins whose only matching set is inactive", async () => {
     expect(await verifier(await pinsFor([{ ...recordedPins, mrtd: "00".repeat(48) }])).verify(recordedEvidence(), new AbortController().signal)).toBe(false);
     expect(await verifier(await signedPins(pinsDocument([], [recordedPins]))).verify(recordedEvidence(), new AbortController().signal)).toBe(false);
+  });
+
+  it("stops its quote check before it refuses for lack of active pins, so no collateral request follows the answer", async () => {
+    expect(await verifier(await signedPins(pinsDocument([], [recordedPins]))).verify(recordedEvidence(), new AbortController().signal)).toBe(false);
+    const answered = sentCollateral.length;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(sentCollateral.length).toBe(answered);
   });
 
   it("refuses the proxy's own published pins, which pin this very quote, as published and relabelled with the Embed key ID", async () => {

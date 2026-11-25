@@ -158,4 +158,30 @@ describe("a leaked full-access key", () => {
       ),
     ).toEqual([organization.apiKey.keyID]);
   });
+
+  it("revokes the keys a leaked key created or enrolled while the protective rotation waited behind them on the Organization row", async () => {
+    const organization = await createTestOrganization(stack.service.url, "Queued leak");
+    const leaked = await createTestKey(stack.service.url, organization.apiKey.key, { name: "leaked" });
+    const attacker = generateEnrollmentKeyPair();
+    expect((await rotate(leaked.key, attacker.publicKey)).status).toBe(204);
+    const lock = await holdOrganizationRow(database, organization.organizationID);
+    try {
+      const creation = call<{ key: string }>(stack.service.url, "POST", "/v1/api-keys", { key: leaked.key, body: { name: "planted" } });
+      await waitFor(async () => (await lock.blocked()) === 1);
+      const enrollment = enroll({ serviceURL: stack.service.url, organizationID: organization.organizationID, privateKey: attacker.privateKey, verification: "off" });
+      await waitFor(async () => (await lock.blocked()) === 2);
+      const protective = rotate(organization.apiKey.key, generateEnrollmentKeyPair().publicKey, true);
+      await waitFor(async () => (await lock.blocked()) === 3);
+      await lock.commit();
+      const planted = await creation;
+      const enrolled = await enrollment;
+      expect([planted.status, (await protective).status]).toEqual([201, 204]);
+      for (const key of [leaked.key, planted.body.key, enrolled.apiKey.key]) {
+        expect(await listKeys(key)).toMatchObject(unauthenticated);
+      }
+    } finally {
+      await lock.release();
+    }
+    expect((await listKeys(organization.apiKey.key)).body.apiKeys.map((entry) => entry.keyID)).toEqual([organization.apiKey.keyID]);
+  });
 });

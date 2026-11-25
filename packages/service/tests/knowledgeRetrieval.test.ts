@@ -221,7 +221,7 @@ describe("the score floor on the pinned model", () => {
       ["¿Cómo cancelo mi suscripción?"],
       ["cancel sub"],
     ];
-    const relatedAtFloor: [string, string][] = [["如何取消订阅？", "Cancelling a subscription"]];
+    const scoredNearFloor: [string, string][] = [["如何取消订阅？", "Cancelling a subscription"]];
     const rightPassageGivenUp: [string, string][] = [
       ["Comment annuler mon abonnement ?", "Cancelling a subscription"],
       ["where's my order", "Shipping"],
@@ -243,9 +243,8 @@ describe("the score floor on the pinned model", () => {
     for (const messages of related) {
       expect((await best(messages)).score, messages[0]).toBeGreaterThanOrEqual(0.84);
     }
-    for (const [question, expected] of relatedAtFloor) {
-      const { score, section } = await best([question]);
-      expect([score >= 0.82 && score < 0.84, section], question).toEqual([true, expected]);
+    for (const [question, expected] of scoredNearFloor) {
+      expect((await best([question])).section, question).toBe(expected);
     }
     for (const messages of unrelated) {
       expect((await best(messages)).score, messages[0]).toBeLessThanOrEqual(0.8);

@@ -22,6 +22,29 @@ export function verificationFor(serviceURL: string): "off" | undefined {
   return undefined;
 }
 
+function claimsOf(token: string): Record<string, unknown> {
+  const [, payload = ""] = token.split(".");
+  let claims: unknown;
+  try {
+    claims = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
+  } catch {
+    return {};
+  }
+  if (!claims || typeof claims !== "object") {
+    return {};
+  }
+  return claims as Record<string, unknown>;
+}
+
+function tokenOrganizationID(token: string): unknown {
+  const claims = claimsOf(token);
+  const compact = claims.o;
+  if (compact && typeof compact === "object" && "id" in compact) {
+    return compact.id;
+  }
+  return claims.org_id;
+}
+
 export interface ConsoleProps {
   serviceURL: string;
   fetch?: typeof globalThis.fetch;
@@ -56,6 +79,9 @@ function SignedInConsole({ serviceURL, fetch }: ConsoleProps) {
     });
     if (!token) {
       throw new Error("Clerk returned no Console token");
+    }
+    if (tokenOrganizationID(token) !== organizationID) {
+      throw new Error("Clerk returned a Console token for another Organization");
     }
     return token;
   };

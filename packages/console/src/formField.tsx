@@ -14,12 +14,12 @@ export function Field({
       <label>
         <span>{label}</span>
         {children}
+        {error && (
+          <span className="field-error" role="alert">
+            {error}
+          </span>
+        )}
       </label>
-      {error && (
-        <p className="field-error" role="alert">
-          {error}
-        </p>
-      )}
     </div>
   );
 }

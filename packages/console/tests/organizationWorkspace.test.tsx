@@ -261,6 +261,31 @@ describe("the Organization workspace", () => {
     }
   });
 
+  it("ties a field error to its field, and drops it when the next save is refused for another reason", async () => {
+    let saves = 0;
+    renderWith(
+      service([assistant()], (request) => {
+        if (request.method !== "PUT") {
+          return undefined;
+        }
+        saves += 1;
+        if (saves === 1) {
+          return json(400, { error: "invalidRequest", issues: [{ path: "name", message: "Name refused" }] });
+        }
+        return json(503, { error: "memberAuthUnavailable" });
+      }),
+    );
+    fireEvent.click(await screen.findByText("Support"));
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    expect(await screen.findByText("Name refused")).toBeTruthy();
+    const name = screen.getByLabelText(/Name refused/) as HTMLInputElement;
+    expect(name.value).toBe("Support");
+    fireEvent.change(name, { target: { value: "Support desk" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    expect(await screen.findByText(refusalMessage({ status: 503, error: "memberAuthUnavailable" }))).toBeTruthy();
+    expect(screen.queryByText("Name refused")).toBeNull();
+  });
+
   it("explains a create of unknown outcome, re-reads the list and never posts again by itself", async () => {
     const stored: ReturnType<typeof assistant>[] = [];
     const client = service(stored, (request) => {
@@ -373,6 +398,7 @@ describe("the Organization workspace", () => {
     fireEvent.click(await screen.findByText("Support"));
     const notice = await screen.findByText(/retired-model was withdrawn/);
     expect(notice.textContent).toContain("This Assistant now uses Fake Other.");
+    expect(notice.textContent).toContain(new Date("2026-03-01T10:00:00.000Z").toLocaleString());
     expect(notice.textContent).not.toContain("Fake Model");
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     await screen.findByText(/^Saved Support/);
@@ -720,6 +746,27 @@ describe("the Organization workspace", () => {
       await screen.findByText("The Assistants could not be loaded."),
     ).toBeTruthy();
     expect(screen.queryByText("No Assistants yet.")).toBeNull();
+  });
+
+  it("shows the list loading, and loads it again from Retry after a failure", async () => {
+    let lists = 0;
+    renderWith(
+      service([assistant()], (request) => {
+        if (request.method === "GET" && request.path === "/v1/assistants") {
+          lists += 1;
+          if (lists === 1) {
+            return { failure: "channelFailed" } as const;
+          }
+        }
+        return undefined;
+      }),
+    );
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    await screen.findByText("The Assistants could not be loaded.");
+    expect(screen.queryByText("Loading…")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Support")).toBeTruthy();
+    expect(lists).toBe(2);
   });
 
   it("keeps the Saved notice when the list refresh after a save fails", async () => {

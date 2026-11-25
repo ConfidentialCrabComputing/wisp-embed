@@ -1,0 +1,158 @@
+.console {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.console > header {
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100vh;
+  padding: 20px 12px 16px;
+  position: sticky;
+  top: 0;
+}
+
+.brand {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  padding: 0 8px;
+}
+.brand strong {
+  background: var(--text);
+  color: transparent;
+  height: 22px;
+  mask: var(--wordmark) left center / contain no-repeat;
+  overflow: hidden;
+  width: 62px;
+}
+.brand span {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.scope {
+  min-height: 40px;
+}
+.scope > * {
+  width: 100%;
+}
+
+.console nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tab {
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  color: var(--muted-strong);
+  justify-content: flex-start;
+  min-height: 34px;
+  padding: 0 10px;
+}
+.tab:hover:not(:disabled) {
+  background: var(--active);
+}
+.tab[aria-pressed="true"] {
+  background: var(--active);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.account {
+  margin-top: auto;
+  padding: 0 8px;
+}
+
+.sheet {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sheet);
+  margin: 8px 8px 8px 0;
+  min-height: calc(100vh - 16px);
+  min-width: 0;
+}
+
+.sign-in {
+  display: grid;
+  min-height: 100vh;
+  padding: 48px 16px;
+  place-items: center;
+}
+.members {
+  border-radius: var(--radius-sheet);
+  overflow: hidden;
+}
+
+.cl-avatarImage[src*="eyJ0eXBlIjoiZGVmYXVsdCI"] {
+  filter: grayscale(1) contrast(1.6);
+  mix-blend-mode: multiply;
+}
+
+.scope .cl-organizationSwitcherTrigger {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.scope .cl-organizationPreviewMainIdentifier {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.visually-hidden {
+  clip: rect(0 0 0 0);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  width: 1px;
+}
+
+@media (max-width: 900px) {
+  .console {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .console > header {
+    display: grid;
+    gap: 8px 12px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    height: auto;
+    padding: 8px 16px;
+    position: static;
+  }
+  .scope {
+    justify-self: end;
+    max-width: 240px;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+  }
+  .account {
+    grid-column: 3;
+    grid-row: 1;
+    margin: 0;
+    padding: 0;
+  }
+  .console nav {
+    flex-direction: row;
+    grid-column: 1 / -1;
+    margin: 0 -16px;
+    overflow-x: auto;
+    padding: 0 16px;
+  }
+  .tab {
+    flex: none;
+  }
+  .sheet {
+    border-radius: 0;
+    border-width: 1px 0 0;
+    margin: 0;
+    min-height: 0;
+  }
+}

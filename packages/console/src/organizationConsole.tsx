@@ -31,11 +31,11 @@ export function OrganizationConsole({
     route.view === "assistants" || route.view === "knowledgeBase";
   return (
     <>
+      {route.view === "apiKeys" && <APIKeysScreen api={api} />}
+      {route.view === "usage" && <UsageScreen api={api} />}
       <div hidden={!assistants}>
         <OrganizationWorkspace api={api} route={route} navigate={navigate} />
       </div>
-      {route.view === "apiKeys" && <APIKeysScreen api={api} />}
-      {route.view === "usage" && <UsageScreen api={api} />}
     </>
   );
 }

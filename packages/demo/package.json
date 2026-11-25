@@ -1,0 +1,28 @@
+{
+  "name": "@wisp-embed/demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx --require ../service/tests/helpers/zstdShim.cjs scripts/demo.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@wisp-embed/protocol": "workspace:*",
+    "@wisp-embed/react": "workspace:*",
+    "@wisp-embed/sdk": "workspace:*",
+    "react": "19.2.9",
+    "react-dom": "19.2.9"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "@types/pg": "^8.23.1",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "@vitejs/plugin-react": "^5.1.1",
+    "@wisp-embed/server": "workspace:*",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8"
+  }
+}

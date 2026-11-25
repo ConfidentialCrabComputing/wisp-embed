@@ -1,0 +1,22 @@
+{
+  "verdict": "local demo catalogue, answers are scripted by a fake wisp-proxy",
+  "outputTokens": 4096,
+  "models": [
+    {
+      "modelID": "scripted-demo",
+      "label": "Scripted demo model (local)",
+      "default": true,
+      "images": false,
+      "contextTokens": 131072,
+      "providers": [
+        {
+          "providerID": "local-demo",
+          "region": "eu-west",
+          "regionSource": "https://example.com/local-demo",
+          "regionRetrievedAt": "2026-11-24",
+          "rates": { "inputPerMillion": 0.2, "cachedInputPerMillion": null, "outputPerMillion": 1 }
+        }
+      ]
+    }
+  ]
+}

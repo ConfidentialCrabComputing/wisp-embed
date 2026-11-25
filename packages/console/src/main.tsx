@@ -1,8 +1,12 @@
 import { ClerkProvider } from "@clerk/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { clerkAppearance } from "./clerkAppearance.js";
 import { Console } from "./console.js";
 import "./styles.css";
+import "./shell.css";
+import "./workspace.css";
+import "./screens.css";
 
 const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as
   string | undefined;
@@ -17,7 +21,7 @@ if (!publishableKey || !serviceURL || !root) {
 
 createRoot(root).render(
   <StrictMode>
-    <ClerkProvider publishableKey={publishableKey}>
+    <ClerkProvider publishableKey={publishableKey} appearance={clerkAppearance}>
       <Console serviceURL={serviceURL} />
     </ClerkProvider>
   </StrictMode>,

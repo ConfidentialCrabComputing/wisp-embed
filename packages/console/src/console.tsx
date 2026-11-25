@@ -9,6 +9,7 @@ import {
 } from "@clerk/react";
 import { createManagementClient } from "@wisp-embed/sdk/managementClient";
 import { useRef } from "react";
+import { embeddedProfileAppearance } from "./clerkAppearance.js";
 import { useRoute } from "./consoleRoutes.js";
 import type { Route } from "./consoleRoutes.js";
 import { OrganizationConsole } from "./organizationConsole.js";
@@ -104,7 +105,10 @@ function SignedInConsole({ serviceURL, fetch }: ConsoleProps) {
           }
         />
         <div hidden={route.view !== "members"} className="members">
-          <OrganizationProfile routing="hash" />
+          <OrganizationProfile
+            routing="hash"
+            appearance={embeddedProfileAppearance}
+          />
         </div>
       </div>
     );
@@ -115,6 +119,9 @@ function SignedInConsole({ serviceURL, fetch }: ConsoleProps) {
         <div className="brand">
           <strong>Wisp</strong>
           <span>Console</span>
+        </div>
+        <div className="scope">
+          <OrganizationSwitcher hidePersonal />
         </div>
         <nav aria-label="Console">
           {tabs.map(([label, target]) => (
@@ -127,11 +134,12 @@ function SignedInConsole({ serviceURL, fetch }: ConsoleProps) {
               {label}
             </button>
           ))}
-          <OrganizationSwitcher hidePersonal />
-          <UserButton />
         </nav>
+        <div className="account">
+          <UserButton />
+        </div>
       </header>
-      {content}
+      <div className="sheet">{content}</div>
     </div>
   );
 }

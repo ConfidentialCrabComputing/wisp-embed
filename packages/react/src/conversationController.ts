@@ -1,8 +1,8 @@
 import { createAssistantClient } from "@wisp-embed/sdk/client";
 import type { AssistantClient, ClientOptions } from "@wisp-embed/sdk/client";
 import type { Conversation } from "@wisp-embed/sdk/conversation";
-import { sameStatus, statusOf } from "./conversationStatus.js";
-import type { StatusValue } from "./conversationStatus.js";
+import { statusOf } from "./conversationStatus.js";
+import type { ConversationStatus } from "./conversationStatus.js";
 import { createDictationBinding } from "./dictationBinding.js";
 import type { DictationBinding } from "./dictationBinding.js";
 import { describeFailure, isAborted, safely, sendMessage } from "./sendChain.js";
@@ -49,7 +49,7 @@ export function createConversationController(): ConversationController {
   let operationFailure: string | undefined;
   let attachment = 0;
   let snapshot = initialSnapshot;
-  let shown: StatusValue = { status: "disconnected" };
+  let shown: ConversationStatus = "disconnected";
   let sends = 0;
   let keys = 0;
   let running = 0;
@@ -102,8 +102,8 @@ export function createConversationController(): ConversationController {
       return;
     }
     snapshot = next;
-    if (!sameStatus(shown, status)) {
-      shown = status;
+    if (shown !== status.status) {
+      shown = status.status;
       safely(() => callbacks.onStatusChange?.({ status: status.status }));
     }
     for (const listener of [...listeners]) {

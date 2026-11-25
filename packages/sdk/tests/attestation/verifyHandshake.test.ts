@@ -13,7 +13,6 @@ const testPCCSBase = testPCCSURL.replace(/\/tdx\/certification\/v4$/, "");
 
 vi.mock("../../src/embedPins.js", async () => (await import("../helpers/trustRoots.js")).mockedEmbedPins);
 
-const realFetch = globalThis.fetch;
 const collateral = new Map<string, () => Response | Promise<Response>>();
 
 function urlOf(input: RequestInfo | URL): string {
@@ -43,7 +42,7 @@ beforeEach(() => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = urlOf(input);
     if (!url.startsWith(testPCCSBase)) {
-      return realFetch(input, init);
+      throw new TypeError(`unexpected request: ${url}`);
     }
     init?.signal?.throwIfAborted();
     const path = url.slice(testPCCSBase.length);
@@ -103,7 +102,7 @@ describe("the Embed verifier on a recorded attestation of a real TDX machine", (
     expect(await verify(recordedEvidence({ nonce: randomBytes(32) }), new AbortController().signal)).toBe(false);
   });
 
-  it("refuses, without fetching collateral, a quote whose PCK certificate data does not parse", async () => {
+  it("refuses, without fetching collateral, a truncated quote", async () => {
     const evidence = recordedEvidence();
     const bytes = fromBase64(evidence.quote) ?? new Uint8Array(0);
     const start = new TextDecoder("latin1").decode(bytes).indexOf("-----BEGIN CERTIFICATE-----");

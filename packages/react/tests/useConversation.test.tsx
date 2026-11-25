@@ -189,6 +189,29 @@ describe("useConversation", () => {
     expect(onError.mock.calls.map(([message]) => message)).toEqual(["conversationNotFound", "limit", "busy"]);
   });
 
+  it("calls onStatusChange only when the status changes, not when only its retry time does", async () => {
+    const service = fakeService();
+    service.turns.push(() => outer(channelError("busy", { "retry-after": "7" })));
+    service.turns.push(() => outer(channelError("busy", { "retry-after": "30" })));
+    service.reads.push(() => json(record([])));
+    const onStatusChange = vi.fn();
+    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service, { onStatusChange }) });
+    act(() => {
+      result.current.startSession();
+    });
+    await act(async () => {
+      await result.current.sendUserMessage("One");
+    });
+    const firstRetry = result.current.retryAt;
+    await act(async () => {
+      await result.current.sendUserMessage("Two");
+    });
+    expect([result.current.status, result.current.retryAt === firstRetry]).toEqual(["unavailable", false]);
+    const statuses = onStatusChange.mock.calls.map(([payload]) => payload.status);
+    expect(statuses.filter((status) => status === "unavailable")).toHaveLength(1);
+    expect(statuses.filter((status, index) => status === statuses[index - 1])).toEqual([]);
+  });
+
   it("ends the active session locally once it is deleted, and renders a stable disconnected snapshot on the server", async () => {
     const service = fakeService();
     service.turns.push(() => sse([started("t1"), ...completed("Hi")]));

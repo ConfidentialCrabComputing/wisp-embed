@@ -110,7 +110,12 @@ async function unauthorizedKind(response: Response): Promise<"tokenExpired" | "o
  */
 export function createTransport(options: TransportOptions): Transport & { close: () => void } {
   const keeper = createTokenKeeper(options.getSessionToken);
-  const channel = createChannel({ serviceURL: options.serviceURL, verification: options.verification, fetch: options.fetch, generation: keeper.generation, onAttestationFailed: keeper.close });
+  const statusFeed = createStatusFeed();
+  const attestationFailed = () => {
+    keeper.close();
+    statusFeed.observe(statusFeed.begin(), { state: "attestationFailed" });
+  };
+  const channel = createChannel({ serviceURL: options.serviceURL, verification: options.verification, fetch: options.fetch, generation: keeper.generation, onAttestationFailed: attestationFailed });
   const closing = new AbortController();
   const failedForGood = () => channel.status() === "attestationFailed";
   const attempt = async (token: string, path: string, init: Parameters<Transport["send"]>[1], body: Uint8Array | string | undefined, signal: AbortSignal): Promise<Answer> => {
@@ -190,16 +195,11 @@ export function createTransport(options: TransportOptions): Transport & { close:
       channel.close();
     },
   };
-  const statusFeed = createStatusFeed();
   return {
     ...unobserved,
     send: async (path, init) => {
       if (init.observeStatus === false) {
-        const unwatched = await unobserved.send(path, init);
-        if (!isResponse(unwatched) && unwatched.failure === "attestationFailed") {
-          statusFeed.observe(statusFeed.begin(), { state: "attestationFailed" });
-        }
-        return unwatched;
+        return unobserved.send(path, init);
       }
       const token = statusFeed.begin();
       const answer = await unobserved.send(path, init);

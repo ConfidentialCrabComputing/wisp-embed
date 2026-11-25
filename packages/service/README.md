@@ -71,7 +71,7 @@ A Member is a person signed in to the Console through Clerk. When `MEMBER_JWT_IS
 - carry an `azp` in `CONSOLE_ORIGINS` and arrive on an outer request whose `Origin` is in `CONSOLE_ORIGINS`. An `origin` header sealed inside the channel is ignored;
 - carry no `act` claim, or a `null` one, so Clerk impersonation sessions are refused.
 
-Any other token gets the same 401 `unauthenticated`. When the JWKS cannot be fetched the answer is 503 `memberAuthUnavailable`. Fetched keys are shared by all requests and refreshed at most hourly, or at once for an unknown `kid`.
+Any other token gets the same 401 `unauthenticated`. When the JWKS cannot be fetched the answer is 503 `memberAuthUnavailable`. Fetched keys are shared by all requests and refreshed at most hourly. A token with an unknown `kid` fetches them again, at most once every 30 seconds after the last successful fetch.
 
 A Member reaches every Assistant of its Organization and uses Assistants, models, usage, the Knowledge Base, and API-key listing and revocation. A Member cannot mint Session Tokens, create API keys, rotate the enrollment key, or list or delete End User Conversations: these routes accept API keys only, and a valid Member token gets 403 `forbidden` (503 `memberAuthUnavailable` while the JWKS cannot be fetched). Member requests never update a key's `lastUsedAt`.
 

@@ -86,6 +86,8 @@ describe("a failed verification", () => {
       await answering.opened;
       return refused(request);
     });
+    const seen: unknown[] = [];
+    client.subscribeStatus(() => seen.push(client.getStatus()));
     const stop = new AbortController();
     const reading = client.openConversation("c").readHistory(stop.signal).catch((error: unknown) => error);
     await vi.waitFor(() => expect(pins.requests).toHaveLength(1));
@@ -95,6 +97,7 @@ describe("a failed verification", () => {
     answering.open();
     await vi.waitFor(() => expect(client.status).toBe("attestationFailed"));
     expect(client.getStatus()).toEqual({ state: "attestationFailed" });
+    expect(seen.at(-1)).toEqual({ state: "attestationFailed" });
   });
 
   it("is not undone by a response in flight answering tokenExpired: no token is asked for and that request fails for good too", async () => {

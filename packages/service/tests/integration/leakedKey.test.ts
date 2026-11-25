@@ -184,4 +184,22 @@ describe("a leaked full-access key", () => {
     }
     expect((await listKeys(organization.apiKey.key)).body.apiKeys.map((entry) => entry.keyID)).toEqual([organization.apiKey.keyID]);
   });
+
+  it("refuses a key creation by the leaked key that waited behind the protective rotation", async () => {
+    const organization = await createTestOrganization(stack.service.url, "Late leak");
+    const leaked = await createTestKey(stack.service.url, organization.apiKey.key, { name: "leaked" });
+    const lock = await holdOrganizationRow(database, organization.organizationID);
+    try {
+      const protective = rotate(organization.apiKey.key, generateEnrollmentKeyPair().publicKey, true);
+      await waitFor(async () => (await lock.blocked()) === 1);
+      const creation = call(stack.service.url, "POST", "/v1/api-keys", { key: leaked.key, body: { name: "planted" } });
+      await waitFor(async () => (await lock.blocked()) === 2);
+      await lock.commit();
+      expect((await protective).status).toBe(204);
+      expect(await creation).toMatchObject(unauthenticated);
+    } finally {
+      await lock.release();
+    }
+    expect((await listKeys(organization.apiKey.key)).body.apiKeys.map((entry) => entry.keyID)).toEqual([organization.apiKey.keyID]);
+  });
 });

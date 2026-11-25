@@ -24,7 +24,7 @@ function Chat() {
 
 `ConversationProvider({serviceURL, assistantID, getSessionToken, fetch?, verification?, onMessage?, onStatusChange?, onError?, children})`
 
-- One client per provider, created by an effect and closed by its cleanup. Under StrictMode, setup–cleanup–setup leaves one live client with every Client Tool, subscription and the current session attached again. A change of `serviceURL`, `assistantID`, `fetch` or `verification` replaces the client and keeps the session; callbacks and `getSessionToken` are read through refs and never replace it.
+- One client per provider, created by an effect and closed by its cleanup. Under StrictMode, setup–cleanup–setup leaves one live client with every Client Tool, subscription and the current session attached again. A change of `serviceURL`, `assistantID`, `fetch` or `verification` replaces the client and keeps the session; callbacks and `getSessionToken` are read through refs and never replace it. Give `fetch` a stable identity (a module-level function or `useCallback`): an inline arrow is a new `fetch` on every render, so it replaces the client and cuts off a streaming Turn and dictation.
 - **When the End User changes, remount the provider** (`key={endUserID}`): a client belongs to one End User's Session Tokens, and its Conversations, tools and status must not carry over.
 - `verification="off"` skips the service's attestation and is accepted only when the page (or, outside a browser, the service URL) is on `localhost`, `127.0.0.1` or `[::1]`: for local development and tests only, never in production.
 

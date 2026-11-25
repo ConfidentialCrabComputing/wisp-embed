@@ -48,7 +48,7 @@ export interface RunningService {
  * timeout, before listening; the service listens whatever its outcome, and
  * model calls fail until the gate opens.
  */
-export async function startService(config: ServiceConfig, log: ServiceLogSink = stderrSink, options: { quoteSource?: QuoteSource } = {}): Promise<RunningService> {
+export async function startService(config: ServiceConfig, log: ServiceLogSink = stderrSink, options: { quoteSource?: QuoteSource; onInnerRequest?: (request: Request) => void } = {}): Promise<RunningService> {
   const catalogue = loadCatalogue(config.modelCataloguePath);
   const keyring = createKeyring(config.rootKey);
   const pool = createPool(config.databaseURL, requestPoolOptions);
@@ -87,7 +87,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     memberAuth: config.memberAuth && createMemberAuthSettings(config.memberAuth, deriveKey(config.rootKey, organizationBindingPurpose)),
     proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer, assertProxyAttested: proxyAttestation.assertProxyAttested },
   });
-  const routes = createChannelRoutes(innerApp, { quoteSource: options.quoteSource ?? dstackQuoteSource(config.dstackEndpoint), log, limits: config.channelLimits });
+  const routes = createChannelRoutes(innerApp, { quoteSource: options.quoteSource ?? dstackQuoteSource(config.dstackEndpoint), log, onInnerRequest: options.onInnerRequest, limits: config.channelLimits });
   const server = serve({ fetch: routes.fetch, hostname: config.host, port: config.port });
   try {
     await new Promise<void>((resolve, reject) => {

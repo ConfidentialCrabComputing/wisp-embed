@@ -1,0 +1,12 @@
+# Deploy from this directory: npx wrangler deploy
+name = "wisp-embed-api"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+
+routes = [{ pattern = "api.embed.usewisp.io", custom_domain = true }]
+
+[vars]
+# The Embed service's Phala origin, without a trailing slash:
+# https://<app id>.dstack-pha-prod9.phala.network. Known once the
+# application contract exists.
+ORIGIN = "REPLACE_ME"

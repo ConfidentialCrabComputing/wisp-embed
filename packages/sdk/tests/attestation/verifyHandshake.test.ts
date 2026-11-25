@@ -84,7 +84,7 @@ describe("the Embed verifier on a recorded attestation of a real TDX machine", (
   it("aborts its quote check when it refuses for lack of active pins, so no collateral request follows the answer", async () => {
     expect(await verifier(await signedPins(pinsDocument([], [recordedPins]))).verify(recordedEvidence(), new AbortController().signal)).toBe(false);
     const answered = sentCollateral.length;
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await new Promise((resolve) => setTimeout(resolve, 600));
     expect(sentCollateral.length).toBe(answered);
   });
 

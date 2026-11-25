@@ -28,7 +28,7 @@ In both modes the service itself runs on the laptop with a fake TDX quote, so th
 
 ## What one start does
 
-1. Starts PostgreSQL (`docker compose up -d --wait postgres`) and recreates the database `wisp_embed_demo`. Nothing survives a restart: `ROOT_KEY` and `OPERATOR_TOKEN` are generated at each start.
+1. Starts PostgreSQL (`docker compose up -d --wait postgres`) and fetches the embedding model the Knowledge Base needs (`pnpm --filter @wisp-embed/service fetch-model`, skipped when the model on disk matches its sha256). Then it recreates the database `wisp_embed_demo`. Nothing survives a restart: `ROOT_KEY` and `OPERATOR_TOKEN` are generated at each start.
 2. Starts the service in process on http://127.0.0.1:8787, in the chosen mode.
 3. Provisions Tallyfox the real way (`scripts/provision.ts`): an enrollment key pair, `POST /v1/operator/organizations` linked to `CLERK_LINKED_ORG`, `enroll()` for the first API key, then the Assistant (prompt in `scripts/assistantPrompt.ts`, allowed origin `http://localhost:5174`, Client Tools `findInvoices` and `sendPaymentReminder` in `src/clientTools.ts`) and the three Knowledge Base files of `knowledge/`, and waits until they are indexed.
 4. Serves the demo site on http://localhost:5174. A Vite middleware (`scripts/sessionTokenPlugin.ts`) holds the API key and mints Session Tokens for one End User; the browser gets only the token.

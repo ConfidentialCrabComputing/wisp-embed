@@ -6,7 +6,7 @@
       "modelID": "scripted-demo",
       "label": "Scripted demo model (local)",
       "default": true,
-      "images": false,
+      "images": true,
       "contextTokens": 131072,
       "providers": [
         {

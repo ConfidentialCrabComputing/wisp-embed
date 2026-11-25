@@ -17,6 +17,8 @@ const invoicePattern =
 const greetingPattern =
   /^\s*(hi|hello|hey|good (morning|afternoon|evening))\b|what can you do|who are you/i;
 const invoiceNumberPattern = /\bINV-?\s?(\d{4})\b/i;
+const pagePattern =
+  /\b(this|that) (invoice|client|one)\b|\bI'?m (viewing|looking at)\b|\bI (opened|have open)\b/i;
 const maxAnswerCharacters = 620;
 
 export function wantsReminder(question: string): boolean {
@@ -37,6 +39,25 @@ export function invoiceNumberIn(question: string): string | undefined {
     return undefined;
   }
   return `INV-${match[1]}`;
+}
+
+export function refersToPage(question: string): boolean {
+  return pagePattern.test(question);
+}
+
+export function viewedAnswer(viewed: string): string {
+  const answer = viewed.replace(/^The user opened/, "You're viewing");
+  if (/overdue by/.test(viewed)) {
+    return `${answer} Want me to send them a payment reminder?`;
+  }
+  return answer;
+}
+
+export function imagesReceived(count: number): string {
+  if (count === 1) {
+    return "I received your image, and it's stored encrypted with this conversation. The scripted demo model can't see pictures, so I won't guess what's on it. With the real model (pnpm demo --real-model), the assistant reads it.";
+  }
+  return `I received your ${count} images, and they're stored encrypted with this conversation. The scripted demo model can't see pictures, so I won't guess what's on them. With the real model (pnpm demo --real-model), the assistant reads them.`;
 }
 
 export function statusAskedIn(question: string): InvoiceStatusFilter {

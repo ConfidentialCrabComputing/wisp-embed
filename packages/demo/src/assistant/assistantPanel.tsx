@@ -4,7 +4,9 @@ import type { ConversationStatus } from "@wisp-embed/react/conversationStatus";
 import { useConversation } from "@wisp-embed/react/useConversation";
 import { DictationButton } from "./dictationButton.js";
 import { HistoryList } from "./historyList.js";
+import { AttachButton, messageProblem, PendingImages } from "./imageAttachments.js";
 import { MessageList } from "./messageList.js";
+import { useSharedInvoice } from "./pageContext.js";
 import { PrivacyPanel } from "./privacyPanel.js";
 
 type View = "chat" | "history" | "privacy";
@@ -32,6 +34,13 @@ const suggestions = [
   "Can my clients pay by card?",
 ];
 
+function suggestionsFor(viewing: boolean): string[] {
+  if (viewing) {
+    return ["What about the invoice I'm viewing?", "Remind this client", ...suggestions.slice(0, 2)];
+  }
+  return suggestions;
+}
+
 function tabClass(view: View, current: View): string {
   if (view === current) {
     return "wisp-tab wisp-tab-active";
@@ -48,10 +57,14 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
     conversationID,
     startSession,
     sendUserMessage,
+    sendContextualUpdate,
     capabilities,
   } = useConversation();
   const [view, setView] = useState<View>("chat");
   const [draft, setDraft] = useState("");
+  const [images, setImages] = useState<File[]>([]);
+  const [problem, setProblem] = useState<string>();
+  const viewing = useSharedInvoice(conversationID, sendContextualUpdate);
 
   useEffect(() => {
     if (!conversationID) {
@@ -64,9 +77,21 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
     if (!trimmed || isReplying) {
       return;
     }
+    const attached = images;
     setDraft("");
+    setImages([]);
+    setProblem(undefined);
     setView("chat");
-    void sendUserMessage(trimmed);
+    sendUserMessage(trimmed, { images: attached }).catch((error: unknown) => {
+      setDraft(trimmed);
+      setImages(attached);
+      setProblem(messageProblem(error));
+    });
+  };
+
+  const attach = (files: File[], reason?: string) => {
+    setImages(files);
+    setProblem(reason);
   };
 
   const submit = (event: FormEvent) => {
@@ -144,7 +169,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
               you approve, and answer from the Tallyfox help center.
             </p>
             <div className="wisp-suggestions">
-              {suggestions.map((suggestion) => (
+              {suggestionsFor(viewing !== undefined).map((suggestion) => (
                 <button
                   type="button"
                   key={suggestion}
@@ -165,7 +190,15 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
           />
         )}
       </div>
+      {viewing && (
+        <div className="wisp-context-chip">
+          Viewing <strong>{viewing.number}</strong> · shared with the assistant
+        </div>
+      )}
+      {problem && <div className="wisp-composer-problem">{problem}</div>}
+      <PendingImages files={images} onChange={attach} />
       <form className="wisp-composer" onSubmit={submit}>
+        {capabilities?.images.readable && <AttachButton limits={capabilities.images} files={images} onChange={attach} />}
         <textarea
           value={draft}
           rows={1}

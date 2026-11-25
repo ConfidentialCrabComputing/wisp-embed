@@ -57,6 +57,8 @@ Other names in the file (such as `CLERK_SECRET_KEY`) are ignored and never passe
 - Knowledge Base answers: "How do I invoice an EU business without VAT?", "Can my clients pay by card?", "How do late payment fees work?"
 - A Client Tool that reads data from the page: "What's overdue right now?"
 - A Client Tool with a confirmation card: "Remind the client with the oldest overdue invoice" (two tool rounds), or "Send a reminder for INV-2047". Decline sends `ToolDeclined`.
+- Contextual Updates: click an invoice in the table, then ask "What about the invoice I'm viewing?" or "Remind this client". The page sends the opened invoice with `sendContextualUpdate`, again for each new Conversation.
+- Images: the "+" button in the composer attaches up to the Assistant's image limit (`sendUserMessage(text, { images })`); a reopened Conversation reads them back with `readImage`. The scripted model only acknowledges them; the real model reads them.
 - History: list, reopen and delete Conversations; status in the header.
 - The Privacy tab explains what a production deployment verifies.
 
@@ -64,3 +66,4 @@ Other names in the file (such as `CLERK_SECRET_KEY`) are ignored and never passe
 
 - Scripted answers are in English and keyword-based; a question that no keyword and no Knowledge Base passage matches gets an honest "not in the help center" answer.
 - The invoices live in the page's memory; a reload resets them.
+- The scripted model cannot see images.

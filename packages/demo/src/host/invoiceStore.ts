@@ -78,7 +78,13 @@ let invoices: Invoice[] = [
   },
 ];
 
+let selectedNumber: string | undefined;
+
 const listeners = new Set<() => void>();
+
+function notify(): void {
+  listeners.forEach((listener) => listener());
+}
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
@@ -100,7 +106,16 @@ export function markReminderSent(number: string): void {
     }
     return { ...invoice, reminderSentAt: new Date().toISOString() };
   });
-  listeners.forEach((listener) => listener());
+  notify();
+}
+
+export function selectInvoice(number: string): void {
+  selectedNumber = number;
+  notify();
+}
+
+export function useSelectedInvoice(): Invoice | undefined {
+  return useSyncExternalStore(subscribe, () => findInvoice(selectedNumber ?? ""));
 }
 
 export function daysOverdue(invoice: Invoice): number {
@@ -127,6 +142,14 @@ export function summaries(
       status: invoice.status,
       daysOverdue: daysOverdue(invoice),
     }));
+}
+
+export function invoiceContext(invoice: Invoice): string {
+  let state = `status ${invoice.status}, due ${invoice.dueOn}`;
+  if (invoice.status === "overdue") {
+    state = `overdue by ${daysOverdue(invoice)} days`;
+  }
+  return `The user opened invoice ${invoice.number} from ${invoice.client} (${invoice.email}): ${euros(invoice.amount)}, ${state}.`;
 }
 
 export function euros(amount: number): string {

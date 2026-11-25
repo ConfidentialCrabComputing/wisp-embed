@@ -1,5 +1,5 @@
 import { demoUser } from "../demoUser.js";
-import { daysOverdue, euros, useInvoices } from "./invoiceStore.js";
+import { daysOverdue, euros, selectInvoice, useInvoices, useSelectedInvoice } from "./invoiceStore.js";
 import type { Invoice } from "./invoiceStore.js";
 
 const navigation = [
@@ -47,10 +47,21 @@ function total(invoices: Invoice[], status: Invoice["status"]): number {
     .reduce((sum, invoice) => sum + invoice.amount, 0);
 }
 
-function InvoiceRow({ invoice }: { invoice: Invoice }) {
+function rowClass(selected: boolean): string {
+  if (selected) {
+    return "tf-row tf-row-selected";
+  }
+  return "tf-row";
+}
+
+function InvoiceRow({ invoice, selected }: { invoice: Invoice; selected: boolean }) {
   return (
-    <tr>
-      <td className="tf-mono">{invoice.number}</td>
+    <tr className={rowClass(selected)} onClick={() => selectInvoice(invoice.number)}>
+      <td className="tf-mono">
+        <button type="button" className="tf-row-open" aria-pressed={selected}>
+          {invoice.number}
+        </button>
+      </td>
       <td>
         <div className="tf-client">{invoice.client}</div>
         <div className="tf-muted">{invoice.email}</div>
@@ -72,6 +83,7 @@ function InvoiceRow({ invoice }: { invoice: Invoice }) {
 
 export function TallyfoxApp() {
   const invoices = useInvoices();
+  const selected = useSelectedInvoice();
   const kpis = [
     {
       label: "Outstanding",
@@ -122,7 +134,8 @@ export function TallyfoxApp() {
           <div>
             <h1>Invoices</h1>
             <p className="tf-muted">
-              Track what your clients owe and get paid faster.
+              Track what your clients owe and get paid faster. Click an invoice
+              to open it: the assistant sees which one.
             </p>
           </div>
           <button type="button" className="tf-button">
@@ -152,7 +165,7 @@ export function TallyfoxApp() {
             </thead>
             <tbody>
               {invoices.map((invoice) => (
-                <InvoiceRow key={invoice.number} invoice={invoice} />
+                <InvoiceRow key={invoice.number} invoice={invoice} selected={invoice.number === selected?.number} />
               ))}
             </tbody>
           </table>

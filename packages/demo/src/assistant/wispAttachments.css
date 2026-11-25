@@ -1,0 +1,94 @@
+.wisp-attach {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--color-muted-strong);
+  font-size: 18px !important;
+  line-height: 1;
+}
+
+.wisp-attach:disabled {
+  opacity: 0.5;
+}
+
+.wisp-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 16px 8px;
+}
+
+.wisp-attachment {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.wisp-attachment img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.wisp-attachment button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(16, 15, 13, 0.7);
+  color: #fff;
+  font-size: 12px !important;
+  line-height: 18px;
+}
+
+.wisp-message-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.wisp-message-image {
+  max-width: 180px;
+  max-height: 140px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.wisp-image-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--color-muted-strong);
+  font-size: 12px;
+}
+
+.wisp-context-chip {
+  margin: 0 16px 8px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.wisp-context-chip strong {
+  color: var(--color-muted-strong);
+  font-family: var(--mono);
+  font-weight: 500;
+}
+
+.wisp-composer-problem {
+  margin: 0 16px 8px;
+  color: #b4432a;
+  font-size: 12.5px;
+}

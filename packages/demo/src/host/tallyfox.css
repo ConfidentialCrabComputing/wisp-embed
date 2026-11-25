@@ -193,6 +193,31 @@ body {
   border-bottom: 0;
 }
 
+.tf-row {
+  cursor: pointer;
+}
+
+.tf-row:hover td {
+  background: #f7f8f5;
+}
+
+.tf-row-selected td,
+.tf-row-selected:hover td {
+  background: #eef6f0;
+}
+
+.tf-row-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: #c9d0ca;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .tf-mono {
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 13px;

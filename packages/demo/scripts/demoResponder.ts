@@ -3,8 +3,6 @@ import { toolOutcomeSchema } from "@wisp-embed/protocol/toolResult";
 import type { ToolOutcome } from "@wisp-embed/protocol/toolResult";
 import type { Frame } from "../../service/tests/helpers/fakeStreams.js";
 import {
-  lastQuestion,
-  tailBlock,
   textReply,
   toolCallReply,
   unframed,
@@ -24,17 +22,20 @@ import {
   fallback,
   greeting,
   groundedAnswer,
+  imagesReceived,
   invoiceList,
   invoiceNumberIn,
   isGreeting,
   mostOverdue,
   nothingOverdue,
+  refersToPage,
   reminderDeclined,
   reminderFailed,
   reminderSent,
   reminderUnknown,
   statusAskedIn,
   titleOf,
+  viewedAnswer,
   wantsInvoices,
   wantsReminder,
 } from "./demoReplies.js";
@@ -44,6 +45,55 @@ interface RoundResult {
   name: string;
   arguments: Record<string, unknown>;
   outcome: ToolOutcome;
+}
+
+interface UserMessage {
+  text: string;
+  images: number;
+}
+
+const timeStamp = /^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\] ?/;
+const browserUpdate =
+  /Update from the End User's browser:\n<third-party-content>\n([\s\S]*?)\n<\/third-party-content>/g;
+
+const tailOpening = "<system-reminder>";
+
+function isTail(content: unknown): content is string {
+  return typeof content === "string" && content.startsWith(tailOpening);
+}
+
+function tailBlock(request: ChatRequest): string {
+  const content: unknown = request.messages.find(
+    (message) => message.role === "user" && isTail(message.content),
+  )?.content;
+  if (isTail(content)) {
+    return content;
+  }
+  return "";
+}
+
+/*
+ * The End User's last message. A message with images arrives as content
+ * parts: its stamped text first, then each image as a data URL between the
+ * text parts of a third-party frame.
+ */
+function lastMessage(request: ChatRequest): UserMessage {
+  const message = request.messages.findLast(
+    (candidate) => candidate.role === "user" && !isTail(candidate.content),
+  );
+  const content: unknown = message?.content;
+  if (!Array.isArray(content)) {
+    return { text: String(content ?? "").replace(timeStamp, ""), images: 0 };
+  }
+  const parts = content as { type: string; text?: string }[];
+  return {
+    text: (parts[0]?.text ?? "").replace(timeStamp, ""),
+    images: parts.filter((part) => part.type === "image_url").length,
+  };
+}
+
+function viewedInvoice(request: ChatRequest): string | undefined {
+  return [...tailBlock(request).matchAll(browserUpdate)].at(-1)?.[1];
 }
 
 function streamed(text: string): Frame[] {
@@ -127,7 +177,7 @@ function invoicesAnswered(request: ChatRequest, round: RoundResult): Frame[] {
   }
   const invoices = (round.outcome.result as unknown as { invoices: InvoiceSummary[] })
     .invoices;
-  if (!wantsReminder(lastQuestion(request))) {
+  if (!wantsReminder(lastMessage(request).text)) {
     return streamed(invoiceList(status, invoices));
   }
   const oldest = mostOverdue(invoices);
@@ -178,9 +228,17 @@ export function demoResponder(request: ChatRequest): Frame[] {
   if (request.messages.at(-1)?.role === "tool") {
     return afterResults(request);
   }
-  const question = lastQuestion(request);
+  const { text: question, images } = lastMessage(request);
+  if (images > 0) {
+    return streamed(imagesReceived(images));
+  }
+  const viewed = viewedInvoice(request);
+  let onPage: string | undefined;
+  if (viewed && refersToPage(question)) {
+    onPage = invoiceNumberIn(viewed);
+  }
   if (wantsReminder(question)) {
-    const invoiceNumber = invoiceNumberIn(question);
+    const invoiceNumber = invoiceNumberIn(question) ?? onPage;
     if (invoiceNumber) {
       return toolCall(
         sendPaymentReminderTool,
@@ -193,6 +251,9 @@ export function demoResponder(request: ChatRequest): Frame[] {
       { status: "overdue" },
       "Let me find your oldest overdue invoice first. ",
     );
+  }
+  if (onPage && viewed) {
+    return streamed(viewedAnswer(viewed));
   }
   if (wantsInvoices(question)) {
     return toolCall(findInvoicesTool, { status: statusAskedIn(question) });

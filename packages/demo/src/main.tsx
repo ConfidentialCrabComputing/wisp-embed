@@ -6,6 +6,7 @@ import "./host/tallyfox.css";
 import "./assistant/wispShell.css";
 import "./assistant/wispMessages.css";
 import "./assistant/wispCards.css";
+import "./assistant/wispAttachments.css";
 
 const serviceURL = import.meta.env.VITE_WISP_SERVICE_URL as string | undefined;
 const assistantID = import.meta.env.VITE_WISP_ASSISTANT_ID as string | undefined;

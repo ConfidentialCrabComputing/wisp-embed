@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Message } from "@wisp-embed/react/conversationStore";
+import { MessageImages } from "./messageImages.js";
 import { RichText } from "./richText.js";
 import { ToolCards } from "./toolCards.js";
 
@@ -21,7 +22,12 @@ function awaitingTools(messages: readonly Message[]): boolean {
 
 function MessageView({ message }: { message: Message }) {
   if (message.role === "user") {
-    return <div className="wisp-message wisp-message-user">{message.text}</div>;
+    return (
+      <div className="wisp-message wisp-message-user">
+        <MessageImages images={message.images} />
+        {message.text}
+      </div>
+    );
   }
   if (message.role === "tools") {
     return (

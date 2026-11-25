@@ -110,6 +110,32 @@ export async function createAPIKey(
   return { ...toRecord(keyring, request.organizationID, insertedRow(result)), key: `${prefix}${keyID}_${secret}` };
 }
 
+export async function keyExists(db: Queryable, organizationID: string, keyID: string): Promise<boolean> {
+  const { rowCount } = await db.query("SELECT 1 FROM api_keys WHERE organization_id = $1 AND key_id = $2", [organizationID, keyID]);
+  return rowCount === 1;
+}
+
+/*
+ * Creates a key for a caller that holds a full-access key. The Organization
+ * row is locked first, so a rotation that revokes the caller's key either
+ * commits before this check, which then refuses, or waits and also revokes
+ * the key created here.
+ */
+export async function createAPIKeyFor(
+  pool: pg.Pool,
+  keys: CredentialKeys,
+  callerKeyID: string,
+  request: { organizationID: string; name: string; assistantIDs: string[] | null },
+): Promise<CreatedAPIKey | undefined> {
+  return inTransaction(pool, async (client) => {
+    await client.query("SELECT 1 FROM organizations WHERE organization_id = $1 FOR KEY SHARE", [request.organizationID]);
+    if (!(await keyExists(client, request.organizationID, callerKeyID))) {
+      return undefined;
+    }
+    return createAPIKey(client, keys, request);
+  });
+}
+
 export async function authenticate(db: Queryable, verifierKey: Buffer, presented: string): Promise<APIKeyPrincipal | undefined> {
   const parsed = parseKey(presented);
   if (!parsed) {

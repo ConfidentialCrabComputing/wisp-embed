@@ -105,6 +105,15 @@ export function OrganizationWorkspace({
     return false;
   }
 
+  async function retryList(): Promise<void> {
+    if (!api) {
+      return;
+    }
+    setLoadFailed(false);
+    setLoading(true);
+    await reload(api);
+  }
+
   function select(assistant: Assistant | undefined, draft: Draft): void {
     setSelection({ assistant, draft, pristine: draft, errors: {} });
     setSaveBlocked(false);
@@ -223,8 +232,8 @@ export function OrganizationWorkspace({
       return;
     }
     const { document, errors } = toDocument(selection.draft);
+    setSelection((latest) => latest && { ...latest, errors });
     if (Object.keys(errors).length > 0) {
-      setSelection((latest) => latest && { ...latest, errors });
       return;
     }
     setSaving(true);
@@ -285,6 +294,7 @@ export function OrganizationWorkspace({
         saving={saving}
         onOpen={open}
         onNew={() => void newAssistant()}
+        onRetry={() => void retryList()}
       />
       <section className="editor">
         {notice && (

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call, createTestKey, createTestOrganization, operatorToken } from "../helpers/api.js";
 import type { TestOrganization } from "../helpers/api.js";
 import { enrollmentKeyRow, setEnrollmentKeyRow, signedEnrollment } from "../helpers/enrollment.js";
+import { holdOrganizationRow } from "../helpers/rowLock.js";
 import { databaseURL, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
@@ -91,37 +92,24 @@ describe("enrollment public key rotation", () => {
   it("is seen by an old-key enrollment that waited on the Organization row while the rotation committed", async () => {
     const organization = await createTestOrganization(stack.service.url, "Raced");
     const replacement = generateEnrollmentKeyPair();
-    const holder = await database.connect();
+    const lock = await holdOrganizationRow(database, organization.organizationID);
     try {
-      await holder.query("BEGIN");
-      await holder.query("SELECT 1 FROM organizations WHERE organization_id = $1 FOR UPDATE", [organization.organizationID]);
-      const { rows } = await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
-      const blocked = async () =>
-        (
-          await database.query<{ count: number }>(
-            `SELECT count(*)::int AS count FROM pg_stat_activity waiting
-                WHERE $1 = ANY(pg_blocking_pids(waiting.pid))
-                   OR EXISTS (SELECT 1 FROM pg_stat_activity first WHERE $1 = ANY(pg_blocking_pids(first.pid)) AND first.pid = ANY(pg_blocking_pids(waiting.pid)))`,
-            [rows[0]?.pid],
-          )
-        ).rows[0]?.count;
       const rotation = call(stack.service.url, "PUT", enrollmentPublicKeyPath, {
         key: organization.apiKey.key,
         body: { enrollmentPublicKey: replacement.publicKey },
       });
-      await waitFor(async () => (await blocked()) === 1);
+      await waitFor(async () => (await lock.blocked()) === 1);
       const oldKeyEnrollment = post(
         signedEnrollment(organization.enrollmentPrivateKey, {
           organizationID: organization.organizationID,
         }),
       );
-      await waitFor(async () => (await blocked()) === 2);
-      await holder.query("COMMIT");
+      await waitFor(async () => (await lock.blocked()) === 2);
+      await lock.commit();
       expect((await rotation).status).toBe(204);
       expect(await oldKeyEnrollment).toMatchObject(unauthenticated);
     } finally {
-      await holder.query("ROLLBACK");
-      holder.release();
+      await lock.release();
     }
   });
 

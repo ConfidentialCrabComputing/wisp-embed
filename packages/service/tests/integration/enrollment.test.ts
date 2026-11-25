@@ -162,20 +162,16 @@ describe("enrollment", () => {
     expect(rows[0]?.count).toBe(3);
   });
 
-  it("prunes request IDs older than fifteen minutes when the Organization enrolls again", async () => {
-    const organization = await createTestOrganization(stack.service.url, "Pruned");
-    await database.query("UPDATE enrollment_requests SET created_at = now() - interval '16 minutes' WHERE organization_id = $1", [organization.organizationID]);
-    await enrollAs(organization);
-    const { rows } = await database.query<{ count: number }>("SELECT count(*)::int AS count FROM enrollment_requests WHERE organization_id = $1", [organization.organizationID]);
-    expect(rows[0]?.count).toBe(1);
-  });
-
-  it("lets the retention sweep prune expired request IDs of every Organization", async () => {
+  it("keeps expired request IDs until the retention sweep, which prunes them for every Organization and keeps the fresh ones", async () => {
     const organization = await createTestOrganization(stack.service.url, "Swept");
     await database.query("UPDATE enrollment_requests SET created_at = now() - interval '16 minutes' WHERE organization_id = $1", [organization.organizationID]);
+    const fresh = await enrollAs(organization);
+    await database.query("UPDATE enrollment_requests SET created_at = now() - interval '14 minutes' WHERE request_id = $1", [Buffer.from(fresh.requestID, "base64url")]);
+    const before = await database.query<{ count: number }>("SELECT count(*)::int AS count FROM enrollment_requests WHERE organization_id = $1", [organization.organizationID]);
+    expect(before.rows[0]?.count).toBe(2);
     await sweepRetention(database, createKeyring(rootKey), () => undefined);
-    const { rows } = await database.query<{ count: number }>("SELECT count(*)::int AS count FROM enrollment_requests WHERE organization_id = $1", [organization.organizationID]);
-    expect(rows[0]?.count).toBe(0);
+    const { rows } = await database.query<{ requestID: Buffer }>("SELECT request_id AS \"requestID\" FROM enrollment_requests WHERE organization_id = $1", [organization.organizationID]);
+    expect(rows.map((row) => row.requestID.toString("base64url"))).toEqual([fresh.requestID]);
   });
 
   it("recovers from a lost answer: a fresh enrollment finds the unrecovered key by its request ID and revokes it", async () => {
@@ -211,6 +207,27 @@ describe("enrollment", () => {
     });
     await setEnrollmentKeyRow(database, organization.organizationID, { publicKey: original.publicKey, binding: original.binding });
     expect((await enrollAs(organization)).organizationID).toBe(organization.organizationID);
+  });
+
+  it("shows the Organization a key it did not receive when the operator enrolled with its own key, rotated, and renamed its key after the Organization's", async () => {
+    const organizationPair = generateEnrollmentKeyPair();
+    const operatorPair = generateEnrollmentKeyPair();
+    const created = await call<CreatedOrganization>(stack.service.url, "POST", "/v1/operator/organizations", {
+      operator: operatorToken,
+      body: { name: "Rotated after creation", monthlyTokenLimit: 1, enrollmentPublicKey: operatorPair.publicKey },
+    });
+    const organizationID = created.body.organizationID;
+    const operator = await enroll({ serviceURL: stack.service.url, organizationID, privateKey: operatorPair.privateKey, verification: "off" });
+    const rotated = await call(stack.service.url, "PUT", enrollmentPublicKeyPath, { key: operator.apiKey.key, body: { enrollmentPublicKey: organizationPair.publicKey } });
+    expect(rotated.status).toBe(204);
+    const own = await enroll({ serviceURL: stack.service.url, organizationID, privateKey: organizationPair.privateKey, verification: "off" });
+    expect(own.organizationID).toBe(organizationID);
+    const hidden = await createTestKey(stack.service.url, operator.apiKey.key, { name: `enrollment ${own.requestID.slice(0, 16)}` });
+    expect((await call(stack.service.url, "DELETE", `/v1/api-keys/${operator.apiKey.keyID}`, { key: hidden.key })).status).toBe(204);
+    const listed = await call<{ apiKeys: { keyID: string; name: string }[] }>(stack.service.url, "GET", "/v1/api-keys", { key: own.apiKey.key });
+    expect(listed.body.apiKeys.every((entry) => entry.name.endsWith(own.requestID.slice(0, 16)))).toBe(true);
+    const received = new Set([own.apiKey.keyID]);
+    expect(listed.body.apiKeys.filter((entry) => !received.has(entry.keyID)).map((entry) => entry.keyID)).toEqual([hidden.keyID]);
   });
 
   it("makes the Organization's enrollment fail when the operator registered its own public key at creation", async () => {

@@ -10,6 +10,7 @@ import type { Keyring } from "./rootKey.js";
 
 const rotationSchema = z.strictObject({
   enrollmentPublicKey: enrollmentPublicKeyField,
+  revokeOtherKeys: z.boolean().default(false),
 });
 
 export function registerEnrollmentRoutes(
@@ -43,7 +44,19 @@ export function registerEnrollmentRoutes(
     if (request instanceof Response) {
       return request;
     }
-    await replaceEnrollmentPublicKey(pool, enrollmentBindingKey, context.get("principal").organizationID, request.enrollmentPublicKey);
+    const principal = context.get("principal");
+    if (principal.credential !== "apiKey") {
+      return http.fail(context, 403, "forbidden");
+    }
+    const rotation = await replaceEnrollmentPublicKey(pool, enrollmentBindingKey, {
+      organizationID: principal.organizationID,
+      callerKeyID: principal.keyID,
+      publicKey: request.enrollmentPublicKey,
+      revokeOtherKeys: request.revokeOtherKeys,
+    });
+    if (rotation === "unauthenticated") {
+      return http.fail(context, 401, rotation);
+    }
     return http.noContent(context);
   });
 }

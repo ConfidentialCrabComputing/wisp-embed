@@ -150,6 +150,24 @@ describe("authenticateMember", () => {
       authenticateMember(
         database(),
         settings(),
+        await issuer.sign({ azp: undefined }),
+        consoleOrigin,
+      ),
+      authenticateMember(
+        database(),
+        settings(),
+        await issuer.sign({ act: "" }),
+        consoleOrigin,
+      ),
+      authenticateMember(
+        database(),
+        settings(),
+        await issuer.sign({ act: {} }),
+        consoleOrigin,
+      ),
+      authenticateMember(
+        database(),
+        settings(),
         await issuer.sign({ o: undefined }),
         consoleOrigin,
       ),

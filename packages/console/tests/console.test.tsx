@@ -9,12 +9,19 @@ import {
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const clerk = vi.hoisted(() => ({
-  signedIn: true,
-  organizationID: "org_A" as string | undefined,
-  getToken: async (_options: { template: string; organizationId?: string }) =>
-    "member-token" as string | null,
-}));
+const clerk = vi.hoisted(() => {
+  const memberToken = (claims: Record<string, unknown>) =>
+    `e30.${btoa(JSON.stringify(claims)).replace(/=+$/, "")}.c2ln`;
+  const tokenForRequest = async (options: { template: string; organizationId?: string }) =>
+    memberToken({ o: { id: options.organizationId } }) as string | null;
+  return {
+    memberToken,
+    tokenForRequest,
+    signedIn: true,
+    organizationID: "org_A" as string | undefined,
+    getToken: tokenForRequest,
+  };
+});
 
 const management = vi.hoisted(() => ({
   created: [] as {
@@ -84,6 +91,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/");
   clerk.signedIn = true;
   clerk.organizationID = "org_A";
+  clerk.getToken = clerk.tokenForRequest;
   management.created.length = 0;
 });
 
@@ -113,16 +121,32 @@ describe("the Console shell", () => {
   });
 
   it("requests the dedicated Clerk template for each credential and verifies attestation off localhost", async () => {
-    const getToken = vi.fn(async () => "member-token");
+    const tokenA = clerk.memberToken({ o: { id: "org_A" } });
+    const getToken = vi.fn(async () => tokenA);
     clerk.getToken = getToken;
     render(<Console serviceURL="https://service.example" />);
     await screen.findByText("No Assistants yet.");
     const [client] = management.created;
     expect(client?.verification).toBeUndefined();
-    await expect(client?.getCredential()).resolves.toBe("member-token");
+    await expect(client?.getCredential()).resolves.toBe(tokenA);
     expect(getToken).toHaveBeenLastCalledWith({ template: memberTokenTemplate, organizationId: "org_A" });
+    getToken.mockResolvedValueOnce(clerk.memberToken({ org_id: "org_A" }));
+    await expect(client?.getCredential()).resolves.toBe(clerk.memberToken({ org_id: "org_A" }));
     getToken.mockResolvedValueOnce(null as unknown as string);
     await expect(client?.getCredential()).rejects.toThrow("Clerk returned no Console token");
+  });
+
+  it("refuses a Console token minted for another Organization, or without one, so nothing is sent", async () => {
+    const getToken = vi.fn(async () => clerk.memberToken({ o: { id: "org_B" } }));
+    clerk.getToken = getToken;
+    render(<Console serviceURL="https://service.example" />);
+    await screen.findByText("No Assistants yet.");
+    const [client] = management.created;
+    await expect(client?.getCredential()).rejects.toThrow("Clerk returned a Console token for another Organization");
+    getToken.mockResolvedValueOnce(clerk.memberToken({ sub: "user_1" }));
+    await expect(client?.getCredential()).rejects.toThrow("Clerk returned a Console token for another Organization");
+    getToken.mockResolvedValueOnce("not-a-jwt");
+    await expect(client?.getCredential()).rejects.toThrow("Clerk returned a Console token for another Organization");
   });
 
   it("discards the previous Organization's screens and client on switch and on sign-out", async () => {

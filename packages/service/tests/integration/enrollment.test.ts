@@ -209,7 +209,7 @@ describe("enrollment", () => {
     expect((await enrollAs(organization)).organizationID).toBe(organization.organizationID);
   });
 
-  it("shows the Organization a key it did not enroll when the operator enrolled with its own key, then rotated to the Organization's", async () => {
+  it("shows the Organization a key it did not receive when the operator enrolled with its own key, rotated, and renamed its key after the Organization's", async () => {
     const organizationPair = generateEnrollmentKeyPair();
     const operatorPair = generateEnrollmentKeyPair();
     const created = await call<CreatedOrganization>(stack.service.url, "POST", "/v1/operator/organizations", {
@@ -222,10 +222,12 @@ describe("enrollment", () => {
     expect(rotated.status).toBe(204);
     const own = await enroll({ serviceURL: stack.service.url, organizationID, privateKey: organizationPair.privateKey, verification: "off" });
     expect(own.organizationID).toBe(organizationID);
-    const ownRequestIDs = [own.requestID.slice(0, 16)];
+    const hidden = await createTestKey(stack.service.url, operator.apiKey.key, { name: `enrollment ${own.requestID.slice(0, 16)}` });
+    expect((await call(stack.service.url, "DELETE", `/v1/api-keys/${operator.apiKey.keyID}`, { key: hidden.key })).status).toBe(204);
     const listed = await call<{ apiKeys: { keyID: string; name: string }[] }>(stack.service.url, "GET", "/v1/api-keys", { key: own.apiKey.key });
-    const foreign = listed.body.apiKeys.filter((entry) => !ownRequestIDs.some((prefix) => entry.name.endsWith(prefix)));
-    expect(foreign.map((entry) => entry.keyID)).toEqual([operator.apiKey.keyID]);
+    expect(listed.body.apiKeys.every((entry) => entry.name.endsWith(own.requestID.slice(0, 16)))).toBe(true);
+    const received = new Set([own.apiKey.keyID]);
+    expect(listed.body.apiKeys.filter((entry) => !received.has(entry.keyID)).map((entry) => entry.keyID)).toEqual([hidden.keyID]);
   });
 
   it("makes the Organization's enrollment fail when the operator registered its own public key at creation", async () => {

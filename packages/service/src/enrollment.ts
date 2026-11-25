@@ -4,7 +4,7 @@ import type { KeyObject } from "node:crypto";
 import { enrolledKeyName, enrollmentMessage, enrollmentPublicKeySchema, isWithinEnrollmentWindow } from "@wisp-embed/protocol/enrollment";
 import type { EnrollmentRequest } from "@wisp-embed/protocol/enrollment";
 import type pg from "pg";
-import { createAPIKey } from "./apiKeys.js";
+import { createAPIKey, keyExists } from "./apiKeys.js";
 import type { CreatedAPIKey, CredentialKeys } from "./apiKeys.js";
 import { inTransaction } from "./database.js";
 import { lengthPrefixed } from "./rootKey.js";
@@ -90,8 +90,7 @@ function boundPublicKey(bindingKey: Buffer, organizationID: string, row: Enrollm
  * enrollment with a rotation without holding back inserts that reference the
  * Organization. A request ID
  * is accepted only within 300 seconds of its timestamp, so a row older than
- * fifteen minutes can never stop a replay: it is pruned here and by the
- * retention sweep.
+ * fifteen minutes can never stop a replay: the retention sweep prunes it.
  */
 export async function enroll(pool: pg.Pool, keys: EnrollmentKeys, request: EnrollmentRequest): Promise<Enrollment> {
   if (!isWithinEnrollmentWindow(request.timestamp, Math.floor(Date.now() / 1000))) {
@@ -129,10 +128,36 @@ export async function enroll(pool: pg.Pool, keys: EnrollmentKeys, request: Enrol
   });
 }
 
-export async function replaceEnrollmentPublicKey(pool: pg.Pool, bindingKey: Buffer, organizationID: string, publicKey: Buffer): Promise<void> {
-  await pool.query("UPDATE organizations SET enrollment_public_key = $2, enrollment_binding = $3 WHERE organization_id = $1", [
-    organizationID,
-    publicKey,
-    enrollmentBinding(bindingKey, organizationID, publicKey),
-  ]);
+export interface Rotation {
+  organizationID: string;
+  callerKeyID: string;
+  publicKey: Buffer;
+  revokeOtherKeys: boolean;
+}
+
+/*
+ * Replaces the enrollment public key and its binding under the Organization
+ * row lock, after checking that the caller's key still exists, so a key
+ * revoked while its request waited rotates nothing. With revokeOtherKeys,
+ * every other key of the Organization is deleted in the same transaction:
+ * a key enrolled or created before the lock is revoked, and one requested
+ * after it sees the new public key or its caller gone.
+ */
+export async function replaceEnrollmentPublicKey(pool: pg.Pool, bindingKey: Buffer, rotation: Rotation): Promise<"rotated" | "unauthenticated"> {
+  const { organizationID, callerKeyID, publicKey } = rotation;
+  return inTransaction(pool, async (client) => {
+    await client.query("SELECT 1 FROM organizations WHERE organization_id = $1 FOR UPDATE", [organizationID]);
+    if (!(await keyExists(client, organizationID, callerKeyID))) {
+      return "unauthenticated";
+    }
+    await client.query("UPDATE organizations SET enrollment_public_key = $2, enrollment_binding = $3 WHERE organization_id = $1", [
+      organizationID,
+      publicKey,
+      enrollmentBinding(bindingKey, organizationID, publicKey),
+    ]);
+    if (rotation.revokeOtherKeys) {
+      await client.query("DELETE FROM api_keys WHERE organization_id = $1 AND key_id <> $2", [organizationID, callerKeyID]);
+    }
+    return "rotated";
+  });
 }

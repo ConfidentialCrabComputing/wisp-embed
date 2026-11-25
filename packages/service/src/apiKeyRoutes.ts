@@ -1,7 +1,7 @@
 import type { Hono } from "hono";
 import type pg from "pg";
 import { z } from "zod";
-import { createAPIKey, isKeyID, listAPIKeys, revokeAPIKey } from "./apiKeys.js";
+import { createAPIKeyFor, isKeyID, listAPIKeys, revokeAPIKey } from "./apiKeys.js";
 import type { Revocation } from "./apiKeys.js";
 import { allInOrganization } from "./assistants.js";
 import { requireCredential } from "./authentication.js";
@@ -33,11 +33,19 @@ export function registerAPIKeyRoutes(app: Hono<Environment>, http: Http, depende
     if (request instanceof Response) {
       return request;
     }
-    const organizationID = context.get("principal").organizationID;
+    const principal = context.get("principal");
+    if (principal.credential !== "apiKey") {
+      return http.fail(context, 403, "forbidden");
+    }
+    const { organizationID } = principal;
     if (request.assistantIDs && !(await allInOrganization(pool, organizationID, request.assistantIDs))) {
       return http.invalid(context, [{ path: "assistantIDs", message: "An Assistant is not in this Organization" }]);
     }
-    return http.reply(context, 201, await createAPIKey(pool, dependencies, { organizationID, ...request }));
+    const created = await createAPIKeyFor(pool, dependencies, principal.keyID, { organizationID, ...request });
+    if (!created) {
+      return http.fail(context, 401, "unauthenticated");
+    }
+    return http.reply(context, 201, created);
   });
   app.get(collectionRoute, requireMemberOrKey, async (context) => {
     return http.reply(context, 200, { apiKeys: await listAPIKeys(pool, keyring, context.get("principal").organizationID) });

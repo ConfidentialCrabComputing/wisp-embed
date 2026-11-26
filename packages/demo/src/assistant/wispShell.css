@@ -325,3 +325,8 @@
 .wisp-root-dark .wisp-tool {
   border-radius: 6px;
 }
+
+.wisp-root-dark .wisp-confirm {
+  background: var(--color-tint);
+  box-shadow: none;
+}

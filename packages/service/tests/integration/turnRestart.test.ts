@@ -45,7 +45,7 @@ describe("a service killed during a Turn", () => {
     });
     await child.kill();
     await lost;
-    child = await startChildService({ ...config, proxyRefreshToken: fake.issued.at(-1) ?? fake.initialRefreshToken });
+    child = await startChildService(config);
     fake.set({ scenario: "reply" });
     const channel = await openChannel(child.url);
     const read = async (counter: number) => JSON.parse((await exchange(channel, counter, { method: "GET", path: conversationPath(assistant.assistantID, conversationID), headers })).text) as { runningMessageID: string | null; entries: { kind: string }[] };
@@ -69,7 +69,7 @@ describe("a service killed during a Turn", () => {
     expect(await stored.sendMessage("Before")).toEqual({ status: "completed", text: "Hello world" });
     expect(await freshClient.startConversation().sendMessage("Warm")).toEqual({ status: "completed", text: "Hello world" });
     await child.kill();
-    child = await startChildService({ ...config, proxyRefreshToken: fake.issued.at(-1) ?? fake.initialRefreshToken });
+    child = await startChildService(config);
     const before = modelRequests(fake).length;
     expect(await stored.sendMessage("After")).toEqual({ status: "completed", text: "Hello world" });
     const fresh = freshClient.startConversation();

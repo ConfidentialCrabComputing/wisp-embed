@@ -4,7 +4,7 @@ import { z } from "zod";
 import { readBounded } from "./boundedBody.js";
 import type { TranscriptionSettings } from "./config.js";
 import type { ProxySettings } from "./modelStream.js";
-import { proxyFetch } from "./proxyFetch.js";
+import { organizationHeader, proxyFetch } from "./proxyFetch.js";
 
 export type Transcription =
   | { kind: "text"; text: string; seconds: number }
@@ -78,25 +78,24 @@ function refusal(response: Response, text: string, arrivedAt: number): Transcrip
 /*
  * Sends a clip to the proxy's one configured transcription model, as a
  * multipart file and model without language or prompt, under the service's
- * proxy credential, within the transcription timeout and the caller's
- * signal. Redirects, every failure the proxy reports and any answer that
- * does not name the configured model, provider and upstream model end
- * without text and without the proxy's body; a success whose identity or
- * text is wrong still keeps its billed seconds for the ledger. Busy carries
- * its retry time in whole seconds, and billed seconds over the clip limit
- * withhold the text.
+ * proxy credential and the Organization's Clerk organization ID when it has
+ * one, within the transcription timeout and the caller's signal. Redirects,
+ * every failure the proxy reports and any answer that does not name the
+ * configured model, provider and upstream model end without text and
+ * without the proxy's body; a success whose identity or text is wrong still
+ * keeps its billed seconds for the ledger. Busy carries its retry time in
+ * whole seconds, and billed seconds over the clip limit withhold the text.
  */
-export async function transcribe(proxy: ProxySettings, settings: TranscriptionSettings, clip: { mediaType: ClipMediaType; bytes: Uint8Array<ArrayBuffer> }, signal: AbortSignal): Promise<Transcription> {
+export async function transcribe(proxy: ProxySettings, settings: TranscriptionSettings, clip: { mediaType: ClipMediaType; bytes: Uint8Array<ArrayBuffer> }, signal: AbortSignal, clerkOrganizationID: string | undefined): Promise<Transcription> {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(settings.timeoutMs)]);
   const aborted = untilAborted(deadline);
   aborted.catch(() => undefined);
   try {
-    const authorization = await Promise.race([proxy.bearer(), aborted]);
     const form = new FormData();
     form.append("model", settings.modelID);
     form.append("file", new Blob([clip.bytes], { type: clip.mediaType }), `clip.${clip.mediaType.slice("audio/".length)}`);
     const response = await Promise.race([
-      proxyFetch(proxy, "/v1/audio/transcriptions", { method: "POST", headers: { "x-wisp-proxy-auth": authorization }, body: form, redirect: "manual", signal: deadline }),
+      proxyFetch(proxy, "/v1/audio/transcriptions", { method: "POST", headers: { "x-wisp-proxy-auth": proxy.authorization, ...organizationHeader(clerkOrganizationID) }, body: form, redirect: "manual", signal: deadline }),
       aborted,
     ]);
     const arrivedAt = Date.now();

@@ -54,7 +54,7 @@ jobs:
           PHALA_CLOUD_API_KEY: ${{ secrets.PHALA_CLOUD_API_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           OPERATOR_TOKEN: ${{ secrets.OPERATOR_TOKEN }}
-          PROXY_REFRESH_TOKEN: ${{ secrets.PROXY_REFRESH_TOKEN }}
+          PROXY_SERVICE_CREDENTIAL: ${{ secrets.PROXY_SERVICE_CREDENTIAL }}
           EMBED_PINS_PRIVATE_KEY: ${{ secrets.EMBED_PINS_PRIVATE_KEY }}
           EMBED_PINS_PUBLISH_TOKEN: ${{ secrets.EMBED_PINS_PUBLISH_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

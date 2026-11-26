@@ -9,6 +9,7 @@ import { createServerClient } from "@wisp-embed/server/serverClient";
 import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
 import { call, operatorToken, secretOf, testDocument } from "../helpers/api.js";
 import type { CallOptions, CreatedKey, TestAssistant } from "../helpers/api.js";
+import { serviceCredential } from "../helpers/fakeProxy.js";
 import { errorMarker } from "../helpers/fakeStreams.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
 import { sweep } from "../helpers/storage.js";
@@ -54,24 +55,19 @@ afterEach(async () => {
 
 describe("content and credentials stay out of logs, paths, headers and the browser stream", () => {
   it("never writes a marker or a token to any output, path or header", async () => {
-    let clock = Date.now();
-    vi.spyOn(Date, "now").mockImplementation(() => clock);
     for (const scenario of scenarios) {
-      clock += 2 * 3600 * 1000;
       stack.fake.set({ scenario, deltas: [`Sure ${replyMarker}`] });
       await stack.conversation.sendMessage(`Please ${userMarker}`);
     }
     await stack.client.listConversations();
     await stack.conversation.read();
     await stack.client.deleteConversation(stack.conversation.conversationID);
-    const refreshTokens = [stack.fake.initialRefreshToken, ...stack.fake.issued];
-    const bearers = modelRequests(stack.fake).map((request) => String(request.headers["x-wisp-proxy-auth"] ?? "").slice("Bearer ".length)).filter(Boolean);
-    expect(stack.fake.issued).toHaveLength(scenarios.length);
+    const cacheKeys = modelRequests(stack.fake).map((request) => String(request.headers["x-wisp-cache-key"] ?? "")).filter(Boolean);
     const secondProviderAfterUnavailable = 1;
-    expect(bearers.length).toBe(scenarios.length + secondProviderAfterUnavailable);
+    expect(cacheKeys.length).toBe(scenarios.length + secondProviderAfterUnavailable);
     const output = captured.join("\n");
     expect(output).toContain('"route":"tunnel"');
-    for (const secret of [userMarker, replyMarker, errorMarker, ...refreshTokens, ...bearers]) {
+    for (const secret of [userMarker, replyMarker, errorMarker, serviceCredential, ...cacheKeys]) {
       expect(output).not.toContain(secret);
     }
     const visible = [...stack.sdkRequests.map((request) => `${request.url} ${request.headers} ${request.responseHeaders}`), ...stack.fake.requests.map((request) => `${request.path} ${JSON.stringify(request.headers)}`)].join("\n");
@@ -89,7 +85,7 @@ describe("content and credentials stay out of logs, paths, headers and the brows
       expect(events.map((event) => event.seq)).toEqual(events.map((_event, index) => index + 1));
       expect(events.filter((event) => event.kind === "turn.completed" || event.kind === "turn.failed").map((event) => event.seq)).toEqual([events.length]);
       const seen = `${JSON.stringify([...response.headers])}\n${body}`;
-      for (const leak of [errorMarker, "usage", "prompt_tokens", "resolved_", "Bearer", "refresh"]) {
+      for (const leak of [errorMarker, "usage", "prompt_tokens", "resolved_", "Bearer", serviceCredential]) {
         expect(seen).not.toContain(leak);
       }
     }

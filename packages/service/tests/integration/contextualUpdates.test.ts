@@ -51,7 +51,7 @@ describe("Contextual Updates", () => {
     expect(lastTail()).toMatch(/\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\] Update from the End User's browser:\n<third-party-content>\nOn the invoices page/);
     beforeClient.close();
     await before.close();
-    const restarted = await startTestService(serviceConfig(stack.fake, { proxyRefreshToken: stack.fake.issued.at(-1) ?? stack.fake.initialRefreshToken }), () => undefined);
+    const restarted = await startTestService(serviceConfig(stack.fake), () => undefined);
     try {
       const after = clientOn(restarted.url).openConversation(created.conversationID);
       await after.addContextualUpdate("Opened the PDF");

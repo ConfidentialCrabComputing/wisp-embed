@@ -84,7 +84,7 @@ describe("the inner request", () => {
       enrollmentBindingKey: randomBytes(32),
       operatorToken: undefined,
       catalogue: loadCatalogue(cataloguePath),
-      proxy: { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1000, bearer: async () => "unused", assertProxyAttested: () => undefined },
+      proxy: { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1000, authorization: "unused", cacheKeySecret: randomBytes(32), assertProxyAttested: () => undefined },
       turnMaxMs: 1000,
       knowledgeIndexer: { enqueue: () => undefined },
       knowledgeRetriever: { retrieve: async () => [] },

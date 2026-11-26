@@ -95,9 +95,10 @@ const environmentSchema = z.object({
   DATABASE_URL: z.string().min(1),
   PROXY_URL: endpoint,
   MODEL_CATALOGUE_PATH: z.string().min(1).default(fileURLToPath(new URL("../catalogue.json", import.meta.url))),
-  OIDC_ISSUER: endpoint,
-  OIDC_CLIENT_ID: z.string().min(1),
-  PROXY_REFRESH_TOKEN: z.string().min(1),
+  PROXY_SERVICE_CREDENTIAL: z
+    .string()
+    .regex(/^[\x21-\x7e]{32,}$/)
+    .refine((credential) => !credential.includes(".")),
   STALL_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
   RETENTION_SWEEP_MS: z.coerce.number().int().positive().default(60_000),
   MAX_CHANNELS: z.coerce.number().int().positive().default(defaultChannelLimits.maxChannels),
@@ -168,9 +169,7 @@ export interface ServiceConfig {
   databaseURL: string;
   proxyURL: string;
   modelCataloguePath: string;
-  oidcIssuer: string;
-  oidcClientID: string;
-  proxyRefreshToken: string;
+  proxyServiceCredential: string;
   stallTimeoutMs: number;
   turnMaxMs: number;
   retentionSweepMs: number;
@@ -213,9 +212,7 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     databaseURL: values.DATABASE_URL,
     proxyURL: values.PROXY_URL,
     modelCataloguePath: values.MODEL_CATALOGUE_PATH,
-    oidcIssuer: values.OIDC_ISSUER,
-    oidcClientID: values.OIDC_CLIENT_ID,
-    proxyRefreshToken: values.PROXY_REFRESH_TOKEN,
+    proxyServiceCredential: values.PROXY_SERVICE_CREDENTIAL,
     stallTimeoutMs: values.STALL_TIMEOUT_MS,
     turnMaxMs,
     retentionSweepMs: values.RETENTION_SWEEP_MS,

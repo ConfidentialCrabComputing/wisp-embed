@@ -61,11 +61,9 @@ Run from the repo root. `DEMO_ENV_FILE=/path/to/demo.env` can replace `--env-fil
 - the production catalogue (`packages/service/catalogue.json`) and its default model;
 - the proxy attestation on: the Runtime's signed pins (`https://pins.usewisp.io/signed-pins.json`) and Phala's PCCS. The first cycle runs before the service listens; any outcome other than `proxyAttested` stops the demo with its failure class (for example `attestationUnreachable`), instead of a demo where every Turn fails `modelUnavailable`;
 - dictation on (Whisper through the proxy), with a microphone button in the composer;
-- the proxy credential of a Wisp user. At each start the demo opens a browser tab for an OAuth sign-in (PKCE, loopback callback on `127.0.0.1:49873`, or 49874 to 49877 when it is busy). It prints only the signed-in Clerk user ID. The refresh token stays in memory and is never printed or written.
+- the Embed service credential, `PROXY_SERVICE_CREDENTIAL` from the env file. The demo never prints or writes it.
 
-**Each start needs a fresh sign-in.** Clerk rotates the refresh token on every refresh and revokes the whole session when a used token comes back, so a token serves exactly one service start.
-
-**Billing.** In real mode every model call and dictation is billed to the signed-in Wisp account.
+**Billing.** wisp-proxy does not bill calls made with the service credential yet (ticket 33). In real mode the service's own ledger and limits are the only bound on model calls and dictation.
 
 In both modes the service itself runs on the laptop with a fake TDX quote, so the widget uses `verification="off"` (accepted only on localhost) and says "Local demo · verification off". Only a production deployment (ticket 30, #44) can show a verified attestation of the service.
 
@@ -88,9 +86,8 @@ Names only; never commit the values.
 | `MEMBER_JWT_ISSUER`, `MEMBER_JWKS_URL`, `MEMBER_JWT_AUDIENCE`, `CONSOLE_ORIGINS` | both                                             | the service's Member sign-in (Console)                                                                |
 | `VITE_CLERK_PUBLISHABLE_KEY`                                                     | both                                             | the Console's Clerk application                                                                       |
 | `CLERK_LINKED_ORG`                                                               | both                                             | the Clerk Organization the demo Organization is linked to, so its Members see it in the Console       |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`                                                  | real                                             | the Wisp Clerk issuer and OAuth client of the proxy sign-in                                           |
 | `PROXY_URL`                                                                      | real                                             | the wisp-proxy origin                                                                                 |
-| `PROXY_REFRESH_TOKEN`                                                            | real, only with `--proxy-refresh-token-from-env` | a stored refresh token, used instead of the browser sign-in for an unattended run. Using it spends it |
+| `PROXY_SERVICE_CREDENTIAL`                                                       | real                                             | the Embed service credential that wisp-proxy accepts (`EMBED_SERVICE_CREDENTIAL` there)              |
 
 Other names in the file (such as `CLERK_SECRET_KEY`) are ignored and never passed to a child process.
 

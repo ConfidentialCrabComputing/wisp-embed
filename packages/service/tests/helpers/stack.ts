@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import pg from "pg";
 import { fileURLToPath } from "node:url";
 import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
 import { createAssistantClient } from "@wisp-embed/sdk/client";
@@ -9,14 +10,18 @@ import { defaultChannelLimits } from "../../src/channelRoutes.js";
 import { defaultEmbeddingModelDirectory } from "../../src/config.js";
 import type { ServiceConfig } from "../../src/config.js";
 import type { ServiceLogRecord, ServiceLogSink } from "../../src/log.js";
+import { organizationBinding } from "../../src/memberTokens.js";
+import { organizationBindingPurpose } from "../../src/organizations.js";
 import { sweepRoute } from "../../src/retentionSweep.js";
+import { deriveKey } from "../../src/rootKey.js";
 import { startService } from "../../src/service.js";
 import type { RunningService } from "../../src/service.js";
 import { createTestAssistant, createTestOrganization, operatorToken } from "./api.js";
 import { fakeQuoteSource } from "./fakeEnclave.js";
 import type { TestAssistant, TestOrganization } from "./api.js";
-import { clientID, isTitleRequest, startFakeProxy } from "./fakeProxy.js";
+import { isTitleRequest, serviceCredential, startFakeProxy } from "./fakeProxy.js";
 import type { FakeProxy, RecordedRequest } from "./fakeProxy.js";
+import { memberIssuer } from "./memberTokens.js";
 import { withMessageID } from "./messageIDs.js";
 import { mintSessionToken, serviceFetch } from "./sealed.js";
 
@@ -66,9 +71,7 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     databaseURL,
     proxyURL: fake.url,
     modelCataloguePath: fixtureCataloguePath,
-    oidcIssuer: fake.url,
-    oidcClientID: clientID,
-    proxyRefreshToken: fake.initialRefreshToken,
+    proxyServiceCredential: serviceCredential,
     stallTimeoutMs: 300,
     turnMaxMs: 20_000,
     retentionSweepMs: 60_000,
@@ -83,6 +86,22 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 5_000 },
     ...overrides,
   };
+}
+
+export async function linkClerkOrganization(organizationID: string, binding?: Buffer): Promise<string> {
+  const clerkOrganizationID = `org_${randomBytes(12).toString("hex")}`;
+  const bindingKey = deriveKey(rootKey, organizationBindingPurpose);
+  const database = new pg.Pool({ connectionString: databaseURL, max: 1 });
+  try {
+    await database.query("UPDATE organizations SET clerk_organization_id = $2, clerk_binding = $3 WHERE organization_id = $1", [
+      organizationID,
+      clerkOrganizationID,
+      binding ?? organizationBinding(bindingKey, memberIssuer, clerkOrganizationID, organizationID),
+    ]);
+  } finally {
+    await database.end();
+  }
+  return clerkOrganizationID;
 }
 
 export function startTestService(config: ServiceConfig, log: ServiceLogSink = () => undefined, onInnerRequest?: (request: Request) => void): Promise<RunningService> {

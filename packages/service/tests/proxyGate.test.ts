@@ -1,13 +1,13 @@
+import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadCatalogue } from "../src/catalogue.js";
 import type { CatalogueModel } from "../src/catalogue.js";
 import { streamModel } from "../src/modelStream.js";
 import type { ProxySettings } from "../src/modelStream.js";
-import { createProxyAuth } from "../src/proxyAuth.js";
 import { TurnFailure } from "../src/turnFailure.js";
 import { createMeter } from "../src/usageMeter.js";
-import { clientID, startFakeProxy } from "./helpers/fakeProxy.js";
+import { serviceCredential, startFakeProxy } from "./helpers/fakeProxy.js";
 import type { FakeProxy } from "./helpers/fakeProxy.js";
 
 const catalogue = loadCatalogue(fileURLToPath(new URL("./fixtures/catalogue.json", import.meta.url)));
@@ -23,12 +23,8 @@ function model(): CatalogueModel {
   return found;
 }
 
-function bearer(): () => Promise<string> {
-  return createProxyAuth({ issuer: fake.url, clientID, refreshToken: fake.initialRefreshToken }).bearer;
-}
-
-function proxy(assertProxyAttested: () => void, tokenSource = bearer()): ProxySettings {
-  return { proxyURL: fake.url, stallTimeoutMs: 5_000, bearer: tokenSource, assertProxyAttested };
+function proxy(assertProxyAttested: () => void): ProxySettings {
+  return { proxyURL: fake.url, stallTimeoutMs: 5_000, authorization: `Bearer ${serviceCredential}`, cacheKeySecret: randomBytes(32), assertProxyAttested };
 }
 
 function refuseWhen(closed: () => boolean): () => void {
@@ -41,7 +37,7 @@ function refuseWhen(closed: () => boolean): () => void {
 
 async function drain(settings: ProxySettings): Promise<unknown> {
   try {
-    for await (const delta of streamModel({ proxy: settings, model: model() }, request, AbortSignal.timeout(10_000), createMeter())) {
+    for await (const delta of streamModel({ proxy: settings, model: model(), assistantID: "assistant", clerkOrganizationID: undefined }, request, AbortSignal.timeout(10_000), createMeter())) {
       void delta;
     }
     return "completed";
@@ -66,7 +62,7 @@ describe("the attestation gate before each proxy POST", () => {
   it("sends no POST once the Turn's deadline has passed", async () => {
     const failure = await (async () => {
       try {
-        for await (const delta of streamModel({ proxy: proxy(() => undefined), model: model() }, request, AbortSignal.abort(), createMeter())) {
+        for await (const delta of streamModel({ proxy: proxy(() => undefined), model: model(), assistantID: "assistant", clerkOrganizationID: undefined }, request, AbortSignal.abort(), createMeter())) {
           void delta;
         }
         return "completed";
@@ -81,18 +77,6 @@ describe("the attestation gate before each proxy POST", () => {
   it("lets a call through while the gate is open", async () => {
     expect(await drain(proxy(() => undefined))).toBe("completed");
     expect(chatModels()).toHaveLength(1);
-  });
-
-  it("refuses the POST when the gate closes during a slow token grant, as proxyUnattested", async () => {
-    let closed = false;
-    const grant = bearer();
-    const slowBearer = async () => {
-      const token = await grant();
-      closed = true;
-      return token;
-    };
-    expect(await drain(proxy(refuseWhen(() => closed), slowBearer))).toMatchObject({ reason: "modelUnavailable", outcome: "proxyUnattested" });
-    expect(chatModels()).toEqual([]);
   });
 
   it("refuses the fallback POST when the gate closes after the first provider's 5xx, as proxyUnattested and not proxyUnreachable", async () => {

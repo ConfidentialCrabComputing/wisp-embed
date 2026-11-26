@@ -10,21 +10,17 @@ const scriptedNames = [
   "CLERK_LINKED_ORG",
 ] as const;
 
-const realModelNames = ["OIDC_ISSUER", "OIDC_CLIENT_ID", "PROXY_URL"] as const;
-
-const storedTokenName = "PROXY_REFRESH_TOKEN";
+const realModelNames = ["PROXY_URL", "PROXY_SERVICE_CREDENTIAL"] as const;
 
 type EnvName =
   | (typeof scriptedNames)[number]
-  | (typeof realModelNames)[number]
-  | typeof storedTokenName;
+  | (typeof realModelNames)[number];
 
 export type DemoEnv = Record<EnvName, string>;
 
 export interface DemoOptions {
   env: DemoEnv;
   realModel: boolean;
-  refreshTokenFromEnv: boolean;
 }
 
 export function readDemoOptions(args: string[]): DemoOptions {
@@ -33,7 +29,6 @@ export function readDemoOptions(args: string[]): DemoOptions {
     options: {
       "env-file": { type: "string" },
       "real-model": { type: "boolean" },
-      "proxy-refresh-token-from-env": { type: "boolean" },
     },
     allowPositionals: true,
   });
@@ -44,16 +39,9 @@ export function readDemoOptions(args: string[]): DemoOptions {
     );
   }
   const realModel = values["real-model"] === true;
-  const refreshTokenFromEnv = values["proxy-refresh-token-from-env"] === true;
-  if (refreshTokenFromEnv && !realModel) {
-    throw new Error("--proxy-refresh-token-from-env needs --real-model");
-  }
   const required: EnvName[] = [...scriptedNames];
   if (realModel) {
     required.push(...realModelNames);
-  }
-  if (refreshTokenFromEnv) {
-    required.push(storedTokenName);
   }
   const parsed = parseEnv(readFileSync(path, "utf8"));
   const missing = required.filter((name) => !parsed[name]);
@@ -66,13 +54,10 @@ export function readDemoOptions(args: string[]): DemoOptions {
   }
   return {
     env: {
-      OIDC_ISSUER: "",
-      OIDC_CLIENT_ID: "",
       PROXY_URL: "",
-      PROXY_REFRESH_TOKEN: "",
+      PROXY_SERVICE_CREDENTIAL: "",
       ...env,
     } as DemoEnv,
     realModel,
-    refreshTokenFromEnv,
   };
 }

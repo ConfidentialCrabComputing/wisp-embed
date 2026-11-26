@@ -29,7 +29,7 @@ import { capturePinSet, signPinSet } from "./embedPins.js";
 const handshakeWaitMs = 30_000;
 const pinsMarginMs = 120_000;
 const image = "confidentialcrabcomputing/wisp-embed";
-const envNames = ["DATABASE_URL", "OPERATOR_TOKEN", "PROXY_REFRESH_TOKEN", "SILENT_MODE"];
+const envNames = ["DATABASE_URL", "OPERATOR_TOKEN", "PROXY_SERVICE_CREDENTIAL", "SILENT_MODE"];
 const phalaURL = "https://cloud-api.phala.com/api/v1";
 const kmsSlug = "kms-base-prod2";
 const pccsURL = "https://pccs.phala.network/tdx/certification/v4";
@@ -297,12 +297,13 @@ async function main(): Promise<void> {
   }
   trace("instances", { instances: found.map((each) => ({ name: each.name, status: each.status, composeHash: each.compose_hash })) });
   const current = await phala<Manifest>("GET", `/cvms/${cvm.vm_uuid}/compose_file`);
-  if (JSON.stringify([...current.allowed_envs].sort()) !== JSON.stringify(envNames)) {
-    throw new Error(`the instance allows the env names ${current.allowed_envs.join(", ")}, not ${envNames.join(", ")}`);
+  const sameEnvNames = JSON.stringify([...current.allowed_envs].sort()) === JSON.stringify([...envNames].sort());
+  if (!sameEnvNames) {
+    trace("allowed_envs", { from: current.allowed_envs, to: envNames });
   }
-  const manifest: Manifest = { ...current, docker_compose_file: compose };
+  const manifest: Manifest = { ...current, docker_compose_file: compose, allowed_envs: envNames };
   let composeHash = cvm.compose_hash;
-  if (compose !== current.docker_compose_file) {
+  if (compose !== current.docker_compose_file || !sameEnvNames) {
     // Registers the compose with Phala and returns its hash; the instance
     // keeps running what it runs until the compose_file change below.
     composeHash = (await phala<{ compose_hash: string }>("POST", `/cvms/${cvm.vm_uuid}/compose_file/provision`, manifest)).compose_hash;

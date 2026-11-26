@@ -340,6 +340,10 @@ async function main(): Promise<void> {
     throw new Error("the instance does not attest the compose this run deployed");
   }
   writeFileSync(`${outDirectory}/attestation.json`, JSON.stringify(attestation));
+  // The release gets the manifest byte for byte as attested: its SHA-256 is
+  // the compose hash, which the copy written before the authorization is not.
+  writeFileSync(`${outDirectory}/app-compose.json`, attestation.tcb_info.app_compose);
+  gh(["release", "upload", tag, `${outDirectory}/app-compose.json`, "--clobber"]);
   const pinSet = await capturePinSet(attestation, { appId, composeHash, imageDigest: digest }, loadDcapVerifyQuote(pccsURL));
   trace("pins.captured", { pinSet });
 

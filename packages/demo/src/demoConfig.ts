@@ -31,7 +31,7 @@ export async function loadCase(key: string): Promise<CaseConnection> {
   const config = await loadConfig();
   const assistantID = config.assistants[key];
   if (!assistantID) {
-    throw new Error(`No Assistant for the case "${key}": run pnpm --filter @wisp-embed/demo setup`);
+    throw new Error(`No Assistant for the case "${key}": run pnpm --filter @wisp-embed/demo provision`);
   }
   return {
     serviceURL: config.serviceURL,

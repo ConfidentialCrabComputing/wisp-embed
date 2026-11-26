@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "tsx --require ../service/tests/helpers/zstdShim.cjs scripts/demo.ts",
-    "setup": "tsx scripts/setup.ts",
+    "provision": "tsx scripts/provisionCases.ts",
     "dev": "tsx scripts/dev.ts",
     "test": "tsx scripts/robotWorldCheck.ts && tsx scripts/marketCheck.ts",
     "typecheck": "tsc -p tsconfig.json"

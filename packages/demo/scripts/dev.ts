@@ -2,7 +2,7 @@
  * Serves the demo site on this machine against a deployed Embed service, with
  * attestation verification on. It plays the pages' backend: it reads the
  * Organization's API key from a file and mints Session Tokens. It changes no
- * Assistant (that is setup.ts) and never prints the key.
+ * Assistant (that is provisionCases.ts) and never prints the key.
  *
  *   tsx scripts/dev.ts <file with {"serviceURL", "apiKey"}>
  */
@@ -19,14 +19,14 @@ const sitePort = 5174;
 const saved = JSON.parse(readFileSync(process.argv[2] ?? "", "utf8")) as { serviceURL: string; apiKey: string };
 const server = createServerClient({ serviceURL: saved.serviceURL, apiKey: saved.apiKey });
 
-const listed = await send<{ assistants: { assistantID: string; name: string }[] }>(server, { method: "GET", path: "/v1/assistants" }, 200, "Listing the Assistants");
+const listed = await send<{ assistants: { assistantID: string; document: { name: string } }[] }>(server, { method: "GET", path: "/v1/assistants" }, 200, "Listing the Assistants");
 const assistants: Record<string, string> = {};
 for (const found of caseAssistants) {
-  const assistantID = listed.assistants.find((assistant) => assistant.name === found.name)?.assistantID;
+  const assistantID = listed.assistants.find((assistant) => assistant.document.name === found.name)?.assistantID;
   if (assistantID) {
     assistants[found.key] = assistantID;
   } else {
-    console.log(`No Assistant "${found.name}" in the Organization: the case "${found.key}" is hidden. Run setup first.`);
+    console.log(`No Assistant "${found.name}" in the Organization: the case "${found.key}" is hidden. Run provision first.`);
   }
 }
 

@@ -1,6 +1,6 @@
 /*
  * The Assistant of each case, and the End User its page signs in as.
- * `setup.ts` writes these to the Organization; `demoBackend.ts` mints tokens for them.
+ * `provisionCases.ts` writes these to the Organization; `demoBackend.ts` mints tokens for them.
  * <KEY>_MODEL (ROBOT_MODEL, TALLYFOX_MODEL, EXCHANGE_MODEL) picks a model other than the catalogue default.
  */
 import { clientToolDefinitions } from "../src/clientTools.js";

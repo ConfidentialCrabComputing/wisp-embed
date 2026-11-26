@@ -3,7 +3,7 @@
  * service: creates it, or updates the one with the same name. Run it once,
  * and again after a prompt, a tool or an origin changes. It never prints the key.
  *
- *   tsx scripts/setup.ts <file with {"serviceURL", "apiKey"}> [extra allowed origin ...]
+ *   tsx scripts/provisionCases.ts <file with {"serviceURL", "apiKey"}> [extra allowed origin ...]
  */
 import { readFileSync } from "node:fs";
 import { createServerClient } from "@wisp-embed/server/serverClient";
@@ -14,10 +14,10 @@ const saved = JSON.parse(readFileSync(process.argv[2] ?? "", "utf8")) as { servi
 const allowedOrigins = ["http://localhost:5174", ...process.argv.slice(3)];
 const server = createServerClient({ serviceURL: saved.serviceURL, apiKey: saved.apiKey });
 
-const { assistants } = await send<{ assistants: { assistantID: string; name: string }[] }>(server, { method: "GET", path: "/v1/assistants" }, 200, "Listing the Assistants");
+const { assistants } = await send<{ assistants: { assistantID: string; document: { name: string } }[] }>(server, { method: "GET", path: "/v1/assistants" }, 200, "Listing the Assistants");
 for (const found of caseAssistants) {
   const body = found.document(allowedOrigins);
-  let assistantID = assistants.find((assistant) => assistant.name === found.name)?.assistantID;
+  let assistantID = assistants.find((assistant) => assistant.document.name === found.name)?.assistantID;
   let done = "updated";
   if (assistantID) {
     await send(server, { method: "PUT", path: `/v1/assistants/${assistantID}`, body }, 200, `Updating "${found.name}"`);

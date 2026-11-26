@@ -82,8 +82,10 @@ async function change<T>(cvm: Cvm, method: string, suffix: string, body?: unknow
   if (cvm.app_id.toLowerCase() !== appId) {
     throw new Error(`refusing to change ${cvm.name}: it belongs to application ${cvm.app_id}`);
   }
-  trace("phala.change", { cvm: cvm.name, method, suffix });
-  return phala<T>(method, `/cvms/${cvm.vm_uuid}${suffix}`, body);
+  const answer = await phala<T>(method, `/cvms/${cvm.vm_uuid}${suffix}`, body);
+  // Phala's answer says whether it took the change or only queued it.
+  trace("phala.change", { cvm: cvm.name, method, suffix, answer: JSON.stringify(answer ?? null).slice(0, 400) });
+  return answer;
 }
 
 async function instances(): Promise<Cvm[]> {
@@ -140,10 +142,20 @@ function keccak(text: string): string {
   return Buffer.from(keccak_256(new TextEncoder().encode(text))).toString("hex");
 }
 
-/** Read at the finalized block, which is what Phala's KMS reads. */
+/** Whether the contract allows the hash, at the newest block. */
 async function isAllowed(composeHash: string): Promise<boolean> {
   const data = `0x${keccak("allowedComposeHashes(bytes32)").slice(0, 8)}${composeHash}`;
-  return BigInt(await rpc<string>("eth_call", [{ to: record.appId, data }, "finalized"])) === 1n;
+  return BigInt(await rpc<string>("eth_call", [{ to: record.appId, data }, "latest"])) === 1n;
+}
+
+/**
+ * Whether Phala's KMS allows the hash yet. It reads the contract at its own
+ * finalized block, which has trailed the finalized block of public RPCs by
+ * more than ten minutes, and Phala drops a compose it does not see as allowed
+ * without an error. So this is asked of Phala, not computed from the chain.
+ */
+async function phalaAllows(cvm: Cvm, composeHash: string): Promise<boolean> {
+  return (await phala<{ is_allowed: boolean }>("POST", `/cvms/${cvm.vm_uuid}/is-allowed`, { compose_hash: composeHash })).is_allowed;
 }
 
 /**
@@ -312,6 +324,11 @@ async function main(): Promise<void> {
     process.exitCode = 2;
     return;
   }
+  if (!(await phalaAllows(cvm, composeHash))) {
+    summary(`## Phala does not see the authorization yet\n\nThe contract allows \`${composeHash}\`, but Phala's KMS reads a finalized block that does not hold the transaction yet. Nothing was stopped or changed. Run this workflow again in a few minutes.`);
+    process.exitCode = 2;
+    return;
+  }
 
   // --- Stop every instance: nothing above changed one -------------------
   for (const each of found) {
@@ -330,6 +347,16 @@ async function main(): Promise<void> {
     await change(cvm, "PATCH", "/envs", { encrypted_env: silentEnv, env_keys: envNames });
   } else {
     await change(cvm, "PATCH", "/compose_file", { compose_hash: composeHash, encrypted_env: silentEnv, env_keys: envNames });
+    // Phala applies the compose after it answers. Starting the instance
+    // before that starts the old image.
+    const deadline = performance.now() + 5 * 60_000;
+    while ((await phala<Cvm>("GET", `/cvms/${cvm.vm_uuid}`)).compose_hash !== composeHash) {
+      if (performance.now() > deadline) {
+        throw new Error(`Phala did not apply the compose ${composeHash} in 5 minutes; the instance stays stopped`);
+      }
+      await sleep(5_000);
+    }
+    trace("compose.applied");
   }
   await waitUntilRunning(cvm);
   trace("silent.running");

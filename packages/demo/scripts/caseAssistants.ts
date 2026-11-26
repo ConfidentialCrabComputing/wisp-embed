@@ -1,10 +1,11 @@
 /*
  * The Assistant of each case, and the End User its page signs in as.
  * `setup.ts` writes these to the Organization; `demoBackend.ts` mints tokens for them.
- * <KEY>_MODEL (ROBOT_MODEL, TALLYFOX_MODEL) picks a model other than the catalogue default.
+ * <KEY>_MODEL (ROBOT_MODEL, TALLYFOX_MODEL, EXCHANGE_MODEL) picks a model other than the catalogue default.
  */
 import { clientToolDefinitions } from "../src/clientTools.js";
 import { demoUser } from "../src/demoUser.js";
+import { exchangeAssistantName, exchangePrompt, exchangeToolDefinitions } from "../src/exchange/exchangeTools.js";
 import { robotAssistantName, robotPrompt, robotToolDefinitions } from "../src/robot/robotTools.js";
 import { promptTemplate } from "./assistantPrompt.js";
 
@@ -32,6 +33,21 @@ export const caseAssistants: CaseAssistant[] = [
       allowedOrigins,
       dictation: true,
       clientTools: robotToolDefinitions,
+    }),
+  },
+  {
+    key: "exchange",
+    name: exchangeAssistantName,
+    endUser: { endUserID: "northbook-demo-trader" },
+    document: (allowedOrigins) => ({
+      name: exchangeAssistantName,
+      prompt: { template: exchangePrompt, variables: [] },
+      model: process.env.EXCHANGE_MODEL,
+      limits,
+      retentionMinutes: 60 * 24,
+      allowedOrigins,
+      dictation: true,
+      clientTools: exchangeToolDefinitions,
     }),
   },
   {

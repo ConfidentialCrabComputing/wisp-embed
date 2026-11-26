@@ -21,6 +21,14 @@ export const cases: DemoCase[] = [
     shows: ["Client Tools as the whole interface", "The SDK without a widget", "A goal by voice"],
   },
   {
+    key: "exchange",
+    path: "/exchange.html",
+    title: "Northbook",
+    kind: "A trading terminal · the chat drives the screen",
+    text: "Ask about a chart and the assistant works on it: switches instruments, draws levels and what-if paths, sets alerts, and prepares orders you approve. The page refuses what the account cannot cover.",
+    shows: ["The assistant changes the interface", "Eight functions of one page", "Orders behind a confirmation card", "The page has the last word"],
+  },
+  {
     key: "tallyfox",
     path: "/tallyfox.html",
     title: "Tallyfox",

@@ -25,9 +25,9 @@ body {
   height: 100vh;
 }
 
+/* No colour here: it would also repaint the chat widget's buttons. */
 .nb button {
   font: inherit;
-  color: inherit;
   cursor: pointer;
 }
 
@@ -130,6 +130,7 @@ body {
 }
 
 .watchRow {
+  color: inherit;
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 1px 8px;

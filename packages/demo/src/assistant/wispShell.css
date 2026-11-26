@@ -330,3 +330,15 @@
   background: var(--color-tint);
   box-shadow: none;
 }
+
+.wisp-root-dark .wisp-confirm-title {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.wisp-root-dark .wisp-button-primary,
+.wisp-root-dark .wisp-button-ghost {
+  border-radius: 4px;
+  box-shadow: none;
+}

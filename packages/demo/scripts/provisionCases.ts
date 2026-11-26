@@ -14,12 +14,15 @@ const saved = JSON.parse(readFileSync(process.argv[2] ?? "", "utf8")) as { servi
 const allowedOrigins = ["http://localhost:5174", ...process.argv.slice(3)];
 const server = createServerClient({ serviceURL: saved.serviceURL, apiKey: saved.apiKey });
 
-const { assistants } = await send<{ assistants: { assistantID: string; document: { name: string } }[] }>(server, { method: "GET", path: "/v1/assistants" }, 200, "Listing the Assistants");
+const { assistants } = await send<{ assistants: { assistantID: string; document: { name: string; model: string } }[] }>(server, { method: "GET", path: "/v1/assistants" }, 200, "Listing the Assistants");
 for (const found of caseAssistants) {
   const body = found.document(allowedOrigins);
-  let assistantID = assistants.find((assistant) => assistant.document.name === found.name)?.assistantID;
+  const existing = assistants.find((assistant) => assistant.document.name === found.name);
+  let assistantID = existing?.assistantID;
   let done = "updated";
-  if (assistantID) {
+  if (existing) {
+    // A replacement must name the model: keep the Assistant's own unless <KEY>_MODEL picks another.
+    body.model ??= existing.document.model;
     await send(server, { method: "PUT", path: `/v1/assistants/${assistantID}`, body }, 200, `Updating "${found.name}"`);
   } else {
     assistantID = (await send<{ assistantID: string }>(server, { method: "POST", path: "/v1/assistants", body }, 201, `Creating "${found.name}"`)).assistantID;
@@ -28,7 +31,7 @@ for (const found of caseAssistants) {
   if (found.knowledge) {
     await uploadKnowledge(server, assistantID, found.knowledge);
   }
-  console.log(`${found.key}: ${done} ${assistantID}`);
+  console.log(`${found.key}: ${done} ${assistantID}, model ${String(body.model ?? "catalogue default")}`);
 }
 console.log(`Allowed origins: ${allowedOrigins.join(", ")}`);
 server.close();

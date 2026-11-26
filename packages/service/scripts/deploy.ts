@@ -113,13 +113,35 @@ async function waitForStatus(cvm: Cvm, wanted: string, timeoutMs: number): Promi
   }
 }
 
-/** Running with what the last change set, whether or not that change started it. */
+/**
+ * Running with what the last change set. Phala applies a change as an
+ * operation of its own: it restarts an instance that was running and leaves
+ * a stopped one stopped. So this waits for that operation to end and starts
+ * the instance only if it ended stopped.
+ */
 async function waitUntilRunning(cvm: Cvm): Promise<void> {
-  // An update restarts a running instance; give that a moment to begin.
-  await sleep(20_000);
-  const state = await phala<{ status: string }>("GET", `/cvms/${cvm.vm_uuid}/state`);
-  if (state.status === "stopped") {
-    await change(cvm, "POST", "/start");
+  // The change is queued; give Phala a moment to open its operation.
+  await sleep(10_000);
+  const deadline = performance.now() + 10 * 60_000;
+  for (;;) {
+    const now = await phala<{ status: string; in_progress: boolean }>("GET", `/cvms/${cvm.vm_uuid}`);
+    if (!now.in_progress) {
+      if (now.status === "stopped") {
+        // Phala answers 409 while an operation of its own still runs, which
+        // it may between two steps of one restart: that restart starts it.
+        await change(cvm, "POST", "/start").catch((error: unknown) => {
+          if (!String(error).includes("HTTP 409")) {
+            throw error;
+          }
+          trace("start.left_to_phala");
+        });
+      }
+      break;
+    }
+    if (performance.now() > deadline) {
+      throw new Error(`Phala's operation on ${cvm.name} did not end in 10 minutes`);
+    }
+    await sleep(5_000);
   }
   await waitForStatus(cvm, "running", 15 * 60_000);
 }
@@ -239,6 +261,9 @@ async function publishPins(pinSet: Awaited<ReturnType<typeof capturePinSet>>): P
       return trace("pins.published", { attempt });
     }
     trace("pins.put_failed", { attempt, status });
+    if (status === 401 || status === 403) {
+      throw new Error("pins-worker refused the publish token; the instance stays silent");
+    }
     // A second later the clock gives a higher version.
     await sleep(1_500);
   }

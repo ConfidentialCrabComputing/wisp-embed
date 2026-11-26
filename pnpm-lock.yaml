@@ -255,8 +255,8 @@ importers:
   packages/sdk:
     dependencies:
       '@confidentialcrabcomputing/attestation-schema':
-        specifier: ^0.4.0
-        version: 0.4.0
+        specifier: ^0.4.1
+        version: 0.4.1
       '@wisp-embed/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -287,8 +287,8 @@ importers:
         version: link:../sdk
     devDependencies:
       '@confidentialcrabcomputing/attestation-schema':
-        specifier: ^0.4.0
-        version: 0.4.0
+        specifier: ^0.4.1
+        version: 0.4.1
       '@vitest/coverage-v8':
         specifier: ^4.1.12
         version: 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)
@@ -302,8 +302,8 @@ importers:
   packages/service:
     dependencies:
       '@confidentialcrabcomputing/attestation-schema':
-        specifier: ^0.4.0
-        version: 0.4.0
+        specifier: ^0.4.1
+        version: 0.4.1
       '@hono/node-server':
         specifier: ^2.1.8
         version: 2.1.9(hono@4.13.19)
@@ -569,8 +569,8 @@ packages:
       react-dom:
         optional: true
 
-  '@confidentialcrabcomputing/attestation-schema@0.4.0':
-    resolution: {integrity: sha512-YadqSdxXAwn9YGhUuQfupI12YyonAgPE/LEJuLtTO/OKjGCH3YjD+jOqbyV4zL5G/2V/nPijUUdbwh4rW7oYTw==, tarball: https://npm.pkg.github.com/download/@confidentialcrabcomputing/attestation-schema/0.4.0/29e842e2ab3e6a0e34c480aeb950e78d44688acb}
+  '@confidentialcrabcomputing/attestation-schema@0.4.1':
+    resolution: {integrity: sha512-s6JyRHpM6JFvHXfCBsb2X4yL5/KbMdvQl86sjYwp4p/FIXYTgL1HtiVTevWaY6Nc4balYIDj0H0NuqDPnLDbPg==, tarball: https://npm.pkg.github.com/download/@confidentialcrabcomputing/attestation-schema/0.4.1/9635458d4dcf3811a090dcce944c647c6b74831f}
     engines: {node: '>=20'}
 
   '@csstools/color-helpers@6.1.3':
@@ -2814,7 +2814,7 @@ snapshots:
       react: 19.2.9
       react-dom: 19.2.9(react@19.2.9)
 
-  '@confidentialcrabcomputing/attestation-schema@0.4.0':
+  '@confidentialcrabcomputing/attestation-schema@0.4.1':
     dependencies:
       '@noble/curves': 2.4.0
       '@noble/hashes': 2.4.0
@@ -3508,7 +3508,7 @@ snapshots:
       '@vitest/mocker': 4.1.12(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))
       playwright: 1.60.0
       tinyrainbow: 3.2.0
-      vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))
+      vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))
     transitivePeerDependencies:
       - bufferutil
       - msw
@@ -3524,7 +3524,7 @@ snapshots:
       pngjs: 7.0.0
       sirv: 3.0.2
       tinyrainbow: 3.2.0
-      vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))
+      vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))
       ws: 8.23.0
     transitivePeerDependencies:
       - bufferutil
@@ -3544,7 +3544,7 @@ snapshots:
       obug: 2.2.1
       std-env: 4.3.0
       tinyrainbow: 3.2.0
-      vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))
+      vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))
     optionalDependencies:
       '@vitest/browser': 4.1.12(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))(vitest@4.1.12)
 

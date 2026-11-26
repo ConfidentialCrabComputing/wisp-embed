@@ -1,0 +1,10 @@
+{
+  "appId": "0x5e4bd8991Dcd8598c16510AaaAF77822D05915B5",
+  "chain": "base",
+  "chainId": 8453,
+  "kmsContract": "0x2f83172A49584C017F2B256F0FB2Dca14126Ba9C",
+  "owner": "0x740409bcB82764aA491EE6e0D949E3bBc594ca90",
+  "ownerKind": "Safe, 2 of 3",
+  "createdIn": "0x7d017c1fc86574db8b1999c35c25de6ae146689539ea9bc085b7ebb063511446",
+  "createdAtBlock": 62486928
+}

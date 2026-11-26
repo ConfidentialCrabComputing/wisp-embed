@@ -1,8 +1,9 @@
 # wisp-embed service on Phala Cloud (dstack, Intel TDX, on-chain KMS).
 #
 # This is the SOURCE of the compose that gets deployed: the deploy replaces
-# __IMAGE__ with <repository>@sha256:<digest>, as in wisp-proxy. Never deploy
-# it with a tag: only a digest makes the image part of the compose hash.
+# the image placeholder below with <repository>@sha256:<digest>, as in
+# wisp-proxy. Never deploy it with a tag: only a digest makes the image part
+# of the compose hash.
 #
 # Every literal below is measured: changing it changes the compose hash, and
 # the application contract must allow the new hash in a public transaction.

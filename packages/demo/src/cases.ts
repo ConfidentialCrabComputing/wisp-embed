@@ -13,13 +13,6 @@ export interface DemoCase {
 
 export const cases: DemoCase[] = [
   {
-    key: "robot",
-    path: "/robot.html",
-    title: "The robot",
-    kind: "No chat at all",
-    line: "Give it a goal. The brain gets there by calling six functions of the page.",
-  },
-  {
     key: "exchange",
     path: "/exchange.html",
     title: "Northbook",
@@ -32,5 +25,12 @@ export const cases: DemoCase[] = [
     title: "Tallyfox",
     kind: "An in-app chat",
     line: "An assistant inside an invoicing app. It reads the page and acts with your approval.",
+  },
+  {
+    key: "robot",
+    path: "/robot.html",
+    title: "The robot",
+    kind: "No chat at all",
+    line: "Give it a goal. The brain gets there by calling six functions of the page.",
   },
 ];

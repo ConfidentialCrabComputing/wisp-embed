@@ -198,7 +198,39 @@ function ClinicArt() {
   );
 }
 
+function HrArt() {
+  /* x, the person's colour, days of leave, the ink on that colour */
+  const people: [number, string, string, string][] = [
+    [22, "#cbbcf2", "30", "#2b1b33"],
+    [166, "#e8552b", "28", "#fff"],
+  ];
+  return (
+    <svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice">
+      <rect width="320" height="180" fill="#f6ede2" />
+      {/* the same question, asked by two people */}
+      <rect x="92" y="14" width="136" height="28" rx="14" fill="#2b1b33" />
+      <rect x="108" y="25" width="104" height="6" rx="3" fill="#fffaf4" />
+      <path className="artPath" d="M130 42 Q104 54 88 70 M190 42 Q216 54 232 70" fill="none" stroke="#2b1b33" strokeWidth="2" strokeDasharray="2 7" strokeLinecap="round" />
+      {people.map(([x, tint, days, ink]) => (
+        <g key={x} transform={`translate(${x} 72)`}>
+          <rect x="3" y="3" width="132" height="92" rx="14" fill="#2b1b33" />
+          <rect width="132" height="92" rx="14" fill="#fffaf4" stroke="#2b1b33" strokeWidth="2" />
+          <circle cx="24" cy="24" r="12" fill={tint} stroke="#2b1b33" strokeWidth="1.5" />
+          <rect x="44" y="15" width="48" height="6" rx="3" fill="#2b1b33" />
+          <rect x="44" y="27" width="68" height="5" rx="2.5" fill="#b9a9bd" />
+          <text x="14" y="78" fontSize="34" fontWeight="800" fontFamily="system-ui, sans-serif" fill="#e8552b" letterSpacing="-2">
+            {days}
+          </text>
+          <rect x="62" y="56" width="56" height="16" rx="8" fill={tint} stroke="#2b1b33" strokeWidth="1.5" />
+          <rect x="70" y="62" width="40" height="4" rx="2" fill={ink} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 export const caseArt: Record<string, ReactNode> = {
+  hr: <HrArt />,
   clinic: <ClinicArt />,
   robot: <RobotArt />,
   exchange: <ExchangeArt />,

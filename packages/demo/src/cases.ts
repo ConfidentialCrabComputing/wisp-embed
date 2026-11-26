@@ -27,6 +27,13 @@ export const cases: DemoCase[] = [
     line: "A patient portal. The assistant explains your lab results, reads a photo and books a visit you approve.",
   },
   {
+    key: "hr",
+    path: "/hr.html",
+    title: "Fernhill People",
+    kind: "It knows who is asking",
+    line: "An employee portal. Same question, different answer: by office, role and time in the company.",
+  },
+  {
     key: "tallyfox",
     path: "/tallyfox.html",
     title: "Tallyfox",

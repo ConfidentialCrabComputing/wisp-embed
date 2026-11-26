@@ -22,7 +22,8 @@ export function demoBackend(server: ServerClient, config: DemoConfig): Plugin {
     configureServer(devServer) {
       devServer.middlewares.use(configRoute, (_request, response) => json(response, config));
       devServer.middlewares.use(sessionTokenRoute, (request, response) => {
-        const key = new URL(request.url ?? "/", "http://demo").searchParams.get("case");
+        const query = new URL(request.url ?? "/", "http://demo").searchParams;
+        const key = query.get("case");
         const found = caseAssistants.find((candidate) => candidate.key === key);
         const assistantID = config.assistants[key ?? ""];
         if (request.method !== "POST" || !found || !assistantID) {
@@ -31,8 +32,10 @@ export function demoBackend(server: ServerClient, config: DemoConfig): Plugin {
           return;
         }
         // ponytail: one End User per case, so every visitor shares its history and limits. Fine on localhost; a public host needs an id per visitor.
+        // A case with several people (HR) names the one the page is signed in as; a real backend takes it from its own session.
+        const endUser = found.people?.()[query.get("as") ?? ""] ?? found.endUser;
         server
-          .mintSessionToken({ assistantID, ...found.endUser })
+          .mintSessionToken({ assistantID, ...endUser })
           .then((token) => json(response, token))
           .catch((error: unknown) => {
             process.stderr.write(`Minting a Session Token failed: ${String(error)}\n`);

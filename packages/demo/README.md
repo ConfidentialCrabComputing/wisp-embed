@@ -7,6 +7,7 @@ A site of cases: each is a made-up product with an Embed Assistant inside. The m
 | `robot`    | `/robot.html`    | no chat: a brain that reaches a goal by calling the page's functions                     |
 | `exchange` | `/exchange.html` | a trading terminal whose chat drives the screen: charts, levels, what-if paths, alerts, orders behind a confirmation card |
 | `clinic`   | `/clinic.html`   | a patient portal: the open lab result as page context, notes marked on the page, photos, dictation, a visit behind a confirmation card |
+| `hr`       | `/hr.html`       | an employee portal: a Knowledge Base (the handbook in `knowledge-hr/`) and prompt variables, so two people get different answers; a leave request behind a confirmation card |
 | `tallyfox` | `/tallyfox.html` | an in-app chat that reads the page's data, acts behind a confirmation card, uses a Knowledge Base |
 
 ## Against a deployed service
@@ -18,9 +19,9 @@ pnpm --filter @wisp-embed/demo dev /path/to/secrets.json                        
 
 `secrets.json` is `{"serviceURL", "apiKey"}` of an Organization; neither script prints the key. Attestation verification is on. Every Turn is billed to the Organization.
 
-- **`provision`** (`scripts/provisionCases.ts`) writes the Assistant of every case (`scripts/caseAssistants.ts`): it creates it, or updates the one with the same name, and uploads the Knowledge Base files that are missing. Allowed origins are `http://localhost:5174` plus the ones given. `ROBOT_MODEL`, `EXCHANGE_MODEL`, `CLINIC_MODEL` and `TALLYFOX_MODEL` pick a model; without them a new Assistant gets the catalogue default and an existing one keeps its model.
+- **`provision`** (`scripts/provisionCases.ts`) writes the Assistant of every case (`scripts/caseAssistants.ts`): it creates it, or updates the one with the same name, and uploads the Knowledge Base files that are missing. Allowed origins are `http://localhost:5174` plus the ones given. `ROBOT_MODEL`, `EXCHANGE_MODEL`, `CLINIC_MODEL`, `HR_MODEL` and `TALLYFOX_MODEL` pick a model; without them a new Assistant gets the catalogue default and an existing one keeps its model.
 - **`dev`** (`scripts/dev.ts`) changes no Assistant. It finds the Assistants by name and plays the pages' backend (`scripts/demoBackend.ts`): `GET /api/config` tells a page the service URL and the Assistant of each case, `POST /api/session-token?case=<key>` mints a Session Token. A case without an Assistant is hidden from the main page.
-- One End User per case, so all visitors share its history and limits. A public host needs an End User per visitor.
+- One End User per case (in `hr`, one per person the page can sign in as: `?case=hr&as=<person>`), so all visitors share its history and limits. A public host needs an End User per visitor.
 
 ## The local stack
 

@@ -285,6 +285,33 @@
   color: var(--muted);
 }
 
+/* With an odd number of cases the first one is the feature: full width, picture beside the text. */
+@media (min-width: 941px) {
+  .case:first-child:nth-last-child(odd) {
+    grid-column: 1 / -1;
+    flex-direction: row;
+  }
+
+  .case:first-child:nth-last-child(odd) .caseArt {
+    flex: 0 0 58%;
+    border-right: 1px solid var(--ink);
+    border-bottom: 0;
+  }
+
+  .case:first-child:nth-last-child(odd) .caseBody {
+    justify-content: center;
+    padding: 32px 36px;
+  }
+
+  .case:first-child:nth-last-child(odd) .caseTitle {
+    font-size: 52px;
+  }
+
+  .case:first-child:nth-last-child(odd) .caseOpen {
+    margin-top: 0;
+  }
+}
+
 @media (max-width: 860px) {
   .hero {
     grid-template-columns: minmax(0, 1fr);

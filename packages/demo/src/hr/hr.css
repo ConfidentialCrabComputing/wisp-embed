@@ -1,0 +1,513 @@
+/* Fernhill People: warm paper, plum ink, one loud tangerine. Friendly and a little bold, like an internal tool people like. */
+:root {
+  --fh-bg: #f6ede2;
+  --fh-panel: #fffaf4;
+  --fh-line: #e6d8c7;
+  --fh-ink: #2b1b33;
+  --fh-muted: #76657a;
+  --fh-hot: #e8552b;
+  --fh-lilac: #cbbcf2;
+  --fh-display: "Bricolage Grotesque", "satoshi", system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: var(--fh-bg);
+  color: var(--fh-ink);
+  font: 15px/1.5 "satoshi", system-ui, sans-serif;
+}
+
+.fh {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 408px;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+}
+
+/* No colour here: it would also repaint the chat widget's buttons. */
+.fh button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.fh h1,
+.fh h2,
+.fh h3 {
+  margin: 0;
+  font-family: var(--fh-display);
+  letter-spacing: -0.02em;
+}
+
+/* Top bar: who is signed in */
+
+.fhTop {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 22px;
+  border-bottom: 2px solid var(--fh-ink);
+  background: var(--fh-panel);
+}
+
+.fhBrand {
+  margin-right: 18px;
+  font: 800 22px var(--fh-display);
+  letter-spacing: -0.04em;
+  color: var(--fh-ink);
+  text-decoration: none;
+}
+
+.fhBrand i {
+  margin-left: 5px;
+  padding: 1px 8px 3px;
+  border-radius: 99px;
+  background: var(--fh-hot);
+  color: #fff;
+  font-size: 14px;
+  font-style: normal;
+  letter-spacing: 0;
+}
+
+.fhAs {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fh-muted);
+}
+
+.fhPerson {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 14px 5px 5px;
+  border: 2px solid transparent;
+  border-radius: 99px;
+  background: none;
+  color: var(--fh-ink);
+  text-align: left;
+  line-height: 1.2;
+}
+
+.fhPerson:hover {
+  border-color: var(--fh-line);
+}
+
+.fhPerson.on {
+  border-color: var(--fh-ink);
+  background: #fff;
+  box-shadow: 3px 3px 0 var(--fh-ink);
+}
+
+.fhPerson small {
+  display: block;
+  font-size: 12px;
+  color: var(--fh-muted);
+}
+
+.fhAvatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--fh-lilac);
+  font: 700 12px var(--fh-display);
+}
+
+.fhPerson.on .fhAvatar {
+  background: var(--fh-hot);
+  color: #fff;
+}
+
+.fhAll {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--fh-muted);
+}
+
+/* Main column */
+
+.fhMain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-content: start;
+  gap: 18px;
+  min-width: 0;
+  padding: 30px 34px 44px;
+  overflow-y: auto;
+}
+
+.fhHello {
+  grid-column: 1 / -1;
+}
+
+.fhHello h1 {
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 0.95;
+}
+
+.fhKnows {
+  margin: 16px 0 8px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fh-muted);
+}
+
+.fhFacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fhFacts li {
+  padding: 5px 13px;
+  border: 1.5px solid var(--fh-ink);
+  border-radius: 99px;
+  background: #fff;
+  font-weight: 500;
+  animation: fhPop 0.35s ease-out both;
+}
+
+.fhFacts li:nth-child(2) {
+  animation-delay: 0.05s;
+}
+
+.fhFacts li:nth-child(3) {
+  animation-delay: 0.1s;
+}
+
+.fhFacts li:nth-child(4) {
+  background: var(--fh-lilac);
+  animation-delay: 0.15s;
+}
+
+@keyframes fhPop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) rotate(-2deg);
+  }
+}
+
+.fhCard {
+  padding: 22px 24px;
+  border: 2px solid var(--fh-ink);
+  border-radius: 20px;
+  background: var(--fh-panel);
+}
+
+.fhCard h2 {
+  font-size: 24px;
+  font-weight: 700;
+}
+
+/* Time off */
+
+.fhLeft {
+  margin: 4px 0 12px;
+  color: var(--fh-muted);
+}
+
+.fhLeft b {
+  margin-right: 4px;
+  font: 800 60px/1 var(--fh-display);
+  letter-spacing: -0.04em;
+  color: var(--fh-hot);
+}
+
+.fhMeter {
+  display: flex;
+  height: 14px;
+  overflow: hidden;
+  border: 1.5px solid var(--fh-ink);
+  border-radius: 99px;
+  background: #fff;
+}
+
+.fhMeter span {
+  transition: flex-grow 0.5s ease-out;
+}
+
+.fhTaken {
+  background: var(--fh-ink);
+}
+
+.fhPlanned {
+  background: var(--fh-lilac);
+}
+
+.fhLegend {
+  margin: 8px 0 14px;
+  font-size: 13px;
+  color: var(--fh-muted);
+}
+
+.fhLegend span {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin: 0 3px 0 10px;
+  border-radius: 50%;
+}
+
+.fhLegend span:first-child {
+  margin-left: 0;
+}
+
+.fhRequests {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fhRequest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--fh-line);
+}
+
+.fhDates {
+  font-weight: 700;
+}
+
+.fhDays {
+  font: 700 15px var(--fh-display);
+  text-align: right;
+}
+
+.fhNote {
+  font-size: 13.5px;
+  color: var(--fh-muted);
+}
+
+.fhStatus {
+  justify-self: end;
+  font-size: 12px;
+  color: var(--fh-muted);
+}
+
+.fhStatus::first-letter {
+  text-transform: uppercase;
+}
+
+.fhWaiting {
+  margin: 0 -12px;
+  padding: 10px 12px;
+  border: 1.5px dashed var(--fh-hot);
+  border-radius: 12px;
+  background: #fff1e8;
+  animation: fhPop 0.4s ease-out both;
+}
+
+.fhWaiting .fhStatus {
+  color: var(--fh-hot);
+  font-weight: 700;
+}
+
+.fhRequest button {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 6px;
+  padding: 2px 10px;
+  border: 1px solid var(--fh-line);
+  border-radius: 99px;
+  background: #fff;
+  color: var(--fh-muted);
+  font-size: 12.5px !important;
+}
+
+/* Handbook */
+
+.fhHint {
+  margin: 2px 0 14px;
+  color: var(--fh-muted);
+}
+
+.fhPages {
+  display: grid;
+  gap: 10px;
+}
+
+.fhPage {
+  display: grid;
+  gap: 1px;
+  padding: 12px 16px;
+  border: 1.5px solid var(--fh-ink);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--fh-ink);
+  text-align: left;
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+
+.fhPage:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 4px 4px 0 var(--fh-hot);
+}
+
+.fhPage b {
+  font: 700 17px var(--fh-display);
+}
+
+.fhPage small {
+  font-size: 13px;
+  color: var(--fh-muted);
+}
+
+.fhReader {
+  animation: fhPop 0.35s ease-out both;
+}
+
+.fhBack {
+  margin-bottom: 10px;
+  padding: 3px 12px;
+  border: 1.5px solid var(--fh-ink);
+  border-radius: 99px;
+  background: #fff;
+  color: var(--fh-ink);
+  font-size: 13px !important;
+}
+
+.fhReader h3 {
+  margin-top: 16px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--fh-hot);
+}
+
+.fhReader p {
+  margin: 4px 0 0;
+  font-size: 14.5px;
+}
+
+/* The docked chat, in Fernhill's look */
+
+.fhChat {
+  min-height: 0;
+  border-left: 2px solid var(--fh-ink);
+}
+
+.fhChat .wisp-root {
+  --color-bg: var(--fh-panel);
+  --color-text: var(--fh-ink);
+  --color-muted: var(--fh-muted);
+  --color-muted-strong: #4d3a54;
+  --color-border: var(--fh-line);
+  --color-accent: #eadff7;
+  --color-surface: #fff;
+  --color-tint: #fff1e8;
+  --color-amber-text: var(--fh-hot);
+  --dark-muted: var(--fh-muted);
+  --amber: var(--fh-hot);
+  --display: var(--fh-display);
+}
+
+.fhChat .wisp-header {
+  border-bottom: 1px solid var(--fh-line);
+  background: var(--fh-bg);
+  color: var(--fh-ink);
+}
+
+.fhChat .wisp-wordmark {
+  filter: invert(1);
+  opacity: 0.85;
+}
+
+.fhChat .wisp-header-title,
+.fhChat .wisp-welcome-title,
+.fhChat .wisp-confirm-title,
+.fhChat .wisp-privacy-hero h3 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.fhChat .wisp-local-chip {
+  border-color: var(--fh-ink);
+  background: #fff;
+  color: var(--fh-ink);
+}
+
+.fhChat .wisp-status-connected .wisp-status-dot {
+  box-shadow: none;
+}
+
+.fhChat .wisp-tab-active {
+  background: var(--fh-ink);
+  color: #fff;
+}
+
+.fhChat .wisp-suggestion {
+  border-color: var(--fh-ink);
+}
+
+.fhChat .wisp-suggestion:hover {
+  border-color: var(--fh-hot);
+}
+
+.fhChat .wisp-send:not(:disabled),
+.fhChat .wisp-button-primary {
+  background: var(--fh-hot);
+  color: #fff;
+  box-shadow: none;
+}
+
+.fhChat .wisp-confirm,
+.fhChat .wisp-privacy-notice,
+.fhChat .wisp-privacy-hero {
+  border: 1.5px solid var(--fh-ink);
+  background: var(--color-tint);
+  color: var(--fh-ink);
+  box-shadow: none;
+}
+
+.fhChat .wisp-privacy-hero p {
+  color: var(--color-muted-strong);
+}
+
+@media (max-width: 1100px) {
+  .fh {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .fhTop {
+    flex-wrap: wrap;
+  }
+
+  .fhMain {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 22px 18px;
+  }
+
+  .fhHello h1 {
+    font-size: 44px;
+  }
+
+  .fhChat {
+    height: 80vh;
+    border-left: 0;
+    border-top: 2px solid var(--fh-ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fhFacts li,
+  .fhWaiting,
+  .fhReader {
+    animation: none;
+  }
+
+  .fhMeter span,
+  .fhPage {
+    transition: none;
+  }
+}

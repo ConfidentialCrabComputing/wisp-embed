@@ -26,8 +26,8 @@ export async function loadConfig(): Promise<DemoConfig> {
   return (await response.json()) as DemoConfig;
 }
 
-/* Everything a case page needs to reach its Assistant. The backend keeps the API key; the page gets only tokens. */
-export async function loadCase(key: string): Promise<CaseConnection> {
+/* Everything a case page needs to reach its Assistant. `as` names the person a page with several people is signed in as. The backend keeps the API key; the page gets only tokens. */
+export async function loadCase(key: string, as = ""): Promise<CaseConnection> {
   const config = await loadConfig();
   const assistantID = config.assistants[key];
   if (!assistantID) {
@@ -38,7 +38,7 @@ export async function loadCase(key: string): Promise<CaseConnection> {
     assistantID,
     verification: config.verification,
     getSessionToken: async () => {
-      const response = await fetch(`${sessionTokenRoute}?case=${key}`, { method: "POST" });
+      const response = await fetch(`${sessionTokenRoute}?case=${key}&as=${as}`, { method: "POST" });
       if (!response.ok) {
         throw new Error(`The demo backend answered HTTP ${response.status}`);
       }

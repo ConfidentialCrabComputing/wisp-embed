@@ -8,3 +8,4 @@ evals/dictation/recorder/.work/
 __screenshots__/
 packages/service/models/
 dist/
+.vercel/

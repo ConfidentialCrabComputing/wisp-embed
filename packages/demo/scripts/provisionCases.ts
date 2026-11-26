@@ -18,11 +18,12 @@ const { assistants } = await send<{ assistants: { assistantID: string; document:
 for (const found of caseAssistants) {
   const body = found.document(allowedOrigins);
   const existing = assistants.find((assistant) => assistant.document.name === found.name);
-  let assistantID = existing?.assistantID;
+  let assistantID: string;
   let done = "updated";
   if (existing) {
     // A replacement must name the model: keep the Assistant's own unless <KEY>_MODEL picks another.
     body.model ??= existing.document.model;
+    assistantID = existing.assistantID;
     await send(server, { method: "PUT", path: `/v1/assistants/${assistantID}`, body }, 200, `Updating "${found.name}"`);
   } else {
     assistantID = (await send<{ assistantID: string }>(server, { method: "POST", path: "/v1/assistants", body }, 201, `Creating "${found.name}"`)).assistantID;

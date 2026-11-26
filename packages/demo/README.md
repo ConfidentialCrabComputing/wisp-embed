@@ -1,6 +1,28 @@
-# Wisp Embed local demo
+# Wisp Embed demos
 
-A one-laptop sales demo. Tallyfox, a fictional invoicing app, embeds a Wisp assistant through `@wisp-embed/react`. Nothing is deployed.
+A site of cases: each is a made-up product with an Embed Assistant inside. The main page lists them; each case has its own page.
+
+| Case       | Page             | Shows                                                                                    |
+| ---------- | ---------------- | ---------------------------------------------------------------------------------------- |
+| `robot`    | `/robot.html`    | no chat: a brain that reaches a goal by calling the page's functions                     |
+| `tallyfox` | `/tallyfox.html` | an in-app chat that reads the page's data, acts behind a confirmation card, uses a Knowledge Base |
+
+## Against a deployed service
+
+```sh
+pnpm --filter @wisp-embed/demo setup /path/to/secrets.json [extra allowed origin ...]   # once, and after a prompt, tool or origin changes
+pnpm --filter @wisp-embed/demo dev /path/to/secrets.json                               # serves http://localhost:5174
+```
+
+`secrets.json` is `{"serviceURL", "apiKey"}` of an Organization; neither script prints the key. Attestation verification is on. Every Turn is billed to the Organization.
+
+- **`setup`** (`scripts/setup.ts`) writes the Assistant of every case (`scripts/caseAssistants.ts`): it creates it, or updates the one with the same name, and uploads the Knowledge Base files that are missing. Allowed origins are `http://localhost:5174` plus the ones given. `ROBOT_MODEL` and `TALLYFOX_MODEL` pick a model other than the catalogue default; without them an update sets the default again.
+- **`dev`** (`scripts/dev.ts`) changes no Assistant. It finds the Assistants by name and plays the pages' backend (`scripts/demoBackend.ts`): `GET /api/config` tells a page the service URL and the Assistant of each case, `POST /api/session-token?case=<key>` mints a Session Token. A case without an Assistant is hidden from the main page.
+- One End User per case, so all visitors share its history and limits. A public host needs an End User per visitor.
+
+## The local stack
+
+A one-laptop demo of Tallyfox with the service itself running locally. Nothing is deployed.
 
 ```sh
 pnpm demo --env-file /path/to/demo.env                 # scripted mode (default): no real model, no cost
@@ -31,7 +53,7 @@ In both modes the service itself runs on the laptop with a fake TDX quote, so th
 1. Starts PostgreSQL (`docker compose up -d --wait postgres`) and fetches the embedding model the Knowledge Base needs (`pnpm --filter @wisp-embed/service fetch-model`, skipped when the model on disk matches its sha256). Then it recreates the database `wisp_embed_demo`. Nothing survives a restart: `ROOT_KEY` and `OPERATOR_TOKEN` are generated at each start.
 2. Starts the service in process on http://127.0.0.1:8787, in the chosen mode.
 3. Provisions Tallyfox the real way (`scripts/provision.ts`): an enrollment key pair, `POST /v1/operator/organizations` linked to `CLERK_LINKED_ORG`, `enroll()` for the first API key, then the Assistant (prompt in `scripts/assistantPrompt.ts`, allowed origin `http://localhost:5174`, Client Tools `findInvoices` and `sendPaymentReminder` in `src/clientTools.ts`) and the three Knowledge Base files of `knowledge/`, and waits until they are indexed.
-4. Serves the demo site on http://localhost:5174. A Vite middleware (`scripts/sessionTokenPlugin.ts`) holds the API key and mints Session Tokens for one End User; the browser gets only the token.
+4. Serves the demo site on http://localhost:5174 (Tallyfox is at `/tallyfox.html`; the main page lists only Tallyfox here). A Vite middleware (`scripts/demoBackend.ts`) holds the API key and mints Session Tokens for one End User; the browser gets only the token.
 5. Runs the Console (`pnpm --filter @wisp-embed/console dev`) on http://localhost:5173.
 
 Ctrl-C stops everything.
@@ -73,11 +95,10 @@ Other names in the file (such as `CLERK_SECRET_KEY`) are ignored and never passe
 A second demo page, without a chat: a robot in a room of cells, and a brain that is an Embed Assistant. The page gives the brain six functions as Client Tools (`look`, `moveTo`, `pickUp`, `drop`, `use`, `push`). The visitor types or dictates a goal, and the brain reaches it by calling them. The page shows what Embed is for a developer: a brain that calls the page's own functions, with no AI code in the page and no access to the page's systems.
 
 ```sh
-pnpm --filter @wisp-embed/demo robot /path/to/secrets.json   # {"serviceURL", "apiKey"} of an Organization
-pnpm --filter @wisp-embed/demo test                          # the room's rules, without a model
+pnpm --filter @wisp-embed/demo test   # the room's rules, without a model
 ```
 
-Unlike the Tallyfox demo, this page runs against a deployed service with attestation verification on. `scripts/robotDev.ts` plays the page's backend: it creates or updates the Assistant "Robot brain (demo)" in the Organization (prompt and tools in `src/robot/robotTools.ts`, allowed origin `http://localhost:5174`), mints Session Tokens, and serves http://localhost:5174/robot.html. It never prints the key. `ROBOT_MODEL=<model id>` picks a model other than the catalogue default; small models plan poorly. Every goal is billed to the Organization.
+It runs only against a deployed service (see above). Its Assistant is "Robot brain (demo)", with the prompt and tools of `src/robot/robotTools.ts`. Small models plan poorly: set `ROBOT_MODEL=<model id>` for `setup`.
 
 - **The room** (`src/robot/world.ts`): six levels with keys, doors, crates, a plate and a gate; several have two solutions. Clicking a cell builds or removes a wall.
 - **The page's whole integration** (`src/robot/robotHandlers.ts`): the six handlers. The page shows this file as its own source.

@@ -10,7 +10,7 @@ import { startRealService, startScriptedService } from "./demoServices.js";
 import type { DemoService } from "./demoServices.js";
 import { provision } from "./provision.js";
 import { signInToProxy } from "./proxyLogin.js";
-import { sessionTokenPlugin } from "./sessionTokenPlugin.js";
+import { demoBackend } from "./demoBackend.js";
 
 const servicePort = 8787;
 const consolePort = 5173;
@@ -132,15 +132,13 @@ async function start(): Promise<void> {
     `Organization ${provisioned.organizationID} enrolled, Assistant ${provisioned.assistantID} ready, Knowledge Base indexed.`,
   );
 
-  process.env.VITE_WISP_SERVICE_URL = serviceURL;
-  process.env.VITE_WISP_ASSISTANT_ID = provisioned.assistantID;
   const site = await createServer({
     root: demoRoot,
     configFile: false,
     logLevel: "warn",
     plugins: [
       react(),
-      sessionTokenPlugin(provisioned.server, provisioned.assistantID),
+      demoBackend(provisioned.server, { serviceURL, verification: "off", assistants: { tallyfox: provisioned.assistantID } }),
     ],
     server: { host: "localhost", port: sitePort, strictPort: true },
   });
@@ -156,7 +154,7 @@ async function start(): Promise<void> {
   }
   say("");
   say("Wisp Embed local demo is running");
-  say(`  Demo site  ${siteOrigin}   Tallyfox with the Wisp assistant`);
+  say(`  Demo site  ${siteOrigin}/tallyfox.html   Tallyfox with the Wisp assistant`);
   say(
     `  Console    ${consoleURL}   sign in as a Member of the linked Clerk Organization`,
   );

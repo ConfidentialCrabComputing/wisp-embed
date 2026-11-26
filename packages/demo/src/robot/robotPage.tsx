@@ -257,7 +257,9 @@ export function RobotPage({ client }: { client: AssistantClient }) {
   return (
     <main className="robotPage">
       <header className="masthead">
-        <p className="eyebrow">Wisp Embed · demo</p>
+        <p className="eyebrow">
+          <a href="/">← Wisp Embed demos</a>
+        </p>
         <h1>The robot and its functions</h1>
         <p className="lede">
           This page has six ordinary functions and no AI code. The brain runs inside a Wisp enclave and can only ask the page to call them. The page decides which ones it runs: switch one off and the brain has to find

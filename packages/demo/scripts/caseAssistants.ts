@@ -1,0 +1,53 @@
+/*
+ * The Assistant of each case, and the End User its page signs in as.
+ * `setup.ts` writes these to the Organization; `demoBackend.ts` mints tokens for them.
+ * <KEY>_MODEL (ROBOT_MODEL, TALLYFOX_MODEL) picks a model other than the catalogue default.
+ */
+import { clientToolDefinitions } from "../src/clientTools.js";
+import { demoUser } from "../src/demoUser.js";
+import { robotAssistantName, robotPrompt, robotToolDefinitions } from "../src/robot/robotTools.js";
+import { promptTemplate } from "./assistantPrompt.js";
+
+export interface CaseAssistant {
+  key: string;
+  name: string;
+  endUser: { endUserID: string; promptVariables?: Record<string, string> };
+  knowledge?: URL;
+  document: (allowedOrigins: string[]) => Record<string, unknown>;
+}
+
+const limits = { tokensPerEndUserPerDay: 2_000_000, concurrentTurnsPerEndUser: 2 };
+
+export const caseAssistants: CaseAssistant[] = [
+  {
+    key: "robot",
+    name: robotAssistantName,
+    endUser: { endUserID: "robot-demo-visitor" },
+    document: (allowedOrigins) => ({
+      name: robotAssistantName,
+      prompt: { template: robotPrompt, variables: [] },
+      model: process.env.ROBOT_MODEL,
+      limits,
+      retentionMinutes: 60,
+      allowedOrigins,
+      dictation: true,
+      clientTools: robotToolDefinitions,
+    }),
+  },
+  {
+    key: "tallyfox",
+    name: "Tallyfox in-app assistant",
+    endUser: { endUserID: demoUser.endUserID, promptVariables: { firstName: demoUser.firstName, workspaceName: demoUser.workspaceName } },
+    knowledge: new URL("../knowledge/", import.meta.url),
+    document: (allowedOrigins) => ({
+      name: "Tallyfox in-app assistant",
+      prompt: { template: promptTemplate, variables: ["firstName", "workspaceName"] },
+      model: process.env.TALLYFOX_MODEL,
+      limits,
+      retentionMinutes: 60 * 24 * 30,
+      allowedOrigins,
+      dictation: true,
+      clientTools: clientToolDefinitions,
+    }),
+  },
+];

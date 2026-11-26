@@ -116,7 +116,7 @@ export function TallyfoxApp() {
           ))}
         </nav>
         <div className="tf-demo-note">
-          Fictional company for a Wisp Embed demo. Nothing here is real.
+          Fictional company for a Wisp Embed demo. Nothing here is real. <a href="/">← All demos</a>
         </div>
       </aside>
       <main className="tf-main">

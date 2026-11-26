@@ -48,7 +48,7 @@ function tabClass(view: View, current: View): string {
   return "wisp-tab";
 }
 
-export function AssistantPanel({ onClose }: { onClose: () => void }) {
+export function AssistantPanel({ verified, onClose }: { verified: boolean; onClose: () => void }) {
   const {
     status,
     messages,
@@ -121,7 +121,8 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
       <header className="wisp-header">
         <div className="wisp-header-top">
           <span className="wisp-wordmark" role="img" aria-label="Wisp" />
-          <span className="wisp-local-chip">Local demo · verification off</span>
+          {!verified && <span className="wisp-local-chip">Local demo · verification off</span>}
+          {verified && status === "connected" && <span className="wisp-local-chip">Enclave verified</span>}
           <button
             type="button"
             className="wisp-icon-button"
@@ -158,7 +159,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
       </header>
       <div className="wisp-body">
         {view === "history" && <HistoryList onOpen={open} />}
-        {view === "privacy" && <PrivacyPanel />}
+        {view === "privacy" && <PrivacyPanel verified={verified} connected={status === "connected"} />}
         {view === "chat" && messages.length === 0 && !isReplying && (
           <div className="wisp-welcome">
             <div className="wisp-welcome-title">

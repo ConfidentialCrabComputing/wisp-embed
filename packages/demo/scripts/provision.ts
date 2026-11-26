@@ -88,7 +88,7 @@ async function createOrganization(
   }
 }
 
-async function send<T>(
+export async function send<T>(
   server: ServerClient,
   request: ServerRequest,
   expected: number,
@@ -97,13 +97,20 @@ async function send<T>(
   return answerOf<T>(await server.request(request), expected, what);
 }
 
-async function uploadKnowledge(
+/* Uploads the directory's files the Knowledge Base does not have yet (by name), then waits until all are indexed. */
+export async function uploadKnowledge(
   server: ServerClient,
   assistantID: string,
+  directory: URL = knowledgeDirectory,
 ): Promise<void> {
   const base = `/v1/assistants/${assistantID}/knowledge-base`;
-  for (const name of readdirSync(knowledgeDirectory).sort()) {
-    const content = readFileSync(new URL(name, knowledgeDirectory), "utf8");
+  const present = await send<{ files: { name: string }[] }>(server, { method: "GET", path: base }, 200, "Reading the Knowledge Base");
+  const names = new Set(present.files.map((file) => file.name));
+  for (const name of readdirSync(directory).sort()) {
+    if (names.has(name)) {
+      continue;
+    }
+    const content = readFileSync(new URL(name, directory), "utf8");
     await send(
       server,
       {

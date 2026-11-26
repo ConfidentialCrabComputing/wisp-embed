@@ -30,6 +30,20 @@ Each screen has its own path. The Console changes the path with the History API,
 
 Any other path goes to `/assistants`. The host must serve `index.html` for each of these paths; `vite` and `vite preview` do. Clerk's sign-in and Organization profile use hash routing (`#/…`) inside these paths, and sign-in returns to the path that was open.
 
+## Hosting
+
+The Console is served from Vercel at `https://embed.usewisp.io`, as a project whose Root Directory is `packages/console`. `vercel.json` in this directory installs only the Console and its workspace dependencies, serves `index.html` for every path and forbids framing.
+
+The project needs three environment variables:
+
+| Variable                     | Value                                                                                                                                         |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_SERVICE_URL`           | `https://api.embed.usewisp.io`                                                                                                                |
+| `VITE_CLERK_PUBLISHABLE_KEY` | The publishable key of the Clerk instance named in the service's `MEMBER_JWT_ISSUER`.                                                         |
+| `NPM_RC`                     | Two lines: `@confidentialcrabcomputing:registry=https://npm.pkg.github.com` and `//npm.pkg.github.com/:_authToken=<token that reads packages>`. |
+
+Whoever can deploy this project can change the code Members run, and so reach what a Member can. Keep its access narrow.
+
 ## Clerk settings
 
 Use a separate Clerk application for the Console, in development and in production. Do not use the Wisp App's application: restricted sign-up, required Organizations and the role settings below would break the Wisp App. The service reads the issuer and the JWKS of this application from `MEMBER_JWT_ISSUER` and `MEMBER_JWKS_URL`.

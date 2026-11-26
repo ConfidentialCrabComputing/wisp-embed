@@ -130,7 +130,7 @@ export const exchangeCase: WidgetCase = {
   title: "Northbook Assistant",
   welcomeTitle: "Ask, and watch the chart.",
   welcomeText: "I read this terminal's prices and your account, draw on the chart, set alerts, and prepare orders you approve.",
-  placeholder: "Ask about a chart, a level, your positions…",
+  placeholder: "Ask about a chart or a trade…",
   docked: true,
   Tools: ExchangeTools,
   // No Contextual Update here: the assistant changes the chart itself, and getMarket tells it which chart is on screen.

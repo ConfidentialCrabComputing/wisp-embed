@@ -74,11 +74,6 @@ function Home({ available }: { available: DemoCase[] }) {
         </div>
         <Diagram />
       </header>
-      <section className="cases">
-        {available.map((item, index) => (
-          <Card key={item.key} item={item} index={index} />
-        ))}
-      </section>
       <section className="steps">
         {steps.map(([title, text], index) => (
           <div key={title} className="step">
@@ -86,6 +81,11 @@ function Home({ available }: { available: DemoCase[] }) {
             <h3>{title}</h3>
             <p>{text}</p>
           </div>
+        ))}
+      </section>
+      <section className="cases">
+        {available.map((item, index) => (
+          <Card key={item.key} item={item} index={index} />
         ))}
       </section>
     </main>

@@ -44,6 +44,11 @@
   --color-muted-strong: #3f3d3a;
   --color-border: #d9d3c7;
   --color-accent: #e8e0d0;
+  --color-surface: #fff;
+  --color-tint: #fffaf0;
+  --color-danger-tint: #fbeee9;
+  --color-amber-text: #8a5a00;
+  --color-danger-text: #a23d22;
   --dark-bg: #100f0d;
   --dark-muted: #9c968b;
   --amber: #ffc16d;
@@ -244,3 +249,23 @@
   color: var(--amber);
 }
 
+
+/* A dark theme, for a product whose page is dark. */
+.wisp-root-dark {
+  --color-bg: #11161b;
+  --color-text: #dfe6ec;
+  --color-muted: #7c8a97;
+  --color-muted-strong: #aab6c1;
+  --color-border: #2a343e;
+  --color-accent: #1e262e;
+  --color-surface: #0b0e11;
+  --color-tint: #1f1b12;
+  --color-danger-tint: #2a1614;
+  --color-amber-text: #ffc16d;
+  --color-danger-text: #ff8573;
+  --dark-bg: #0b0e11;
+}
+
+.wisp-root-dark .wisp-header {
+  color: #fdf9ef;
+}

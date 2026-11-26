@@ -5,11 +5,15 @@ import { AssistantPanel } from "./assistantPanel.js";
 import { WidgetCaseContext } from "./widgetCase.js";
 import type { WidgetCase } from "./widgetCase.js";
 
-function rootClass(docked: boolean | undefined): string {
-  if (docked) {
-    return "wisp-root wisp-root-docked";
+function rootClass(widgetCase: WidgetCase): string {
+  let name = "wisp-root";
+  if (widgetCase.docked) {
+    name += " wisp-root-docked";
   }
-  return "wisp-root";
+  if (widgetCase.dark) {
+    name += " wisp-root-dark";
+  }
+  return name;
 }
 
 /* The chat widget every chat case shares. A docked case shows the panel as part of its layout; the others get a launcher. */
@@ -20,7 +24,7 @@ export function AssistantWidget({ connection, widgetCase }: { connection: CaseCo
     <ConversationProvider serviceURL={serviceURL} assistantID={assistantID} getSessionToken={getSessionToken} verification={verification}>
       <WidgetCaseContext.Provider value={widgetCase}>
         <widgetCase.Tools />
-        <div className={rootClass(widgetCase.docked)}>
+        <div className={rootClass(widgetCase)}>
           {open && <AssistantPanel verified={verification !== "off"} onClose={() => setOpen(false)} />}
           {!open && (
             <button type="button" className="wisp-launcher" onClick={() => setOpen(true)}>

@@ -18,6 +18,8 @@ export interface WidgetCase {
   placeholder: string;
   /* A panel that is part of the page's layout instead of a launcher in the corner. */
   docked?: boolean;
+  /* The dark theme, for a product whose page is dark. */
+  dark?: boolean;
   /* Registers the Client Tool handlers; renders nothing. */
   Tools: () => null;
   /* A hook: what the user has open on the page, sent as a Contextual Update. */

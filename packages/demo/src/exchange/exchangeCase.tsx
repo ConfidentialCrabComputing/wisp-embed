@@ -132,6 +132,7 @@ export const exchangeCase: WidgetCase = {
   welcomeText: "I read this terminal's prices and your account, draw on the chart, set alerts, and prepare orders you approve.",
   placeholder: "Ask about a chart or a trade…",
   docked: true,
+  dark: true,
   Tools: ExchangeTools,
   // No Contextual Update here: the assistant changes the chart itself, and getMarket tells it which chart is on screen.
   useShared: () => undefined,

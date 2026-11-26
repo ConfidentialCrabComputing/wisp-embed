@@ -44,6 +44,11 @@
   --color-muted-strong: #3f3d3a;
   --color-border: #d9d3c7;
   --color-accent: #e8e0d0;
+  --color-surface: #fff;
+  --color-tint: #fffaf0;
+  --color-danger-tint: #fbeee9;
+  --color-amber-text: #8a5a00;
+  --color-danger-text: #a23d22;
   --dark-bg: #100f0d;
   --dark-muted: #9c968b;
   --amber: #ffc16d;
@@ -244,3 +249,111 @@
   color: var(--amber);
 }
 
+
+/* Docked: a panel in the page's own layout instead of a launcher in the corner. */
+.wisp-root-docked {
+  position: static;
+  height: 100%;
+}
+
+.wisp-root-docked .wisp-panel {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+}
+
+/* A dark theme, for a product whose page is dark. */
+.wisp-root-dark {
+  --color-bg: #11161b;
+  --color-text: #dfe6ec;
+  --color-muted: #7c8a97;
+  --color-muted-strong: #aab6c1;
+  --color-border: #2a343e;
+  --color-accent: #1e262e;
+  --color-surface: #0b0e11;
+  --color-tint: #1f1b12;
+  --color-danger-tint: #2a1614;
+  --color-amber-text: #ffc16d;
+  --color-danger-text: #ff8573;
+  --dark-bg: #0b0e11;
+}
+
+/* In the dark theme the header is a flat part of the product's page: no glow, the product's own type. */
+.wisp-root-dark .wisp-header {
+  padding: 14px 20px 10px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.wisp-root-dark .wisp-header-title,
+.wisp-root-dark .wisp-welcome-title {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.wisp-root-dark .wisp-header-title {
+  margin-top: 10px;
+}
+
+.wisp-root-dark .wisp-tab,
+.wisp-root-dark .wisp-suggestion,
+.wisp-root-dark .wisp-local-chip {
+  border-radius: 4px;
+}
+
+.wisp-root-dark .wisp-tab-active {
+  color: var(--color-text);
+}
+
+.wisp-root-dark .wisp-privacy-hero {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.wisp-root-dark .wisp-privacy-hero h3 {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.wisp-root-dark .wisp-privacy-hero p {
+  color: var(--color-muted-strong);
+}
+
+.wisp-root-dark .wisp-privacy-notice,
+.wisp-root-dark .wisp-confirm {
+  border-color: rgba(255, 193, 109, 0.35);
+}
+
+.wisp-root-dark .wisp-privacy-hero,
+.wisp-root-dark .wisp-privacy-notice,
+.wisp-root-dark .wisp-attestation,
+.wisp-root-dark .wisp-attestation-state,
+.wisp-root-dark .wisp-confirm,
+.wisp-root-dark .wisp-tool {
+  border-radius: 6px;
+}
+
+.wisp-root-dark .wisp-confirm {
+  background: var(--color-tint);
+  box-shadow: none;
+}
+
+.wisp-root-dark .wisp-confirm-title {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.wisp-root-dark .wisp-button-primary,
+.wisp-root-dark .wisp-button-ghost {
+  border-radius: 4px;
+  box-shadow: none;
+}

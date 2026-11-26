@@ -1,0 +1,63 @@
+/* The Wisp typefaces and palette, as the Console loads them. Shared by the demo's own pages. */
+@font-face {
+  font-family: "ascellaPixel";
+  src: url("https://usewisp.io/_next/static/immutable/media/AscellaPixel_Regular-s.p.0qwnhrldtbsgm.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "satoshi";
+  font-weight: 400;
+  src: url("https://usewisp.io/_next/static/immutable/media/Satoshi_Regular-s.2oultpqxb_gh9.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "satoshi";
+  font-weight: 700;
+  src: url("https://usewisp.io/_next/static/immutable/media/Satoshi_Bold-s.19z5sx2nusz2v.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  --paper: #fdf9ef;
+  --surface: #ffffff;
+  --border: #ebe5d8;
+  --control: #d9d3c7;
+  --ink: #1a1a1a;
+  --muted: #5c5a57;
+  --amber: #ffc16d;
+  --amber-deep: #b9741a;
+  --negative: #b42318;
+  --positive: #1f7a44;
+  --display: "ascellaPixel", Georgia, serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 500px at 85% -10%, #ffe7bf 0%, transparent 60%),
+    var(--paper);
+  color: var(--ink);
+  font: 15px/1.5 "satoshi", system-ui, sans-serif;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  font: 12px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--amber-deep);
+}
+
+.eyebrow a {
+  color: inherit;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}

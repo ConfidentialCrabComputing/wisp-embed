@@ -4,5 +4,3 @@ export const demoUser = {
   fullName: "Maya Lindqvist",
   workspaceName: "Juniper & Co. Studio",
 };
-
-export const sessionTokenRoute = "/api/session-token";

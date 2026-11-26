@@ -268,3 +268,7 @@ body {
   color: #8a5a00;
   text-transform: none;
 }
+
+.tf-demo-note a {
+  color: inherit;
+}

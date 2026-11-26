@@ -1,6 +1,31 @@
-# Wisp Embed local demo
+# Wisp Embed demos
 
-A one-laptop sales demo. Tallyfox, a fictional invoicing app, embeds a Wisp assistant through `@wisp-embed/react`. Nothing is deployed.
+A site of cases: each is a made-up product with an Embed Assistant inside. The main page lists them; each case has its own page.
+
+| Case       | Page             | Shows                                                                                    |
+| ---------- | ---------------- | ---------------------------------------------------------------------------------------- |
+| `robot`    | `/robot.html`    | no chat: a brain that reaches a goal by calling the page's functions                     |
+| `exchange` | `/exchange.html` | a trading terminal whose chat drives the screen: charts, levels, what-if paths, alerts, orders behind a confirmation card |
+| `clinic`   | `/clinic.html`   | a patient portal: the open lab result as page context, notes marked on the page, photos, dictation, a visit behind a confirmation card |
+| `hr`       | `/hr.html`       | an employee portal: a Knowledge Base (the handbook in `knowledge-hr/`) and prompt variables, so two people get different answers; a leave request behind a confirmation card |
+| `tallyfox` | `/tallyfox.html` | an in-app chat that reads the page's data, acts behind a confirmation card, uses a Knowledge Base |
+
+## Against a deployed service
+
+```sh
+pnpm --filter @wisp-embed/demo provision /path/to/secrets.json [extra allowed origin ...]   # once, and after a prompt, tool or origin changes
+pnpm --filter @wisp-embed/demo dev /path/to/secrets.json                               # serves http://localhost:5174
+```
+
+`secrets.json` is `{"serviceURL", "apiKey"}` of an Organization; neither script prints the key. Attestation verification is on. Every Turn is billed to the Organization.
+
+- **`provision`** (`scripts/provisionCases.ts`) writes the Assistant of every case (`scripts/caseAssistants.ts`): it creates it, or updates the one with the same name, and uploads the Knowledge Base files that are missing. Allowed origins are `http://localhost:5174` plus the ones given. `ROBOT_MODEL`, `EXCHANGE_MODEL`, `CLINIC_MODEL`, `HR_MODEL` and `TALLYFOX_MODEL` pick a model; without them a new Assistant gets the catalogue default and an existing one keeps its model.
+- **`dev`** (`scripts/dev.ts`) changes no Assistant. It finds the Assistants by name and plays the pages' backend (`scripts/demoBackend.ts`): `GET /api/config` tells a page the service URL and the Assistant of each case, `POST /api/session-token?case=<key>` mints a Session Token. A case without an Assistant is hidden from the main page.
+- One End User per case (in `hr`, one per person the page can sign in as: `?case=hr&as=<person>`), so all visitors share its history and limits. A public host needs an End User per visitor.
+
+## The local stack
+
+A one-laptop demo of Tallyfox with the service itself running locally. Nothing is deployed.
 
 ```sh
 pnpm demo --env-file /path/to/demo.env                 # scripted mode (default): no real model, no cost
@@ -31,7 +56,7 @@ In both modes the service itself runs on the laptop with a fake TDX quote, so th
 1. Starts PostgreSQL (`docker compose up -d --wait postgres`) and fetches the embedding model the Knowledge Base needs (`pnpm --filter @wisp-embed/service fetch-model`, skipped when the model on disk matches its sha256). Then it recreates the database `wisp_embed_demo`. Nothing survives a restart: `ROOT_KEY` and `OPERATOR_TOKEN` are generated at each start.
 2. Starts the service in process on http://127.0.0.1:8787, in the chosen mode.
 3. Provisions Tallyfox the real way (`scripts/provision.ts`): an enrollment key pair, `POST /v1/operator/organizations` linked to `CLERK_LINKED_ORG`, `enroll()` for the first API key, then the Assistant (prompt in `scripts/assistantPrompt.ts`, allowed origin `http://localhost:5174`, Client Tools `findInvoices` and `sendPaymentReminder` in `src/clientTools.ts`) and the three Knowledge Base files of `knowledge/`, and waits until they are indexed.
-4. Serves the demo site on http://localhost:5174. A Vite middleware (`scripts/sessionTokenPlugin.ts`) holds the API key and mints Session Tokens for one End User; the browser gets only the token.
+4. Serves the demo site on http://localhost:5174 (Tallyfox is at `/tallyfox.html`; the main page lists only Tallyfox here). A Vite middleware (`scripts/demoBackend.ts`) holds the API key and mints Session Tokens for one End User; the browser gets only the token.
 5. Runs the Console (`pnpm --filter @wisp-embed/console dev`) on http://localhost:5173.
 
 Ctrl-C stops everything.
@@ -67,3 +92,20 @@ Other names in the file (such as `CLERK_SECRET_KEY`) are ignored and never passe
 - Scripted answers are in English and keyword-based; a question that no keyword and no Knowledge Base passage matches gets an honest "not in the help center" answer.
 - The invoices live in the page's memory; a reload resets them.
 - The scripted model cannot see images.
+
+## The robot and its functions
+
+A second demo page, without a chat: a robot in a room of cells, and a brain that is an Embed Assistant. The page gives the brain six functions as Client Tools (`look`, `moveTo`, `pickUp`, `drop`, `use`, `push`). The visitor types or dictates a goal, and the brain reaches it by calling them. The page shows what Embed is for a developer: a brain that calls the page's own functions, with no AI code in the page and no access to the page's systems.
+
+```sh
+pnpm --filter @wisp-embed/demo test   # the room's rules, without a model
+```
+
+It runs only against a deployed service (see above). Its Assistant is "Robot brain (demo)", with the prompt and tools of `src/robot/robotTools.ts`. Small models plan poorly: set `ROBOT_MODEL=<model id>` for `provision`.
+
+- **The room** (`src/robot/world.ts`): six levels with keys, doors, crates, a plate and a gate; several have two solutions. Clicking a cell builds or removes a wall.
+- **The page's whole integration** (`src/robot/robotHandlers.ts`): the six handlers. The page shows this file as its own source.
+- **Switches**: the page refuses to run a switched-off function, and names the switched-off ones in the message it sends. The Assistant still lists all six tools, so the brain can still ask; the page has the last word.
+- **One message per goal**: the goal, the functions the page runs, and the room as JSON, in a new Conversation each time.
+- **Rounds**: the service allows 8 rounds of calls per message. When they run out before the level is complete, the page sends the goal again, up to 3 times.
+- **Dictation**: the microphone button uses the SDK's dictation; the transcribed goal is sent at once.

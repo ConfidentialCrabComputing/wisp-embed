@@ -9,7 +9,7 @@
   padding: 10px 12px;
   border: 1px solid var(--color-border);
   border-radius: 16px;
-  background: #fff;
+  background: var(--color-surface);
 }
 
 .wisp-tool-head {
@@ -68,12 +68,12 @@
       rgba(255, 193, 109, 0.32) 0%,
       rgba(255, 193, 109, 0) 80%
     ),
-    #fffaf0;
+    var(--color-tint);
   box-shadow: 0 10px 30px rgba(255, 193, 109, 0.25);
 }
 
 .wisp-confirm-eyebrow {
-  color: #8a5a00;
+  color: var(--color-amber-text);
   font-family: var(--mono);
   font-size: 10.5px;
   text-transform: uppercase;
@@ -127,7 +127,7 @@
 .wisp-button-ghost {
   padding: 10px 20px;
   border: 1px solid var(--color-border);
-  background: #fff;
+  background: var(--color-surface);
   color: var(--color-muted-strong);
 }
 
@@ -151,7 +151,7 @@
   align-items: center;
   border: 1px solid var(--color-border);
   border-radius: 12px;
-  background: #fff;
+  background: var(--color-surface);
 }
 
 .wisp-history-active {
@@ -190,12 +190,12 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #a23d22;
+  color: var(--color-danger-text);
   font-size: 12.5px !important;
 }
 
 .wisp-history-delete:hover {
-  background: #fbeee9;
+  background: var(--color-danger-tint);
 }
 
 .wisp-privacy {
@@ -242,7 +242,7 @@
   padding: 12px 14px;
   border: 1px solid #e9cf9c;
   border-radius: 12px;
-  background: #fff6e4;
+  background: var(--color-tint);
   color: var(--color-muted-strong);
   font-size: 13px;
   line-height: 1.5;
@@ -253,7 +253,7 @@
   padding: 0;
   border: 1px solid var(--color-border);
   border-radius: 16px;
-  background: #fff;
+  background: var(--color-surface);
   list-style: none;
 }
 
@@ -263,7 +263,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
-  border-bottom: 1px solid #efe9dc;
+  border-bottom: 1px solid var(--color-border);
 }
 
 .wisp-attestation li:last-child {

@@ -1,0 +1,338 @@
+.home {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 64px 28px 96px;
+}
+
+/* Hero: the claim on the left, the idea as a picture on the right. */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  gap: 40px;
+  align-items: center;
+  animation: rise 0.5s ease-out both;
+}
+
+.hero h1 {
+  margin: 0 0 18px;
+  font: 400 clamp(44px, 6.4vw, 84px) / 0.95 var(--display);
+  letter-spacing: -0.01em;
+}
+
+.heroText {
+  margin: 0;
+  max-width: 34ch;
+  font-size: 19px;
+  color: var(--muted);
+}
+
+.diagram {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px minmax(0, 0.8fr) 34px minmax(0, 1fr);
+  align-items: stretch;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--ink);
+  box-shadow: 8px 8px 0 var(--amber);
+}
+
+.beat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 150px;
+  padding: 14px 10px;
+  border-radius: 10px;
+  background: var(--paper);
+  text-align: center;
+}
+
+.beatLabel {
+  font: 10.5px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--amber-deep);
+}
+
+.bubble {
+  padding: 9px 13px;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.beatBrain {
+  border: 1px dashed rgba(255, 193, 109, 0.6);
+  background: radial-gradient(90% 90% at 50% 55%, rgba(255, 193, 109, 0.3), transparent 75%);
+}
+
+.beatBrain .beatLabel {
+  color: var(--amber);
+}
+
+.lock {
+  width: 46px;
+  height: 46px;
+  color: var(--amber);
+  animation: think 2.4s ease-in-out infinite;
+}
+
+@keyframes think {
+  50% {
+    transform: scale(1.12);
+    filter: drop-shadow(0 0 10px rgba(255, 193, 109, 0.8));
+  }
+}
+
+.arrow {
+  align-self: center;
+  height: 2px;
+  margin: 0 5px;
+  background: repeating-linear-gradient(90deg, var(--amber) 0 5px, transparent 5px 10px);
+  background-size: 10px 2px;
+  animation: flow 0.5s linear infinite;
+}
+
+@keyframes flow {
+  to {
+    background-position-x: 10px;
+  }
+}
+
+.miniChart {
+  width: 100%;
+  max-width: 130px;
+}
+
+.miniCandle {
+  fill: var(--control);
+}
+
+.miniLevel {
+  stroke: var(--amber-deep);
+  stroke-width: 2.5;
+  stroke-dasharray: 1;
+  animation: trace 2.4s ease-out infinite;
+}
+
+.beat code {
+  padding: 4px 9px;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--amber);
+  font: 600 12px var(--mono);
+}
+
+/* Cases */
+
+.cases {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: 22px;
+  margin: 64px 0 72px;
+}
+
+.case {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  border-radius: 16px;
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  transition:
+    transform 0.18s ease-out,
+    box-shadow 0.18s ease-out;
+  animation: rise 0.5s ease-out both;
+}
+
+.case:hover,
+.case:focus-visible {
+  transform: translate(-4px, -4px);
+  box-shadow: 8px 8px 0 var(--amber);
+  outline: none;
+}
+
+.caseArt {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-bottom: 1px solid var(--ink);
+}
+
+.caseArt svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.4s ease-out;
+}
+
+.case:hover .caseArt svg,
+.case:focus-visible .caseArt svg {
+  transform: scale(1.04);
+}
+
+.artPath {
+  animation: march 1.2s linear infinite;
+}
+
+@keyframes march {
+  to {
+    stroke-dashoffset: -9;
+  }
+}
+
+.artTrace {
+  stroke-dasharray: 1;
+  animation: trace 3.2s ease-out infinite;
+}
+
+@keyframes trace {
+  0% {
+    stroke-dashoffset: 1;
+  }
+
+  40%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.artCard {
+  transform-origin: 238px 118px;
+  animation: pop 3.6s ease-in-out infinite;
+}
+
+@keyframes pop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.caseBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 20px 22px 20px;
+}
+
+.caseKind {
+  font: 11.5px var(--mono);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--amber-deep);
+}
+
+.caseTitle {
+  margin: 6px 0 8px;
+  font: 400 34px/1 var(--display);
+}
+
+.caseLine {
+  margin-bottom: 18px;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.caseOpen {
+  margin-top: auto;
+  font-weight: 700;
+}
+
+/* How it works */
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 28px 40px;
+  animation: rise 0.5s 0.35s ease-out both;
+}
+
+.step {
+  position: relative;
+  padding-left: 54px;
+}
+
+.stepNumber {
+  position: absolute;
+  left: 0;
+  top: -6px;
+  font: 400 52px/1 var(--display);
+  color: var(--amber);
+  -webkit-text-stroke: 1px var(--ink);
+}
+
+.step h3 {
+  margin: 0 0 6px;
+  font: 700 17px/1.25 "satoshi", system-ui, sans-serif;
+}
+
+.step p {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* With an odd number of cases the first one is the feature: full width, picture beside the text. */
+@media (min-width: 941px) {
+  .case:first-child:nth-last-child(odd) {
+    grid-column: 1 / -1;
+    flex-direction: row;
+  }
+
+  .case:first-child:nth-last-child(odd) .caseArt {
+    flex: 0 0 58%;
+    border-right: 1px solid var(--ink);
+    border-bottom: 0;
+  }
+
+  .case:first-child:nth-last-child(odd) .caseBody {
+    justify-content: center;
+    padding: 32px 36px;
+  }
+
+  .case:first-child:nth-last-child(odd) .caseTitle {
+    font-size: 52px;
+  }
+
+  .case:first-child:nth-last-child(odd) .caseOpen {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 860px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero,
+  .case,
+  .steps,
+  .artPath,
+  .artTrace,
+  .artCard,
+  .arrow,
+  .lock,
+  .miniLevel {
+    animation: none;
+  }
+
+  .case,
+  .caseArt svg {
+    transition: none;
+  }
+}

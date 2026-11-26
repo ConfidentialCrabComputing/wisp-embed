@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 export interface PendingConfirmation {
-  invoiceNumber: string;
+  key: string;
   approve: () => void;
   decline: () => void;
 }
@@ -19,11 +19,12 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function usePendingConfirmation(invoiceNumber: string): PendingConfirmation | undefined {
-  return useSyncExternalStore(subscribe, () => pending.find((entry) => entry.invoiceNumber === invoiceNumber));
+export function usePendingConfirmation(key: string | undefined): PendingConfirmation | undefined {
+  return useSyncExternalStore(subscribe, () => pending.find((entry) => entry.key === key));
 }
 
-export function askConfirmation(invoiceNumber: string, signal: AbortSignal): Promise<boolean> {
+/* A tool handler waits here until the user approves or declines the card with this key. */
+export function askConfirmation(key: string, signal: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
     const settle = (approved: boolean) => {
       signal.removeEventListener("abort", onAbort);
@@ -31,7 +32,7 @@ export function askConfirmation(invoiceNumber: string, signal: AbortSignal): Pro
       resolve(approved);
     };
     const onAbort = () => settle(false);
-    const confirmation: PendingConfirmation = { invoiceNumber, approve: () => settle(true), decline: () => settle(false) };
+    const confirmation: PendingConfirmation = { key, approve: () => settle(true), decline: () => settle(false) };
     signal.addEventListener("abort", onAbort, { once: true });
     publish([...pending, confirmation]);
   });

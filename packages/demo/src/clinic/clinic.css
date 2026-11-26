@@ -383,6 +383,86 @@ body {
   border-left: 1px solid var(--jh-line);
 }
 
+/* The widget in the clinic's own look: white panels, pine ink, juniper blue, the serif for titles. */
+.jhChat .wisp-root {
+  --color-bg: #f7f9fa;
+  --color-text: var(--jh-ink);
+  --color-muted: var(--jh-muted);
+  --color-muted-strong: #3a4b5b;
+  --color-border: var(--jh-line);
+  --color-accent: #e3e8f8;
+  --color-surface: #fff;
+  --color-tint: #f0f3fc;
+  --color-amber-text: var(--jh-blue);
+  --dark-muted: var(--jh-muted);
+  --amber: var(--jh-blue);
+  --display: var(--jh-serif);
+}
+
+.jhChat .wisp-header {
+  padding: 20px 22px 12px;
+  border-bottom: 1px solid var(--jh-line);
+  background: var(--jh-panel);
+  color: var(--jh-ink);
+}
+
+.jhChat .wisp-wordmark {
+  filter: invert(1);
+  opacity: 0.85;
+}
+
+.jhChat .wisp-header-title,
+.jhChat .wisp-welcome-title,
+.jhChat .wisp-confirm-title,
+.jhChat .wisp-privacy-hero h3 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.jhChat .wisp-local-chip {
+  border-color: #bfe3d5;
+  background: #dff1ea;
+  color: var(--jh-fine);
+}
+
+.jhChat .wisp-status-connected .wisp-status-dot {
+  background: var(--jh-fine);
+  box-shadow: none;
+}
+
+.jhChat .wisp-tab-active {
+  background: #e3e8f8;
+  color: var(--jh-blue);
+}
+
+.jhChat .wisp-suggestion:hover {
+  border-color: var(--jh-blue);
+}
+
+.jhChat .wisp-send:not(:disabled),
+.jhChat .wisp-button-primary {
+  background: var(--jh-blue);
+  color: #fff;
+  box-shadow: none;
+}
+
+.jhChat .wisp-confirm,
+.jhChat .wisp-privacy-notice {
+  border-color: #c5cdea;
+  background: var(--color-tint);
+  box-shadow: none;
+}
+
+.jhChat .wisp-privacy-hero {
+  border: 1px solid #c5cdea;
+  background: var(--color-tint);
+  color: var(--jh-ink);
+}
+
+.jhChat .wisp-privacy-hero p {
+  color: var(--color-muted-strong);
+}
+
 @media (max-width: 1100px) {
   .jh {
     grid-template-columns: minmax(0, 1fr);

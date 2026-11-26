@@ -250,7 +250,6 @@
 }
 
 
-/* A dark theme, for a product whose page is dark. */
 /* Docked: a panel in the page's own layout instead of a launcher in the corner. */
 .wisp-root-docked {
   position: static;
@@ -266,6 +265,7 @@
   animation: none;
 }
 
+/* A dark theme, for a product whose page is dark. */
 .wisp-root-dark {
   --color-bg: #11161b;
   --color-text: #dfe6ec;

@@ -148,7 +148,58 @@ function TallyfoxArt() {
   );
 }
 
+function ClinicArt() {
+  /* y, where the dot sits, out of range */
+  const rows: [number, number, boolean][] = [
+    [50, 96, true],
+    [78, 150, false],
+    [106, 205, true],
+    [134, 160, false],
+  ];
+  return (
+    <svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice">
+      <rect width="320" height="180" fill="#eef2f4" />
+      <rect width="46" height="180" fill="#18293a" />
+      <circle cx="19" cy="22" r="5" fill="#8ea6ff" />
+      <circle cx="28" cy="19" r="4" fill="#6f8cf5" />
+      {[48, 64, 80].map((y) => (
+        <rect key={y} x="10" y={y} width="26" height="5" rx="2.5" fill="#34485c" />
+      ))}
+      <rect x="60" y="16" width="246" height="150" rx="12" fill="#fff" stroke="#dbe2e7" />
+      <rect x="74" y="28" width="92" height="7" rx="3.5" fill="#18293a" />
+      {/* the row the assistant marked */}
+      <rect x="64" y="94" width="238" height="24" rx="6" fill="#fff0cf" />
+      <rect x="64" y="94" width="3" height="24" fill="#ffc16d" />
+      {rows.map(([y, dot, flagged]) => {
+        let color = "#2e8b6e";
+        if (flagged) {
+          color = "#d9512f";
+        }
+        return (
+          <g key={y}>
+            <rect x="74" y={y - 2.5} width="44" height="5" rx="2.5" fill="#b9c4cd" />
+            <rect x="132" y={y - 3} width="100" height="6" rx="3" fill="#e9eef1" />
+            <rect x="152" y={y - 3} width="50" height="6" rx="3" fill="#bfe3d5" />
+            <circle cx={dot + 40} cy={y} r="5.5" fill={color} stroke="#fff" strokeWidth="2" />
+            <rect x="262" y={y - 5} width="30" height="10" rx="5" fill={color} opacity="0.2" />
+          </g>
+        );
+      })}
+      {/* the booked visit */}
+      <g className="artCard">
+        <rect x="196" y="122" width="112" height="46" rx="10" fill="#eef1fb" stroke="#c5cdea" />
+        <rect x="206" y="131" width="26" height="28" rx="5" fill="#3d5fc4" />
+        <rect x="211" y="138" width="16" height="3" rx="1.5" fill="#fff" />
+        <rect x="211" y="146" width="10" height="7" rx="1.5" fill="#fff" />
+        <rect x="240" y="135" width="54" height="6" rx="3" fill="#18293a" />
+        <rect x="240" y="148" width="38" height="5" rx="2.5" fill="#9aa7d6" />
+      </g>
+    </svg>
+  );
+}
+
 export const caseArt: Record<string, ReactNode> = {
+  clinic: <ClinicArt />,
   robot: <RobotArt />,
   exchange: <ExchangeArt />,
   tallyfox: <TallyfoxArt />,

@@ -1,9 +1,10 @@
 /*
  * The Assistant of each case, and the End User its page signs in as.
  * `provisionCases.ts` writes these to the Organization; `demoBackend.ts` mints tokens for them.
- * <KEY>_MODEL (ROBOT_MODEL, TALLYFOX_MODEL, EXCHANGE_MODEL) picks a model other than the catalogue default.
+ * <KEY>_MODEL (ROBOT_MODEL, TALLYFOX_MODEL, EXCHANGE_MODEL, CLINIC_MODEL) picks a model other than the catalogue default.
  */
 import { clientToolDefinitions } from "../src/clientTools.js";
+import { clinicAssistantName, clinicPrompt, clinicToolDefinitions } from "../src/clinic/clinicTools.js";
 import { demoUser } from "../src/demoUser.js";
 import { exchangeAssistantName, exchangePrompt, exchangeToolDefinitions } from "../src/exchange/exchangeTools.js";
 import { robotAssistantName, robotPrompt, robotToolDefinitions } from "../src/robot/robotTools.js";
@@ -48,6 +49,21 @@ export const caseAssistants: CaseAssistant[] = [
       allowedOrigins,
       dictation: true,
       clientTools: exchangeToolDefinitions,
+    }),
+  },
+  {
+    key: "clinic",
+    name: clinicAssistantName,
+    endUser: { endUserID: "juniper-demo-patient" },
+    document: (allowedOrigins) => ({
+      name: clinicAssistantName,
+      prompt: { template: clinicPrompt, variables: [] },
+      model: process.env.CLINIC_MODEL,
+      limits,
+      retentionMinutes: 60 * 24,
+      allowedOrigins,
+      dictation: true,
+      clientTools: clinicToolDefinitions,
     }),
   },
   {

@@ -20,6 +20,13 @@ export const cases: DemoCase[] = [
     line: "Ask about a chart. The assistant draws on it, sets alerts and places orders you approve.",
   },
   {
+    key: "clinic",
+    path: "/clinic.html",
+    title: "Juniper Health",
+    kind: "Private by design",
+    line: "A patient portal. The assistant explains your lab results, reads a photo and books a visit you approve.",
+  },
+  {
     key: "tallyfox",
     path: "/tallyfox.html",
     title: "Tallyfox",

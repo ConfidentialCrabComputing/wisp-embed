@@ -266,6 +266,28 @@
   --dark-bg: #0b0e11;
 }
 
+/* In the dark theme the header is a flat part of the product's page: no glow, the product's own type. */
 .wisp-root-dark .wisp-header {
-  color: #fdf9ef;
+  padding: 14px 20px 10px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.wisp-root-dark .wisp-header-title,
+.wisp-root-dark .wisp-welcome-title {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.wisp-root-dark .wisp-header-title {
+  margin-top: 10px;
+}
+
+.wisp-root-dark .wisp-tab,
+.wisp-root-dark .wisp-suggestion,
+.wisp-root-dark .wisp-local-chip {
+  border-radius: 4px;
 }

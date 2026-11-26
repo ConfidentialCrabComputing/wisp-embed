@@ -19,6 +19,8 @@ env:
 jobs:
   image:
     runs-on: ubuntu-latest
+    # The Docker Hub secrets live in this environment, as in wisp-proxy.
+    environment: production
     steps:
       - uses: actions/checkout@v4
 

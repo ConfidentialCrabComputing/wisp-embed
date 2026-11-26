@@ -1,0 +1,70 @@
+name: Deploy
+
+# One production deploy of the image the Image workflow built. The steps and
+# their order are in packages/service/scripts/deploy.ts.
+#
+# A compose hash the contract does not allow yet ends the run before anything
+# is stopped: the run publishes the release for that hash and prints the
+# transaction for the Safe. Run it again with the same digest once Base has
+# finalized the transaction.
+on:
+  workflow_dispatch:
+    inputs:
+      image_digest:
+        description: "Image digest from the Image workflow, sha256:<hex>"
+        required: true
+
+permissions:
+  # Releases carry the evidence for each compose hash.
+  contents: write
+  packages: read
+
+# One deploy at a time, and a queued one is never cancelled halfway.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # pnpm ignores env-var tokens in the committed .npmrc; a user-level one works.
+      - name: Configure GitHub Packages auth
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN || secrets.GITHUB_TOKEN }}
+        run: echo "//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}" >> ~/.npmrc
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Deploy
+        env:
+          IMAGE_DIGEST: ${{ inputs.image_digest }}
+          PHALA_CLOUD_API_KEY: ${{ secrets.PHALA_CLOUD_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          OPERATOR_TOKEN: ${{ secrets.OPERATOR_TOKEN }}
+          PROXY_REFRESH_TOKEN: ${{ secrets.PROXY_REFRESH_TOKEN }}
+          EMBED_PINS_PRIVATE_KEY: ${{ secrets.EMBED_PINS_PRIVATE_KEY }}
+          EMBED_PINS_PUBLISH_TOKEN: ${{ secrets.EMBED_PINS_PUBLISH_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: packages/service/node_modules/.bin/tsx packages/service/scripts/deploy.ts --image-digest "$IMAGE_DIGEST"
+
+      # The trace proves the two waits; the attestation is what the pins came from.
+      - name: Upload the deploy trace
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-trace
+          path: deploy-out/

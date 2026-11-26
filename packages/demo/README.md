@@ -21,7 +21,25 @@ pnpm --filter @wisp-embed/demo dev /path/to/secrets.json                        
 
 - **`provision`** (`scripts/provisionCases.ts`) writes the Assistant of every case (`scripts/caseAssistants.ts`): it creates it, or updates the one with the same name, and uploads the Knowledge Base files that are missing. Allowed origins are `http://localhost:5174` plus the ones given. `ROBOT_MODEL`, `EXCHANGE_MODEL`, `CLINIC_MODEL`, `HR_MODEL` and `TALLYFOX_MODEL` pick a model; without them a new Assistant gets the catalogue default and an existing one keeps its model.
 - **`dev`** (`scripts/dev.ts`) changes no Assistant. It finds the Assistants by name and plays the pages' backend (`scripts/demoBackend.ts`): `GET /api/config` tells a page the service URL and the Assistant of each case, `POST /api/session-token?case=<key>` mints a Session Token. A case without an Assistant is hidden from the main page.
-- One End User per case (in `hr`, one per person the page can sign in as: `?case=hr&as=<person>`), so all visitors share its history and limits. A public host needs an End User per visitor.
+- Each browser is an End User of its own per case (in `hr`, per person the page can sign in as: `?case=hr&as=<person>`): the backend keeps a visitor id in an `HttpOnly` cookie and adds it to the End User id. Clearing the cookie gives a fresh End User with a fresh daily limit; the Organization's monthly token limit is the cap on the whole site.
+
+## On Vercel
+
+The site is a Vercel project whose Root Directory is `packages/demo`. `vercel.json` installs only the demo and its workspace dependencies and runs `pnpm build` (`scripts/buildSite.ts`), which writes Vercel's Build Output into `.vercel/output`: the six pages as static files, and the pages' backend (`scripts/siteFunction.ts`, the same handler as `dev`) as one bundled function at `/api/config` and `/api/session-token`.
+
+| Environment variable | Value |
+| -------------------- | ----- |
+| `EMBED_SERVICE_URL`  | The Embed service, `https://api.embed.usewisp.io`. |
+| `EMBED_API_KEY`      | An API key of the Organization that holds the cases' Assistants. Mark it Sensitive. |
+| `NPM_RC`             | As for the Console: the registry line and a token that reads packages, for the install. |
+
+After the first deploy, run `provision` once more with the site's origin, so the Assistants allow it:
+
+```sh
+pnpm --filter @wisp-embed/demo provision /path/to/secrets.json https://<the demo's domain>
+```
+
+A function instance opens one attested channel to the service and looks the Assistants up by name when it starts, so a new Assistant shows up after the next cold start or deploy.
 
 ## The local stack
 

@@ -29,13 +29,13 @@ function checkState(verified: boolean, connected: boolean): string {
   return "waiting for the channel";
 }
 
-export function PrivacyPanel({ verified, connected }: { verified: boolean; connected: boolean }) {
+export function PrivacyPanel({ product, verified, connected }: { product: string; verified: boolean; connected: boolean }) {
   return (
     <div className="wisp-privacy">
       <div className="wisp-privacy-hero">
         <div className="wisp-privacy-eyebrow">Private by Wisp</div>
         <h3>AI that keeps your secrets.</h3>
-        <p>Your messages are encrypted in this browser and opened only inside a hardware enclave. Tallyfox, Wisp and the model provider cannot read your conversations.</p>
+        <p>Your messages are encrypted in this browser and opened only inside a hardware enclave. {product}, Wisp and the model provider cannot read your conversations.</p>
       </div>
       {!verified && (
         <div className="wisp-privacy-notice">

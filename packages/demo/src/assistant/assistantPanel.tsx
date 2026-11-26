@@ -6,8 +6,9 @@ import { DictationButton } from "./dictationButton.js";
 import { HistoryList } from "./historyList.js";
 import { AttachButton, messageProblem, PendingImages } from "./imageAttachments.js";
 import { MessageList } from "./messageList.js";
-import { useSharedInvoice } from "./pageContext.js";
+import { useSharedContext } from "./pageContext.js";
 import { PrivacyPanel } from "./privacyPanel.js";
+import { useWidgetCase } from "./widgetCase.js";
 
 type View = "chat" | "history" | "privacy";
 
@@ -26,20 +27,6 @@ const statusLabels: Record<ConversationStatus, string> = {
   unavailable: "Temporarily unavailable",
   attestation_failed: "Verification failed",
 };
-
-const suggestions = [
-  "What's overdue right now?",
-  "Remind the client with the oldest overdue invoice",
-  "How do I invoice an EU business without VAT?",
-  "Can my clients pay by card?",
-];
-
-function suggestionsFor(viewing: boolean): string[] {
-  if (viewing) {
-    return ["What about the invoice I'm viewing?", "Remind this client", ...suggestions.slice(0, 2)];
-  }
-  return suggestions;
-}
 
 function tabClass(view: View, current: View): string {
   if (view === current) {
@@ -64,7 +51,8 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
   const [draft, setDraft] = useState("");
   const [images, setImages] = useState<File[]>([]);
   const [problem, setProblem] = useState<string>();
-  const viewing = useSharedInvoice(conversationID, sendContextualUpdate);
+  const widgetCase = useWidgetCase();
+  const viewing = useSharedContext(conversationID, sendContextualUpdate);
 
   useEffect(() => {
     if (!conversationID) {
@@ -117,22 +105,19 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
   };
 
   return (
-    <section className="wisp-panel" aria-label="Tallyfox assistant">
+    <section className="wisp-panel" aria-label={widgetCase.title}>
       <header className="wisp-header">
         <div className="wisp-header-top">
           <span className="wisp-wordmark" role="img" aria-label="Wisp" />
           {!verified && <span className="wisp-local-chip">Local demo · verification off</span>}
           {verified && status === "connected" && <span className="wisp-local-chip">Enclave verified</span>}
-          <button
-            type="button"
-            className="wisp-icon-button"
-            aria-label="Close the assistant"
-            onClick={onClose}
-          >
-            ×
-          </button>
+          {!widgetCase.docked && (
+            <button type="button" className="wisp-icon-button" aria-label="Close the assistant" onClick={onClose}>
+              ×
+            </button>
+          )}
         </div>
-        <div className="wisp-header-title">Tallyfox Assistant</div>
+        <div className="wisp-header-title">{widgetCase.title}</div>
         <div className={`wisp-status wisp-status-${status}`}>
           <span className="wisp-status-dot" />
           {statusLabels[status]}
@@ -159,18 +144,13 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
       </header>
       <div className="wisp-body">
         {view === "history" && <HistoryList onOpen={open} />}
-        {view === "privacy" && <PrivacyPanel verified={verified} connected={status === "connected"} />}
+        {view === "privacy" && <PrivacyPanel product={widgetCase.product} verified={verified} connected={status === "connected"} />}
         {view === "chat" && messages.length === 0 && !isReplying && (
           <div className="wisp-welcome">
-            <div className="wisp-welcome-title">
-              How can I help with your invoices?
-            </div>
-            <p>
-              I can read your invoices on this page, prepare payment reminders
-              you approve, and answer from the Tallyfox help center.
-            </p>
+            <div className="wisp-welcome-title">{widgetCase.welcomeTitle}</div>
+            <p>{widgetCase.welcomeText}</p>
             <div className="wisp-suggestions">
-              {suggestionsFor(viewing !== undefined).map((suggestion) => (
+              {widgetCase.suggestions(viewing !== undefined).map((suggestion) => (
                 <button
                   type="button"
                   key={suggestion}
@@ -193,7 +173,7 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
       </div>
       {viewing && (
         <div className="wisp-context-chip">
-          Viewing <strong>{viewing.number}</strong> · shared with the assistant
+          <strong>{viewing}</strong> · shared with the assistant
         </div>
       )}
       {problem && <div className="wisp-composer-problem">{problem}</div>}
@@ -203,7 +183,7 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
         <textarea
           value={draft}
           rows={1}
-          placeholder="Ask about invoices, payments, VAT…"
+          placeholder={widgetCase.placeholder}
           aria-label="Message"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}

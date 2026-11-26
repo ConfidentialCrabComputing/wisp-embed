@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { AssistantWidget } from "./assistant/assistantWidget.js";
 import { loadCase } from "./demoConfig.js";
 import { TallyfoxApp } from "./host/tallyfoxApp.js";
+import { tallyfoxCase } from "./host/tallyfoxCase.js";
 import "./host/tallyfox.css";
 import "./assistant/wispShell.css";
 import "./assistant/wispMessages.css";
@@ -18,7 +19,7 @@ async function start(): Promise<void> {
   createRoot(root).render(
     <StrictMode>
       <TallyfoxApp />
-      <AssistantWidget connection={connection} />
+      <AssistantWidget connection={connection} widgetCase={tallyfoxCase} />
     </StrictMode>,
   );
 }

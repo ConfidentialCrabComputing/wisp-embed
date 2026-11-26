@@ -1,0 +1,779 @@
+/* The Wisp typefaces, as the Console loads them. */
+@font-face {
+  font-family: "ascellaPixel";
+  src: url("https://usewisp.io/_next/static/immutable/media/AscellaPixel_Regular-s.p.0qwnhrldtbsgm.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "satoshi";
+  font-weight: 400;
+  src: url("https://usewisp.io/_next/static/immutable/media/Satoshi_Regular-s.2oultpqxb_gh9.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "satoshi";
+  font-weight: 700;
+  src: url("https://usewisp.io/_next/static/immutable/media/Satoshi_Bold-s.19z5sx2nusz2v.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  --paper: #fdf9ef;
+  --surface: #ffffff;
+  --border: #ebe5d8;
+  --control: #d9d3c7;
+  --ink: #1a1a1a;
+  --muted: #5c5a57;
+  --amber: #ffc16d;
+  --amber-deep: #b9741a;
+  --negative: #b42318;
+  --positive: #1f7a44;
+  --board: #17150f;
+  --board-line: #2b2820;
+  --board-wall: #4a4538;
+  --blue: #7db8ff;
+  --red: #ff8573;
+  --display: "ascellaPixel", Georgia, serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --step: 150ms;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 500px at 85% -10%, #ffe7bf 0%, transparent 60%),
+    var(--paper);
+  color: var(--ink);
+  font: 15px/1.5 "satoshi", system-ui, sans-serif;
+}
+
+.robotPage {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 36px 28px 64px;
+  display: grid;
+  grid-template-columns: minmax(0, 13fr) minmax(300px, 8fr);
+  gap: 28px 32px;
+  align-items: start;
+}
+
+.robotPage > * {
+  animation: rise 0.5s ease-out both;
+}
+
+.robotPage > .stage {
+  animation-delay: 0.08s;
+}
+
+.robotPage > .wire {
+  animation-delay: 0.16s;
+}
+
+.robotPage > .source {
+  animation-delay: 0.24s;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* Masthead */
+
+.masthead {
+  grid-column: 1 / -1;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  font: 12px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--amber-deep);
+}
+
+.masthead h1 {
+  margin: 0 0 12px;
+  font: 400 clamp(34px, 5vw, 56px) / 1 var(--display);
+  letter-spacing: -0.01em;
+}
+
+.lede {
+  margin: 0 0 14px;
+  max-width: 68ch;
+  font-size: 17px;
+  color: var(--muted);
+}
+
+.channel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+
+.channel .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--control);
+}
+
+.channel.active .dot {
+  background: var(--positive);
+  box-shadow: 0 0 0 3px #dcfae5;
+}
+
+.robotPage h2 {
+  margin: 0 0 10px;
+  font: 12px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.robotPage h2 .count {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Controls */
+
+.robotPage button,
+.goal input {
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--control);
+  border-radius: 999px;
+  padding: 8px 16px;
+}
+
+.robotPage button {
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    transform 0.1s;
+}
+
+.robotPage button:active {
+  transform: translateY(1px);
+}
+
+.robotPage button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.robotPage :focus-visible {
+  outline: 2px solid var(--amber-deep);
+  outline-offset: 2px;
+}
+
+.robotPage button.primary {
+  background: var(--amber);
+  border-color: var(--amber);
+  font-weight: 700;
+}
+
+.levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.levels button {
+  padding: 6px 12px 6px 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.levels button span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--paper);
+  font: 12px var(--mono);
+}
+
+.levels button[aria-current="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.levels button[aria-current="true"] span {
+  background: var(--amber);
+  color: var(--ink);
+}
+
+/* The board */
+
+.board {
+  position: relative;
+  border-radius: 14px;
+  background: var(--board);
+  box-shadow:
+    0 0 0 6px var(--board),
+    0 0 0 7px var(--board-line),
+    0 24px 40px -24px rgb(23 21 15 / 60%);
+  margin: 6px;
+  overflow: hidden;
+  transition: box-shadow 0.4s;
+}
+
+.board.complete {
+  box-shadow:
+    0 0 0 6px var(--board),
+    0 0 0 9px var(--amber),
+    0 24px 50px -20px rgb(255 193 109 / 70%);
+}
+
+.tiles {
+  position: absolute;
+  inset: 0;
+  display: grid;
+}
+
+.robotPage .tile {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--board-line);
+}
+
+.robotPage .tile:hover {
+  background: rgb(255 255 255 / 4%);
+}
+
+.robotPage .tile.wall {
+  background: repeating-linear-gradient(135deg, var(--board-wall) 0 6px, #403b30 6px 12px);
+  box-shadow: inset 0 0 0 1px #5a5446;
+}
+
+.piece {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition:
+    transform var(--step) linear,
+    opacity 0.3s;
+}
+
+.piece svg {
+  width: 78%;
+  height: 78%;
+  overflow: visible;
+}
+
+.piece.blue {
+  color: var(--blue);
+}
+
+.piece.red {
+  color: var(--red);
+}
+
+.piece.key svg {
+  transition: transform 0.2s;
+  filter: drop-shadow(0 0 5px currentColor);
+}
+
+.piece.key.carried {
+  z-index: 3;
+}
+
+.piece.key.carried svg {
+  transform: translate(34%, -34%) scale(0.5);
+}
+
+.doorLeaf {
+  fill: currentColor;
+}
+
+.doorHole {
+  fill: var(--board);
+}
+
+.piece.door svg,
+.piece.gate svg {
+  transition:
+    transform 0.3s,
+    opacity 0.3s;
+}
+
+.piece.door.open svg {
+  transform: scaleX(0.14);
+  transform-origin: left;
+  opacity: 0.55;
+}
+
+.piece.gate svg {
+  width: 100%;
+  height: 100%;
+}
+
+.gateBar {
+  fill: #cfc7b4;
+}
+
+.piece.gate.open svg {
+  transform: scaleY(0.12);
+  transform-origin: top;
+  opacity: 0.5;
+}
+
+.crateBody {
+  fill: #b98349;
+}
+
+.crateBrace {
+  stroke: #8a5d2e;
+  stroke-width: 3;
+}
+
+.crateEdge {
+  fill: none;
+  stroke: #e2b17a;
+  stroke-width: 2;
+}
+
+.plateRing {
+  fill: none;
+  stroke: #8d8676;
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+}
+
+.plateCore {
+  fill: #5d5749;
+}
+
+.exitFrame {
+  fill: rgb(255 193 109 / 12%);
+  stroke: var(--amber);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  animation: march 1.2s linear infinite;
+}
+
+.exitArrow {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@keyframes march {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+.piece.robot {
+  z-index: 2;
+}
+
+.piece.robot svg {
+  filter: drop-shadow(0 3px 0 rgb(0 0 0 / 35%));
+}
+
+.robotHead,
+.robotFoot {
+  fill: var(--amber);
+}
+
+.robotEye {
+  fill: var(--board);
+}
+
+.robotAntenna {
+  stroke: var(--amber);
+  stroke-width: 2;
+}
+
+.robotBulb {
+  fill: #6b6558;
+}
+
+.piece.robot.thinking .robotBulb {
+  fill: #fff;
+  animation: blink 0.7s ease-in-out infinite alternate;
+}
+
+.piece.robot.thinking .robotEye {
+  animation: squint 1.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes blink {
+  to {
+    fill: var(--amber-deep);
+    filter: drop-shadow(0 0 6px #fff);
+  }
+}
+
+@keyframes squint {
+  50% {
+    transform: scaleY(0.25);
+  }
+}
+
+.hint {
+  margin: 12px 6px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.banner,
+.speech {
+  margin: 12px 6px 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  animation: rise 0.3s ease-out both;
+}
+
+.banner {
+  background: var(--amber);
+  font: 22px var(--display);
+}
+
+.speech {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  white-space: pre-wrap;
+}
+
+.speech::before {
+  content: "robot";
+  display: block;
+  font: 11px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--amber-deep);
+}
+
+.working {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 6px 0;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 13px var(--mono);
+}
+
+.working .pulse {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--amber);
+  animation: beat 0.9s ease-in-out infinite;
+}
+
+@keyframes beat {
+  50% {
+    transform: scale(0.5);
+    opacity: 0.5;
+  }
+}
+
+.dots::after {
+  content: "";
+  animation: dots 1.2s steps(4, end) infinite;
+}
+
+@keyframes dots {
+  25% {
+    content: ".";
+  }
+
+  50% {
+    content: "..";
+  }
+
+  75% {
+    content: "...";
+  }
+}
+
+.log li.waiting {
+  border-left-color: var(--amber);
+  animation: none;
+}
+
+.log li.waiting small {
+  color: var(--amber);
+}
+
+.goal {
+  display: flex;
+  gap: 8px;
+  margin: 14px 6px 0;
+}
+
+.goal input {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 18px;
+}
+
+.robotPage .mic {
+  position: relative;
+  width: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.mic svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.mic svg rect {
+  fill: currentColor;
+  stroke: none;
+}
+
+.robotPage .mic.recording {
+  background: var(--negative);
+  border-color: var(--negative);
+  color: #fff;
+  box-shadow: 0 0 0 calc(2px + var(--level, 0) * 10px) rgb(180 35 24 / 25%);
+}
+
+.robotPage .mic.transcribing {
+  animation: pulse 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+  to {
+    background: var(--amber);
+  }
+}
+
+/* The wire: switches and the call log */
+
+.wire {
+  position: sticky;
+  top: 20px;
+}
+
+.functions {
+  list-style: none;
+  margin: 0 0 24px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.functions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.functions label:has(input:not(:checked)) {
+  background: transparent;
+  border-style: dashed;
+}
+
+.functions label:has(input:not(:checked)) code {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.functions input {
+  appearance: none;
+  flex: none;
+  width: 26px;
+  height: 15px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--control);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.functions input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.functions input:checked {
+  background: var(--ink);
+}
+
+.functions input:checked::after {
+  transform: translateX(11px);
+}
+
+.robotPage code {
+  font: 13px var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.log {
+  list-style: none;
+  margin: 0;
+  padding: 12px;
+  max-height: min(56vh, 560px);
+  overflow: auto;
+  border-radius: 14px;
+  background: var(--board);
+  color: #e9e3d3;
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  min-height: 180px;
+}
+
+.log li {
+  padding: 6px 8px 6px 12px;
+  border-left: 2px solid #5d5749;
+  animation: tick 0.25s ease-out both;
+}
+
+@keyframes tick {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+
+.log li b {
+  color: var(--amber);
+  font-weight: 400;
+}
+
+.log small {
+  display: block;
+  font-size: 12px;
+  color: #9d9684;
+}
+
+.log li.ok {
+  border-left-color: #6fbf8b;
+}
+
+.log li.running {
+  border-left-color: var(--amber);
+  background: rgb(255 193 109 / 8%);
+}
+
+.log li.failed {
+  border-left-color: var(--red);
+}
+
+.log li.failed small {
+  color: var(--red);
+}
+
+.log li.empty {
+  border: 0;
+  color: #9d9684;
+  font-size: 13px;
+}
+
+.log li.end {
+  padding: 0;
+  border: 0;
+  animation: none;
+}
+
+/* What the developer wrote */
+
+.source {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 28px;
+  padding-top: 28px;
+  border-top: 1px solid var(--border);
+}
+
+.source p {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+.source ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+}
+
+.source pre {
+  margin: 0;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: auto;
+  font: 13px/1.6 var(--mono);
+}
+
+@media (max-width: 900px) {
+  .robotPage,
+  .source {
+    grid-template-columns: 1fr;
+  }
+
+  .wire {
+    position: static;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .robotPage *,
+  .robotPage > * {
+    animation: none !important;
+  }
+}

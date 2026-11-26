@@ -67,3 +67,21 @@ Other names in the file (such as `CLERK_SECRET_KEY`) are ignored and never passe
 - Scripted answers are in English and keyword-based; a question that no keyword and no Knowledge Base passage matches gets an honest "not in the help center" answer.
 - The invoices live in the page's memory; a reload resets them.
 - The scripted model cannot see images.
+
+## The robot and its functions
+
+A second demo page, without a chat: a robot in a room of cells, and a brain that is an Embed Assistant. The page gives the brain six functions as Client Tools (`look`, `moveTo`, `pickUp`, `drop`, `use`, `push`). The visitor types or dictates a goal, and the brain reaches it by calling them. The page shows what Embed is for a developer: a brain that calls the page's own functions, with no AI code in the page and no access to the page's systems.
+
+```sh
+pnpm --filter @wisp-embed/demo robot /path/to/secrets.json   # {"serviceURL", "apiKey"} of an Organization
+pnpm --filter @wisp-embed/demo test                          # the room's rules, without a model
+```
+
+Unlike the Tallyfox demo, this page runs against a deployed service with attestation verification on. `scripts/robotDev.ts` plays the page's backend: it creates or updates the Assistant "Robot brain (demo)" in the Organization (prompt and tools in `src/robot/robotTools.ts`, allowed origin `http://localhost:5174`), mints Session Tokens, and serves http://localhost:5174/robot.html. It never prints the key. `ROBOT_MODEL=<model id>` picks a model other than the catalogue default; small models plan poorly. Every goal is billed to the Organization.
+
+- **The room** (`src/robot/world.ts`): six levels with keys, doors, crates, a plate and a gate; several have two solutions. Clicking a cell builds or removes a wall.
+- **The page's whole integration** (`src/robot/robotHandlers.ts`): the six handlers. The page shows this file as its own source.
+- **Switches**: the page refuses to run a switched-off function, and names the switched-off ones in the message it sends. The Assistant still lists all six tools, so the brain can still ask; the page has the last word.
+- **One message per goal**: the goal, the functions the page runs, and the room as JSON, in a new Conversation each time.
+- **Rounds**: the service allows 8 rounds of calls per message. When they run out before the level is complete, the page sends the goal again, up to 3 times.
+- **Dictation**: the microphone button uses the SDK's dictation; the transcribed goal is sent at once.

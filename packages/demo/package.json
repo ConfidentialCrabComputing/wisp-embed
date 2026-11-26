@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "start": "tsx --require ../service/tests/helpers/zstdShim.cjs scripts/demo.ts",
+    "robot": "tsx scripts/robotDev.ts",
+    "test": "tsx scripts/robotWorldCheck.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

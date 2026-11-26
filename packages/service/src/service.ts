@@ -21,7 +21,7 @@ import { createProxyAuth } from "./proxyAuth.js";
 import { dstackQuoteSource } from "./quoteSource.js";
 import type { QuoteSource } from "./quoteSource.js";
 import { startRetentionSweeps, sweepPoolOptions } from "./retentionSweep.js";
-import { createKeyring, deriveKey } from "./rootKey.js";
+import { createKeyring, deriveKey, resolveRootKey } from "./rootKey.js";
 import { sessionTokenPurpose } from "./sessionTokens.js";
 import { organizationBindingPurpose } from "./organizations.js";
 import { enrollmentBindingPurpose } from "./enrollment.js";
@@ -51,7 +51,8 @@ export interface RunningService {
  */
 export async function startService(config: ServiceConfig, log: ServiceLogSink = stderrSink, options: { quoteSource?: QuoteSource; onInnerRequest?: (request: Request) => void } = {}): Promise<RunningService> {
   const catalogue = loadCatalogue(config.modelCataloguePath);
-  const keyring = createKeyring(config.rootKey);
+  const rootKey = await resolveRootKey(config.rootKey);
+  const keyring = createKeyring(rootKey);
   const pool = createPool(config.databaseURL, requestPoolOptions);
   try {
     await pool.query("SELECT 1");
@@ -76,17 +77,17 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
   const auth = createProxyAuth({ issuer: config.oidcIssuer, clientID: config.oidcClientID, refreshToken: config.proxyRefreshToken });
   const innerApp = createApp({
     pool,
-    verifierKey: deriveKey(config.rootKey, verifierPurpose),
-    sessionTokenKey: deriveKey(config.rootKey, sessionTokenPurpose),
+    verifierKey: deriveKey(rootKey, verifierPurpose),
+    sessionTokenKey: deriveKey(rootKey, sessionTokenPurpose),
     keyring,
-    enrollmentBindingKey: deriveKey(config.rootKey, enrollmentBindingPurpose),
+    enrollmentBindingKey: deriveKey(rootKey, enrollmentBindingPurpose),
     operatorToken: config.operatorToken,
     catalogue,
     turnMaxMs: config.turnMaxMs,
     knowledgeIndexer,
     knowledgeRetriever,
     transcription: config.transcription,
-    memberAuth: config.memberAuth && createMemberAuthSettings(config.memberAuth, deriveKey(config.rootKey, organizationBindingPurpose)),
+    memberAuth: config.memberAuth && createMemberAuthSettings(config.memberAuth, deriveKey(rootKey, organizationBindingPurpose)),
     proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer, assertProxyAttested: proxyAttestation.assertProxyAttested },
   });
   const routes = createChannelRoutes(innerApp, { quoteSource: options.quoteSource ?? dstackQuoteSource(config.dstackEndpoint), log, onInnerRequest: options.onInnerRequest, limits: config.channelLimits });

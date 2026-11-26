@@ -116,6 +116,27 @@ describe("parseConfig", () => {
     expect(() => parseConfig({ ...environment, OIDC_ISSUER: "" })).toThrow(/^Invalid or missing environment variables: OIDC_ISSUER$/);
   });
 
+  it("takes the root from dstack only without overrides, a simulator or an unverified database", () => {
+    const { ROOT_KEY, ...withoutRoot } = environment;
+    const production = { ...withoutRoot, ROOT_KEY_SOURCE: "dstack", DATABASE_URL: "postgres://db.example/embed?sslmode=verify-full" };
+    expect(parseConfig(production)).toMatchObject({ rootKey: "dstack" });
+    expect(parseConfig(production).silent).toBeUndefined();
+    expect(parseConfig({ ...production, SILENT_MODE: "on" }).silent).toBe(true);
+    expect(() => parseConfig(withoutRoot)).toThrow(/^Invalid or missing environment variables: ROOT_KEY$/);
+    const refused: Record<string, string>[] = [
+      { ROOT_KEY },
+      { DSTACK_ENDPOINT: "http://127.0.0.1:8090" },
+      { DSTACK_SIMULATOR_ENDPOINT: "http://127.0.0.1:8090" },
+      { DATABASE_URL: "postgres://db.example/embed" },
+      { DATABASE_URL: "postgres://db.example/embed?sslmode=require" },
+      { DATABASE_URL: "postgres://db.example/embed?sslmode=verify-full&sslmode=no-verify" },
+      { PROXY_ATTESTATION: "off", PROXY_URL: "http://127.0.0.1:9000" },
+    ];
+    for (const change of refused) {
+      expect(() => parseConfig({ ...production, ...change }), JSON.stringify(change)).toThrow(`Invalid or missing environment variables: ${Object.keys(change)[0]}`);
+    }
+  });
+
   it("enables Member authentication only when every dedicated setting is present", () => {
     const member = {
       MEMBER_JWT_ISSUER: "https://clerk.example",

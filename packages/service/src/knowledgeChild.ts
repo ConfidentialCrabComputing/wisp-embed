@@ -5,14 +5,25 @@ import type { FileProcessor, ProcessedFile } from "./knowledgeProcessing.js";
 import type { WorkerMessage } from "./knowledgeWorker.js";
 import { embeddingModelID } from "./onnxEmbedder.js";
 
-const workerPath = fileURLToPath(new URL("./knowledgeWorker.ts", import.meta.url));
+/*
+ * From source the worker is knowledgeWorker.ts and needs tsx; in the built
+ * image this module is dist/main.js and the worker is dist/knowledgeWorker.js.
+ */
+const fromSource = import.meta.url.endsWith(".ts");
+
+const workerPath = fileURLToPath(new URL(`./knowledgeWorker.${import.meta.url.slice(-2)}`, import.meta.url));
+
+const workerArgv: string[] = [];
+if (fromSource) {
+  workerArgv.push("--import", "tsx");
+}
 
 const servicePackage = fileURLToPath(new URL("..", import.meta.url));
 
 export const defaultStallMs = 60_000;
 
 function startWorker(modelDirectory: string, gone: (child: ChildProcess) => void): ChildProcess {
-  const child = fork(workerPath, [modelDirectory], { cwd: servicePackage, execArgv: ["--import", "tsx"], serialization: "advanced", stdio: ["ignore", "ignore", "ignore", "ipc"] });
+  const child = fork(workerPath, [modelDirectory], { cwd: servicePackage, execArgv: workerArgv, serialization: "advanced", stdio: ["ignore", "ignore", "ignore", "ipc"] });
   child.on("error", () => gone(child));
   child.on("exit", () => gone(child));
   return child;

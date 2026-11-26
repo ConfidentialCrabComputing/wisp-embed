@@ -1,0 +1,58 @@
+# wisp-embed service on Phala Cloud (dstack, Intel TDX, on-chain KMS).
+#
+# This is the SOURCE of the compose that gets deployed: the deploy replaces
+# __IMAGE__ with <repository>@sha256:<digest>, as in wisp-proxy. Never deploy
+# it with a tag: only a digest makes the image part of the compose hash.
+#
+# Every literal below is measured: changing it changes the compose hash, and
+# the application contract must allow the new hash in a public transaction.
+# Only the ${...} values come from Phala's encrypted environment, and
+# allowed_envs must list exactly those names:
+#   DATABASE_URL, OPERATOR_TOKEN, PROXY_REFRESH_TOKEN, SILENT_MODE
+# The deployment enables the KMS and the gateway and disables the local key
+# provider; those switches live in app-compose.json, not in this file.
+
+services:
+  wisp-embed:
+    image: __IMAGE__
+    restart: always
+    ports:
+      - "80:8787"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8787
+      # The root key is dstack's application key. With this value the service
+      # refuses ROOT_KEY, a dstack endpoint or simulator, PROXY_ATTESTATION=off
+      # and a DATABASE_URL without sslmode=verify-full.
+      - ROOT_KEY_SOURCE=dstack
+      # on (or unset) during the deploy pause: the image runs without
+      # listening. The deploy sets it to off once the pins are published.
+      - SILENT_MODE=${SILENT_MODE:-on}
+      - DATABASE_URL=${DATABASE_URL}
+      - OPERATOR_TOKEN=${OPERATOR_TOKEN}
+      - PROXY_URL=https://366d10efa0f7d2af57676742b79af3c069d730c9.dstack-pha-prod9.phala.network
+      - PROXY_ATTESTATION=on
+      - PROXY_PINS_URL=https://pins.usewisp.io/signed-pins.json
+      - PROXY_PINS_PUBLIC_KEY=ZEnCiKij/IfKa94PEzg3CCtzPfAIwpeY12olOoR76Js=
+      - PCCS_URL=https://pccs.phala.network/tdx/certification/v4
+      - PROXY_ATTESTATION_INTERVAL_MS=900000
+      # Who is a Member of the Console: the Console's own Clerk application.
+      # This is its development instance, for the first, test deploy. The
+      # production instance has another issuer and JWKS URL.
+      - MEMBER_JWT_ISSUER=https://artistic-lab-7416.clerk.accounts.dev
+      - MEMBER_JWKS_URL=https://artistic-lab-7416.clerk.accounts.dev/.well-known/jwks.json
+      - MEMBER_JWT_AUDIENCE=wisp-embed-console
+      - CONSOLE_ORIGINS=https://embed.usewisp.io
+      # Until the Embed service credential (ticket 29) replaces the end-user
+      # JWT towards wisp-proxy. Remove these three lines with it.
+      - OIDC_ISSUER=https://clerk.auth.usewisp.io
+      - OIDC_CLIENT_ID=6zOReldK0KoZmUUN
+      - PROXY_REFRESH_TOKEN=${PROXY_REFRESH_TOKEN}
+    # The dstack guest agent: quotes for every handshake and the root key.
+    volumes:
+      - /var/run/dstack.sock:/var/run/dstack.sock
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "5"

@@ -9,8 +9,6 @@ export interface DemoCase {
   title: string;
   kind: string;
   line: string;
-  /* A function of the case's page, shown on its picture as the call the brain makes. */
-  call: string;
 }
 
 export const cases: DemoCase[] = [
@@ -20,7 +18,6 @@ export const cases: DemoCase[] = [
     title: "The robot",
     kind: "No chat at all",
     line: "Give it a goal. The brain gets there by calling six functions of the page.",
-    call: 'moveTo("blue key")',
   },
   {
     key: "exchange",
@@ -28,7 +25,6 @@ export const cases: DemoCase[] = [
     title: "Northbook",
     kind: "The chat drives the screen",
     line: "Ask about a chart. The assistant draws on it, sets alerts and places orders you approve.",
-    call: "drawLevels(HELX)",
   },
   {
     key: "tallyfox",
@@ -36,6 +32,5 @@ export const cases: DemoCase[] = [
     title: "Tallyfox",
     kind: "An in-app chat",
     line: "An assistant inside an invoicing app. It reads the page and acts with your approval.",
-    call: "sendPaymentReminder()",
   },
 ];

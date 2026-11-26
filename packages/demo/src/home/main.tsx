@@ -12,27 +12,32 @@ const steps = [
   ["Your backend only mints tokens", "One route with an API key. No model keys, no prompts in the bundle, no AI code in your product."],
 ];
 
-/* The idea in one picture: the page with its functions, the enclave with the brain, and the calls between them. */
+/* The idea as one example, read left to right: you ask, the brain in the enclave decides, the page does it. */
 function Diagram() {
   return (
-    <div className="diagram" aria-label="The brain in the enclave calls the functions of your page over an encrypted channel">
-      <div className="node nodePage">
-        <span className="nodeLabel">Your page</span>
-        <code>look()</code>
-        <code className="hot">drawLevels()</code>
-        <code>placeOrder()</code>
+    <div className="diagram" aria-label="You ask, the private brain decides which function to call, and your page runs it">
+      <div className="beat">
+        <span className="beatLabel">You ask</span>
+        <span className="bubble">Show the key levels</span>
       </div>
-      <div className="wire">
-        <span className="wireText">call</span>
-        <span className="wireLine toPage" />
-        <span className="wireLine toBrain" />
-        <span className="wireText">result</span>
-        <span className="wireLock">encrypted · verified by the browser</span>
+      <span className="arrow" />
+      <div className="beat beatBrain">
+        <span className="beatLabel">Private brain</span>
+        <svg className="lock" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" strokeWidth="2" />
+          <rect x="4" y="10" width="16" height="11" rx="2.5" fill="currentColor" />
+        </svg>
       </div>
-      <div className="node nodeBrain">
-        <span className="nodeLabel">Wisp enclave</span>
-        <span className="brain">brain</span>
-        <span className="nodeNote">nobody can look inside</span>
+      <span className="arrow" />
+      <div className="beat">
+        <span className="beatLabel">Your page does it</span>
+        <svg className="miniChart" viewBox="0 0 120 56" aria-hidden="true">
+          {[14, 30, 46, 62, 78, 94, 108].map((x, index) => (
+            <rect key={x} className="miniCandle" x={x - 4} y={34 - index * 3 - (index % 2) * 6} width="8" height={12 + (index % 3) * 4} rx="1" />
+          ))}
+          <line className="miniLevel" pathLength={1} x1="2" x2="118" y1="14" y2="14" />
+        </svg>
+        <code>drawLevels()</code>
       </div>
     </div>
   );
@@ -43,7 +48,6 @@ function Card({ item, index }: { item: DemoCase; index: number }) {
     <a className="case" href={item.path} style={{ animationDelay: `${0.15 + index * 0.08}s` }}>
       <span className="caseArt">
         {caseArt[item.key]}
-        <code className="caseCall">{item.call}</code>
       </span>
       <span className="caseBody">
         <span className="caseKind">{item.kind}</span>

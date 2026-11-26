@@ -29,138 +29,104 @@
 
 .diagram {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 34px minmax(0, 0.8fr) 34px minmax(0, 1fr);
   align-items: stretch;
-  padding: 18px;
+  padding: 16px;
   border-radius: 18px;
   background: var(--ink);
   box-shadow: 8px 8px 0 var(--amber);
 }
 
-.node {
+.beat {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 14px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 150px;
+  padding: 14px 10px;
   border-radius: 10px;
+  background: var(--paper);
+  text-align: center;
 }
 
-.nodeLabel {
-  margin-bottom: 4px;
-  font: 11px var(--mono);
+.beatLabel {
+  font: 10.5px var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-}
-
-.nodePage {
-  background: var(--paper);
-}
-
-.nodePage .nodeLabel {
   color: var(--amber-deep);
 }
 
-.nodePage code {
-  padding: 5px 9px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  font: 12.5px var(--mono);
-}
-
-.nodePage code.hot {
-  border-color: var(--ink);
-  background: var(--amber);
-  animation: hot 3s ease-in-out infinite;
-}
-
-@keyframes hot {
-  0%,
-  45%,
-  100% {
-    background: var(--surface);
-    border-color: var(--border);
-  }
-
-  55%,
-  90% {
-    background: var(--amber);
-    border-color: var(--ink);
-  }
-}
-
-.nodeBrain {
-  align-items: center;
-  justify-content: center;
-  border: 1px dashed rgba(255, 193, 109, 0.6);
-  background: radial-gradient(90% 90% at 50% 40%, rgba(255, 193, 109, 0.28), transparent 75%);
+.bubble {
+  padding: 9px 13px;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--ink);
   color: var(--paper);
-  text-align: center;
-}
-
-.nodeBrain .nodeLabel {
-  color: var(--amber);
-}
-
-.brain {
-  font: 400 40px/1 var(--display);
-  color: var(--amber);
-}
-
-.nodeNote {
-  font-size: 12px;
-  color: #a39d90;
-}
-
-.wire {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  color: #a39d90;
-}
-
-.wireText {
-  font: 10.5px var(--mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.wireLine {
-  width: 100%;
-  height: 2px;
-  background: repeating-linear-gradient(90deg, var(--amber) 0 6px, transparent 6px 12px);
-  background-size: 12px 2px;
-}
-
-.toPage {
-  animation: flowLeft 0.6s linear infinite;
-}
-
-.toBrain {
-  animation: flowRight 0.6s linear infinite;
-  opacity: 0.55;
-}
-
-@keyframes flowLeft {
-  to {
-    background-position-x: -12px;
-  }
-}
-
-@keyframes flowRight {
-  to {
-    background-position-x: 12px;
-  }
-}
-
-.wireLock {
-  margin-top: 6px;
-  font-size: 10.5px;
+  font-size: 14px;
+  font-weight: 700;
   line-height: 1.25;
-  text-align: center;
+}
+
+.beatBrain {
+  border: 1px dashed rgba(255, 193, 109, 0.6);
+  background: radial-gradient(90% 90% at 50% 55%, rgba(255, 193, 109, 0.3), transparent 75%);
+}
+
+.beatBrain .beatLabel {
   color: var(--amber);
+}
+
+.lock {
+  width: 46px;
+  height: 46px;
+  color: var(--amber);
+  animation: think 2.4s ease-in-out infinite;
+}
+
+@keyframes think {
+  50% {
+    transform: scale(1.12);
+    filter: drop-shadow(0 0 10px rgba(255, 193, 109, 0.8));
+  }
+}
+
+.arrow {
+  align-self: center;
+  height: 2px;
+  margin: 0 5px;
+  background: repeating-linear-gradient(90deg, var(--amber) 0 5px, transparent 5px 10px);
+  background-size: 10px 2px;
+  animation: flow 0.5s linear infinite;
+}
+
+@keyframes flow {
+  to {
+    background-position-x: 10px;
+  }
+}
+
+.miniChart {
+  width: 100%;
+  max-width: 130px;
+}
+
+.miniCandle {
+  fill: var(--control);
+}
+
+.miniLevel {
+  stroke: var(--amber-deep);
+  stroke-width: 2.5;
+  stroke-dasharray: 1;
+  animation: trace 2.4s ease-out infinite;
+}
+
+.beat code {
+  padding: 4px 9px;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--amber);
+  font: 600 12px var(--mono);
 }
 
 /* Cases */
@@ -212,20 +178,6 @@
 .case:hover .caseArt svg,
 .case:focus-visible .caseArt svg {
   transform: scale(1.04);
-}
-
-/* The call the brain makes, pinned on the picture. */
-.caseCall {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  padding: 4px 9px;
-  border: 1px solid var(--ink);
-  border-radius: 6px;
-  background: var(--amber);
-  font: 600 12px var(--mono);
-  color: var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
 }
 
 .artPath {
@@ -346,9 +298,9 @@
   .artPath,
   .artTrace,
   .artCard,
-  .toPage,
-  .toBrain,
-  .nodePage code.hot {
+  .arrow,
+  .lock,
+  .miniLevel {
     animation: none;
   }
 

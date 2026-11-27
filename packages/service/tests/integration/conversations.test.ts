@@ -138,7 +138,7 @@ describe("stored Conversations through the SDK", () => {
     const conversation = clientFor(endUserID, stack.assistant.assistantID, before.url).startConversation();
     await conversation.sendMessage("Before the restart");
     await before.close();
-    const restarted = await startTestService(serviceConfig(stack.fake, { proxyRefreshToken: stack.fake.issued.at(-1) ?? "" }), () => undefined);
+    const restarted = await startTestService(serviceConfig(stack.fake), () => undefined);
     try {
       const after = clientFor(endUserID, stack.assistant.assistantID, restarted.url).openConversation(conversation.conversationID);
       expect((await after.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);

@@ -102,7 +102,7 @@ export async function startScriptedService(
 /*
  * Starts the service against the real wisp-proxy: the production catalogue,
  * the proxy attestation checked against the Runtime's signed pins and Phala's
- * collateral, and the Wisp user's refresh token held only in this config.
+ * collateral, and the Embed service credential held only in this config.
  * The service awaits its first attestation cycle before listening; any
  * outcome other than a verified one stops the demo with its failure class.
  */
@@ -110,16 +110,13 @@ export async function startRealService(
   env: DemoEnv,
   databaseURL: string,
   port: number,
-  refreshToken: string,
 ): Promise<DemoService> {
   const operatorToken = randomBytes(32).toString("hex");
   const config = parseConfig({
     PORT: String(port),
     DATABASE_URL: databaseURL,
     PROXY_URL: env.PROXY_URL,
-    OIDC_ISSUER: env.OIDC_ISSUER,
-    OIDC_CLIENT_ID: env.OIDC_CLIENT_ID,
-    PROXY_REFRESH_TOKEN: refreshToken,
+    PROXY_SERVICE_CREDENTIAL: env.PROXY_SERVICE_CREDENTIAL,
     ROOT_KEY: randomBytes(32).toString("hex"),
     OPERATOR_TOKEN: operatorToken,
     MEMBER_JWT_ISSUER: env.MEMBER_JWT_ISSUER,

@@ -8,7 +8,7 @@ import { fixtureCataloguePath } from "./stack.js";
 
 export async function routeInventory(): Promise<string[]> {
   const pool = new pg.Pool();
-  const proxy = { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1, bearer: async () => "", assertProxyAttested: () => undefined };
+  const proxy = { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1, authorization: "", cacheKeySecret: randomBytes(32), assertProxyAttested: () => undefined };
   const app = createApp({
     pool,
     verifierKey: randomBytes(32),

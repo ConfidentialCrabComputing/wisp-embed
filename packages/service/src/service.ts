@@ -13,11 +13,11 @@ import { createKnowledgeCache, knowledgeLoadPoolOptions } from "./knowledgeCache
 import { isolatedProcessor } from "./knowledgeChild.js";
 import { indexerPoolOptions, startKnowledgeIndexer } from "./knowledgeIndexer.js";
 import { createKnowledgeRetriever } from "./knowledgeRetrieval.js";
+import { cacheKeyPurpose } from "./modelStream.js";
 import { migrate } from "./migrate.js";
 import { OnnxEmbedder } from "./onnxEmbedder.js";
 import { startProxyAttestation } from "./proxyAttestation.js";
 import type { ProxyAttestation } from "./proxyAttestation.js";
-import { createProxyAuth } from "./proxyAuth.js";
 import { dstackQuoteSource } from "./quoteSource.js";
 import type { QuoteSource } from "./quoteSource.js";
 import { startRetentionSweeps, sweepPoolOptions } from "./retentionSweep.js";
@@ -74,7 +74,6 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
   const embedder = new OnnxEmbedder(config.embeddingModelDirectory);
   const knowledgeIndexer = startKnowledgeIndexer(indexerPool, keyring, isolatedProcessor(config.embeddingModelDirectory), log);
   const knowledgeRetriever = createKnowledgeRetriever(createKnowledgeCache(knowledgePool, keyring, embedder.model, config.knowledgeCacheBytes), embedder, config.knowledgeMinScore);
-  const auth = createProxyAuth({ issuer: config.oidcIssuer, clientID: config.oidcClientID, refreshToken: config.proxyRefreshToken });
   const innerApp = createApp({
     pool,
     verifierKey: deriveKey(rootKey, verifierPurpose),
@@ -88,7 +87,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     knowledgeRetriever,
     transcription: config.transcription,
     memberAuth: config.memberAuth && createMemberAuthSettings(config.memberAuth, deriveKey(rootKey, organizationBindingPurpose)),
-    proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, bearer: auth.bearer, assertProxyAttested: proxyAttestation.assertProxyAttested },
+    proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, authorization: `Bearer ${config.proxyServiceCredential}`, cacheKeySecret: deriveKey(rootKey, cacheKeyPurpose), assertProxyAttested: proxyAttestation.assertProxyAttested },
   });
   const routes = createChannelRoutes(innerApp, { quoteSource: options.quoteSource ?? dstackQuoteSource(config.dstackEndpoint), log, onInnerRequest: options.onInnerRequest, limits: config.channelLimits });
   const server = serve({ fetch: routes.fetch, hostname: config.host, port: config.port });

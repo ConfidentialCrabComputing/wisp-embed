@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { insertedRow, inTransaction } from "./database.js";
+import type { Queryable } from "./database.js";
 import { enrollmentBinding } from "./enrollment.js";
 import { organizationNameData } from "./recordData.js";
 import type { Keyring } from "./rootKey.js";
 import { openText, sealText } from "./sealedBox.js";
-import { organizationBinding } from "./memberTokens.js";
+import { bindingVerifies, organizationBinding } from "./memberTokens.js";
+import type { MemberAuthSettings } from "./memberTokens.js";
 
 export const organizationBindingPurpose = "wisp-embed/clerk-organization-binding/v1";
 
@@ -40,6 +42,21 @@ const clerkOrganizationConstraint = "organizations_clerk_organization_id_key";
 
 function isClerkOrganizationConflict(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "23505" && "constraint" in error && error.constraint === clerkOrganizationConstraint;
+}
+
+export async function clerkOrganizationOf(db: Queryable, organizationID: string, memberAuth: Pick<MemberAuthSettings, "issuer" | "bindingKey"> | undefined): Promise<string | undefined> {
+  if (!memberAuth) {
+    return undefined;
+  }
+  const { rows } = await db.query<{ clerk_organization_id: string | null; clerk_binding: Buffer | null }>("SELECT clerk_organization_id, clerk_binding FROM organizations WHERE organization_id = $1", [organizationID]);
+  const row = rows[0];
+  if (!row?.clerk_organization_id || !row.clerk_binding) {
+    return undefined;
+  }
+  if (!bindingVerifies(memberAuth, row.clerk_organization_id, organizationID, row.clerk_binding)) {
+    return undefined;
+  }
+  return row.clerk_organization_id;
 }
 
 export async function createOrganization(

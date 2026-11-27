@@ -80,7 +80,7 @@ describe("an image in a message", () => {
     expect(message).toMatchObject({ kind: "endUserMessage", text: "Create this invoice", images: [{ mediaType: "image/png", byteLength: invoicePNG.length }] });
     const read = await stack.conversation.readImage(message?.sequence ?? 0, 0);
     expect([read.type, Buffer.from(await read.arrayBuffer())]).toEqual(["image/png", invoicePNG]);
-    const restarted = await startTestService(serviceConfig(stack.fake, { proxyRefreshToken: stack.fake.issued.at(-1) ?? stack.fake.initialRefreshToken }), () => undefined);
+    const restarted = await startTestService(serviceConfig(stack.fake), () => undefined);
     try {
       const again = await clientFor(stack.assistant.assistantID, restarted.url).openConversation(stack.conversation.conversationID).readImage(message?.sequence ?? 0, 0);
       expect(Buffer.from(await again.arrayBuffer())).toEqual(invoicePNG);

@@ -32,6 +32,11 @@ export function organizationBinding(key: Buffer, issuer: string, clerkOrganizati
   return hmac.digest();
 }
 
+export function bindingVerifies(settings: Pick<MemberAuthSettings, "issuer" | "bindingKey">, clerkOrganizationID: string, organizationID: string, binding: Buffer): boolean {
+  const expected = organizationBinding(settings.bindingKey, settings.issuer, clerkOrganizationID, organizationID);
+  return binding.length === expected.length && timingSafeEqual(binding, expected);
+}
+
 function isJWKSUnavailable(error: unknown): boolean {
   return error instanceof TypeError || error instanceof errors.JWKSTimeout || error instanceof errors.JWKSInvalid || (error instanceof errors.JOSEError && error.code === "ERR_JOSE_GENERIC");
 }
@@ -84,8 +89,7 @@ export async function authenticateMember(
   if (!row) {
     return undefined;
   }
-  const expected = organizationBinding(settings.bindingKey, settings.issuer, clerkOrganizationID, row.organization_id);
-  if (row.clerk_binding.length !== expected.length || !timingSafeEqual(row.clerk_binding, expected)) {
+  if (!bindingVerifies(settings, clerkOrganizationID, row.organization_id, row.clerk_binding)) {
     return undefined;
   }
   return { credential: "member", organizationID: row.organization_id, assistantIDs: null };

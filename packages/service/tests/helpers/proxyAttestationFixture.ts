@@ -131,7 +131,7 @@ export async function startAttestationSources(): Promise<AttestationSources> {
 }
 
 export function defaultProxyAttestation(): ProxyAttestationSettings {
-  const parsed = parseConfig({ DATABASE_URL: "postgres://unused", PROXY_URL: "https://proxy.test", OIDC_ISSUER: "https://clerk.test", OIDC_CLIENT_ID: "client", PROXY_REFRESH_TOKEN: "token", ROOT_KEY: "ab".repeat(32) }).proxyAttestation;
+  const parsed = parseConfig({ DATABASE_URL: "postgres://unused", PROXY_URL: "https://proxy.test", PROXY_SERVICE_CREDENTIAL: "c".repeat(32), ROOT_KEY: "ab".repeat(32) }).proxyAttestation;
   if (parsed === "off") {
     throw new Error("the proxy attestation must be on by default");
   }

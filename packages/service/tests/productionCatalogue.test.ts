@@ -35,7 +35,7 @@ const evaluatedCatalogue = readJSON<EvaluatedCatalogue>(`../../../${committed.ve
 const baseline = readJSON<{ settings: { maxTokens: number } }>(`../../../evals/chat/${verdict.baseline}/manifest.json`);
 
 describe("the committed production catalogue", () => {
-  const environment = { DATABASE_URL: "postgres://x", PROXY_URL: "https://proxy.example", OIDC_ISSUER: "https://clerk.example", OIDC_CLIENT_ID: "c", PROXY_REFRESH_TOKEN: "r", ROOT_KEY: "ab".repeat(32) };
+  const environment = { DATABASE_URL: "postgres://x", PROXY_URL: "https://proxy.example", PROXY_SERVICE_CREDENTIAL: "c".repeat(32), ROOT_KEY: "ab".repeat(32) };
   const catalogue = loadCatalogue(parseConfig(environment).modelCataloguePath);
 
   it("is the default configuration and lists exactly the models the evaluation verdict passed, in its order, keeping qwen3-8-27b as default over the verdict's kimi-k2-6", () => {

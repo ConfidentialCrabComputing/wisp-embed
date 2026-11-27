@@ -4,9 +4,7 @@ import { parseConfig } from "../src/config.js";
 const environment = {
   DATABASE_URL: "postgres://localhost/embed",
   PROXY_URL: "https://proxy.example/",
-  OIDC_ISSUER: "https://clerk.example",
-  OIDC_CLIENT_ID: "client",
-  PROXY_REFRESH_TOKEN: "secret-refresh-token",
+  PROXY_SERVICE_CREDENTIAL: "secret-service-credential-0123456789",
   ROOT_KEY: "ab".repeat(32),
 };
 
@@ -18,9 +16,7 @@ describe("parseConfig", () => {
       databaseURL: "postgres://localhost/embed",
       proxyURL: "https://proxy.example",
       modelCataloguePath: expect.stringMatching(/packages\/service\/catalogue\.json$/),
-      oidcIssuer: "https://clerk.example",
-      oidcClientID: "client",
-      proxyRefreshToken: "secret-refresh-token",
+      proxyServiceCredential: "secret-service-credential-0123456789",
       stallTimeoutMs: 60000,
       turnMaxMs: 300000,
       retentionSweepMs: 60000,
@@ -101,19 +97,21 @@ describe("parseConfig", () => {
   it("names the invalid variables without echoing their values", () => {
     const invalid = [
       { ...environment, PROXY_URL: "http://proxy.example" },
-      { ...environment, OIDC_ISSUER: "https://user:pass@clerk.example" },
+      { ...environment, PROXY_SERVICE_CREDENTIAL: "secret service credential 0123456789" },
       { ...environment, PROXY_URL: "https://proxy.example/?key=1" },
     ];
     expect(() => parseConfig(invalid[0] ?? {})).toThrow("Invalid or missing environment variables: PROXY_URL");
-    expect(() => parseConfig(invalid[1] ?? {})).toThrow("OIDC_ISSUER");
+    expect(() => parseConfig(invalid[1] ?? {})).toThrow(/^Invalid or missing environment variables: PROXY_SERVICE_CREDENTIAL$/);
     expect(() => parseConfig(invalid[2] ?? {})).toThrow("PROXY_URL");
-    expect(() => parseConfig({ ...environment, PROXY_REFRESH_TOKEN: undefined, MODEL_CATALOGUE_PATH: "" })).toThrow(
-      "Invalid or missing environment variables: MODEL_CATALOGUE_PATH, PROXY_REFRESH_TOKEN",
+    expect(() => parseConfig({ ...environment, PROXY_SERVICE_CREDENTIAL: undefined, MODEL_CATALOGUE_PATH: "" })).toThrow(
+      "Invalid or missing environment variables: MODEL_CATALOGUE_PATH, PROXY_SERVICE_CREDENTIAL",
     );
     expect(() => parseConfig({ ...environment, ROOT_KEY: "ab".repeat(31), OPERATOR_TOKEN: "short" })).toThrow("Invalid or missing environment variables: ROOT_KEY, OPERATOR_TOKEN");
-    expect(() => parseConfig({ ...environment, PROXY_URL: "not a url secret-refresh-token" })).toThrow(/^Invalid or missing environment variables: PROXY_URL$/);
-    expect(() => parseConfig({ ...environment, PROXY_URL: "//user:secret-refresh-token@proxy.example" })).toThrow(/^Invalid or missing environment variables: PROXY_URL$/);
-    expect(() => parseConfig({ ...environment, OIDC_ISSUER: "" })).toThrow(/^Invalid or missing environment variables: OIDC_ISSUER$/);
+    expect(() => parseConfig({ ...environment, PROXY_URL: "not a url secret-service-credential-0123456789" })).toThrow(/^Invalid or missing environment variables: PROXY_URL$/);
+    expect(() => parseConfig({ ...environment, PROXY_URL: "//user:secret-service-credential-0123456789@proxy.example" })).toThrow(/^Invalid or missing environment variables: PROXY_URL$/);
+    for (const credential of ["", "a".repeat(31), `${"a".repeat(32)}\n`, `${"a".repeat(32)}\u0000`, `${"a".repeat(20)}.${"b".repeat(20)}.${"c".repeat(20)}`, `${"a".repeat(20)}.${"b".repeat(20)}.`, `${"a".repeat(32)}.secret`]) {
+      expect(() => parseConfig({ ...environment, PROXY_SERVICE_CREDENTIAL: credential }), JSON.stringify(credential)).toThrow(/^Invalid or missing environment variables: PROXY_SERVICE_CREDENTIAL$/);
+    }
   });
 
   it("takes the root from dstack only without overrides, a simulator or an unverified database", () => {

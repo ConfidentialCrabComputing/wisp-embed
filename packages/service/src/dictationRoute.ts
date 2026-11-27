@@ -9,6 +9,8 @@ import { clipSeconds, hasClipSignature } from "./clipDuration.js";
 import { withRetries } from "./database.js";
 import type { Environment, Http } from "./http.js";
 import type { ProxySettings } from "./modelStream.js";
+import type { MemberAuthSettings } from "./memberTokens.js";
+import { clerkOrganizationOf } from "./organizations.js";
 import type { Keyring } from "./rootKey.js";
 import { transcribe } from "./transcription.js";
 import type { TranscriptionSettings } from "./config.js";
@@ -35,7 +37,7 @@ function clipMediaType(header: string | undefined): ClipMediaType | undefined {
 export function registerDictationRoute(
   app: Hono<Environment>,
   http: Http,
-  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; proxy: ProxySettings; transcription: TranscriptionSettings },
+  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; proxy: ProxySettings; transcription: TranscriptionSettings; memberAuth: MemberAuthSettings | undefined },
 ): void {
   const running = new Set<string>();
   app.post(dictationRoute, requireSessionToken(http, dependencies), async (context) => {
@@ -71,7 +73,11 @@ export function registerDictationRoute(
     running.add(key);
     try {
       const dictationID = randomUUID();
-      const result = await transcribe(dependencies.proxy, dependencies.transcription, { mediaType, bytes: new Uint8Array(bytes) }, context.req.raw.signal);
+      const organization = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((clerkOrganizationID) => ({ clerkOrganizationID })), recordAttempts, recordRetryMs);
+      if (!organization) {
+        return http.fail(context, 502, "dictationUnavailable");
+      }
+      const result = await transcribe(dependencies.proxy, dependencies.transcription, { mediaType, bytes: new Uint8Array(bytes) }, context.req.raw.signal, organization.clerkOrganizationID);
       if (result.kind === "busy") {
         context.header("retry-after", String(result.retryAfterSeconds));
         return http.fail(context, 503, "busy");

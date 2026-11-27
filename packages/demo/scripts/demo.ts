@@ -9,7 +9,6 @@ import type { DemoOptions } from "./demoEnv.js";
 import { startRealService, startScriptedService } from "./demoServices.js";
 import type { DemoService } from "./demoServices.js";
 import { provision } from "./provision.js";
-import { signInToProxy } from "./proxyLogin.js";
 import { demoBackend } from "./demoBackend.js";
 
 const servicePort = 8787;
@@ -60,20 +59,8 @@ async function startService(
   if (!options.realModel) {
     return startScriptedService(env, databaseURL, servicePort);
   }
-  let refreshToken = env.PROXY_REFRESH_TOKEN;
-  if (!options.refreshTokenFromEnv) {
-    const signedIn = await signInToProxy(
-      env.OIDC_ISSUER,
-      env.OIDC_CLIENT_ID,
-      say,
-    );
-    say(
-      `Signed in to Wisp as ${signedIn.userID}. Model calls are billed to this account.`,
-    );
-    refreshToken = signedIn.refreshToken;
-  }
   say("Checking wisp-proxy's attestation (up to 60 s)…");
-  return startRealService(env, databaseURL, servicePort, refreshToken);
+  return startRealService(env, databaseURL, servicePort);
 }
 
 function startConsole(publishableKey: string): void {

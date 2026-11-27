@@ -1,17 +1,15 @@
-import { randomUUID } from "node:crypto";
 import { answerTranscription, defaultTranscriber } from "./fakeTranscription.js";
 import type { Transcriber, TranscriptionInput } from "./fakeTranscription.js";
 import { createServer } from "node:http";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { titlePrompt } from "../../src/titles.js";
-import { signJWT, verifyJWT } from "./jwt.js";
 import { errorMarker, streamFrames, usageFrame } from "./fakeStreams.js";
 import type { Frame, Scenario } from "./fakeStreams.js";
 import { recordedAttestation } from "./proxyAttestationFixture.js";
 import type { ChatRequest } from "./tools.js";
 
-export const clientID = "embed-test-client";
+export const serviceCredential = "test-service-credential-4f9c2b7e1a8d6053";
 
 export interface Refusal {
   status: number;
@@ -41,15 +39,10 @@ export interface FakeProxy {
   url: string;
   requests: RecordedRequest[];
   transcriptions: TranscriptionInput[];
-  grants: string[];
-  issued: string[];
   disconnects: () => number;
-  initialRefreshToken: string;
   set: (options: {
     scenario?: Scenario;
     deltas?: string[];
-    identityTokenSeconds?: number;
-    tokenHangs?: boolean;
     failingProviders?: string[];
     unreachableProviders?: string[];
     frameDelayMs?: number;
@@ -59,7 +52,6 @@ export interface FakeProxy {
     attestation?: AttestationAnswer;
     transcriber?: Transcriber;
   }) => void;
-  revokeChain: () => void;
   close: () => Promise<void>;
 }
 
@@ -80,25 +72,18 @@ export function isTitleRequest(body: string): boolean {
 }
 
 /*
- * One port-0 server playing both Clerk's token endpoint and wisp-proxy's chat
- * and attestation routes. The token endpoint rotates refresh tokens and, like
- * Clerk, revokes the whole chain when a used one comes back. The chat route
- * checks the bearer JWT and answers with the current scenario; the
- * attestation route answers the recorded attestation unless told otherwise.
+ * One port-0 server playing wisp-proxy's chat, transcription and attestation
+ * routes. Every route but the attestation checks the service credential; the
+ * chat route also checks the cache key and an X-Wisp-Org, when sent, and
+ * answers with the current scenario; the attestation route answers the
+ * recorded attestation unless told otherwise.
  */
 export async function startFakeProxy(): Promise<FakeProxy> {
   const requests: RecordedRequest[] = [];
   const transcriptions: TranscriptionInput[] = [];
   let transcriber: Transcriber = defaultTranscriber;
-  const grants: string[] = [];
-  const issued: string[] = [];
-  const used = new Set<string>();
-  const initialRefreshToken = `refresh-${randomUUID()}`;
-  let currentRefreshToken: string | null = initialRefreshToken;
   let scenario: Scenario = "reply";
   let deltas = ["Hello", " world"];
-  let identityTokenSeconds = 3600;
-  let tokenHangs = false;
   let failingProviders: string[] = [];
   let unreachableProviders: string[] = [];
   let frameDelayMs = 0;
@@ -109,31 +94,14 @@ export async function startFakeProxy(): Promise<FakeProxy> {
   let disconnects = 0;
   let url = "";
 
-  function token(body: string, response: ServerResponse): void {
-    if (tokenHangs) {
-      return;
-    }
-    const form = new URLSearchParams(body);
-    const presented = form.get("refresh_token") ?? "";
-    grants.push(presented);
-    if (form.get("grant_type") !== "refresh_token" || form.get("client_id") !== clientID || presented !== currentRefreshToken) {
-      if (used.has(presented)) {
-        currentRefreshToken = null;
-      }
-      response.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: "invalid_grant" }));
-      return;
-    }
-    used.add(presented);
-    currentRefreshToken = `refresh-${randomUUID()}`;
-    issued.push(currentRefreshToken);
-    const now = Math.floor(Date.now() / 1000);
-    const identityToken = signJWT({ iss: url, aud: [clientID], sub: "user_wispEmbed", iat: now, exp: now + identityTokenSeconds });
-    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id_token: identityToken, access_token: "opaque", refresh_token: currentRefreshToken, expires_in: identityTokenSeconds }));
-  }
-
   async function chat(recorded: RecordedRequest, response: ServerResponse): Promise<void> {
     if (!recorded.authValid) {
       response.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: `bad token ${errorMarker}` }));
+      return;
+    }
+    const organization = recorded.headers["x-wisp-org"];
+    if (!/^[0-9a-f]{64}$/.test(String(recorded.headers["x-wisp-cache-key"] ?? "")) || (organization !== undefined && !/^org_[A-Za-z0-9]+$/.test(String(organization)))) {
+      response.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: "the service must send a cache key and a valid X-Wisp-Org" }));
       return;
     }
     const [provider = "", mode = "", model = ""] = String((JSON.parse(recorded.body) as { model?: unknown }).model).split(":");
@@ -224,14 +192,9 @@ export async function startFakeProxy(): Promise<FakeProxy> {
     incoming.on("end", () => {
       const raw = Buffer.concat(chunks);
       const body = raw.toString("utf8");
-      const authorization = String(incoming.headers["x-wisp-proxy-auth"] ?? "");
-      const authValid = authorization.startsWith("Bearer ") && verifyJWT(authorization.slice("Bearer ".length), { issuer: url, audience: clientID });
+      const authValid = incoming.headers["x-wisp-proxy-auth"] === `Bearer ${serviceCredential}`;
       const recorded = { method: incoming.method ?? "", path: incoming.url ?? "", headers: incoming.headers, body, authValid };
       requests.push(recorded);
-      if (recorded.path === "/oauth/token") {
-        token(body, response);
-        return;
-      }
       if (recorded.path.startsWith("/attestation?")) {
         response.writeHead(attestation.status, { "content-type": "application/json", ...attestation.headers }).end(JSON.stringify(attestation.body ?? {}));
         return;
@@ -251,15 +214,10 @@ export async function startFakeProxy(): Promise<FakeProxy> {
     url,
     requests,
     transcriptions,
-    grants,
-    issued,
     disconnects: () => disconnects,
-    initialRefreshToken,
     set(options) {
       scenario = options.scenario ?? scenario;
       deltas = options.deltas ?? deltas;
-      identityTokenSeconds = options.identityTokenSeconds ?? identityTokenSeconds;
-      tokenHangs = options.tokenHangs ?? tokenHangs;
       failingProviders = options.failingProviders ?? failingProviders;
       unreachableProviders = options.unreachableProviders ?? unreachableProviders;
       frameDelayMs = options.frameDelayMs ?? frameDelayMs;
@@ -268,9 +226,6 @@ export async function startFakeProxy(): Promise<FakeProxy> {
       responder = options.responder ?? responder;
       attestation = options.attestation ?? attestation;
       transcriber = options.transcriber ?? transcriber;
-    },
-    revokeChain() {
-      currentRefreshToken = null;
     },
     close: () =>
       new Promise((resolve) => {

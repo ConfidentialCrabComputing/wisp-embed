@@ -6,6 +6,8 @@ import type { Hono, MiddlewareHandler } from "hono";
 import type pg from "pg";
 import type { AssistantLimits } from "./assistantDocument.js";
 import { reconcileWithdrawnModel } from "./assistants.js";
+import type { MemberAuthSettings } from "./memberTokens.js";
+import { clerkOrganizationOf } from "./organizations.js";
 import { requireSessionToken } from "./browserAccess.js";
 import type { Admission } from "./browserAccess.js";
 import type { Catalogue } from "./catalogue.js";
@@ -148,7 +150,7 @@ async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: Conversat
 export function registerTurnRoute(
   app: Hono<Environment>,
   http: Http,
-  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; catalogue: Catalogue; proxy: ProxySettings; turnMaxMs: number; knowledgeRetriever: KnowledgeRetriever; runningTurns: RunningTurns },
+  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; catalogue: Catalogue; proxy: ProxySettings; turnMaxMs: number; knowledgeRetriever: KnowledgeRetriever; runningTurns: RunningTurns; memberAuth: MemberAuthSettings | undefined },
 ): void {
   const { pool, catalogue, runningTurns } = dependencies;
   const holdSeconds = Math.ceil(dependencies.turnMaxMs / 1000) + settlementMarginSeconds;
@@ -177,7 +179,6 @@ export function registerTurnRoute(
     if ("issues" in checked) {
       return http.invalid(context, checked.issues);
     }
-    const call = { proxy: dependencies.proxy, model };
     const budget = { contextTokens: model.contextTokens, outputTokens: catalogue.outputTokens };
     const now = new Date();
     const assembleWith =
@@ -211,6 +212,8 @@ export function registerTurnRoute(
     const turn = { turnID: accepted.turnID, messageID: note.messageID };
     const drop = () => runningTurns.exclusive(key, async () => runningTurns.drop(key, note.noteID));
     const produce = async (send: Send): Promise<void> => {
+      const clerkOrganizationID = await withRetries(() => clerkOrganizationOf(pool, scope.organizationID, dependencies.memberAuth), settleAttempts, settleRetryMs);
+      const call = { proxy: dependencies.proxy, model, assistantID: admission.assistant.assistantID, clerkOrganizationID };
       const remainingMs = Math.max(0, Math.floor(dependencies.turnMaxMs - (performance.now() - note.reservedAt)));
       const signal = AbortSignal.timeout(remainingMs);
       const deadline = performance.now() + remainingMs;

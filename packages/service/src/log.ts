@@ -28,8 +28,6 @@ export type Outcome =
   | "routeNotFound"
   | "internalError"
   | "storedDataIntegrity"
-  | "proxyAuthFailed"
-  | "proxyAuthRefused"
   | "proxyUnreachable"
   | "proxyRejected"
   | "proxyUnavailable"

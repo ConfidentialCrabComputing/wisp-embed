@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { readSSE } from "@wisp-embed/protocol/sse";
 import type { ToolCall } from "@wisp-embed/protocol/turn";
 import { z } from "zod";
@@ -5,8 +6,7 @@ import type { CatalogueModel } from "./catalogue.js";
 import { isContextOverflow } from "./contextOverflow.js";
 import { requestBody } from "./modelRequest.js";
 import type { ModelRequest } from "./modelRequest.js";
-import { ProxyAuthRefusedError } from "./proxyAuth.js";
-import { proxyFetch } from "./proxyFetch.js";
+import { organizationHeader, proxyFetch } from "./proxyFetch.js";
 import type { ProxyEndpoint } from "./proxyFetch.js";
 import { createCallDrafts, toolCallDeltaSchema } from "./toolCalls.js";
 import { TurnFailure } from "./turnFailure.js";
@@ -15,13 +15,18 @@ import type { UsageMeter } from "./usageMeter.js";
 
 export interface ProxySettings extends ProxyEndpoint {
   stallTimeoutMs: number;
-  bearer: () => Promise<string>;
+  authorization: string;
+  cacheKeySecret: Buffer;
 }
 
 export interface ModelCall {
   proxy: ProxySettings;
   model: CatalogueModel;
+  assistantID: string;
+  clerkOrganizationID: string | undefined;
 }
+
+export const cacheKeyPurpose = "wisp-embed/proxy-cache-key/v1";
 
 const maxAnswerBytes = 1024 * 1024;
 
@@ -52,17 +57,6 @@ function isEventStream(response: Response): boolean {
   return (response.headers.get("content-type") ?? "").startsWith("text/event-stream");
 }
 
-function untilAborted(signal: AbortSignal): Promise<never> {
-  const aborted = new Promise<never>((_resolve, reject) => {
-    if (signal.aborted) {
-      reject(new Error("aborted"));
-    }
-    signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
-  });
-  aborted.catch(() => undefined);
-  return aborted;
-}
-
 interface OpenedStream {
   body: ReadableStream<Uint8Array>;
   providerID: string;
@@ -73,22 +67,17 @@ interface OpenedStream {
  * answers, pinning each pair as "<provider>:fixed:<model>" so the proxy never
  * routes the prompt to a pair Wisp did not evaluate. Only a failure before the
  * stream starts (unreachable proxy or a 5xx) moves on to the next provider;
- * a 402 (the proxy's account has no allowance left), a 429 or a closed
- * attestation gate before any POST, the fallback's included, stops at once;
- * each attempt starts a fresh stall window through onAttempt. A 400 whose
+ * a 402 (a quota refusal), a 429 or a closed attestation gate before any
+ * POST, the fallback's included, stops at once; each attempt starts a fresh
+ * stall window through onAttempt. A 400 whose
  * body is the provider's context-length refusal, as wisp-proxy recognizes it,
- * fails as contextTooLong so the caller can send a shorter history.
+ * fails as contextTooLong so the caller can send a shorter history. Each
+ * POST carries the Assistant's cache key, an HMAC of its ID, so the proxy
+ * keeps the provider's prompt cache apart per Assistant, and names the
+ * Organization by its Clerk organization ID when it has one.
  */
 async function openStream(call: ModelCall, request: ModelRequest, signal: AbortSignal, onAttempt: () => void): Promise<OpenedStream> {
-  let authorization: string;
-  try {
-    authorization = await Promise.race([call.proxy.bearer(), untilAborted(signal)]);
-  } catch (error) {
-    if (error instanceof ProxyAuthRefusedError) {
-      throw new TurnFailure("modelUnavailable", "proxyAuthRefused");
-    }
-    throw new TurnFailure("modelUnavailable", "proxyAuthFailed");
-  }
+  const cacheKey = createHmac("sha256", call.proxy.cacheKeySecret).update(call.assistantID).digest("hex");
   const unreachable = new TurnFailure("modelUnavailable", "proxyUnreachable");
   const rejected = new TurnFailure("modelUnavailable", "proxyRejected");
   const unavailable = new TurnFailure("modelUnavailable", "proxyUnavailable");
@@ -97,7 +86,13 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
     onAttempt();
     const sending = proxyFetch(call.proxy, "/v1/chat/completions", {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "text/event-stream", "x-wisp-proxy-auth": authorization },
+      headers: {
+        "content-type": "application/json",
+        accept: "text/event-stream",
+        "x-wisp-proxy-auth": call.proxy.authorization,
+        "x-wisp-cache-key": cacheKey,
+        ...organizationHeader(call.clerkOrganizationID),
+      },
       body: requestBody(`${providerID}:fixed:${call.model.modelID}`, request),
       redirect: "manual",
       signal,

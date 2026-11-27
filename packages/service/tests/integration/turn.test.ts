@@ -1,16 +1,23 @@
+import { createHmac, randomBytes } from "node:crypto";
 import { turnPath } from "@wisp-embed/protocol/turn";
 import type { ConversationEvent } from "@wisp-embed/sdk/turnStream";
+import pg from "pg";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { cacheKeyPurpose } from "../../src/modelStream.js";
+import { deriveKey } from "../../src/rootKey.js";
 import { servicePrompt } from "../../src/servicePrompt.js";
-import { call, testDocument } from "../helpers/api.js";
+import { createTestAssistant } from "../helpers/api.js";
+import { isTitleRequest, serviceCredential } from "../helpers/fakeProxy.js";
 import type { Scenario } from "../helpers/fakeStreams.js";
-import { modelRequests, postTurn, rawFrames, serviceConfig, startStack, startTestService, waitFor } from "../helpers/stack.js";
+import { memberAuthConfig } from "../helpers/memberTokens.js";
+import { createConversationFor, linkClerkOrganization, modelRequests, postTurn, rawFrames, rootKey, serviceConfig, startStack, startTestService, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { serviceFetch } from "../helpers/sealed.js";
 
 let stack: Stack | undefined;
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await stack?.close();
   stack = undefined;
 });
@@ -43,11 +50,11 @@ describe("a Turn from the SDK through the service to the model", () => {
     expect(stack.logs).toEqual([{ route: "tunnel", status: 200, durationMs: expect.any(Number) }]);
   });
 
-  it("calls wisp-proxy with a valid Wisp user JWT, the Assistant's model pinned to its first evaluated provider, temperature 0, streaming and usage", async () => {
+  it("calls wisp-proxy with the service credential, the Assistant's model pinned to its first evaluated provider, temperature 0, streaming and usage", async () => {
     stack = await startStack();
     await send("Hi");
     const chat = modelRequests(stack.fake)[0];
-    expect(chat?.authValid).toBe(true);
+    expect(chat?.headers["x-wisp-proxy-auth"]).toBe(`Bearer ${serviceCredential}`);
     expect(chat?.headers["content-type"]).toBe("application/json");
     expect(JSON.parse(chat?.body ?? "{}")).toEqual({
       model: "fake-a:fixed:fake-model",
@@ -123,36 +130,66 @@ describe("a Turn from the SDK through the service to the model", () => {
     expect(events.filter((event) => event.kind === "text.delta")).toEqual([]);
   });
 
-  it("refreshes an expired id_token before the next proxy call with the rotated refresh token", async () => {
+  it("sends each Assistant's own cache key, an HMAC of its ID, on its Turns and title calls", async () => {
     stack = await startStack();
-    expect((await send("one")).outcome).toMatchObject({ status: "completed" });
-    expect((await send("two")).outcome).toMatchObject({ status: "completed" });
-    expect(stack.fake.grants).toEqual([stack.fake.initialRefreshToken]);
-    const later = Date.now() + 2 * 3600 * 1000;
-    vi.spyOn(Date, "now").mockReturnValue(later);
-    expect((await send("three")).outcome).toMatchObject({ status: "completed" });
-    vi.restoreAllMocks();
-    expect(stack.fake.grants).toHaveLength(2);
-    expect(stack.fake.grants[1]).not.toBe(stack.fake.initialRefreshToken);
-    expect(stack.fake.requests.filter((request) => request.path === "/v1/chat/completions").every((request) => request.authValid)).toBe(true);
+    await send("Hi");
+    await waitFor(async () => stack?.fake.requests.some((request) => isTitleRequest(request.body)) === true);
+    const other = await createTestAssistant(stack.service.url, stack.key);
+    expect(await (await createConversationFor(stack.service.url, stack.key, other.assistantID)).conversation.sendMessage("Hi")).toMatchObject({ status: "completed" });
+    const secret = deriveKey(rootKey, cacheKeyPurpose);
+    const expected = (assistantID: string) => createHmac("sha256", secret).update(assistantID).digest("hex");
+    const keys = stack.fake.requests.filter((request) => request.path === "/v1/chat/completions").map((request) => [isTitleRequest(request.body), request.headers["x-wisp-cache-key"]]);
+    expect(keys.slice(0, 3)).toEqual([
+      [false, expected(stack.assistant.assistantID)],
+      [true, expected(stack.assistant.assistantID)],
+      [false, expected(other.assistantID)],
+    ]);
   });
 
-  it("shares one grant between concurrent Turns of different Conversations", async () => {
-    stack = await startStack();
-    const limits = { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 3 };
-    expect((await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ limits }) })).status).toBe(200);
-    const conversations = [stack.conversation, stack.client.startConversation(), stack.client.startConversation()];
-    const outcomes = await Promise.all(conversations.map((conversation) => conversation.sendMessage("Hi")));
-    expect(outcomes.map((outcome) => outcome.status)).toEqual(["completed", "completed", "completed"]);
-    expect(stack.fake.grants).toHaveLength(1);
+  it("names the Organization on Turn and title calls only by a Clerk organization ID whose binding verifies", async () => {
+    stack = await startStack({ memberAuth: memberAuthConfig("http://127.0.0.1:1/jwks") });
+    const exchange = async (text: string, titles: number) => {
+      expect(await stack?.client.startConversation().sendMessage(text)).toMatchObject({ status: "completed" });
+      await waitFor(async () => (stack?.fake.requests.filter((request) => isTitleRequest(request.body)).length ?? 0) === titles);
+    };
+    await exchange("No Clerk organization", 1);
+    await linkClerkOrganization(stack.organization.organizationID, randomBytes(32));
+    await exchange("Wrong binding", 2);
+    const clerkOrganizationID = await linkClerkOrganization(stack.organization.organizationID);
+    await exchange("Bound", 3);
+    const chats = stack.fake.requests.filter((request) => request.path === "/v1/chat/completions").map((request) => [isTitleRequest(request.body), request.headers["x-wisp-org"]]);
+    expect(chats).toEqual([
+      [false, undefined],
+      [true, undefined],
+      [false, undefined],
+      [true, undefined],
+      [false, clerkOrganizationID],
+      [true, clerkOrganizationID],
+    ]);
   });
 
-  it("fails Turns once the refresh token is refused, without asking again", async () => {
-    stack = await startStack();
-    stack.fake.revokeChain();
+  it("sends the Turn without X-Wisp-Org when the Clerk organization lookup fails on every attempt", async () => {
+    stack = await startStack({ memberAuth: memberAuthConfig("http://127.0.0.1:1/jwks") });
+    await linkClerkOrganization(stack.organization.organizationID);
+    const query = pg.Pool.prototype.query;
+    let lookups = 0;
+    vi.spyOn(pg.Pool.prototype, "query").mockImplementation(function (this: pg.Pool, ...args: Parameters<pg.Pool["query"]>) {
+      if (typeof args[0] === "string" && args[0].startsWith("SELECT clerk_organization_id")) {
+        lookups += 1;
+        return Promise.reject(new Error("database down"));
+      }
+      return Reflect.apply(query, this, args);
+    } as pg.Pool["query"]);
+    expect((await send("Hi")).outcome).toMatchObject({ status: "completed" });
+    expect(lookups).toBe(3);
+    const turnCalls = stack.fake.requests.filter((request) => request.path === "/v1/chat/completions" && !isTitleRequest(request.body));
+    expect(turnCalls.map((request) => [request.authValid, request.headers["x-wisp-org"]])).toEqual([[true, undefined]]);
+  });
+
+  it("fails Turns modelUnavailable when the proxy refuses the service credential", async () => {
+    stack = await startStack({ proxyServiceCredential: "wrong-service-credential-000000000000" });
     expect((await send("one")).outcome).toEqual({ status: "failed", reason: "modelUnavailable" });
-    expect((await send("two")).outcome).toEqual({ status: "failed", reason: "modelUnavailable" });
-    expect(stack.fake.grants).toHaveLength(1);
+    expect(modelRequests(stack.fake).map((request) => request.authValid)).toEqual([false]);
   });
 
   it("finishes and stores the Turn when the browser goes away", async () => {
@@ -173,14 +210,6 @@ describe("a Turn from the SDK through the service to the model", () => {
     const record = await stack.conversation.read();
     expect(record.entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);
     expect(record.entries[1]).toMatchObject({ text: "Still answered" });
-  });
-
-  it("bounds a hanging token refresh by the stall timeout", async () => {
-    stack = await startStack();
-    stack.fake.set({ tokenHangs: true });
-    const started = performance.now();
-    expect((await send("Hi")).outcome).toEqual({ status: "failed", reason: "modelFailed" });
-    expect(performance.now() - started).toBeLessThan(5_000);
   });
 
   it("refuses to start on a port already in use and releases PostgreSQL", async () => {

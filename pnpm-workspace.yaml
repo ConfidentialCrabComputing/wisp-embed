@@ -6,3 +6,4 @@ onlyBuiltDependencies:
   - esbuild
 overrides:
   "sharp@<0.35.5": "^0.35.5"
+  "adm-zip@<0.6.1": "^0.6.1"

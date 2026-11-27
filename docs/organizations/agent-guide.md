@@ -1,4 +1,4 @@
-# Wisp Embed: integration guide for AI coding agents
+# Wisp Embed: integration guide for AI coding agents 
 
 > Everything an AI coding agent needs to integrate Wisp Embed in one file: what to ask the human, the security rules, the full backend and React code, the API reference and the checks before calling it done.
 

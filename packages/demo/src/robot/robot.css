@@ -2,19 +2,23 @@
 :root {
   --board: #17150f;
   --board-line: #2b2820;
-  --board-wall: #4a4538;
+  --board-wall: #463f2e;
   --blue: #7db8ff;
   --red: #ff8573;
   --step: 150ms;
 }
 
 .robotPage {
-  max-width: 1240px;
+  /* This page's own typefaces, loaded by robot.html; the title keeps the display face. */
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  font-family: "DM Sans", "satoshi", system-ui, sans-serif;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 36px 28px 64px;
+  padding: 44px 28px 64px;
   display: grid;
-  grid-template-columns: minmax(0, 13fr) minmax(300px, 8fr);
-  gap: 28px 32px;
+  grid-template-columns: minmax(0, 720fr) minmax(300px, 452fr);
+  gap: 32px 28px;
   align-items: start;
 }
 
@@ -40,16 +44,22 @@
   grid-column: 1 / -1;
 }
 
+/* The eyebrow is shared (../wisp.css); this page sets it a little smaller and further from the title. */
+.robotPage .eyebrow {
+  margin-bottom: 14px;
+  font: 500 11.5px var(--mono);
+}
+
 .masthead h1 {
-  margin: 0 0 12px;
-  font: 400 clamp(34px, 5vw, 56px) / 1 var(--display);
-  letter-spacing: -0.01em;
+  margin: 0 0 14px;
+  font: 400 clamp(34px, 5vw, 68px) / 1 var(--display);
 }
 
 .lede {
   margin: 0 0 14px;
-  max-width: 68ch;
+  max-width: 720px;
   font-size: 17px;
+  line-height: 27px;
   color: var(--muted);
 }
 
@@ -58,29 +68,27 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  padding: 5px 12px;
+  padding: 6px 12px 6px 10px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
   font: 12px var(--mono);
-  color: var(--muted);
 }
 
 .channel .dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--control);
 }
 
 .channel.active .dot {
   background: var(--positive);
-  box-shadow: 0 0 0 3px #dcfae5;
 }
 
 .robotPage h2 {
-  margin: 0 0 10px;
-  font: 12px var(--mono);
+  margin: 0 0 12px;
+  font: 500 11.5px var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
@@ -90,6 +98,7 @@
 }
 
 .robotPage h2 .count {
+  font-weight: 400;
   letter-spacing: 0;
   text-transform: none;
 }
@@ -107,6 +116,7 @@
 }
 
 .robotPage button {
+  font-weight: 500;
   cursor: pointer;
   transition:
     background 0.15s,
@@ -136,16 +146,16 @@
 .levels {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   margin-bottom: 14px;
 }
 
 .levels button {
-  padding: 6px 12px 6px 6px;
+  padding: 6px 14px 6px 6px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .levels button span {
@@ -154,8 +164,8 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--paper);
-  font: 12px var(--mono);
+  background: #f4efe3;
+  font: 500 11px var(--mono);
 }
 
 .levels button[aria-current="true"] {
@@ -173,21 +183,17 @@
 
 .board {
   position: relative;
-  border-radius: 14px;
+  border: 4px solid var(--board);
+  border-radius: 16px;
   background: var(--board);
-  box-shadow:
-    0 0 0 6px var(--board),
-    0 0 0 7px var(--board-line),
-    0 24px 40px -24px rgb(23 21 15 / 60%);
-  margin: 6px;
+  box-shadow: 0 18px 36px -12px rgb(23 20 15 / 22%);
   overflow: hidden;
   transition: box-shadow 0.4s;
 }
 
 .board.complete {
   box-shadow:
-    0 0 0 6px var(--board),
-    0 0 0 9px var(--amber),
+    0 0 0 3px var(--amber),
     0 24px 50px -20px rgb(255 193 109 / 70%);
 }
 
@@ -210,8 +216,7 @@
 }
 
 .robotPage .tile.wall {
-  background: repeating-linear-gradient(135deg, var(--board-wall) 0 6px, #403b30 6px 12px);
-  box-shadow: inset 0 0 0 1px #5a5446;
+  background: repeating-linear-gradient(135deg, var(--board-wall) 0 6px, #332e22 6px 12px);
 }
 
 .piece {
@@ -388,14 +393,14 @@
 }
 
 .hint {
-  margin: 12px 6px 0;
+  margin: 14px 0 0;
   font-size: 13px;
   color: var(--muted);
 }
 
 .banner,
 .speech {
-  margin: 12px 6px 0;
+  margin: 12px 0 0;
   padding: 12px 16px;
   border-radius: 14px;
   animation: rise 0.3s ease-out both;
@@ -426,7 +431,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 12px 6px 0;
+  margin: 12px 0 0;
   padding: 10px 16px;
   border-radius: 14px;
   background: var(--ink);
@@ -480,35 +485,40 @@
 .goal {
   display: flex;
   gap: 8px;
-  margin: 14px 6px 0;
+  margin: 14px 0 0;
+}
+
+.goal button,
+.goal input {
+  padding: 13px 20px;
+  line-height: 20px;
 }
 
 .goal input {
   flex: 1;
   min-width: 0;
-  padding-inline: 18px;
+}
+
+.goal .primary {
+  padding-inline: 22px;
 }
 
 .robotPage .mic {
   position: relative;
-  width: 40px;
+  width: 48px;
   padding: 0;
   display: grid;
   place-items: center;
 }
 
 .mic svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 2;
   stroke-linecap: round;
-}
-
-.mic svg rect {
-  fill: currentColor;
-  stroke: none;
+  stroke-linejoin: round;
 }
 
 .robotPage .mic.recording {
@@ -530,9 +540,11 @@
 
 /* The wire: switches and the call log */
 
+/* As tall as the room's column, so the log ends level with the goal row. */
 .wire {
-  position: sticky;
-  top: 20px;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
 }
 
 .functions {
@@ -541,14 +553,14 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  gap: 8px;
 }
 
 .functions label {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 10px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
@@ -568,8 +580,8 @@
 .functions input {
   appearance: none;
   flex: none;
-  width: 26px;
-  height: 15px;
+  width: 28px;
+  height: 16px;
   margin: 0;
   border-radius: 999px;
   background: var(--control);
@@ -583,8 +595,8 @@
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: #fff;
   transition: transform 0.15s;
@@ -595,7 +607,7 @@
 }
 
 .functions input:checked::after {
-  transform: translateX(11px);
+  transform: translateX(12px);
 }
 
 .robotPage code {
@@ -606,10 +618,11 @@
 .log {
   list-style: none;
   margin: 0;
-  padding: 12px;
-  max-height: min(56vh, 560px);
+  padding: 20px 22px;
+  /* Basis 0 with a scroll: a long log scrolls inside the column's height and never stretches it. */
+  flex: 1 1 0;
   overflow: auto;
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--board);
   color: #e9e3d3;
   display: grid;
@@ -660,9 +673,10 @@
 }
 
 .log li.empty {
+  padding: 0;
   border: 0;
   color: #9d9684;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .log li.end {
@@ -676,32 +690,75 @@
 .source {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: 28px;
-  padding-top: 28px;
+  grid-template-columns: minmax(0, 400fr) minmax(0, 760fr);
+  gap: 40px;
+  /* With the grid's 32px row gap: 40px above the line and 40px below it. */
+  margin-top: 8px;
+  padding-top: 40px;
   border-top: 1px solid var(--border);
 }
 
+.source h2 {
+  margin-bottom: 16px;
+}
+
 .source p {
-  margin: 0 0 12px;
+  margin: 0 0 16px;
+  line-height: 24px;
   color: var(--muted);
 }
 
 .source ul {
+  list-style: none;
   margin: 0;
-  padding-left: 18px;
+  padding: 0;
   display: grid;
-  gap: 6px;
+  gap: 10px;
+  line-height: 24px;
+}
+
+.source li {
+  position: relative;
+  padding-left: 16px;
+}
+
+.source li::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 0;
+  box-sizing: border-box;
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--amber-deep);
+  border-radius: 50%;
+  background: var(--amber);
 }
 
 .source pre {
   margin: 0;
-  padding: 18px 20px;
-  border-radius: 14px;
+  padding: 24px;
+  border-radius: 16px;
   background: var(--surface);
   border: 1px solid var(--border);
   overflow: auto;
-  font: 13px/1.6 var(--mono);
+  font: 12.5px/21px var(--mono);
+}
+
+.source pre code {
+  font: inherit;
+}
+
+.source .keyword {
+  color: var(--amber-deep);
+}
+
+.source .string {
+  color: var(--positive);
+}
+
+.source .comment {
+  color: #9a968c;
 }
 
 @media (max-width: 900px) {
@@ -710,8 +767,9 @@
     grid-template-columns: 1fr;
   }
 
-  .wire {
-    position: static;
+  .log {
+    flex: none;
+    max-height: 56vh;
   }
 }
 

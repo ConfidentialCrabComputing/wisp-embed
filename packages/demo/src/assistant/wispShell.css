@@ -52,13 +52,12 @@
   --dark-bg: #100f0d;
   --dark-muted: #9c968b;
   --amber: #ffc16d;
-  --amber-glow: rgba(255, 193, 109, 0.55);
   --wordmark: url("https://usewisp.io/illustrations/wisp-wordmark.svg");
   --mono: "jetBrainsMono", ui-monospace, monospace;
   --display: "ascellaPixel", Georgia, serif;
   position: fixed;
-  right: 28px;
-  bottom: 28px;
+  right: 36px;
+  bottom: 32px;
   z-index: 50;
   color: var(--color-text);
   font-family: "satoshi", ui-sans-serif, system-ui, sans-serif;
@@ -79,27 +78,22 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 36px;
+  gap: 8px;
+  padding: 12px 18px 12px 14px;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(#ffc16d, #f5b763);
+  background: var(--amber);
   color: #100f0d;
   font-size: 14px !important;
   font-weight: 600 !important;
   box-shadow:
-    0 12px 40px var(--amber-glow),
-    0 1px 0 rgba(255, 255, 255, 0.6) inset;
-  transition:
-    transform 160ms ease-out,
-    box-shadow 160ms ease-out;
+    0 2px 4px rgba(15, 15, 13, 0.1),
+    0 10px 24px -6px rgba(15, 15, 13, 0.18);
+  transition: transform 160ms ease-out;
 }
 
 .wisp-launcher:hover {
   transform: translateY(-1px);
-  box-shadow:
-    0 16px 48px var(--amber-glow),
-    0 1px 0 rgba(255, 255, 255, 0.6) inset;
 }
 
 .wisp-launcher-glow {
@@ -107,14 +101,12 @@
   height: 10px;
   border-radius: 50%;
   background: #100f0d;
-  box-shadow: 0 0 0 3px rgba(16, 15, 13, 0.12);
 }
 
 .wisp-launcher-by {
   font-family: var(--mono);
+  color: rgba(16, 15, 13, 0.6);
   font-size: 11px;
-  font-weight: 500;
-  opacity: 0.65;
 }
 
 .wisp-panel {
@@ -141,7 +133,7 @@
 
 .wisp-header {
   position: relative;
-  padding: 18px 20px 12px;
+  padding: 20px 20px 14px;
   background:
     radial-gradient(
       120% 140% at 85% -20%,
@@ -159,18 +151,19 @@
 }
 
 .wisp-wordmark {
-  width: 58px;
-  height: 17px;
+  width: 54.7px;
+  height: 16px;
   background: var(--wordmark) no-repeat center / contain;
 }
 
 .wisp-local-chip {
-  padding: 3px 9px;
+  padding: 3px 8px;
   border: 1px solid rgba(255, 193, 109, 0.45);
   border-radius: 999px;
   color: var(--amber);
   font-family: var(--mono);
   font-size: 10.5px;
+  font-weight: 500;
 }
 
 .wisp-icon-button {
@@ -185,7 +178,7 @@
 }
 
 .wisp-header-title {
-  margin-top: 14px;
+  margin-top: 10px;
   font-family: var(--display);
   font-size: 24px;
   letter-spacing: 0.01em;
@@ -194,15 +187,15 @@
 .wisp-status {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-top: 4px;
+  gap: 6px;
+  margin-top: 10px;
   color: var(--dark-muted);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .wisp-status-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--dark-muted);
 }
@@ -225,8 +218,8 @@
 
 .wisp-tabs {
   display: flex;
-  gap: 4px;
-  margin-top: 14px;
+  gap: 2px;
+  margin-top: 16px;
 }
 
 .wisp-tab {
@@ -236,6 +229,10 @@
   background: transparent;
   color: var(--dark-muted);
   font-size: 13px !important;
+}
+
+.wisp-tab-active,
+.wisp-tab-new {
   font-weight: 500 !important;
 }
 
@@ -246,9 +243,9 @@
 
 .wisp-tab-new {
   margin-left: auto;
+  padding-right: 0;
   color: var(--amber);
 }
-
 
 /* Docked: a panel in the page's own layout instead of a launcher in the corner. */
 .wisp-root-docked {
@@ -267,23 +264,24 @@
 
 /* A dark theme, for a product whose page is dark. */
 .wisp-root-dark {
-  --color-bg: #11161b;
+  --color-bg: #0b0e11;
   --color-text: #dfe6ec;
   --color-muted: #7c8a97;
   --color-muted-strong: #aab6c1;
-  --color-border: #2a343e;
+  --color-border: #1e262e;
   --color-accent: #1e262e;
-  --color-surface: #0b0e11;
+  --color-surface: #11161b;
   --color-tint: #1f1b12;
   --color-danger-tint: #2a1614;
   --color-amber-text: #ffc16d;
   --color-danger-text: #ff8573;
   --dark-bg: #0b0e11;
+  --dark-muted: #7c8a97;
+  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
 }
 
 /* In the dark theme the header is a flat part of the product's page: no glow, the product's own type. */
 .wisp-root-dark .wisp-header {
-  padding: 14px 20px 10px;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-bg);
   color: var(--color-text);
@@ -297,18 +295,46 @@
   letter-spacing: 0;
 }
 
-.wisp-root-dark .wisp-header-title {
-  margin-top: 10px;
+.wisp-root-dark .wisp-welcome-title {
+  font-size: 14px;
 }
 
 .wisp-root-dark .wisp-tab,
-.wisp-root-dark .wisp-suggestion,
+.wisp-root-dark .wisp-suggestion {
+  border-radius: 8px;
+}
+
 .wisp-root-dark .wisp-local-chip {
+  border-color: var(--amber);
   border-radius: 4px;
+  background: rgba(255, 193, 109, 0.1);
+}
+
+.wisp-root-dark .wisp-tab {
+  color: var(--color-muted-strong);
 }
 
 .wisp-root-dark .wisp-tab-active {
+  background: var(--color-accent);
   color: var(--color-text);
+}
+
+.wisp-root-dark .wisp-tab-new {
+  color: var(--amber);
+}
+
+.wisp-root-dark .wisp-status-connected .wisp-status-dot {
+  background: #3ddc97;
+  box-shadow: none;
+}
+
+.wisp-root-dark .wisp-send {
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+
+.wisp-root-dark .wisp-send:disabled {
+  opacity: 0.6;
 }
 
 .wisp-root-dark .wisp-privacy-hero {

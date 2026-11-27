@@ -4,6 +4,7 @@
   --nb-panel: #11161b;
   --nb-line: #1e262e;
   --nb-text: #dfe6ec;
+  --nb-soft: #aab6c1;
   --nb-muted: #7c8a97;
   --nb-up: #3ddc97;
   --nb-down: #ff5d6c;
@@ -15,12 +16,12 @@ body {
   margin: 0;
   background: var(--nb-bg);
   color: var(--nb-text);
-  font: 13px/1.45 "satoshi", system-ui, sans-serif;
+  font: 13px/1.45 "DM Sans", system-ui, sans-serif;
 }
 
 .nb {
   display: grid;
-  grid-template-columns: 236px minmax(0, 1fr) 404px;
+  grid-template-columns: 232px minmax(0, 1fr) 384px;
   grid-template-rows: auto minmax(0, 1fr);
   height: 100vh;
 }
@@ -61,38 +62,54 @@ body {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 10px 18px;
+  gap: 12px;
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 20px;
   border-bottom: 1px solid var(--nb-line);
-  background: var(--nb-panel);
 }
 
 .nbBrand {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 12px;
   font: 700 13px var(--nb-mono);
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 
 .nbMark {
-  width: 14px;
-  height: 14px;
-  background: linear-gradient(135deg, var(--nb-up) 0 50%, transparent 50%), var(--nb-text);
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.nbMark rect {
+  fill: var(--nb-text);
+}
+
+.nbMark path {
+  fill: none;
+  stroke: var(--nb-bg);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .nbLive {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border-radius: 999px;
+  background: rgba(61, 220, 151, 0.1);
   font: 11px var(--nb-mono);
-  color: var(--nb-muted);
+  color: var(--nb-up);
 }
 
 .nbLiveDot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--nb-up);
   animation: nbPulse 2s ease-in-out infinite;
@@ -105,13 +122,16 @@ body {
 }
 
 .nbTotal {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin-left: auto;
+  font-size: 12.5px;
   color: var(--nb-muted);
 }
 
 .nbTotal strong {
-  margin-left: 6px;
-  font: 500 14px var(--nb-mono);
+  font: 700 14px var(--nb-mono);
   color: var(--nb-text);
 }
 
@@ -120,34 +140,60 @@ body {
 .nbWatch {
   display: flex;
   flex-direction: column;
-  padding: 16px 10px;
+  gap: 2px;
+  padding: 18px 10px 16px;
   border-right: 1px solid var(--nb-line);
   overflow-y: auto;
 }
 
 .nbWatch h2 {
-  padding: 0 8px;
+  margin-bottom: 10px;
+  padding: 0 10px;
 }
 
 .watchRow {
   color: inherit;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 1px 8px;
-  padding: 9px 8px;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 0;
   border: 0;
-  border-left: 2px solid transparent;
+  border-radius: 8px;
   background: none;
   text-align: left;
 }
 
-.watchRow:hover {
+.watchRow:hover,
+.watchRow.on {
   background: var(--nb-panel);
 }
 
-.watchRow.on {
-  border-left-color: var(--nb-amber);
-  background: var(--nb-panel);
+.watchMark {
+  flex: none;
+  width: 3px;
+  height: 30px;
+  border-radius: 2px;
+}
+
+.watchRow.on .watchMark {
+  background: var(--nb-amber);
+}
+
+.watchPair {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  line-height: normal;
+}
+
+.watchPair.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.watchPair.end {
+  align-items: flex-end;
 }
 
 .watchSymbol {
@@ -161,18 +207,31 @@ body {
 
 .watchRow .change {
   font-size: 11.5px;
-  text-align: right;
 }
 
 .nbNote {
-  margin: auto 8px 0;
-  padding-top: 16px;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: auto;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--nb-panel);
   font-size: 11.5px;
+  line-height: 17px;
   color: var(--nb-muted);
 }
 
+.nbNote p {
+  margin: 0;
+}
+
 .nbNote a {
-  color: var(--nb-text);
+  font-weight: 500;
+  line-height: normal;
+  color: var(--nb-soft);
 }
 
 /* Chart column */
@@ -180,24 +239,25 @@ body {
 .nbMain {
   display: flex;
   flex-direction: column;
+  gap: 16px;
   min-width: 0;
-  padding: 14px 18px 16px;
+  padding: 20px;
   overflow-y: auto;
 }
 
 .nbChartHead {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 10px 20px;
-  margin-bottom: 8px;
 }
 
 .nbQuote {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 12px;
 }
 
 .nbSymbol {
@@ -209,37 +269,83 @@ body {
 }
 
 .nbPrice {
-  margin-left: 8px;
   font-size: 22px;
 }
 
 .nbControls {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  align-items: center;
+  gap: 12px;
 }
 
-.nbGap {
-  width: 10px;
-}
-
-.chip {
-  padding: 4px 10px;
+.nbRange {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
   border: 1px solid var(--nb-line);
-  border-radius: 4px;
+  border-radius: 8px;
+  background: var(--nb-panel);
+}
+
+.nbAverages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.segment,
+.chip {
   background: none;
-  font: 11.5px var(--nb-mono) !important;
+  font: 500 11.5px var(--nb-mono) !important;
   color: var(--nb-muted) !important;
 }
 
+.segment {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 6px;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--nb-line);
+  border-radius: 8px;
+}
+
+.segment:hover,
+.segment.on,
 .chip:hover,
 .chip.on {
-  border-color: var(--nb-muted);
   color: var(--nb-text) !important;
 }
 
-.chip.on {
+.segment.on {
   background: var(--nb-line);
+}
+
+.chip:hover {
+  border-color: var(--nb-muted);
+}
+
+/* A moving average's chip is tinted with the colour of its line; --ma comes from the chip itself. */
+.chip.on {
+  border-color: color-mix(in srgb, var(--ma) 60%, transparent);
+  background: color-mix(in srgb, var(--ma) 10%, transparent);
+}
+
+.chipSwatch {
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--nb-muted);
+}
+
+.chip.on .chipSwatch {
+  background: var(--ma);
 }
 
 .chip.drawn {
@@ -249,13 +355,13 @@ body {
 
 .chart {
   display: block;
+  flex: none;
+  box-sizing: border-box;
   width: 100%;
-  height: auto;
+  height: 540px;
   border: 1px solid var(--nb-line);
-  border-radius: 6px;
-  background:
-    radial-gradient(60% 80% at 100% 0%, rgba(255, 193, 109, 0.05), transparent 70%),
-    var(--nb-panel);
+  border-radius: 10px;
+  background: var(--nb-panel);
 }
 
 .chart text {
@@ -276,27 +382,36 @@ body {
   stroke-width: 1;
 }
 
-.candle.up line,
-.candle.up rect {
+.candle.up line {
   stroke: var(--nb-up);
+}
+
+.candle.up rect {
   fill: var(--nb-up);
 }
 
-.candle.down line,
-.candle.down rect {
+.candle.down line {
   stroke: var(--nb-down);
+}
+
+.candle.down rect {
   fill: var(--nb-down);
 }
 
 .average {
   fill: none;
-  stroke-width: 1.4;
-  opacity: 0.9;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .positionLine line {
   stroke: var(--nb-muted);
-  stroke-dasharray: 1 5;
+  stroke-dasharray: 2 4;
+}
+
+.positionLine text {
+  fill: var(--nb-soft);
 }
 
 .alertLine line {
@@ -372,8 +487,8 @@ body {
 
 .lastPrice line {
   stroke: var(--nb-text);
-  stroke-dasharray: 1 3;
-  opacity: 0.5;
+  stroke-dasharray: 2 4;
+  opacity: 0.4;
 }
 
 .lastPrice rect {
@@ -388,10 +503,18 @@ body {
 /* Account */
 
 .nbBelow {
+  flex: 1 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 3fr);
-  gap: 22px;
-  margin-top: 16px;
+  grid-template-columns: minmax(0, 380fr) minmax(0, 186fr) minmax(0, 186fr);
+  gap: 16px;
+}
+
+.nbBelow section {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--nb-line);
+  border-radius: 10px;
+  background: var(--nb-panel);
 }
 
 .nbBelow table {
@@ -401,26 +524,37 @@ body {
 
 .nbBelow th,
 .nbBelow td {
-  padding: 5px 0;
+  padding: 9px 0;
   border-bottom: 1px solid var(--nb-line);
   text-align: right;
   font-weight: 400;
 }
 
+.nbBelow tr:last-child th,
+.nbBelow tr:last-child td {
+  border-bottom: 0;
+}
+
 .nbBelow th {
   text-align: left;
-  font: 700 12px var(--nb-mono);
+  font: 700 13px var(--nb-mono);
 }
 
 .nbBelow td:nth-child(2) {
   text-align: left;
   color: var(--nb-muted);
   font-family: var(--nb-mono);
+  font-size: 11.5px;
+}
+
+.nbBelow .change {
   font-size: 12px;
 }
 
 .empty {
   margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
   color: var(--nb-muted);
 }
 
@@ -454,7 +588,7 @@ body {
 
 .nbNotice {
   position: fixed;
-  top: 54px;
+  top: 60px;
   left: 50%;
   transform: translateX(-50%);
   padding: 10px 18px;
@@ -484,6 +618,11 @@ body {
   .nbWatch {
     border-right: 0;
     border-bottom: 1px solid var(--nb-line);
+  }
+
+  /* The column is only as tall as its rows here, so the note needs its own distance from them. */
+  .nbNote {
+    margin-top: 14px;
   }
 
   .nbChat {

@@ -28,6 +28,19 @@ const maxParts = 3;
 
 const micLabels: Record<DictationState, string> = { idle: "Say the goal", starting: "Opening the microphone", recording: "Stop and send", transcribing: "Transcribing" };
 
+// The shown source, coloured: split with one capturing group, so every odd part is a comment, a string or a keyword.
+const sourceParts = handlersSource.split(/(\/\/.*|"[^"\n]*"|\b(?:import|from|type|export|function|void)\b)/).map((part, index) => {
+  if (index % 2 === 0) {
+    return part;
+  }
+  const kind = { "/": "comment", '"': "string" }[part[0] ?? ""] ?? "keyword";
+  return (
+    <span key={index} className={kind}>
+      {part}
+    </span>
+  );
+});
+
 function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
@@ -309,8 +322,8 @@ export function RobotPage({ client }: { client: AssistantClient }) {
             title={micLabels[dictation.state]}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="9" y="3" width="6" height="11" rx="3" />
-              <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+              <rect x="9" y="2" width="6" height="13" rx="3" />
+              <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" />
             </svg>
           </button>
           {!running && (
@@ -380,7 +393,7 @@ export function RobotPage({ client }: { client: AssistantClient }) {
           </ul>
         </div>
         <pre>
-          <code>{handlersSource}</code>
+          <code>{sourceParts}</code>
         </pre>
       </section>
     </main>

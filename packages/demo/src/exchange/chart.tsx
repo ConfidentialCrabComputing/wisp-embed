@@ -1,13 +1,15 @@
 /* The candle chart, drawn as plain SVG. What the assistant draws (levels, a scenario) is amber; the market is green and red. */
+import { useEffect, useRef, useState } from "react";
 import { averageSeries, candlesOf, rangeSessions } from "./market.js";
 import type { Market } from "./market.js";
 
-const width = 960;
-const height = 440;
+// The chart is drawn one to one: its box is 540 high with a border, and as wide as the column gives it.
+const height = 538;
+const firstWidth = 782;
 const axis = 64;
 const top = 16;
 const bottom = 24;
-const averageColors: Record<number, string> = { 20: "#7db8ff", 50: "#c79bff" };
+export const averageColors: Record<number, string> = { 20: "#7aa7ff", 50: "#c79bff" };
 
 function points(pairs: [number, number][]): string {
   return pairs.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
@@ -21,6 +23,23 @@ function candleClass(open: number, close: number): string {
 }
 
 export function Chart({ market }: { market: Market }) {
+  const box = useRef<SVGSVGElement>(null);
+  const [width, setWidth] = useState(firstWidth);
+
+  useEffect(() => {
+    const element = box.current;
+    if (!element) {
+      return undefined;
+    }
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry && entry.contentRect.width > 0) {
+        setWidth(entry.contentRect.width);
+      }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
   const all = candlesOf(market.symbol);
   const sessions = rangeSessions[market.range];
   const first = all.length - sessions;
@@ -47,11 +66,11 @@ export function Chart({ market }: { market: Market }) {
   const scenarioEnd = scenarioPath.at(-1) ?? [0, 0];
 
   return (
-    <svg className="chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${market.symbol} candle chart, ${market.range}`}>
+    <svg ref={box} className="chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${market.symbol} candle chart, ${market.range}`}>
       {grid.map((price) => (
         <g key={price}>
           <line className="gridLine" x1={0} x2={width - axis} y1={y(price)} y2={y(price)} />
-          <text className="axisText" x={width - axis + 8} y={y(price) + 4}>
+          <text className="axisText" x={width - axis + 12} y={y(price) + 4}>
             {price.toFixed(2)}
           </text>
         </g>
@@ -64,7 +83,7 @@ export function Chart({ market }: { market: Market }) {
       {visible.map((candle, index) => (
         <g key={index} className={candleClass(candle.open, candle.close)}>
           <line x1={x(index)} x2={x(index)} y1={y(candle.high)} y2={y(candle.low)} />
-          <rect x={x(index) - slot * 0.32} width={slot * 0.64} y={y(Math.max(candle.open, candle.close))} height={Math.max(1, Math.abs(y(candle.open) - y(candle.close)))} />
+          <rect x={x(index) - slot * 0.285} width={slot * 0.57} rx={1} y={y(Math.max(candle.open, candle.close))} height={Math.max(1, Math.abs(y(candle.open) - y(candle.close)))} />
         </g>
       ))}
 
@@ -126,8 +145,8 @@ export function Chart({ market }: { market: Market }) {
 
       <g className="lastPrice">
         <line x1={0} x2={width - axis} y1={y(last)} y2={y(last)} />
-        <rect x={width - axis} y={y(last) - 10} width={axis} height={20} rx={3} />
-        <text x={width - axis + 8} y={y(last) + 4}>
+        <rect x={width - axis + 2} y={y(last) - 10.5} width={56} height={21} rx={4} />
+        <text x={width - axis + 10} y={y(last) + 4}>
           {last.toFixed(2)}
         </text>
       </g>

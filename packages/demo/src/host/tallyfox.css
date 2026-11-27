@@ -6,13 +6,18 @@ body {
   margin: 0;
   background: #f4f5f2;
   color: #17211c;
-  font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: "Inter", ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   font-size: 14px;
+}
+
+/* The assistant's launcher wears the page's typeface; two classes, to win over the widget's own stylesheet. */
+.wisp-root .wisp-launcher {
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
 .tf-shell {
   display: grid;
-  grid-template-columns: 232px 1fr;
+  grid-template-columns: 216px 1fr;
   min-height: 100vh;
 }
 
@@ -20,7 +25,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding: 24px 16px;
+  padding: 22px 14px 16px;
   background: #13251d;
   color: #d5e2da;
 }
@@ -31,23 +36,35 @@ body {
   gap: 10px;
   padding: 0 8px;
   color: #fff;
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 700;
-  letter-spacing: -0.01em;
 }
 
 .tf-logo-mark {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, #3fa77a, #1f6f50);
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #2f8f68;
   color: #fff;
   font-size: 15px;
 }
 
+.tf-icon {
+  flex-shrink: 0;
+}
+
+.tf-sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .tf-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 9px 12px;
   border-radius: 8px;
   color: #a9bdb2;
@@ -61,6 +78,9 @@ body {
 }
 
 .tf-demo-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin-top: auto;
   padding: 12px;
   border: 1px dashed rgba(255, 255, 255, 0.18);
@@ -70,43 +90,67 @@ body {
   line-height: 1.45;
 }
 
+.tf-demo-note a {
+  align-self: flex-start;
+  color: #a9bdb2;
+  font-weight: 500;
+}
+
 .tf-main {
-  padding: 0 40px 48px;
+  padding: 0 36px 36px;
 }
 
 .tf-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 72px;
+  height: 68px;
 }
 
 .tf-search {
-  width: 340px;
-  padding: 9px 14px;
-  border: 1px solid #dfe3dd;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 320px;
+  padding: 9px 12px;
+  border: 1px solid #e3e6e1;
   border-radius: 10px;
   background: #fff;
   color: #8a948e;
+  font-size: 13.5px;
+}
+
+.tf-search .tf-icon {
+  color: #6b7670;
 }
 
 .tf-user {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   text-align: right;
   font-weight: 600;
+}
+
+.tf-user-text {
+  font-size: 13.5px;
+}
+
+.tf-user-text .tf-muted {
+  margin-top: 1px;
+  font-size: 12px;
 }
 
 .tf-avatar {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   background: #dbe9e1;
   color: #1f6f50;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .tf-muted {
@@ -117,23 +161,27 @@ body {
 
 .tf-page-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  margin: 16px 0 24px;
+  padding: 12px 0 22px;
 }
 
 .tf-page-head h1 {
-  margin: 0 0 4px;
+  margin: 0 0 6px;
   font-size: 26px;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.015em;
 }
 
 .tf-page-head p {
   margin: 0;
+  font-size: 14px;
 }
 
 .tf-button {
-  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px 10px 14px;
   border: 0;
   border-radius: 10px;
   background: #1f6f50;
@@ -146,7 +194,7 @@ body {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 16px;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
 
 .tf-kpi,
@@ -156,15 +204,34 @@ body {
   background: #fff;
 }
 
+/* Keeps the tinted table header inside the card's rounded corners. */
+.tf-card {
+  overflow: hidden;
+}
+
 .tf-kpi {
   padding: 18px 20px;
 }
 
 .tf-kpi-value {
-  margin: 6px 0 4px;
+  margin: 6px 0;
   font-size: 24px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.015em;
+}
+
+.tf-kpi-alert {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tf-kpi-alert::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #b23b25;
 }
 
 .tf-table {
@@ -173,24 +240,30 @@ body {
 }
 
 .tf-table th {
-  padding: 12px 20px;
+  padding: 13px 20px;
   border-bottom: 1px solid #e3e6e1;
+  background: #fafbf9;
   color: #6b7670;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   text-align: left;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
 }
 
 .tf-table td {
-  padding: 14px 20px;
+  padding: 13px 20px;
   border-bottom: 1px solid #eef0ec;
   vertical-align: middle;
 }
 
 .tf-table tr:last-child td {
   border-bottom: 0;
+}
+
+.tf-table .tf-muted {
+  margin-top: 2px;
+  font-size: 12.5px;
 }
 
 .tf-row {
@@ -212,19 +285,21 @@ body {
   background: none;
   color: inherit;
   font: inherit;
-  text-decoration: underline;
-  text-decoration-color: #c9d0ca;
-  text-underline-offset: 3px;
   cursor: pointer;
 }
 
 .tf-mono {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-family: "jetBrainsMono", ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 13px;
+  font-weight: 500;
 }
 
 .tf-client {
   font-weight: 600;
+}
+
+.tf-overdue {
+  color: #b23b25;
 }
 
 .tf-amount {
@@ -267,8 +342,4 @@ body {
   background: #fff3dc;
   color: #8a5a00;
   text-transform: none;
-}
-
-.tf-demo-note a {
-  color: inherit;
 }

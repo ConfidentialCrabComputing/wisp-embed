@@ -7,7 +7,7 @@ import type { FakeMicrophone } from "../../../sdk/tests/helpers/fakeMicrophone.j
 import { call, operatorToken, testDocument } from "../helpers/api.js";
 import { serviceFetch } from "../helpers/sealed.js";
 import { memberAuthConfig } from "../helpers/memberTokens.js";
-import { databaseURL, linkClerkOrganization, startStack } from "../helpers/stack.js";
+import { databaseURL, linkClerkOrganization, startStack, unlinkClerkOrganization } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 const clips = new URL("../../../../evals/dictation/data/clips/", import.meta.url);
@@ -60,6 +60,7 @@ function postClip(bytes: Uint8Array, contentType: string, token: string): Promis
 describe("dictation end to end", () => {
   it("sends the service credential, and X-Wisp-Org only for a Clerk organization ID whose binding verifies under Member sign-in", { timeout: 60_000 }, async () => {
     stack = await startStack({ memberAuth: memberAuthConfig("http://127.0.0.1:1/jwks") });
+    await unlinkClerkOrganization(stack.organization.organizationID);
     await withDictation(true);
     expect(await dictate(webmClip)).toMatchObject({ kind: "text" });
     await linkClerkOrganization(stack.organization.organizationID, randomBytes(32));
@@ -93,7 +94,7 @@ describe("dictation end to end", () => {
   });
 
   it("sends no X-Wisp-Org without Member sign-in, whatever the Organization's binding", { timeout: 60_000 }, async () => {
-    stack = await startStack();
+    stack = await startStack({ memberAuth: undefined });
     await withDictation(true);
     await linkClerkOrganization(stack.organization.organizationID);
     expect(await dictate(webmClip)).toMatchObject({ kind: "text" });

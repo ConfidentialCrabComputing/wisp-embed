@@ -542,7 +542,7 @@ describe("Member authentication outages and disabled configuration", () => {
   });
 
   it("refuses Member tokens and Clerk linkage while Member authentication is not configured", async () => {
-    const disabled = await startStack();
+    const disabled = await startStack({ memberAuth: undefined });
     try {
       expect(
         (

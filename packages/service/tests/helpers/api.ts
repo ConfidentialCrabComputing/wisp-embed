@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { enroll, generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
 import { parseKey } from "../../src/apiKeys.js";
 import { operatorTokenHeader } from "../../src/authentication.js";
@@ -87,6 +88,10 @@ export function testDocument(overrides: Record<string, unknown> = {}): Record<st
     dictation: false,
     ...overrides,
   };
+}
+
+export function newClerkOrganizationID(): string {
+  return `org_${randomBytes(12).toString("hex")}`;
 }
 
 export async function createTestOrganization(serviceURL: string, name = "Example", clerkOrganizationID?: string): Promise<TestOrganization> {

@@ -169,6 +169,14 @@ export function registerTurnRoute(
     if (!conversationID) {
       return http.fail(context, 404, "conversationNotFound");
     }
+    const clerk = await withRetries(() => clerkOrganizationOf(pool, scope.organizationID, dependencies.memberAuth).then((clerkOrganizationID) => ({ clerkOrganizationID })), settleAttempts, settleRetryMs);
+    if (clerk === undefined) {
+      return http.fail(context, 503, "organizationUnavailable");
+    }
+    if (clerk.clerkOrganizationID === undefined) {
+      return http.fail(context, 403, "organizationNotLinked");
+    }
+    const clerkOrganizationID = clerk.clerkOrganizationID;
     const document = admission.assistant.document;
     let model = catalogue.find(document.model);
     if (!model) {
@@ -212,7 +220,6 @@ export function registerTurnRoute(
     const turn = { turnID: accepted.turnID, messageID: note.messageID };
     const drop = () => runningTurns.exclusive(key, async () => runningTurns.drop(key, note.noteID));
     const produce = async (send: Send): Promise<void> => {
-      const clerkOrganizationID = await withRetries(() => clerkOrganizationOf(pool, scope.organizationID, dependencies.memberAuth), settleAttempts, settleRetryMs);
       const call = { proxy: dependencies.proxy, model, assistantID: admission.assistant.assistantID, clerkOrganizationID };
       const remainingMs = Math.max(0, Math.floor(dependencies.turnMaxMs - (performance.now() - note.reservedAt)));
       const signal = AbortSignal.timeout(remainingMs);

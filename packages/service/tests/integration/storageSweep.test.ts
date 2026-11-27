@@ -8,7 +8,7 @@ import { createKeyring, deriveKey } from "../../src/rootKey.js";
 import { StoredDataIntegrityError } from "../../src/sealedBox.js";
 import type { RunningService } from "../../src/service.js";
 import { sealSessionToken, sessionTokenPurpose } from "../../src/sessionTokens.js";
-import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument } from "../helpers/api.js";
+import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument, newClerkOrganizationID } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
 import type { FakeProxy } from "../helpers/fakeProxy.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
@@ -76,7 +76,7 @@ describe("what PostgreSQL holds", () => {
     const service = await start();
     const queries = recordQueries();
     try {
-      const organization = await createTestOrganization(service.url, markers.organization);
+      const organization = await createTestOrganization(service.url, markers.organization, newClerkOrganizationID());
       const key = organization.apiKey.key;
       await createTestKey(service.url, key, { name: markers.apiKey, assistantIDs: null });
       const prompt = { template: `${markers.prompt} for the {{plan}} plan.`, variables: ["plan"] };
@@ -128,7 +128,7 @@ describe("what PostgreSQL holds", () => {
     const service = await start();
     const hashes: string[] = [];
     for (const name of ["First", "Second"]) {
-      const key = (await createTestOrganization(service.url, name)).apiKey.key;
+      const key = (await createTestOrganization(service.url, name, newClerkOrganizationID())).apiKey.key;
       for (const assistantName of ["a", "b"]) {
         const { assistantID } = await createTestAssistant(service.url, key, testDocument({ name: assistantName }));
         const client = createAssistantClient({ verification: "off", serviceURL: service.url, assistantID, getSessionToken: () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID, endUserID: "shared-end-user" }) });
@@ -146,7 +146,7 @@ describe("what PostgreSQL holds", () => {
 
   it("reads everything back after a restart with the same root, and nothing with another root", async () => {
     const before = await start();
-    const organization = await createTestOrganization(before.url, "Restarted");
+    const organization = await createTestOrganization(before.url, "Restarted", newClerkOrganizationID());
     const key = organization.apiKey.key;
     const { assistantID } = await createTestAssistant(before.url, key);
     const subject = { organizationID: organization.organizationID, assistantID, endUserID: "restarted-end-user", promptVariables: { plan: "pro" } };

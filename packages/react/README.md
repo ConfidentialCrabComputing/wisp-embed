@@ -2,6 +2,8 @@
 
 React bindings for the framework-free SDK (`@wisp-embed/sdk`): a provider and hooks, no UI components. Names and shapes follow `@elevenlabs/react@1.23.1` wherever the concept matches, so one interface can sit in front of either provider. Peer dependency: React `^18.3.0 || ^19.0.0` (tested on 18.3 and 19).
 
+For Organizations: [guide for AI coding agents](../../docs/organizations/agent-guide.md), [quick start](../../docs/organizations/quick-start.md), [integration requirements](../../docs/organizations/integration-requirements.md) and [the guarantee](../../docs/organizations/guarantee.md).
+
 ```tsx
 import { ConversationProvider } from "@wisp-embed/react/conversationProvider";
 import { useConversation } from "@wisp-embed/react/useConversation";

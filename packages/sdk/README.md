@@ -2,6 +2,8 @@
 
 The browser client of the Wisp Embed service. Every request goes through the service's encrypted channel (`packages/service/README.md`, "Encrypted channel").
 
+For Organizations: [guide for AI coding agents](../../docs/organizations/agent-guide.md), [quick start](../../docs/organizations/quick-start.md), [integration requirements](../../docs/organizations/integration-requirements.md) and [the guarantee](../../docs/organizations/guarantee.md).
+
 ```ts
 const client = createAssistantClient({ serviceURL, assistantID, getSessionToken });
 const conversation = client.startConversation({ contextualUpdates: ["On the invoices page"] }); // no request

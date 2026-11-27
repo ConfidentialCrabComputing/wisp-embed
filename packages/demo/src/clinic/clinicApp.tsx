@@ -4,7 +4,23 @@ import { cancelAppointment, clearHighlights, flagOf, knownResult, patient, range
 import type { Highlight, LabResult, Marker } from "./clinic.js";
 import { dayText } from "./clinicCase.js";
 
-const navigation = ["Results", "Visits", "Messages", "Prescriptions"];
+/* Each entry of the navigation with the path of its icon, drawn on a 24px grid. */
+const navigation = [
+  ["Results", "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"],
+  ["Visits", "M8 2v4M16 2v4M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 10h18"],
+  ["Messages", "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
+  ["Prescriptions", "M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M10 3h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9 12h6M9 16h4"],
+] as const;
+
+const pill = "m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7zM8.5 8.5l7 7";
+
+function Icon({ path }: { path: string }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={path} />
+    </svg>
+  );
+}
 
 function navClass(index: number): string {
   if (index === 0) {
@@ -81,12 +97,15 @@ export function ClinicApp({ chat }: { chat: ReactNode }) {
     <div className="jh">
       <aside className="jhSide">
         <div className="jhBrand">
-          <span className="jhSprig" />
+          <span className="jhBrandMark">
+            <Icon path={pill} />
+          </span>
           Juniper Health
         </div>
         <nav>
-          {navigation.map((item, index) => (
+          {navigation.map(([item, icon], index) => (
             <span key={item} className={navClass(index)}>
+              <Icon path={icon} />
               {item}
             </span>
           ))}

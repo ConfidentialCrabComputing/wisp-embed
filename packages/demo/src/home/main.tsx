@@ -1,10 +1,26 @@
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { cases } from "../cases.js";
 import type { DemoCase } from "../cases.js";
 import { loadConfig } from "../demoConfig.js";
-import { caseArt } from "./art.js";
+import arrow from "./assets/arrow.svg";
+import chevron from "./assets/chevron-prev.svg";
+import circleCheck from "./assets/circle-check.svg";
+import footerLogo from "./assets/footer-logo.svg";
+import glowBottom from "./assets/glow-bottom.svg";
+import glowTop from "./assets/glow-top.svg";
+import illoPageDoesIt from "./assets/illo-page-does-it.svg";
+import illoPrivateBrain from "./assets/illo-private-brain.svg";
+import illoYouAsk from "./assets/illo-you-ask.svg";
+import linkedin from "./assets/linkedin.svg";
+import lock from "./assets/lock.svg";
+import wispLogo from "./assets/wisp-logo.svg";
+import x from "./assets/x.svg";
+import { calloutLabels, shots } from "./shots.js";
 import "../wisp.css";
 import "./home.css";
+
+const checks = ["Nobody can read the chat", "Runs your page’s own functions", "No AI code in your product"];
 
 const steps = [
   ["The browser checks the enclave", "Before a word leaves the page, the SDK verifies the hardware it talks to. Nobody else can read the conversation: not you, not Wisp, not the model provider."],
@@ -12,82 +28,268 @@ const steps = [
   ["Your backend only mints tokens", "One route with an API key. No model keys, no prompts in the bundle, no AI code in your product."],
 ];
 
-/* The idea as one example, read left to right: you ask, the brain in the enclave decides, the page does it. */
-function Diagram() {
+/* The footer keeps the design's layout with the links the main site really has, as usewisp.io does. */
+const site = "https://usewisp.io";
+const footerColumns = [
+  {
+    title: "Product",
+    links: [
+      ["Features", `${site}/#features`],
+      ["How it works", `${site}/#how-it-works`],
+      ["Pricing", `${site}/#pricing`],
+      ["FAQ", `${site}/#faq`],
+      ["Blog", `${site}/blog`],
+    ],
+  },
+  {
+    title: "Legal",
+    links: [
+      ["Privacy Policy", `${site}/privacy`],
+      ["Terms of Service", `${site}/terms`],
+    ],
+  },
+];
+const socials = [
+  ["X", "https://x.com/usewisp_io", x],
+  ["LinkedIn", "https://www.linkedin.com/company/usewisp/", linkedin],
+];
+
+function Header({ demo }: { demo: string }) {
   return (
-    <div className="diagram" aria-label="You ask, the private brain decides which function to call, and your page runs it">
-      <div className="beat">
-        <span className="beatLabel">You ask</span>
-        <span className="bubble">Show the key levels</span>
+    <header className="siteHeader">
+      <a className="brand" href="/" aria-label="Wisp Embed">
+        <img src={wispLogo} alt="" />
+        <span>Embed</span>
+      </a>
+      <nav>
+        <a href="#how">How it works</a>
+        <a href="#demos">Demos</a>
+      </nav>
+      <a className="headerButton" href={demo}>
+        Open a demo
+      </a>
+    </header>
+  );
+}
+
+/* One product at a time, with the three beats of the idea pinned on it. */
+function Slider({ slides }: { slides: DemoCase[] }) {
+  const [index, setIndex] = useState(0);
+  const item = slides[index];
+  const shot = item && shots[item.key];
+  if (!item || !shot) {
+    return null;
+  }
+  const step = (by: number) => setIndex((index + by + slides.length) % slides.length);
+  return (
+    <div className="slider">
+      <div className="tabs" role="tablist" aria-label="Demos">
+        {slides.map((slide, at) => (
+          <button key={slide.key} type="button" role="tab" aria-selected={at === index} onClick={() => setIndex(at)}>
+            {shots[slide.key]?.tab}
+          </button>
+        ))}
       </div>
-      <span className="arrow" />
-      <div className="beat beatBrain">
-        <span className="beatLabel">Private brain</span>
-        <svg className="lock" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" strokeWidth="2" />
-          <rect x="4" y="10" width="16" height="11" rx="2.5" fill="currentColor" />
-        </svg>
+      <div className="shot">
+        {/* ponytail: only the open slide is loaded, so a new tab shows after its picture arrives; preload the rest if that shows */}
+        <img key={item.key} className="shotImage" src={shot.slide} alt={`${item.title}: ${item.line}`} />
+        {shot.callouts.map(([left, top], at) => (
+          <span key={at} className="callout" style={{ left: `${left / 9.2}%`, top: `${top / 5.75}%` }}>
+            <b>{at + 1}</b>
+            {calloutLabels[at]}
+          </span>
+        ))}
+        <button type="button" className="slideStep previous" aria-label="Previous demo" onClick={() => step(-1)}>
+          <img src={chevron} alt="" />
+        </button>
+        <button type="button" className="slideStep next" aria-label="Next demo" onClick={() => step(1)}>
+          <img src={chevron} alt="" />
+        </button>
       </div>
-      <span className="arrow" />
-      <div className="beat">
-        <span className="beatLabel">Your page does it</span>
-        <svg className="miniChart" viewBox="0 0 120 56" aria-hidden="true">
-          {[14, 30, 46, 62, 78, 94, 108].map((x, index) => (
-            <rect key={x} className="miniCandle" x={x - 4} y={34 - index * 3 - (index % 2) * 6} width="8" height={12 + (index % 3) * 4} rx="1" />
-          ))}
-          <line className="miniLevel" pathLength={1} x1="2" x2="118" y1="14" y2="14" />
-        </svg>
-        <code>drawLevels()</code>
+      <div className="caption">
+        <div>
+          <p className="captionTitle">
+            {item.title}
+            <span className="tag">{item.kind}</span>
+          </p>
+          <p className="captionLine">{item.line}</p>
+        </div>
+        <a className="captionButton" href={item.path}>
+          Try this demo live →
+        </a>
       </div>
     </div>
   );
 }
 
-function Card({ item, index }: { item: DemoCase; index: number }) {
+function Hero({ available, demo }: { available: DemoCase[]; demo: string }) {
   return (
-    <a className="case" href={item.path} style={{ animationDelay: `${0.15 + index * 0.08}s` }}>
-      <span className="caseArt">
-        {caseArt[item.key]}
-      </span>
+    <section className="hero">
+      <div className="heroBackground" aria-hidden="true">
+        <div className="backgroundTop">
+          <img className="glow" src={glowTop} alt="" />
+          <span className="hairlines" />
+        </div>
+        <div className="backgroundBottom">
+          <img className="glow" src={glowBottom} alt="" />
+          <span className="dither" />
+          <span className="hairlines" />
+        </div>
+        <span className="fade" />
+      </div>
+      <Header demo={demo} />
+      <div className="heroText">
+        <h1>
+          A <em>private</em> brain
+          <br />
+          for your product.
+        </h1>
+        <p className="heroLede">An AI assistant that works by calling your page’s own functions, inside an enclave nobody can read.</p>
+        <ul className="checks">
+          {checks.map((check) => (
+            <li key={check}>
+              <img src={circleCheck} alt="" />
+              {check}
+            </li>
+          ))}
+        </ul>
+        <a className="pill brandPill" href="#demos">
+          See the live demos
+        </a>
+      </div>
+      <Slider slides={available.filter((item) => shots[item.key])} />
+    </section>
+  );
+}
+
+function Heading({ eyebrow, title, lede }: { eyebrow: string; title: string; lede: string }) {
+  return (
+    <div className="heading">
+      <p className="headingEyebrow">{eyebrow}</p>
+      <h2>{title}</h2>
+      <p className="headingLede">{lede}</p>
+    </div>
+  );
+}
+
+/* The idea as one example, read left to right: you ask, the brain in the enclave decides, the page does it. */
+function HowItWorks() {
+  return (
+    <section className="section" id="how">
+      <Heading eyebrow="How it works" title="The page has the last word" lede="The model runs in sealed hardware and can only ask your page to do things. Three parts make that work." />
+      <div className="flow" aria-label="You ask, the private brain decides which function to call, and your page runs it">
+        <div className="beat">
+          <p className="beatLabel">You ask</p>
+          <div className="illo">
+            <img src={illoYouAsk} alt="" />
+            <span className="illoAsk">Show the key levels</span>
+          </div>
+        </div>
+        <img className="flowArrow" src={arrow} alt="" />
+        <div className="enclave">
+          <p className="enclaveLabel">
+            <img src={lock} alt="" />
+            Sealed hardware (enclave)
+          </p>
+          <div className="beat">
+            <p className="beatLabel">Private brain</p>
+            <div className="illo">
+              <img src={illoPrivateBrain} alt="" />
+            </div>
+          </div>
+        </div>
+        <img className="flowArrow" src={arrow} alt="" />
+        <div className="beat">
+          <p className="beatLabel">Your page does it</p>
+          <div className="illo">
+            <img src={illoPageDoesIt} alt="" />
+            <code className="illoCall">drawLevels()</code>
+          </div>
+        </div>
+      </div>
+      <ol className="steps">
+        {steps.map(([title, text], index) => (
+          <li key={title}>
+            <span className="stepNumber">0{index + 1}</span>
+            <h3>{title}</h3>
+            <p>{text}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Card({ item }: { item: DemoCase }) {
+  const preview = shots[item.key]?.preview;
+  return (
+    <a className="case" href={item.path}>
+      {preview && <img className="casePreview" src={preview} alt="" loading="lazy" />}
       <span className="caseBody">
-        <span className="caseKind">{item.kind}</span>
+        <span className="tag">{item.kind}</span>
         <span className="caseTitle">{item.title}</span>
         <span className="caseLine">{item.line}</span>
-        <span className="caseOpen">Try it →</span>
+        <span className="caseOpen">Open demo →</span>
       </span>
     </a>
   );
 }
 
-function Home({ available }: { available: DemoCase[] }) {
+function Footer() {
   return (
-    <main className="home">
-      <header className="hero">
-        <div>
-          <p className="eyebrow">Wisp Embed · live demos</p>
-          <h1>
-            A private brain
-            <br />
-            for your product.
-          </h1>
-          <p className="heroText">An AI assistant that works by calling your page's own functions, inside an enclave nobody can read.</p>
+    <footer className="siteFooter">
+      <div className="footerColumns">
+        <div className="footerBrand">
+          <img src={footerLogo} alt="Wisp" />
+          <p>AI that keeps your secrets. Private by architecture, not by policy.</p>
+          <div className="footerSocials">
+            {socials.map(([name, href, icon]) => (
+              <a key={name} href={href} aria-label={`Wisp on ${name}`}>
+                <img src={icon} alt="" />
+              </a>
+            ))}
+          </div>
         </div>
-        <Diagram />
-      </header>
-      <section className="steps">
-        {steps.map(([title, text], index) => (
-          <div key={title} className="step">
-            <span className="stepNumber">{index + 1}</span>
-            <h3>{title}</h3>
-            <p>{text}</p>
+        {footerColumns.map((column) => (
+          <div key={column.title} className="footerColumn">
+            <h3>{column.title}</h3>
+            <ul>
+              {column.links.map(([label, href]) => (
+                <li key={label}>
+                  <a href={href}>{label}</a>
+                </li>
+              ))}
+            </ul>
           </div>
         ))}
+      </div>
+      <p className="footerCopyright">© 2026 WISP. All rights reserved.</p>
+    </footer>
+  );
+}
+
+function Home({ available }: { available: DemoCase[] }) {
+  const demo = available[0]?.path ?? "#demos";
+  return (
+    <main className="home">
+      <Hero available={available} demo={demo} />
+      <HowItWorks />
+      <section className="section" id="demos">
+        <Heading eyebrow="Live demos" title="See it inside five products" lede="Five made-up products, each with Wisp built in. Open one and talk to it." />
+        <div className="cases">
+          {available.map((item) => (
+            <Card key={item.key} item={item} />
+          ))}
+        </div>
       </section>
-      <section className="cases">
-        {available.map((item, index) => (
-          <Card key={item.key} item={item} index={index} />
-        ))}
+      <section className="closing">
+        <h2>A private brain for your product</h2>
+        <p>One route with an API key. No model keys, no prompts in the bundle, no AI code in your product.</p>
+        <a className="pill brandPill" href={demo}>
+          Open a demo
+        </a>
       </section>
+      <Footer />
     </main>
   );
 }

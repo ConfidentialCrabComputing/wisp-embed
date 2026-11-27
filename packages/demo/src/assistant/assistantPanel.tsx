@@ -195,13 +195,15 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
           disabled={!draft.trim() || isReplying}
           aria-label="Send"
         >
-          ↑
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 19V5M5 12l7-7 7 7" />
+          </svg>
         </button>
       </form>
       <footer className="wisp-footer">
         <span>Powered by</span>
         <span className="wisp-footer-mark" role="img" aria-label="Wisp" />
-        <span className="wisp-footer-sep">·</span>
+        <span>·</span>
         <span>AI that keeps your secrets.</span>
       </footer>
     </section>

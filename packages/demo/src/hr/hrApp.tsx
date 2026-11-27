@@ -154,6 +154,9 @@ export function HrApp({ chat }: { chat: ReactNode }) {
                   <button key={policy.id} type="button" className="fhPage" onClick={() => showPolicy(policy.id)}>
                     <b>{policy.title}</b>
                     <small>{policy.about}</small>
+                    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                      <path d="M6.75 13.5L11.25 9L6.75 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
                   </button>
                 ))}
               </div>

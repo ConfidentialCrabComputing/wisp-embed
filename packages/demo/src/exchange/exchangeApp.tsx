@@ -1,7 +1,7 @@
 /* Northbook, a made-up trading terminal. Its buttons call the same functions of market.ts that the assistant's tools call. */
 import { useEffect } from "react";
-import type { ReactNode } from "react";
-import { Chart } from "./chart.js";
+import type { CSSProperties, ReactNode } from "react";
+import { averageColors, Chart } from "./chart.js";
 import { usd } from "./exchangeCase.js";
 import { averageLengths, clearDrawings, dayChange, dismissNotice, instruments, lastPrice, portfolio, ranges, removeAlert, showChart, tick, useMarket } from "./market.js";
 import type { Market } from "./market.js";
@@ -40,15 +40,21 @@ function Watchlist({ market }: { market: Market }) {
       <h2>Watchlist</h2>
       {instruments.map((instrument) => (
         <button type="button" key={instrument.symbol} className={classes("watchRow", instrument.symbol === market.symbol, "on")} onClick={() => showChart(instrument.symbol)}>
-          <span className="watchSymbol">{instrument.symbol}</span>
-          <span className="watchPrice">{lastPrice(instrument.symbol).toFixed(2)}</span>
-          <span className="watchName">{instrument.name}</span>
-          <Change percent={dayChange(instrument.symbol)} />
+          <span className="watchMark" />
+          <span className="watchPair grow">
+            <span className="watchSymbol">{instrument.symbol}</span>
+            <span className="watchName">{instrument.name}</span>
+          </span>
+          <span className="watchPair end">
+            <span className="watchPrice">{lastPrice(instrument.symbol).toFixed(2)}</span>
+            <Change percent={dayChange(instrument.symbol)} />
+          </span>
         </button>
       ))}
-      <p className="nbNote">
-        A made-up exchange for a Wisp Embed demo. Prices are generated in this page; nothing here is real. <a href="/">← All demos</a>
-      </p>
+      <div className="nbNote">
+        <p>A made-up exchange for a Wisp Embed demo. Prices are generated in this page; nothing here is real.</p>
+        <a href="/">← All demos</a>
+      </div>
     </aside>
   );
 }
@@ -141,7 +147,10 @@ export function ExchangeApp({ chat }: { chat: ReactNode }) {
     <div className="nb">
       <header className="nbTop">
         <span className="nbBrand">
-          <span className="nbMark" />
+          <svg className="nbMark" viewBox="0 0 16 16" aria-hidden="true">
+            <rect width="16" height="16" rx="3" />
+            <path d="M4 12V4l8 8V4" />
+          </svg>
           Northbook
         </span>
         <span className="nbLive">
@@ -162,22 +171,32 @@ export function ExchangeApp({ chat }: { chat: ReactNode }) {
             <Change percent={dayChange(market.symbol)} />
           </div>
           <div className="nbControls">
-            {ranges.map((range) => (
-              <button type="button" key={range} className={classes("chip", range === market.range, "on")} onClick={() => showChart(market.symbol, range)}>
-                {range}
-              </button>
-            ))}
-            <span className="nbGap" />
-            {averageLengths.map((length) => (
-              <button type="button" key={length} className={classes("chip", market.averages.includes(length), "on")} onClick={() => showChart(market.symbol, undefined, toggled(market.averages, length))}>
-                MA {length}
-              </button>
-            ))}
-            {drawings > 0 && (
-              <button type="button" className="chip drawn" onClick={() => clearDrawings()}>
-                Clear the assistant's drawings
-              </button>
-            )}
+            <div className="nbRange">
+              {ranges.map((range) => (
+                <button type="button" key={range} className={classes("segment", range === market.range, "on")} onClick={() => showChart(market.symbol, range)}>
+                  {range}
+                </button>
+              ))}
+            </div>
+            <div className="nbAverages">
+              {averageLengths.map((length) => (
+                <button
+                  type="button"
+                  key={length}
+                  className={classes("chip", market.averages.includes(length), "on")}
+                  style={{ "--ma": averageColors[length] } as CSSProperties}
+                  onClick={() => showChart(market.symbol, undefined, toggled(market.averages, length))}
+                >
+                  <span className="chipSwatch" />
+                  MA {length}
+                </button>
+              ))}
+              {drawings > 0 && (
+                <button type="button" className="chip drawn" onClick={() => clearDrawings()}>
+                  Clear the assistant's drawings
+                </button>
+              )}
+            </div>
           </div>
         </div>
         <Chart market={market} />

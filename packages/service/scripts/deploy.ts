@@ -208,6 +208,24 @@ function gh(args: string[]): { ok: boolean; out: string } {
   return { ok: result.status === 0, out: `${result.stdout}${result.stderr}` };
 }
 
+function sortedKeys(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(sortedKeys);
+  }
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys((value as Record<string, unknown>)[key])]));
+  }
+  return value;
+}
+
+/**
+ * The compose hash of a manifest, as Phala computes it: SHA-256 of the JSON
+ * with sorted keys and arrays in their own order.
+ */
+function manifestHash(manifest: Manifest): string {
+  return createHash("sha256").update(JSON.stringify(sortedKeys(manifest))).digest("hex");
+}
+
 function releaseTag(composeHash: string): string {
   return `compose-${composeHash}`;
 }
@@ -301,12 +319,26 @@ async function main(): Promise<void> {
   if (!sameEnvNames) {
     trace("allowed_envs", { from: current.allowed_envs, to: envNames });
   }
-  const manifest: Manifest = { ...current, docker_compose_file: compose, allowed_envs: envNames };
+  // The same names stay in the instance's own order: the hash covers it.
+  // Other names are sent with update_env_vars: without it Phala keeps the
+  // instance's allowed_envs and ignores the list in the manifest.
+  const manifest: Manifest = { ...current, docker_compose_file: compose };
+  const envNamesChange: { update_env_vars?: true } = {};
+  if (!sameEnvNames) {
+    manifest.allowed_envs = envNames;
+    envNamesChange.update_env_vars = true;
+  }
   let composeHash = cvm.compose_hash;
   if (compose !== current.docker_compose_file || !sameEnvNames) {
     // Registers the compose with Phala and returns its hash; the instance
     // keeps running what it runs until the compose_file change below.
-    composeHash = (await phala<{ compose_hash: string }>("POST", `/cvms/${cvm.vm_uuid}/compose_file/provision`, manifest)).compose_hash;
+    composeHash = (await phala<{ compose_hash: string }>("POST", `/cvms/${cvm.vm_uuid}/compose_file/provision`, { ...manifest, ...envNamesChange })).compose_hash;
+    // Phala answers with the hash of what it registered, which is not always
+    // what it was sent. Nothing is stopped yet, so a difference ends the run.
+    const expected = manifestHash(manifest);
+    if (composeHash !== expected) {
+      throw new Error(`Phala registered the compose ${composeHash}, not the manifest of this run (${expected}): it changed the manifest, the env names included. Nothing was stopped or changed`);
+    }
   }
   trace("compose_hash", { composeHash, imageDigest: digest });
 
@@ -372,7 +404,7 @@ async function main(): Promise<void> {
   if (composeHash === cvm.compose_hash) {
     await change(cvm, "PATCH", "/envs", { encrypted_env: silentEnv, env_keys: envNames });
   } else {
-    await change(cvm, "PATCH", "/compose_file", { compose_hash: composeHash, encrypted_env: silentEnv, env_keys: envNames });
+    await change(cvm, "PATCH", "/compose_file", { compose_hash: composeHash, encrypted_env: silentEnv, env_keys: envNames, ...envNamesChange });
     // Phala applies the compose after it answers. Starting the instance
     // before that starts the old image.
     const deadline = performance.now() + 5 * 60_000;

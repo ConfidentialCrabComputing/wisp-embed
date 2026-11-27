@@ -1,6 +1,9 @@
-# Integration requirements
+---
+description: "The six things an Organization must do for the guarantee to hold, none of them enforced by the service, each with the reason it matters."
+sidebar_label: "Integration requirements"
+---
 
-> The six things an Organization must do for the guarantee to hold, none of them enforced by the service, each with the reason it matters.
+# Integration requirements
 
 What an Organization must do for [the guarantee](guarantee.md) to hold. **None of these is enforced by the service.** The service cannot see the Organization's UI, API or data, so each one is the Organization's responsibility, and skipping one breaks the guarantee for that Organization's End Users only.
 

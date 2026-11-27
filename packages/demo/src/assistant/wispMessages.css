@@ -266,3 +266,36 @@
 .wisp-dictate:disabled {
   opacity: 0.5;
 }
+
+/* Transcribing: a spinner in place of the microphone, at full strength, and the composer pulses until the text lands. */
+.wisp-dictate-transcribing:disabled {
+  opacity: 1;
+  background: #ffe6bf;
+  color: #5b3b00;
+}
+
+.wisp-dictate-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: wisp-spin 700ms linear infinite;
+}
+
+@keyframes wisp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.wisp-composer:has(.wisp-dictate-transcribing) {
+  border-color: #d9b878;
+  animation: wisp-transcribing 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes wisp-transcribing {
+  to {
+    box-shadow: 0 0 0 3px rgba(255, 193, 109, 0.35);
+  }
+}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import type { ConversationStatus } from "@wisp-embed/react/conversationStatus";
 import { useConversation } from "@wisp-embed/react/useConversation";
+import { useDictation } from "@wisp-embed/react/useDictation";
 import { DictationButton } from "./dictationButton.js";
 import { HistoryList } from "./historyList.js";
 import { AttachButton, messageProblem, PendingImages } from "./imageAttachments.js";
@@ -52,6 +53,11 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
   const [images, setImages] = useState<File[]>([]);
   const [problem, setProblem] = useState<string>();
   const widgetCase = useWidgetCase();
+  const transcribing = useDictation().status === "transcribing";
+  let placeholder = widgetCase.placeholder;
+  if (transcribing) {
+    placeholder = "Transcribing your recording…";
+  }
   const viewing = useSharedContext(conversationID, sendContextualUpdate);
 
   useEffect(() => {
@@ -183,12 +189,14 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
         <textarea
           value={draft}
           rows={1}
-          placeholder={widgetCase.placeholder}
+          placeholder={placeholder}
+          readOnly={transcribing}
+          aria-busy={transcribing}
           aria-label="Message"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
         />
-        {capabilities?.dictation && <DictationButton onText={setDraft} />}
+        {capabilities?.dictation !== false && <DictationButton ready={capabilities !== undefined} onText={setDraft} />}
         <button
           type="submit"
           className="wisp-send"

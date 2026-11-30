@@ -66,6 +66,13 @@ export function registerDictationRoute(
     if (seconds > maxClipSeconds) {
       return http.fail(context, 413, "clipTooLong");
     }
+    const organization = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((clerkOrganizationID) => ({ clerkOrganizationID })), recordAttempts, recordRetryMs);
+    if (!organization) {
+      return http.fail(context, 502, "dictationUnavailable");
+    }
+    if (organization.clerkOrganizationID === undefined) {
+      return http.fail(context, 403, "organizationNotLinked");
+    }
     const key = `${scope.organizationID}/${scope.endUserHash.toString("hex")}`;
     if (running.has(key)) {
       return http.fail(context, 409, "dictationInProgress");
@@ -73,13 +80,6 @@ export function registerDictationRoute(
     running.add(key);
     try {
       const dictationID = randomUUID();
-      const organization = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((clerkOrganizationID) => ({ clerkOrganizationID })), recordAttempts, recordRetryMs);
-      if (!organization) {
-        return http.fail(context, 502, "dictationUnavailable");
-      }
-      if (organization.clerkOrganizationID === undefined) {
-        return http.fail(context, 403, "organizationNotLinked");
-      }
       const result = await transcribe(dependencies.proxy, dependencies.transcription, { mediaType, bytes: new Uint8Array(bytes) }, context.req.raw.signal, organization.clerkOrganizationID);
       if (result.kind === "busy") {
         context.header("retry-after", String(result.retryAfterSeconds));

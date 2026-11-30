@@ -17,10 +17,16 @@ import "./knowledge.css";
 import "./rowActions.css";
 import "./hoverStates.css";
 import "./responsive.css";
+import "./copilot.css";
+import { copilotSettings } from "./copilot.js";
 
 const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as
   string | undefined;
 const serviceURL = import.meta.env.VITE_SERVICE_URL as string | undefined;
+const copilot = copilotSettings(
+  import.meta.env.VITE_COPILOT_ASSISTANT_ID as string | undefined,
+  import.meta.env.VITE_COPILOT_TOKEN_URL as string | undefined,
+);
 const root = document.getElementById("root");
 
 if (!publishableKey || !serviceURL || !root) {
@@ -32,7 +38,7 @@ if (!publishableKey || !serviceURL || !root) {
 createRoot(root).render(
   <StrictMode>
     <ClerkProvider publishableKey={publishableKey} appearance={clerkAppearance}>
-      <Console serviceURL={serviceURL} />
+      <Console serviceURL={serviceURL} copilot={copilot} />
     </ClerkProvider>
   </StrictMode>,
 );

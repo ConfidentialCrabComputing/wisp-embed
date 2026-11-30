@@ -16,6 +16,8 @@
     "@clerk/react": "^6.19.5",
     "@fontsource/noto-sans": "^5.3.0",
     "@fontsource/roboto-mono": "^5.3.0",
+    "@usewisp/embed-protocol": "workspace:*",
+    "@usewisp/embed-react": "workspace:*",
     "@usewisp/embed-sdk": "workspace:*",
     "react": "19.2.9",
     "react-dom": "19.2.9"

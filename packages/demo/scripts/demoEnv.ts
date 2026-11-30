@@ -21,6 +21,7 @@ export type DemoEnv = Record<EnvName, string>;
 export interface DemoOptions {
   env: DemoEnv;
   realModel: boolean;
+  copilot: boolean;
 }
 
 export function readDemoOptions(args: string[]): DemoOptions {
@@ -29,6 +30,7 @@ export function readDemoOptions(args: string[]): DemoOptions {
     options: {
       "env-file": { type: "string" },
       "real-model": { type: "boolean" },
+      copilot: { type: "boolean" },
     },
     allowPositionals: true,
   });
@@ -59,5 +61,6 @@ export function readDemoOptions(args: string[]): DemoOptions {
       ...env,
     } as DemoEnv,
     realModel,
+    copilot: values.copilot === true,
   };
 }

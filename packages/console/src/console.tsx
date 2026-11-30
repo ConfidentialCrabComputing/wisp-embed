@@ -8,6 +8,8 @@ import {
 import { createManagementClient } from "@usewisp/embed-sdk/managementClient";
 import { useRef } from "react";
 import { ConsoleSidebar } from "./consoleSidebar.js";
+import { Copilot } from "./copilot.js";
+import type { CopilotSettings } from "./copilot.js";
 import { useRoute } from "./consoleRoutes.js";
 import { MembersScreen } from "./membersScreen.js";
 import { OrganizationConsole } from "./organizationConsole.js";
@@ -49,6 +51,7 @@ function tokenOrganizationID(token: string): unknown {
 export interface ConsoleProps {
   serviceURL: string;
   fetch?: typeof globalThis.fetch;
+  copilot?: CopilotSettings;
 }
 
 export function Console(props: ConsoleProps) {
@@ -69,7 +72,7 @@ export function Console(props: ConsoleProps) {
   );
 }
 
-function SignedInConsole({ serviceURL, fetch }: ConsoleProps) {
+function SignedInConsole({ serviceURL, fetch, copilot }: ConsoleProps) {
   const { getToken } = useAuth();
   const { organization } = useOrganization();
   const organizationID = organization?.id;
@@ -99,22 +102,33 @@ function SignedInConsole({ serviceURL, fetch }: ConsoleProps) {
       <OrganizationSwitcher hidePersonal />
     </section>
   );
+  const createClient = () =>
+    createManagementClient({
+      serviceURL,
+      getCredential,
+      verification: verificationFor(serviceURL),
+      fetch,
+    });
   if (organization) {
     content = (
       <div key={organization.id} className="console-view">
         <OrganizationConsole
           route={route}
           navigate={navigate}
-          createClient={() =>
-            createManagementClient({
-              serviceURL,
-              getCredential,
-              verification: verificationFor(serviceURL),
-              fetch,
-            })
-          }
+          createClient={createClient}
         />
         {route.view === "members" && <MembersScreen />}
+        {copilot && (
+          <Copilot
+            settings={copilot}
+            serviceURL={serviceURL}
+            verification={verificationFor(serviceURL)}
+            fetch={fetch}
+            getCredential={getCredential}
+            createClient={createClient}
+            navigate={navigate}
+          />
+        )}
       </div>
     );
   }

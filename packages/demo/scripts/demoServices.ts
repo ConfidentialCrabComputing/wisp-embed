@@ -12,6 +12,8 @@ import {
 import { textReply } from "../../service/tests/helpers/tools.js";
 import type { ChatRequest } from "../../service/tests/helpers/tools.js";
 import type { DemoEnv } from "./demoEnv.js";
+import { copilotMarker } from "./copilotProvision.js";
+import { copilotResponder } from "./copilotResponder.js";
 import { demoResponder, demoTitle } from "./demoResponder.js";
 
 export interface DemoService {
@@ -34,8 +36,15 @@ function reportFailures(record: LoggedRecord): void {
   }
 }
 
+function isCopilot(request: ChatRequest): boolean {
+  return String(request.messages[0]?.content ?? "").includes(copilotMarker);
+}
+
 function scriptedAnswer(request: ChatRequest) {
   try {
+    if (isCopilot(request)) {
+      return copilotResponder(request);
+    }
     return demoResponder(request);
   } catch (error) {
     process.stderr.write(

@@ -58,21 +58,20 @@ function postClip(bytes: Uint8Array, contentType: string, token: string): Promis
 }
 
 describe("dictation end to end", () => {
-  it("sends the service credential, and X-Wisp-Org only for a Clerk organization ID whose binding verifies under Member sign-in", { timeout: 60_000 }, async () => {
+  it("refuses a dictation unless the Organization's Clerk link verifies, then sends X-Wisp-Org with the Clerk organization ID", { timeout: 60_000 }, async () => {
     stack = await startStack({ memberAuth: memberAuthConfig("http://127.0.0.1:1/jwks") });
     await unlinkClerkOrganization(stack.organization.organizationID);
     await withDictation(true);
-    expect(await dictate(webmClip)).toMatchObject({ kind: "text" });
+    const token = await stack.token();
+    const unlinked = await postClip(webmClip, "audio/webm", token);
+    expect([unlinked.status, await unlinked.json()]).toEqual([403, { error: "organizationNotLinked" }]);
     await linkClerkOrganization(stack.organization.organizationID, randomBytes(32));
-    expect(await dictate(webmClip)).toMatchObject({ kind: "text" });
+    const wrongBinding = await postClip(webmClip, "audio/webm", token);
+    expect([wrongBinding.status, await wrongBinding.json()]).toEqual([403, { error: "organizationNotLinked" }]);
     const clerkOrganizationID = await linkClerkOrganization(stack.organization.organizationID);
     expect(await dictate(webmClip)).toMatchObject({ kind: "text" });
     const sentHeaders = stack.fake.requests.filter((request) => request.path === "/v1/audio/transcriptions").map((request) => [request.authValid, request.headers["x-wisp-org"]]);
-    expect(sentHeaders).toEqual([
-      [true, undefined],
-      [true, undefined],
-      [true, clerkOrganizationID],
-    ]);
+    expect(sentHeaders).toEqual([[true, clerkOrganizationID]]);
   });
 
   it("answers dictationUnavailable without calling the proxy when the Clerk organization lookup fails on every attempt", { timeout: 60_000 }, async () => {
@@ -93,12 +92,13 @@ describe("dictation end to end", () => {
     expect(stack.fake.requests.filter((request) => request.path === "/v1/audio/transcriptions")).toEqual([]);
   });
 
-  it("sends no X-Wisp-Org without Member sign-in, whatever the Organization's binding", { timeout: 60_000 }, async () => {
+  it("refuses every dictation without Member sign-in, whatever the Organization's binding, calling no proxy", { timeout: 60_000 }, async () => {
     stack = await startStack({ memberAuth: undefined });
     await withDictation(true);
     await linkClerkOrganization(stack.organization.organizationID);
-    expect(await dictate(webmClip)).toMatchObject({ kind: "text" });
-    expect(stack.fake.requests.filter((request) => request.path === "/v1/audio/transcriptions").map((request) => request.headers["x-wisp-org"])).toEqual([undefined]);
+    const response = await postClip(webmClip, "audio/webm", await stack.token());
+    expect([response.status, await response.json()]).toEqual([403, { error: "organizationNotLinked" }]);
+    expect(stack.fake.requests.filter((request) => request.path === "/v1/audio/transcriptions")).toEqual([]);
   });
 
   it("sends WebM and MP4 clips to the proxy unchanged under the configured model, returns the text and records the seconds", { timeout: 60_000 }, async () => {

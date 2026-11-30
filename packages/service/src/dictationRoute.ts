@@ -77,6 +77,9 @@ export function registerDictationRoute(
       if (!organization) {
         return http.fail(context, 502, "dictationUnavailable");
       }
+      if (organization.clerkOrganizationID === undefined) {
+        return http.fail(context, 403, "organizationNotLinked");
+      }
       const result = await transcribe(dependencies.proxy, dependencies.transcription, { mediaType, bytes: new Uint8Array(bytes) }, context.req.raw.signal, organization.clerkOrganizationID);
       if (result.kind === "busy") {
         context.header("retry-after", String(result.retryAfterSeconds));

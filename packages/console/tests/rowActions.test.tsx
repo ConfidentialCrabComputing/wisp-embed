@@ -69,4 +69,30 @@ describe("the row actions menu", () => {
       ).disabled,
     ).toBe(true);
   });
+
+  it("closes on a press outside, but not while the action runs", async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    const onConfirm = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    renderActions(onConfirm);
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Ada" }));
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("button", { name: "Remove member" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Ada" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove member" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove member" }));
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    fireEvent.pointerDown(document.body);
+    expect(screen.getByText("Remove Ada from this Organization?")).toBeTruthy();
+    finish(undefined);
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Remove Ada from this Organization?"),
+      ).toBeNull(),
+    );
+  });
 });

@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import dotsIcon from "./icons/353df.svg";
+import { useOutsideDismiss } from "./outsideDismiss.js";
 
 export interface RowActionsProps {
   label: string;
@@ -23,11 +24,13 @@ export function RowActions({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  function close(): void {
+  const container = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => {
     setOpen(false);
     setConfirming(false);
     setFailed(false);
-  }
+  }, []);
+  useOutsideDismiss(container, open && !busy, close);
 
   async function confirm(): Promise<void> {
     setBusy(true);
@@ -42,7 +45,7 @@ export function RowActions({
   }
 
   return (
-    <div className="row-actions">
+    <div ref={container} className="row-actions">
       <button
         type="button"
         className="icon-button"

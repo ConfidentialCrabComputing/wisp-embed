@@ -4,7 +4,7 @@ import {
   useOrganizationList,
   useUser,
 } from "@clerk/react";
-import { useState, type KeyboardEvent } from "react";
+import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import type { Route } from "./consoleRoutes.js";
 import wordmark from "./icons/bc57b.svg";
 import homeIcon from "./icons/138a6.svg";
@@ -18,6 +18,7 @@ import darkHomeIcon from "./icons/a230a.svg";
 import settingsIcon from "./icons/744cc.svg";
 import userIcon from "./icons/19d75.svg";
 import signOutIcon from "./icons/3563e.svg";
+import { useOutsideDismiss } from "./outsideDismiss.js";
 
 type SidebarView = Exclude<Route["view"], "knowledgeBase">;
 
@@ -56,6 +57,15 @@ export function ConsoleSidebar({ route, navigate }: ConsoleSidebarProps) {
   const clerk = useClerk();
   const [organizationMenu, setOrganizationMenu] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
+  const organizationWrap = useRef<HTMLDivElement>(null);
+  const userWrap = useRef<HTMLDivElement>(null);
+  const closeOrganizationMenu = useCallback(
+    () => setOrganizationMenu(false),
+    [],
+  );
+  const closeUserMenu = useCallback(() => setUserMenu(false), []);
+  useOutsideDismiss(organizationWrap, organizationMenu, closeOrganizationMenu);
+  useOutsideDismiss(userWrap, userMenu, closeUserMenu);
   const active = sidebarView(route);
   function toggleOrganizationMenu(): void {
     setUserMenu(false);
@@ -101,6 +111,7 @@ export function ConsoleSidebar({ route, navigate }: ConsoleSidebarProps) {
         <span>Console</span>
       </div>
       <div
+        ref={organizationWrap}
         className="organization-switcher-wrap"
         onKeyDown={closeMenusOnEscape}
       >
@@ -168,7 +179,11 @@ export function ConsoleSidebar({ route, navigate }: ConsoleSidebarProps) {
           </button>
         ))}
       </nav>
-      <div className="user-menu-wrap" onKeyDown={closeMenusOnEscape}>
+      <div
+        ref={userWrap}
+        className="user-menu-wrap"
+        onKeyDown={closeMenusOnEscape}
+      >
         <button
           className="user-avatar"
           aria-label="User menu"

@@ -79,4 +79,24 @@ describe("the Console sidebar", () => {
         .getAttribute("aria-current"),
     ).toBe("page");
   });
+
+  it("closes the Organization and user popovers on a press outside, and keeps them on a press inside", () => {
+    const switcher = openSwitcher();
+    fireEvent.pointerDown(switcher.getByRole("button", { name: "Manage" }));
+    expect(
+      screen.getByRole("dialog", { name: "Organization switcher" }),
+    ).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(
+      screen.queryByRole("dialog", { name: "Organization switcher" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "User menu" }));
+    expect(
+      screen.getByRole("dialog", { name: "User menu popover" }),
+    ).toBeTruthy();
+    fireEvent.pointerDown(screen.getByRole("navigation", { name: "Console" }));
+    expect(
+      screen.queryByRole("dialog", { name: "User menu popover" }),
+    ).toBeNull();
+  });
 });

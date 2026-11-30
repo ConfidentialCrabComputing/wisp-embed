@@ -1,3 +1,4 @@
+import { formatDateTime } from "./formatting.js";
 import { sizeLabel } from "./knowledgeUpload.js";
 import type { KnowledgeFile } from "./managementAPI.js";
 
@@ -26,10 +27,18 @@ function FileActions({
     return (
       <div className="actions">
         <span>Delete {file.name}?</span>
-        <button className="danger" onClick={() => onDelete(file)}>
+        <button
+          type="button"
+          className="danger-solid"
+          onClick={() => onDelete(file)}
+        >
           Confirm delete
         </button>
-        <button className="quiet" onClick={() => onAsk(undefined)}>
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => onAsk(undefined)}
+        >
           Cancel
         </button>
       </div>
@@ -41,6 +50,7 @@ function FileActions({
   }
   return (
     <button
+      type="button"
       className="quiet"
       aria-label={`Delete ${file.name}`}
       disabled={deleting !== undefined}
@@ -53,10 +63,10 @@ function FileActions({
 
 export function KnowledgeFileTable(props: KnowledgeFileTableProps) {
   if (props.files.length === 0) {
-    return <p className="muted">No files yet.</p>;
+    return <p className="helper-text">No files yet.</p>;
   }
   return (
-    <table aria-label="Knowledge Base files">
+    <table className="knowledge-table" aria-label="Knowledge Base files">
       <thead>
         <tr>
           <th>Name</th>
@@ -75,7 +85,7 @@ export function KnowledgeFileTable(props: KnowledgeFileTableProps) {
             <td className="number">{sizeLabel(file.bytes)}</td>
             <td>
               <time dateTime={file.createdAt}>
-                {new Date(file.createdAt).toLocaleString()}
+                {formatDateTime(file.createdAt)}
               </time>
             </td>
             <td className={`state-${file.state}`}>{stateLabels[file.state]}</td>

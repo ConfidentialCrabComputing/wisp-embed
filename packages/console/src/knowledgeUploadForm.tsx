@@ -152,29 +152,44 @@ export function KnowledgeUploadForm({
   } else if (phase === "busy") {
     label = "Uploading…";
   }
+  let chosenName = "No file chosen";
+  if (selected) {
+    chosenName = selected.upload.name;
+  }
   return (
-    <div className="upload">
-      <label>
-        <span>File to upload</span>
-        <input
-          ref={input}
-          type="file"
-          accept={acceptedFiles}
-          disabled={phase === "busy" || phase === "unresolved"}
-          onChange={(event) => void choose(event.target.files?.[0])}
-        />
-      </label>
-      <button
-        disabled={phase !== "ready" && phase !== "retry"}
-        onClick={() => void run(send)}
-      >
-        {label}
-      </button>
-      {phase === "unresolved" && (
-        <button className="quiet" onClick={() => void run(reconcile)}>
-          Check again
+    <div className="upload-card">
+      <span className="upload-label">File to upload</span>
+      <div>
+        <label className="file-input">
+          <input
+            ref={input}
+            type="file"
+            aria-label="File to upload"
+            accept={acceptedFiles}
+            disabled={phase === "busy" || phase === "unresolved"}
+            onChange={(event) => void choose(event.target.files?.[0])}
+          />
+          <span className="outline-button">Choose file</span>
+          <span>{chosenName}</span>
+        </label>
+        <button
+          type="button"
+          className="cta-button"
+          disabled={phase !== "ready" && phase !== "retry"}
+          onClick={() => void run(send)}
+        >
+          {label}
         </button>
-      )}
+        {phase === "unresolved" && (
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => void run(reconcile)}
+          >
+            Check again
+          </button>
+        )}
+      </div>
     </div>
   );
 }

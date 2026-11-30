@@ -2,12 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   emptyDraft,
   emptyTool,
-  fieldOf,
-  issueErrors,
   promptVariables,
   toDocument,
   toDraft,
 } from "../src/assistantForm.js";
+import { fieldOf, issueErrors } from "../src/assistantIssues.js";
 import { modelLabel, priceLabel, regionLabel } from "../src/modelLabels.js";
 import { document, models } from "./fixtures.js";
 
@@ -71,6 +70,13 @@ describe("drafts", () => {
     expect(toDocument(draft).errors).toEqual({
       name: "Enter a name.",
       model: "Choose a model.",
+      template: "Enter a prompt template.",
+      "clientTools.0.name": "Enter a tool name.",
+      "clientTools.0.description": "Enter a description.",
+      "clientTools.1.name": "Enter a tool name.",
+      "clientTools.1.description": "Enter a description.",
+      "clientTools.2.name": "Enter a tool name.",
+      "clientTools.2.description": "Enter a description.",
       "clientTools.0.parameters": "The parameters are not valid JSON.",
       "clientTools.0.timeoutSeconds": "Enter a whole number, 1 to 120.",
       "clientTools.1.parameters":
@@ -87,13 +93,18 @@ describe("drafts", () => {
     });
   });
 
+  it("refuse a name longer than 100 characters", () => {
+    const draft = { ...toDraft(document), name: "a".repeat(101) };
+    expect(toDocument(draft).errors).toEqual({ name: "Use 100 characters or fewer." });
+  });
+
   it("accept the timeout and retention boundaries", () => {
     const draft = {
       ...toDraft(document),
       retentionMinutes: "15",
       clientTools: [
-        { ...emptyTool(), name: "a", timeoutSeconds: "1" },
-        { ...emptyTool(), name: "b", timeoutSeconds: "120" },
+        { ...emptyTool(), name: "a", description: "d", timeoutSeconds: "1" },
+        { ...emptyTool(), name: "b", description: "d", timeoutSeconds: "120" },
       ],
     };
     expect(toDocument(draft).errors).toEqual({});

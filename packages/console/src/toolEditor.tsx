@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { FieldErrors, ToolDraft } from "./assistantForm.js";
 import { Field } from "./formField.js";
 
@@ -16,9 +17,17 @@ export function ToolEditor({
 }) {
   const field = (name: string) => errors[`clientTools.${index}.${name}`];
   const number = index + 1;
+  const [opened, setOpened] = useState(tool.name === "");
   return (
-    <fieldset className="tool">
-      <legend>Client Tool {number}</legend>
+    <details
+      className="tool"
+      open={opened}
+      onToggle={(event) => setOpened(event.currentTarget.open)}
+    >
+      <summary>
+        <span>Client Tool {number}</span>
+      </summary>
+      <div className="tool-body">
       <Field label={`Tool ${number} name`} error={field("name")}>
         <input
           value={tool.name}
@@ -63,6 +72,7 @@ export function ToolEditor({
       <button type="button" className="quiet" onClick={onRemove}>
         Remove tool {number}
       </button>
-    </fieldset>
+      </div>
+    </details>
   );
 }

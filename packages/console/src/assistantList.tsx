@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Assistant, Model } from "./assistantForm.js";
+import { formatDateTime } from "./formatting.js";
 import { modelLabel } from "./modelLabels.js";
 
 export interface AssistantListProps {
@@ -29,6 +30,7 @@ export function AssistantList({
     <li key={assistant.assistantID}>
       <button
         className="assistant-row"
+        title={assistant.document.name}
         disabled={saving}
         onClick={() => onOpen(assistant)}
         aria-current={selectedID === assistant.assistantID}
@@ -36,7 +38,7 @@ export function AssistantList({
         <strong>{assistant.document.name}</strong>
         <span>{modelLabel(models, assistant.document.model)}</span>
         <time dateTime={assistant.updatedAt}>
-          Updated {new Date(assistant.updatedAt).toLocaleString()}
+          Updated {formatDateTime(assistant.updatedAt)}
         </time>
       </button>
     </li>
@@ -65,7 +67,7 @@ export function AssistantList({
     <aside>
       <div className="aside-heading">
         <h1>Assistants</h1>
-        <button onClick={onNew} disabled={saving}>
+        <button className="outline-button" onClick={onNew} disabled={saving}>
           New Assistant
         </button>
       </div>

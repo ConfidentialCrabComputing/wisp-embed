@@ -1,0 +1,41 @@
+.danger-button:hover,
+.member-tabs button:hover {
+  color: #1c1b19;
+  text-decoration: underline;
+}
+.organization-pill:hover {
+  background: #edece8;
+}
+.user-avatar:hover {
+  background: #e4e3df;
+}
+.sidebar-nav button:hover,
+.organization-nav nav button:hover {
+  background: rgba(28, 27, 25, 0.05);
+  color: #1c1b19;
+}
+.outline-button:hover,
+.quiet:hover {
+  background: #f8f7f5;
+}
+.cta-button:hover:not(:disabled) {
+  background: #ffb34f;
+}
+.dark-button:hover:not(:disabled) {
+  background: #2e2d2a;
+}
+.icon-button {
+  border-radius: 9999px;
+}
+.icon-button:hover {
+  background: #edece8;
+}
+.assistant-row:hover {
+  background: rgba(28, 27, 25, 0.05);
+}
+.role-select select:hover {
+  border-color: #b5b1a5;
+}
+tbody tr:hover td {
+  background: #fcfcfa;
+}

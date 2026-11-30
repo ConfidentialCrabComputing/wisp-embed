@@ -59,8 +59,6 @@ export function renderScreen(client: FakeClient, assistantID = "a1") {
     <KnowledgeBaseScreen
       api={createManagementAPI(client)}
       assistantID={assistantID}
-      assistantName="Support"
-      onEdit={() => undefined}
     />,
   );
 }

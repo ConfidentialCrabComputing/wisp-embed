@@ -13,15 +13,13 @@ import {
 useWorkspaceTimers();
 
 describe("the Knowledge Base inside the Assistant workspace", () => {
-  it("opens the selected Assistant's Knowledge Base from the editor, and offers none for a new Assistant", async () => {
-    const { navigate } = renderAt(service({}), { view: "assistants" });
+  it("shows the selected Assistant's Knowledge Base inside the editor, and none for a new Assistant", async () => {
+    renderAt(service({ a2: [knowledgeFile({ name: "pricing.md" })] }), { view: "assistants" });
     const list = await screen.findByRole("list", { name: "Assistants" });
     fireEvent.click(await within(list).findByText("Sales"));
-    fireEvent.click(screen.getByRole("button", { name: "Knowledge Base" }));
-    expect(navigate).toHaveBeenLastCalledWith({
-      view: "knowledgeBase",
-      assistantID: "a2",
-    });
+    const form = screen.getByRole("form", { name: "Assistant" });
+    expect(within(form).getByRole("region", { name: "Knowledge Base" })).toBeTruthy();
+    expect(await within(form).findByText("pricing.md")).toBeTruthy();
     await waitFor(() =>
       expect(
         (
@@ -33,17 +31,18 @@ describe("the Knowledge Base inside the Assistant workspace", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "New Assistant" }));
     await screen.findByRole("heading", { name: "New Assistant" });
-    expect(screen.queryByRole("button", { name: "Knowledge Base" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Knowledge Base" })).toBeNull();
   });
 
-  it("selects the Assistant of a deep link, keeps the list as navigation, and returns to the editor", async () => {
+  it("selects the Assistant of a deep link and keeps the list as navigation", async () => {
     const { navigate } = renderAt(
       service({ a2: [knowledgeFile({ name: "pricing.md" })] }),
       { view: "knowledgeBase", assistantID: "a2" },
     );
     expect(
-      await screen.findByRole("heading", { name: "Knowledge Base of Sales" }),
+      await screen.findByRole("heading", { name: "Edit Sales" }),
     ).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Knowledge Base" })).toBeTruthy();
     expect(await screen.findByText("pricing.md")).toBeTruthy();
     const list = screen.getByRole("list", { name: "Assistants" });
     await waitFor(() =>
@@ -59,11 +58,10 @@ describe("the Knowledge Base inside the Assistant workspace", () => {
       view: "knowledgeBase",
       assistantID: "a1",
     });
-    fireEvent.click(screen.getByRole("button", { name: "Edit Assistant" }));
-    expect(navigate).toHaveBeenLastCalledWith({ view: "assistants" });
+    expect(await screen.findByRole("heading", { name: "Edit Support" })).toBeTruthy();
   });
 
-  it("stops polling when the Member leaves the Knowledge Base view", async () => {
+  it("stops polling when the Member leaves the Assistants view", async () => {
     const client = service({ a1: [knowledgeFile({ state: "indexing" })] });
     const { go } = renderAt(client, {
       view: "knowledgeBase",
@@ -134,9 +132,7 @@ describe("the Knowledge Base inside the Assistant workspace", () => {
     expect(screen.queryByText("a-late.md")).toBeNull();
     expect(screen.queryByText("a-file.md")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
-    expect(
-      screen.getByRole("heading", { name: "Knowledge Base of Sales" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Edit Sales" })).toBeTruthy();
     expect(reads).toBe(2);
   });
 });

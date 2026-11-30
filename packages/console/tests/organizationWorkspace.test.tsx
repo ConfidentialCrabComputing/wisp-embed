@@ -10,6 +10,7 @@ import type { ManagementRequest } from "@wisp-embed/sdk/managementClient";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { OrganizationConsole } from "../src/organizationConsole.js";
+import { formatDateTime } from "../src/formatting.js";
 import {
   refusalMessage,
   uncertainCreate,
@@ -305,6 +306,7 @@ describe("the Organization workspace", () => {
     await screen.findByText("No Assistants yet.");
     await openNewAssistant();
     change("Name", "Maybe");
+    change("Prompt template", "Answer briefly.");
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     expect(await screen.findByText(uncertainCreate)).toBeTruthy();
     expect(
@@ -404,7 +406,7 @@ describe("the Organization workspace", () => {
     fireEvent.click(await screen.findByText("Support"));
     const notice = await screen.findByText(/retired-model was withdrawn/);
     expect(notice.textContent).toContain("This Assistant now uses Fake Other.");
-    expect(notice.textContent).toContain(new Date("2026-03-01T10:00:00.000Z").toLocaleString());
+    expect(notice.textContent).toContain(formatDateTime("2026-03-01T10:00:00.000Z"));
     expect(notice.textContent).not.toContain("Fake Model");
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     await screen.findByText(/^Saved Support/);
@@ -623,6 +625,7 @@ describe("the Organization workspace", () => {
     await screen.findByText("No Assistants yet.");
     await openNewAssistant();
     change("Name", "Maybe");
+    change("Prompt template", "Answer briefly.");
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     expect(await screen.findByText(unlistedAfterUncertainCreate)).toBeTruthy();
     expect(writes(client, "POST")).toHaveLength(1);
@@ -647,6 +650,7 @@ describe("the Organization workspace", () => {
     );
     await openNewAssistant();
     change("Name", "Fresh");
+    change("Prompt template", "Answer briefly.");
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     const list = screen.getByRole("list", { name: "Assistants" });
     expect(await within(list).findByText("Fresh")).toBeTruthy();

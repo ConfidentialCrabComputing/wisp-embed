@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { assistant, deferred, document, json } from "./fixtures.js";
+import { deferred, json } from "./fixtures.js";
 import {
   renderAt,
   service,
@@ -31,51 +31,31 @@ async function editSupport(): Promise<void> {
 }
 
 describe("the selection behind a Knowledge Base path", () => {
-  it("highlights the shown Assistant and keeps an unsaved draft of another one on back or forward", async () => {
+  it("keeps an unsaved draft of another Assistant on back or forward to a Knowledge Base path", async () => {
+    const confirm = vi.spyOn(window, "confirm");
     const { go } = renderAt(service({}), { view: "assistants" });
     await editSupport();
     go({ view: "knowledgeBase", assistantID: "a2" });
-    expect(
-      await screen.findByRole("heading", { name: "Knowledge Base of Sales" }),
-    ).toBeTruthy();
-    expect(highlighted("Sales")).toBe("true");
-    expect(highlighted("Support")).toBe("false");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole("heading", { name: "Edit Support" })).toBeTruthy();
+    expect(screen.getByDisplayValue("Unsaved name")).toBeTruthy();
+    expect(highlighted("Support")).toBe("true");
+    expect(highlighted("Sales")).toBe("false");
+    expect(confirm).not.toHaveBeenCalled();
     go({ view: "assistants" });
     expect(screen.getByDisplayValue("Unsaved name")).toBeTruthy();
   });
 
-  it("asks before Edit Assistant discards another Assistant's unsaved changes", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    const { go, navigate } = renderAt(service({}), { view: "assistants" });
-    await editSupport();
-    go({ view: "knowledgeBase", assistantID: "a2" });
-    await screen.findByRole("heading", { name: "Knowledge Base of Sales" });
-    navigate.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: "Edit Assistant" }));
-    expect(confirm).toHaveBeenCalledWith(
-      "Discard the unsaved changes to Support?",
-    );
-    expect(navigate).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
-    fireEvent.click(screen.getByRole("button", { name: "Edit Assistant" }));
-    expect(navigate).toHaveBeenLastCalledWith({ view: "assistants" });
-    go({ view: "assistants" });
-    expect(screen.getByRole("heading", { name: "Edit Sales" })).toBeTruthy();
-    expect(screen.queryByDisplayValue("Unsaved name")).toBeNull();
-  });
-
   it("opens the shown Assistant without a question when nothing is unsaved", async () => {
     const confirm = vi.spyOn(window, "confirm");
-    const { go, navigate } = renderAt(service({}), {
+    renderAt(service({}), {
       view: "knowledgeBase",
       assistantID: "a2",
     });
     await waitFor(() => expect(highlighted("Sales")).toBe("true"));
-    fireEvent.click(screen.getByRole("button", { name: "Edit Assistant" }));
-    expect(confirm).not.toHaveBeenCalled();
-    expect(navigate).toHaveBeenLastCalledWith({ view: "assistants" });
-    go({ view: "assistants" });
     expect(screen.getByRole("heading", { name: "Edit Sales" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Knowledge Base" })).toBeTruthy();
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it("does not reselect while a save runs, and reselects once it ends", async () => {
@@ -96,7 +76,7 @@ describe("the selection behind a Knowledge Base path", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     go({ view: "knowledgeBase", assistantID: "a2" });
-    await screen.findByRole("heading", { name: "Knowledge Base of Sales" });
+    expect(screen.getByRole("heading", { name: "Edit Support" })).toBeTruthy();
     go({ view: "assistants" });
     expect(screen.getByRole("heading", { name: "Edit Support" })).toBeTruthy();
     go({ view: "knowledgeBase", assistantID: "a2" });
@@ -125,59 +105,6 @@ describe("the selection behind a Knowledge Base path", () => {
     confirm.mockReturnValue(true);
     fireEvent.click(within(list).getByText("Sales"));
     expect(screen.getByRole("heading", { name: "Edit Sales" })).toBeTruthy();
-  });
-
-  it("reads the shown Assistant for Edit Assistant when the list does not hold it, and stays on a refusal", async () => {
-    const extra = assistant({ assistantID: "a3", document: { ...document, name: "Hidden" } });
-    let found = false;
-    const { go, navigate } = renderAt(
-      service({}, (request) => {
-        if (request.path === "/v1/assistants/a3") {
-          return (found && json(200, extra)) || json(404, { error: "assistantNotFound" });
-        }
-        return undefined;
-      }),
-      { view: "knowledgeBase", assistantID: "a3" },
-    );
-    await screen.findByRole("heading", { name: "Knowledge Base of this Assistant" });
-    await screen.findByText("Support");
-    navigate.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: "Edit Assistant" }));
-    expect(await screen.findByText("This Assistant no longer exists in this Organization.")).toBeTruthy();
-    expect(navigate).not.toHaveBeenCalled();
-    found = true;
-    fireEvent.click(screen.getByRole("button", { name: "Edit Assistant" }));
-    await waitFor(() => expect(navigate).toHaveBeenLastCalledWith({ view: "assistants" }));
-    go({ view: "assistants" });
-    expect(screen.getByRole("heading", { name: "Edit Hidden" })).toBeTruthy();
-  });
-
-  it("drops a late Edit Assistant read when the route or the selection changed meanwhile", async () => {
-    const extra = assistant({ assistantID: "a3", document: { ...document, name: "Hidden" } });
-    const reads = [deferred<Response>(), deferred<Response>()];
-    const pending = [...reads];
-    const { go, navigate } = renderAt(
-      service({}, (request) => (request.path === "/v1/assistants/a3" && pending.shift()?.promise) || undefined),
-      { view: "knowledgeBase", assistantID: "a3" },
-    );
-    const list = await screen.findByRole("list", { name: "Assistants" });
-    await within(list).findByText("Support");
-    navigate.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: "Edit Assistant" }));
-    go({ view: "knowledgeBase", assistantID: "a2" });
-    reads[0]?.resolve(json(200, extra));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(navigate).not.toHaveBeenCalled();
-    go({ view: "knowledgeBase", assistantID: "a3" });
-    await screen.findByRole("heading", { name: "Knowledge Base of this Assistant" });
-    fireEvent.click(screen.getByRole("button", { name: "Edit Assistant" }));
-    fireEvent.click(within(list).getByText("Support"));
-    navigate.mockClear();
-    reads[1]?.resolve(json(200, extra));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(navigate).not.toHaveBeenCalled();
-    go({ view: "assistants" });
-    expect(screen.getByRole("heading", { name: "Edit Support" })).toBeTruthy();
   });
 
   it("asks only after the models load, and drops New Assistant when the selection changed meanwhile", async () => {

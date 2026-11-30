@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { emptyTool, promptVariables } from "./assistantForm.js";
 import type {
   Assistant,
@@ -7,6 +8,7 @@ import type {
   ToolDraft,
 } from "./assistantForm.js";
 import { Field } from "./formField.js";
+import { formatDateTime } from "./formatting.js";
 import { modelLabel, priceLabel, regionLabel } from "./modelLabels.js";
 import { ToolEditor } from "./toolEditor.js";
 
@@ -19,7 +21,7 @@ export interface AssistantEditorProps {
   saveBlocked: boolean;
   onChange: (draft: Draft) => void;
   onSave: () => void;
-  onOpenKnowledgeBase: (assistantID: string) => void;
+  knowledgeBase?: ReactNode;
 }
 
 function WithdrawalNotice({
@@ -36,7 +38,7 @@ function WithdrawalNotice({
   return (
     <p className="notice" role="status">
       Model {withdrawal.previousModelID} was withdrawn on{" "}
-      {new Date(withdrawal.movedAt).toLocaleString()}. This Assistant now uses{" "}
+      {formatDateTime(withdrawal.movedAt)}. This Assistant now uses{" "}
       {modelLabel(models, assistant.document.model)}. Saving clears this notice.
     </p>
   );
@@ -60,7 +62,7 @@ export function AssistantEditor({
   saveBlocked,
   onChange,
   onSave,
-  onOpenKnowledgeBase,
+  knowledgeBase,
 }: AssistantEditorProps) {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     onChange({ ...draft, [key]: value });
@@ -98,18 +100,12 @@ export function AssistantEditor({
     >
       <div className="editor-heading">
         <h2>{heading}</h2>
-        <div className="actions">
-          {assistant && (
-            <button
-              type="button"
-              className="quiet"
-              disabled={saving}
-              onClick={() => onOpenKnowledgeBase(assistant.assistantID)}
-            >
-              Knowledge Base
-            </button>
-          )}
-          <button type="submit" disabled={saving || saveBlocked}>
+        <div className="editor-actions">
+          <button
+            type="submit"
+            className="cta-button"
+            disabled={saving || saveBlocked}
+          >
             {saveLabel}
           </button>
         </div>
@@ -150,6 +146,7 @@ export function AssistantEditor({
         <p className="variables" aria-label="Prompt Variables">
           Prompt Variables: {variableText}
         </p>
+        {knowledgeBase}
         <section className="tools" aria-label="Client Tools">
           <div className="section-heading">
             <h3>Client Tools</h3>

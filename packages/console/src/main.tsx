@@ -3,10 +3,20 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { clerkAppearance } from "./clerkAppearance.js";
 import { Console } from "./console.js";
-import "./styles.css";
+import "@fontsource/noto-sans/300.css";
+import "@fontsource/noto-sans/400.css";
+import "@fontsource/noto-sans/500.css";
+import "@fontsource/noto-sans/600.css";
+import "@fontsource/roboto-mono/400.css";
 import "./shell.css";
-import "./workspace.css";
+import "./popovers.css";
+import "./assistants.css";
 import "./screens.css";
+import "./members.css";
+import "./knowledge.css";
+import "./rowActions.css";
+import "./hoverStates.css";
+import "./responsive.css";
 
 const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as
   string | undefined;

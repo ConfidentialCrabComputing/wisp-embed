@@ -1,0 +1,28 @@
+const dateTimeFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+const countFormat = new Intl.NumberFormat("en-GB");
+
+export function formatDateTime(value: string | Date): string {
+  return dateTimeFormat.format(new Date(value));
+}
+
+export function formatDate(value: Date): string {
+  return dateFormat.format(value);
+}
+
+export function formatCount(value: number): string {
+  return countFormat.format(value);
+}

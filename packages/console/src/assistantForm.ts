@@ -75,20 +75,6 @@ export const maximumToolTimeoutSeconds = 120;
 
 const slotPattern = /(?<!\{)\{\{([a-z][A-Za-z0-9]{0,63})\}\}(?!\})/g;
 
-const draftFields: Record<string, string> = {
-  name: "name",
-  "prompt.template": "template",
-  "prompt.variables": "template",
-  prompt: "template",
-  model: "model",
-  "limits.tokensPerEndUserPerDay": "tokensPerEndUserPerDay",
-  "limits.concurrentTurnsPerEndUser": "concurrentTurnsPerEndUser",
-  "limits.imageBytes": "imageBytes",
-  "limits.imagesPerMessage": "imagesPerMessage",
-  retentionMinutes: "retentionMinutes",
-  dictation: "dictation",
-};
-
 export function promptVariables(template: string): string[] {
   return [
     ...new Set(
@@ -192,6 +178,8 @@ function parameters(
   return parsed as Record<string, unknown>;
 }
 
+const maximumNameLength = 100;
+
 export function toDocument(draft: Draft): {
   document: AssistantDocument;
   errors: FieldErrors;
@@ -199,26 +187,39 @@ export function toDocument(draft: Draft): {
   const errors: FieldErrors = {};
   if (draft.name.trim() === "") {
     errors.name = "Enter a name.";
+  } else if (draft.name.trim().length > maximumNameLength) {
+    errors.name = "Use 100 characters or fewer.";
   }
   if (draft.model === "") {
     errors.model = "Choose a model.";
   }
-  const clientTools = draft.clientTools.map((tool, index) => ({
-    name: tool.name.trim(),
-    description: tool.description,
-    parameters: parameters(
-      tool.parameters,
-      `clientTools.${index}.parameters`,
-      errors,
-    ),
-    timeoutSeconds: integer(
-      tool.timeoutSeconds,
-      `clientTools.${index}.timeoutSeconds`,
-      errors,
-      minimumToolTimeoutSeconds,
-      maximumToolTimeoutSeconds,
-    ),
-  }));
+  if (draft.template.trim() === "") {
+    errors.template = "Enter a prompt template.";
+  }
+  const clientTools = draft.clientTools.map((tool, index) => {
+    if (tool.name.trim() === "") {
+      errors[`clientTools.${index}.name`] = "Enter a tool name.";
+    }
+    if (tool.description.trim() === "") {
+      errors[`clientTools.${index}.description`] = "Enter a description.";
+    }
+    return {
+      name: tool.name.trim(),
+      description: tool.description,
+      parameters: parameters(
+        tool.parameters,
+        `clientTools.${index}.parameters`,
+        errors,
+      ),
+      timeoutSeconds: integer(
+        tool.timeoutSeconds,
+        `clientTools.${index}.timeoutSeconds`,
+        errors,
+        minimumToolTimeoutSeconds,
+        maximumToolTimeoutSeconds,
+      ),
+    };
+  });
   const document: AssistantDocument = {
     name: draft.name.trim(),
     prompt: {
@@ -262,34 +263,4 @@ export function toDocument(draft: Draft): {
     dictation: draft.dictation,
   };
   return { document, errors };
-}
-
-export function fieldOf(path: string): string {
-  const mapped = draftFields[path];
-  if (mapped) {
-    return mapped;
-  }
-  const tool =
-    /^clientTools\.(\d+)\.(name|description|parameters|timeoutSeconds)/.exec(
-      path,
-    );
-  if (tool) {
-    return `clientTools.${tool[1]}.${tool[2]}`;
-  }
-  if (path.startsWith("allowedOrigins")) {
-    return "allowedOrigins";
-  }
-  if (path.startsWith("clientTools")) {
-    return "clientTools";
-  }
-  return "form";
-}
-
-export function issueErrors(issues: Issue[]): FieldErrors {
-  const errors: FieldErrors = {};
-  for (const issue of issues) {
-    const field = fieldOf(issue.path);
-    errors[field] ??= issue.message;
-  }
-  return errors;
 }

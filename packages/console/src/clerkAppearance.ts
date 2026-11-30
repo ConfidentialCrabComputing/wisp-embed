@@ -1,4 +1,4 @@
-import type { ClerkProvider, OrganizationProfile } from "@clerk/react";
+import type { ClerkProvider } from "@clerk/react";
 import type { ComponentProps } from "react";
 
 const flat = { boxShadow: "none !important" };
@@ -63,24 +63,3 @@ export const clerkAppearance: ComponentProps<
   },
 };
 
-export const embeddedProfileAppearance: ComponentProps<
-  typeof OrganizationProfile
->["appearance"] = {
-  elements: {
-    rootBox: { width: "100%" },
-    cardBox: {
-      ...flat,
-      width: "100%",
-      maxWidth: "none",
-      height: "auto",
-      minHeight: "calc(100vh - 18px)",
-      "@media (max-width: 900px)": { minHeight: "0" },
-      border: "none",
-      borderRadius: "16px",
-    },
-    navbar: { background: "#fdf9ef", borderRight: "1px solid #ebe5d8" },
-    scrollBox: flat,
-    pageScrollBox: { padding: "24px 32px" },
-    page: { maxWidth: "none" },
-  },
-};

@@ -15,6 +15,7 @@
     "build": "esbuild src/main.ts src/knowledgeWorker.ts --bundle --platform=node --format=esm --target=node22 --packages=external --alias:@wisp-embed/protocol=../protocol/src --outdir=dist",
     "typecheck": "tsc -p tsconfig.json",
     "fetch-model": "tsx scripts/fetchModel.ts",
+    "seed:console-states": "tsx scripts/seedConsoleStates.ts",
     "test": "pnpm fetch-model && vitest run",
     "test:coverage": "pnpm fetch-model && vitest run --coverage",
     "test:browser": "vitest run --config vitest.browser.config.ts"

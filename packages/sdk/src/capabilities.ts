@@ -1,5 +1,5 @@
-import { capabilitiesPath, capabilitiesSchema } from "@wisp-embed/protocol/capabilities";
-import type { Capabilities } from "@wisp-embed/protocol/capabilities";
+import { capabilitiesPath, capabilitiesSchema } from "@usewisp/embed-protocol/capabilities";
+import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
 import { expectOK, parsed } from "./transport.js";
 import type { Transport } from "./transport.js";
 

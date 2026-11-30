@@ -1,4 +1,4 @@
-import { tokenExpired } from "@wisp-embed/protocol/sessionToken";
+import { tokenExpired } from "@usewisp/embed-protocol/sessionToken";
 import type { MiddlewareHandler } from "hono";
 import { readAssistant } from "./assistants.js";
 import type { StoredAssistant } from "./assistants.js";

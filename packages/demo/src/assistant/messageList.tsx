@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { Message } from "@wisp-embed/react/conversationStore";
+import type { Message } from "@usewisp/embed-react/conversationStore";
 import { MessageImages } from "./messageImages.js";
 import { RichText } from "./richText.js";
 import { ToolCards } from "./toolCards.js";

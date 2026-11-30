@@ -1,5 +1,5 @@
-import { fromBase64 } from "@wisp-embed/protocol/channelBytes";
-import { quoteReportData } from "@wisp-embed/protocol/tdxReportData";
+import { fromBase64 } from "@usewisp/embed-protocol/channelBytes";
+import { quoteReportData } from "@usewisp/embed-protocol/tdxReportData";
 import { fromHex } from "../../../protocol/tests/fixtures/hex.js";
 import type { AttestationEvidence } from "../../src/channelHandshake.js";
 import recorded from "../fixtures/proxy-attestation.json" with { type: "json" };

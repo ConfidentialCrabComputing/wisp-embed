@@ -1,5 +1,5 @@
-import { fromBase64 } from "@wisp-embed/protocol/channelBytes";
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
+import { fromBase64 } from "@usewisp/embed-protocol/channelBytes";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
 import type { ExpectedPinSet, QuoteVerification } from "@confidentialcrabcomputing/attestation-schema";
 import type { AttestationEvidence, Verifier } from "./channelHandshake.js";
 import { abortable, isRecord, parseJSON } from "./channelService.js";

@@ -1,15 +1,16 @@
 {
-  "name": "@wisp-embed/sdk",
+  "name": "@usewisp/embed-sdk",
   "version": "0.1.0",
-  "type": "module",
-  "files": [
-    "dist"
-  ],
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ConfidentialCrabComputing/wisp-embed.git",
     "directory": "packages/sdk"
   },
+  "type": "module",
+  "files": [
+    "dist"
+  ],
   "exports": {
     "./client": "./src/client.ts",
     "./dictation": "./src/dictation.ts",
@@ -33,7 +34,7 @@
   },
   "dependencies": {
     "@confidentialcrabcomputing/attestation-schema": "^0.4.1",
-    "@wisp-embed/protocol": "workspace:*"
+    "@usewisp/embed-protocol": "workspace:*"
   },
   "devDependencies": {
     "@vitest/browser-playwright": "4.1.12",

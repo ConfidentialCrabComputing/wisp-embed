@@ -1,7 +1,7 @@
 import { request } from "node:http";
-import { concatBytes, u32, utf8 } from "@wisp-embed/protocol/channelBytes";
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
-import { pad, seal } from "@wisp-embed/protocol/channelSeal";
+import { concatBytes, u32, utf8 } from "@usewisp/embed-protocol/channelBytes";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
+import { pad, seal } from "@usewisp/embed-protocol/channelSeal";
 import { afterEach, describe, expect, it } from "vitest";
 import { startHarness } from "../helpers/channelHarness.js";
 import type { Harness } from "../helpers/channelHarness.js";

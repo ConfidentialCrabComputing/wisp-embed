@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { clipMediaTypes, maxClipBytes, maxClipSeconds } from "@wisp-embed/protocol/dictation";
-import type { ClipMediaType } from "@wisp-embed/protocol/dictation";
+import { clipMediaTypes, maxClipBytes, maxClipSeconds } from "@usewisp/embed-protocol/dictation";
+import type { ClipMediaType } from "@usewisp/embed-protocol/dictation";
 import type { Hono } from "hono";
 import type pg from "pg";
 import { declaredTooLarge, readBounded } from "./boundedBody.js";

@@ -1,5 +1,5 @@
-import { toolResultCutNote } from "@wisp-embed/protocol/toolResult";
-import { createAssistantClient } from "@wisp-embed/sdk/client";
+import { toolResultCutNote } from "@usewisp/embed-protocol/toolResult";
+import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import { mintSessionToken } from "../helpers/sealed.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { call, testDocument } from "../helpers/api.js";

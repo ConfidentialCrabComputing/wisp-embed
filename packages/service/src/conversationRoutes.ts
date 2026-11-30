@@ -1,5 +1,5 @@
-import { contextualUpdatesRequestSchema, maxContextualUpdatesJSONBytes } from "@wisp-embed/protocol/contextualUpdate";
-import type { ConversationPage, ConversationRecord as PublicConversation, Entry } from "@wisp-embed/protocol/conversation";
+import { contextualUpdatesRequestSchema, maxContextualUpdatesJSONBytes } from "@usewisp/embed-protocol/contextualUpdate";
+import type { ConversationPage, ConversationRecord as PublicConversation, Entry } from "@usewisp/embed-protocol/conversation";
 import type { Hono } from "hono";
 import type pg from "pg";
 import { z } from "zod";

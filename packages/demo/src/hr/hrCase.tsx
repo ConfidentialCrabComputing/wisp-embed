@@ -1,7 +1,7 @@
 /* What Fernhill People gives the chat widget: the handlers of its Client Tools, how their calls look in the chat, and the texts. */
-import type { ToolCard } from "@wisp-embed/react/conversationStore";
-import { useConversationClientTool } from "@wisp-embed/react/useConversationClientTool";
-import { ToolDeclined } from "@wisp-embed/sdk/toolRound";
+import type { ToolCard } from "@usewisp/embed-react/conversationStore";
+import { useConversationClientTool } from "@usewisp/embed-react/useConversationClientTool";
+import { ToolDeclined } from "@usewisp/embed-sdk/toolRound";
 import { askConfirmation } from "../assistant/confirmations.js";
 import type { CardView, WidgetCase } from "../assistant/widgetCase.js";
 import { draftRequest, fileRequest, showPolicy, timeOff, workingDays } from "./hr.js";

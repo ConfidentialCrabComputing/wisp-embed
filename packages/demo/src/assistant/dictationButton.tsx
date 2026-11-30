@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import type { DictationState } from "@wisp-embed/sdk/dictation";
-import { useDictation } from "@wisp-embed/react/useDictation";
+import type { DictationState } from "@usewisp/embed-sdk/dictation";
+import { useDictation } from "@usewisp/embed-react/useDictation";
 
 const labels: Record<DictationState, string> = {
   idle: "Dictate a message",

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { ConversationPage } from "@wisp-embed/protocol/conversation";
-import { useConversation } from "@wisp-embed/react/useConversation";
+import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
+import { useConversation } from "@usewisp/embed-react/useConversation";
 
 type Summary = ConversationPage["conversations"][number];
 

@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createChannel } from "@wisp-embed/sdk/channel";
+import { createChannel } from "@usewisp/embed-sdk/channel";
 import {
   enroll,
   generateEnrollmentKeyPair,
-} from "@wisp-embed/server/enrollment";
-import { createServerClient } from "@wisp-embed/server/serverClient";
+} from "@usewisp/embed-server/enrollment";
+import { createServerClient } from "@usewisp/embed-server/serverClient";
 import type {
   ServerClient,
   ServerRequest,
-} from "@wisp-embed/server/serverClient";
+} from "@usewisp/embed-server/serverClient";
 import { clientToolDefinitions } from "../src/clientTools.js";
 import { promptTemplate } from "./assistantPrompt.js";
 

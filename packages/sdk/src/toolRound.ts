@@ -1,6 +1,6 @@
-import { boundedToolOutcome } from "@wisp-embed/protocol/toolResult";
-import type { ToolOutcome, UncertainStatus } from "@wisp-embed/protocol/toolResult";
-import type { ToolCall, ToolResult } from "@wisp-embed/protocol/turn";
+import { boundedToolOutcome } from "@usewisp/embed-protocol/toolResult";
+import type { ToolOutcome, UncertainStatus } from "@usewisp/embed-protocol/toolResult";
+import type { ToolCall, ToolResult } from "@usewisp/embed-protocol/turn";
 import { declined, declinedMessage, failed, messageOf, problemOutcome, succeeded, uncertain } from "./toolOutcomes.js";
 
 export type ToolHandler = (args: ToolCall["arguments"], context: { signal: AbortSignal }) => unknown;

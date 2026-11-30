@@ -1,6 +1,6 @@
-import { jsonValueSchema } from "@wisp-embed/protocol/toolResult";
-import type { ToolOutcome, UncertainStatus } from "@wisp-embed/protocol/toolResult";
-import type { ToolCall, ToolResult } from "@wisp-embed/protocol/turn";
+import { jsonValueSchema } from "@usewisp/embed-protocol/toolResult";
+import type { ToolOutcome, UncertainStatus } from "@usewisp/embed-protocol/toolResult";
+import type { ToolCall, ToolResult } from "@usewisp/embed-protocol/turn";
 
 const problemMessages: Record<NonNullable<ToolCall["problem"]>, string> = {
   malformedArguments: "The tool was not run: its arguments were not a JSON object.",

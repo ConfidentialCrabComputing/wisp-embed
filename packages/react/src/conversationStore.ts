@@ -1,7 +1,7 @@
-import type { ConversationRecord, Entry } from "@wisp-embed/protocol/conversation";
+import type { ConversationRecord, Entry } from "@usewisp/embed-protocol/conversation";
 import type { SentChain, Session } from "./conversationTypes.js";
-import type { ToolOutcome } from "@wisp-embed/protocol/toolResult";
-import type { ToolCall, ToolResult } from "@wisp-embed/protocol/turn";
+import type { ToolOutcome } from "@usewisp/embed-protocol/toolResult";
+import type { ToolCall, ToolResult } from "@usewisp/embed-protocol/turn";
 
 export interface MessageImage {
   mediaType: string;

@@ -1,5 +1,5 @@
-import { enrollmentPath, enrollmentPublicKeyPath } from "@wisp-embed/protocol/enrollment";
-import { enroll, generateEnrollmentKeyPair } from "@wisp-embed/server/enrollment";
+import { enrollmentPath, enrollmentPublicKeyPath } from "@usewisp/embed-protocol/enrollment";
+import { enroll, generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call, createTestKey, createTestOrganization, operatorToken } from "../helpers/api.js";

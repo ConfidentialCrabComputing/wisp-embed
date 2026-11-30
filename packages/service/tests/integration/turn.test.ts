@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
-import { turnPath } from "@wisp-embed/protocol/turn";
-import type { ConversationEvent } from "@wisp-embed/sdk/turnStream";
+import { turnPath } from "@usewisp/embed-protocol/turn";
+import type { ConversationEvent } from "@usewisp/embed-sdk/turnStream";
 import pg from "pg";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cacheKeyPurpose } from "../../src/modelStream.js";

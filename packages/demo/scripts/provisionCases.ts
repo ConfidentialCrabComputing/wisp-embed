@@ -6,7 +6,7 @@
  *   tsx scripts/provisionCases.ts <file with {"serviceURL", "apiKey"}> [extra allowed origin ...]
  */
 import { readFileSync } from "node:fs";
-import { createServerClient } from "@wisp-embed/server/serverClient";
+import { createServerClient } from "@usewisp/embed-server/serverClient";
 import { caseAssistants } from "./caseAssistants.js";
 import { send, uploadKnowledge } from "./provision.js";
 

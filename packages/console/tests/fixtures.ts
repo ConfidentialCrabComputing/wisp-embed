@@ -1,8 +1,8 @@
 import type {
   ManagementClient,
   ManagementRequest,
-} from "@wisp-embed/sdk/managementClient";
-import type { ChannelFailure } from "@wisp-embed/sdk/channelFailure";
+} from "@usewisp/embed-sdk/managementClient";
+import type { ChannelFailure } from "@usewisp/embed-sdk/channelFailure";
 import type {
   Assistant,
   AssistantDocument,

@@ -1,7 +1,7 @@
 import { answerStatus, createStatusFeed } from "./clientStatus.js";
 import type { ClientStatus, StatusFeed } from "./clientStatus.js";
-import { retryAtFrom } from "@wisp-embed/protocol/channelRetryAfter";
-import { tokenExpired } from "@wisp-embed/protocol/sessionToken";
+import { retryAtFrom } from "@usewisp/embed-protocol/channelRetryAfter";
+import { tokenExpired } from "@usewisp/embed-protocol/sessionToken";
 import { createChannel } from "./channel.js";
 import { StreamBroken } from "./channelFailure.js";
 import type { ChannelStatus } from "./channel.js";

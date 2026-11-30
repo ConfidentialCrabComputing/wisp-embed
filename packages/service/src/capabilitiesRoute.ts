@@ -1,6 +1,6 @@
-import type { Capabilities } from "@wisp-embed/protocol/capabilities";
-import { imageMediaTypes } from "@wisp-embed/protocol/imageHeader";
-import { maxMessageBytes } from "@wisp-embed/protocol/turn";
+import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
+import { imageMediaTypes } from "@usewisp/embed-protocol/imageHeader";
+import { maxMessageBytes } from "@usewisp/embed-protocol/turn";
 import type { Hono } from "hono";
 import type pg from "pg";
 import { requireSessionToken } from "./browserAccess.js";

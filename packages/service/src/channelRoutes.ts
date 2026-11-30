@@ -1,6 +1,6 @@
-import { fromB64u } from "@wisp-embed/protocol/channelBytes";
-import { channelIDBytes, coalesceMs, handshakePath, keepaliveMs, lifetimeMs, tunnelPathPrefix } from "@wisp-embed/protocol/channelConstants";
-import type { ChannelErrorCode } from "@wisp-embed/protocol/channelConstants";
+import { fromB64u } from "@usewisp/embed-protocol/channelBytes";
+import { channelIDBytes, coalesceMs, handshakePath, keepaliveMs, lifetimeMs, tunnelPathPrefix } from "@usewisp/embed-protocol/channelConstants";
+import type { ChannelErrorCode } from "@usewisp/embed-protocol/channelConstants";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { answer, preflight, refused } from "./channelResponses.js";

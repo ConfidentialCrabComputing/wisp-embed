@@ -1,7 +1,7 @@
-import { concatBytes } from "@wisp-embed/protocol/channelBytes";
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
-import { idleMaxMs, maxDataLineCharacters, nullBodyStatuses } from "@wisp-embed/protocol/channelConstants";
-import { openResponseFrame } from "@wisp-embed/protocol/channelFrames";
+import { concatBytes } from "@usewisp/embed-protocol/channelBytes";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
+import { idleMaxMs, maxDataLineCharacters, nullBodyStatuses } from "@usewisp/embed-protocol/channelConstants";
+import { openResponseFrame } from "@usewisp/embed-protocol/channelFrames";
 import { StreamBroken } from "./channelFailure.js";
 import type { ChannelFailure } from "./channelFailure.js";
 import { exactKeys, mediaType } from "./channelService.js";

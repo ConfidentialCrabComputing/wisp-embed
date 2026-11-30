@@ -6,7 +6,7 @@
  *   EMBED_API_KEY       an API key of the Organization that holds the cases' Assistants
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createServerClient } from "@wisp-embed/server/serverClient";
+import { createServerClient } from "@usewisp/embed-server/serverClient";
 import { answerBackend, findAssistants } from "./demoBackend.js";
 
 type Answer = (request: IncomingMessage, response: ServerResponse) => boolean;

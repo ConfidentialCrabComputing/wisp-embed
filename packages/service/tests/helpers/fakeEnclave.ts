@@ -1,9 +1,9 @@
-import { fromB64u, randomBytes, toB64u } from "@wisp-embed/protocol/channelBytes";
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
-import { deriveChannelKeys, generateChannelKeyPair, importPeerKey } from "@wisp-embed/protocol/channelKeys";
-import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
-import { encodeRequestPayload, openResponseFrame, sealRequest } from "@wisp-embed/protocol/channelFrames";
-import type { RequestHead, ResponseHead } from "@wisp-embed/protocol/channelFrames";
+import { fromB64u, randomBytes, toB64u } from "@usewisp/embed-protocol/channelBytes";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
+import { deriveChannelKeys, generateChannelKeyPair, importPeerKey } from "@usewisp/embed-protocol/channelKeys";
+import type { ChannelKeys } from "@usewisp/embed-protocol/channelKeys";
+import { encodeRequestPayload, openResponseFrame, sealRequest } from "@usewisp/embed-protocol/channelFrames";
+import type { RequestHead, ResponseHead } from "@usewisp/embed-protocol/channelFrames";
 import type { Attestation, QuoteSource } from "../../src/quoteSource.js";
 
 export const fakeQuoteLength = 1020;

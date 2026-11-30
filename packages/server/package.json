@@ -1,15 +1,16 @@
 {
-  "name": "@wisp-embed/server",
+  "name": "@usewisp/embed-server",
   "version": "0.1.0",
-  "type": "module",
-  "files": [
-    "dist"
-  ],
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ConfidentialCrabComputing/wisp-embed.git",
     "directory": "packages/server"
   },
+  "type": "module",
+  "files": [
+    "dist"
+  ],
   "exports": {
     "./serverClient": "./src/serverClient.ts",
     "./enrollment": "./src/enrollment.ts"
@@ -21,8 +22,8 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@wisp-embed/protocol": "workspace:*",
-    "@wisp-embed/sdk": "workspace:*"
+    "@usewisp/embed-protocol": "workspace:*",
+    "@usewisp/embed-sdk": "workspace:*"
   },
   "devDependencies": {
     "@confidentialcrabcomputing/attestation-schema": "^0.4.1",

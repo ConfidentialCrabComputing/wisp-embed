@@ -6,8 +6,8 @@ import { fakeService, providerFor } from "./helpers.js";
 
 const verdict = vi.hoisted(() => ({ failed: false, listeners: new Set<() => void>() }));
 
-vi.mock("@wisp-embed/sdk/client", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@wisp-embed/sdk/client")>();
+vi.mock("@usewisp/embed-sdk/client", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@usewisp/embed-sdk/client")>();
   return {
     ...original,
     createAssistantClient: (options: Parameters<typeof original.createAssistantClient>[0]) => {

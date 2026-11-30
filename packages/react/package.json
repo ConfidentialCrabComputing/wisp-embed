@@ -1,15 +1,16 @@
 {
-  "name": "@wisp-embed/react",
+  "name": "@usewisp/embed-react",
   "version": "0.1.0",
-  "type": "module",
-  "files": [
-    "dist"
-  ],
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ConfidentialCrabComputing/wisp-embed.git",
     "directory": "packages/react"
   },
+  "type": "module",
+  "files": [
+    "dist"
+  ],
   "exports": {
     "./conversationProvider": "./src/conversationProvider.tsx",
     "./conversationStatus": "./src/conversationStatus.ts",
@@ -33,8 +34,8 @@
     "react": "^18.3.0 || ^19.0.0"
   },
   "dependencies": {
-    "@wisp-embed/protocol": "workspace:*",
-    "@wisp-embed/sdk": "workspace:*"
+    "@usewisp/embed-protocol": "workspace:*",
+    "@usewisp/embed-sdk": "workspace:*"
   },
   "devDependencies": {
     "@testing-library/dom": "10.4.2",

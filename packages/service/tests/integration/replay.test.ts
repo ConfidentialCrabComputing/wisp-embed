@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { turnPath } from "@wisp-embed/protocol/turn";
-import { createAssistantClient } from "@wisp-embed/sdk/client";
+import { turnPath } from "@usewisp/embed-protocol/turn";
+import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openChannel, postFrame, readReply, sealFrame } from "../helpers/fakeEnclave.js";

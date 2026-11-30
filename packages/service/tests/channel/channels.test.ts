@@ -1,5 +1,5 @@
-import { lifetimeMs } from "@wisp-embed/protocol/channelConstants";
-import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
+import { lifetimeMs } from "@usewisp/embed-protocol/channelConstants";
+import type { ChannelKeys } from "@usewisp/embed-protocol/channelKeys";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createChannelTable } from "../../src/channels.js";
 

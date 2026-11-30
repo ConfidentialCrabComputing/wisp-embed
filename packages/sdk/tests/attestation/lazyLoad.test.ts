@@ -50,7 +50,7 @@ describe("the verifier library", () => {
     expect(Object.keys(sources)).toContain("../../src/client.ts");
     expect(found.filter((entry) => entry.specifier.startsWith(".") && !entry.specifier.startsWith("./"))).toEqual([]);
     expect([...'import "node:fs";\nimport { a } from "./b.js";'.matchAll(specifier)].map((match) => match[2])).toEqual(["node:fs", "./b.js"]);
-    const external = found.filter((entry) => !entry.specifier.startsWith(".") && !entry.specifier.startsWith("@wisp-embed/"));
+    const external = found.filter((entry) => !entry.specifier.startsWith(".") && !entry.specifier.startsWith("@usewisp/embed-"));
     expect([...new Set(external.map((entry) => entry.specifier))].sort()).toEqual(["@confidentialcrabcomputing/attestation-schema"]);
     const schema = found.filter((entry) => entry.specifier === "@confidentialcrabcomputing/attestation-schema");
     expect(schema.filter((entry) => !entry.typeOnly && !entry.dynamic)).toEqual([]);

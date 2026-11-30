@@ -1,6 +1,6 @@
-import { createAssistantClient } from "@wisp-embed/sdk/client";
-import type { AssistantClient, ClientOptions } from "@wisp-embed/sdk/client";
-import type { Conversation } from "@wisp-embed/sdk/conversation";
+import { createAssistantClient } from "@usewisp/embed-sdk/client";
+import type { AssistantClient, ClientOptions } from "@usewisp/embed-sdk/client";
+import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import { statusOf } from "./conversationStatus.js";
 import type { ConversationStatus } from "./conversationStatus.js";
 import { createDictationBinding } from "./dictationBinding.js";
@@ -8,7 +8,7 @@ import type { DictationBinding } from "./dictationBinding.js";
 import { describeFailure, isAborted, safely, sendMessage } from "./sendChain.js";
 import { closeSession, createSessionLoader, isAbsent, newSession, readyConversation, rememberUpdate } from "./sessionLoader.js";
 import { createCapabilityReader } from "./capabilityReader.js";
-import { RequestFailed } from "@wisp-embed/sdk/transport";
+import { RequestFailed } from "@usewisp/embed-sdk/transport";
 import type { SendHost } from "./sendChain.js";
 import { createToolRegistry } from "./toolRegistry.js";
 import { initialSnapshot } from "./conversationTypes.js";

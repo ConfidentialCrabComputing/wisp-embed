@@ -1,4 +1,4 @@
-import { RequestFailed } from "@wisp-embed/sdk/transport";
+import { RequestFailed } from "@usewisp/embed-sdk/transport";
 
 export const pollMs = 2_000;
 

@@ -30,7 +30,7 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.8.0
         version: 1.8.0(zod@4.6.7)
-      '@wisp-embed/protocol':
+      '@usewisp/embed-protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
       '@wisp-embed/service':
@@ -83,7 +83,7 @@ importers:
       '@clerk/react':
         specifier: ^6.19.5
         version: 6.19.5(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
-      '@wisp-embed/sdk':
+      '@usewisp/embed-sdk':
         specifier: workspace:*
         version: link:../sdk
       react:
@@ -126,13 +126,13 @@ importers:
 
   packages/demo:
     dependencies:
-      '@wisp-embed/protocol':
+      '@usewisp/embed-protocol':
         specifier: workspace:*
         version: link:../protocol
-      '@wisp-embed/react':
+      '@usewisp/embed-react':
         specifier: workspace:*
         version: link:../react
-      '@wisp-embed/sdk':
+      '@usewisp/embed-sdk':
         specifier: workspace:*
         version: link:../sdk
       react:
@@ -157,7 +157,7 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^5.1.1
         version: 5.2.0(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))
-      '@wisp-embed/server':
+      '@usewisp/embed-server':
         specifier: workspace:*
         version: link:../server
       pg:
@@ -197,10 +197,10 @@ importers:
 
   packages/react:
     dependencies:
-      '@wisp-embed/protocol':
+      '@usewisp/embed-protocol':
         specifier: workspace:*
         version: link:../protocol
-      '@wisp-embed/sdk':
+      '@usewisp/embed-sdk':
         specifier: workspace:*
         version: link:../sdk
     devDependencies:
@@ -258,7 +258,7 @@ importers:
       '@confidentialcrabcomputing/attestation-schema':
         specifier: ^0.4.1
         version: 0.4.1
-      '@wisp-embed/protocol':
+      '@usewisp/embed-protocol':
         specifier: workspace:*
         version: link:../protocol
     devDependencies:
@@ -280,10 +280,10 @@ importers:
 
   packages/server:
     dependencies:
-      '@wisp-embed/protocol':
+      '@usewisp/embed-protocol':
         specifier: workspace:*
         version: link:../protocol
-      '@wisp-embed/sdk':
+      '@usewisp/embed-sdk':
         specifier: workspace:*
         version: link:../sdk
     devDependencies:
@@ -320,7 +320,7 @@ importers:
       '@phala/dstack-sdk':
         specifier: ^0.5.8
         version: 0.5.8(@noble/curves@1.9.7)(@noble/hashes@1.8.0)
-      '@wisp-embed/protocol':
+      '@usewisp/embed-protocol':
         specifier: workspace:*
         version: link:../protocol
       ajv:
@@ -381,13 +381,13 @@ importers:
       '@wisp-embed/console':
         specifier: workspace:*
         version: link:../console
-      '@wisp-embed/react':
+      '@usewisp/embed-react':
         specifier: workspace:*
         version: link:../react
-      '@wisp-embed/sdk':
+      '@usewisp/embed-sdk':
         specifier: workspace:*
         version: link:../sdk
-      '@wisp-embed/server':
+      '@usewisp/embed-server':
         specifier: workspace:*
         version: link:../server
       esbuild:

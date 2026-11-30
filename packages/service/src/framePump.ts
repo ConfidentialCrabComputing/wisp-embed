@@ -1,7 +1,7 @@
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
-import { maxEventPlaintext, nullBodyStatuses } from "@wisp-embed/protocol/channelConstants";
-import { encodeResponsePayload, responsePayloadOverhead, sealResponseFrame } from "@wisp-embed/protocol/channelFrames";
-import type { ResponseHead } from "@wisp-embed/protocol/channelFrames";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
+import { maxEventPlaintext, nullBodyStatuses } from "@usewisp/embed-protocol/channelConstants";
+import { encodeResponsePayload, responsePayloadOverhead, sealResponseFrame } from "@usewisp/embed-protocol/channelFrames";
+import type { ResponseHead } from "@usewisp/embed-protocol/channelFrames";
 
 export interface PumpTiming {
   coalesceMs: number;

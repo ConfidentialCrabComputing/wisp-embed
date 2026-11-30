@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { ToolCard } from "@wisp-embed/react/conversationStore";
+import type { ToolCard } from "@usewisp/embed-react/conversationStore";
 
 /* How one Client Tool call looks in the chat. `detail` covers running, ok and declined; other failures show their own message. */
 export interface CardView {

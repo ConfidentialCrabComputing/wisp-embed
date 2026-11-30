@@ -1,6 +1,6 @@
 import { createPublicKey, generateKeyPairSync, verify } from "node:crypto";
-import { fromB64u } from "@wisp-embed/protocol/channelBytes";
-import { enrollmentMessage, enrollmentRequestSchema } from "@wisp-embed/protocol/enrollment";
+import { fromB64u } from "@usewisp/embed-protocol/channelBytes";
+import { enrollmentMessage, enrollmentRequestSchema } from "@usewisp/embed-protocol/enrollment";
 import { describe, expect, it, vi } from "vitest";
 import { sealedFetch } from "../../sdk/tests/helpers/sealedFetch.js";
 import { enroll, EnrollmentFailed, generateEnrollmentKeyPair } from "../src/enrollment.js";

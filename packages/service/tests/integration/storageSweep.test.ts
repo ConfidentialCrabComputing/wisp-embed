@@ -1,4 +1,4 @@
-import { createAssistantClient } from "@wisp-embed/sdk/client";
+import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import { mintSessionToken } from "../helpers/sealed.js";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";

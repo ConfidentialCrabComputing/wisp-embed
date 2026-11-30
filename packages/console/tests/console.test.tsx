@@ -51,7 +51,7 @@ vi.mock("@clerk/react", () => ({
   }),
 }));
 
-vi.mock("@wisp-embed/sdk/managementClient", () => ({
+vi.mock("@usewisp/embed-sdk/managementClient", () => ({
   createManagementClient: (options: {
     serviceURL: string;
     verification: string | undefined;

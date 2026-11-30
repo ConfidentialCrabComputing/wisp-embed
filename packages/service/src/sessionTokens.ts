@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { maxSessionTokenLength } from "@wisp-embed/protocol/sessionToken";
+import { maxSessionTokenLength } from "@usewisp/embed-protocol/sessionToken";
 import { z } from "zod";
 
 export const sessionTokenPurpose = "wisp-embed/session-token/v1";

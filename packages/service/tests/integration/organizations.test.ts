@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { enroll, generateEnrollmentKeyPair } from "@wisp-embed/server/enrollment";
+import { enroll, generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { call, operatorToken } from "../helpers/api.js";
 import type { CreatedOrganization } from "../helpers/api.js";

@@ -6,8 +6,8 @@ import { dstackQuoteSource } from "../../src/quoteSource.js";
 import { startHarness } from "../helpers/channelHarness.js";
 import type { Harness } from "../helpers/channelHarness.js";
 import { postHandshake } from "../helpers/fakeEnclave.js";
-import { generateChannelKeyPair } from "@wisp-embed/protocol/channelKeys";
-import { toB64u } from "@wisp-embed/protocol/channelBytes";
+import { generateChannelKeyPair } from "@usewisp/embed-protocol/channelKeys";
+import { toB64u } from "@usewisp/embed-protocol/channelBytes";
 
 const quoteHex = "0400020081000000".padEnd(1300, "c3");
 const eventLog = '[{"imr":3,"event":"compose-hash"}]';

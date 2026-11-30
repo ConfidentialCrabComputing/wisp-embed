@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
-    "@wisp-embed/protocol": "workspace:*",
+    "@usewisp/embed-protocol": "workspace:*",
     "@wisp-embed/service": "workspace:*",
     "zod": "^4.6.7"
   },
@@ -20,5 +20,6 @@
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
-  }
+  },
+  "license": "AGPL-3.0-only"
 }

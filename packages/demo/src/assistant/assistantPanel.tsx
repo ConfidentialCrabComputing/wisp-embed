@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import type { ConversationStatus } from "@wisp-embed/react/conversationStatus";
-import { useConversation } from "@wisp-embed/react/useConversation";
-import { useDictation } from "@wisp-embed/react/useDictation";
+import type { ConversationStatus } from "@usewisp/embed-react/conversationStatus";
+import { useConversation } from "@usewisp/embed-react/useConversation";
+import { useDictation } from "@usewisp/embed-react/useDictation";
 import { DictationButton } from "./dictationButton.js";
 import { HistoryList } from "./historyList.js";
 import { AttachButton, messageProblem, PendingImages } from "./imageAttachments.js";

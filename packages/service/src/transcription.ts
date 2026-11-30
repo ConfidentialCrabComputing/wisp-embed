@@ -1,5 +1,5 @@
-import type { ClipMediaType } from "@wisp-embed/protocol/dictation";
-import { dictationRetrySeconds, maxClipSeconds } from "@wisp-embed/protocol/dictation";
+import type { ClipMediaType } from "@usewisp/embed-protocol/dictation";
+import { dictationRetrySeconds, maxClipSeconds } from "@usewisp/embed-protocol/dictation";
 import { z } from "zod";
 import { readBounded } from "./boundedBody.js";
 import type { TranscriptionSettings } from "./config.js";

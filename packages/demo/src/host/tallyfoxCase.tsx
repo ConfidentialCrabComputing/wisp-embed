@@ -1,7 +1,7 @@
 /* What Tallyfox gives the chat widget: its tool handlers, how their calls look, the page context and the texts. */
-import type { ToolCard } from "@wisp-embed/react/conversationStore";
-import { useConversationClientTool } from "@wisp-embed/react/useConversationClientTool";
-import { ToolDeclined } from "@wisp-embed/sdk/toolRound";
+import type { ToolCard } from "@usewisp/embed-react/conversationStore";
+import { useConversationClientTool } from "@usewisp/embed-react/useConversationClientTool";
+import { ToolDeclined } from "@usewisp/embed-sdk/toolRound";
 import { askConfirmation } from "../assistant/confirmations.js";
 import type { CardView, WidgetCase } from "../assistant/widgetCase.js";
 import { findInvoicesTool, invoiceStatuses, sendPaymentReminderTool } from "../clientTools.js";

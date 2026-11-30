@@ -1,7 +1,7 @@
 import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { entry, json, record, sse, started, storedCall, toolCall } from "../../sdk/tests/helpers/scripted.js";
-import type { ToolHandler } from "@wisp-embed/sdk/toolRound";
+import type { ToolHandler } from "@usewisp/embed-sdk/toolRound";
 import { ConversationProvider } from "../src/conversationProvider.js";
 import { useConversation } from "../src/useConversation.js";
 import type { UseConversationValue } from "../src/useConversation.js";

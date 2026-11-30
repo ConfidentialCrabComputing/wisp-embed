@@ -39,5 +39,5 @@ jobs:
           mkdir -p "$RUNNER_TEMP/tarballs"
           for name in protocol sdk react server; do
             pnpm --filter "./packages/$name" pack --pack-destination "$RUNNER_TEMP/tarballs"
-            npm publish "$RUNNER_TEMP/tarballs/wisp-embed-$name-"*.tgz --provenance --access public
+            npm publish "$RUNNER_TEMP/tarballs/usewisp-embed-$name-"*.tgz --provenance --access public
           done

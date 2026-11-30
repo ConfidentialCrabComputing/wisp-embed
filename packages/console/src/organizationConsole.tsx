@@ -1,4 +1,4 @@
-import type { ManagementClient } from "@wisp-embed/sdk/managementClient";
+import type { ManagementClient } from "@usewisp/embed-sdk/managementClient";
 import { useEffect, useState } from "react";
 import { APIKeysScreen } from "./apiKeysScreen.js";
 import type { Route } from "./consoleRoutes.js";

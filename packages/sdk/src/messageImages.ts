@@ -1,8 +1,8 @@
-import { imageMediaTypeSchema } from "@wisp-embed/protocol/image";
-import type { Capabilities } from "@wisp-embed/protocol/capabilities";
-import type { MessageImage } from "@wisp-embed/protocol/image";
-import { imageMediaTypes, readImageHeader } from "@wisp-embed/protocol/imageHeader";
-import { maxMessageBytes } from "@wisp-embed/protocol/turn";
+import { imageMediaTypeSchema } from "@usewisp/embed-protocol/image";
+import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
+import type { MessageImage } from "@usewisp/embed-protocol/image";
+import { imageMediaTypes, readImageHeader } from "@usewisp/embed-protocol/imageHeader";
+import { maxMessageBytes } from "@usewisp/embed-protocol/turn";
 import { expectOK, failureFromError, RequestFailed } from "./transport.js";
 import type { Transport } from "./transport.js";
 import type { TurnDraft } from "./conversationState.js";

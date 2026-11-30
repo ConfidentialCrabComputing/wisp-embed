@@ -1,4 +1,4 @@
-import type { ConversationRecord } from "@wisp-embed/protocol/conversation";
+import type { ConversationRecord } from "@usewisp/embed-protocol/conversation";
 import { claimCreation, deliver } from "./conversationState.js";
 import type { ConversationState, Delivery, TurnDraft } from "./conversationState.js";
 import { anySignal, failureOf, isResponse, RequestFailed } from "./transport.js";

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { createAssistantClient } from "@wisp-embed/sdk/client";
-import { conversationPath } from "@wisp-embed/protocol/conversation";
-import { turnPath } from "@wisp-embed/protocol/turn";
+import { createAssistantClient } from "@usewisp/embed-sdk/client";
+import { conversationPath } from "@usewisp/embed-protocol/conversation";
+import { turnPath } from "@usewisp/embed-protocol/turn";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTestAssistant, createTestOrganization } from "../helpers/api.js";
 import { freePort, startChildService } from "../helpers/childService.js";

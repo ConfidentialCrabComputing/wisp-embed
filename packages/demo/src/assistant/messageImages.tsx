@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { MessageImage } from "@wisp-embed/react/conversationStore";
-import { useConversationControls } from "@wisp-embed/react/useConversationControls";
+import type { MessageImage } from "@usewisp/embed-react/conversationStore";
+import { useConversationControls } from "@usewisp/embed-react/useConversationControls";
 
 function kilobytes(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;

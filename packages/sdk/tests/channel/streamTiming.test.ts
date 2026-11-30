@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { utf8 } from "@wisp-embed/protocol/channelBytes";
-import { encodeResponsePayload } from "@wisp-embed/protocol/channelFrames";
+import { utf8 } from "@usewisp/embed-protocol/channelBytes";
+import { encodeResponsePayload } from "@usewisp/embed-protocol/channelFrames";
 import type { ChannelFailure } from "../../src/channelFailure.js";
 import { StreamBroken } from "../../src/channelFailure.js";
 import { call, channelFor, fakeTimers, setup, until } from "../helpers/channelHarness.js";

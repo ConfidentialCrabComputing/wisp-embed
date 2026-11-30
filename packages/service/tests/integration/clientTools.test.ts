@@ -1,8 +1,8 @@
-import { maxToolResultBytes, toolResultCutNote } from "@wisp-embed/protocol/toolResult";
-import type { ConversationEvent } from "@wisp-embed/sdk/turnStream";
+import { maxToolResultBytes, toolResultCutNote } from "@usewisp/embed-protocol/toolResult";
+import type { ConversationEvent } from "@usewisp/embed-sdk/turnStream";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ToolDeclined } from "@wisp-embed/sdk/toolRound";
+import { ToolDeclined } from "@usewisp/embed-sdk/toolRound";
 import { call, testDocument } from "../helpers/api.js";
 import { databaseURL, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";

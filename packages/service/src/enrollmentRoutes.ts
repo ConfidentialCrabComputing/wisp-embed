@@ -1,4 +1,4 @@
-import { enrollmentPath, enrollmentPublicKeyPath, enrollmentRequestSchema } from "@wisp-embed/protocol/enrollment";
+import { enrollmentPath, enrollmentPublicKeyPath, enrollmentRequestSchema } from "@usewisp/embed-protocol/enrollment";
 import type { Hono } from "hono";
 import type pg from "pg";
 import { z } from "zod";

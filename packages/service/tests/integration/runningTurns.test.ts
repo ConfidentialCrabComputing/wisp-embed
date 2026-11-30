@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { conversationPath } from "@wisp-embed/protocol/conversation";
-import type { ConversationRecord } from "@wisp-embed/protocol/conversation";
-import { turnPath } from "@wisp-embed/protocol/turn";
+import { conversationPath } from "@usewisp/embed-protocol/conversation";
+import type { ConversationRecord } from "@usewisp/embed-protocol/conversation";
+import { turnPath } from "@usewisp/embed-protocol/turn";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { call, testDocument } from "../helpers/api.js";

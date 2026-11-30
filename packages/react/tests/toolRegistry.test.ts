@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AssistantClient } from "@wisp-embed/sdk/client";
-import type { ToolHandler } from "@wisp-embed/sdk/toolRound";
+import type { AssistantClient } from "@usewisp/embed-sdk/client";
+import type { ToolHandler } from "@usewisp/embed-sdk/toolRound";
 import { createToolRegistry } from "../src/toolRegistry.js";
 
 function fakeClient() {

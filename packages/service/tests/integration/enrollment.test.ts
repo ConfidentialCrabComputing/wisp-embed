@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { enrollmentMessage, enrollmentPath, enrollmentPublicKeyPath, enrollmentPurpose } from "@wisp-embed/protocol/enrollment";
-import { enroll, generateEnrollmentKeyPair } from "@wisp-embed/server/enrollment";
+import { enrollmentMessage, enrollmentPath, enrollmentPublicKeyPath, enrollmentPurpose } from "@usewisp/embed-protocol/enrollment";
+import { enroll, generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sweepRetention } from "../../src/retentionSweep.js";

@@ -1,5 +1,5 @@
-import { maxTunnelBody } from "@wisp-embed/protocol/channelConstants";
-import { frameCounter, openRequest } from "@wisp-embed/protocol/channelFrames";
+import { maxTunnelBody } from "@usewisp/embed-protocol/channelConstants";
+import { frameCounter, openRequest } from "@usewisp/embed-protocol/channelFrames";
 import { declaredTooLarge, readBounded } from "./boundedBody.js";
 import type { BoundedBody } from "./boundedBody.js";
 import { answer } from "./channelResponses.js";

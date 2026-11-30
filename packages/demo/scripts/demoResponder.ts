@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { toolOutcomeSchema } from "@wisp-embed/protocol/toolResult";
-import type { ToolOutcome } from "@wisp-embed/protocol/toolResult";
+import { toolOutcomeSchema } from "@usewisp/embed-protocol/toolResult";
+import type { ToolOutcome } from "@usewisp/embed-protocol/toolResult";
 import type { Frame } from "../../service/tests/helpers/fakeStreams.js";
 import {
   textReply,

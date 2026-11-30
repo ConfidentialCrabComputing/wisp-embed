@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { entry, record, storedCall } from "../../sdk/tests/helpers/scripted.js";
-import { conversationRecordSchema } from "@wisp-embed/protocol/conversation";
+import { conversationRecordSchema } from "@usewisp/embed-protocol/conversation";
 import { historyMessages } from "../src/conversationStore.js";
 
 const ok = (result: unknown) => ({ status: "ok", result });

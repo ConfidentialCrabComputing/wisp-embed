@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { generateEnrollmentKeyPair } from "@wisp-embed/server/enrollment";
+import { generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {

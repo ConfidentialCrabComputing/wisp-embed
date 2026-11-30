@@ -40,6 +40,9 @@ for (const name of packages) {
 
   const manifest = JSON.parse(tarFile(file, "package/package.json"));
   if (manifest.private === true) failures.push(`${source.name}: tarball is private`);
+  if (manifest.license !== "Apache-2.0" || !entries.includes("package/LICENSE")) {
+    failures.push(`${source.name}: tarball is not licensed Apache-2.0 with a LICENSE file`);
+  }
   if (JSON.stringify(manifest).includes("workspace:")) {
     failures.push(`${source.name}: tarball still has a workspace: dependency`);
   }

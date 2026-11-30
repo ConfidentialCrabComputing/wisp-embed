@@ -1,5 +1,5 @@
-import { sseFrame } from "@wisp-embed/protocol/sse";
-import type { LimitScope, StreamFailureReason, ToolCall } from "@wisp-embed/protocol/turn";
+import { sseFrame } from "@usewisp/embed-protocol/sse";
+import type { LimitScope, StreamFailureReason, ToolCall } from "@usewisp/embed-protocol/turn";
 
 const maxQueuedBytes = 1024 * 1024;
 

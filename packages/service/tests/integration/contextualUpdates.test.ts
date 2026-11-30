@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { contextualUpdatesPath } from "@wisp-embed/protocol/contextualUpdate";
-import { turnPath } from "@wisp-embed/protocol/turn";
-import { createAssistantClient } from "@wisp-embed/sdk/client";
-import type { AssistantClient } from "@wisp-embed/sdk/client";
+import { contextualUpdatesPath } from "@usewisp/embed-protocol/contextualUpdate";
+import { turnPath } from "@usewisp/embed-protocol/turn";
+import { createAssistantClient } from "@usewisp/embed-sdk/client";
+import type { AssistantClient } from "@usewisp/embed-sdk/client";
 import { mintSessionToken } from "../helpers/sealed.js";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";

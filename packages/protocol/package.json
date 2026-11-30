@@ -1,15 +1,16 @@
 {
-  "name": "@wisp-embed/protocol",
+  "name": "@usewisp/embed-protocol",
   "version": "0.1.0",
-  "type": "module",
-  "files": [
-    "dist"
-  ],
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ConfidentialCrabComputing/wisp-embed.git",
     "directory": "packages/protocol"
   },
+  "type": "module",
+  "files": [
+    "dist"
+  ],
   "exports": {
     "./turn": "./src/turn.ts",
     "./sse": "./src/sse.ts",

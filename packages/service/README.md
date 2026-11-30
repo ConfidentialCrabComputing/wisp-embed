@@ -11,7 +11,7 @@ The service listens on two routes only, `POST /v1/handshake` and `POST /v1/c/{ch
 - **`busy`:** a 429 with `Retry-After` when handshakes exceed `HANDSHAKES_PER_SECOND` (burst `HANDSHAKE_BURST`), when `MAX_PENDING_QUOTES` quotes are pending, when `MAX_OPEN_RESPONSES` responses are open, or when `MAX_PENDING_UPLOADS` tunnel bodies are still being read. A tunnel body on which no chunk arrived for 30 seconds is given up as `bad_frame`.
 - **CORS:** both routes answer any origin with the specification's fixed headers and never use cookies. Inner responses carry no CORS header.
 - **Origin:** the router takes the outer request's `Origin` as the request's origin, and ignores an `origin` sealed inside.
-- **Clients:** the browser uses `createAssistantClient` from `@wisp-embed/sdk/client`; the Organization's backend uses `createServerClient` from `@wisp-embed/server/serverClient`. Both verify the service's attestation before the first sealed request and again after 15 minutes or a Session Token renewal (`packages/sdk/README.md`); `verification: "off"` is accepted only on `localhost`, `127.0.0.1` or `[::1]`. The Embed pins and their signing key come with ticket 30; until then verification fails closed, so the service must not be deployed.
+- **Clients:** the browser uses `createAssistantClient` from `@usewisp/embed-sdk/client`; the Organization's backend uses `createServerClient` from `@usewisp/embed-server/serverClient`. Both verify the service's attestation before the first sealed request and again after 15 minutes or a Session Token renewal (`packages/sdk/README.md`); `verification: "off"` is accepted only on `localhost`, `127.0.0.1` or `[::1]`. The Embed pins and their signing key come with ticket 30; until then verification fails closed, so the service must not be deployed.
 
 ## Operator
 
@@ -32,10 +32,10 @@ To provision an Organization, the operator asks the Organization for its enrollm
 
 The Organization's backend gets its full-access API keys by signing a request with its enrollment private key. Wisp never holds that private key, so Wisp cannot enroll for the Organization.
 
-1. The backend runs `generateEnrollmentKeyPair()` from `@wisp-embed/server/enrollment`. It keeps `privateKey` (PKCS#8 PEM) in its own secret store and gives `publicKey` (32 bytes, unpadded base64url) to the operator.
+1. The backend runs `generateEnrollmentKeyPair()` from `@usewisp/embed-server/enrollment`. It keeps `privateKey` (PKCS#8 PEM) in its own secret store and gives `publicKey` (32 bytes, unpadded base64url) to the operator.
 2. With the Organization ID, the backend runs `enroll({serviceURL, organizationID, privateKey, name?})`. The helper signs a fresh request, sends it through the attested channel with no `Authorization` header, and returns `{organizationID, apiKey, requestID}`. It throws `EnrollmentFailed` and keeps `requestID` on the error. `invalidName` and `invalidPrivateKey` come before any request: fix the input, a retry fails the same way. `refused`, `replayed`, `unexpectedBody` and `wrongOrganization` come from the service's answer, and the other failures are channel failures. It returns the key only when the answer names the expected Organization.
 
-`POST /v1/enrollments` takes `{organizationID, requestID, timestamp, signature, name?}`. The signature is Ed25519 over the length-prefixed (u32 big-endian) fields `wisp-embed/enrollment/v1`, the Organization ID, the 32 request-ID bytes, the timestamp in decimal seconds and the name (empty when absent); `@wisp-embed/protocol/enrollment` holds the encoding. The service:
+`POST /v1/enrollments` takes `{organizationID, requestID, timestamp, signature, name?}`. The signature is Ed25519 over the length-prefixed (u32 big-endian) fields `wisp-embed/enrollment/v1`, the Organization ID, the 32 request-ID bytes, the timestamp in decimal seconds and the name (empty when absent); `@usewisp/embed-protocol/enrollment` holds the encoding. The service:
 
 - reads the Organization's public key and binding under a row lock, and checks the binding in constant time;
 - refuses a timestamp more than 300 seconds from its clock, a bad signature, an unknown Organization, an Organization with no enrollment key and a binding that does not match, all with the same 401 `unauthenticated`;
@@ -171,7 +171,7 @@ So a database row cannot be forged, moved to another Organization or widened wit
 
 ## Session Tokens
 
-The Organization's backend mints a Session Token for one End User of one Assistant with `createServerClient({serviceURL, apiKey, verification}).mintSessionToken({assistantID, endUserID, promptVariables})` from `@wisp-embed/server/serverClient` (or the route above), and hands only the token to its browser. The browser SDK takes a callback that fetches one, never an API key.
+The Organization's backend mints a Session Token for one End User of one Assistant with `createServerClient({serviceURL, apiKey, verification}).mintSessionToken({assistantID, endUserID, promptVariables})` from `@usewisp/embed-server/serverClient` (or the route above), and hands only the token to its browser. The browser SDK takes a callback that fetches one, never an API key.
 
 - **Format:** the token is opaque, `wst_` + AES-256-GCM over the Organization, Assistant, End User id, Prompt Variables, issue and expiry times. The key is derived from `ROOT_KEY` for this purpose alone. It lives 15 minutes and is checked without the database.
 - **Minting:**
@@ -382,7 +382,7 @@ The service calls wisp-proxy only while the proxy's attestation is verified, wit
 
 ## SDK
 
-The browser SDK (`@wisp-embed/sdk`) is described in `packages/sdk/README.md`.
+The browser SDK (`@usewisp/embed-sdk`) is described in `packages/sdk/README.md`.
 
 ## Running
 

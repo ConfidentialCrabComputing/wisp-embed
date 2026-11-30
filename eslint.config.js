@@ -27,7 +27,7 @@ export default tseslint.config(
           patterns: [
             { group: ["*wisp-agent*"], message: "Wisp Embed imports nothing from the Runtime." },
             { group: ["node:*"], message: "The protocol and the SDK run in browsers." },
-            { group: ["react", "react/*", "react-dom", "react-dom/*"], message: "The core SDK stays framework-free; React bindings live in @wisp-embed/react." },
+            { group: ["react", "react/*", "react-dom", "react-dom/*"], message: "The core SDK stays framework-free; React bindings live in @usewisp/embed-react." },
           ],
         },
       ],

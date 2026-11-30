@@ -1,4 +1,4 @@
-import { createAssistantClient } from "@wisp-embed/sdk/client";
+import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { call } from "../helpers/api.js";
 import { cancelling, helpCenter, uploadKnowledge } from "../helpers/knowledge.js";

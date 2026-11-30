@@ -1,4 +1,4 @@
-import { randomBytes } from "@wisp-embed/protocol/channelBytes";
+import { randomBytes } from "@usewisp/embed-protocol/channelBytes";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { signedPins, pinsDocument } from "../helpers/attestation.js";
 import { closeClients, embedClient, listing, pinsAnswer, testPins } from "../helpers/embedHarness.js";

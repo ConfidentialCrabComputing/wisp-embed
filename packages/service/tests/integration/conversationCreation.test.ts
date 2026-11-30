@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { contextualUpdatesPath } from "@wisp-embed/protocol/contextualUpdate";
-import { conversationPath, conversationsPath } from "@wisp-embed/protocol/conversation";
-import { turnPath } from "@wisp-embed/protocol/turn";
+import { contextualUpdatesPath } from "@usewisp/embed-protocol/contextualUpdate";
+import { conversationPath, conversationsPath } from "@usewisp/embed-protocol/conversation";
+import { turnPath } from "@usewisp/embed-protocol/turn";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setGeneratedTitle } from "../../src/conversations.js";

@@ -1,5 +1,5 @@
-import type { ChannelErrorCode } from "@wisp-embed/protocol/channelConstants";
-import type { DictationRefusal } from "@wisp-embed/protocol/dictation";
+import type { ChannelErrorCode } from "@usewisp/embed-protocol/channelConstants";
+import type { DictationRefusal } from "@usewisp/embed-protocol/dictation";
 
 export type Outcome =
   | "assistantNotFound"

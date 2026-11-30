@@ -1,5 +1,5 @@
-import { maxToolResultBytes, toolResultCutNote } from "@wisp-embed/protocol/toolResult";
-import type { ToolCall } from "@wisp-embed/protocol/turn";
+import { maxToolResultBytes, toolResultCutNote } from "@usewisp/embed-protocol/toolResult";
+import type { ToolCall } from "@usewisp/embed-protocol/turn";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { graceMs, startRound, ToolDeclined } from "../src/toolRound.js";
 import type { ToolHandler } from "../src/toolRound.js";

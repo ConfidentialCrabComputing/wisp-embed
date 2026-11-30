@@ -7,9 +7,9 @@ const library = vi.hoisted(() => ({ loaded: 0 }));
 
 vi.mock("../../src/embedPins.js", async () => (await import("../helpers/trustRoots.js")).mockedEmbedPins);
 
-vi.mock("@confidentialcrabcomputing/attestation-schema", async (importOriginal) => {
+vi.mock("@usewisp/attestation-schema", async (importOriginal) => {
   library.loaded += 1;
-  const actual = await importOriginal<typeof import("@confidentialcrabcomputing/attestation-schema")>();
+  const actual = await importOriginal<typeof import("@usewisp/attestation-schema")>();
   return { ...actual, loadDcapVerifyQuote: () => async () => ({ status: "UpToDate" }) };
 });
 
@@ -51,8 +51,8 @@ describe("the verifier library", () => {
     expect(found.filter((entry) => entry.specifier.startsWith(".") && !entry.specifier.startsWith("./"))).toEqual([]);
     expect([...'import "node:fs";\nimport { a } from "./b.js";'.matchAll(specifier)].map((match) => match[2])).toEqual(["node:fs", "./b.js"]);
     const external = found.filter((entry) => !entry.specifier.startsWith(".") && !entry.specifier.startsWith("@usewisp/embed-"));
-    expect([...new Set(external.map((entry) => entry.specifier))].sort()).toEqual(["@confidentialcrabcomputing/attestation-schema"]);
-    const schema = found.filter((entry) => entry.specifier === "@confidentialcrabcomputing/attestation-schema");
+    expect([...new Set(external.map((entry) => entry.specifier))].sort()).toEqual(["@usewisp/attestation-schema"]);
+    const schema = found.filter((entry) => entry.specifier === "@usewisp/attestation-schema");
     expect(schema.filter((entry) => !entry.typeOnly && !entry.dynamic)).toEqual([]);
     expect([...new Set(schema.map((entry) => entry.file))]).toEqual(["verifyHandshake.ts"]);
   });

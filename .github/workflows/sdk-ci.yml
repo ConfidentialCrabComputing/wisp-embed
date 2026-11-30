@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 jobs:
   sdk:
@@ -20,10 +19,6 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - name: Authenticate to GitHub Packages for @confidentialcrabcomputing
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: echo "//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}" >> "$HOME/.npmrc"
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm --filter ./packages/protocol --filter ./packages/sdk --filter ./packages/react --filter ./packages/server run typecheck
@@ -31,6 +26,4 @@ jobs:
       - run: pnpm build
       - run: pnpm publish:exports:check
       - name: Pack and import the four packages
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm packages:check

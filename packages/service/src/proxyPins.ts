@@ -1,5 +1,5 @@
-import { SignedEnvelopeSchema, verifySignedExpectedDocument } from "@confidentialcrabcomputing/attestation-schema";
-import type { ExpectedDocument, ExpectedPinSet } from "@confidentialcrabcomputing/attestation-schema";
+import { SignedEnvelopeSchema, verifySignedExpectedDocument } from "@usewisp/attestation-schema";
+import type { ExpectedDocument, ExpectedPinSet } from "@usewisp/attestation-schema";
 import type { ProxyCheckOutcome } from "./log.js";
 
 export const releaseMinimumPinsVersion = 23;

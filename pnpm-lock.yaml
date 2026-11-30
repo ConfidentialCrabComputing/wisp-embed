@@ -154,12 +154,12 @@ importers:
       '@types/react-dom':
         specifier: 19.2.7
         version: 19.2.7(@types/react@19.2.18)
-      '@vitejs/plugin-react':
-        specifier: ^5.1.1
-        version: 5.2.0(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))
       '@usewisp/embed-server':
         specifier: workspace:*
         version: link:../server
+      '@vitejs/plugin-react':
+        specifier: ^5.1.1
+        version: 5.2.0(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))
       pg:
         specifier: ^8.23.1
         version: 8.23.1
@@ -255,9 +255,9 @@ importers:
 
   packages/sdk:
     dependencies:
-      '@confidentialcrabcomputing/attestation-schema':
-        specifier: ^0.4.1
-        version: 0.4.1
+      '@usewisp/attestation-schema':
+        specifier: ^0.4.2
+        version: 0.4.2
       '@usewisp/embed-protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -287,9 +287,9 @@ importers:
         specifier: workspace:*
         version: link:../sdk
     devDependencies:
-      '@confidentialcrabcomputing/attestation-schema':
-        specifier: ^0.4.1
-        version: 0.4.1
+      '@usewisp/attestation-schema':
+        specifier: ^0.4.2
+        version: 0.4.2
       '@vitest/coverage-v8':
         specifier: ^4.1.12
         version: 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)
@@ -302,9 +302,6 @@ importers:
 
   packages/service:
     dependencies:
-      '@confidentialcrabcomputing/attestation-schema':
-        specifier: ^0.4.1
-        version: 0.4.1
       '@hono/node-server':
         specifier: ^2.1.8
         version: 2.1.9(hono@4.13.19)
@@ -320,6 +317,9 @@ importers:
       '@phala/dstack-sdk':
         specifier: ^0.5.8
         version: 0.5.8(@noble/curves@1.9.7)(@noble/hashes@1.8.0)
+      '@usewisp/attestation-schema':
+        specifier: ^0.4.2
+        version: 0.4.2
       '@usewisp/embed-protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -372,15 +372,6 @@ importers:
       '@types/react-dom':
         specifier: 19.2.7
         version: 19.2.7(@types/react@19.2.18)
-      '@vitest/browser-playwright':
-        specifier: 4.1.12
-        version: 4.1.12(playwright@1.60.0)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))(vitest@4.1.12)
-      '@vitest/coverage-v8':
-        specifier: ^4.1.12
-        version: 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)
-      '@wisp-embed/console':
-        specifier: workspace:*
-        version: link:../console
       '@usewisp/embed-react':
         specifier: workspace:*
         version: link:../react
@@ -390,6 +381,15 @@ importers:
       '@usewisp/embed-server':
         specifier: workspace:*
         version: link:../server
+      '@vitest/browser-playwright':
+        specifier: 4.1.12
+        version: 4.1.12(playwright@1.60.0)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))(vitest@4.1.12)
+      '@vitest/coverage-v8':
+        specifier: ^4.1.12
+        version: 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)
+      '@wisp-embed/console':
+        specifier: workspace:*
+        version: link:../console
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -569,10 +569,6 @@ packages:
         optional: true
       react-dom:
         optional: true
-
-  '@confidentialcrabcomputing/attestation-schema@0.4.1':
-    resolution: {integrity: sha512-s6JyRHpM6JFvHXfCBsb2X4yL5/KbMdvQl86sjYwp4p/FIXYTgL1HtiVTevWaY6Nc4balYIDj0H0NuqDPnLDbPg==, tarball: https://npm.pkg.github.com/download/@confidentialcrabcomputing/attestation-schema/0.4.1/9635458d4dcf3811a090dcce944c647c6b74831f}
-    engines: {node: '>=20'}
 
   '@csstools/color-helpers@6.1.3':
     resolution: {integrity: sha512-c6CpX5G1pvuOKTXiRFJ54Lzc8zQrZ3qUjp44QC5DJNt1OmA1vmfUxOMCcKdDqsvffVDG0/MHnY63J+Mn0nmdUg==}
@@ -1378,6 +1374,10 @@ packages:
   '@typescript-eslint/visitor-keys@8.74.0':
     resolution: {integrity: sha512-XSZmOtMUbWCBIM+2BK134FyMFxmll1mW2mPLk/PSwYQYzGIPMgJAqL929U4qXVizLv7Xq5b7r41/o7Ombuwk0g==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
+  '@usewisp/attestation-schema@0.4.2':
+    resolution: {integrity: sha512-W3354yqII7wzvhgzObFr/sjJ/8WN4R5HWoxGn3ymAtBv/jzCcO5JdEKlwDtBv6rJqo4SmxrDXGwWupyN7L+x7g==}
+    engines: {node: '>=20'}
 
   '@vitejs/plugin-react@5.2.0':
     resolution: {integrity: sha512-YmKkfhOAi3wsB1PhJq5Scj3GXMn3WvtQ/JC0xoopuHoXSdmtdStOpFrYaT1kie2YgFBcIe64ROzMYRjCrYOdYw==}
@@ -2815,15 +2815,6 @@ snapshots:
       react: 19.2.9
       react-dom: 19.2.9(react@19.2.9)
 
-  '@confidentialcrabcomputing/attestation-schema@0.4.1':
-    dependencies:
-      '@noble/curves': 2.4.0
-      '@noble/hashes': 2.4.0
-      '@peculiar/asn1-schema': 2.11.1
-      '@peculiar/asn1-x509': 2.11.1
-      '@phala/dcap-qvl': 0.7.3
-      zod: 4.6.7
-
   '@csstools/color-helpers@6.1.3': {}
 
   '@csstools/css-calc@3.4.4(@csstools/css-parser-algorithms@4.0.3(@csstools/css-tokenizer@4.0.3))(@csstools/css-tokenizer@4.0.3)':
@@ -3494,6 +3485,15 @@ snapshots:
     dependencies:
       '@typescript-eslint/types': 8.74.0
       eslint-visitor-keys: 5.0.1
+
+  '@usewisp/attestation-schema@0.4.2':
+    dependencies:
+      '@noble/curves': 2.4.0
+      '@noble/hashes': 2.4.0
+      '@peculiar/asn1-schema': 2.11.1
+      '@peculiar/asn1-x509': 2.11.1
+      '@phala/dcap-qvl': 0.7.3
+      zod: 4.6.7
 
   '@vitejs/plugin-react@5.2.0(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))':
     dependencies:

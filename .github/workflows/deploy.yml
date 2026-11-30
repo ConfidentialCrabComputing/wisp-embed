@@ -17,7 +17,6 @@ on:
 permissions:
   # Releases carry the evidence for each compose hash.
   contents: write
-  packages: read
 
 # One deploy at a time, and a queued one is never cancelled halfway.
 concurrency:
@@ -38,12 +37,6 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-
-      # pnpm ignores env-var tokens in the committed .npmrc; a user-level one works.
-      - name: Configure GitHub Packages auth
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN || secrets.GITHUB_TOKEN }}
-        run: echo "//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}" >> ~/.npmrc
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

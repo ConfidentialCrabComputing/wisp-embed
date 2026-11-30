@@ -57,11 +57,6 @@ for (const name of packages) {
 const consumer = join(work, "consumer");
 mkdirSync(consumer);
 writeFileSync(join(consumer, "package.json"), JSON.stringify({ name: "consumer", private: true, type: "module" }));
-const npmrc = ["@confidentialcrabcomputing:registry=https://npm.pkg.github.com"];
-if (process.env.NODE_AUTH_TOKEN !== undefined) {
-  npmrc.push("//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}");
-}
-writeFileSync(join(consumer, ".npmrc"), npmrc.join("\n") + "\n");
 execFileSync("npm", ["install", "--no-audit", "--no-fund", ...tarballPaths, "react@^19.0.0", "react-dom@^19.0.0"], {
   cwd: consumer,
   stdio: "inherit",

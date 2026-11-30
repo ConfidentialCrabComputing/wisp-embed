@@ -6,8 +6,8 @@ import type { ServerClient } from "../src/serverClient.js";
 
 vi.mock("../../sdk/src/embedPins.js", async () => (await import("../../sdk/tests/helpers/trustRoots.js")).mockedEmbedPins);
 
-vi.mock("@confidentialcrabcomputing/attestation-schema", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@confidentialcrabcomputing/attestation-schema")>();
+vi.mock("@usewisp/attestation-schema", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@usewisp/attestation-schema")>();
   return { ...actual, loadDcapVerifyQuote: () => async () => ({ status: "UpToDate" }) };
 });
 

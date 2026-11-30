@@ -1,17 +1,17 @@
 import { fromBase64 } from "@usewisp/embed-protocol/channelBytes";
 import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
-import type { ExpectedPinSet, QuoteVerification } from "@confidentialcrabcomputing/attestation-schema";
+import type { ExpectedPinSet, QuoteVerification } from "@usewisp/attestation-schema";
 import type { AttestationEvidence, Verifier } from "./channelHandshake.js";
 import { abortable, isRecord, parseJSON } from "./channelService.js";
 import type { ServiceSettings } from "./channelService.js";
 import { embedPCCSURL, embedPinsKeyID, embedPinsPublicKey, embedPinsURL } from "./embedPins.js";
 
-type AttestationSchema = typeof import("@confidentialcrabcomputing/attestation-schema");
+type AttestationSchema = typeof import("@usewisp/attestation-schema");
 
 let schemaLoad: Promise<AttestationSchema> | undefined;
 
 function loadSchema(): Promise<AttestationSchema> {
-  schemaLoad ??= import("@confidentialcrabcomputing/attestation-schema").catch((error: unknown) => {
+  schemaLoad ??= import("@usewisp/attestation-schema").catch((error: unknown) => {
     schemaLoad = undefined;
     throw error;
   });

@@ -299,7 +299,7 @@ Everything an Organization or an End User writes is sealed inside the service be
 
 ## wisp-proxy's attestation
 
-The service calls wisp-proxy only while the proxy's attestation is verified, with the Node verifier of `@confidentialcrabcomputing/attestation-schema` that the Runtime uses.
+The service calls wisp-proxy only while the proxy's attestation is verified, with the Node verifier of `@usewisp/attestation-schema` that the Runtime uses.
 
 - **Cycle:** fetch the proxy's signed pins (`PROXY_PINS_URL`, no cache, redirects refused, 10 s), ask `${PROXY_URL}/attestation` for a fresh 32-byte nonce (redirects refused, 30 s), and verify the answer: the nonce and the signer bound in the quote, the session signature, Intel's signatures, the QE Identity, the PCK and root CA CRLs and an `UpToDate` TCB with collateral from `PCCS_URL` (12 s), and the measurements against an active pin set. A cycle has 60 s in all.
 - **Pins:** signed by `PROXY_PINS_PUBLIC_KEY`, with an `issuedAt` no older than 30 days and no more than 5 minutes ahead, and a version no lower than the one embedded in this release (23, `src/proxyPins.ts`, raised at each release) nor than the highest version seen since boot. Nothing is cached on disk; after a restart, a still-fresh signed document above the embedded floor is accepted.

@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { loadDcapVerifyQuote } from "@confidentialcrabcomputing/attestation-schema";
+import { loadDcapVerifyQuote } from "@usewisp/attestation-schema";
 import { keccak_256 } from "@noble/hashes/sha3";
 import { encryptEnvVars } from "@phala/dstack-sdk/encrypt-env-vars";
 import { verifyEnvEncryptPublicKeyLegacy } from "@phala/dstack-sdk/verify-env-encrypt-public-key";

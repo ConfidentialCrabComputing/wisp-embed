@@ -1,0 +1,36 @@
+name: SDK CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  sdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Authenticate to GitHub Packages for @confidentialcrabcomputing
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}" >> "$HOME/.npmrc"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm --filter ./packages/protocol --filter ./packages/sdk --filter ./packages/react --filter ./packages/server run typecheck
+      - run: pnpm --filter ./packages/protocol --filter ./packages/sdk --filter ./packages/react --filter ./packages/server run test
+      - run: pnpm build
+      - run: pnpm publish:exports:check
+      - name: Pack and import the four packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pnpm packages:check

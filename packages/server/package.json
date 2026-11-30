@@ -1,12 +1,21 @@
 {
   "name": "@wisp-embed/server",
-  "private": true,
+  "version": "0.1.0",
   "type": "module",
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ConfidentialCrabComputing/wisp-embed.git",
+    "directory": "packages/server"
+  },
   "exports": {
     "./serverClient": "./src/serverClient.ts",
     "./enrollment": "./src/enrollment.ts"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
@@ -20,5 +29,18 @@
     "@vitest/coverage-v8": "^4.1.12",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      "./serverClient": {
+        "types": "./dist/serverClient.d.ts",
+        "default": "./dist/serverClient.js"
+      },
+      "./enrollment": {
+        "types": "./dist/enrollment.d.ts",
+        "default": "./dist/enrollment.js"
+      }
+    }
   }
 }

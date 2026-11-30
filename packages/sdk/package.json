@@ -1,7 +1,15 @@
 {
   "name": "@wisp-embed/sdk",
-  "private": true,
+  "version": "0.1.0",
   "type": "module",
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ConfidentialCrabComputing/wisp-embed.git",
+    "directory": "packages/sdk"
+  },
   "exports": {
     "./client": "./src/client.ts",
     "./dictation": "./src/dictation.ts",
@@ -17,6 +25,7 @@
     "./managementClient": "./src/managementClient.ts"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -32,5 +41,58 @@
     "playwright": "1.60.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      "./client": {
+        "types": "./dist/client.d.ts",
+        "default": "./dist/client.js"
+      },
+      "./dictation": {
+        "types": "./dist/dictation.d.ts",
+        "default": "./dist/dictation.js"
+      },
+      "./conversation": {
+        "types": "./dist/conversation.d.ts",
+        "default": "./dist/conversation.js"
+      },
+      "./turnStream": {
+        "types": "./dist/turnStream.d.ts",
+        "default": "./dist/turnStream.js"
+      },
+      "./toolRound": {
+        "types": "./dist/toolRound.d.ts",
+        "default": "./dist/toolRound.js"
+      },
+      "./messageImages": {
+        "types": "./dist/messageImages.d.ts",
+        "default": "./dist/messageImages.js"
+      },
+      "./channel": {
+        "types": "./dist/channel.d.ts",
+        "default": "./dist/channel.js"
+      },
+      "./channelFailure": {
+        "types": "./dist/channelFailure.d.ts",
+        "default": "./dist/channelFailure.js"
+      },
+      "./channelHandshake": {
+        "types": "./dist/channelHandshake.d.ts",
+        "default": "./dist/channelHandshake.js"
+      },
+      "./clientStatus": {
+        "types": "./dist/clientStatus.d.ts",
+        "default": "./dist/clientStatus.js"
+      },
+      "./transport": {
+        "types": "./dist/transport.d.ts",
+        "default": "./dist/transport.js"
+      },
+      "./managementClient": {
+        "types": "./dist/managementClient.d.ts",
+        "default": "./dist/managementClient.js"
+      }
+    }
   }
 }

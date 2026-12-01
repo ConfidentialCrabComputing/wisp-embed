@@ -1,0 +1,237 @@
+/* Self-check of the Copilot's scripted model and provisioned documents: tsx scripts/copilotCheck.ts */
+import assert from "node:assert/strict";
+import {
+  copilotAssistant,
+  copilotMarker,
+  copilotOrganization,
+} from "./copilotProvision.js";
+import { copilotResponder } from "./copilotResponder.js";
+import type { ChatRequest } from "../../service/tests/helpers/tools.js";
+
+const origin = "http://localhost:5173";
+
+interface Call {
+  name: string;
+  args: unknown;
+}
+
+function deltasOf(frames: unknown): Record<string, unknown>[] {
+  const deltas: Record<string, unknown>[] = [];
+  for (const frame of frames as { data: unknown }[]) {
+    const choices = (
+      frame.data as { choices?: { delta?: Record<string, unknown> }[] }
+    )?.choices;
+    for (const choice of choices ?? []) {
+      if (choice.delta) {
+        deltas.push(choice.delta);
+      }
+    }
+  }
+  return deltas;
+}
+
+function textOf(frames: unknown): string {
+  return deltasOf(frames)
+    .map((delta) => delta.content)
+    .filter((content) => typeof content === "string")
+    .join("");
+}
+
+function callsOf(frames: unknown): Call[] {
+  const calls: { name: string; args: string }[] = [];
+  for (const delta of deltasOf(frames)) {
+    const toolCalls = (delta.tool_calls ?? []) as {
+      index: number;
+      function: { name?: string; arguments: string };
+    }[];
+    for (const call of toolCalls) {
+      calls[call.index] ??= { name: "", args: "" };
+      const entry = calls[call.index] as { name: string; args: string };
+      entry.name += call.function.name ?? "";
+      entry.args += call.function.arguments;
+    }
+  }
+  return calls.map((call) => ({
+    name: call.name,
+    args: JSON.parse(call.args),
+  }));
+}
+
+interface Answered {
+  name: string;
+  result: unknown;
+  status?: string;
+}
+
+function said(text: string, results: Answered[] = []): ChatRequest {
+  const messages: ChatRequest["messages"] = [
+    { role: "system", content: "copilot" },
+    { role: "user", content: text },
+  ];
+  if (results.length === 0) {
+    return { messages };
+  }
+  messages.push({
+    role: "assistant",
+    content: null,
+    tool_calls: results.map((answered, index) => ({
+      id: `c${index}`,
+      type: "function",
+      function: { name: answered.name, arguments: "{}" },
+    })),
+  });
+  results.forEach((answered, index) => {
+    let outcome: Record<string, unknown> = {
+      status: "ok",
+      result: answered.result,
+    };
+    if (answered.status === "error") {
+      outcome = { status: "error", message: "refused" };
+    }
+    messages.push({
+      role: "tool",
+      content: JSON.stringify(outcome),
+      tool_call_id: `c${index}`,
+    });
+  });
+  return { messages };
+}
+
+function callsFor(text: string, results: Answered[] = []): Call[] {
+  return callsOf(copilotResponder(said(text, results)));
+}
+
+function answerFor(text: string, results: Answered[]): string {
+  return textOf(copilotResponder(said(text, results)));
+}
+
+assert.deepEqual(callsFor("Show me this month's usage"), [
+  { name: "readUsage", args: {} },
+  { name: "navigate", args: { page: "usage" } },
+]);
+assert.deepEqual(callsFor("How much usage this month?"), [
+  { name: "readUsage", args: {} },
+]);
+assert.deepEqual(callsFor("Show my API keys"), [
+  { name: "listAPIKeys", args: {} },
+  { name: "navigate", args: { page: "apiKeys" } },
+]);
+assert.deepEqual(callsFor("Go to the members page"), [
+  { name: "navigate", args: { page: "members" } },
+]);
+const assistants = [
+  { assistantID: "a-1", name: "Tallyfox in-app assistant", model: "m" },
+  { assistantID: "a-2", name: "Support", model: "m" },
+];
+assert.deepEqual(
+  callsFor("Open the Tallyfox assistant", [
+    { name: "listAssistants", result: { assistants } },
+  ]),
+  [{ name: "openAssistant", args: { assistantID: "a-1" } }],
+  "a partial name finds the Assistant",
+);
+const unknown = copilotResponder(
+  said("Open the Zebra assistant", [
+    { name: "listAssistants", result: { assistants } },
+  ]),
+);
+assert.deepEqual(callsOf(unknown), [], "an unknown name opens nothing");
+assert.match(
+  textOf(unknown),
+  /^No Assistant has that name\.\nThe Organization has 2 Assistants:/,
+);
+assert.match(
+  answerFor("List my assistants", [
+    { name: "listAssistants", result: { assistants: assistants.slice(1) } },
+  ]),
+  /^The Organization has 1 Assistant:/,
+);
+const keysAnswer = answerFor("Show my API keys", [
+  {
+    name: "listAPIKeys",
+    result: {
+      keys: [
+        {
+          name: "backend",
+          scope: "all Assistants",
+          createdAt: "2026-11-01",
+          lastUsedAt: null,
+        },
+      ],
+    },
+  },
+  { name: "navigate", result: { opened: "apiKeys" } },
+]);
+assert.equal(keysAnswer.match(/The Organization has 1 API key:/g)?.length, 1);
+assert.match(
+  answerFor("List my API keys", [
+    { name: "listAPIKeys", result: {}, status: "error" },
+  ]),
+  /could not run listAPIKeys/,
+);
+
+assert.equal(
+  "clerkOrganizationID" in copilotOrganization("key"),
+  false,
+  "Wisp's own Organization has no Clerk link",
+);
+const copilot = copilotAssistant(origin, false);
+assert.deepEqual(copilot.allowedOrigins, [origin]);
+assert.equal(copilot.dictation, false);
+assert.equal(copilot.model, "scripted-demo");
+assert.equal(copilotAssistant(origin, true).model, undefined);
+assert.ok(copilot.prompt.template.startsWith(copilotMarker));
+assert.match(copilot.prompt.template, /never change, create or delete/);
+assert.match(copilot.prompt.template, /Never write tables or headings/);
+assert.deepEqual(copilot.prompt.variables, []);
+assert.deepEqual(copilot.limits, {
+  tokensPerEndUserPerDay: 2_000_000,
+  concurrentTurnsPerEndUser: 2,
+});
+assert.equal(copilot.retentionMinutes, 1440);
+const noArguments = {
+  type: "object",
+  properties: {},
+  additionalProperties: false,
+};
+assert.deepEqual(
+  Object.fromEntries(
+    copilot.clientTools.map((tool) => [
+      tool.name,
+      { parameters: tool.parameters, timeoutSeconds: tool.timeoutSeconds },
+    ]),
+  ),
+  {
+    navigate: {
+      parameters: {
+        type: "object",
+        properties: {
+          page: {
+            type: "string",
+            enum: ["assistants", "apiKeys", "usage", "members"],
+          },
+        },
+        required: ["page"],
+        additionalProperties: false,
+      },
+      timeoutSeconds: 15,
+    },
+    listAssistants: { parameters: noArguments, timeoutSeconds: 15 },
+    openAssistant: {
+      parameters: {
+        type: "object",
+        properties: {
+          assistantID: { type: "string", minLength: 1, maxLength: 200 },
+        },
+        required: ["assistantID"],
+        additionalProperties: false,
+      },
+      timeoutSeconds: 15,
+    },
+    readUsage: { parameters: noArguments, timeoutSeconds: 15 },
+    listAPIKeys: { parameters: noArguments, timeoutSeconds: 15 },
+  },
+  "the Copilot gets only its five read and navigate tools, with strict arguments",
+);
+assert.ok(copilot.clientTools.every((tool) => tool.description.length > 0));
+console.log("copilot: ok");

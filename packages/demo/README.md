@@ -106,6 +106,31 @@ Other names in the file (such as `CLERK_SECRET_KEY`) are ignored and never passe
 - The invoices live in the page's memory; a reload resets them.
 - The scripted model cannot see images.
 
+## Console Copilot (prototype)
+
+```sh
+pnpm copilot --env-file /path/to/demo.env                 # scripted model
+pnpm copilot --real-model --env-file /path/to/demo.env    # real wisp-proxy and model
+```
+
+Run from the repo root. It does everything `pnpm demo` does, and it also embeds Wisp Embed in the Console:
+
+1. The operator creates a second Organization, "Wisp", without a Clerk link. Its backend enrolls for an API key and creates the Assistant "Console Copilot". The allowed origin of this Assistant is the Console, `http://localhost:5173`.
+2. A token backend (`scripts/copilotBackend.ts`) listens on `http://127.0.0.1:8788`. It holds the API key of "Wisp". It mints a Session Token only for a Member of `CLERK_LINKED_ORG`, after the checks that the service applies to Console tokens: signature, issuer, audience, issue time, a maximum age of five minutes, expiry, subject, no impersonation, and the Console origin. The End User id is an HMAC of the issuer, the Clerk Organization and the subject, with a key made for each start. No Clerk id goes to the service.
+3. The Console starts with `VITE_COPILOT_ASSISTANT_ID` and `VITE_COPILOT_TOKEN_URL`. Without them, the Console shows no Copilot.
+
+The Member opens the Copilot with "Ask the Copilot". Nothing connects before that, and "Close" stops the Conversation. The Client Tools run in the Member's browser with the Member's own Console token, so the Copilot can only read what the Member can read:
+
+| Client Tool | What it does |
+| --- | --- |
+| `navigate` | Opens Assistants, API keys, Usage or Members |
+| `listAssistants` | Returns the name, id and model of each Assistant |
+| `openAssistant` | Opens one Assistant in the editor |
+| `readUsage` | Returns this month's tokens, by Assistant name |
+| `listAPIKeys` | Returns the name, scope and dates of each key, never its secret |
+
+In scripted mode, `scripts/copilotResponder.ts` plays the model by keyword, in English and French ("Show me this month's usage", "Open the Tallyfox assistant", "List my API keys", "Go to the members page"). The Copilot only reads and navigates: it changes nothing. Ctrl-C stops the token backend with the rest of the stack. `tsx scripts/copilotBackendCheck.ts` checks the token backend, and `tsx scripts/copilotCheck.ts` checks the scripted model and the provisioned Copilot.
+
 ## The robot and its functions
 
 A second demo page, without a chat: a robot in a room of cells, and a brain that is an Embed Assistant. The page gives the brain six functions as Client Tools (`look`, `moveTo`, `pickUp`, `drop`, `use`, `push`). The visitor types or dictates a goal, and the brain reaches it by calling them. The page shows what Embed is for a developer: a brain that calls the page's own functions, with no AI code in the page and no access to the page's systems.

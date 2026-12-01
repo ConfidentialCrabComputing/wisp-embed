@@ -16,7 +16,8 @@
     "build": "pnpm --filter ./packages/protocol --filter ./packages/sdk --filter ./packages/react --filter ./packages/server run build",
     "publish:exports": "node scripts/publishExports.mjs",
     "publish:exports:check": "node scripts/publishExports.mjs --check",
-    "packages:check": "node scripts/checkPackages.mjs"
+    "packages:check": "node scripts/checkPackages.mjs",
+    "copilot": "docker compose up -d --wait postgres && pnpm --filter @wisp-embed/service fetch-model && pnpm --filter @wisp-embed/demo start --copilot"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

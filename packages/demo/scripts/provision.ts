@@ -30,7 +30,7 @@ export interface ProvisionOptions {
 
 const knowledgeDirectory = new URL("../knowledge/", import.meta.url);
 
-function scriptedModel(realModel: boolean): string | undefined {
+export function scriptedModel(realModel: boolean): string | undefined {
   if (realModel) {
     return undefined;
   }
@@ -53,34 +53,33 @@ async function answerOf<T>(
   return (await answer.json()) as T;
 }
 
-async function createOrganization(
-  options: ProvisionOptions,
-  enrollmentPublicKey: string,
+export interface OperatorOrganization {
+  name: string;
+  monthlyTokenLimit: number;
+  enrollmentPublicKey: string;
+  clerkOrganizationID?: string;
+}
+
+export async function createOperatorOrganization(
+  serviceURL: string,
+  operatorToken: string,
+  organization: OperatorOrganization,
 ): Promise<string> {
-  const channel = createChannel({
-    serviceURL: options.serviceURL,
-    verification: "off",
-  });
+  const channel = createChannel({ serviceURL, verification: "off" });
   try {
-    const body = JSON.stringify({
-      name: "Tallyfox",
-      monthlyTokenLimit: 50_000_000,
-      enrollmentPublicKey,
-      clerkOrganizationID: options.clerkOrganizationID,
-    });
     const answer = await channel.request({
       method: "POST",
       path: "/v1/operator/organizations",
       headers: {
         "content-type": "application/json",
-        "x-wisp-operator-token": options.operatorToken,
+        "x-wisp-operator-token": operatorToken,
       },
-      body,
+      body: JSON.stringify(organization),
     });
     const created = await answerOf<{ organizationID: string }>(
       answer,
       201,
-      "Creating the Organization",
+      `Creating the Organization ${organization.name}`,
     );
     return created.organizationID;
   } finally {
@@ -152,7 +151,16 @@ export async function provision(
   options: ProvisionOptions,
 ): Promise<Provisioned> {
   const pair = generateEnrollmentKeyPair();
-  const organizationID = await createOrganization(options, pair.publicKey);
+  const organizationID = await createOperatorOrganization(
+    options.serviceURL,
+    options.operatorToken,
+    {
+      name: "Tallyfox",
+      monthlyTokenLimit: 50_000_000,
+      enrollmentPublicKey: pair.publicKey,
+      clerkOrganizationID: options.clerkOrganizationID,
+    },
+  );
   const enrolled = await enroll({
     serviceURL: options.serviceURL,
     organizationID,

@@ -54,6 +54,10 @@ jobs:
           # Without buildx's own provenance the pushed reference is a plain
           # image manifest, and the digest below is the one the compose pins.
           provenance: false
+          # The labels name the build, so the deploy can read them from the digest.
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            wisp.build.run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

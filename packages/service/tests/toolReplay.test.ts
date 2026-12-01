@@ -1,4 +1,4 @@
-import { boundedToolOutcome, toolResultCutNote } from "@wisp-embed/protocol/toolResult";
+import { boundedToolOutcome, toolResultCutNote } from "@usewisp/embed-protocol/toolResult";
 import { describe, expect, it } from "vitest";
 import type { AssistantDocument } from "../src/assistantDocument.js";
 import type { StoredEntry } from "../src/conversations.js";

@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
-import type { ServerClient } from "@wisp-embed/server/serverClient";
+import type { ServerClient } from "@usewisp/embed-server/serverClient";
 import { configRoute, sessionTokenRoute } from "../src/demoConfig.js";
 import type { DemoConfig } from "../src/demoConfig.js";
 import { caseAssistants } from "./caseAssistants.js";

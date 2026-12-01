@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
-import { createServerClient } from "@wisp-embed/server/serverClient";
+import { createServerClient } from "@usewisp/embed-server/serverClient";
 import { createServer } from "vite";
 import { caseAssistants } from "./caseAssistants.js";
 import { demoBackend, findAssistants } from "./demoBackend.js";

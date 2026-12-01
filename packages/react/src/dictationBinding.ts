@@ -1,5 +1,5 @@
-import type { AssistantClient } from "@wisp-embed/sdk/client";
-import type { DictationResult, DictationSnapshot } from "@wisp-embed/sdk/dictation";
+import type { AssistantClient } from "@usewisp/embed-sdk/client";
+import type { DictationResult, DictationSnapshot } from "@usewisp/embed-sdk/dictation";
 
 export interface DictationBinding {
   attach: (client: AssistantClient) => void;

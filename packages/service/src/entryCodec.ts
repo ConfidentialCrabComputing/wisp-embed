@@ -1,6 +1,6 @@
-import { imageMediaTypeSchema, maxImagesPerMessageCeiling } from "@wisp-embed/protocol/image";
-import type { ImageMediaType } from "@wisp-embed/protocol/imageHeader";
-import { maxCallsPerRound, toolCallSchema, toolResultSchema, turnFailureReasons } from "@wisp-embed/protocol/turn";
+import { imageMediaTypeSchema, maxImagesPerMessageCeiling } from "@usewisp/embed-protocol/image";
+import type { ImageMediaType } from "@usewisp/embed-protocol/imageHeader";
+import { maxCallsPerRound, toolCallSchema, toolResultSchema, turnFailureReasons } from "@usewisp/embed-protocol/turn";
 import { z } from "zod";
 import { contextualUpdateData, entryData, historyStartData, imageData, titleData } from "./recordData.js";
 import type { Keyring } from "./rootKey.js";

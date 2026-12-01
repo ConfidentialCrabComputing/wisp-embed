@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { replayWindowSize } from "@wisp-embed/protocol/channelConstants";
+import { replayWindowSize } from "@usewisp/embed-protocol/channelConstants";
 import { describe, expect, it } from "vitest";
 import { createReplayWindow } from "../../src/replayWindow.js";
 import type { WindowDecision } from "../../src/replayWindow.js";

@@ -1,8 +1,8 @@
 import { createHmac, createPublicKey, generateKeyPairSync, timingSafeEqual, verify } from "node:crypto";
 import { ed25519 } from "@noble/curves/ed25519";
 import type { KeyObject } from "node:crypto";
-import { enrolledKeyName, enrollmentMessage, enrollmentPublicKeySchema, isWithinEnrollmentWindow } from "@wisp-embed/protocol/enrollment";
-import type { EnrollmentRequest } from "@wisp-embed/protocol/enrollment";
+import { enrolledKeyName, enrollmentMessage, enrollmentPublicKeySchema, isWithinEnrollmentWindow } from "@usewisp/embed-protocol/enrollment";
+import type { EnrollmentRequest } from "@usewisp/embed-protocol/enrollment";
 import type pg from "pg";
 import { createAPIKey, keyExists } from "./apiKeys.js";
 import type { CreatedAPIKey, CredentialKeys } from "./apiKeys.js";

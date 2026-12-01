@@ -1,5 +1,5 @@
-import { fromBase64, randomBytes, toBase64 } from "@wisp-embed/protocol/channelBytes";
-import { COLLATERAL_RETRY_DELAY_MS } from "@confidentialcrabcomputing/attestation-schema";
+import { fromBase64, randomBytes, toBase64 } from "@usewisp/embed-protocol/channelBytes";
+import { COLLATERAL_RETRY_DELAY_MS } from "@usewisp/attestation-schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { embedVerifier } from "../../src/verifyHandshake.js";
 import recorded from "../fixtures/proxy-attestation.json" with { type: "json" };

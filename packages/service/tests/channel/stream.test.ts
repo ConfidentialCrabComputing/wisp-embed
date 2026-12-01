@@ -1,5 +1,5 @@
-import { maxEventPlaintext } from "@wisp-embed/protocol/channelConstants";
-import { openResponseFrame } from "@wisp-embed/protocol/channelFrames";
+import { maxEventPlaintext } from "@usewisp/embed-protocol/channelConstants";
+import { openResponseFrame } from "@usewisp/embed-protocol/channelFrames";
 import { afterEach, describe, expect, it } from "vitest";
 import { startHarness, until } from "../helpers/channelHarness.js";
 import type { Harness } from "../helpers/channelHarness.js";

@@ -1,4 +1,4 @@
-import { autoStopMs } from "@wisp-embed/protocol/dictation";
+import { autoStopMs } from "@usewisp/embed-protocol/dictation";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAssistantClient } from "../src/client.js";
 import type { AssistantClient } from "../src/client.js";

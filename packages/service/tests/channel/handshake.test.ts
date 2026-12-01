@@ -1,5 +1,5 @@
-import { fromB64u, fromBase64, toB64u } from "@wisp-embed/protocol/channelBytes";
-import { generateChannelKeyPair, keyHash } from "@wisp-embed/protocol/channelKeys";
+import { fromB64u, fromBase64, toB64u } from "@usewisp/embed-protocol/channelBytes";
+import { generateChannelKeyPair, keyHash } from "@usewisp/embed-protocol/channelKeys";
 import { afterEach, describe, expect, it } from "vitest";
 import { createGate, startHarness } from "../helpers/channelHarness.js";
 import type { Harness } from "../helpers/channelHarness.js";

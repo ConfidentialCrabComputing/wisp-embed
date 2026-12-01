@@ -1,4 +1,4 @@
-import { replayWindowSize } from "@wisp-embed/protocol/channelConstants";
+import { replayWindowSize } from "@usewisp/embed-protocol/channelConstants";
 
 export type WindowDecision = "ok" | "tooOld" | "replayed";
 

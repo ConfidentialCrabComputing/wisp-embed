@@ -1,5 +1,5 @@
-import { maxToolResultBytes, serializeToolOutcome } from "@wisp-embed/protocol/toolResult";
-import type { ToolOutcome } from "@wisp-embed/protocol/toolResult";
+import { maxToolResultBytes, serializeToolOutcome } from "@usewisp/embed-protocol/toolResult";
+import type { ToolOutcome } from "@usewisp/embed-protocol/toolResult";
 import type { AssistantDocument } from "./assistantDocument.js";
 import { estimatedTokens, fittingHistoryStart, imageWeight, nextHistoryStart } from "./contextWindow.js";
 import type { ContextBudget } from "./contextWindow.js";

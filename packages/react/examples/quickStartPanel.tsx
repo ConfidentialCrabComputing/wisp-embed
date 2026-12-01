@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { sessionTokenSchema } from "@wisp-embed/protocol/sessionToken";
-import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
-import { ToolDeclined } from "@wisp-embed/sdk/toolRound";
-import { ConversationProvider } from "@wisp-embed/react/conversationProvider";
-import { useConversation } from "@wisp-embed/react/useConversation";
-import { useConversationClientTool } from "@wisp-embed/react/useConversationClientTool";
-import { useDictation } from "@wisp-embed/react/useDictation";
+import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
+import { ToolDeclined } from "@usewisp/embed-sdk/toolRound";
+import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
+import { useConversation } from "@usewisp/embed-react/useConversation";
+import { useConversationClientTool } from "@usewisp/embed-react/useConversationClientTool";
+import { useDictation } from "@usewisp/embed-react/useDictation";
 
 const serviceURL = "https://api.embed.usewisp.io";
 

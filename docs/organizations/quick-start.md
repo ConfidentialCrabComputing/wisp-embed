@@ -11,7 +11,7 @@ From nothing to an assistant panel in the Organization's product: enroll the bac
 
 The code below comes from two files type-checked with the repository, which hold its helpers too: the backend parts are `packages/server/examples/quickStartBackend.ts`, the frontend part is `packages/react/examples/quickStartPanel.tsx`.
 
-> **The packages are not published yet.** `@wisp-embed/server`, `@wisp-embed/sdk`, `@wisp-embed/react` and `@wisp-embed/protocol` are private to this repository and export TypeScript source, so today they are used from inside its pnpm workspace or copied from it. Installing them needs a token that reads GitHub Packages, for the attestation verifier they depend on. The import paths below are the ones the packages export and will keep.
+> **The packages are not published yet.** `@usewisp/embed-server`, `@usewisp/embed-sdk`, `@usewisp/embed-react` and `@usewisp/embed-protocol` are private to this repository and export TypeScript source, so today they are used from inside its pnpm workspace or copied from it. The import paths below are the ones the packages export and will keep.
 
 ## What you need
 
@@ -24,7 +24,7 @@ The code below comes from two files type-checked with the repository, which hold
 Sign-up is closed: Wisp's operator creates each Organization. Your backend creates the key that proves it is yours.
 
 ```ts
-import { generateEnrollmentKeyPair } from "@wisp-embed/server/enrollment";
+import { generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
 
 const { publicKey, privateKey } = generateEnrollmentKeyPair();
 ```
@@ -38,8 +38,8 @@ The operator creates the Organization with that public key and sends back its **
 The backend enrolls through the attested channel and gets the Organization's first full-access API key. `enroll` checks the service's quote before sending, and refuses an answer that names another Organization than the one you asked for (`wrongOrganization`). Do not start from a key someone handed you.
 
 ```ts
-import { enroll } from "@wisp-embed/server/enrollment";
-import { createServerClient } from "@wisp-embed/server/serverClient";
+import { enroll } from "@usewisp/embed-server/enrollment";
+import { createServerClient } from "@usewisp/embed-server/serverClient";
 
 export const serviceURL = "https://api.embed.usewisp.io";
 
@@ -181,9 +181,9 @@ export function HelpPanel(props: PanelProps) {
 }
 ```
 
-- `getSessionToken` returns the full `SessionToken` object; `sessionTokenSchema` (from `@wisp-embed/protocol/sessionToken`) checks its shape.
+- `getSessionToken` returns the full `SessionToken` object; `sessionTokenSchema` (from `@usewisp/embed-protocol/sessionToken`) checks its shape.
 - `key={endUserID}` remounts the provider when the signed-in End User changes, so nothing carries over from one End User to the next.
-- Imports: `ConversationProvider` from `@wisp-embed/react/conversationProvider`, the hooks from `@wisp-embed/react/useConversation`, `@wisp-embed/react/useConversationClientTool` and `@wisp-embed/react/useDictation`.
+- Imports: `ConversationProvider` from `@usewisp/embed-react/conversationProvider`, the hooks from `@usewisp/embed-react/useConversation`, `@usewisp/embed-react/useConversationClientTool` and `@usewisp/embed-react/useDictation`.
 
 Inside the provider, the chat:
 
@@ -205,7 +205,7 @@ useEffect(() => {
 }, [dictation.text]);
 ```
 
-- **Client Tools run in the browser**, in the End User's session. `confirmTask` is your own confirmation card showing `projectID` and `title` as they are in the call; `createTask` calls your API, which checks the End User's permissions. Throwing `ToolDeclined` (from `@wisp-embed/sdk/toolRound`) tells the model the End User refused.
+- **Client Tools run in the browser**, in the End User's session. `confirmTask` is your own confirmation card showing `projectID` and `title` as they are in the call; `createTask` calls your API, which checks the End User's permissions. Throwing `ToolDeclined` (from `@usewisp/embed-sdk/toolRound`) tells the model the End User refused.
 - **Starting.** `startSession()` gives the Conversation an ID and sends nothing; the first `sendUserMessage(text)` stores it. `startSession({ conversationID })` reopens an earlier one.
 - **Replies are Markdown.** The example shows them as plain text. If you render Markdown, render it without raw HTML and without loading anything from outside your origins.
 - **Dictation.** `dictation.start()` records and `dictation.stop()` sends the clip; the transcript arrives in `dictation.text` once it is back. Put it in the input and let the End User read and send it; it becomes part of the Conversation only when sent. The Assistant's `dictation` must be `true`.

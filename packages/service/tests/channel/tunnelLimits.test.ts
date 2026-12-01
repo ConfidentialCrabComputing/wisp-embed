@@ -1,6 +1,6 @@
 import { request } from "node:http";
 import type { IncomingMessage } from "node:http";
-import { lifetimeMs, maxTunnelBody } from "@wisp-embed/protocol/channelConstants";
+import { lifetimeMs, maxTunnelBody } from "@usewisp/embed-protocol/channelConstants";
 import { afterEach, describe, expect, it } from "vitest";
 import { startHarness, until } from "../helpers/channelHarness.js";
 import type { Harness } from "../helpers/channelHarness.js";

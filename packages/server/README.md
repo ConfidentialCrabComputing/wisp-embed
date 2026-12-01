@@ -3,8 +3,8 @@
 The Organization's backend side of Wisp Embed: enrolling the backend with its own key pair, then minting Session Tokens and calling the API through the service's encrypted channel, never as plain HTTP.
 
 ```ts
-import { enroll, generateEnrollmentKeyPair } from "@wisp-embed/server/enrollment";
-import { createServerClient } from "@wisp-embed/server/serverClient";
+import { enroll, generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
+import { createServerClient } from "@usewisp/embed-server/serverClient";
 
 const server = createServerClient({ serviceURL, apiKey });
 const token = await server.mintSessionToken({ assistantID, endUserID, promptVariables }); // { token, expiresIn, expiresAt }

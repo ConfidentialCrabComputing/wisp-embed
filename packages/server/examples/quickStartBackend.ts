@@ -1,7 +1,7 @@
-import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
-import { enroll } from "@wisp-embed/server/enrollment";
-import { createServerClient } from "@wisp-embed/server/serverClient";
-import type { ServerClient } from "@wisp-embed/server/serverClient";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
+import { enroll } from "@usewisp/embed-server/enrollment";
+import { createServerClient } from "@usewisp/embed-server/serverClient";
+import type { ServerClient } from "@usewisp/embed-server/serverClient";
 
 export const serviceURL = "https://api.embed.usewisp.io";
 

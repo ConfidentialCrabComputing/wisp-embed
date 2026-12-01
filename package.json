@@ -12,12 +12,17 @@
     "test": "pnpm -r test",
     "test:coverage": "pnpm -r test:coverage",
     "test:browser": "pnpm -r test:browser",
-    "demo": "docker compose up -d --wait postgres && pnpm --filter @wisp-embed/service fetch-model && pnpm --filter @wisp-embed/demo start"
+    "demo": "docker compose up -d --wait postgres && pnpm --filter @wisp-embed/service fetch-model && pnpm --filter @wisp-embed/demo start",
+    "build": "pnpm --filter ./packages/protocol --filter ./packages/sdk --filter ./packages/react --filter ./packages/server run build",
+    "publish:exports": "node scripts/publishExports.mjs",
+    "publish:exports:check": "node scripts/publishExports.mjs --check",
+    "packages:check": "node scripts/checkPackages.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.15.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.74.0"
-  }
+  },
+  "license": "AGPL-3.0-only"
 }

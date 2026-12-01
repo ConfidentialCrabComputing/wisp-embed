@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ConversationProvider } from "@wisp-embed/react/conversationProvider";
+import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
 import type { CaseConnection } from "../demoConfig.js";
 import { AssistantPanel } from "./assistantPanel.js";
 import { WidgetCaseContext } from "./widgetCase.js";

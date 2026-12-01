@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
-import { readSSE } from "@wisp-embed/protocol/sse";
-import type { ToolCall } from "@wisp-embed/protocol/turn";
+import { readSSE } from "@usewisp/embed-protocol/sse";
+import type { ToolCall } from "@usewisp/embed-protocol/turn";
 import { z } from "zod";
 import type { CatalogueModel } from "./catalogue.js";
 import { isContextOverflow } from "./contextOverflow.js";

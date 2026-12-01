@@ -7,7 +7,7 @@ import {
   useAuth,
   useOrganization,
 } from "@clerk/react";
-import { createManagementClient } from "@wisp-embed/sdk/managementClient";
+import { createManagementClient } from "@usewisp/embed-sdk/managementClient";
 import { useRef } from "react";
 import { embeddedProfileAppearance } from "./clerkAppearance.js";
 import { useRoute } from "./consoleRoutes.js";

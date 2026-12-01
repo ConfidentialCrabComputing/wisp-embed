@@ -1,5 +1,5 @@
-import { conversationPath } from "@wisp-embed/protocol/conversation";
-import { turnPath } from "@wisp-embed/protocol/turn";
+import { conversationPath } from "@usewisp/embed-protocol/conversation";
+import { turnPath } from "@usewisp/embed-protocol/turn";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { call, testDocument } from "../helpers/api.js";

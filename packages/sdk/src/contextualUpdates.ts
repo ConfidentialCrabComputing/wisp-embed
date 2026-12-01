@@ -1,4 +1,4 @@
-import { contextualUpdatesSchema, maxContextualUpdatesPerRequest } from "@wisp-embed/protocol/contextualUpdate";
+import { contextualUpdatesSchema, maxContextualUpdatesPerRequest } from "@usewisp/embed-protocol/contextualUpdate";
 
 export function checkedContextualUpdates(texts: string[] | undefined): string[] | undefined {
   if (texts === undefined || texts.length === 0) {

@@ -1,6 +1,6 @@
-import { concatBytes, fromBase64, toBase64, utf8 } from "@wisp-embed/protocol/channelBytes";
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
-import { quoteReportDataOffset } from "@wisp-embed/protocol/tdxReportData";
+import { concatBytes, fromBase64, toBase64, utf8 } from "@usewisp/embed-protocol/channelBytes";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
+import { quoteReportDataOffset } from "@usewisp/embed-protocol/tdxReportData";
 import { fromHex, toHex } from "../../../protocol/tests/fixtures/hex.js";
 import { testPinsKeyID, testPinsPrivateKey, testPinsURL } from "./trustRoots.js";
 

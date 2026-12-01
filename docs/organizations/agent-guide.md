@@ -15,8 +15,8 @@ Wisp Embed puts an AI assistant panel inside the Organization's web product. Con
 
 Three parts, and only these three:
 
-1. **Backend (the Organization's server).** Holds the API key. Enrolls once, configures Assistants, and mints a short-lived Session Token for the signed-in user on request. Uses `@wisp-embed/server`.
-2. **Frontend (the Organization's React app).** Shows the panel, asks the backend for Session Tokens, runs Client Tools in the user's browser session. Uses `@wisp-embed/react`.
+1. **Backend (the Organization's server).** Holds the API key. Enrolls once, configures Assistants, and mints a short-lived Session Token for the signed-in user on request. Uses `@usewisp/embed-server`.
+2. **Frontend (the Organization's React app).** Shows the panel, asks the backend for Session Tokens, runs Client Tools in the user's browser session. Uses `@usewisp/embed-react`.
 3. **Assistant configuration.** A JSON document per Assistant (prompt, model, tools, limits, retention, origins), saved through the backend's encrypted API client. One Assistant for staging, one for production.
 
 Terms: an **Organization** is the customer company; an **End User** is a signed-in user of the Organization's product; an **Assistant** is one configured assistant; a **Conversation** is one chat; a **Turn** is one request to the model; a **Client Tool** is a function the model can ask the browser to run; a **Prompt Variable** is a per-End-User value filled into the prompt template.
@@ -58,7 +58,7 @@ Each rule is a requirement for the guarantee. None is enforced by the service.
 Run once, on the backend or a trusted machine. Store `privateKey` in the secret store. Give **only** `publicKey` to the human, who sends it to Wisp's operator; the operator answers with the Organization ID.
 
 ```ts
-import { generateEnrollmentKeyPair } from "@wisp-embed/server/enrollment";
+import { generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
 
 const { publicKey, privateKey } = generateEnrollmentKeyPair();
 ```
@@ -98,10 +98,10 @@ Add `POST /api/wisp/session-token` (any path works) behind the project's existin
 Adapt names, keep the logic. This is the type-checked file `packages/server/examples/quickStartBackend.ts`:
 
 ```ts
-import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
-import { enroll } from "@wisp-embed/server/enrollment";
-import { createServerClient } from "@wisp-embed/server/serverClient";
-import type { ServerClient } from "@wisp-embed/server/serverClient";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
+import { enroll } from "@usewisp/embed-server/enrollment";
+import { createServerClient } from "@usewisp/embed-server/serverClient";
+import type { ServerClient } from "@usewisp/embed-server/serverClient";
 
 export const serviceURL = "https://api.embed.usewisp.io";
 
@@ -232,13 +232,13 @@ This is the type-checked file `packages/react/examples/quickStartPanel.tsx`:
 ```tsx
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { sessionTokenSchema } from "@wisp-embed/protocol/sessionToken";
-import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
-import { ToolDeclined } from "@wisp-embed/sdk/toolRound";
-import { ConversationProvider } from "@wisp-embed/react/conversationProvider";
-import { useConversation } from "@wisp-embed/react/useConversation";
-import { useConversationClientTool } from "@wisp-embed/react/useConversationClientTool";
-import { useDictation } from "@wisp-embed/react/useDictation";
+import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
+import { ToolDeclined } from "@usewisp/embed-sdk/toolRound";
+import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
+import { useConversation } from "@usewisp/embed-react/useConversation";
+import { useConversationClientTool } from "@usewisp/embed-react/useConversationClientTool";
+import { useDictation } from "@usewisp/embed-react/useDictation";
 
 const serviceURL = "https://api.embed.usewisp.io";
 
@@ -352,18 +352,18 @@ function Chat(props: Pick<PanelProps, "confirmTask" | "createTask">) {
 
 ### Packages and imports
 
-The packages are not published to npm yet; they live in the Wisp Embed repository (pnpm workspace, TypeScript source exports). Installing them needs a token that reads GitHub Packages, for their attestation verifier dependency. Use only these import paths; there is no root import and no barrel file.
+The packages are not published to npm yet; they live in the Wisp Embed repository (pnpm workspace, TypeScript source exports). Use only these import paths; there is no root import and no barrel file.
 
 | Import | What |
 |---|---|
-| `@wisp-embed/server/enrollment` | `generateEnrollmentKeyPair()`, `enroll({ serviceURL, organizationID, privateKey, name? })`, `EnrollmentFailed` |
-| `@wisp-embed/server/serverClient` | `createServerClient({ serviceURL, apiKey })` → `{ mintSessionToken({ assistantID, endUserID, promptVariables? }), request({ method, path, body? }), close() }`; `MintFailed` |
-| `@wisp-embed/react/conversationProvider` | `ConversationProvider` props: `serviceURL`, `assistantID`, `getSessionToken`, `onMessage?`, `onStatusChange?`, `onError?` |
-| `@wisp-embed/react/useConversation` | `status`, `retryAt`, `messages`, `reply`, `isReplying`, `startSession()`, `sendUserMessage(text, { images? })`, `sendContextualUpdate(text)`, `listConversations()`, `deleteConversation(id)`, `getID()`, `endSession()` |
-| `@wisp-embed/react/useConversationClientTool` | `useConversationClientTool(name, async (args, { signal }) => result)` |
-| `@wisp-embed/react/useDictation` | `status`, `text`, `start()`, `stop()`, `cancel()` |
-| `@wisp-embed/sdk/toolRound` | `ToolDeclined` |
-| `@wisp-embed/protocol/sessionToken` | `sessionTokenSchema`, `SessionToken` (`{ token, expiresIn, expiresAt? }`) |
+| `@usewisp/embed-server/enrollment` | `generateEnrollmentKeyPair()`, `enroll({ serviceURL, organizationID, privateKey, name? })`, `EnrollmentFailed` |
+| `@usewisp/embed-server/serverClient` | `createServerClient({ serviceURL, apiKey })` → `{ mintSessionToken({ assistantID, endUserID, promptVariables? }), request({ method, path, body? }), close() }`; `MintFailed` |
+| `@usewisp/embed-react/conversationProvider` | `ConversationProvider` props: `serviceURL`, `assistantID`, `getSessionToken`, `onMessage?`, `onStatusChange?`, `onError?` |
+| `@usewisp/embed-react/useConversation` | `status`, `retryAt`, `messages`, `reply`, `isReplying`, `startSession()`, `sendUserMessage(text, { images? })`, `sendContextualUpdate(text)`, `listConversations()`, `deleteConversation(id)`, `getID()`, `endSession()` |
+| `@usewisp/embed-react/useConversationClientTool` | `useConversationClientTool(name, async (args, { signal }) => result)` |
+| `@usewisp/embed-react/useDictation` | `status`, `text`, `start()`, `stop()`, `cancel()` |
+| `@usewisp/embed-sdk/toolRound` | `ToolDeclined` |
+| `@usewisp/embed-protocol/sessionToken` | `sessionTokenSchema`, `SessionToken` (`{ token, expiresIn, expiresAt? }`) |
 
 Service URL: `https://api.embed.usewisp.io`.
 

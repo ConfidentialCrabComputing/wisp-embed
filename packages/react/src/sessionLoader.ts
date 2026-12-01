@@ -1,7 +1,7 @@
-import { maxContextualUpdatesPerRequest } from "@wisp-embed/protocol/contextualUpdate";
-import type { AssistantClient } from "@wisp-embed/sdk/client";
-import type { ConversationRecord } from "@wisp-embed/protocol/conversation";
-import type { Conversation } from "@wisp-embed/sdk/conversation";
+import { maxContextualUpdatesPerRequest } from "@usewisp/embed-protocol/contextualUpdate";
+import type { AssistantClient } from "@usewisp/embed-sdk/client";
+import type { ConversationRecord } from "@usewisp/embed-protocol/conversation";
+import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import { shownWith } from "./conversationStore.js";
 import type { Message } from "./conversationStore.js";
 import type { ConversationSnapshot, Session, SessionKind } from "./conversationTypes.js";

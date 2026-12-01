@@ -1,12 +1,12 @@
-import { concatBytes, fromB64u, fromUTF8, randomBytes, readU32, toB64u, toBase64, utf8 } from "@wisp-embed/protocol/channelBytes";
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
-import { channelErrorStatuses, maxEventPlaintext } from "@wisp-embed/protocol/channelConstants";
-import type { ChannelErrorCode } from "@wisp-embed/protocol/channelConstants";
-import { encodeResponsePayload, openRequest, responsePayloadOverhead, sealResponseFrame } from "@wisp-embed/protocol/channelFrames";
-import type { RequestHead, ResponseHead } from "@wisp-embed/protocol/channelFrames";
-import { deriveChannelKeys, generateChannelKeyPair, importPeerKey, keyHash } from "@wisp-embed/protocol/channelKeys";
-import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
-import { seal } from "@wisp-embed/protocol/channelSeal";
+import { concatBytes, fromB64u, fromUTF8, randomBytes, readU32, toB64u, toBase64, utf8 } from "@usewisp/embed-protocol/channelBytes";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
+import { channelErrorStatuses, maxEventPlaintext } from "@usewisp/embed-protocol/channelConstants";
+import type { ChannelErrorCode } from "@usewisp/embed-protocol/channelConstants";
+import { encodeResponsePayload, openRequest, responsePayloadOverhead, sealResponseFrame } from "@usewisp/embed-protocol/channelFrames";
+import type { RequestHead, ResponseHead } from "@usewisp/embed-protocol/channelFrames";
+import { deriveChannelKeys, generateChannelKeyPair, importPeerKey, keyHash } from "@usewisp/embed-protocol/channelKeys";
+import type { ChannelKeys } from "@usewisp/embed-protocol/channelKeys";
+import { seal } from "@usewisp/embed-protocol/channelSeal";
 import type { Attested } from "./attestation.js";
 
 export interface Recorded {

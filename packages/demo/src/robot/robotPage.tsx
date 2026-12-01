@@ -1,8 +1,8 @@
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties } from "react";
-import type { AssistantClient } from "@wisp-embed/sdk/client";
-import type { DictationState } from "@wisp-embed/sdk/dictation";
-import type { TurnOutcome } from "@wisp-embed/sdk/turnStream";
+import type { AssistantClient } from "@usewisp/embed-sdk/client";
+import type { DictationState } from "@usewisp/embed-sdk/dictation";
+import type { TurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import { RobotPiece, ThingPiece } from "./pieces.js";
 import { giveRobotFunctions } from "./robotHandlers.js";
 import handlersSource from "./robotHandlers.ts?raw";

@@ -1,5 +1,5 @@
-import { maxImageBytesCeiling, maxImagesPerMessageCeiling } from "@wisp-embed/protocol/image";
-import { jsonObjectSchema } from "@wisp-embed/protocol/toolResult";
+import { maxImageBytesCeiling, maxImagesPerMessageCeiling } from "@usewisp/embed-protocol/image";
+import { jsonObjectSchema } from "@usewisp/embed-protocol/toolResult";
 import { z } from "zod";
 import type { Catalogue } from "./catalogue.js";
 import { isUnique, nameSchema, storedText } from "./fieldSchemas.js";

@@ -1,5 +1,5 @@
 import { createPrivateKey, randomBytes, sign } from "node:crypto";
-import { enrollmentPurpose } from "@wisp-embed/protocol/enrollment";
+import { enrollmentPurpose } from "@usewisp/embed-protocol/enrollment";
 import type pg from "pg";
 import { lengthPrefixed } from "../../src/rootKey.js";
 

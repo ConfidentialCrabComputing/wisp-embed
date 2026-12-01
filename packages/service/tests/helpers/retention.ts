@@ -1,6 +1,6 @@
-import { createAssistantClient } from "@wisp-embed/sdk/client";
-import type { AssistantClient } from "@wisp-embed/sdk/client";
-import type { Conversation } from "@wisp-embed/sdk/conversation";
+import { createAssistantClient } from "@usewisp/embed-sdk/client";
+import type { AssistantClient } from "@usewisp/embed-sdk/client";
+import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import type pg from "pg";
 import type { ServiceLogRecord } from "../../src/log.js";
 import type { RunningService } from "../../src/service.js";

@@ -1,5 +1,5 @@
-import type { ToolCall } from "@wisp-embed/protocol/turn";
-import type { ConversationEvent, TurnOutcome } from "@wisp-embed/sdk/turnStream";
+import type { ToolCall } from "@usewisp/embed-protocol/turn";
+import type { ConversationEvent, TurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import { answerKey, callsKey, cardsOf, replaced, upserted, withResults } from "./conversationStore.js";
 import type { Message } from "./conversationStore.js";
 

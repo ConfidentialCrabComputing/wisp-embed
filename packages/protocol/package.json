@@ -1,7 +1,16 @@
 {
-  "name": "@wisp-embed/protocol",
-  "private": true,
+  "name": "@usewisp/embed-protocol",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ConfidentialCrabComputing/wisp-embed.git",
+    "directory": "packages/protocol"
+  },
   "type": "module",
+  "files": [
+    "dist"
+  ],
   "exports": {
     "./turn": "./src/turn.ts",
     "./sse": "./src/sse.ts",
@@ -23,6 +32,7 @@
     "./enrollment": "./src/enrollment.ts"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -37,5 +47,82 @@
     "playwright": "1.60.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      "./turn": {
+        "types": "./dist/turn.d.ts",
+        "default": "./dist/turn.js"
+      },
+      "./sse": {
+        "types": "./dist/sse.d.ts",
+        "default": "./dist/sse.js"
+      },
+      "./sessionToken": {
+        "types": "./dist/sessionToken.d.ts",
+        "default": "./dist/sessionToken.js"
+      },
+      "./conversation": {
+        "types": "./dist/conversation.d.ts",
+        "default": "./dist/conversation.js"
+      },
+      "./toolResult": {
+        "types": "./dist/toolResult.d.ts",
+        "default": "./dist/toolResult.js"
+      },
+      "./contextualUpdate": {
+        "types": "./dist/contextualUpdate.d.ts",
+        "default": "./dist/contextualUpdate.js"
+      },
+      "./image": {
+        "types": "./dist/image.d.ts",
+        "default": "./dist/image.js"
+      },
+      "./capabilities": {
+        "types": "./dist/capabilities.d.ts",
+        "default": "./dist/capabilities.js"
+      },
+      "./dictation": {
+        "types": "./dist/dictation.d.ts",
+        "default": "./dist/dictation.js"
+      },
+      "./imageHeader": {
+        "types": "./dist/imageHeader.d.ts",
+        "default": "./dist/imageHeader.js"
+      },
+      "./channelConstants": {
+        "types": "./dist/channelConstants.d.ts",
+        "default": "./dist/channelConstants.js"
+      },
+      "./channelBytes": {
+        "types": "./dist/channelBytes.d.ts",
+        "default": "./dist/channelBytes.js"
+      },
+      "./channelKeys": {
+        "types": "./dist/channelKeys.d.ts",
+        "default": "./dist/channelKeys.js"
+      },
+      "./channelSeal": {
+        "types": "./dist/channelSeal.d.ts",
+        "default": "./dist/channelSeal.js"
+      },
+      "./channelFrames": {
+        "types": "./dist/channelFrames.d.ts",
+        "default": "./dist/channelFrames.js"
+      },
+      "./channelRetryAfter": {
+        "types": "./dist/channelRetryAfter.d.ts",
+        "default": "./dist/channelRetryAfter.js"
+      },
+      "./tdxReportData": {
+        "types": "./dist/tdxReportData.d.ts",
+        "default": "./dist/tdxReportData.js"
+      },
+      "./enrollment": {
+        "types": "./dist/enrollment.d.ts",
+        "default": "./dist/enrollment.js"
+      }
+    }
   }
 }

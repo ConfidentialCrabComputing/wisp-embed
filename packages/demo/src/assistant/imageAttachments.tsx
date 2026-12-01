@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import type { Capabilities } from "@wisp-embed/protocol/capabilities";
-import { InvalidMessage } from "@wisp-embed/sdk/messageImages";
-import type { InvalidMessageReason } from "@wisp-embed/sdk/messageImages";
+import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
+import { InvalidMessage } from "@usewisp/embed-sdk/messageImages";
+import type { InvalidMessageReason } from "@usewisp/embed-sdk/messageImages";
 
 const reasonLabels: Record<InvalidMessageReason, string> = {
   textTooLong: "This message is too long.",

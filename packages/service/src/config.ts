@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { toEd25519PublicKeyPem } from "@confidentialcrabcomputing/attestation-schema";
+import { toEd25519PublicKeyPem } from "@usewisp/attestation-schema";
 import { z } from "zod";
 import { defaultChannelLimits } from "./channelRoutes.js";
 import type { ChannelLimits } from "./channelRoutes.js";

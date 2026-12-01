@@ -1,10 +1,10 @@
 import { createPrivateKey, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import type { KeyObject } from "node:crypto";
-import { toB64u } from "@wisp-embed/protocol/channelBytes";
-import { enrollmentAnswerSchema, enrollmentMessage, enrollmentPath, enrollmentRequestIDBytes, enrollmentRequestSchema } from "@wisp-embed/protocol/enrollment";
-import type { EnrollmentAnswer } from "@wisp-embed/protocol/enrollment";
-import { createChannel } from "@wisp-embed/sdk/channel";
-import type { ChannelFailure } from "@wisp-embed/sdk/channelFailure";
+import { toB64u } from "@usewisp/embed-protocol/channelBytes";
+import { enrollmentAnswerSchema, enrollmentMessage, enrollmentPath, enrollmentRequestIDBytes, enrollmentRequestSchema } from "@usewisp/embed-protocol/enrollment";
+import type { EnrollmentAnswer } from "@usewisp/embed-protocol/enrollment";
+import { createChannel } from "@usewisp/embed-sdk/channel";
+import type { ChannelFailure } from "@usewisp/embed-sdk/channelFailure";
 
 export interface EnrollmentKeyPair {
   publicKey: string;

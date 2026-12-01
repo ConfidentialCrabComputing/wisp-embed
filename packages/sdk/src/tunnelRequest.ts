@@ -1,8 +1,8 @@
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
-import { channelErrorStatuses, tunnelErrors, tunnelPathPrefix } from "@wisp-embed/protocol/channelConstants";
-import { sealRequest } from "@wisp-embed/protocol/channelFrames";
-import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
-import { retryAtFrom } from "@wisp-embed/protocol/channelRetryAfter";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
+import { channelErrorStatuses, tunnelErrors, tunnelPathPrefix } from "@usewisp/embed-protocol/channelConstants";
+import { sealRequest } from "@usewisp/embed-protocol/channelFrames";
+import type { ChannelKeys } from "@usewisp/embed-protocol/channelKeys";
+import { retryAtFrom } from "@usewisp/embed-protocol/channelRetryAfter";
 import { withRetryAt } from "./channelFailure.js";
 import type { ChannelFailure } from "./channelFailure.js";
 import { abortable, boundedText, errorCode, mediaType, outerRequest } from "./channelService.js";

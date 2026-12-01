@@ -1,4 +1,4 @@
-import { maxContextualUpdatesPerRequest } from "@wisp-embed/protocol/contextualUpdate";
+import { maxContextualUpdatesPerRequest } from "@usewisp/embed-protocol/contextualUpdate";
 import type pg from "pg";
 import { inTransaction, insertedRow } from "./database.js";
 import type { Queryable } from "./database.js";

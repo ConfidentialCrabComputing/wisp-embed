@@ -1,10 +1,10 @@
-import { fromB64u, fromUTF8, randomBytes, toB64u, toBase64, utf8 } from "@wisp-embed/protocol/channelBytes";
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
-import { encodeResponsePayload, openRequest, sealResponseFrame } from "@wisp-embed/protocol/channelFrames";
-import type { RequestHead } from "@wisp-embed/protocol/channelFrames";
-import { deriveChannelKeys, generateChannelKeyPair, importPeerKey, keyHash } from "@wisp-embed/protocol/channelKeys";
-import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
-import { reportData } from "@wisp-embed/protocol/tdxReportData";
+import { fromB64u, fromUTF8, randomBytes, toB64u, toBase64, utf8 } from "@usewisp/embed-protocol/channelBytes";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
+import { encodeResponsePayload, openRequest, sealResponseFrame } from "@usewisp/embed-protocol/channelFrames";
+import type { RequestHead } from "@usewisp/embed-protocol/channelFrames";
+import { deriveChannelKeys, generateChannelKeyPair, importPeerKey, keyHash } from "@usewisp/embed-protocol/channelKeys";
+import type { ChannelKeys } from "@usewisp/embed-protocol/channelKeys";
+import { reportData } from "@usewisp/embed-protocol/tdxReportData";
 import { tdxQuote } from "./fakeEnclave.js";
 
 const sse = { headers: { "content-type": "text/event-stream" } };

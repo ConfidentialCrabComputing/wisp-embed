@@ -2,7 +2,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import type { KeyObject } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { ExpectedDocument, ExpectedPinSetEntry } from "@confidentialcrabcomputing/attestation-schema";
+import type { ExpectedDocument, ExpectedPinSetEntry } from "@usewisp/attestation-schema";
 import { parseConfig } from "../../src/config.js";
 import type { ProxyAttestationSettings } from "../../src/proxyAttestation.js";
 import { releaseMinimumPinsVersion } from "../../src/proxyPins.js";

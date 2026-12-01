@@ -1,0 +1,36 @@
+name: Publish SDK
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter ./packages/protocol --filter ./packages/sdk --filter ./packages/react --filter ./packages/server run test
+      - run: pnpm build
+      - run: pnpm publish:exports:check
+      - name: Check the packed tarballs
+        run: pnpm packages:check
+      - name: Upgrade npm for trusted publishing
+        run: npm install -g npm@^11.5.1
+      - name: Publish in dependency order with provenance
+        run: |
+          mkdir -p "$RUNNER_TEMP/tarballs"
+          for name in protocol sdk react server; do
+            pnpm --filter "./packages/$name" pack --pack-destination "$RUNNER_TEMP/tarballs"
+            npm publish "$RUNNER_TEMP/tarballs/usewisp-embed-$name-"*.tgz --provenance --access public
+          done

@@ -1,8 +1,8 @@
-import { randomBytes } from "@wisp-embed/protocol/channelBytes";
-import { generateChannelKeyPair } from "@wisp-embed/protocol/channelKeys";
-import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
-import { handshakeBody } from "@wisp-embed/sdk/channelHandshake";
-import { createAssistantClient } from "@wisp-embed/sdk/client";
+import { randomBytes } from "@usewisp/embed-protocol/channelBytes";
+import { generateChannelKeyPair } from "@usewisp/embed-protocol/channelKeys";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
+import { handshakeBody } from "@usewisp/embed-sdk/channelHandshake";
+import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import { describe, expect, inject, it } from "vitest";
 import type { WireExchange } from "./globalSetup.js";
 import { markers } from "./markers.js";

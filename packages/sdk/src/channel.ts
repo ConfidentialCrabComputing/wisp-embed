@@ -1,8 +1,8 @@
-import { utf8 } from "@wisp-embed/protocol/channelBytes";
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
-import { idempotentMethods, maxCounter, refreshMs } from "@wisp-embed/protocol/channelConstants";
-import { encodeRequestPayload } from "@wisp-embed/protocol/channelFrames";
-import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
+import { utf8 } from "@usewisp/embed-protocol/channelBytes";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
+import { idempotentMethods, maxCounter, refreshMs } from "@usewisp/embed-protocol/channelConstants";
+import { encodeRequestPayload } from "@usewisp/embed-protocol/channelFrames";
+import type { ChannelKeys } from "@usewisp/embed-protocol/channelKeys";
 import { closedError } from "./channelFailure.js";
 import type { ChannelFailure, HandshakeFailure } from "./channelFailure.js";
 import { handshake } from "./channelHandshake.js";

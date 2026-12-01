@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Conversation } from "@wisp-embed/sdk/conversation";
+import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadCatalogue, publicModel } from "../../src/catalogue.js";
 import type { RunningService } from "../../src/service.js";

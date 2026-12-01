@@ -1,6 +1,6 @@
-import { concatBytes } from "@wisp-embed/protocol/channelBytes";
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
-import { idleMaxMs } from "@wisp-embed/protocol/channelConstants";
+import { concatBytes } from "@usewisp/embed-protocol/channelBytes";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
+import { idleMaxMs } from "@usewisp/embed-protocol/channelConstants";
 
 export interface ServiceSettings {
   origin: string;

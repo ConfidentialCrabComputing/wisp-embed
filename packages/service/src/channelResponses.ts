@@ -1,5 +1,5 @@
-import { channelErrorStatuses } from "@wisp-embed/protocol/channelConstants";
-import type { ChannelErrorCode } from "@wisp-embed/protocol/channelConstants";
+import { channelErrorStatuses } from "@usewisp/embed-protocol/channelConstants";
+import type { ChannelErrorCode } from "@usewisp/embed-protocol/channelConstants";
 
 export interface Refusal {
   code: ChannelErrorCode;

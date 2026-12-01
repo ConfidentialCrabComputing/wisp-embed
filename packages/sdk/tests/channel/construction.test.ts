@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import vectors from "../../../../docs/spec/encrypted-channel-vectors.json" with { type: "json" };
-import { fromUTF8, utf8 } from "@wisp-embed/protocol/channelBytes";
+import { fromUTF8, utf8 } from "@usewisp/embed-protocol/channelBytes";
 import { createChannel } from "../../src/channel.js";
 import type { ChannelOptions } from "../../src/channel.js";
 import { handshakeBody } from "../../src/channelHandshake.js";

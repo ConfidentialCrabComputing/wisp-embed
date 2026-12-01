@@ -1,4 +1,4 @@
-import { COLLATERAL_RETRY_DELAY_MS } from "@confidentialcrabcomputing/attestation-schema";
+import { COLLATERAL_RETRY_DELAY_MS } from "@usewisp/attestation-schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LogRecord } from "../src/log.js";
 import { attestationRoute, cycleTimeoutMs, startProxyAttestation } from "../src/proxyAttestation.js";
@@ -10,8 +10,8 @@ vi.mock("../src/proxyNonce.js", () => ({ proxyNonce: () => recordedAttestation.n
 
 const loader = vi.hoisted(() => ({ broken: false }));
 
-vi.mock("@confidentialcrabcomputing/attestation-schema", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@confidentialcrabcomputing/attestation-schema")>();
+vi.mock("@usewisp/attestation-schema", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@usewisp/attestation-schema")>();
   return {
     ...actual,
     loadDcapVerifyQuote: (pccsURL: string) => {

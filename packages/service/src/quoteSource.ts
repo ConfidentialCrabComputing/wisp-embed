@@ -1,5 +1,5 @@
 import { DstackClient } from "@phala/dstack-sdk";
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
 
 export interface Attestation {
   quote: string;

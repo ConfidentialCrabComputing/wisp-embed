@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { enrollmentPath, enrollmentPublicKeyPath } from "@wisp-embed/protocol/enrollment";
-import { sessionTokenPath } from "@wisp-embed/protocol/sessionToken";
-import { generateEnrollmentKeyPair } from "@wisp-embed/server/enrollment";
+import { enrollmentPath, enrollmentPublicKeyPath } from "@usewisp/embed-protocol/enrollment";
+import { sessionTokenPath } from "@usewisp/embed-protocol/sessionToken";
+import { generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call, createTestAssistant, createTestKey, operatorToken, testDocument } from "../helpers/api.js";

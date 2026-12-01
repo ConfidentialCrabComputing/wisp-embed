@@ -1,8 +1,8 @@
-import { randomBytes, utf8 } from "@wisp-embed/protocol/channelBytes";
-import { lifetimeMs } from "@wisp-embed/protocol/channelConstants";
-import { encodeRequestPayload, sealRequest } from "@wisp-embed/protocol/channelFrames";
-import { deriveChannelKeys, generateChannelKeyPair, importPeerKey } from "@wisp-embed/protocol/channelKeys";
-import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
+import { randomBytes, utf8 } from "@usewisp/embed-protocol/channelBytes";
+import { lifetimeMs } from "@usewisp/embed-protocol/channelConstants";
+import { encodeRequestPayload, sealRequest } from "@usewisp/embed-protocol/channelFrames";
+import { deriveChannelKeys, generateChannelKeyPair, importPeerKey } from "@usewisp/embed-protocol/channelKeys";
+import type { ChannelKeys } from "@usewisp/embed-protocol/channelKeys";
 import { describe, expect, it } from "vitest";
 import { declaredTooLarge, readBounded } from "../../src/boundedBody.js";
 import { defaultPumpTiming } from "../../src/channelRoutes.js";

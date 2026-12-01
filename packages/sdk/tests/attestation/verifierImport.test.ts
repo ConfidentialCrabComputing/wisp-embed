@@ -8,7 +8,7 @@ const library = vi.hoisted(() => ({ imports: 0 }));
 
 vi.mock("../../src/embedPins.js", async () => (await import("../helpers/trustRoots.js")).mockedEmbedPins);
 
-vi.mock("@confidentialcrabcomputing/attestation-schema", async (importOriginal) => {
+vi.mock("@usewisp/attestation-schema", async (importOriginal) => {
   library.imports += 1;
   if (library.imports === 1) {
     throw new TypeError("Failed to fetch dynamically imported module");

@@ -31,8 +31,6 @@ The site is a Vercel project whose Root Directory is `packages/demo`. `vercel.js
 | -------------------- | ----- |
 | `EMBED_SERVICE_URL`  | The Embed service, `https://api.embed.usewisp.io`. |
 | `EMBED_API_KEY`      | An API key of the Organization that holds the cases' Assistants. Mark it Sensitive. |
-| `NPM_RC`             | As for the Console: the registry line and a token that reads packages, for the install. |
-
 After the first deploy, run `provision` once more with the site's origin, so the Assistants allow it:
 
 ```sh

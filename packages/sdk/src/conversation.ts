@@ -1,9 +1,9 @@
-import { contextualUpdatesPath } from "@wisp-embed/protocol/contextualUpdate";
-import { conversationPath, conversationRecordSchema } from "@wisp-embed/protocol/conversation";
-import type { ConversationRecord, Entry } from "@wisp-embed/protocol/conversation";
-import { imagePath } from "@wisp-embed/protocol/image";
-import { streamFailureReasons, turnPath } from "@wisp-embed/protocol/turn";
-import type { StreamFailureReason, ToolCall, ToolResult } from "@wisp-embed/protocol/turn";
+import { contextualUpdatesPath } from "@usewisp/embed-protocol/contextualUpdate";
+import { conversationPath, conversationRecordSchema } from "@usewisp/embed-protocol/conversation";
+import type { ConversationRecord, Entry } from "@usewisp/embed-protocol/conversation";
+import { imagePath } from "@usewisp/embed-protocol/image";
+import { streamFailureReasons, turnPath } from "@usewisp/embed-protocol/turn";
+import type { StreamFailureReason, ToolCall, ToolResult } from "@usewisp/embed-protocol/turn";
 import { readCapabilities } from "./capabilities.js";
 import { checkedContextualUpdates, keptContextualUpdates } from "./contextualUpdates.js";
 import { confirmStored, creationSettled, storedState } from "./conversationState.js";

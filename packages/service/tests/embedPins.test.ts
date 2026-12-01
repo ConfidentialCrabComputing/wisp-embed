@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
-import { verifySignedExpectedDocument } from "@confidentialcrabcomputing/attestation-schema";
+import { verifySignedExpectedDocument } from "@usewisp/attestation-schema";
 import { expect, test } from "vitest";
 import { signPinSet, type PinSet } from "../scripts/embedPins.js";
 

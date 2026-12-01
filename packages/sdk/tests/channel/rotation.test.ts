@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { randomBytes } from "@wisp-embed/protocol/channelBytes";
-import { refreshMs } from "@wisp-embed/protocol/channelConstants";
+import { randomBytes } from "@usewisp/embed-protocol/channelBytes";
+import { refreshMs } from "@usewisp/embed-protocol/channelConstants";
 import { call, echoed, gate, setup, until } from "../helpers/channelHarness.js";
 import { channelError, jsonResponse } from "../helpers/fakeEnclave.js";
 

@@ -1,5 +1,5 @@
-import { autoStopMs, dictationAnswerSchema, dictationPath, dictationRefusalSchema, dictationRetrySeconds, maxClipSeconds, minClipMs } from "@wisp-embed/protocol/dictation";
-import type { DictationRefusal } from "@wisp-embed/protocol/dictation";
+import { autoStopMs, dictationAnswerSchema, dictationPath, dictationRefusalSchema, dictationRetrySeconds, maxClipSeconds, minClipMs } from "@usewisp/embed-protocol/dictation";
+import type { DictationRefusal } from "@usewisp/embed-protocol/dictation";
 import { readCapabilities } from "./capabilities.js";
 import { recordingFormat, requestMicrophone, startRecording } from "./recorder.js";
 import type { Clip, Recording } from "./recorder.js";

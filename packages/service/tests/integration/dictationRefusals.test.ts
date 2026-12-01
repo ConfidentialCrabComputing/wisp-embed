@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { maxClipBytes } from "@wisp-embed/protocol/dictation";
+import { maxClipBytes } from "@usewisp/embed-protocol/dictation";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { call, createTestAssistant, createTestOrganization, testDocument } from "../helpers/api.js";

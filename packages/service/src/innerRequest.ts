@@ -1,4 +1,4 @@
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
 import { z } from "zod";
 
 const innerOrigin = "http://enclave";

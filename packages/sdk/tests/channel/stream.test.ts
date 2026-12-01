@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { concatBytes, u32, utf8 } from "@wisp-embed/protocol/channelBytes";
-import { maxDataLineCharacters, maxEventPlaintext } from "@wisp-embed/protocol/channelConstants";
-import { encodeResponsePayload } from "@wisp-embed/protocol/channelFrames";
+import { concatBytes, u32, utf8 } from "@usewisp/embed-protocol/channelBytes";
+import { maxDataLineCharacters, maxEventPlaintext } from "@usewisp/embed-protocol/channelConstants";
+import { encodeResponsePayload } from "@usewisp/embed-protocol/channelFrames";
 import { StreamBroken } from "../../src/channelFailure.js";
 import { call, setup, until } from "../helpers/channelHarness.js";
 import { eventStream, pushStream } from "../helpers/fakeEnclave.js";

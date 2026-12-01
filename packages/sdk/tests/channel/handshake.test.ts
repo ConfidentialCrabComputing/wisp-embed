@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { equalBytes, fromB64u, randomBytes } from "@wisp-embed/protocol/channelBytes";
-import { keyHash } from "@wisp-embed/protocol/channelKeys";
+import { equalBytes, fromB64u, randomBytes } from "@usewisp/embed-protocol/channelBytes";
+import { keyHash } from "@usewisp/embed-protocol/channelKeys";
 import type { AttestationEvidence } from "../../src/channelHandshake.js";
 import { call, echoed, fakeTimers, gate, setup, until } from "../helpers/channelHarness.js";
 import { channelError, hang, jsonResponse } from "../helpers/fakeEnclave.js";

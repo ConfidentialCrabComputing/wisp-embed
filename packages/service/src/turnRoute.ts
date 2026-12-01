@@ -1,7 +1,7 @@
-import { maxContextualUpdatesJSONBytes } from "@wisp-embed/protocol/contextualUpdate";
-import { boundedToolOutcome, maxToolResultBytes } from "@wisp-embed/protocol/toolResult";
-import { maxCallsPerRound, turnRequestSchema } from "@wisp-embed/protocol/turn";
-import type { TurnRequest } from "@wisp-embed/protocol/turn";
+import { maxContextualUpdatesJSONBytes } from "@usewisp/embed-protocol/contextualUpdate";
+import { boundedToolOutcome, maxToolResultBytes } from "@usewisp/embed-protocol/toolResult";
+import { maxCallsPerRound, turnRequestSchema } from "@usewisp/embed-protocol/turn";
+import type { TurnRequest } from "@usewisp/embed-protocol/turn";
 import type { Hono, MiddlewareHandler } from "hono";
 import type pg from "pg";
 import type { AssistantLimits } from "./assistantDocument.js";

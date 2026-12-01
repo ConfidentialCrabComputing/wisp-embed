@@ -1,5 +1,5 @@
-import { createAssistantClient } from "@wisp-embed/sdk/client";
-import type { AssistantClient } from "@wisp-embed/sdk/client";
+import { createAssistantClient } from "@usewisp/embed-sdk/client";
+import type { AssistantClient } from "@usewisp/embed-sdk/client";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { databaseURL, modelRequests, startStack, tokenSource } from "../helpers/stack.js";

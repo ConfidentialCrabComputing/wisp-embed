@@ -1,8 +1,8 @@
-import { fromB64u, fromUTF8, randomBytes, toB64u } from "@wisp-embed/protocol/channelBytes";
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
-import { channelIDBytes, channelVersion, nonceBytes } from "@wisp-embed/protocol/channelConstants";
-import { deriveChannelKeys, generateChannelKeyPair, importPeerKey, keyHash } from "@wisp-embed/protocol/channelKeys";
-import { reportData } from "@wisp-embed/protocol/tdxReportData";
+import { fromB64u, fromUTF8, randomBytes, toB64u } from "@usewisp/embed-protocol/channelBytes";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
+import { channelIDBytes, channelVersion, nonceBytes } from "@usewisp/embed-protocol/channelConstants";
+import { deriveChannelKeys, generateChannelKeyPair, importPeerKey, keyHash } from "@usewisp/embed-protocol/channelKeys";
+import { reportData } from "@usewisp/embed-protocol/tdxReportData";
 import { z } from "zod";
 import { readBounded } from "./boundedBody.js";
 import { answer } from "./channelResponses.js";

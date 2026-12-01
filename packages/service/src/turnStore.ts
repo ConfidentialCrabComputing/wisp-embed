@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ToolResult } from "@wisp-embed/protocol/turn";
+import type { ToolResult } from "@usewisp/embed-protocol/turn";
 import type pg from "pg";
 import { appendImages, imagesOf } from "./conversationImages.js";
 import { appendContextualUpdates, appendEntry, entriesOf, insertConversation, latestContextualUpdates, lockConversation, setHistoryStart, stampAccepted, stampLastMessage } from "./conversations.js";

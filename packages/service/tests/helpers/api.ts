@@ -1,4 +1,4 @@
-import { enroll, generateEnrollmentKeyPair } from "@wisp-embed/server/enrollment";
+import { enroll, generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
 import { parseKey } from "../../src/apiKeys.js";
 import { operatorTokenHeader } from "../../src/authentication.js";
 import { withMessageID } from "./messageIDs.js";

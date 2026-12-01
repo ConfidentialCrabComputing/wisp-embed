@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { utf8 } from "@wisp-embed/protocol/channelBytes";
-import { encodeResponsePayload } from "@wisp-embed/protocol/channelFrames";
+import { utf8 } from "@usewisp/embed-protocol/channelBytes";
+import { encodeResponsePayload } from "@usewisp/embed-protocol/channelFrames";
 import { call, echoed, gate, setup, until } from "../helpers/channelHarness.js";
 import { channelError, eventStream, jsonResponse, pushStream } from "../helpers/fakeEnclave.js";
 import type { TunnelCall, TunnelScript } from "../helpers/fakeEnclave.js";

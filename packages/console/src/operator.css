@@ -9,6 +9,7 @@
 .copy-id {
   align-items: center;
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .copy-id code,
@@ -16,6 +17,11 @@
   font-family: "Roboto Mono", ui-monospace, monospace;
   font-size: 12px;
   white-space: nowrap;
+}
+.operator-table .clerk-id {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .operator-created {
   display: grid;

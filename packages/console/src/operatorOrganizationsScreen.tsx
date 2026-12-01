@@ -113,7 +113,9 @@ export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
                   <td className="number">
                     {formatCount(organization.monthlyTokenLimit)}
                   </td>
-                  <td>{organization.clerkOrganizationID ?? "Not linked"}</td>
+                  <td className="clerk-id">
+                    {organization.clerkOrganizationID ?? "Not linked"}
+                  </td>
                   <td>{formatDateTime(organization.createdAt)}</td>
                   <td>
                     <button

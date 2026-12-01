@@ -11,6 +11,7 @@ import { ConsoleSidebar } from "./consoleSidebar.js";
 import { Copilot } from "./copilot.js";
 import type { CopilotSettings } from "./copilot.js";
 import { routeFor, routePath, useRoute } from "./consoleRoutes.js";
+import { useMemberNames } from "./memberNames.js";
 import { MembersScreen } from "./membersScreen.js";
 import { OperatorConsole } from "./operatorConsole.js";
 import { OrganizationConsole } from "./organizationConsole.js";
@@ -98,6 +99,7 @@ function SignedInConsole({
       );
     }
   }, [organizationID, path]);
+  const memberName = useMemberNames();
   const tokens = useRef(getToken);
   tokens.current = getToken;
   const getCredential = async () => {
@@ -143,6 +145,7 @@ function SignedInConsole({
         <OrganizationConsole
           route={route}
           navigate={navigate}
+          memberName={memberName}
           createClient={createClient}
         />
         {route.view === "members" && <MembersScreen />}

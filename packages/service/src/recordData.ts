@@ -5,7 +5,7 @@ import { formatVersion } from "./sealedBox.js";
 
 const recordLabel = "wisp-embed/stored-record/v1";
 
-type RecordPurpose = "conversationEntry" | "conversationTitle" | "contextualUpdate" | "historyStart" | "conversationImage" | "assistantDocument" | "organizationName" | "apiKeyName" | KnowledgePurpose;
+type RecordPurpose = "conversationEntry" | "conversationTitle" | "contextualUpdate" | "historyStart" | "conversationImage" | "assistantDocument" | "organizationName" | "apiKeyName" | "apiKeyCreator" | KnowledgePurpose;
 
 type KnowledgePurpose = "knowledgeFileMetadata" | "knowledgeFileContent" | "knowledgePassages" | "knowledgeVectors";
 
@@ -43,6 +43,10 @@ export function organizationNameData(organizationID: string): Buffer {
 
 export function apiKeyNameData(organizationID: string, keyID: string): Buffer {
   return associatedData("apiKeyName", [organizationID, keyID]);
+}
+
+export function apiKeyCreatorData(organizationID: string, keyID: string): Buffer {
+  return associatedData("apiKeyCreator", [organizationID, keyID]);
 }
 
 function knowledgeData(purpose: KnowledgePurpose, context: KnowledgeFileContext): Buffer {

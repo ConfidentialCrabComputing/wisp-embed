@@ -97,6 +97,7 @@ export function apiKey(overrides: Partial<APIKey> = {}): APIKey {
     keyID: "k1",
     name: "Backend",
     assistantIDs: null,
+    createdByMember: null,
     createdAt: "2026-01-01T00:00:00.000Z",
     lastUsedAt: null,
     ...overrides,

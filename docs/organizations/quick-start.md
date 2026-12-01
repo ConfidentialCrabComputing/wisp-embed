@@ -60,15 +60,17 @@ export async function enrollBackend(organizationID: string, privateKey: string, 
   return received;
 }
 
-export async function checkOnlyKey(received: ReceivedKey, lostRequestIDs: string[] = []): Promise<void> {
+export async function checkOnlyKey(received: ReceivedKey, lostRequestIDs: string[] = []): Promise<ListedKey[]> {
   const server = createServerClient({ serviceURL, apiKey: received.key });
   try {
     const answer = await expectStatus(await server.request({ method: "GET", path: "/v1/api-keys" }), 200, "Listing the API keys");
     const { apiKeys } = (await answer.json()) as { apiKeys: ListedKey[] };
     const remaining = await revokeLostKeys(server, apiKeys, lostRequestIDs);
-    if (remaining.some((apiKey) => apiKey.keyID !== received.keyID)) {
+    const others = remaining.filter((apiKey) => apiKey.keyID !== received.keyID);
+    if (others.some((apiKey) => apiKey.createdByMember === null)) {
       throw new Error("The Organization holds a key this backend never received. Do not use it; ask for a new Organization.");
     }
+    return others;
   } finally {
     server.close();
   }
@@ -78,7 +80,8 @@ export async function checkOnlyKey(received: ReceivedKey, lostRequestIDs: string
 `expectStatus` turns a channel failure or an unexpected HTTP status into an error; `revokeLostKeys` is explained below. Both are in the example file.
 
 - **Save the key at once.** `save` writes the key (`wek_…`, shown only once), its key ID and the request ID to the backend's secret store, marked as not yet checked. Then run `checkOnlyKey`. If the check fails on a network error, run it again with the saved key; do not enroll again. Use the key only once the check has passed.
-- **What the check proves.** Right after the first enrollment, the only key of the Organization must be the one you received. An active key you did not receive means someone substituted the enrollment key when the Organization was created: do not use that Organization. Keep the key ID of every key you create later, for the same check.
+- **What the check proves.** Right after the first enrollment, the only key of the Organization that no Member created must be the one you received. Such a key you did not receive means someone substituted the enrollment key when the Organization was created: do not use that Organization. Keep the key ID of every key you create later, for the same check.
+- **Keys from the Console.** `checkOnlyKey` returns the keys Members created in the Console, each with the Clerk user ID of its Member (`createdByMember`). Check with your team that they made them. If one is unknown, or if you want only your backend to hold keys, close Member key creation with `{"enabled": false, "revokeOtherKeys": true}` (see step 3).
 - **If the answer to `enroll` is lost** (a network failure after sending), the service may still have created a key you never saw. The thrown `EnrollmentFailed` carries the `requestID`; keep it, enroll again, and pass it to `checkOnlyKey` in `lostRequestIDs`. The lost key's name ends with the first 16 characters of that request ID, so `revokeLostKeys` revokes it before the check.
 - **After a leaked full-access key or a stolen private key**, rotate the enrollment key with `revokeOtherKeys: true`. Only the calling key survives, so call from a full-access key that did not leak:
   `server.request({ method: "PUT", path: "/v1/enrollment-public-key", body: { enrollmentPublicKey, revokeOtherKeys: true } })`, with `enrollmentPublicKey` from a new key pair.
@@ -138,7 +141,7 @@ export async function setUpAssistants(apiKey: string): Promise<{ staging: string
 - `retentionMinutes` is at least 15. An Organization that wants nothing kept deletes the Conversation when the panel closes.
 - `timeoutSeconds` covers the End User's confirmation (step 5), so give a confirming tool enough time.
 
-**In the Console.** Members of your Clerk organization can do the same at `https://embed.usewisp.io`, if the operator linked the Organization to it. The Console cannot create API keys and never shows one.
+**In the Console.** Members of your Clerk organization can do the same at `https://embed.usewisp.io`, if the operator linked the Organization to it. They can also create API keys there: the Console shows a new key's secret once, and lists each key with the Member who created it. A key from the Console signs Session Tokens like any other, so anyone who can sign in as one of your Members can reach your End Users' Conversations through it. If you want only your backend to hold keys, close this once from your backend with a full-access key: `PUT /v1/member-key-creation` with `{"enabled": false, "revokeOtherKeys": true}`. It turns Member key creation off and revokes every other key in one step; then create again the restricted keys your backend needs.
 
 **Changing a prompt.** Make the change on the staging Assistant, try it, then make the same change on the production Assistant. A saved change applies from the next Turn, in running Conversations too. There are no versions: undoing a change is editing it back, so keep your Assistant documents in your own repository.
 

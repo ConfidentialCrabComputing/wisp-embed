@@ -117,5 +117,5 @@ export async function authenticateMember(
   if (!bindingVerifies(settings, clerkOrganizationID, row.organization_id, row.clerk_binding)) {
     return undefined;
   }
-  return { credential: "member", organizationID: row.organization_id, assistantIDs: null };
+  return { credential: "member", organizationID: row.organization_id, assistantIDs: null, userID: payload.sub };
 }

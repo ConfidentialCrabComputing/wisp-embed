@@ -20,7 +20,8 @@ const attackerClerk = `org_Attacker${run}`;
 const marker = "History-Marker-4c9e";
 const attackerPair = generateEnrollmentKeyPair();
 const mintRoute = "POST /v1/assistants/:assistantID/session-tokens";
-const sensitiveRoutes = [mintRoute, "POST /v1/api-keys", `PUT ${enrollmentPublicKeyPath}`, `POST ${enrollmentPath}`];
+const memberKeyCreationPath = "/v1/member-key-creation";
+const sensitiveRoutes = [mintRoute, "POST /v1/api-keys", `PUT ${memberKeyCreationPath}`, `PUT ${enrollmentPublicKeyPath}`, `POST ${enrollmentPath}`];
 let issuer: MemberIssuer;
 let stack: Stack;
 let linkedClerk = protectedClerk;
@@ -32,6 +33,7 @@ beforeAll(async () => {
   stack = await startStack({ memberAuth: memberAuthConfig(issuer.jwksURL) });
   const linked = await call(stack.service.url, "PUT", `/v1/operator/organizations/${stack.organization.organizationID}/clerk-organization`, { operator: operatorToken, body: { clerkOrganizationID: protectedClerk } });
   expect(linked.status).toBe(204);
+  expect((await call(stack.service.url, "PUT", memberKeyCreationPath, { key: stack.key, body: { enabled: false } })).status).toBe(204);
   expect(await stack.conversation.sendMessage(marker)).toMatchObject({ status: "completed" });
   conversationID = stack.conversation.conversationID;
   endUserToken = await stack.token();
@@ -72,6 +74,7 @@ function requestOf(route: string): { method: string; path: string; body: unknown
     "POST /v1/assistants": testDocument({ name: "attacker-made" }),
     "PUT /v1/assistants/:assistantID": testDocument(),
     "POST /v1/api-keys": { name: "attacker-made" },
+    "PUT /v1/member-key-creation": { enabled: true },
     [mintRoute]: { endUserID, promptVariables: { plan: "pro" } },
     "POST /v1/assistants/:assistantID/end-user-conversations/search": { endUserID },
     "POST /v1/assistants/:assistantID/end-user-conversations/delete": { endUserID },
@@ -120,7 +123,7 @@ const memberRoutes = [
 ];
 const operatorRoutes = ["GET /v1/operator/organizations", "POST /v1/operator/organizations", "PUT /v1/operator/organizations/:organizationID/monthly-token-limit", "PUT /v1/operator/organizations/:organizationID/clerk-organization", "GET /v1/operator/usage"];
 
-describe("credential paths to a protected Organization", () => {
+describe("credential paths to an Organization whose backend turned Member key creation off", () => {
   it("give a Member, the operator, or both, no minting credential, key or stored history on any route", async () => {
     const routes = await routeInventory();
     expect(routes).toEqual(expect.arrayContaining(sensitiveRoutes));
@@ -212,5 +215,32 @@ describe("credential paths to a protected Organization", () => {
       expect((await call(stack.service.url, "GET", "/v1/assistants", { key: `wek_${spare.keyID}_${secret}` })).status).toBe(401);
     }
     expect((await call(stack.service.url, "GET", "/v1/assistants", { key: spare.key })).status).toBe(200);
+  });
+});
+
+describe("Member key creation", () => {
+  it("gives a Member a key, marked with the Member, only while the backend allows it", async () => {
+    const { assistantID } = await createTestAssistant(stack.service.url, stack.key);
+    const restrictedKey = (await createTestKey(stack.service.url, stack.key, { name: "restricted", assistantIDs: [assistantID] })).key;
+    const toggles = [
+      await call(stack.service.url, "PUT", memberKeyCreationPath, { ...(await asMember()), body: { enabled: true } }),
+      await call(stack.service.url, "PUT", memberKeyCreationPath, { key: restrictedKey, body: { enabled: true } }),
+      await call(stack.service.url, "PUT", memberKeyCreationPath, { ...(await asOperator()), body: { enabled: true } }),
+      await call(stack.service.url, "PUT", memberKeyCreationPath, { key: stack.key, body: { enabled: "yes" } }),
+    ];
+    expect(toggles.map((answer) => answer.status)).toEqual([403, 403, 401, 400]);
+    expect((await call(stack.service.url, "PUT", memberKeyCreationPath, { key: stack.key, body: { enabled: true } })).status).toBe(204);
+    const created = await call<{ key: string; keyID: string; createdByMember: string | null }>(stack.service.url, "POST", "/v1/api-keys", { key: await issuer.sign({ o: { id: linkedClerk } }, { subject: "user_KeyMaker" }), origin: consoleOrigin, body: { name: "console-made" } });
+    expect(created.status).toBe(201);
+    expect(created.body.createdByMember).toBe("user_KeyMaker");
+    expect((await call(stack.service.url, "POST", sessionTokenPath(assistantID), { key: created.body.key, body: { endUserID, promptVariables: { plan: "pro" } } })).status).toBe(201);
+    const listed = await call<{ apiKeys: { keyID: string; createdByMember: string | null }[] }>(stack.service.url, "GET", "/v1/api-keys", { key: stack.key });
+    expect(listed.body.apiKeys.find((key) => key.keyID === created.body.keyID)?.createdByMember).toBe("user_KeyMaker");
+    expect(listed.body.apiKeys.find((key) => key.keyID === stack.organization.apiKey.keyID)?.createdByMember).toBeNull();
+    const { rows } = await database.query<{ created_by_member: Buffer }>("SELECT created_by_member FROM api_keys WHERE key_id = $1", [created.body.keyID]);
+    expect(rows[0]?.created_by_member.toString("latin1")).not.toContain("user_KeyMaker");
+    expect((await call(stack.service.url, "PUT", memberKeyCreationPath, { key: stack.key, body: { enabled: false } })).status).toBe(204);
+    expect(await call(stack.service.url, "POST", "/v1/api-keys", { ...(await asMember()), body: { name: "refused" } })).toMatchObject({ status: 403, body: { error: "memberKeyCreationDisabled" } });
+    expect((await call(stack.service.url, "DELETE", `/v1/api-keys/${created.body.keyID}`, { key: stack.key })).status).toBe(204);
   });
 });

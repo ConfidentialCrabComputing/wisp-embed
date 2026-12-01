@@ -11,12 +11,14 @@ export interface OrganizationConsoleProps {
   createClient: () => ManagementClient;
   route: Route;
   navigate: (route: Route) => void;
+  memberName?: (userID: string) => string;
 }
 
 export function OrganizationConsole({
   createClient,
   route,
   navigate,
+  memberName,
 }: OrganizationConsoleProps) {
   const [api, setAPI] = useState<ManagementAPI>();
   useEffect(() => {
@@ -31,7 +33,7 @@ export function OrganizationConsole({
     route.view === "assistants" || route.view === "knowledgeBase";
   return (
     <>
-      {route.view === "apiKeys" && <APIKeysScreen api={api} />}
+      {route.view === "apiKeys" && <APIKeysScreen api={api} memberName={memberName} />}
       {route.view === "usage" && <UsageScreen api={api} />}
       <div hidden={!assistants} className="console-view">
         <OrganizationWorkspace api={api} route={route} navigate={navigate} />

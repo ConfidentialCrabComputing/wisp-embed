@@ -14,6 +14,7 @@ export interface ReceivedKey {
 interface ListedKey {
   keyID: string;
   name: string;
+  createdByMember: string | null;
 }
 
 async function expectStatus(answer: Response | { failure: string }, status: number, action: string): Promise<Response> {
@@ -42,15 +43,17 @@ export async function enrollBackend(organizationID: string, privateKey: string, 
   return received;
 }
 
-export async function checkOnlyKey(received: ReceivedKey, lostRequestIDs: string[] = []): Promise<void> {
+export async function checkOnlyKey(received: ReceivedKey, lostRequestIDs: string[] = []): Promise<ListedKey[]> {
   const server = createServerClient({ serviceURL, apiKey: received.key });
   try {
     const answer = await expectStatus(await server.request({ method: "GET", path: "/v1/api-keys" }), 200, "Listing the API keys");
     const { apiKeys } = (await answer.json()) as { apiKeys: ListedKey[] };
     const remaining = await revokeLostKeys(server, apiKeys, lostRequestIDs);
-    if (remaining.some((apiKey) => apiKey.keyID !== received.keyID)) {
+    const others = remaining.filter((apiKey) => apiKey.keyID !== received.keyID);
+    if (others.some((apiKey) => apiKey.createdByMember === null)) {
       throw new Error("The Organization holds a key this backend never received. Do not use it; ask for a new Organization.");
     }
+    return others;
   } finally {
     server.close();
   }

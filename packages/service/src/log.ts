@@ -8,6 +8,7 @@ export type Outcome =
   | "operatorOrganization"
   | "apiKeyNotFound"
   | "lastFullAccessKey"
+  | "memberKeyCreationDisabled"
   | "enrollmentReplayed"
   | "unauthenticated"
   | "memberAuthUnavailable"

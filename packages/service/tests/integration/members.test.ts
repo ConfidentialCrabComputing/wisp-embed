@@ -149,7 +149,7 @@ describe("Member credentials", () => {
     ).toEqual({ error: "lastFullAccessKey" });
   });
 
-  it("are refused on Session Token minting, key creation and backend Conversation routes, which accept an API key", async () => {
+  it("are refused on Session Token minting and backend Conversation routes, which accept an API key", async () => {
     const assistantID = stack.assistant.assistantID;
     const protectedRoutes: [string, string, unknown, number][] = [
       [
@@ -158,7 +158,6 @@ describe("Member credentials", () => {
         { endUserID },
         201,
       ],
-      ["POST", "/v1/api-keys", { name: "member-made" }, 201],
       [
         "POST",
         `/v1/assistants/${assistantID}/end-user-conversations/search`,

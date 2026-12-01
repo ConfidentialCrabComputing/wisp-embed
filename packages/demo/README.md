@@ -129,7 +129,7 @@ The Member opens the Copilot with "Ask the Copilot". Nothing connects before tha
 | `readUsage` | Returns this month's tokens, by Assistant name |
 | `listAPIKeys` | Returns the name, scope and dates of each key, never its secret |
 
-In scripted mode, `scripts/copilotResponder.ts` plays the model by keyword, in English and French ("Show me this month's usage", "Open the Tallyfox assistant", "List my API keys", "Go to the members page"). The Copilot only reads and navigates: it changes nothing. Ctrl-C stops the token backend with the rest of the stack. `tsx scripts/copilotCheck.ts` checks the token backend and the scripted model.
+In scripted mode, `scripts/copilotResponder.ts` plays the model by keyword, in English and French ("Show me this month's usage", "Open the Tallyfox assistant", "List my API keys", "Go to the members page"). The Copilot only reads and navigates: it changes nothing. Ctrl-C stops the token backend with the rest of the stack. `tsx scripts/copilotBackendCheck.ts` checks the token backend, and `tsx scripts/copilotCheck.ts` checks the scripted model and the provisioned Copilot.
 
 ## The robot and its functions
 

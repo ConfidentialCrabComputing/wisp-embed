@@ -126,6 +126,7 @@ function SignedInConsole({ serviceURL, fetch, copilot }: ConsoleProps) {
             fetch={fetch}
             getCredential={getCredential}
             createClient={createClient}
+            route={route}
             navigate={navigate}
           />
         )}

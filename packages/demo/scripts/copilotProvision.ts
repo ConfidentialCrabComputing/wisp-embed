@@ -6,6 +6,7 @@ import { createServerClient } from "@usewisp/embed-server/serverClient";
 import type { ServerClient } from "@usewisp/embed-server/serverClient";
 import { copilotToolDefinitions } from "../../console/src/copilotTools.js";
 import { createOperatorOrganization, scriptedModel, send } from "./provision.js";
+import type { OperatorOrganization } from "./provision.js";
 
 export const copilotMarker = "You are the Wisp Console Copilot";
 
@@ -19,7 +20,9 @@ const copilotPrompt = `${copilotMarker}, the assistant inside the Wisp Embed Con
 
 ## Style
 - Short and precise. Quote names and numbers exactly as the tools return them.
-- Reply in the Member's language.`;
+- Reply in the Member's language.
+- Write short paragraphs and "-" lists. Use **bold** for names and numbers. Never write tables or headings.
+- A Contextual Update tells you which page the Member has open.`;
 
 export interface CopilotProvisioned {
   assistantID: string;
@@ -31,6 +34,25 @@ export interface CopilotProvisionOptions {
   operatorToken: string;
   consoleOrigin: string;
   realModel: boolean;
+}
+
+export function copilotOrganization(
+  enrollmentPublicKey: string,
+): OperatorOrganization {
+  return { name: "Wisp", monthlyTokenLimit: 50_000_000, enrollmentPublicKey };
+}
+
+export function copilotAssistant(consoleOrigin: string, realModel: boolean) {
+  return {
+    name: "Console Copilot",
+    prompt: { template: copilotPrompt, variables: [] },
+    model: scriptedModel(realModel),
+    limits: { tokensPerEndUserPerDay: 2_000_000, concurrentTurnsPerEndUser: 2 },
+    retentionMinutes: 60 * 24,
+    allowedOrigins: [consoleOrigin],
+    dictation: false,
+    clientTools: copilotToolDefinitions,
+  };
 }
 
 /*
@@ -45,11 +67,7 @@ export async function provisionCopilot(
   const organizationID = await createOperatorOrganization(
     options.serviceURL,
     options.operatorToken,
-    {
-      name: "Wisp",
-      monthlyTokenLimit: 50_000_000,
-      enrollmentPublicKey: pair.publicKey,
-    },
+    copilotOrganization(pair.publicKey),
   );
   const enrolled = await enroll({
     serviceURL: options.serviceURL,
@@ -63,19 +81,13 @@ export async function provisionCopilot(
     apiKey: enrolled.apiKey.key,
     verification: "off",
   });
-  const document = {
-    name: "Console Copilot",
-    prompt: { template: copilotPrompt, variables: [] },
-    model: scriptedModel(options.realModel),
-    limits: { tokensPerEndUserPerDay: 2_000_000, concurrentTurnsPerEndUser: 2 },
-    retentionMinutes: 60 * 24,
-    allowedOrigins: [options.consoleOrigin],
-    dictation: false,
-    clientTools: copilotToolDefinitions,
-  };
   const assistant = await send<{ assistantID: string }>(
     server,
-    { method: "POST", path: "/v1/assistants", body: document },
+    {
+      method: "POST",
+      path: "/v1/assistants",
+      body: copilotAssistant(options.consoleOrigin, options.realModel),
+    },
     201,
     "Creating the Console Copilot",
   );

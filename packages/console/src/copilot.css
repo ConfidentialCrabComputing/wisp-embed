@@ -55,11 +55,24 @@
   font-weight: 500;
   max-width: 85%;
   padding: 10px 14px;
-  white-space: pre-wrap;
+}
+.copilot-message > * + * {
+  margin-top: 8px;
+}
+.copilot-message ul,
+.copilot-message ol {
+  padding-left: 20px;
+}
+.copilot-message code {
+  background: #edece8;
+  border-radius: 4px;
+  font-size: 13px;
+  padding: 0 4px;
 }
 .copilot-message-user {
   align-self: flex-end;
   background: #ffe4bd;
+  white-space: pre-wrap;
 }
 .copilot-tools {
   color: #6b6965;

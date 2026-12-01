@@ -5,6 +5,7 @@ import { ConversationProvider } from "@usewisp/embed-react/conversationProvider"
 import type { ManagementClient } from "@usewisp/embed-sdk/managementClient";
 import type { Route } from "./consoleRoutes.js";
 import { CopilotHandlers } from "./copilotHandlers.js";
+import { CopilotPageContext } from "./copilotPageContext.js";
 import { CopilotPanel } from "./copilotPanel.js";
 import { createManagementAPI } from "./managementAPI.js";
 import type { ManagementAPI } from "./managementAPI.js";
@@ -21,6 +22,7 @@ export interface CopilotProps {
   fetch?: typeof globalThis.fetch;
   getCredential: () => Promise<string>;
   createClient: () => ManagementClient;
+  route: Route;
   navigate: (route: Route) => void;
 }
 
@@ -45,6 +47,7 @@ function CopilotRuntime({
   fetch = globalThis.fetch,
   getCredential,
   createClient,
+  route,
   navigate,
   onClose,
 }: CopilotRuntimeProps) {
@@ -89,6 +92,7 @@ function CopilotRuntime({
       fetch={fetch}
     >
       <CopilotHandlers api={currentAPI} navigate={navigate} />
+      <CopilotPageContext route={route} />
       <CopilotPanel onClose={onClose} />
     </ConversationProvider>
   );

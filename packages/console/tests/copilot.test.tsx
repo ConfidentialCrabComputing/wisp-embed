@@ -1,18 +1,28 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ManagementAPI } from "../src/managementAPI.js";
-import { assistant } from "./fixtures.js";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
+import type { Route } from "../src/consoleRoutes.js";
+
+interface ProviderProps {
+  getSessionToken: () => Promise<SessionToken>;
+  assistantID: string;
+  serviceURL: string;
+}
 
 const conversation = vi.hoisted(() => ({
   mounted: 0,
-  tools: new Map<string, (args: Record<string, unknown>) => unknown>(),
+  provider: undefined as ProviderProps | undefined,
+  conversationID: undefined as string | undefined,
+  startSession: vi.fn(),
+  sendContextualUpdate: vi.fn(async () => undefined),
 }));
 
 vi.mock("@usewisp/embed-react/conversationProvider", () => ({
-  ConversationProvider: ({ children }: { children: ReactNode }) => {
+  ConversationProvider: (props: ProviderProps & { children: ReactNode }) => {
     conversation.mounted += 1;
-    return children;
+    conversation.provider = props;
+    return props.children;
   },
 }));
 
@@ -22,86 +32,94 @@ vi.mock("@usewisp/embed-react/useConversation", () => ({
     messages: [],
     reply: "",
     isReplying: false,
-    conversationID: "c1",
-    startSession: () => undefined,
+    conversationID: conversation.conversationID,
+    startSession: conversation.startSession,
+    sendContextualUpdate: conversation.sendContextualUpdate,
     sendUserMessage: async () => undefined,
   }),
 }));
 
 vi.mock("@usewisp/embed-react/useConversationClientTool", () => ({
-  useConversationClientTool: (
-    name: string,
-    handler: (args: Record<string, unknown>) => unknown,
-  ) => {
-    conversation.tools.set(name, handler);
-  },
+  useConversationClientTool: () => undefined,
 }));
 
 Element.prototype.scrollIntoView = () => undefined;
 
 const { Copilot } = await import("../src/copilot.js");
-const { CopilotHandlers } = await import("../src/copilotHandlers.js");
 
 afterEach(() => {
   cleanup();
   conversation.mounted = 0;
-  conversation.tools.clear();
+  conversation.provider = undefined;
+  conversation.conversationID = undefined;
+  conversation.startSession.mockReset();
+  conversation.sendContextualUpdate.mockClear();
 });
 
+function managementClient() {
+  return { request: vi.fn(), status: "active" as const, close: vi.fn() };
+}
+
 function renderCopilot(fetch = vi.fn()) {
-  const client = { request: vi.fn(), status: "active" as const, close: vi.fn() };
-  render(
+  const clients: ReturnType<typeof managementClient>[] = [];
+  const copilot = (route: Route) => (
     <Copilot
       settings={{ assistantID: "copilot", tokenURL: "http://backend/token" }}
       serviceURL="http://127.0.0.1:8787"
       verification="off"
       fetch={fetch}
       getCredential={async () => "member-token"}
-      createClient={() => client}
+      createClient={() => {
+        const client = managementClient();
+        clients.push(client);
+        return client;
+      }}
+      route={route}
       navigate={vi.fn()}
-    />,
+    />
   );
-  return { client, fetch };
-}
-
-function ok<T>(value: T) {
-  return Promise.resolve({ kind: "ok" as const, value });
-}
-
-function renderHandlers(api: Partial<ManagementAPI>) {
-  const navigate = vi.fn();
-  render(
-    <CopilotHandlers api={() => api as ManagementAPI} navigate={navigate} />,
-  );
+  const { rerender } = render(copilot({ view: "usage" }));
   return {
-    navigate,
-    tool: (name: string) => {
-      const handler = conversation.tools.get(name);
-      if (!handler) {
-        throw new Error(`No handler for ${name}`);
-      }
-      return handler;
-    },
+    clients,
+    fetch,
+    showRoute: (route: Route) => rerender(copilot(route)),
   };
+}
+
+function openCopilot(): void {
+  fireEvent.click(screen.getByRole("button", { name: "Ask the Copilot" }));
+}
+
+function closeCopilot(): void {
+  fireEvent.click(screen.getByRole("button", { name: "Close the Copilot" }));
+}
+
+function sessionToken(): () => Promise<SessionToken> {
+  const getSessionToken = conversation.provider?.getSessionToken;
+  if (!getSessionToken) {
+    throw new Error("The provider is not mounted");
+  }
+  return getSessionToken;
 }
 
 describe("the Console Copilot", () => {
   it("starts nothing until the Member opens it, and stops it on Close", () => {
-    const { client, fetch } = renderCopilot();
+    const { clients, fetch } = renderCopilot();
     expect(conversation.mounted).toBe(0);
+    expect(clients).toHaveLength(0);
     expect(fetch).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Ask the Copilot" }));
+    openCopilot();
     expect(
       screen.getByRole("dialog", { name: "Console Copilot" }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Close the Copilot" }));
+    closeCopilot();
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(client.close).toHaveBeenCalled();
+    expect(clients[0]?.close).toHaveBeenCalled();
   });
 
   it("focuses the composer on open, closes on Escape and gives focus back to the launcher", () => {
     renderCopilot();
-    fireEvent.click(screen.getByRole("button", { name: "Ask the Copilot" }));
+    openCopilot();
     const composer = screen.getByRole("textbox", {
       name: "Message to the Copilot",
     });
@@ -112,98 +130,67 @@ describe("the Console Copilot", () => {
       screen.getByRole("button", { name: "Ask the Copilot" }),
     );
   });
-});
 
-describe("the Copilot's Client Tools", () => {
-  it("opens a known page and refuses an unknown one", () => {
-    const { navigate, tool } = renderHandlers({});
-    expect(tool("navigate")({ page: "usage" })).toEqual({ opened: "usage" });
-    expect(navigate).toHaveBeenCalledWith({ view: "usage" });
-    expect(() => tool("navigate")({ page: "billing" })).toThrow(/no page/);
+  it("starts a fresh Conversation with a fresh Console client each time it opens", () => {
+    const { clients } = renderCopilot();
+    openCopilot();
+    expect(conversation.startSession).toHaveBeenCalledTimes(1);
+    expect(conversation.provider?.assistantID).toBe("copilot");
+    closeCopilot();
+    openCopilot();
+    expect(conversation.startSession).toHaveBeenCalledTimes(2);
+    expect(clients).toHaveLength(2);
+    expect(clients[0]?.close).toHaveBeenCalled();
+    expect(clients[1]?.close).not.toHaveBeenCalled();
   });
 
-  it("returns Assistant names and models, and opens one by id", async () => {
-    const support = assistant({ assistantID: "a1" });
-    const { navigate, tool } = renderHandlers({
-      listAssistants: () => ok([support]),
-      readAssistant: () => ok(support),
-    });
-    expect(await tool("listAssistants")({})).toEqual({
-      assistants: [
-        {
-          assistantID: "a1",
-          name: support.document.name,
-          model: support.document.model,
-        },
-      ],
-    });
-    expect(await tool("openAssistant")({ assistantID: "a1" })).toEqual({
-      opened: support.document.name,
-    });
-    expect(navigate).toHaveBeenCalledWith({
-      view: "knowledgeBase",
-      assistantID: "a1",
-    });
+  it("does not start a second Conversation when one is open", () => {
+    conversation.conversationID = "c1";
+    renderCopilot();
+    openCopilot();
+    expect(conversation.startSession).not.toHaveBeenCalled();
   });
 
-  it("names a deleted Assistant in the usage without its id", async () => {
-    const { tool } = renderHandlers({
-      listAssistants: () => ok([]),
-      readUsage: () =>
-        ok({
-          month: "2026-11",
-          organization: {
-            monthlyTokenLimit: 10,
-            usedTokens: 4,
-            remainingTokens: 6,
-          },
-          assistants: [
-            {
-              assistantID: "gone",
-              inputTokens: 3,
-              cachedInputTokens: 0,
-              outputTokens: 1,
-              dictatedSeconds: 0,
-            },
-          ],
-        }),
-    });
-    const usage = await tool("readUsage")({});
-    expect(JSON.stringify(usage)).not.toContain("gone");
-    expect(usage).toMatchObject({
-      usedTokens: 4,
-      assistants: [{ name: "Deleted Assistant" }],
+  it("asks the backend for a Session Token with the Member's credential", async () => {
+    const token = { token: "wst_abc", expiresIn: 600 };
+    const { fetch } = renderCopilot(vi.fn(async () => Response.json(token)));
+    openCopilot();
+    await expect(sessionToken()()).resolves.toEqual(token);
+    expect(fetch).toHaveBeenCalledWith("http://backend/token", {
+      method: "POST",
+      headers: { authorization: "Bearer member-token" },
     });
   });
 
-  it("lists API keys without their id, and fails when the Console refuses", async () => {
-    const { tool } = renderHandlers({
-      listAPIKeys: () =>
-        ok([
-          {
-            keyID: "k1",
-            name: "backend",
-            assistantIDs: ["a1"],
-            createdAt: "2026-11-01",
-            lastUsedAt: null,
-          },
-        ]),
-      readUsage: () => Promise.resolve({ kind: "unknown" as const }),
-      listAssistants: () => ok([]),
-    });
-    const keys = await tool("listAPIKeys")({});
-    expect(keys).toEqual({
-      keys: [
-        {
-          name: "backend",
-          scope: "1 Assistant",
-          createdAt: "2026-11-01",
-          lastUsedAt: null,
-        },
-      ],
-    });
-    await expect(Promise.resolve(tool("readUsage")({}))).rejects.toThrow(
-      /could not be read/,
+  it("refuses a failed or malformed Session Token answer", async () => {
+    const answers = [
+      new Response(null, { status: 401 }),
+      Response.json({ token: "not-a-session-token", expiresIn: 600 }),
+    ];
+    renderCopilot(vi.fn(async () => answers.shift() as Response));
+    openCopilot();
+    await expect(sessionToken()()).rejects.toThrow(/HTTP 401/);
+    await expect(sessionToken()()).rejects.toThrow();
+  });
+
+  it("tells the Copilot which page the Member has open, and each new one", () => {
+    conversation.conversationID = "c1";
+    const { showRoute } = renderCopilot();
+    expect(conversation.sendContextualUpdate).not.toHaveBeenCalled();
+    openCopilot();
+    expect(conversation.sendContextualUpdate).toHaveBeenLastCalledWith(
+      "The Member has the Usage page open.",
     );
+    showRoute({ view: "knowledgeBase", assistantID: "a1" });
+    expect(conversation.sendContextualUpdate).toHaveBeenLastCalledWith(
+      'The Member has the editor of the Assistant with assistantID "a1" open.',
+    );
+    expect(conversation.sendContextualUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits for a Conversation before it shares the page", () => {
+    renderCopilot();
+    openCopilot();
+    expect(conversation.sendContextualUpdate).not.toHaveBeenCalled();
   });
 });

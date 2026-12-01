@@ -120,6 +120,7 @@ function assistantsAnswered(
   request: ChatRequest,
   assistants: ListedAssistant[],
 ): Frame[] {
+  const lines: string[] = [];
   if (asksOpen.test(question(request))) {
     const found = namedAssistant(question(request), assistants);
     if (found) {
@@ -129,11 +130,15 @@ function assistantsAnswered(
         `I'll open ${found.name}. `,
       );
     }
+    lines.push("No Assistant has that name.");
   }
   if (assistants.length === 0) {
-    return streamed("The Organization has no Assistant yet.");
+    lines.push("The Organization has no Assistant yet.");
+    return streamed(lines.join(" "));
   }
-  const lines = [`The Organization has ${counted(assistants.length, "Assistant")}:`];
+  lines.push(
+    `The Organization has ${counted(assistants.length, "Assistant")}:`,
+  );
   for (const assistant of assistants) {
     lines.push(`- ${assistant.name} (${assistant.model})`);
   }

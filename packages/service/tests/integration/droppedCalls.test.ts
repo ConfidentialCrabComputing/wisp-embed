@@ -1,6 +1,6 @@
-import type { ConversationEvent } from "@wisp-embed/sdk/turnStream";
-import { createAssistantClient } from "@wisp-embed/sdk/client";
-import type { AssistantClient } from "@wisp-embed/sdk/client";
+import type { ConversationEvent } from "@usewisp/embed-sdk/turnStream";
+import { createAssistantClient } from "@usewisp/embed-sdk/client";
+import type { AssistantClient } from "@usewisp/embed-sdk/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { call, testDocument } from "../helpers/api.js";
 import { startStack, tokenSource } from "../helpers/stack.js";

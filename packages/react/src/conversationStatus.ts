@@ -1,4 +1,4 @@
-import type { ClientStatus } from "@wisp-embed/sdk/clientStatus";
+import type { ClientStatus } from "@usewisp/embed-sdk/clientStatus";
 
 export type ConversationStatus = "disconnected" | "connecting" | "connected" | "error" | "limit" | "unavailable" | "attestation_failed";
 

@@ -1,4 +1,4 @@
-import type { ConversationRecord } from "@wisp-embed/protocol/conversation";
+import type { ConversationRecord } from "@usewisp/embed-protocol/conversation";
 import { interrupted } from "./turnStream.js";
 import type { TurnEnd, TurnOutcome } from "./turnStream.js";
 

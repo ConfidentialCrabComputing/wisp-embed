@@ -1,5 +1,5 @@
-import { utf8 } from "@wisp-embed/protocol/channelBytes";
-import { encodeResponsePayload } from "@wisp-embed/protocol/channelFrames";
+import { utf8 } from "@usewisp/embed-protocol/channelBytes";
+import { encodeResponsePayload } from "@usewisp/embed-protocol/channelFrames";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { closeClients, embedClient, listed, pinsAnswer, testPins } from "../helpers/embedHarness.js";
 import { gate } from "../helpers/channelHarness.js";
@@ -8,8 +8,8 @@ import { advance, realTurns } from "../helpers/realTime.js";
 
 vi.mock("../../src/embedPins.js", async () => (await import("../helpers/trustRoots.js")).mockedEmbedPins);
 
-vi.mock("@confidentialcrabcomputing/attestation-schema", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@confidentialcrabcomputing/attestation-schema")>();
+vi.mock("@usewisp/attestation-schema", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@usewisp/attestation-schema")>();
   return { ...actual, loadDcapVerifyQuote: () => async () => ({ status: "UpToDate" }) };
 });
 

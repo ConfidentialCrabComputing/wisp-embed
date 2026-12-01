@@ -1,4 +1,4 @@
-import type { TurnFailureReason } from "@wisp-embed/protocol/turn";
+import type { TurnFailureReason } from "@usewisp/embed-protocol/turn";
 import type { Outcome } from "./log.js";
 
 export class TurnFailure extends Error {

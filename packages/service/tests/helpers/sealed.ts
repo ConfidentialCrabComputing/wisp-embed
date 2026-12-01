@@ -1,9 +1,9 @@
-import { nullBodyStatuses } from "@wisp-embed/protocol/channelConstants";
-import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
-import { createChannel } from "@wisp-embed/sdk/channel";
-import type { Channel } from "@wisp-embed/sdk/channel";
-import { createServerClient } from "@wisp-embed/server/serverClient";
-import type { ServerClient } from "@wisp-embed/server/serverClient";
+import { nullBodyStatuses } from "@usewisp/embed-protocol/channelConstants";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
+import { createChannel } from "@usewisp/embed-sdk/channel";
+import type { Channel } from "@usewisp/embed-sdk/channel";
+import { createServerClient } from "@usewisp/embed-server/serverClient";
+import type { ServerClient } from "@usewisp/embed-server/serverClient";
 import { exchange, openChannel } from "./fakeEnclave.js";
 import type { TestChannel } from "./fakeEnclave.js";
 

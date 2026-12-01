@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { sessionTokenPath } from "@wisp-embed/protocol/sessionToken";
-import { turnPath } from "@wisp-embed/protocol/turn";
+import { sessionTokenPath } from "@usewisp/embed-protocol/sessionToken";
+import { turnPath } from "@usewisp/embed-protocol/turn";
 import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sealSessionToken } from "../../src/sessionTokens.js";

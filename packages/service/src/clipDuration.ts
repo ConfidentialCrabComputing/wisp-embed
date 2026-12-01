@@ -1,4 +1,4 @@
-import type { ClipMediaType } from "@wisp-embed/protocol/dictation";
+import type { ClipMediaType } from "@usewisp/embed-protocol/dictation";
 import { Unreadable } from "./clipBytes.js";
 import { mp4Seconds } from "./clipMp4.js";
 import { webmSeconds } from "./clipWebm.js";

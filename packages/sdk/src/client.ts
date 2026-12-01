@@ -1,7 +1,7 @@
 import type { ClientStatus } from "./clientStatus.js";
-import { conversationPageSchema, conversationPath, conversationsPath } from "@wisp-embed/protocol/conversation";
-import type { ConversationPage } from "@wisp-embed/protocol/conversation";
-import type { Capabilities } from "@wisp-embed/protocol/capabilities";
+import { conversationPageSchema, conversationPath, conversationsPath } from "@usewisp/embed-protocol/conversation";
+import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
+import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
 import { readCapabilities } from "./capabilities.js";
 import { createConversationContext, createConversationHandle } from "./conversation.js";
 import { creationSettled, startedState } from "./conversationState.js";

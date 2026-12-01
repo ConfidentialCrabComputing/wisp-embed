@@ -34,14 +34,12 @@ Any other path goes to `/assistants`. The host must serve `index.html` for each 
 
 The Console is served from Vercel at `https://embed.usewisp.io`, as a project whose Root Directory is `packages/console`. `vercel.json` in this directory installs only the Console and its workspace dependencies, serves `index.html` for every path and forbids framing.
 
-The project needs three environment variables:
+The project needs two environment variables:
 
 | Variable                     | Value                                                                                                                                         |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `VITE_SERVICE_URL`           | `https://api.embed.usewisp.io`                                                                                                                |
 | `VITE_CLERK_PUBLISHABLE_KEY` | The publishable key of the Clerk instance named in the service's `MEMBER_JWT_ISSUER`.                                                         |
-| `NPM_RC`                     | Two lines: `@confidentialcrabcomputing:registry=https://npm.pkg.github.com` and `//npm.pkg.github.com/:_authToken=<token that reads packages>`. |
-
 Whoever can deploy this project can change the code Members run, and so reach what a Member can. Keep its access narrow.
 
 ## Clerk settings

@@ -7,8 +7,8 @@ const library = vi.hoisted(() => ({ quoteCheck: async (): Promise<{ status: stri
 
 vi.mock("../../src/embedPins.js", async () => (await import("../helpers/trustRoots.js")).mockedEmbedPins);
 
-vi.mock("@confidentialcrabcomputing/attestation-schema", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@confidentialcrabcomputing/attestation-schema")>();
+vi.mock("@usewisp/attestation-schema", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@usewisp/attestation-schema")>();
   return { ...actual, loadDcapVerifyQuote: () => () => library.quoteCheck() };
 });
 
@@ -37,7 +37,7 @@ describe("the Embed verifier's quote check", () => {
   });
 
   it("makes a verifier that did not load or collateral that could not be fetched a handshake that did not complete", async () => {
-    const { VerifierLoadError, CollateralFetchError } = await import("@confidentialcrabcomputing/attestation-schema");
+    const { VerifierLoadError, CollateralFetchError } = await import("@usewisp/attestation-schema");
     library.quoteCheck = () => Promise.reject(new VerifierLoadError(new Error("Failed to fetch dynamically imported module")));
     await expect(attempt()).rejects.toBeInstanceOf(VerifierLoadError);
     library.quoteCheck = () => Promise.reject(new CollateralFetchError("https://pccs.test/tcb", new Error("status 500")));

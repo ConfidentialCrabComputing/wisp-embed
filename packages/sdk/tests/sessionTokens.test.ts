@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 import { createAssistantClient } from "../src/client.js";
 import { createTokenKeeper } from "../src/sessionTokens.js";
 import type { AssistantClient } from "../src/client.js";

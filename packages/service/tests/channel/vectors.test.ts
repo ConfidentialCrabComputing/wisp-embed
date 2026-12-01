@@ -1,5 +1,5 @@
-import { lifetimeMs } from "@wisp-embed/protocol/channelConstants";
-import { openResponseFrame } from "@wisp-embed/protocol/channelFrames";
+import { lifetimeMs } from "@usewisp/embed-protocol/channelConstants";
+import { openResponseFrame } from "@usewisp/embed-protocol/channelFrames";
 import { describe, expect, it } from "vitest";
 import vectors from "../../../../docs/spec/encrypted-channel-vectors.json" with { type: "json" };
 import { fromHex } from "../../../protocol/tests/fixtures/hex.js";

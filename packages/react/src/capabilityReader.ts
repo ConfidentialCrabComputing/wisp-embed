@@ -1,5 +1,5 @@
-import type { Capabilities } from "@wisp-embed/protocol/capabilities";
-import type { AssistantClient } from "@wisp-embed/sdk/client";
+import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
+import type { AssistantClient } from "@usewisp/embed-sdk/client";
 
 export interface CapabilityReader {
   want: () => void;

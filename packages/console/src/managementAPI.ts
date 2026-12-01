@@ -1,7 +1,7 @@
 import type {
   ManagementClient,
   ManagementRequest,
-} from "@wisp-embed/sdk/managementClient";
+} from "@usewisp/embed-sdk/managementClient";
 import type {
   Assistant,
   AssistantDocument,

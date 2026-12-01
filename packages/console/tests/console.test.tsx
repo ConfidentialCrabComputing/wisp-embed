@@ -65,7 +65,7 @@ vi.mock("@clerk/react", () => ({
   useClerk: () => ({ openUserProfile: () => undefined, signOut: async () => undefined }),
 }));
 
-vi.mock("@wisp-embed/sdk/managementClient", () => ({
+vi.mock("@usewisp/embed-sdk/managementClient", () => ({
   createManagementClient: (options: {
     serviceURL: string;
     verification: string | undefined;

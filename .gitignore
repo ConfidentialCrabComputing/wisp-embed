@@ -9,3 +9,5 @@ __screenshots__/
 packages/service/models/
 dist/
 .vercel/
+packages/docs/build/
+packages/docs/.docusaurus/

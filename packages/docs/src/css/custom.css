@@ -1,0 +1,213 @@
+@font-face {
+  font-family: "Satoshi";
+  src: url("../fonts/Satoshi-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Satoshi";
+  src: url("../fonts/Satoshi-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Satoshi";
+  src: url("../fonts/Satoshi-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "AscellaPixel";
+  src: url("../fonts/AscellaPixel-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  --wisp-amber: #ffc16d;
+  --wisp-amber-hover: #f5b763;
+  --wisp-on-amber: #100f0d;
+  --wisp-frame: #fdf9ef;
+  --wisp-surface: #ffffff;
+  --wisp-active: #efe8d9;
+  --wisp-border: #ebe5d8;
+  --wisp-rule: #f1ece1;
+  --wisp-display: "AscellaPixel", Georgia, serif;
+
+  --ifm-color-primary: #8a5300;
+  --ifm-color-primary-dark: #7c4b00;
+  --ifm-color-primary-darker: #754700;
+  --ifm-color-primary-darkest: #613a00;
+  --ifm-color-primary-light: #985b00;
+  --ifm-color-primary-lighter: #9f5f00;
+  --ifm-color-primary-lightest: #b56c00;
+
+  --ifm-background-color: var(--wisp-frame);
+  --ifm-background-surface-color: var(--wisp-frame);
+  --ifm-font-color-base: #1a1a1a;
+  --ifm-font-color-secondary: #5c5a57;
+  --ifm-heading-color: #1a1a1a;
+  --ifm-toc-border-color: var(--wisp-border);
+  --ifm-hr-border-color: var(--wisp-border);
+  --ifm-color-emphasis-200: var(--wisp-rule);
+  --ifm-color-emphasis-300: var(--wisp-border);
+
+  --ifm-font-family-base: "Satoshi", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --ifm-heading-font-family: var(--ifm-font-family-base);
+  --ifm-font-family-monospace: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  --ifm-font-size-base: 106.25%;
+  --ifm-line-height-base: 1.7;
+  --ifm-paragraph-margin-bottom: 1.1rem;
+  --ifm-heading-font-weight: 700;
+  --ifm-heading-line-height: 1.25;
+  --ifm-heading-margin-top: 2.25rem;
+  --ifm-h1-font-size: 2.6rem;
+  --ifm-h2-font-size: 1.7rem;
+  --ifm-h3-font-size: 1.3rem;
+  --ifm-link-hover-decoration: underline;
+  --ifm-global-radius: 12px;
+
+  --ifm-code-font-size: 88%;
+  --ifm-code-background: #f4efe4;
+  --ifm-code-border-radius: 6px;
+  --ifm-code-padding-horizontal: 0.35rem;
+  --ifm-pre-background: var(--wisp-surface);
+  --ifm-pre-padding: 1.1rem;
+  --ifm-pre-line-height: 1.6;
+  --docusaurus-highlighted-code-line-bg: rgba(16, 15, 13, 0.06);
+
+  --ifm-navbar-height: 4rem;
+  --ifm-navbar-background-color: var(--wisp-frame);
+  --ifm-navbar-shadow: 0 1px 0 var(--wisp-border);
+  --ifm-navbar-link-color: #3f3d3a;
+  --ifm-navbar-link-hover-color: #1a1a1a;
+  --ifm-menu-color: #3f3d3a;
+  --ifm-menu-color-active: #1a1a1a;
+  --ifm-menu-color-background-active: var(--wisp-active);
+  --ifm-menu-color-background-hover: #f6f0e3;
+  --ifm-table-border-color: var(--wisp-border);
+  --ifm-table-stripe-background: #faf5ea;
+  --ifm-table-head-background: #f6f0e3;
+  --ifm-footer-background-color: var(--wisp-frame);
+  --ifm-breadcrumb-item-background-active: var(--wisp-active);
+  --docsearch-searchbox-background: var(--wisp-surface);
+}
+
+[data-theme="dark"] {
+  --wisp-frame: #100f0d;
+  --wisp-surface: #1a1916;
+  --wisp-active: #2a2721;
+  --wisp-border: #2b2924;
+  --wisp-rule: #22201c;
+
+  --ifm-color-primary: #ffc16d;
+  --ifm-color-primary-dark: #ffb04b;
+  --ifm-color-primary-darker: #ffa739;
+  --ifm-color-primary-darkest: #ff8804;
+  --ifm-color-primary-light: #ffd28f;
+  --ifm-color-primary-lighter: #ffdba1;
+  --ifm-color-primary-lightest: #ffedcd;
+
+  --ifm-font-color-base: #e9e4d8;
+  --ifm-font-color-secondary: #a8a296;
+  --ifm-heading-color: #fdf9ef;
+
+  --ifm-code-background: #24221d;
+  --docusaurus-highlighted-code-line-bg: rgba(253, 249, 239, 0.07);
+
+  --ifm-navbar-link-color: #d6d0c3;
+  --ifm-navbar-link-hover-color: #fdf9ef;
+  --ifm-menu-color: #cfc9bc;
+  --ifm-menu-color-active: #fdf9ef;
+  --ifm-menu-color-background-hover: #1e1c18;
+  --ifm-table-stripe-background: #15140f;
+  --ifm-table-head-background: #1a1916;
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+}
+
+.markdown h1:first-child,
+article header h1 {
+  font-family: var(--wisp-display);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.navbar__brand {
+  gap: 0.6rem;
+}
+
+.navbar__logo {
+  height: 1.25rem;
+}
+
+.navbar__title {
+  border-left: 1px solid var(--wisp-border);
+  font-weight: 500;
+  padding-left: 0.6rem;
+}
+
+.navbar__search-input {
+  border: 1px solid var(--wisp-border);
+  border-radius: 999px;
+}
+
+.pagination-nav__link,
+.theme-code-block,
+.alert {
+  border-radius: 12px;
+}
+
+.pagination-nav__link {
+  background: var(--wisp-surface);
+  border-color: var(--wisp-border);
+}
+
+.theme-code-block {
+  border: 1px solid var(--wisp-border);
+  box-shadow: none;
+}
+
+.markdown blockquote {
+  background: var(--wisp-surface);
+  border: 1px solid var(--wisp-border);
+  border-left: 4px solid var(--wisp-amber);
+  border-radius: 12px;
+  color: var(--ifm-font-color-base);
+  padding: 1rem 1.25rem;
+}
+
+.markdown table {
+  background: var(--wisp-surface);
+  border-radius: 12px;
+}
+
+.navbar__link--wisp-cta {
+  background: var(--wisp-amber);
+  border-radius: 999px;
+  color: var(--wisp-on-amber);
+  font-weight: 700;
+  padding: 0.4rem 1rem;
+}
+
+.navbar__link--wisp-cta:hover {
+  background: var(--wisp-amber-hover);
+  color: var(--wisp-on-amber);
+  text-decoration: none;
+}
+
+.theme-code-block,
+.theme-code-block pre {
+  background-color: #fffdf8 !important;
+}
+
+[data-theme="dark"] .theme-code-block,
+[data-theme="dark"] .theme-code-block pre {
+  background-color: #1a1916 !important;
+}

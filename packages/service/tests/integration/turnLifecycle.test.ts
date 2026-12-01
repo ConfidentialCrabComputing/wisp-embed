@@ -1,7 +1,7 @@
-import { turnPath } from "@wisp-embed/protocol/turn";
-import { createAssistantClient } from "@wisp-embed/sdk/client";
-import type { AssistantClient } from "@wisp-embed/sdk/client";
-import type { Conversation } from "@wisp-embed/sdk/conversation";
+import { turnPath } from "@usewisp/embed-protocol/turn";
+import { createAssistantClient } from "@usewisp/embed-sdk/client";
+import type { AssistantClient } from "@usewisp/embed-sdk/client";
+import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";

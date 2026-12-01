@@ -1,4 +1,4 @@
-import { maxViolationLength, maxViolations } from "@wisp-embed/protocol/turn";
+import { maxViolationLength, maxViolations } from "@usewisp/embed-protocol/turn";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { ErrorObject } from "ajv/dist/2020.js";
 import { RE2JS } from "re2js";

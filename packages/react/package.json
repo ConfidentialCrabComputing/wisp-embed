@@ -1,7 +1,16 @@
 {
-  "name": "@wisp-embed/react",
-  "private": true,
+  "name": "@usewisp/embed-react",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ConfidentialCrabComputing/wisp-embed.git",
+    "directory": "packages/react"
+  },
   "type": "module",
+  "files": [
+    "dist"
+  ],
   "exports": {
     "./conversationProvider": "./src/conversationProvider.tsx",
     "./conversationStatus": "./src/conversationStatus.ts",
@@ -15,6 +24,7 @@
     "./conversationTypes": "./src/conversationTypes.ts"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run && vitest run --config vitest.react18.config.ts",
     "test:coverage": "vitest run --coverage && vitest run --config vitest.react18.config.ts",
@@ -24,8 +34,8 @@
     "react": "^18.3.0 || ^19.0.0"
   },
   "dependencies": {
-    "@wisp-embed/protocol": "workspace:*",
-    "@wisp-embed/sdk": "workspace:*"
+    "@usewisp/embed-protocol": "workspace:*",
+    "@usewisp/embed-sdk": "workspace:*"
   },
   "devDependencies": {
     "@testing-library/dom": "10.4.2",
@@ -39,5 +49,50 @@
     "react-dom": "19.2.9",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      "./conversationProvider": {
+        "types": "./dist/conversationProvider.d.ts",
+        "default": "./dist/conversationProvider.js"
+      },
+      "./conversationStatus": {
+        "types": "./dist/conversationStatus.d.ts",
+        "default": "./dist/conversationStatus.js"
+      },
+      "./useConversation": {
+        "types": "./dist/useConversation.d.ts",
+        "default": "./dist/useConversation.js"
+      },
+      "./useConversationStatus": {
+        "types": "./dist/useConversationStatus.d.ts",
+        "default": "./dist/useConversationStatus.js"
+      },
+      "./useConversationControls": {
+        "types": "./dist/useConversationControls.d.ts",
+        "default": "./dist/useConversationControls.js"
+      },
+      "./useConversationClientTool": {
+        "types": "./dist/useConversationClientTool.d.ts",
+        "default": "./dist/useConversationClientTool.js"
+      },
+      "./useDictation": {
+        "types": "./dist/useDictation.d.ts",
+        "default": "./dist/useDictation.js"
+      },
+      "./conversationStore": {
+        "types": "./dist/conversationStore.d.ts",
+        "default": "./dist/conversationStore.js"
+      },
+      "./conversationController": {
+        "types": "./dist/conversationController.d.ts",
+        "default": "./dist/conversationController.js"
+      },
+      "./conversationTypes": {
+        "types": "./dist/conversationTypes.d.ts",
+        "default": "./dist/conversationTypes.js"
+      }
+    }
   }
 }

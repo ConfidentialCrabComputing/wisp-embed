@@ -1,7 +1,7 @@
 import { createServer, request as httpRequest } from "node:http";
 import type { IncomingHttpHeaders, IncomingMessage, Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { createServerClient } from "@wisp-embed/server/serverClient";
+import { createServerClient } from "@usewisp/embed-server/serverClient";
 import type { TestProject } from "vitest/node";
 import { defaultChannelLimits } from "../../src/channelRoutes.js";
 import { createTestOrganization, testDocument } from "../helpers/api.js";

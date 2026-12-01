@@ -1,5 +1,5 @@
-import { sessionTokenSchema } from "@wisp-embed/protocol/sessionToken";
-import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
+import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 
 export type GetSessionToken = () => Promise<SessionToken>;
 

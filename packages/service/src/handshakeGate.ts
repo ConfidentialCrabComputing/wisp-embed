@@ -1,4 +1,4 @@
-import { retryAfterSeconds } from "@wisp-embed/protocol/channelRetryAfter";
+import { retryAfterSeconds } from "@usewisp/embed-protocol/channelRetryAfter";
 
 export interface HandshakeGateOptions {
   perSecond: number;

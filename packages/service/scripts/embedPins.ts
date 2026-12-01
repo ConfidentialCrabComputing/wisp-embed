@@ -28,7 +28,7 @@ import {
   verifyAttestation,
   verifySignedExpectedDocument,
   type QuoteVerifyFn,
-} from "@confidentialcrabcomputing/attestation-schema";
+} from "@usewisp/attestation-schema";
 import { embedPinsKeyID } from "../../sdk/src/embedPins.js";
 
 const quoteHeaderLength = 48;

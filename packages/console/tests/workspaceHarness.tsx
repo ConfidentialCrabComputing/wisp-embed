@@ -1,5 +1,5 @@
 import { act, cleanup, render } from "@testing-library/react";
-import type { ManagementRequest } from "@wisp-embed/sdk/managementClient";
+import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
 import { afterEach, beforeEach, vi } from "vitest";
 import type { Route } from "../src/consoleRoutes.js";
 import type { KnowledgeFile } from "../src/managementAPI.js";

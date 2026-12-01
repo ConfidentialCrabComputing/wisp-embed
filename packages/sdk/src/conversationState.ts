@@ -1,5 +1,5 @@
-import { maxContextualUpdatesPerRequest } from "@wisp-embed/protocol/contextualUpdate";
-import type { TurnRequest } from "@wisp-embed/protocol/turn";
+import { maxContextualUpdatesPerRequest } from "@usewisp/embed-protocol/contextualUpdate";
+import type { TurnRequest } from "@usewisp/embed-protocol/turn";
 import { keptContextualUpdates } from "./contextualUpdates.js";
 import type { Queue } from "./sendQueue.js";
 import type { Round } from "./toolRound.js";

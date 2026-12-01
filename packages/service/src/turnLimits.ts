@@ -1,4 +1,4 @@
-import type { LimitScope } from "@wisp-embed/protocol/turn";
+import type { LimitScope } from "@usewisp/embed-protocol/turn";
 import type { AssistantLimits } from "./assistantDocument.js";
 import type { Queryable } from "./database.js";
 import type { ConversationScope } from "./entryCodec.js";

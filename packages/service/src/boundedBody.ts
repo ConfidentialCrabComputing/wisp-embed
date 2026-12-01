@@ -1,5 +1,5 @@
-import { concatBytes } from "@wisp-embed/protocol/channelBytes";
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
+import { concatBytes } from "@usewisp/embed-protocol/channelBytes";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
 
 export type BoundedBody = Bytes | "tooLarge" | "unreadable";
 

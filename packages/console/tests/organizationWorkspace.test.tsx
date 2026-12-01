@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { ManagementRequest } from "@wisp-embed/sdk/managementClient";
+import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { OrganizationConsole } from "../src/organizationConsole.js";

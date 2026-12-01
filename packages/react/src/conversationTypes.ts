@@ -1,7 +1,7 @@
-import type { Capabilities } from "@wisp-embed/protocol/capabilities";
-import type { ConversationPage } from "@wisp-embed/protocol/conversation";
-import type { Conversation } from "@wisp-embed/sdk/conversation";
-import type { TurnOutcome } from "@wisp-embed/sdk/turnStream";
+import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
+import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
+import type { Conversation } from "@usewisp/embed-sdk/conversation";
+import type { TurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import type { Message } from "./conversationStore.js";
 import type { ConversationStatus, StatusValue } from "./conversationStatus.js";
 

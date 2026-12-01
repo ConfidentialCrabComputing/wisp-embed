@@ -1,4 +1,4 @@
-import type { ClipMediaType } from "@wisp-embed/protocol/dictation";
+import type { ClipMediaType } from "@usewisp/embed-protocol/dictation";
 
 export interface Clip {
   blob: Blob;

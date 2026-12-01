@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ManagementRequest } from "@wisp-embed/sdk/managementClient";
+import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { KnowledgeBaseScreen } from "../src/knowledgeBaseScreen.js";
 import { createManagementAPI } from "../src/managementAPI.js";

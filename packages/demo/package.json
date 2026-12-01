@@ -11,9 +11,9 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@wisp-embed/protocol": "workspace:*",
-    "@wisp-embed/react": "workspace:*",
-    "@wisp-embed/sdk": "workspace:*",
+    "@usewisp/embed-protocol": "workspace:*",
+    "@usewisp/embed-react": "workspace:*",
+    "@usewisp/embed-sdk": "workspace:*",
     "react": "19.2.9",
     "react-dom": "19.2.9"
   },
@@ -23,10 +23,11 @@
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
     "@vitejs/plugin-react": "^5.1.1",
-    "@wisp-embed/server": "workspace:*",
+    "@usewisp/embed-server": "workspace:*",
     "pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vite": "^8.3.8"
-  }
+  },
+  "license": "AGPL-3.0-only"
 }

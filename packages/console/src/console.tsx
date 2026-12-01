@@ -5,7 +5,7 @@ import {
   useAuth,
   useOrganization,
 } from "@clerk/react";
-import { createManagementClient } from "@wisp-embed/sdk/managementClient";
+import { createManagementClient } from "@usewisp/embed-sdk/managementClient";
 import { useRef } from "react";
 import { ConsoleSidebar } from "./consoleSidebar.js";
 import { useRoute } from "./consoleRoutes.js";

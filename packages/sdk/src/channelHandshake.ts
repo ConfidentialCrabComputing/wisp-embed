@@ -1,10 +1,10 @@
-import { equalBytes, fromB64u, fromBase64, randomBytes, toB64u } from "@wisp-embed/protocol/channelBytes";
-import type { Bytes } from "@wisp-embed/protocol/channelBytes";
-import { channelIDBytes, channelVersion, handshakePath, handshakeWaitMs, nonceBytes } from "@wisp-embed/protocol/channelConstants";
-import { deriveChannelKeys, generateChannelKeyPair, importPeerKey, keyHash } from "@wisp-embed/protocol/channelKeys";
-import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
-import { retryAtFrom } from "@wisp-embed/protocol/channelRetryAfter";
-import { quoteReportData } from "@wisp-embed/protocol/tdxReportData";
+import { equalBytes, fromB64u, fromBase64, randomBytes, toB64u } from "@usewisp/embed-protocol/channelBytes";
+import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
+import { channelIDBytes, channelVersion, handshakePath, handshakeWaitMs, nonceBytes } from "@usewisp/embed-protocol/channelConstants";
+import { deriveChannelKeys, generateChannelKeyPair, importPeerKey, keyHash } from "@usewisp/embed-protocol/channelKeys";
+import type { ChannelKeys } from "@usewisp/embed-protocol/channelKeys";
+import { retryAtFrom } from "@usewisp/embed-protocol/channelRetryAfter";
+import { quoteReportData } from "@usewisp/embed-protocol/tdxReportData";
 import { withRetryAt } from "./channelFailure.js";
 import type { HandshakeFailure } from "./channelFailure.js";
 import { abortable, boundedText, isRecord, outerRequest, parseJSON } from "./channelService.js";

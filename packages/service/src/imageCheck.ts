@@ -1,6 +1,6 @@
-import type { MessageImage } from "@wisp-embed/protocol/image";
-import { readImageHeader } from "@wisp-embed/protocol/imageHeader";
-import type { ImageMediaType } from "@wisp-embed/protocol/imageHeader";
+import type { MessageImage } from "@usewisp/embed-protocol/image";
+import { readImageHeader } from "@usewisp/embed-protocol/imageHeader";
+import type { ImageMediaType } from "@usewisp/embed-protocol/imageHeader";
 import type { AssistantLimits } from "./assistantDocument.js";
 import type { Issue } from "./http.js";
 

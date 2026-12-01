@@ -1,7 +1,7 @@
 /* Self-check of the pages' backend with a fake service: tsx scripts/backendCheck.ts */
 import assert from "node:assert/strict";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { MintOptions, ServerClient } from "@wisp-embed/server/serverClient";
+import type { MintOptions, ServerClient } from "@usewisp/embed-server/serverClient";
 import { answerBackend } from "./demoBackend.js";
 
 const minted: MintOptions[] = [];

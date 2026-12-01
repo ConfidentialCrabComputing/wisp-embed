@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { sessionTokenPath } from "@wisp-embed/protocol/sessionToken";
-import { turnPath } from "@wisp-embed/protocol/turn";
+import { sessionTokenPath } from "@usewisp/embed-protocol/sessionToken";
+import { turnPath } from "@usewisp/embed-protocol/turn";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { call, testDocument } from "../helpers/api.js";
 import { withMessageID } from "../helpers/messageIDs.js";

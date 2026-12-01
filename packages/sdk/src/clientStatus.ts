@@ -1,5 +1,5 @@
-import { retryAtFrom } from "@wisp-embed/protocol/channelRetryAfter";
-import { streamFailureReasons } from "@wisp-embed/protocol/turn";
+import { retryAtFrom } from "@usewisp/embed-protocol/channelRetryAfter";
+import { streamFailureReasons } from "@usewisp/embed-protocol/turn";
 import type { Answer } from "./transport.js";
 import type { TurnEnd } from "./turnStream.js";
 

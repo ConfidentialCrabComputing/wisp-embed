@@ -1,5 +1,5 @@
-import { AttestationFailureReason, AttestationStatus, loadDcapVerifyQuote, verifyAttestation } from "@confidentialcrabcomputing/attestation-schema";
-import type { AttestationResponse, QuoteVerifyFn } from "@confidentialcrabcomputing/attestation-schema";
+import { AttestationFailureReason, AttestationStatus, loadDcapVerifyQuote, verifyAttestation } from "@usewisp/attestation-schema";
+import type { AttestationResponse, QuoteVerifyFn } from "@usewisp/attestation-schema";
 import { z } from "zod";
 import type { LogSink, ProxyCheckOutcome } from "./log.js";
 import { proxyNonce } from "./proxyNonce.js";

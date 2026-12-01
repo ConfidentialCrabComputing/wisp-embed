@@ -1,4 +1,4 @@
-import type { ChannelKeys } from "@wisp-embed/protocol/channelKeys";
+import type { ChannelKeys } from "@usewisp/embed-protocol/channelKeys";
 import { createReplayWindow } from "./replayWindow.js";
 import type { ReplayWindow } from "./replayWindow.js";
 

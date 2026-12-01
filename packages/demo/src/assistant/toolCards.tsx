@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import type { ToolCard } from "@wisp-embed/react/conversationStore";
-import type { ToolOutcome } from "@wisp-embed/protocol/toolResult";
+import type { ToolCard } from "@usewisp/embed-react/conversationStore";
+import type { ToolOutcome } from "@usewisp/embed-protocol/toolResult";
 import { usePendingConfirmation } from "./confirmations.js";
 import type { PendingConfirmation } from "./confirmations.js";
 import { useWidgetCase } from "./widgetCase.js";

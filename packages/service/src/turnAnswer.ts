@@ -1,4 +1,4 @@
-import type { TurnFailureReason } from "@wisp-embed/protocol/turn";
+import type { TurnFailureReason } from "@usewisp/embed-protocol/turn";
 import type { EntryContent } from "./entryCodec.js";
 import { streamModel } from "./modelStream.js";
 import type { ModelRequest } from "./modelRequest.js";

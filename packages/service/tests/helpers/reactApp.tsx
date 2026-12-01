@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import type { ToolHandler } from "@wisp-embed/sdk/toolRound";
-import type { ClientOptions } from "@wisp-embed/sdk/client";
-import { ConversationProvider } from "@wisp-embed/react/conversationProvider";
-import type { ConversationControls } from "@wisp-embed/react/conversationTypes";
-import type { Message } from "@wisp-embed/react/conversationStore";
-import { useConversation } from "@wisp-embed/react/useConversation";
-import { useConversationClientTool } from "@wisp-embed/react/useConversationClientTool";
-import { useDictation } from "@wisp-embed/react/useDictation";
+import type { ToolHandler } from "@usewisp/embed-sdk/toolRound";
+import type { ClientOptions } from "@usewisp/embed-sdk/client";
+import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
+import type { ConversationControls } from "@usewisp/embed-react/conversationTypes";
+import type { Message } from "@usewisp/embed-react/conversationStore";
+import { useConversation } from "@usewisp/embed-react/useConversation";
+import { useConversationClientTool } from "@usewisp/embed-react/useConversationClientTool";
+import { useDictation } from "@usewisp/embed-react/useDictation";
 
 export interface ReactAppProps {
   serviceURL: string;

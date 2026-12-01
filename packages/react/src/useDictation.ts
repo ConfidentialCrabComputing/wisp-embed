@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import type { DictationResult, DictationState } from "@wisp-embed/sdk/dictation";
+import type { DictationResult, DictationState } from "@usewisp/embed-sdk/dictation";
 import { idleDictation } from "./dictationBinding.js";
 import { useController } from "./conversationContext.js";
 

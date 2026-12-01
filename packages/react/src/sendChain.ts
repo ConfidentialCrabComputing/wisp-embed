@@ -1,8 +1,8 @@
-import type { ConversationRecord } from "@wisp-embed/protocol/conversation";
-import type { Conversation } from "@wisp-embed/sdk/conversation";
+import type { ConversationRecord } from "@usewisp/embed-protocol/conversation";
+import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import { isMissing, isRetryable, maxBackoffMs, pause, pollMs } from "./retries.js";
-import { RequestFailed } from "@wisp-embed/sdk/transport";
-import type { ConversationEvent, TurnOutcome } from "@wisp-embed/sdk/turnStream";
+import { RequestFailed } from "@usewisp/embed-sdk/transport";
+import type { ConversationEvent, TurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import { shownWith } from "./conversationStore.js";
 import type { Message } from "./conversationStore.js";
 import type { ConversationSnapshot, MessagePayload, Session } from "./conversationTypes.js";

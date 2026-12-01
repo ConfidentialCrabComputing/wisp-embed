@@ -16,7 +16,7 @@
     "@clerk/react": "^6.19.5",
     "@fontsource/noto-sans": "^5.3.0",
     "@fontsource/roboto-mono": "^5.3.0",
-    "@wisp-embed/sdk": "workspace:*",
+    "@usewisp/embed-sdk": "workspace:*",
     "react": "19.2.9",
     "react-dom": "19.2.9"
   },
@@ -31,5 +31,6 @@
     "typescript": "^5.9.3",
     "vite": "^8.3.8",
     "vitest": "^4.1.12"
-  }
+  },
+  "license": "AGPL-3.0-only"
 }

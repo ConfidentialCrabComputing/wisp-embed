@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { ClientOptions } from "@wisp-embed/sdk/client";
+import type { ClientOptions } from "@usewisp/embed-sdk/client";
 import { createConversationController } from "./conversationController.js";
 import type { ConversationCallbacks } from "./conversationTypes.js";
 import { ConversationContext } from "./conversationContext.js";

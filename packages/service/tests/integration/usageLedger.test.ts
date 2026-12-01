@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { turnPath } from "@wisp-embed/protocol/turn";
+import { turnPath } from "@usewisp/embed-protocol/turn";
 import { conversationScope } from "../../src/entryCodec.js";
 import { createKeyring } from "../../src/rootKey.js";
 import { titleHoldTokens } from "../../src/titles.js";

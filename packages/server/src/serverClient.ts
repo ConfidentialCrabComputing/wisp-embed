@@ -1,8 +1,8 @@
-import { sessionTokenPath, sessionTokenSchema } from "@wisp-embed/protocol/sessionToken";
-import type { SessionToken } from "@wisp-embed/protocol/sessionToken";
-import type { ChannelFailure } from "@wisp-embed/sdk/channelFailure";
-import { createManagementClient } from "@wisp-embed/sdk/managementClient";
-import type { ChannelStatus } from "@wisp-embed/sdk/channel";
+import { sessionTokenPath, sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
+import type { ChannelFailure } from "@usewisp/embed-sdk/channelFailure";
+import { createManagementClient } from "@usewisp/embed-sdk/managementClient";
+import type { ChannelStatus } from "@usewisp/embed-sdk/channel";
 
 export interface ServerClientOptions {
   serviceURL: string;

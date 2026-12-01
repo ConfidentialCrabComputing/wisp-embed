@@ -1,6 +1,6 @@
-import { readSSE } from "@wisp-embed/protocol/sse";
-import { knownKinds, sequencedEventSchema, turnEventSchema } from "@wisp-embed/protocol/turn";
-import type { LimitScope, StartedTurn, StreamFailureReason, ToolCall, ToolResult, TurnEvent } from "@wisp-embed/protocol/turn";
+import { readSSE } from "@usewisp/embed-protocol/sse";
+import { knownKinds, sequencedEventSchema, turnEventSchema } from "@usewisp/embed-protocol/turn";
+import type { LimitScope, StartedTurn, StreamFailureReason, ToolCall, ToolResult, TurnEvent } from "@usewisp/embed-protocol/turn";
 import { parseJSON } from "./channelService.js";
 import { failureFromError, RequestFailed } from "./transport.js";
 import type { LocalFailureReason } from "./transport.js";

@@ -1,4 +1,4 @@
-import { imagePath } from "@wisp-embed/protocol/image";
+import { imagePath } from "@usewisp/embed-protocol/image";
 import { withMessageID } from "../helpers/messageIDs.js";
 import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
 import pg from "pg";

@@ -1,0 +1,228 @@
+---
+description: "Enroll the backend, configure staging and production Assistants, mint Session Tokens and connect the React SDK."
+sidebar_label: "Quick start"
+---
+
+# Quick start
+
+From nothing to an assistant panel in the Organization's product: enroll the backend, configure an Assistant, mint Session Tokens on the backend and connect the React SDK. Read [the guarantee](guarantee.md) and [the integration requirements](integration-requirements.md) before going live.
+
+**Integrating with an AI coding agent?** Give it [agent-guide.md](agent-guide.md): the same integration in one self-contained file, with the rules it must follow and the checks it must run. [`/llms.txt`](https://docs.embed.usewisp.io/llms.txt) lists every page.
+
+The code below comes from two files type-checked with the repository, which hold its helpers too: the backend parts are `packages/server/examples/quickStartBackend.ts`, the frontend part is `packages/react/examples/quickStartPanel.tsx`.
+
+> **The packages are not published yet.** `@usewisp/embed-server`, `@usewisp/embed-sdk`, `@usewisp/embed-react` and `@usewisp/embed-protocol` are private to this repository and export TypeScript source, so today they are used from inside its pnpm workspace or copied from it. The import paths below are the ones the packages export and will keep.
+
+## What you need
+
+- A backend with its own signed-in sessions and a secret store.
+- A React 18.3 or 19 frontend served over HTTPS from an origin you control.
+- The service URL: `https://api.embed.usewisp.io`.
+
+## 1. Create the enrollment key pair, on the backend
+
+Sign-up is closed: Wisp's operator creates each Organization. Your backend creates the key that proves it is yours.
+
+```ts
+import { generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
+
+const { publicKey, privateKey } = generateEnrollmentKeyPair();
+```
+
+Keep `privateKey` (a PKCS#8 PEM) in the backend's secret store. It never leaves the backend and never reaches a browser. Send only `publicKey` to Wisp, with the Organization's name and, if your Members will use the Console, your Clerk organization.
+
+The operator creates the Organization with that public key and sends back its **Organization ID**. The operator never receives an API key and has no route that creates one.
+
+## 2. Enroll, then check that you hold the only key
+
+The backend enrolls through the attested channel and gets the Organization's first full-access API key. `enroll` checks the service's quote before sending, and refuses an answer that names another Organization than the one you asked for (`wrongOrganization`). Do not start from a key someone handed you.
+
+```ts
+import { enroll } from "@usewisp/embed-server/enrollment";
+import { createServerClient } from "@usewisp/embed-server/serverClient";
+
+export const serviceURL = "https://api.embed.usewisp.io";
+
+export async function enrollBackend(organizationID: string, privateKey: string, save: (received: ReceivedKey) => Promise<void>): Promise<ReceivedKey> {
+  const enrolled = await enroll({ serviceURL, organizationID, privateKey, name: "acme-backend" });
+  const received = { keyID: enrolled.apiKey.keyID, key: enrolled.apiKey.key, requestID: enrolled.requestID };
+  await save(received);
+  return received;
+}
+
+export async function checkOnlyKey(received: ReceivedKey, lostRequestIDs: string[] = []): Promise<void> {
+  const server = createServerClient({ serviceURL, apiKey: received.key });
+  try {
+    const answer = await expectStatus(await server.request({ method: "GET", path: "/v1/api-keys" }), 200, "Listing the API keys");
+    const { apiKeys } = (await answer.json()) as { apiKeys: ListedKey[] };
+    const remaining = await revokeLostKeys(server, apiKeys, lostRequestIDs);
+    if (remaining.some((apiKey) => apiKey.keyID !== received.keyID)) {
+      throw new Error("The Organization holds a key this backend never received. Do not use it; ask for a new Organization.");
+    }
+  } finally {
+    server.close();
+  }
+}
+```
+
+`expectStatus` turns a channel failure or an unexpected HTTP status into an error; `revokeLostKeys` is explained below. Both are in the example file.
+
+- **Save the key at once.** `save` writes the key (`wek_…`, shown only once), its key ID and the request ID to the backend's secret store, marked as not yet checked. Then run `checkOnlyKey`. If the check fails on a network error, run it again with the saved key; do not enroll again. Use the key only once the check has passed.
+- **What the check proves.** Right after the first enrollment, the only key of the Organization must be the one you received. An active key you did not receive means someone substituted the enrollment key when the Organization was created: do not use that Organization. Keep the key ID of every key you create later, for the same check.
+- **If the answer to `enroll` is lost** (a network failure after sending), the service may still have created a key you never saw. The thrown `EnrollmentFailed` carries the `requestID`; keep it, enroll again, and pass it to `checkOnlyKey` in `lostRequestIDs`. The lost key's name ends with the first 16 characters of that request ID, so `revokeLostKeys` revokes it before the check.
+- **After a leaked full-access key or a stolen private key**, rotate the enrollment key with `revokeOtherKeys: true`. Only the calling key survives, so call from a full-access key that did not leak:
+  `server.request({ method: "PUT", path: "/v1/enrollment-public-key", body: { enrollmentPublicKey, revokeOtherKeys: true } })`, with `enrollmentPublicKey` from a new key pair.
+  - **Stolen private key:** call with the full-access key the backend holds.
+  - **Leaked full-access key, and it is the one you hold:** enroll again first with your private key, which is still safe, and call with that new key. The leaked key and every key created with it are then revoked together.
+  - **Both leaked:** ask for a new Organization.
+  - A Session Token minted with the leaked key before the rotation still works for up to 15 minutes.
+
+## 3. Configure two Assistants: staging and production
+
+An Assistant is one assistant in your product: its prompt, model, Client Tools, limits, retention, allowed origins and dictation switch. Make one for staging and one for production, and keep both in step.
+
+**Over the API.** Every call goes through the encrypted channel with your API key (`server.request`), never as plain HTTP.
+
+```ts
+export function helpAssistant(name: string, origin: string) {
+  return {
+    name,
+    prompt: { template: "You help {{firstName}} use the Acme project tracker. Decline anything unrelated to it.", variables: ["firstName"] },
+    model: "qwen3-8-27b",
+    limits: { tokensPerEndUserPerDay: 100000, concurrentTurnsPerEndUser: 1 },
+    retentionMinutes: 60,
+    allowedOrigins: [origin],
+    dictation: true,
+    clientTools: [
+      {
+        name: "createTask",
+        description: "Creates a task in one project. The End User confirms it first.",
+        parameters: {
+          type: "object",
+          properties: { projectID: { type: "string" }, title: { type: "string", minLength: 1, maxLength: 200 } },
+          required: ["projectID", "title"],
+          additionalProperties: false,
+        },
+        timeoutSeconds: 120,
+      },
+    ],
+  };
+}
+
+export async function setUpAssistants(apiKey: string): Promise<{ staging: string; production: string }> {
+  const server = createServerClient({ serviceURL, apiKey });
+  try {
+    const staging = await createAssistant(server, helpAssistant("help-staging", "https://staging.acme.example"));
+    const production = await createAssistant(server, helpAssistant("help-production", "https://app.acme.example"));
+    return { staging, production };
+  } finally {
+    server.close();
+  }
+}
+```
+
+`createAssistant` posts the document to `/v1/assistants` and returns the new `assistantID`; `replaceAssistant` puts the whole document to `/v1/assistants/{assistantID}` (both in the example file). The document's rules are in `packages/service/README.md`, "Assistants". `GET /v1/models` lists the models you can name.
+
+- Every `{{name}}` in the template is a Prompt Variable declared in `variables`, and its value comes from the Session Token (step 4).
+- `allowedOrigins` lists the exact origins your pages are served from. A browser request from any other origin is refused, so another website cannot use a token in a visitor's browser. It does not stop code that holds a token outside a browser, or a script running in your own pages: a token is a bearer credential for its 15 minutes.
+- `retentionMinutes` is at least 15. An Organization that wants nothing kept deletes the Conversation when the panel closes.
+- `timeoutSeconds` covers the End User's confirmation (step 5), so give a confirming tool enough time.
+
+**In the Console.** Members of your Clerk organization can do the same at `https://embed.usewisp.io`, if the operator linked the Organization to it. The Console cannot create API keys and never shows one.
+
+**Changing a prompt.** Make the change on the staging Assistant, try it, then make the same change on the production Assistant. A saved change applies from the next Turn, in running Conversations too. There are no versions: undoing a change is editing it back, so keep your Assistant documents in your own repository.
+
+## 4. Mint Session Tokens on the backend
+
+The browser never holds an API key. It asks your backend for a Session Token, and the backend mints one for the End User it has signed in.
+
+```ts
+export interface SignedInUser {
+  userID: string;
+  firstName: string;
+}
+
+export async function sessionTokenFor(server: ServerClient, assistantID: string, user: SignedInUser): Promise<SessionToken> {
+  return server.mintSessionToken({ assistantID, endUserID: user.userID, promptVariables: { firstName: user.firstName } });
+}
+
+export async function answerSessionTokenRequest(server: ServerClient, assistantID: string, user: SignedInUser | undefined): Promise<Response> {
+  if (!user) {
+    return new Response(null, { status: 401 });
+  }
+  const token = await sessionTokenFor(server, assistantID, user);
+  return new Response(JSON.stringify(token), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+}
+```
+
+- Mount `answerSessionTokenRequest` behind your own authentication, for example at `POST /api/wisp/session-token`, and pass it the user from your session.
+- **`endUserID` and Prompt Variables come from your session**, never from the request body or anything else the browser sends. The service believes whatever End User ID the backend names, so this is what keeps one End User out of another's history.
+- Keep one `ServerClient` per process (`createServerClient({ serviceURL, apiKey })`); it holds the encrypted channel and reopens it when needed.
+- A token lives 15 minutes; the SDK asks for a new one before it expires. Return the whole minted object (`{token, expiresIn, expiresAt}`), not just the token string.
+- `mintSessionToken` throws `MintFailed` when the service is unreachable or refuses; answer the browser with an error, and the SDK retries on its next request.
+
+## 5. Connect the React SDK
+
+```tsx
+async function getSessionToken(): Promise<SessionToken> {
+  const response = await fetch("/api/wisp/session-token", { method: "POST", credentials: "same-origin" });
+  if (!response.ok) {
+    throw new Error(`Session Token request failed with HTTP ${response.status}`);
+  }
+  return sessionTokenSchema.parse(await response.json());
+}
+
+export function HelpPanel(props: PanelProps) {
+  return (
+    <ConversationProvider key={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+      <Chat confirmTask={props.confirmTask} createTask={props.createTask} />
+    </ConversationProvider>
+  );
+}
+```
+
+- `getSessionToken` returns the full `SessionToken` object; `sessionTokenSchema` (from `@usewisp/embed-protocol/sessionToken`) checks its shape.
+- `key={endUserID}` remounts the provider when the signed-in End User changes, so nothing carries over from one End User to the next.
+- Imports: `ConversationProvider` from `@usewisp/embed-react/conversationProvider`, the hooks from `@usewisp/embed-react/useConversation`, `@usewisp/embed-react/useConversationClientTool` and `@usewisp/embed-react/useDictation`.
+
+Inside the provider, the chat:
+
+```tsx
+const { status, retryAt, messages, reply, isReplying, startSession, sendUserMessage, getID } = useConversation();
+
+useConversationClientTool("createTask", async (args, { signal }) => {
+  const task = taskDraftOf(args);
+  if (!(await props.confirmTask(task, signal))) {
+    throw new ToolDeclined();
+  }
+  return props.createTask(task, signal);
+});
+
+useEffect(() => {
+  if (dictation.text) {
+    setDraft(dictation.text);
+  }
+}, [dictation.text]);
+```
+
+- **Client Tools run in the browser**, in the End User's session. `confirmTask` is your own confirmation card showing `projectID` and `title` as they are in the call; `createTask` calls your API, which checks the End User's permissions. Throwing `ToolDeclined` (from `@usewisp/embed-sdk/toolRound`) tells the model the End User refused.
+- **Starting.** `startSession()` gives the Conversation an ID and sends nothing; the first `sendUserMessage(text)` stores it. `startSession({ conversationID })` reopens an earlier one.
+- **Replies are Markdown.** The example shows them as plain text. If you render Markdown, render it without raw HTML and without loading anything from outside your origins.
+- **Dictation.** `dictation.start()` records and `dictation.stop()` sends the clip; the transcript arrives in `dictation.text` once it is back. Put it in the input and let the End User read and send it; it becomes part of the Conversation only when sent. The Assistant's `dictation` must be `true`.
+
+## 6. Handle the statuses
+
+`useConversation().status` is one of `disconnected`, `connecting`, `connected`, `error`, `limit`, `unavailable` or `attestation_failed`.
+
+- **`attestation_failed`:** the service's quote did not match the published pins. The SDK instance stops for good and sends nothing more. Tell the End User and offer a reload; a reload (or remounting the provider) starts a new instance that verifies again.
+- **`unavailable`:** a transient failure of the connection or the service: the channel could not be set up (the SDK's `channelFailed`: network, service restarting, pins or Intel collateral unreachable), the service was busy, or a reply was lost or broken on the way. Nothing is stopped, and no message or tool result is sent again on its own: the next request you make tries again. The provider does keep reading the Conversation's history in the background, with backoff, after a send whose answer was lost and when it reopens a Conversation, until the read succeeds or the session ends. `retryAt`, when set, is when the service asked to be tried again; the SDK waits for it only before a new handshake, so keep Send disabled until then (the example does).
+- **`limit`:** a token or concurrency limit was reached; `retryAt` says when to try again.
+- **Re-verification** happens on the first request once the channel is 15 minutes old or after a Session Token renewal, never on a timer. The React provider opens a channel when it mounts, to read the service's capabilities; after that an idle panel makes no request to the service, but still calls your `getSessionToken` two minutes before each token expires, to have a fresh one ready.
+- **Deploys.** A deploy stops the service for about two and a half minutes; requests in that window end `unavailable`. A reply that was streaming when the service stopped is not resent: the SDK reads the Conversation's history and shows what was stored. In a short window right after a deploy, a browser can still read the previous pins and stop with `attestation_failed`; a reload fixes it.
+
+## 7. Before going live
+
+- Go through the [integration requirements](integration-requirements.md); none of them is checked by the service.
+- Delete or keep: decide the retention of each Assistant, and whether the panel deletes its Conversation when closed (`deleteConversation`).
+- Wire End User erasure into your account deletion: `POST /v1/assistants/{assistantID}/end-user-conversations/delete` with `{ endUserID }`, under your API key.
+- Keep `verification` unset in production.

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { readImageHeader } from "@wisp-embed/protocol/imageHeader";
-import { boundedToolOutcome, jsonObjectSchema, toolOutcomeSchema } from "@wisp-embed/protocol/toolResult";
+import { readImageHeader } from "@usewisp/embed-protocol/imageHeader";
+import { boundedToolOutcome, jsonObjectSchema, toolOutcomeSchema } from "@usewisp/embed-protocol/toolResult";
 import { storedDocumentSchema } from "@wisp-embed/service/assistantDocument";
 import type { AssistantDocument } from "@wisp-embed/service/assistantDocument";
 import type { ContextBudget } from "@wisp-embed/service/contextWindow";

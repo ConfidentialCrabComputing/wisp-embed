@@ -12,7 +12,7 @@
   },
   "scripts": {
     "start": "tsx --env-file-if-exists=.env src/main.ts",
-    "build": "esbuild src/main.ts src/knowledgeWorker.ts --bundle --platform=node --format=esm --target=node22 --packages=external --alias:@wisp-embed/protocol=../protocol/src --outdir=dist",
+    "build": "esbuild src/main.ts src/knowledgeWorker.ts --bundle --platform=node --format=esm --target=node22 --packages=external --alias:@usewisp/embed-protocol=../protocol/src --outdir=dist",
     "typecheck": "tsc -p tsconfig.json",
     "fetch-model": "tsx scripts/fetchModel.ts",
     "seed:console-states": "tsx scripts/seedConsoleStates.ts",
@@ -21,13 +21,13 @@
     "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {
-    "@confidentialcrabcomputing/attestation-schema": "^0.4.1",
+    "@usewisp/attestation-schema": "^0.4.2",
     "@hono/node-server": "^2.1.8",
     "@huggingface/transformers": "4.2.0",
     "@noble/curves": "^1.9.7",
     "@noble/hashes": "^1.8.0",
     "@phala/dstack-sdk": "^0.5.8",
-    "@wisp-embed/protocol": "workspace:*",
+    "@usewisp/embed-protocol": "workspace:*",
     "ajv": "^8.20.0",
     "hono": "^4.13.19",
     "htmlparser2": "^12.0.0",
@@ -49,9 +49,9 @@
     "@vitest/browser-playwright": "4.1.12",
     "@vitest/coverage-v8": "^4.1.12",
     "@wisp-embed/console": "workspace:*",
-    "@wisp-embed/react": "workspace:*",
-    "@wisp-embed/sdk": "workspace:*",
-    "@wisp-embed/server": "workspace:*",
+    "@usewisp/embed-react": "workspace:*",
+    "@usewisp/embed-sdk": "workspace:*",
+    "@usewisp/embed-server": "workspace:*",
     "esbuild": "0.28.2",
     "jsdom": "30.1.3",
     "playwright": "1.60.0",
@@ -60,5 +60,6 @@
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
-  }
+  },
+  "license": "AGPL-3.0-only"
 }

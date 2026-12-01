@@ -6,8 +6,8 @@ import { advance, realTurns } from "../helpers/realTime.js";
 
 vi.mock("../../src/embedPins.js", async () => (await import("../helpers/trustRoots.js")).mockedEmbedPins);
 
-vi.mock("@confidentialcrabcomputing/attestation-schema", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@confidentialcrabcomputing/attestation-schema")>();
+vi.mock("@usewisp/attestation-schema", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@usewisp/attestation-schema")>();
   return { ...actual, loadDcapVerifyQuote: () => async () => ({ status: "UpToDate" }) };
 });
 

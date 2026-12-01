@@ -1,4 +1,4 @@
-import type { MessageImage } from "@wisp-embed/protocol/image";
+import type { MessageImage } from "@usewisp/embed-protocol/image";
 import { describe, expect, it } from "vitest";
 import { imageFixtures } from "../../protocol/tests/fixtures/images.js";
 import { checkedImages } from "../src/imageCheck.js";

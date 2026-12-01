@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ConversationControls } from "@wisp-embed/react/conversationTypes";
-import type { ToolHandler } from "@wisp-embed/sdk/toolRound";
+import type { ConversationControls } from "@usewisp/embed-react/conversationTypes";
+import type { ToolHandler } from "@usewisp/embed-sdk/toolRound";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installFakeMicrophone } from "../../../sdk/tests/helpers/fakeMicrophone.js";
 import type { FakeMicrophone } from "../../../sdk/tests/helpers/fakeMicrophone.js";

@@ -1,6 +1,6 @@
-import { jsonObjectSchema } from "@wisp-embed/protocol/toolResult";
-import { maxCallIDLength, maxCallsPerRound } from "@wisp-embed/protocol/turn";
-import type { ToolCall } from "@wisp-embed/protocol/turn";
+import { jsonObjectSchema } from "@usewisp/embed-protocol/toolResult";
+import { maxCallIDLength, maxCallsPerRound } from "@usewisp/embed-protocol/turn";
+import type { ToolCall } from "@usewisp/embed-protocol/turn";
 import { z } from "zod";
 import { argumentsCheck } from "./jsonSchema.js";
 import type { ArgumentsCheck } from "./jsonSchema.js";

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { assistantName, useAssistantLookup } from "./assistantLookup.js";
 import type { AssistantLookup } from "./assistantLookup.js";
 import type { APIKey, ManagementAPI, Outcome } from "./managementAPI.js";
+import { formatDateTime } from "./formatting.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
 export const lastFullAccessKey =
@@ -125,10 +126,13 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
       return (
         <div className="actions">
           <span>Revoke {key.name}?</span>
-          <button className="danger" onClick={() => void revoke(key)}>
+          <button className="danger-solid" onClick={() => void revoke(key)}>
             Confirm revoke
           </button>
-          <button className="quiet" onClick={() => setConfirming(undefined)}>
+          <button
+            className="secondary-button"
+            onClick={() => setConfirming(undefined)}
+          >
             Cancel
           </button>
         </div>
@@ -150,9 +154,10 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
     );
   }
 
-  let table = <p className="muted">Loading keys…</p>;
+  let table = <p className="helper-text">Loading keys…</p>;
   if (keys) {
     table = (
+      <div className="table-wrap">
       <table aria-label="API keys">
         <thead>
           <tr>
@@ -168,32 +173,35 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
         <tbody>
           {keys.map((key) => (
             <tr key={key.keyID}>
-              <td>{key.name}</td>
-              <td>{reach(lookup, key)}</td>
-              <td>{new Date(key.createdAt).toLocaleString()}</td>
               <td>
-                {(key.lastUsedAt &&
-                  new Date(key.lastUsedAt).toLocaleString()) ||
-                  "Never"}
+                <span className="key-name" title={key.name}>
+                  {key.name}
+                </span>
+              </td>
+              <td>{reach(lookup, key)}</td>
+              <td>{formatDateTime(key.createdAt)}</td>
+              <td>
+                {(key.lastUsedAt && formatDateTime(key.lastUsedAt)) || "Never"}
               </td>
               <td>{actions(key)}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
     );
   } else if (listFailed) {
-    table = <p className="muted">The keys could not be loaded.</p>;
+    table = <p className="helper-text">The keys could not be loaded.</p>;
   }
   return (
-    <section className="screen" aria-label="API keys">
-      <div className="editor-heading">
+    <section className="single-screen" aria-label="API keys">
+      <div className="screen-heading">
         <h1>API keys</h1>
         <button className="quiet" onClick={() => void read(api)}>
           Reload list
         </button>
       </div>
-      <p className="muted">
+      <p className="helper-text">
         The Organization's backend gets its first key by enrollment and creates
         the other keys. The Console cannot create a key and never shows a
         secret. You can revoke a key here.
@@ -209,7 +217,7 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
         </p>
       )}
       {listFailed && keys && (
-        <p className="muted">The list could not be refreshed.</p>
+        <p className="helper-text">The list could not be refreshed.</p>
       )}
       {table}
     </section>

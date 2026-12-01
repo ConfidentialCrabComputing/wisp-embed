@@ -9,6 +9,7 @@ import {
 import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
 import { afterEach, describe, expect, it } from "vitest";
 import { APIKeysScreen, lastFullAccessKey } from "../src/apiKeysScreen.js";
+import { formatDateTime } from "../src/formatting.js";
 import type { APIKey } from "../src/managementAPI.js";
 import { createManagementAPI } from "../src/managementAPI.js";
 import {
@@ -87,7 +88,7 @@ describe("the API keys screen", () => {
     ).toBeTruthy();
     expect(
       within(rows[1] as HTMLElement).getByText(
-        new Date("2026-01-05T10:00:00.000Z").toLocaleString(),
+        formatDateTime("2026-01-05T10:00:00.000Z"),
       ),
     ).toBeTruthy();
     expect(
@@ -98,7 +99,7 @@ describe("the API keys screen", () => {
     expect(within(rows[2] as HTMLElement).getByText("Never")).toBeTruthy();
     expect(
       within(rows[2] as HTMLElement).getByText(
-        new Date("2026-01-01T00:00:00.000Z").toLocaleString(),
+        formatDateTime("2026-01-01T00:00:00.000Z"),
       ),
     ).toBeTruthy();
     expect(

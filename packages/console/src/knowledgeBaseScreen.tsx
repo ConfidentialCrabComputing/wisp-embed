@@ -17,8 +17,6 @@ const finalStatuses = new Set([401, 403, 404]);
 export interface KnowledgeBaseScreenProps {
   api: ManagementAPI;
   assistantID: string;
-  assistantName: string | undefined;
-  onEdit: () => void;
 }
 
 function deletionFailure(outcome: Outcome<void>): string {
@@ -50,8 +48,6 @@ function afterUncertainDeletion(
 export function KnowledgeBaseScreen({
   api,
   assistantID,
-  assistantName,
-  onEdit,
 }: KnowledgeBaseScreenProps) {
   const [files, setFiles] = useState<KnowledgeFile[]>();
   const [listFailed, setListFailed] = useState(false);
@@ -176,7 +172,7 @@ export function KnowledgeBaseScreen({
     }
   }
 
-  let list = <p className="muted">Loading files…</p>;
+  let list = <p className="helper-text">Loading files…</p>;
   if (files) {
     list = (
       <KnowledgeFileTable
@@ -188,25 +184,21 @@ export function KnowledgeBaseScreen({
       />
     );
   } else if (listFailed) {
-    list = <p className="muted">The files could not be loaded.</p>;
+    list = <p className="helper-text">The files could not be loaded.</p>;
   }
   return (
-    <section aria-label="Knowledge Base">
-      <div className="editor-heading">
-        <h2>Knowledge Base of {assistantName ?? "this Assistant"}</h2>
-        <div className="actions">
-          <button className="quiet" onClick={onEdit}>
-            Edit Assistant
-          </button>
-          <button
-            className="quiet"
-            onClick={() => void readAgain()}
-          >
-            Reload list
-          </button>
-        </div>
+    <section className="knowledge-section" aria-label="Knowledge Base">
+      <div className="section-heading">
+        <h3>Knowledge Base</h3>
+        <button
+          type="button"
+          className="quiet"
+          onClick={() => void readAgain()}
+        >
+          Reload list
+        </button>
       </div>
-      <p className="muted">
+      <p className="helper-text">
         Upload text, Markdown or HTML files of at most 5 MB, one file at a time.
         The Console never shows the content of a file.
       </p>
@@ -227,7 +219,7 @@ export function KnowledgeBaseScreen({
         onMessage={setMessage}
       />
       {listFailed && files && (
-        <p className="muted">The list could not be refreshed.</p>
+        <p className="helper-text">The list could not be refreshed.</p>
       )}
       {list}
     </section>

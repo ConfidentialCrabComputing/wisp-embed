@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AssistantEditor, NoAssistantSelected } from "./assistantEditor.js";
-import { emptyDraft, issueErrors, toDocument, toDraft } from "./assistantForm.js";
+import { emptyDraft, toDocument, toDraft } from "./assistantForm.js";
+import { issueErrors } from "./assistantIssues.js";
 import type { Assistant, Draft, Model } from "./assistantForm.js";
 import { AssistantList } from "./assistantList.js";
 import { routePath } from "./consoleRoutes.js";
@@ -132,33 +133,6 @@ export function OrganizationWorkspace({
     }
   }
 
-  async function editShown(assistantID: string): Promise<void> {
-    if (saving || selection?.assistant?.assistantID === assistantID) {
-      navigate({ view: "assistants" });
-      return;
-    }
-    const started = selection;
-    let shown = assistants.find((assistant) => assistant.assistantID === assistantID);
-    if (!shown) {
-      const read = await api.readAssistant(assistantID);
-      const now = latest.current.route;
-      const stillShown = now.view === "knowledgeBase" && now.assistantID === assistantID;
-      if (current.current !== api || !stillShown || latest.current.selection !== started) {
-        return;
-      }
-      if (read.kind !== "ok") {
-        report(read);
-        return;
-      }
-      shown = read.value;
-    }
-    if (!mayReplace(latest.current.selection)) {
-      return;
-    }
-    select(shown, toDraft(shown.document));
-    navigate({ view: "assistants" });
-  }
-
   async function newAssistant(): Promise<void> {
     const started = selection;
     const startedPath = routePath(route);
@@ -254,6 +228,8 @@ export function OrganizationWorkspace({
     }
   }
 
+  const assistantsVisible =
+    route.view === "assistants" || route.view === "knowledgeBase";
   let editor = <NoAssistantSelected />;
   if (selection) {
     editor = (
@@ -268,21 +244,20 @@ export function OrganizationWorkspace({
           setSelection((latest) => latest && withDraft(latest, draft))
         }
         onSave={() => void save()}
-        onOpenKnowledgeBase={(assistantID) => {
-          setNotice(undefined);
-          navigate({ view: "knowledgeBase", assistantID });
-        }}
+        knowledgeBase={
+          assistantsVisible &&
+          selection.assistant && (
+            <KnowledgeBaseScreen
+              key={selection.assistant.assistantID}
+              api={api}
+              assistantID={selection.assistant.assistantID}
+            />
+          )
+        }
       />
     );
   }
-  let panel = editor;
-  let selectedID = selection?.assistant?.assistantID;
-  if (route.view === "knowledgeBase") {
-    const { assistantID } = route;
-    selectedID = assistantID;
-    const name = assistants.find((entry) => entry.assistantID === assistantID)?.document.name;
-    panel = <KnowledgeBaseScreen key={assistantID} api={api} assistantID={assistantID} assistantName={name} onEdit={() => void editShown(assistantID)} />;
-  }
+  const selectedID = selection?.assistant?.assistantID;
   return (
     <section className="workspace">
       <AssistantList
@@ -302,7 +277,7 @@ export function OrganizationWorkspace({
             {notice}
           </p>
         )}
-        {panel}
+        {editor}
       </section>
     </section>
   );

@@ -1,0 +1,97 @@
+.popover {
+  background: white;
+  border: 1px solid #e4e3df;
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(28, 27, 25, 0.12);
+  display: grid;
+  gap: 8px;
+  left: 0;
+  padding: 12px;
+  position: absolute;
+  width: 248px;
+  z-index: 10;
+}
+.organization-popover {
+  top: 47px;
+}
+.user-popover {
+  bottom: 60px;
+}
+.popover-profile {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  padding: 4px 0;
+}
+.popover-profile > span:last-child {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+.popover-profile strong {
+  font-size: 14px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.popover-profile small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.popover-profile small,
+.popover p {
+  color: #6b6965;
+  font-size: 12px;
+  font-weight: 500;
+}
+.popover .organization-avatar,
+.popover .user-avatar {
+  height: 36px;
+  width: 36px;
+}
+.organization-avatar.dark {
+  background: #2e2d2a;
+  border-radius: 10px;
+}
+.user-avatar.accent {
+  background: #ffc16d;
+}
+.popover button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  color: #4a4845;
+  display: flex;
+  font-size: 14px;
+  font-weight: 500;
+  gap: 8px;
+  padding: 8px;
+}
+.organization-popover > button {
+  padding: 0 0 0 4px;
+}
+.popover button:hover {
+  background: rgba(28, 27, 25, 0.05);
+}
+.popover button img {
+  height: 16px;
+  width: 16px;
+}
+.popover-divider {
+  background: #edece8;
+  height: 1px;
+}
+.popover p {
+  padding-top: 4px;
+  text-align: center;
+}
+.organization-option span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

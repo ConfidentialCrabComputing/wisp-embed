@@ -47,7 +47,7 @@ describe("the Knowledge Base list", () => {
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
     expect(
-      screen.getByRole("heading", { name: "Knowledge Base of Support" }),
+      screen.getByRole("heading", { name: "Knowledge Base" }),
     ).toBeTruthy();
     expect(document.body.textContent).not.toContain(contentMarker);
   });

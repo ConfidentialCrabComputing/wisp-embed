@@ -1,17 +1,15 @@
 import {
-  OrganizationProfile,
   Show,
   OrganizationSwitcher,
   SignIn,
-  UserButton,
   useAuth,
   useOrganization,
 } from "@clerk/react";
 import { createManagementClient } from "@usewisp/embed-sdk/managementClient";
 import { useRef } from "react";
-import { embeddedProfileAppearance } from "./clerkAppearance.js";
+import { ConsoleSidebar } from "./consoleSidebar.js";
 import { useRoute } from "./consoleRoutes.js";
-import type { Route } from "./consoleRoutes.js";
+import { MembersScreen } from "./membersScreen.js";
 import { OrganizationConsole } from "./organizationConsole.js";
 
 export const memberTokenTemplate = "wisp-embed-console";
@@ -23,20 +21,6 @@ export function verificationFor(serviceURL: string): "off" | undefined {
     return "off";
   }
   return undefined;
-}
-
-const tabs: [string, Route][] = [
-  ["Assistants", { view: "assistants" }],
-  ["API keys", { view: "apiKeys" }],
-  ["Usage", { view: "usage" }],
-  ["Members", { view: "members" }],
-];
-
-function tabView(route: Route): Route["view"] {
-  if (route.view === "knowledgeBase") {
-    return "assistants";
-  }
-  return route.view;
 }
 
 function claimsOf(token: string): Record<string, unknown> {
@@ -106,18 +90,18 @@ function SignedInConsole({ serviceURL, fetch }: ConsoleProps) {
     return token;
   };
   let content = (
-    <main className="empty">
+    <section className="empty">
       <h1>Choose an Organization</h1>
       <p>
         The Console manages one Organization at a time. Ask Wisp for an
         invitation if you have none.
       </p>
       <OrganizationSwitcher hidePersonal />
-    </main>
+    </section>
   );
   if (organization) {
     content = (
-      <div key={organization.id}>
+      <div key={organization.id} className="console-view">
         <OrganizationConsole
           route={route}
           navigate={navigate}
@@ -130,42 +114,16 @@ function SignedInConsole({ serviceURL, fetch }: ConsoleProps) {
             })
           }
         />
-        <div hidden={route.view !== "members"} className="members">
-          <OrganizationProfile
-            routing="hash"
-            appearance={embeddedProfileAppearance}
-          />
-        </div>
+        {route.view === "members" && <MembersScreen />}
       </div>
     );
   }
   return (
     <div className="console">
-      <header>
-        <div className="brand">
-          <strong>Wisp</strong>
-          <span>Console</span>
-        </div>
-        <div className="scope">
-          <OrganizationSwitcher hidePersonal />
-        </div>
-        <nav aria-label="Console">
-          {tabs.map(([label, target]) => (
-            <button
-              key={label}
-              className="tab"
-              aria-pressed={tabView(route) === target.view}
-              onClick={() => navigate(target)}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-        <div className="account">
-          <UserButton />
-        </div>
-      </header>
-      <div className="sheet">{content}</div>
+      <ConsoleSidebar route={route} navigate={navigate} />
+      <main className="console-main">
+        <div className="console-content-card">{content}</div>
+      </main>
     </div>
   );
 }

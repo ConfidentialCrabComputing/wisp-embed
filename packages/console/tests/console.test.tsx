@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,10 +25,13 @@ const clerk = vi.hoisted(() => {
 });
 
 const management = vi.hoisted(() => ({
+  linkedAssistants: false,
   created: [] as {
     serviceURL: string;
     verification: string | undefined;
     closed: boolean;
+    organizationID: string | undefined;
+    linked: boolean;
     paths: string[];
     getCredential: () => Promise<string>;
   }[],
@@ -42,13 +46,23 @@ vi.mock("@clerk/react", () => ({
   OrganizationSwitcher: (props: { hidePersonal?: boolean }) => (
     <div>Clerk switcher {String(props.hidePersonal)}</div>
   ),
-  OrganizationProfile: () => <div>Clerk Organization profile</div>,
-  UserButton: () => <div>Clerk user</div>,
   useAuth: () => ({ getToken: clerk.getToken }),
   useOrganization: () => ({
     organization:
-      (clerk.organizationID && { id: clerk.organizationID }) || null,
+      (clerk.organizationID && {
+        id: clerk.organizationID,
+        name: `Organization ${clerk.organizationID}`,
+        membersCount: 1,
+        pendingInvitationsCount: 0,
+        maxAllowedMemberships: 5,
+      }) ||
+      null,
+    memberships: { data: [], hasNextPage: false },
+    invitations: { data: [] },
   }),
+  useOrganizationList: () => ({ userMemberships: { data: [] } }),
+  useUser: () => ({ user: undefined }),
+  useClerk: () => ({ openUserProfile: () => undefined, signOut: async () => undefined }),
 }));
 
 vi.mock("@usewisp/embed-sdk/managementClient", () => ({
@@ -57,7 +71,13 @@ vi.mock("@usewisp/embed-sdk/managementClient", () => ({
     verification: string | undefined;
     getCredential: () => Promise<string>;
   }) => {
-    const record = { ...options, closed: false, paths: [] as string[] };
+    const record = {
+      ...options,
+      closed: false,
+      organizationID: clerk.organizationID,
+      linked: management.linkedAssistants,
+      paths: [] as string[],
+    };
     management.created.push(record);
     return {
       request: async (request: { method: string; path: string }) => {
@@ -74,7 +94,16 @@ vi.mock("@usewisp/embed-sdk/managementClient", () => ({
         if (request.path === "/v1/models") {
           return Response.json({ models: [{ modelID: "m", label: "M", default: true, price: { usdPerMillionInputTokens: 1, usdPerMillionCachedInputTokens: 1, usdPerMillionOutputTokens: 1 }, regions: [] }] });
         }
-        return Response.json({ assistants: [] });
+        if (!record.linked || record.organizationID !== "org_A") {
+          return Response.json({ assistants: [] });
+        }
+        const { assistant } = await import("./fixtures.js");
+        const linked = [assistant({ assistantID: "a1" }), assistant({ assistantID: "a/1" })];
+        const single = linked.find((entry) => request.path === `/v1/assistants/${encodeURIComponent(entry.assistantID)}`);
+        if (single) {
+          return Response.json(single);
+        }
+        return Response.json({ assistants: linked });
       },
       status: "idle",
       close: () => {
@@ -93,11 +122,20 @@ beforeEach(() => {
   clerk.organizationID = "org_A";
   clerk.getToken = clerk.tokenForRequest;
   management.created.length = 0;
+  management.linkedAssistants = false;
 });
 
 afterEach(() => {
   cleanup();
 });
+
+function consoleNav() {
+  return within(screen.getByRole("navigation", { name: "Console" }));
+}
+
+function currentPage(label: string): string | null {
+  return consoleNav().getByRole("button", { name: label }).getAttribute("aria-current");
+}
 
 describe("the Console shell", () => {
   it("shows only Clerk sign-in when signed out", () => {
@@ -177,7 +215,7 @@ describe("the Console shell", () => {
     expect(screen.getByText("Clerk sign-in to /assistants")).toBeTruthy();
   });
 
-  it("switches to Clerk's membership screen without losing a draft", async () => {
+  it("switches to the Members screen without losing a draft", async () => {
     render(<Console serviceURL="https://service.example" />);
     await screen.findByText("No Assistants yet.");
     await waitFor(() => expect((screen.getByRole("button", { name: "New Assistant" }) as HTMLButtonElement).disabled).toBe(false));
@@ -185,14 +223,12 @@ describe("the Console shell", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Kept draft" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Members" }));
-    expect(
-      screen.getByText("Clerk Organization profile").closest("[hidden]"),
-    ).toBeNull();
+    fireEvent.click(consoleNav().getByRole("button", { name: "Members" }));
+    expect(screen.getByRole("heading", { name: "General" })).toBeTruthy();
     expect(
       screen.getByDisplayValue("Kept draft").closest("[hidden]"),
     ).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Assistants" }));
+    fireEvent.click(consoleNav().getByRole("button", { name: "Assistants" }));
     expect(
       screen.getByDisplayValue("Kept draft").closest("[hidden]"),
     ).toBeNull();
@@ -205,18 +241,18 @@ describe("the Console locations", () => {
     render(<Console serviceURL="https://service.example" />);
     await screen.findByText("No Assistants yet.");
     expect(window.location.pathname).toBe("/assistants");
-    fireEvent.click(screen.getByRole("button", { name: "API keys" }));
+    fireEvent.click(consoleNav().getByRole("button", { name: "API keys" }));
     expect(window.location.pathname).toBe("/api-keys");
     expect(await screen.findByRole("heading", { name: "API keys" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Usage" }));
+    fireEvent.click(consoleNav().getByRole("button", { name: "Usage" }));
     expect(window.location.pathname).toBe("/usage");
     expect(await screen.findByRole("heading", { name: "Usage this month" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Members" }));
+    fireEvent.click(consoleNav().getByRole("button", { name: "Members" }));
     expect(window.location.pathname).toBe("/members");
-    expect(screen.getByRole("button", { name: "Members" }).getAttribute("aria-pressed")).toBe("true");
+    expect(currentPage("Members")).toBe("page");
     act(() => window.history.back());
     expect(await screen.findByRole("heading", { name: "Usage this month" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Usage" }).getAttribute("aria-pressed")).toBe("true");
+    expect(currentPage("Usage")).toBe("page");
     act(() => window.history.back());
     expect(await screen.findByRole("heading", { name: "API keys" })).toBeTruthy();
     act(() => window.history.forward());
@@ -236,12 +272,14 @@ describe("the Console locations", () => {
   });
 
   it("opens an Assistant's Knowledge Base from its path, and replaces an unknown path with /assistants", async () => {
+    management.linkedAssistants = true;
     window.history.replaceState(null, "", "/assistants/a%2F1/knowledge-base");
     render(<Console serviceURL="https://service.example" />);
-    expect(await screen.findByRole("heading", { name: "Knowledge Base of this Assistant" })).toBeTruthy();
-    expect(management.created[0]?.paths).toContain("/v1/assistants/a%2F1/knowledge-base");
-    expect(screen.getByRole("button", { name: "Assistants" }).getAttribute("aria-pressed")).toBe("true");
+    expect(await screen.findByRole("region", { name: "Knowledge Base" })).toBeTruthy();
+    await waitFor(() => expect(management.created[0]?.paths).toContain("/v1/assistants/a%2F1/knowledge-base"));
+    expect(currentPage("Assistants")).toBe("page");
     cleanup();
+    management.linkedAssistants = false;
     window.history.replaceState(null, "", "/nowhere?x=1#/factor-one");
     render(<Console serviceURL="https://service.example" />);
     await screen.findByText("No Assistants yet.");
@@ -256,6 +294,7 @@ describe("the Console locations", () => {
   it("leaves an Assistant's Knowledge Base for /assistants on an Organization switch, and stops the previous polls", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
     try {
+      management.linkedAssistants = true;
       window.history.replaceState(null, "", "/assistants/a1/knowledge-base#/state");
       const view = render(<Console serviceURL="https://service.example" />);
       await screen.findByText("Indexing");
@@ -275,11 +314,12 @@ describe("the Console locations", () => {
   });
 
   it("replaces a previous Organization's Knowledge Base path that Back restores after a switch", async () => {
+    management.linkedAssistants = true;
     window.history.replaceState(null, "", "/assistants/a1/knowledge-base");
     const view = render(<Console serviceURL="https://service.example" />);
     await screen.findByText("Indexing");
     expect(window.history.state).toEqual({ organizationID: "org_A" });
-    fireEvent.click(screen.getByRole("button", { name: "API keys" }));
+    fireEvent.click(consoleNav().getByRole("button", { name: "API keys" }));
     await screen.findByRole("heading", { name: "API keys" });
     clerk.organizationID = "org_B";
     view.rerender(<Console serviceURL="https://service.example" />);
@@ -294,6 +334,7 @@ describe("the Console locations", () => {
   it("keeps a deep link while Clerk loads the Organization, and stops polls on sign-out", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
     try {
+      management.linkedAssistants = true;
       window.history.replaceState(null, "", "/assistants/a1/knowledge-base");
       clerk.organizationID = undefined;
       const view = render(<Console serviceURL="https://service.example" />);

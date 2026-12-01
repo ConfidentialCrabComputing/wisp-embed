@@ -33,7 +33,7 @@ export function OrganizationConsole({
     <>
       {route.view === "apiKeys" && <APIKeysScreen api={api} />}
       {route.view === "usage" && <UsageScreen api={api} />}
-      <div hidden={!assistants}>
+      <div hidden={!assistants} className="console-view">
         <OrganizationWorkspace api={api} route={route} navigate={navigate} />
       </div>
     </>

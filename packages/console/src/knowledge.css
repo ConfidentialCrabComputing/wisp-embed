@@ -1,0 +1,31 @@
+.upload-label {
+  color: #4a4845;
+  font-size: 12px;
+  font-weight: 500;
+}
+.actions {
+  align-items: center;
+  color: #4a4845;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 500;
+  gap: 8px;
+  justify-content: flex-end;
+}
+th.number,
+td.number {
+  text-align: right;
+}
+.knowledge-table td:first-child {
+  overflow-wrap: anywhere;
+}
+.knowledge-table td:last-child {
+  text-align: right;
+}
+.state-indexing {
+  color: #6b6965;
+}
+.state-failed {
+  color: #d6332f;
+}

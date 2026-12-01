@@ -13,6 +13,13 @@ const utcDate = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
 });
 
+function usedPercent(used: number, limit: number): number {
+  if (limit <= 0) {
+    return 0;
+  }
+  return Math.min(100, (used / limit) * 100);
+}
+
 export function monthDates(month: string): { start: string; end: string } {
   const [year = 0, number = 1] = month.split("-").map(Number);
   return {
@@ -32,7 +39,7 @@ function UsageTables({
   const { organization } = usage;
   let rows = (
     <tr>
-      <td colSpan={4} className="muted">
+      <td colSpan={4} className="empty-cell">
         No usage this month.
       </td>
     </tr>
@@ -55,24 +62,31 @@ function UsageTables({
   }
   return (
     <>
-      <p aria-label="Month">
+      <p className="period" aria-label="Month">
         From {start} to {end} (UTC)
       </p>
-      <dl className="summary" aria-label="Organization limit">
-        <div>
+      <dl className="stat-grid" aria-label="Organization limit">
+        <div className="stat-card">
           <dt>Monthly limit</dt>
           <dd>{count.format(organization.monthlyTokenLimit)} tokens</dd>
         </div>
-        <div>
+        <div className="stat-card">
           <dt>Used</dt>
           <dd>{count.format(organization.usedTokens)} tokens</dd>
         </div>
-        <div>
+        <div className="stat-card">
           <dt>Remaining</dt>
           <dd>{count.format(organization.remainingTokens)} tokens</dd>
         </div>
       </dl>
-      <table aria-label="Usage per Assistant">
+      <div className="usage-bar" aria-hidden="true">
+        <span
+          style={{
+            width: `${usedPercent(organization.usedTokens, organization.monthlyTokenLimit)}%`,
+          }}
+        />
+      </div>
+      <table className="usage-table" aria-label="Usage per Assistant">
         <thead>
           <tr>
             <th>Assistant</th>
@@ -101,18 +115,28 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
       live = false;
     };
   }, [api]);
-  let content = <p className="muted">Loading usage…</p>;
+  let content = <p className="helper-text">Loading usage…</p>;
   if (usage?.kind === "ok") {
     content = <UsageTables lookup={lookup} usage={usage.value} />;
   } else if (usage?.kind === "refused") {
-    content = <p className="error">{refusalMessage(usage)}</p>;
+    content = (
+      <p className="error" role="alert">
+        {refusalMessage(usage)}
+      </p>
+    );
   } else if (usage) {
-    content = <p className="error">The usage could not be loaded.</p>;
+    content = (
+      <p className="error" role="alert">
+        The usage could not be loaded.
+      </p>
+    );
   }
   return (
-    <section className="screen" aria-label="Usage">
-      <h1>Usage this month</h1>
-      <p className="muted">
+    <section className="single-screen" aria-label="Usage">
+      <div className="screen-heading">
+        <h1>Usage this month</h1>
+      </div>
+      <p className="helper-text">
         Tokens counted by the service for this calendar month in UTC. Remaining
         tokens also subtract the Turns that run now.
       </p>

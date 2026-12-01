@@ -1,27 +1,27 @@
 @font-face {
   font-family: "Satoshi";
-  src: url("../fonts/Satoshi-Regular.woff2") format("woff2");
+  src: url("https://usewisp.io/fonts/Satoshi-Regular.woff2") format("woff2");
   font-weight: 400;
   font-display: swap;
 }
 
 @font-face {
   font-family: "Satoshi";
-  src: url("../fonts/Satoshi-Medium.woff2") format("woff2");
+  src: url("https://usewisp.io/fonts/Satoshi-Medium.woff2") format("woff2");
   font-weight: 500;
   font-display: swap;
 }
 
 @font-face {
   font-family: "Satoshi";
-  src: url("../fonts/Satoshi-Bold.woff2") format("woff2");
+  src: url("https://usewisp.io/fonts/Satoshi-Bold.woff2") format("woff2");
   font-weight: 700;
   font-display: swap;
 }
 
 @font-face {
   font-family: "AscellaPixel";
-  src: url("../fonts/AscellaPixel-Regular.woff2") format("woff2");
+  src: url("https://usewisp.io/fonts/AscellaPixel-Regular.woff2") format("woff2");
   font-weight: 400;
   font-display: swap;
 }

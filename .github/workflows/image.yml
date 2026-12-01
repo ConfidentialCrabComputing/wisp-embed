@@ -3,11 +3,11 @@ name: Image
 # Builds the Embed service image, pushes it to Docker Hub and renders the
 # Phala compose pinned to the pushed digest, as wisp-proxy's Deploy workflow
 # does. It deploys nothing: the pinned compose and the manifest are artifacts
-# for the deploy that follows.
+# for the deploy that follows. It runs by hand only: v* tags are the SDK's
+# releases (sdk-publish.yml), and the service is identified by its image
+# digest, not by a version.
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
 
 permissions:
   contents: read
@@ -32,15 +32,10 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # A v* tag names the image after itself; a manual run after its commit.
+      # The image is named after its commit.
       - name: Choose the image tag
         id: tag
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=sha-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-          fi
+        run: echo "tag=sha-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Build and push
         id: build

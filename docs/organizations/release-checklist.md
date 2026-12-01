@@ -22,7 +22,7 @@ Last run: 2026-11-27, against `main` at `bb94486` and the live endpoints.
 | 9 | The stored-in-the-clear table matches the schema | Every column of `packages/service/migrations/*.sql` after the last migration, against the table in the guarantee | Pass through migration 015 |
 | 10 | Retention claims match the code | Ticket 19 merged; `retentionMinutes` minimum 15, no zero; sweep interval; erasure routes | Pass |
 | 11 | No content in logs | `packages/service/tests/integration/leaks.test.ts` passes on the release commit | Pass |
-| 12 | The quick start's imports exist | `pnpm typecheck` covers `packages/server/examples` and `packages/react/examples` | Pass; the packages are not published (noted in the quick start) |
+| 12 | The quick start's imports exist | `pnpm typecheck` covers `packages/server/examples` and `packages/react/examples` | Pass; the packages are on npm |
 | 13 | Someone who did not write the quick start followed it end to end against the deployed service | Record who, when and every obstacle in issue #45 | **Not done** |
 | 14 | Nothing depends on one customer's domain | A human read of every example | Pass; the examples are a generic project tracker |
 | 15 | Deploy pause and pins margin still as described | The last Deploy run's trace (`deploy-trace` artifact) | **Fail:** no Deploy run has completed; the one run that reached the wait stopped about 3.1 minutes after the stop, plus Phala's restart |

@@ -11,7 +11,17 @@ From nothing to an assistant panel in the Organization's product: enroll the bac
 
 The code below comes from two files type-checked with the repository, which hold its helpers too: the backend parts are `packages/server/examples/quickStartBackend.ts`, the frontend part is `packages/react/examples/quickStartPanel.tsx`.
 
-> **The packages are not published yet.** `@usewisp/embed-server`, `@usewisp/embed-sdk`, `@usewisp/embed-react` and `@usewisp/embed-protocol` are private to this repository and export TypeScript source, so today they are used from inside its pnpm workspace or copied from it. The import paths below are the ones the packages export and will keep.
+Install the packages from npm. The backend needs:
+
+```sh
+npm install @usewisp/embed-server @usewisp/embed-protocol
+```
+
+The frontend needs:
+
+```sh
+npm install @usewisp/embed-react @usewisp/embed-sdk @usewisp/embed-protocol
+```
 
 ## What you need
 

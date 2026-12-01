@@ -8,7 +8,8 @@ import {
 } from "@testing-library/react";
 import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
 import { afterEach, describe, expect, it } from "vitest";
-import { APIKeysScreen, lastFullAccessKey } from "../src/apiKeysScreen.js";
+import { lastFullAccessKey } from "../src/apiKeysScreen.js";
+import { KeysScreen } from "./keysScreenHost.js";
 import { formatDateTime } from "../src/formatting.js";
 import type { APIKey } from "../src/managementAPI.js";
 import { createManagementAPI } from "../src/managementAPI.js";
@@ -61,7 +62,7 @@ function keyService(
 
 function renderScreen(client: FakeClient) {
   return render(
-    <APIKeysScreen
+    <KeysScreen
       api={createManagementAPI(client)}
       memberName={(userID) => (userID === "user_ada" && "Ada Lovelace") || userID}
     />,

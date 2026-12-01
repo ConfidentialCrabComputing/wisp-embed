@@ -243,4 +243,23 @@ describe("Member key creation", () => {
     expect(await call(stack.service.url, "POST", "/v1/api-keys", { ...(await asMember()), body: { name: "refused" } })).toMatchObject({ status: 403, body: { error: "memberKeyCreationDisabled" } });
     expect((await call(stack.service.url, "DELETE", `/v1/api-keys/${created.body.keyID}`, { key: stack.key })).status).toBe(204);
   });
+
+  it("binds a key's sealed creator to that key and to its purpose", async () => {
+    expect((await call(stack.service.url, "PUT", memberKeyCreationPath, { key: stack.key, body: { enabled: true } })).status).toBe(204);
+    const made = await call<{ keyID: string }>(stack.service.url, "POST", "/v1/api-keys", { key: await issuer.sign({ o: { id: linkedClerk } }, { subject: "user_Copied" }), origin: consoleOrigin, body: { name: "member-made" } });
+    expect(made.status).toBe(201);
+    const backendKeyID = stack.organization.apiKey.keyID;
+    const listing = async () => call(stack.service.url, "GET", "/v1/api-keys", { key: stack.key });
+    try {
+      await database.query("UPDATE api_keys SET created_by_member = (SELECT created_by_member FROM api_keys WHERE key_id = $1) WHERE key_id = $2", [made.body.keyID, backendKeyID]);
+      expect(await listing()).toMatchObject({ status: 500, body: { error: "storedDataIntegrity" } });
+      await database.query("UPDATE api_keys SET created_by_member = NULL WHERE key_id = $1", [backendKeyID]);
+      await database.query("UPDATE api_keys SET created_by_member = name WHERE key_id = $1", [made.body.keyID]);
+      expect(await listing()).toMatchObject({ status: 500, body: { error: "storedDataIntegrity" } });
+    } finally {
+      await database.query("UPDATE api_keys SET created_by_member = NULL WHERE key_id = $1", [backendKeyID]);
+      await database.query("DELETE FROM api_keys WHERE key_id = $1", [made.body.keyID]);
+    }
+    expect((await listing()).status).toBe(200);
+  });
 });

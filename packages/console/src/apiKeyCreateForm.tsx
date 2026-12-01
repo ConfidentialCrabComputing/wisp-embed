@@ -25,6 +25,19 @@ function assistantChoices(lookup: AssistantLookup): [string, string][] {
   return [...lookup.names.entries()];
 }
 
+function reachNote(lookup: AssistantLookup): string | undefined {
+  if (lookup.kind === "loading") {
+    return "Loading the Assistants…";
+  }
+  if (lookup.kind === "failed") {
+    return "The Assistants could not be loaded. Open API keys again to retry, or give the key every Assistant.";
+  }
+  if (lookup.names.size === 0) {
+    return "This Organization has no Assistant yet.";
+  }
+  return undefined;
+}
+
 export function APIKeyCreateForm({
   api,
   lookup,
@@ -91,6 +104,7 @@ export function APIKeyCreateForm({
     onUncertain();
   }
 
+  const note = reachNote(lookup);
   let label = "Create key";
   if (creating) {
     label = "Creating…";
@@ -113,6 +127,8 @@ export function APIKeyCreateForm({
         <label>
           <input
             type="radio"
+            name="reach"
+            value="all"
             checked={allAssistants}
             onChange={() => setAllAssistants(true)}
           />
@@ -121,6 +137,8 @@ export function APIKeyCreateForm({
         <label>
           <input
             type="radio"
+            name="reach"
+            value="some"
             checked={!allAssistants}
             onChange={() => setAllAssistants(false)}
           />
@@ -137,6 +155,7 @@ export function APIKeyCreateForm({
               {assistantName}
             </label>
           ))}
+        {!allAssistants && note && <p className="helper-text">{note}</p>}
         {reachError && (
           <span className="field-error" role="alert">
             {reachError}
@@ -152,7 +171,12 @@ export function APIKeyCreateForm({
         <button className="cta-button" type="submit" disabled={creating}>
           {label}
         </button>
-        <button className="secondary-button" type="button" onClick={onCancel}>
+        <button
+          className="secondary-button"
+          type="button"
+          disabled={creating}
+          onClick={onCancel}
+        >
           Cancel
         </button>
       </div>

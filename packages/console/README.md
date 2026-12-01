@@ -1,6 +1,6 @@
 # Wisp Embed Console
 
-A single-page app where Members of an Organization sign in through Clerk, manage membership with Clerk's components, list, create and configure Assistants, manage each Assistant's Knowledge Base, list and revoke API keys, and read this month's usage. All Members are equal. The Console calls the service's backend API through the encrypted channel, with the Member's Clerk token sealed inside each request.
+A single-page app where Members of an Organization sign in through Clerk, manage membership with Clerk's components, list, create and configure Assistants, manage each Assistant's Knowledge Base, list, create and revoke API keys, and read this month's usage. All Members are equal. The Console calls the service's backend API through the encrypted channel, with the Member's Clerk token sealed inside each request.
 
 ## Running
 

@@ -72,6 +72,8 @@ export function renderAt(client: FakeClient, route: Route) {
   const navigate = vi.fn<(route: Route) => void>();
   const view = render(
     <OrganizationConsole
+      createdKey={undefined}
+      onSecret={() => undefined}
       createClient={() => client}
       route={route}
       navigate={navigate}
@@ -80,6 +82,8 @@ export function renderAt(client: FakeClient, route: Route) {
   const go = (next: Route) =>
     view.rerender(
       <OrganizationConsole
+        createdKey={undefined}
+        onSecret={() => undefined}
         createClient={() => client}
         route={next}
         navigate={navigate}

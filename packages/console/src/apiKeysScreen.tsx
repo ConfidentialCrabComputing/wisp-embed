@@ -49,16 +49,21 @@ function sameID(userID: string): string {
   return userID;
 }
 
+export interface APIKeysScreenProps {
+  api: ManagementAPI;
+  created: CreatedAPIKey | undefined;
+  onSecret: (created: CreatedAPIKey | undefined) => void;
+  memberName?: (userID: string) => string;
+}
+
 export function APIKeysScreen({
   api,
+  created,
+  onSecret,
   memberName = sameID,
-}: {
-  api: ManagementAPI;
-  memberName?: (userID: string) => string;
-}) {
+}: APIKeysScreenProps) {
   const lookup = useAssistantLookup(api);
   const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState<CreatedAPIKey>();
   const [keys, setKeys] = useState<APIKey[]>();
   const [listFailed, setListFailed] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -142,7 +147,7 @@ export function APIKeysScreen({
   function onCreated(key: CreatedAPIKey): void {
     setCreating(false);
     setMessage(undefined);
-    setCreated(key);
+    onSecret(key);
     void read(api);
   }
 
@@ -237,11 +242,8 @@ export function APIKeysScreen({
           </button>
           <button
             className="cta-button"
-            disabled={creating}
-            onClick={() => {
-              setCreated(undefined);
-              setCreating(true);
-            }}
+            disabled={creating || created !== undefined}
+            onClick={() => setCreating(true)}
           >
             Create key
           </button>
@@ -262,7 +264,7 @@ export function APIKeysScreen({
         />
       )}
       {created && (
-        <NewKeySecret created={created} onDone={() => setCreated(undefined)} />
+        <NewKeySecret created={created} onDone={() => onSecret(undefined)} />
       )}
       {message && (
         <p className="message" role="status">

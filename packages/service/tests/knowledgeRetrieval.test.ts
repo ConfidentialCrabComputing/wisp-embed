@@ -221,9 +221,12 @@ describe("the score floor on the pinned model", () => {
       ["¿Cómo cancelo mi suscripción?"],
       ["cancel sub"],
     ];
-    const scoredNearFloor: [string, string][] = [["如何取消订阅？", "Cancelling a subscription"]];
-    const rightPassageGivenUp: [string, string][] = [
+    // The quantized model scores these on either side of the floor depending on the processor (arm64 or x86-64), so only the passage is asserted.
+    const scoredNearFloor: [string, string][] = [
+      ["如何取消订阅？", "Cancelling a subscription"],
       ["Comment annuler mon abonnement ?", "Cancelling a subscription"],
+    ];
+    const rightPassageGivenUp: [string, string][] = [
       ["where's my order", "Shipping"],
       ["サブスクリプションを解約するには？", "Cancelling a subscription"],
     ];

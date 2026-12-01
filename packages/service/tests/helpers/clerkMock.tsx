@@ -13,6 +13,9 @@ export function signedInClerk(clerk: ClerkState) {
     OrganizationProfile: () => null,
     UserButton: () => null,
     useAuth: () => ({ getToken: clerk.getToken }),
-    useOrganization: () => ({ organization: { id: clerk.organizationID } }),
+    useOrganization: () => ({ organization: { id: clerk.organizationID }, memberships: { data: [], hasNextPage: false }, invitations: { data: [] } }),
+    useOrganizationList: () => ({ userMemberships: { data: [] } }),
+    useUser: () => ({ user: undefined }),
+    useClerk: () => ({ openUserProfile: () => undefined, signOut: async () => undefined }),
   };
 }

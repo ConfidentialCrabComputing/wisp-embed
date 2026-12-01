@@ -7,7 +7,6 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { ReactNode } from "react";
 import {
   afterAll,
   afterEach,
@@ -34,15 +33,7 @@ const clerk = vi.hoisted(() => ({
     null,
 }));
 
-vi.mock("@clerk/react", () => ({
-  Show: ({ when, children }: { when: string; children: ReactNode }) => (when === "signed-in" && <>{children}</>) || null,
-  SignIn: () => null,
-  OrganizationSwitcher: () => null,
-  OrganizationProfile: () => null,
-  UserButton: () => null,
-  useAuth: () => ({ getToken: clerk.getToken }),
-  useOrganization: () => ({ organization: { id: clerk.organizationID } }),
-}));
+vi.mock("@clerk/react", async () => (await import("../helpers/clerkMock.js")).signedInClerk(clerk));
 
 const { Console, memberTokenTemplate } =
   await import("@wisp-embed/console/console");

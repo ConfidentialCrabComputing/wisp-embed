@@ -24,7 +24,7 @@ Last run: 2026-11-27, against `main` at `bb94486` and the live endpoints.
 | 11 | No content in logs | `packages/service/tests/integration/leaks.test.ts` passes on the release commit | Pass |
 | 12 | The quick start's imports exist | `pnpm typecheck` covers `packages/server/examples` and `packages/react/examples` | Pass; the packages are not published (noted in the quick start) |
 | 13 | Someone who did not write the quick start followed it end to end against the deployed service | Record who, when and every obstacle in issue #45 | **Not done** |
-| 14 | Nothing depends on Inflow's domain | `grep -ril inflow docs/organizations packages/server/examples packages/react/examples` finds only this file, then a human read of every example | Pass; examples are a project tracker, not payments |
+| 14 | Nothing depends on one customer's domain | A human read of every example | Pass; the examples are a generic project tracker |
 | 15 | Deploy pause and pins margin still as described | The last Deploy run's trace (`deploy-trace` artifact) | **Fail:** no Deploy run has completed; the one run that reached the wait stopped about 3.1 minutes after the stop, plus Phala's restart |
 | 16 | The agent guide matches the examples | The agent guide's two code blocks equal `packages/server/examples/quickStartBackend.ts` and `packages/react/examples/quickStartPanel.tsx` | Pass |
 | 17 | The site builds, with `llms.txt`, `llms-full.txt` and a `.md` copy of every page | `pnpm --filter @wisp-embed/docs test` | Pass |

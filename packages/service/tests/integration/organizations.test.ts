@@ -28,10 +28,10 @@ describe("the operator path", () => {
     const pair = generateEnrollmentKeyPair();
     const created = await call<CreatedOrganization>(stack.service.url, "POST", organizationsPath, {
       operator: operatorToken,
-      body: { name: "Inflow", monthlyTokenLimit: 5_000_000, enrollmentPublicKey: pair.publicKey },
+      body: { name: "Acme", monthlyTokenLimit: 5_000_000, enrollmentPublicKey: pair.publicKey },
     });
     expect(created).toMatchObject({ status: 201 });
-    expect(created.body).toStrictEqual({ organizationID: expect.stringMatching(/^[0-9a-f-]{36}$/), name: "Inflow", monthlyTokenLimit: 5_000_000, createdAt: expect.any(String) });
+    expect(created.body).toStrictEqual({ organizationID: expect.stringMatching(/^[0-9a-f-]{36}$/), name: "Acme", monthlyTokenLimit: 5_000_000, createdAt: expect.any(String) });
     expect(JSON.stringify(created.body)).not.toMatch(/wek_|key/i);
     const enrolled = await enroll({ serviceURL: stack.service.url, organizationID: created.body.organizationID, privateKey: pair.privateKey, verification: "off" });
     const listed = await call(stack.service.url, "GET", "/v1/assistants", { key: enrolled.apiKey.key });

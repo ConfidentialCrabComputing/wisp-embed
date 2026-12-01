@@ -14,8 +14,8 @@ vi.mock("node:crypto", async (importOriginal) => {
 
 const key = Buffer.from(vectorOrganizationKey, "hex");
 const documentData = assistantDocumentData(vectorOrganizationID, vectorAssistantID);
-const plaintext = Buffer.from('{"name":"Inflow"}');
-const sealedVector = "01000102030405060708090a0b3a6d7dd79d370fe4b2f3b10f237d545da45e76337c32a128d725668ba3594ca234";
+const plaintext = Buffer.from('{"name":"Acme"}');
+const sealedVector = "01000102030405060708090a0b3ee49da078b25e16f5399dc0211b4dfca45e76337c32a128d72d6b80aa1446";
 
 function expectRefused(attempt: () => unknown): void {
   expect(attempt).toThrow(StoredDataIntegrityError);
@@ -82,12 +82,12 @@ describe("the sealed box", () => {
 
   it("refuses authentic plaintext that is not UTF-8, not JSON or not of the expected shape", () => {
     const schema = z.strictObject({ name: z.string() });
-    expect(openJSON(key, Buffer.from(sealedVector, "hex"), documentData, schema)).toEqual({ name: "Inflow" });
+    expect(openJSON(key, Buffer.from(sealedVector, "hex"), documentData, schema)).toEqual({ name: "Acme" });
     expect(openText(key, sealText(key, "Hé", documentData), documentData)).toBe("Hé");
     expect(openText(key, sealText(key, "\uFEFFAcme", documentData), documentData)).toBe("\uFEFFAcme");
     expectRefused(() => openText(key, seal(key, Buffer.from([0xc3, 0x28]), documentData), documentData));
     expectRefused(() => openJSON(key, sealText(key, "{not json", documentData), documentData, schema));
     expectRefused(() => openJSON(key, sealText(key, '{"name":1}', documentData), documentData, schema));
-    expectRefused(() => openJSON(key, sealText(key, '{"name":"Inflow","extra":true}', documentData), documentData, schema));
+    expectRefused(() => openJSON(key, sealText(key, '{"name":"Acme","extra":true}', documentData), documentData, schema));
   });
 });

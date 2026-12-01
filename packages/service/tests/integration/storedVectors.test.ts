@@ -84,7 +84,7 @@ describe("rows sealed by this storage format", () => {
       const keys = await call<{ apiKeys: { name: string }[] }>(service.url, "GET", "/v1/api-keys", { key });
       expect(keys.body.apiKeys.map((apiKey) => apiKey.name)).toEqual(["backend"]);
       const organization = await call<{ name: string }>(service.url, "PUT", `/v1/operator/organizations/${vectorOrganizationID}/monthly-token-limit`, { operator: operatorToken, body: { monthlyTokenLimit: 2000 } });
-      expect(organization.body.name).toBe("Inflow");
+      expect(organization.body.name).toBe("Acme");
       const { token } = await mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID: vectorAssistantID, endUserID: vectorEndUserID });
       const read = await serviceFetch(`${service.url}/v1/assistants/${vectorAssistantID}/conversations/${vectorConversationID}`, { headers: { authorization: `Bearer ${token}` } });
       const record = (await read.json()) as { title: string; entries: Record<string, unknown>[] };

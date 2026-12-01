@@ -370,6 +370,16 @@ describe("verificationFor", () => {
 });
 
 describe("the Operator mode", () => {
+  it("shows the Copilot to a customer Organization only, never in the Operator views", async () => {
+    const copilot = { assistantID: "a1", tokenURL: "http://127.0.0.1:9/token" };
+    const view = render(<Console serviceURL="https://service.example" operatorOrganizationID="org_Operators" copilot={copilot} />);
+    expect(await screen.findByRole("button", { name: "Ask the Copilot" })).toBeTruthy();
+    clerk.organizationID = "org_Operators";
+    view.rerender(<Console serviceURL="https://service.example" operatorOrganizationID="org_Operators" copilot={copilot} />);
+    expect(await screen.findByRole("table", { name: "Organizations" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ask the Copilot" })).toBeNull();
+  });
+
   it("opens the Operator views in the Operators' Clerk Organization, and no customer view", async () => {
     clerk.organizationID = "org_Operators";
     window.history.replaceState(null, "", "/assistants");

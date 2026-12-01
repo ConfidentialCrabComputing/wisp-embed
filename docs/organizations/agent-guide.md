@@ -352,7 +352,7 @@ function Chat(props: Pick<PanelProps, "confirmTask" | "createTask">) {
 
 ### Packages and imports
 
-The packages are not published to npm yet; they live in the Wisp Embed repository (pnpm workspace, TypeScript source exports). Use only these import paths; there is no root import and no barrel file.
+The packages are on npm: the backend installs `@usewisp/embed-server` and `@usewisp/embed-protocol`, the frontend `@usewisp/embed-react`, `@usewisp/embed-sdk` and `@usewisp/embed-protocol`. Use only these import paths; there is no root import and no barrel file.
 
 | Import | What |
 |---|---|

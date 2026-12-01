@@ -82,6 +82,12 @@ vi.mock("@usewisp/embed-sdk/managementClient", () => ({
     return {
       request: async (request: { method: string; path: string }) => {
         record.paths.push(request.path);
+        if (request.path === "/v1/operator/organizations") {
+          return Response.json({ organizations: [{ organizationID: "o1", name: "Northbook", monthlyTokenLimit: 5, clerkOrganizationID: null, createdAt: "2026-11-01T00:00:00.000Z" }] });
+        }
+        if (request.path.startsWith("/v1/operator/usage")) {
+          return Response.json({ month: "2026-11", rows: [] });
+        }
         if (request.path === "/v1/api-keys") {
           return Response.json({ apiKeys: [] });
         }
@@ -360,5 +366,57 @@ describe("verificationFor", () => {
     expect(verificationFor("http://[::1]:8787")).toBe("off");
     expect(verificationFor("https://embed.wisp.example")).toBeUndefined();
     expect(verificationFor("https://localhost.evil.example")).toBeUndefined();
+  });
+});
+
+describe("the Operator mode", () => {
+  it("opens the Operator views in the Operators' Clerk Organization, and no customer view", async () => {
+    clerk.organizationID = "org_Operators";
+    window.history.replaceState(null, "", "/assistants");
+    render(<Console serviceURL="https://service.example" operatorOrganizationID="org_Operators" />);
+    expect(await screen.findByRole("table", { name: "Organizations" })).toBeTruthy();
+    expect(consoleNav().getAllByRole("button").map((button) => button.textContent)).toEqual(["Organizations", "Usage", "Operators"]);
+    expect(currentPage("Organizations")).toBe("page");
+    expect(window.location.pathname).toBe("/organizations");
+    expect(management.created[0]?.paths).toEqual(["/v1/operator/organizations"]);
+    fireEvent.click(consoleNav().getByRole("button", { name: "Usage" }));
+    expect(await screen.findByRole("heading", { name: "Usage of every Organization" })).toBeTruthy();
+    expect(await screen.findByText("No usage in this month.")).toBeTruthy();
+    expect(window.location.pathname).toBe("/operator/usage");
+  });
+
+  it("keeps a customer Organization on its own views, even on an Operator path", async () => {
+    window.history.replaceState(null, "", "/organizations?x=1#/h");
+    render(<Console serviceURL="https://service.example" operatorOrganizationID="org_Operators" />);
+    await screen.findByText("No Assistants yet.");
+    expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe("/assistants?x=1#/h");
+    expect(consoleNav().queryByRole("button", { name: "Organizations" })).toBeNull();
+    expect(management.created[0]?.paths).not.toContain("/v1/operator/organizations");
+  });
+
+  it("moves the path to the side's view when the Member switches between a customer and the Operators", async () => {
+    window.history.replaceState(null, "", "/organizations");
+    const view = render(<Console serviceURL="https://service.example" operatorOrganizationID="org_Operators" />);
+    await screen.findByText("No Assistants yet.");
+    expect(window.location.pathname).toBe("/assistants");
+    clerk.organizationID = "org_Operators";
+    view.rerender(<Console serviceURL="https://service.example" operatorOrganizationID="org_Operators" />);
+    expect(await screen.findByRole("table", { name: "Organizations" })).toBeTruthy();
+    expect(window.location.pathname).toBe("/organizations");
+    clerk.organizationID = "org_A";
+    view.rerender(<Console serviceURL="https://service.example" operatorOrganizationID="org_Operators" />);
+    await screen.findByText("No Assistants yet.");
+    expect(window.location.pathname).toBe("/assistants");
+  });
+
+  it("keeps an Operator deep link while Clerk loads the Organization", async () => {
+    clerk.organizationID = undefined;
+    window.history.replaceState(null, "", "/operator/usage");
+    const view = render(<Console serviceURL="https://service.example" operatorOrganizationID="org_Operators" />);
+    expect(window.location.pathname).toBe("/operator/usage");
+    clerk.organizationID = "org_Operators";
+    view.rerender(<Console serviceURL="https://service.example" operatorOrganizationID="org_Operators" />);
+    expect(await screen.findByRole("heading", { name: "Usage of every Organization" })).toBeTruthy();
+    expect(window.location.pathname).toBe("/operator/usage");
   });
 });

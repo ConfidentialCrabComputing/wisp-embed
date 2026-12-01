@@ -16,6 +16,7 @@ import "./members.css";
 import "./knowledge.css";
 import "./rowActions.css";
 import "./hoverStates.css";
+import "./operator.css";
 import "./responsive.css";
 import "./copilot.css";
 import { copilotSettings } from "./copilot.js";
@@ -27,6 +28,8 @@ const copilot = copilotSettings(
   import.meta.env.VITE_COPILOT_ASSISTANT_ID as string | undefined,
   import.meta.env.VITE_COPILOT_TOKEN_URL as string | undefined,
 );
+const operatorOrganizationID = import.meta.env
+  .VITE_OPERATOR_CLERK_ORGANIZATION_ID as string | undefined;
 const root = document.getElementById("root");
 
 if (!publishableKey || !serviceURL || !root) {
@@ -38,7 +41,11 @@ if (!publishableKey || !serviceURL || !root) {
 createRoot(root).render(
   <StrictMode>
     <ClerkProvider publishableKey={publishableKey} appearance={clerkAppearance}>
-      <Console serviceURL={serviceURL} copilot={copilot} />
+      <Console
+        serviceURL={serviceURL}
+        operatorOrganizationID={operatorOrganizationID}
+        copilot={copilot}
+      />
     </ClerkProvider>
   </StrictMode>,
 );

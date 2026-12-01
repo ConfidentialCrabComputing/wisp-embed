@@ -5,14 +5,34 @@ export type Route =
   | { view: "knowledgeBase"; assistantID: string }
   | { view: "apiKeys" }
   | { view: "usage" }
-  | { view: "members" };
+  | { view: "members" }
+  | { view: "organizations" }
+  | { view: "operatorUsage" };
 
 const fixedViews: Record<string, Route> = {
   "/assistants": { view: "assistants" },
   "/api-keys": { view: "apiKeys" },
   "/usage": { view: "usage" },
   "/members": { view: "members" },
+  "/organizations": { view: "organizations" },
+  "/operator/usage": { view: "operatorUsage" },
 };
+
+const operatorViews = new Set<Route["view"]>([
+  "organizations",
+  "operatorUsage",
+  "members",
+]);
+
+export function routeFor(route: Route, operator: boolean): Route {
+  if (operator && !operatorViews.has(route.view)) {
+    return { view: "organizations" };
+  }
+  if (!operator && operatorViews.has(route.view) && route.view !== "members") {
+    return { view: "assistants" };
+  }
+  return route;
+}
 
 const knowledgeBasePattern = /^\/assistants\/([^/]+)\/knowledge-base$/;
 

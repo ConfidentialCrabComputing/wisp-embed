@@ -120,6 +120,7 @@ async function startCopilot(
 
 function startConsole(
   publishableKey: string,
+  operatorOrganizationID: string,
   copilot: CopilotConsole | undefined,
 ): void {
   const consoleProcess = spawn(
@@ -140,6 +141,7 @@ function startConsole(
         ...process.env,
         VITE_CLERK_PUBLISHABLE_KEY: publishableKey,
         VITE_SERVICE_URL: serviceURL,
+        VITE_OPERATOR_CLERK_ORGANIZATION_ID: operatorOrganizationID,
         ...copilotEnv(copilot),
       },
     },
@@ -192,7 +194,7 @@ async function start(): Promise<void> {
   await site.listen();
 
   const copilot = await startCopilot(options, service.operatorToken);
-  startConsole(options.env.VITE_CLERK_PUBLISHABLE_KEY, copilot);
+  startConsole(options.env.VITE_CLERK_PUBLISHABLE_KEY, options.env.OPERATOR_CLERK_ORG, copilot);
   await waitForConsole();
 
   let model = "scripted fake wisp-proxy";

@@ -5,6 +5,7 @@ export type Outcome =
   | "assistantNotFound"
   | "organizationNotFound"
   | "clerkOrganizationAlreadyLinked"
+  | "operatorOrganization"
   | "apiKeyNotFound"
   | "lastFullAccessKey"
   | "enrollmentReplayed"
@@ -83,7 +84,18 @@ export interface ChannelLogRecord {
 
 export type ChannelLogSink = (record: ChannelLogRecord) => void;
 
-export type ServiceLogRecord = LogRecord | ChannelLogRecord;
+export type OperatorAction = "listOrganizations" | "createOrganization" | "setMonthlyTokenLimit" | "linkClerkOrganization" | "readUsage";
+
+export interface OperatorLogRecord {
+  route: "operator";
+  action: OperatorAction;
+  actor: string;
+  status: number;
+}
+
+export type OperatorLogSink = (record: OperatorLogRecord) => void;
+
+export type ServiceLogRecord = LogRecord | ChannelLogRecord | OperatorLogRecord;
 
 export type ServiceLogSink = (record: ServiceLogRecord) => void;
 

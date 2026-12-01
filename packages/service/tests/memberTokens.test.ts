@@ -3,6 +3,7 @@ import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   authenticateMember,
+  verifyConsoleToken,
   createMemberAuthSettings,
   organizationBinding,
 } from "../src/memberTokens.js";
@@ -102,6 +103,12 @@ describe("authenticateMember", () => {
         consoleOrigin,
       ),
     ).resolves.toMatchObject({ organizationID });
+  });
+
+  it("never admits the Operators' Clerk Organization as a Member, even when a row names it", async () => {
+    const operators = createMemberAuthSettings({ ...memberAuthConfig(issuer.jwksURL), operatorOrganizationID: clerkOrganizationID }, bindingKey);
+    await expect(authenticateMember(database(), operators, await issuer.sign(), consoleOrigin)).resolves.toBeUndefined();
+    await expect(verifyConsoleToken(operators, await issuer.sign({}, { subject: "user_operator" }), consoleOrigin)).resolves.toEqual({ clerkOrganizationID, userID: "user_operator" });
   });
 
   it("accepts the null actor Clerk's template writes for ordinary sessions", async () => {

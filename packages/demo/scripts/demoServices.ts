@@ -60,6 +60,7 @@ function memberAuthOf(env: DemoEnv) {
     jwksURL: env.MEMBER_JWKS_URL,
     audience: env.MEMBER_JWT_AUDIENCE,
     origins: new Set(env.CONSOLE_ORIGINS.split(",")),
+    operatorOrganizationID: env.OPERATOR_CLERK_ORG || undefined,
   };
 }
 
@@ -132,6 +133,7 @@ export async function startRealService(
     MEMBER_JWKS_URL: env.MEMBER_JWKS_URL,
     MEMBER_JWT_AUDIENCE: env.MEMBER_JWT_AUDIENCE,
     CONSOLE_ORIGINS: env.CONSOLE_ORIGINS,
+    OPERATOR_CLERK_ORGANIZATION_ID: env.OPERATOR_CLERK_ORG || undefined,
   });
   let attestation: LoggedRecord | undefined;
   const service = await startTestService(config, (record) => {

@@ -6,12 +6,13 @@ import {
   useOrganization,
 } from "@clerk/react";
 import { createManagementClient } from "@usewisp/embed-sdk/managementClient";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { ConsoleSidebar } from "./consoleSidebar.js";
 import { Copilot } from "./copilot.js";
 import type { CopilotSettings } from "./copilot.js";
-import { useRoute } from "./consoleRoutes.js";
+import { routeFor, routePath, useRoute } from "./consoleRoutes.js";
 import { MembersScreen } from "./membersScreen.js";
+import { OperatorConsole } from "./operatorConsole.js";
 import { OrganizationConsole } from "./organizationConsole.js";
 
 export const memberTokenTemplate = "wisp-embed-console";
@@ -50,6 +51,7 @@ function tokenOrganizationID(token: string): unknown {
 
 export interface ConsoleProps {
   serviceURL: string;
+  operatorOrganizationID?: string;
   fetch?: typeof globalThis.fetch;
   copilot?: CopilotSettings;
 }
@@ -72,11 +74,30 @@ export function Console(props: ConsoleProps) {
   );
 }
 
-function SignedInConsole({ serviceURL, fetch, copilot }: ConsoleProps) {
+function SignedInConsole({
+  serviceURL,
+  operatorOrganizationID,
+  fetch,
+  copilot,
+}: ConsoleProps) {
   const { getToken } = useAuth();
   const { organization } = useOrganization();
   const organizationID = organization?.id;
-  const [route, navigate] = useRoute(organizationID);
+  const [shownRoute, navigate] = useRoute(organizationID);
+  const operator =
+    organizationID !== undefined && organizationID === operatorOrganizationID;
+  const route = routeFor(shownRoute, operator);
+  const path = routePath(route);
+  useEffect(() => {
+    if (organizationID && path !== window.location.pathname) {
+      const { search, hash } = window.location;
+      window.history.replaceState(
+        { organizationID },
+        "",
+        `${path}${search}${hash}`,
+      );
+    }
+  }, [organizationID, path]);
   const tokens = useRef(getToken);
   tokens.current = getToken;
   const getCredential = async () => {
@@ -109,7 +130,14 @@ function SignedInConsole({ serviceURL, fetch, copilot }: ConsoleProps) {
       verification: verificationFor(serviceURL),
       fetch,
     });
-  if (organization) {
+  if (organization && operator) {
+    content = (
+      <div key={organization.id} className="console-view">
+        <OperatorConsole route={route} createClient={createClient} />
+        {route.view === "members" && <MembersScreen />}
+      </div>
+    );
+  } else if (organization) {
     content = (
       <div key={organization.id} className="console-view">
         <OrganizationConsole
@@ -135,7 +163,7 @@ function SignedInConsole({ serviceURL, fetch, copilot }: ConsoleProps) {
   }
   return (
     <div className="console">
-      <ConsoleSidebar route={route} navigate={navigate} />
+      <ConsoleSidebar route={route} navigate={navigate} operator={operator} />
       <main className="console-main">
         <div className="console-content-card">{content}</div>
       </main>

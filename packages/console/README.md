@@ -13,6 +13,7 @@ pnpm --filter @wisp-embed/console build
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `VITE_CLERK_PUBLISHABLE_KEY` | The Clerk instance's publishable key. The Console holds no Clerk secret key.                                  |
 | `VITE_SERVICE_URL`           | The Embed service. Attestation verification is off only when its host is `localhost`, `127.0.0.1` or `[::1]`. |
+| `VITE_OPERATOR_CLERK_ORGANIZATION_ID` | Optional. The Operators' Clerk Organization, the same value as the service's `OPERATOR_CLERK_ORGANIZATION_ID`. Its Members see the Operator views. |
 
 The service must list the Console's origin in `CONSOLE_ORIGINS` and set `MEMBER_JWT_ISSUER`, `MEMBER_JWKS_URL` and `MEMBER_JWT_AUDIENCE` (see the service README).
 
@@ -27,19 +28,31 @@ Each screen has its own path. The Console changes the path with the History API,
 | `/api-keys`                                | API keys                                 |
 | `/usage`                                   | Usage this month                         |
 | `/members`                                 | Clerk's Organization profile and members |
+| `/organizations`                           | Operator: every Organization             |
+| `/operator/usage`                          | Operator: usage of every Organization    |
 
 Any other path goes to `/assistants`. The host must serve `index.html` for each of these paths; `vite` and `vite preview` do. Clerk's sign-in and Organization profile use hash routing (`#/…`) inside these paths, and sign-in returns to the path that was open.
+
+## Operator views
+
+When the active Clerk Organization is `VITE_OPERATOR_CLERK_ORGANIZATION_ID`, the Console shows only the Operator views and the Members page, named Operators there. A customer Organization never shows them. The service checks every request, so hiding a view protects nothing by itself.
+
+- **Organizations** lists every Organization with its ID, monthly token limit, Clerk link and creation date. It creates an Organization from a name, a monthly token limit, the enrollment public key that the Organization's backend sends, and an optional Clerk Organization ID, then shows the Organization ID to send back. Each row edits the monthly limit and links a Clerk Organization. When the answer to a creation is lost, the Console reloads the list and asks the Operator to check it before creating again.
+- **Usage** shows the tokens of one UTC month per Organization, Assistant and model.
+
+The Operator never gets an API key or another Organization secret. Create the customer's Clerk Organization and invite its first Member in the Clerk dashboard, then link its `org_…` ID here.
 
 ## Hosting
 
 The Console is served from Vercel at `https://embed.usewisp.io`, as a project whose Root Directory is `packages/console`. `vercel.json` in this directory installs only the Console and its workspace dependencies, serves `index.html` for every path and forbids framing.
 
-The project needs two environment variables:
+The project needs these environment variables:
 
 | Variable                     | Value                                                                                                                                         |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `VITE_SERVICE_URL`           | `https://api.embed.usewisp.io`                                                                                                                |
 | `VITE_CLERK_PUBLISHABLE_KEY` | The publishable key of the Clerk instance named in the service's `MEMBER_JWT_ISSUER`.                                                         |
+| `VITE_OPERATOR_CLERK_ORGANIZATION_ID` | The `org_…` ID of "Wisp Operators", the same as the service's `OPERATOR_CLERK_ORGANIZATION_ID`. |
 Whoever can deploy this project can change the code Members run, and so reach what a Member can. Keep its access narrow.
 
 ## Clerk settings
@@ -59,6 +72,7 @@ Use a separate Clerk application for the Console, in development and in producti
 3. **Sign-up mode: Restricted**. People join only through an Organization invitation.
 4. **Organizations**: enabled; personal accounts off (_Membership required_); _Allow new members to create organizations_ off. Wisp's operator creates each Clerk Organization.
 5. **Roles**: keep `org:admin` as the Creator role. Clerk requires `org:sys_profile:delete` on the Creator role, so it cannot be the Member role. Nobody holds `org:admin`, because users cannot create Organizations and the operator creates them without a creator. Set `org:member` as the default role for new members. On `org:member`, enable only _Read members_ (`org:sys_memberships:read`) and _Manage members_ (`org:sys_memberships:manage`). Every Member can then invite and remove Members, and no Member has more authority than another.
+6. **Operators**: create one Clerk Organization named "Wisp Operators", invite only Wisp's Operators, and require multi-factor authentication for its Members. Put its `org_…` ID in the service's `OPERATOR_CLERK_ORGANIZATION_ID` and in `VITE_OPERATOR_CLERK_ORGANIZATION_ID`. Never link it to an Organization; the service refuses it.
 6. **Paths**: set the home URL and the after-sign-up URL to the Console's origin. The invitation link opens Clerk's Account Portal, which cannot redirect to the Console without these paths.
 
 ## Provisioning an Organization

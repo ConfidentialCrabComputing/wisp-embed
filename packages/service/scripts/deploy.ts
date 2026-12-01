@@ -1,6 +1,6 @@
 /**
  * One production deploy of the Embed service, from the stop of the old image
- * to the new image answering (docs/embed-mvp/30-production-deploy-on-chain-kms.md).
+ * to the new image answering.
  *
  *   tsx scripts/deploy.ts --image-digest sha256:<hex>
  *

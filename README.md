@@ -21,4 +21,4 @@ The four published packages are licensed under Apache-2.0; each carries its own
 
 ## Contributions
 
-We do not accept external pull requests. Report security issues privately.
+We do not accept external pull requests. Report security issues privately, see [`SECURITY.md`](SECURITY.md).

@@ -5,5 +5,5 @@
     "types": ["node"],
     "jsx": "react-jsx"
   },
-  "include": ["src", "tests", "vitest.config.ts", "vitest.react18.config.ts"]
+  "include": ["src", "tests", "examples", "vitest.config.ts", "vitest.react18.config.ts"]
 }

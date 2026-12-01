@@ -25,6 +25,7 @@ import { encryptEnvVars } from "@phala/dstack-sdk/encrypt-env-vars";
 import { verifyEnvEncryptPublicKeyLegacy } from "@phala/dstack-sdk/verify-env-encrypt-public-key";
 import { embedPinsURL } from "../../sdk/src/embedPins.js";
 import { capturePinSet, signPinSet } from "./embedPins.js";
+import { imageBuild } from "./imageBuild.js";
 
 const handshakeWaitMs = 30_000;
 const pinsMarginMs = 120_000;
@@ -302,6 +303,7 @@ async function main(): Promise<void> {
   if (!/^sha256:[0-9a-f]{64}$/.test(digest)) {
     throw new Error("--image-digest sha256:<64 hex> is required");
   }
+  const build = await imageBuild(image, digest);
   const compose = readFileSync("deploy/phala/docker-compose.yml", "utf8").replaceAll("__IMAGE__", `${image}@${digest}`);
   if (compose.includes("REPLACE_ME")) {
     throw new Error("the compose still has a placeholder");
@@ -348,8 +350,8 @@ async function main(): Promise<void> {
   if (!allowed && !gh(["release", "view", tag]).ok) {
     writeFileSync(`${outDirectory}/app-compose.json`, `${JSON.stringify(manifest, null, 2)}\n`);
     writeFileSync(`${outDirectory}/docker-compose.pinned.yml`, compose);
-    const notes = [`Compose hash \`${composeHash}\``, `Image \`${image}@${digest}\``, `Source ${process.env.GITHUB_SHA ?? "unknown"}`, `Build ${process.env.RUN_URL ?? "unknown"}`].join("\n\n");
-    const created = gh(["release", "create", tag, "--target", process.env.GITHUB_SHA ?? "main", "--title", `Compose ${composeHash.slice(0, 12)}`, "--notes", notes, `${outDirectory}/app-compose.json`, `${outDirectory}/docker-compose.pinned.yml`]);
+    const notes = [`Compose hash \`${composeHash}\``, `Image \`${image}@${digest}\``, `Source ${build.revision}`, `Build ${build.runURL}`].join("\n\n");
+    const created = gh(["release", "create", tag, "--target", build.revision, "--title", `Compose ${composeHash.slice(0, 12)}`, "--notes", notes, `${outDirectory}/app-compose.json`, `${outDirectory}/docker-compose.pinned.yml`]);
     if (!created.ok) {
       throw new Error(`could not publish the release ${tag}: ${created.out}`);
     }

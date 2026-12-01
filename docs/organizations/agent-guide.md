@@ -1,0 +1,460 @@
+---
+description: "One self-contained file for an AI coding agent: what to ask, the security rules, the full code, the API reference and the final checks."
+sidebar_label: "For AI coding agents"
+---
+
+# Wisp Embed: integration guide for AI coding agents
+
+This file is written for an AI coding agent that integrates Wisp Embed into an Organization's product. It is self-contained: an agent can follow it without reading anything else. Humans can read it too; the longer versions are [quick-start.md](quick-start.md), [integration-requirements.md](integration-requirements.md) and [guarantee.md](guarantee.md).
+
+**Agent: read this whole file before writing code.** The rules in [Hard rules](#hard-rules) are security requirements that the service does not check. Breaking one does not fail any test; it silently removes the privacy guarantee the Organization is paying for. When this file and your habits disagree, follow this file.
+
+## What you are building
+
+Wisp Embed puts an AI assistant panel inside the Organization's web product. Conversations are processed in attested TEEs and stored encrypted; the browser SDK verifies the service's attestation before sending anything.
+
+Three parts, and only these three:
+
+1. **Backend (the Organization's server).** Holds the API key. Enrolls once, configures Assistants, and mints a short-lived Session Token for the signed-in user on request. Uses `@usewisp/embed-server`.
+2. **Frontend (the Organization's React app).** Shows the panel, asks the backend for Session Tokens, runs Client Tools in the user's browser session. Uses `@usewisp/embed-react`.
+3. **Assistant configuration.** A JSON document per Assistant (prompt, model, tools, limits, retention, origins), saved through the backend's encrypted API client. One Assistant for staging, one for production.
+
+Terms: an **Organization** is the customer company; an **End User** is a signed-in user of the Organization's product; an **Assistant** is one configured assistant; a **Conversation** is one chat; a **Turn** is one request to the model; a **Client Tool** is a function the model can ask the browser to run; a **Prompt Variable** is a per-End-User value filled into the prompt template.
+
+## Ask the human first
+
+Stop and ask for anything below that the project does not already answer. Do not invent values.
+
+| You need | Why | Where it comes from |
+|---|---|---|
+| The Organization ID | Enrollment needs it | Wisp's operator, after the human sends them the enrollment **public** key you generate in step 1 |
+| Where secrets are stored | The API key and the enrollment private key must never be in code, the repo or the browser | The project's secret store (environment, vault, KMS) |
+| How the backend knows the signed-in user | The End User ID must come from the backend's own session | The project's existing auth |
+| Which user fields the assistant may know | They become Prompt Variables, and the End User can read them | The human; keep it minimal |
+| The exact origins of staging and production | Requests from other origins are refused | The deployment, e.g. `https://app.example.com` |
+| Which actions the assistant may take, and which ones change something | Each becomes a Client Tool; each side-effecting one needs a confirmation card | The human |
+| Retention in minutes (at least 15) | How long a Conversation is kept after its last message | The human |
+| Whether dictation is wanted | It needs the microphone and a `dictation: true` Assistant | The human |
+
+## Hard rules
+
+Each rule is a requirement for the guarantee. None is enforced by the service.
+
+1. **MUST NOT** put the API key (`wek_…`) or the enrollment private key in frontend code, a bundle, a public environment variable (`NEXT_PUBLIC_*`, `VITE_*`, `REACT_APP_*`), logs or the repository.
+2. **MUST** derive `endUserID` and every Prompt Variable on the backend from the authenticated session. **MUST NOT** read them from the request body, query string, headers or anything else the browser sends. The service trusts whatever End User ID the backend names; taking it from the browser lets any user read anyone's history.
+3. **MUST** show the End User a confirmation card before any Client Tool with a side effect (create, update, delete, send, pay, invite, share) runs. The card shows the call's actual arguments, not a summary written by the model. If the user declines, throw `ToolDeclined` and do nothing.
+4. **MUST** call the Organization's own API from Client Tool handlers as the signed-in user, so that API checks permissions on every call exactly as it does for the normal UI. **MUST NOT** treat the tool list, the prompt or the model as a permission check.
+5. **MUST NOT** put secrets, internal URLs, other users' data or confidential rules in the prompt template or Prompt Variables. Assume every End User can make the model repeat its whole prompt.
+6. **MUST** return from a Client Tool only what the model needs. Fields the user may not see, other users' data and secrets stay out of tool results.
+7. **MUST** render assistant replies as plain text, or as Markdown **without raw HTML and without loading images or any other resource from outside the Organization's origins**. Links stay links the user clicks. Never use `dangerouslySetInnerHTML` on reply text.
+8. **MUST NOT** send the arguments of a read-only Client Tool (search, lookup, preview) to any third party (external search, analytics, logging SaaS). Send them only to the Organization's own API.
+9. **MUST** keep only trusted scripts on the pages that host the panel. Any script there (tag managers, analytics, chat widgets) runs as the End User and can read the Session Token and the Conversations.
+10. **MUST NOT** set `verification="off"` outside local development. The SDK accepts it only on `localhost`, `127.0.0.1` or `[::1]`; production code must not pass it at all.
+11. **MUST** remount the provider when the signed-in user changes (`key={endUserID}`), so nothing carries over between users.
+12. **MUST NOT** tell End Users that voice features served by another provider (a voice call, a speech API) have these guarantees. Only dictation through `useDictation` does.
+
+## Step 1. Enrollment key pair (backend, once)
+
+Run once, on the backend or a trusted machine. Store `privateKey` in the secret store. Give **only** `publicKey` to the human, who sends it to Wisp's operator; the operator answers with the Organization ID.
+
+```ts
+import { generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
+
+const { publicKey, privateKey } = generateEnrollmentKeyPair();
+```
+
+## Step 2. Enroll and check (backend, once)
+
+`enrollBackend` gets the Organization's first full-access API key through the attested channel and hands it to `save` at once. `checkOnlyKey` then proves that no other API key is registered for this Organization, so the operator did not keep one when creating it. Use the key only after the check passes. If the check fails on a network error, run it again with the saved key; do not enroll again. If it throws the "never received" error, stop and tell the human: the Organization must not be used.
+
+If `enroll` throws `EnrollmentFailed` after sending (the answer was lost), keep `error.requestID`, enroll again, and pass the lost request IDs to `checkOnlyKey`.
+
+**If a credential leaks**, rotate the enrollment key with a new key pair and `revokeOtherKeys: true`; without that flag the leaked keys stay valid. Only the calling key survives, so call from a full-access key that did not leak:
+
+```ts
+const newKeyPair = generateEnrollmentKeyPair();
+await saveToSecretStore(newKeyPair.privateKey);
+const body = { enrollmentPublicKey: newKeyPair.publicKey, revokeOtherKeys: true };
+await expectStatus(await server.request({ method: "PUT", path: "/v1/enrollment-public-key", body }), 204, "Rotating the enrollment key");
+```
+
+`expectStatus` is in the backend code below; `saveToSecretStore` is the project's own. If the rotation throws, the leaked credentials are still valid: stop and tell the human.
+
+- Stolen enrollment private key: call with the full-access key the backend holds.
+- Leaked full-access key, and it is the one the backend holds: enroll again first with the private key, which is still safe, and call with that new key.
+- Both leaked: stop and tell the human; the Organization needs a new one from Wisp.
+- A Session Token minted with a leaked key before the rotation still works for up to 15 minutes.
+
+## Step 3. Configure the Assistants (backend)
+
+Create two Assistants with the same document except `name` and `allowedOrigins`, one for staging and one for production. Store both `assistantID`s in the backend's configuration. To change an Assistant later, change staging first, test, then apply the same change to production with `replaceAssistant`. There are no versions: keep the documents in the repository.
+
+## Step 4. Session Token endpoint (backend)
+
+Add `POST /api/wisp/session-token` (any path works) behind the project's existing authentication. It mints a token for the signed-in user and returns the **whole** minted object as JSON. Keep one `ServerClient` per process.
+
+## Backend code
+
+Adapt names, keep the logic. This is the type-checked file `packages/server/examples/quickStartBackend.ts`:
+
+```ts
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
+import { enroll } from "@usewisp/embed-server/enrollment";
+import { createServerClient } from "@usewisp/embed-server/serverClient";
+import type { ServerClient } from "@usewisp/embed-server/serverClient";
+
+export const serviceURL = "https://api.embed.usewisp.io";
+
+export interface ReceivedKey {
+  keyID: string;
+  key: string;
+  requestID: string;
+}
+
+interface ListedKey {
+  keyID: string;
+  name: string;
+}
+
+async function expectStatus(answer: Response | { failure: string }, status: number, action: string): Promise<Response> {
+  if (!(answer instanceof Response)) {
+    throw new Error(`${action} failed: ${answer.failure}`);
+  }
+  if (answer.status !== status) {
+    await answer.body?.cancel();
+    throw new Error(`${action} failed with HTTP ${answer.status}`);
+  }
+  return answer;
+}
+
+async function revokeLostKeys(server: ServerClient, apiKeys: ListedKey[], lostRequestIDs: string[]): Promise<ListedKey[]> {
+  const lost = apiKeys.filter((apiKey) => lostRequestIDs.some((requestID) => apiKey.name.endsWith(requestID.slice(0, 16))));
+  for (const apiKey of lost) {
+    await expectStatus(await server.request({ method: "DELETE", path: `/v1/api-keys/${apiKey.keyID}` }), 204, "Revoking a lost key");
+  }
+  return apiKeys.filter((apiKey) => !lost.includes(apiKey));
+}
+
+export async function enrollBackend(organizationID: string, privateKey: string, save: (received: ReceivedKey) => Promise<void>): Promise<ReceivedKey> {
+  const enrolled = await enroll({ serviceURL, organizationID, privateKey, name: "acme-backend" });
+  const received = { keyID: enrolled.apiKey.keyID, key: enrolled.apiKey.key, requestID: enrolled.requestID };
+  await save(received);
+  return received;
+}
+
+export async function checkOnlyKey(received: ReceivedKey, lostRequestIDs: string[] = []): Promise<void> {
+  const server = createServerClient({ serviceURL, apiKey: received.key });
+  try {
+    const answer = await expectStatus(await server.request({ method: "GET", path: "/v1/api-keys" }), 200, "Listing the API keys");
+    const { apiKeys } = (await answer.json()) as { apiKeys: ListedKey[] };
+    const remaining = await revokeLostKeys(server, apiKeys, lostRequestIDs);
+    if (remaining.some((apiKey) => apiKey.keyID !== received.keyID)) {
+      throw new Error("The Organization holds a key this backend never received. Do not use it; ask for a new Organization.");
+    }
+  } finally {
+    server.close();
+  }
+}
+
+export function helpAssistant(name: string, origin: string) {
+  return {
+    name,
+    prompt: { template: "You help {{firstName}} use the Acme project tracker. Decline anything unrelated to it.", variables: ["firstName"] },
+    model: "qwen3-8-27b",
+    limits: { tokensPerEndUserPerDay: 100000, concurrentTurnsPerEndUser: 1 },
+    retentionMinutes: 60,
+    allowedOrigins: [origin],
+    dictation: true,
+    clientTools: [
+      {
+        name: "createTask",
+        description: "Creates a task in one project. The End User confirms it first.",
+        parameters: {
+          type: "object",
+          properties: { projectID: { type: "string" }, title: { type: "string", minLength: 1, maxLength: 200 } },
+          required: ["projectID", "title"],
+          additionalProperties: false,
+        },
+        timeoutSeconds: 120,
+      },
+    ],
+  };
+}
+
+export type AssistantDocument = ReturnType<typeof helpAssistant>;
+
+export async function createAssistant(server: ServerClient, document: AssistantDocument): Promise<string> {
+  const answer = await expectStatus(await server.request({ method: "POST", path: "/v1/assistants", body: document }), 201, "Creating the Assistant");
+  const { assistantID } = (await answer.json()) as { assistantID: string };
+  return assistantID;
+}
+
+export async function replaceAssistant(server: ServerClient, assistantID: string, document: AssistantDocument): Promise<void> {
+  const answer = await expectStatus(await server.request({ method: "PUT", path: `/v1/assistants/${assistantID}`, body: document }), 200, "Saving the Assistant");
+  await answer.body?.cancel();
+}
+
+export async function setUpAssistants(apiKey: string): Promise<{ staging: string; production: string }> {
+  const server = createServerClient({ serviceURL, apiKey });
+  try {
+    const staging = await createAssistant(server, helpAssistant("help-staging", "https://staging.acme.example"));
+    const production = await createAssistant(server, helpAssistant("help-production", "https://app.acme.example"));
+    return { staging, production };
+  } finally {
+    server.close();
+  }
+}
+
+export interface SignedInUser {
+  userID: string;
+  firstName: string;
+}
+
+export async function sessionTokenFor(server: ServerClient, assistantID: string, user: SignedInUser): Promise<SessionToken> {
+  return server.mintSessionToken({ assistantID, endUserID: user.userID, promptVariables: { firstName: user.firstName } });
+}
+
+export async function answerSessionTokenRequest(server: ServerClient, assistantID: string, user: SignedInUser | undefined): Promise<Response> {
+  if (!user) {
+    return new Response(null, { status: 401 });
+  }
+  const token = await sessionTokenFor(server, assistantID, user);
+  return new Response(JSON.stringify(token), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+}
+```
+
+## Step 5. The panel (frontend)
+
+Wrap the panel in `ConversationProvider` with `key={endUserID}`. `getSessionToken` calls the backend endpoint and returns the parsed `SessionToken` object, not a string. Implement `confirmTask` as the project's own confirmation card and `createTask` as a call to the project's own API.
+
+This is the type-checked file `packages/react/examples/quickStartPanel.tsx`:
+
+```tsx
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
+import { ToolDeclined } from "@usewisp/embed-sdk/toolRound";
+import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
+import { useConversation } from "@usewisp/embed-react/useConversation";
+import { useConversationClientTool } from "@usewisp/embed-react/useConversationClientTool";
+import { useDictation } from "@usewisp/embed-react/useDictation";
+
+const serviceURL = "https://api.embed.usewisp.io";
+
+export interface TaskDraft {
+  projectID: string;
+  title: string;
+}
+
+export interface PanelProps {
+  endUserID: string;
+  assistantID: string;
+  confirmTask: (draft: TaskDraft, signal: AbortSignal) => Promise<boolean>;
+  createTask: (draft: TaskDraft, signal: AbortSignal) => Promise<{ taskID: string }>;
+}
+
+async function getSessionToken(): Promise<SessionToken> {
+  const response = await fetch("/api/wisp/session-token", { method: "POST", credentials: "same-origin" });
+  if (!response.ok) {
+    throw new Error(`Session Token request failed with HTTP ${response.status}`);
+  }
+  return sessionTokenSchema.parse(await response.json());
+}
+
+function waitingUntil(retryAt: string | undefined): boolean {
+  return retryAt !== undefined && Date.parse(retryAt) > Date.now();
+}
+
+function taskDraftOf(args: Record<string, unknown>): TaskDraft {
+  return { projectID: String(args.projectID), title: String(args.title) };
+}
+
+export function HelpPanel(props: PanelProps) {
+  return (
+    <ConversationProvider key={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+      <Chat confirmTask={props.confirmTask} createTask={props.createTask} />
+    </ConversationProvider>
+  );
+}
+
+function Chat(props: Pick<PanelProps, "confirmTask" | "createTask">) {
+  const { status, retryAt, messages, reply, isReplying, startSession, sendUserMessage, getID } = useConversation();
+  const dictation = useDictation();
+  const [draft, setDraft] = useState("");
+
+  useConversationClientTool("createTask", async (args, { signal }) => {
+    const task = taskDraftOf(args);
+    if (!(await props.confirmTask(task, signal))) {
+      throw new ToolDeclined();
+    }
+    return props.createTask(task, signal);
+  });
+
+  const [, setClock] = useState(0);
+  useEffect(() => {
+    const delayMs = Date.parse(retryAt ?? "") - Date.now();
+    if (!(delayMs > 0)) {
+      return;
+    }
+    const timer = setTimeout(() => setClock(Date.now()), delayMs);
+    return () => clearTimeout(timer);
+  }, [retryAt]);
+
+  useEffect(() => {
+    if (dictation.text) {
+      setDraft(dictation.text);
+    }
+  }, [dictation.text]);
+
+  const send = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!getID()) {
+      startSession();
+    }
+    const text = draft;
+    setDraft("");
+    await sendUserMessage(text);
+  };
+
+  const dictate = async () => {
+    if (dictation.status === "recording") {
+      dictation.stop();
+      return;
+    }
+    await dictation.start();
+  };
+
+  if (status === "attestation_failed") {
+    return <p>The assistant could not verify its server and stopped. Reload the page to try again.</p>;
+  }
+  return (
+    <section>
+      {messages.map((message) => (
+        <p key={message.key}>{message.text}</p>
+      ))}
+      {isReplying && <p>{reply}</p>}
+      <form onSubmit={send}>
+        <textarea value={draft} onChange={(event) => setDraft(event.target.value)} />
+        <button type="button" onClick={dictate}>
+          Dictate
+        </button>
+        <button type="submit" disabled={isReplying || draft.length === 0 || waitingUntil(retryAt)}>
+          Send
+        </button>
+      </form>
+    </section>
+  );
+}
+```
+
+## Reference
+
+### Packages and imports
+
+The packages are not published to npm yet; they live in the Wisp Embed repository (pnpm workspace, TypeScript source exports). Use only these import paths; there is no root import and no barrel file.
+
+| Import | What |
+|---|---|
+| `@usewisp/embed-server/enrollment` | `generateEnrollmentKeyPair()`, `enroll({ serviceURL, organizationID, privateKey, name? })`, `EnrollmentFailed` |
+| `@usewisp/embed-server/serverClient` | `createServerClient({ serviceURL, apiKey })` → `{ mintSessionToken({ assistantID, endUserID, promptVariables? }), request({ method, path, body? }), close() }`; `MintFailed` |
+| `@usewisp/embed-react/conversationProvider` | `ConversationProvider` props: `serviceURL`, `assistantID`, `getSessionToken`, `onMessage?`, `onStatusChange?`, `onError?` |
+| `@usewisp/embed-react/useConversation` | `status`, `retryAt`, `messages`, `reply`, `isReplying`, `startSession()`, `sendUserMessage(text, { images? })`, `sendContextualUpdate(text)`, `listConversations()`, `deleteConversation(id)`, `getID()`, `endSession()` |
+| `@usewisp/embed-react/useConversationClientTool` | `useConversationClientTool(name, async (args, { signal }) => result)` |
+| `@usewisp/embed-react/useDictation` | `status`, `text`, `start()`, `stop()`, `cancel()` |
+| `@usewisp/embed-sdk/toolRound` | `ToolDeclined` |
+| `@usewisp/embed-protocol/sessionToken` | `sessionTokenSchema`, `SessionToken` (`{ token, expiresIn, expiresAt? }`) |
+
+Service URL: `https://api.embed.usewisp.io`.
+
+### Assistant document
+
+```json
+{
+  "name": "help-staging",
+  "prompt": { "template": "You help {{firstName}} use the Acme project tracker.", "variables": ["firstName"] },
+  "model": "qwen3-8-27b",
+  "limits": { "tokensPerEndUserPerDay": 100000, "concurrentTurnsPerEndUser": 1, "imageBytes": 2097152, "imagesPerMessage": 5 },
+  "retentionMinutes": 60,
+  "allowedOrigins": ["https://staging.example.com"],
+  "dictation": false,
+  "clientTools": [{ "name": "createTask", "description": "…", "parameters": { "type": "object", "properties": {} }, "timeoutSeconds": 30 }]
+}
+```
+
+- `name`: 1 to 100 characters. No text field may contain a NUL character; the whole document is at most 256 KB.
+- `prompt.template`: 1 character to 32 KB. `prompt.variables`: at most 50 unique camelCase names of at most 64 characters. Every `{{name}}` is declared in `variables` and every declared variable is used; `{{ name }}` with spaces or `{{{name}}}` is refused.
+- `model`: an ID from `GET /v1/models`; optional on create (the default model is stored), required when replacing.
+- `limits`: `tokensPerEndUserPerDay` 1 to 1,000,000,000 and `concurrentTurnsPerEndUser` 1 to 100 are required; `imageBytes` 1 byte to 10 MB (default 2 MB) and `imagesPerMessage` 0 to 20 (default 5, 0 for none) are optional.
+- `retentionMinutes`: 15 to 5,256,000. Never 0.
+- `allowedOrigins`: exact `https://host[:port]`, unique, at most 50; `http://` only on localhost.
+- `clientTools`: at most 128. `name` 1 to 64 of `A-Za-z0-9_-`, unique in the Assistant; `description` 1 to 1,024 characters; `timeoutSeconds` 1 to 120 (default 30), and it must cover the user's confirmation.
+- `parameters`: a JSON Schema (draft 2020-12) with `type: "object"`, at most 16 KB and 64 levels deep. Refused: `$ref`, `$dynamicRef`, `$recursiveRef`, `$dynamicAnchor`, `$recursiveAnchor`, `uniqueItems`, `contains`, `patternProperties`, `unevaluatedProperties`, `$async`, and objects or arrays inside `const` or `enum`. `pattern` uses RE2: no backreferences, no lookarounds, write `\x{XXXX}` instead of `\uXXXX`; all patterns of the Assistant together compile to at most 50,000 RE2 instructions, and a counted repetition such as `{0,1000}` costs that many copies. `format` is not checked, and unknown keywords are ignored, so spell keywords correctly.
+- When a saved change takes effect: the prompt, model and tools from the next Turn, in running Conversations too; allowed origins and the dictation switch from the next browser request; retention at the next retention sweep, for existing Conversations too.
+
+### Backend routes (through `server.request`, never plain HTTP)
+
+| Method and path | Answer |
+|---|---|
+| `GET /v1/models` | `{ models: [{ modelID, label, default, images, price, regions }] }` |
+| `POST /v1/assistants` | 201 `{ assistantID, … }` |
+| `GET /v1/assistants`, `GET /v1/assistants/{assistantID}` | The Assistants and their documents |
+| `PUT /v1/assistants/{assistantID}` | 200; replaces the whole document |
+| `DELETE /v1/assistants/{assistantID}` | 204; deletes its Conversations too |
+| `GET /v1/api-keys` | `{ apiKeys: [{ keyID, name, assistantIDs, createdAt, lastUsedAt }] }` |
+| `POST /v1/api-keys` `{ name, assistantIDs? }` | 201 with `key`, shown once |
+| `DELETE /v1/api-keys/{keyID}` | 204 |
+| `PUT /v1/enrollment-public-key` `{ enrollmentPublicKey, revokeOtherKeys? }` | 204 |
+| `POST /v1/assistants/{assistantID}/end-user-conversations/search` `{ endUserID }` | Conversation IDs, dates and message counts; never content |
+| `POST /v1/assistants/{assistantID}/end-user-conversations/delete` `{ endUserID, conversationIDs? }` | `{ deletedCount }` |
+
+`request` returns a `Response`, or an object with `failure` when the channel failed. Check both.
+
+### Statuses (`useConversation().status`)
+
+| Status | Meaning | What the UI does |
+|---|---|---|
+| `connecting`, `connected` | Normal | — |
+| `disconnected` | No session yet | Show the input |
+| `limit` | A token or concurrency limit was reached | Show a message; disable Send until `retryAt` |
+| `unavailable` | Transient network or service failure | Disable Send until `retryAt` if set; the next send tries again |
+| `error` | A request failed | Show it; let the user retry |
+| `attestation_failed` | The service's attestation did not verify | Stop. Tell the user and offer a page reload. Never offer a way around it |
+
+### Limits to design for
+
+- A message is at most 16 KB of text.
+- A dictation clip is 0.5 seconds to 2 minutes and at most 4 MB.
+- A Session Token lives 15 minutes; the SDK renews it two minutes before expiry by calling `getSessionToken` again.
+- A deploy makes the service unavailable for about two and a half minutes.
+
+## Before you say you are done
+
+Check each line, and report the result to the human.
+
+- [ ] `grep` the frontend source and build output for `wek_`, `apiKey`, `privateKey` and `PRIVATE KEY`: nothing found.
+- [ ] Search the whole project, including backend code, config, test fixtures and git history, for real credential values: an API key (`wek_` followed by a long random string) or a PEM block (`-----BEGIN PRIVATE KEY-----`). Mentions of the prefix in docs or code are fine; an actual key is not. The API key and private key are read from the secret store, and no code logs them, a minted Session Token or a request body sent to Wisp.
+- [ ] No UI text, help page or marketing copy you wrote says that a voice feature on another provider has the Wisp Embed guarantee.
+- [ ] The Session Token endpoint rejects unauthenticated requests, and reads `endUserID` and Prompt Variables only from the server-side session.
+- [ ] Every side-effecting Client Tool awaits a confirmation card that renders the real arguments, and throws `ToolDeclined` on refusal.
+- [ ] Every Client Tool handler calls the Organization's API with the user's own credentials; no handler sends arguments to a third party.
+- [ ] Replies are rendered as text, or as Markdown with raw HTML disabled and no external images or resources.
+- [ ] No `verification` prop in production code.
+- [ ] The provider has `key={endUserID}`.
+- [ ] `attestation_failed` shows a stop message with a reload, and nothing else.
+- [ ] Staging and production use different Assistants, and the Assistant documents are in the repository.
+- [ ] The prompt template and every Prompt Variable hold nothing the End User may not read: no secret, internal URL, other user's data or confidential rule.
+- [ ] Every Client Tool result holds only what the model needs; no field the user may not see.
+- [ ] The pages that host the panel load only scripts the human has approved; list them in your report.
+- [ ] No reply text reaches `dangerouslySetInnerHTML`, and no Markdown renderer loads images or resources from other origins.
+- [ ] Account deletion in the product also calls `end-user-conversations/delete` for each Assistant.
+- [ ] The enrollment check (`checkOnlyKey`) ran and passed, or the human was told why not.
+
+## What not to claim
+
+When writing UI copy, docs or marketing for the Organization, stay within what [guarantee.md](guarantee.md) says. In particular:
+
+- The Organization's own backend can act as any of its End Users. Do not write that "nobody at your company can read your conversations".
+- Chat model providers are not verified by Wisp today; the verified chain ends at wisp-proxy for chat. Do not write that every step is verified.
+- Only dictation through this SDK has the guarantee. Other voice features do not.
+- Provider regions are not published. Do not name a region.

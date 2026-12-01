@@ -51,7 +51,6 @@ jobs:
           EMBED_PINS_PRIVATE_KEY: ${{ secrets.EMBED_PINS_PRIVATE_KEY }}
           EMBED_PINS_PUBLISH_TOKEN: ${{ secrets.EMBED_PINS_PUBLISH_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: packages/service/node_modules/.bin/tsx packages/service/scripts/deploy.ts --image-digest "$IMAGE_DIGEST"
 
       # The trace proves the two waits; the attestation is what the pins came from.

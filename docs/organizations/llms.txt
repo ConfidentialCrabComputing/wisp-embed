@@ -1,0 +1,19 @@
+# Wisp Embed
+
+> An AI assistant panel for an Organization's web product. The browser verifies the Embed service's TEE before sending anything, the service verifies wisp-proxy's, and Conversations are stored encrypted with keys that exist only inside the service. For chat, the verified chain ends at wisp-proxy: model providers are not verified yet.
+
+This file lists the Organization documentation of Wisp Embed following the llmstxt.org standard. Every page is plain Markdown. An AI agent integrating Wisp Embed should start with the agent guide, which is self-contained.
+
+## Integrate
+
+- [Integration guide for AI coding agents](agent-guide.md): Everything an AI coding agent needs to integrate Wisp Embed in one file: what to ask the human, the security rules, the full backend and React code, the API reference and the checks before calling it done.
+- [Quick start](quick-start.md): Enroll the backend, configure staging and production Assistants, mint Session Tokens and connect the React SDK.
+- [Integration requirements](integration-requirements.md): The six things an Organization must do for the guarantee to hold, none of them enforced by the service, each with the reason it matters.
+
+## Security
+
+- [The Wisp Embed guarantee](guarantee.md): What Wisp Embed guarantees about an End User's Conversations, who can see what, how to check it, and where it stops.
+
+## Optional
+
+- [Release checklist](release-checklist.md): The checks Wisp runs before publishing these pages and after every deploy that changes what they describe.

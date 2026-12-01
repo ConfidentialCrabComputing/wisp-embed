@@ -132,6 +132,7 @@ const environmentSchema = z.object({
   MEMBER_JWKS_URL: endpoint.optional(),
   MEMBER_JWT_AUDIENCE: z.string().min(1).optional(),
   CONSOLE_ORIGINS: consoleOrigins.optional(),
+  OPERATOR_CLERK_ORGANIZATION_ID: z.string().regex(/^org_[A-Za-z0-9]+$/).optional(),
 }).superRefine((values, context) => {
   if (values.PROXY_ATTESTATION === "off" && isRemote(values.PROXY_URL)) {
     context.addIssue({ code: "custom", path: ["PROXY_ATTESTATION"], message: "off only when PROXY_URL is on 127.0.0.1, localhost or [::1]" });
@@ -154,6 +155,9 @@ const environmentSchema = z.object({
     }
   }
   const memberSettings = { MEMBER_JWT_ISSUER: values.MEMBER_JWT_ISSUER, MEMBER_JWKS_URL: values.MEMBER_JWKS_URL, MEMBER_JWT_AUDIENCE: values.MEMBER_JWT_AUDIENCE, CONSOLE_ORIGINS: values.CONSOLE_ORIGINS };
+  if (values.OPERATOR_CLERK_ORGANIZATION_ID !== undefined && Object.values(memberSettings).some((value) => value === undefined)) {
+    context.addIssue({ code: "custom", path: ["OPERATOR_CLERK_ORGANIZATION_ID"], message: "needs the Member settings" });
+  }
   if (Object.values(memberSettings).some((value) => value !== undefined)) {
     for (const [name, value] of Object.entries(memberSettings)) {
       if (value === undefined) {
@@ -183,7 +187,7 @@ export interface ServiceConfig {
   knowledgeMinScore: number;
   knowledgeCacheBytes: number;
   transcription: TranscriptionSettings;
-  memberAuth?: { issuer: string; jwksURL: string; audience: string; origins: ReadonlySet<string> };
+  memberAuth?: { issuer: string; jwksURL: string; audience: string; origins: ReadonlySet<string>; operatorOrganizationID?: string };
 }
 
 function proxyAttestation(values: z.infer<typeof environmentSchema>): ProxyAttestationSettings | "off" {
@@ -237,7 +241,7 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     config.silent = true;
   }
   if (values.MEMBER_JWT_ISSUER && values.MEMBER_JWKS_URL && values.MEMBER_JWT_AUDIENCE && values.CONSOLE_ORIGINS) {
-    config.memberAuth = { issuer: values.MEMBER_JWT_ISSUER, jwksURL: values.MEMBER_JWKS_URL, audience: values.MEMBER_JWT_AUDIENCE, origins: values.CONSOLE_ORIGINS };
+    config.memberAuth = { issuer: values.MEMBER_JWT_ISSUER, jwksURL: values.MEMBER_JWKS_URL, audience: values.MEMBER_JWT_AUDIENCE, origins: values.CONSOLE_ORIGINS, operatorOrganizationID: values.OPERATOR_CLERK_ORGANIZATION_ID };
   }
   return config;
 }

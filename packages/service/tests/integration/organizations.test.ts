@@ -73,6 +73,7 @@ describe("the operator path", () => {
   it("keeps sign-up closed: the only route that creates an Organization is the operator's, and no operator token disables it", async () => {
     const routes = await routeInventory();
     expect([...new Set(routes)]).toEqual([
+      "GET /v1/operator/organizations",
       "POST /v1/operator/organizations",
       "PUT /v1/operator/organizations/:organizationID/monthly-token-limit",
       "PUT /v1/operator/organizations/:organizationID/clerk-organization",

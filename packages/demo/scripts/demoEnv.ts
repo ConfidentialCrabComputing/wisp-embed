@@ -16,7 +16,7 @@ type EnvName =
   | (typeof scriptedNames)[number]
   | (typeof realModelNames)[number];
 
-export type DemoEnv = Record<EnvName, string>;
+export type DemoEnv = Record<EnvName, string> & { OPERATOR_CLERK_ORG: string };
 
 export interface DemoOptions {
   env: DemoEnv;
@@ -58,6 +58,7 @@ export function readDemoOptions(args: string[]): DemoOptions {
     env: {
       PROXY_URL: "",
       PROXY_SERVICE_CREDENTIAL: "",
+      OPERATOR_CLERK_ORG: String(parsed.OPERATOR_CLERK_ORG ?? ""),
       ...env,
     } as DemoEnv,
     realModel,

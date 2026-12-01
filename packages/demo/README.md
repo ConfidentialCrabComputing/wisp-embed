@@ -84,6 +84,7 @@ Names only; never commit the values.
 | `MEMBER_JWT_ISSUER`, `MEMBER_JWKS_URL`, `MEMBER_JWT_AUDIENCE`, `CONSOLE_ORIGINS` | both                                             | the service's Member sign-in (Console)                                                                |
 | `VITE_CLERK_PUBLISHABLE_KEY`                                                     | both                                             | the Console's Clerk application                                                                       |
 | `CLERK_LINKED_ORG`                                                               | both                                             | the Clerk Organization the demo Organization is linked to, so its Members see it in the Console       |
+| `OPERATOR_CLERK_ORG`                                                             | both, optional                                   | the Operators' Clerk Organization: its Members see the Operator views in the Console                  |
 | `PROXY_URL`                                                                      | real                                             | the wisp-proxy origin                                                                                 |
 | `PROXY_SERVICE_CREDENTIAL`                                                       | real                                             | the Embed service credential that wisp-proxy accepts (`EMBED_SERVICE_CREDENTIAL` there)              |
 

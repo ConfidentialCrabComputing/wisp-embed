@@ -15,13 +15,19 @@ The service listens on two routes only, `POST /v1/handshake` and `POST /v1/c/{ch
 
 ## Operator
 
-Sign-up is closed. Only Wisp's Operator creates an Organization, with the `x-wisp-operator-token` header set to `OPERATOR_TOKEN`. When `OPERATOR_TOKEN` is unset, these routes answer 401.
+Sign-up is closed. Only Wisp's Operator creates an Organization. The operator routes admit two credentials:
+
+- the `x-wisp-operator-token` header set to `OPERATOR_TOKEN`, for scripts. When `OPERATOR_TOKEN` is unset, this header gets 401. A wrong header gets 401, even beside a valid Clerk token;
+- a Console token (see Members) whose Clerk Organization is `OPERATOR_CLERK_ORGANIZATION_ID`, the Operators' Clerk Organization. Clerk membership of that Organization makes a person an Operator. When `OPERATOR_CLERK_ORGANIZATION_ID` is unset, no Clerk token reaches these routes. The routes answer 503 `memberAuthUnavailable` while the JWKS cannot be fetched.
+
+The Operators' Clerk Organization is never a Member of an Organization: its tokens get 401 on the backend routes, and the service refuses to link it with 409 `operatorOrganization`. Every admitted operator request writes a log record `{route: "operator", action, actor, status}`. `action` is `listOrganizations`, `createOrganization`, `setMonthlyTokenLimit`, `linkClerkOrganization` or `readUsage`, and `actor` is `operatorToken` or the Clerk user ID. The record holds no path, Organization ID or body: they stay inside the channel.
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /v1/operator/organizations` | `{name, monthlyTokenLimit, enrollmentPublicKey, clerkOrganizationID?}` | 201 `{organizationID, name, monthlyTokenLimit, createdAt}`, with no key and no other secret; 400 when `enrollmentPublicKey` is not a 32-byte Ed25519 public key in unpadded base64url; 409 `clerkOrganizationAlreadyLinked` or `memberAuthDisabled` |
+| `GET /v1/operator/organizations` | | 200 `{organizations: [{organizationID, name, monthlyTokenLimit, clerkOrganizationID, createdAt}]}`, oldest first. `clerkOrganizationID` is `null` when the Organization has no link or its binding does not verify |
+| `POST /v1/operator/organizations` | `{name, monthlyTokenLimit, enrollmentPublicKey, clerkOrganizationID?}` | 201 `{organizationID, name, monthlyTokenLimit, createdAt}`, with no key and no other secret; 400 when `enrollmentPublicKey` is not a 32-byte Ed25519 public key in unpadded base64url; 409 `clerkOrganizationAlreadyLinked`, `memberAuthDisabled` or `operatorOrganization` |
 | `PUT /v1/operator/organizations/{organizationID}/monthly-token-limit` | `{monthlyTokenLimit}` | 200: the Organization |
-| `PUT /v1/operator/organizations/{organizationID}/clerk-organization` | `{clerkOrganizationID}` | 204, with no secret; 404 `organizationNotFound`; 409 `clerkOrganizationAlreadyLinked` or `memberAuthDisabled` |
+| `PUT /v1/operator/organizations/{organizationID}/clerk-organization` | `{clerkOrganizationID}` | 204, with no secret; 404 `organizationNotFound`; 409 `clerkOrganizationAlreadyLinked`, `memberAuthDisabled` or `operatorOrganization` |
 | `GET /v1/operator/usage?month=YYYY-MM` | | 200 `{month, rows: [{organizationID, assistantID, modelID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds, records, estimatedRecords}]}`, the current UTC month by default |
 
 To provision an Organization, the operator asks the Organization for its enrollment public key and sends it in `enrollmentPublicKey`. The operator gets the Organization ID back and gives it to the Organization. The operator never gets an API key or another Organization secret, and no operator route creates a key, mints a Session Token or replaces an enrollment key. The Organization's backend then gets its first API key through enrollment (below). The service refuses to revoke the Organization's last key that reaches every Assistant, so an Organization cannot lock itself out.
@@ -397,8 +403,9 @@ pnpm --filter @wisp-embed/service start
 | `ROOT_KEY` | 64 hex characters. API key verifiers, Session Tokens and every stored ciphertext derive from it, so changing it invalidates every key and token and leaves stored content unreadable. |
 | `ROOT_KEY_SOURCE` | `env` (default) reads `ROOT_KEY`. `dstack` is production: the root is dstack's key at `wisp-embed/root-key/v1`, the same for every image the application contract allows, and startup fails when dstack does not give 32 bytes. With `dstack` the service refuses `ROOT_KEY`, `DSTACK_ENDPOINT`, `DSTACK_SIMULATOR_ENDPOINT`, `PROXY_ATTESTATION=off` and a `DATABASE_URL` without `sslmode=verify-full`. |
 | `SILENT_MODE` | `on` runs the image without listening or touching the database: the deploy pause between capturing the quote and the pins reaching browsers. It still asks dstack for the root key. Default `off`. |
-| `OPERATOR_TOKEN` | At least 32 characters; unset closes the operator routes. |
+| `OPERATOR_TOKEN` | At least 32 characters, for scripts. Unset, the `x-wisp-operator-token` header gets 401; the operator routes stay open to the Operators' Clerk Organization when `OPERATOR_CLERK_ORGANIZATION_ID` is set. Unset both to close the operator routes. |
 | `MEMBER_JWT_ISSUER`, `MEMBER_JWKS_URL`, `MEMBER_JWT_AUDIENCE`, `CONSOLE_ORIGINS` | Member sign-in: the issuer of the Console's own Clerk application, its JWKS URL, the Console JWT template's audience, and the comma-separated Console origins. All unset disables Member sign-in; setting only some refuses startup. |
+| `OPERATOR_CLERK_ORGANIZATION_ID` | The Operators' Clerk Organization (`org_…`), whose Members use the operator routes from the Console. It needs the Member settings. Unset, only `OPERATOR_TOKEN` reaches the operator routes. |
 | `PROXY_URL` | wisp-proxy origin, https (http only on loopback). |
 | `MODEL_CATALOGUE_PATH` | The model catalogue; defaults to `catalogue.json` next to this README. |
 | `PROXY_SERVICE_CREDENTIAL` | The Embed service credential, the same value as `EMBED_SERVICE_CREDENTIAL` in wisp-proxy: at least 32 printable ASCII characters, without spaces or dots. Every proxy call sends it as `X-Wisp-Proxy-Auth: Bearer <credential>`. It is never logged. |
@@ -421,7 +428,7 @@ wisp-proxy does not meter or bill calls made with the service credential yet (ti
 
 Ticket 30 sets `PROXY_URL` and every `PROXY_ATTESTATION*`, `PROXY_PINS_*` and `PCCS_URL` value as literal values of the measured compose, outside `allowed_envs`, so no operator can point the service at another proxy or trust root.
 
-Logs are JSON lines on stderr: one per outer request, `{route: "handshake" | "tunnel", status, durationMs, channelError?}`, measured when its response ends, the retention sweep's outcomes under `retention sweep`, and each change of the proxy attestation's outcome under `proxy attestation` (`status` 200 for `proxyAttested`, 503 for a failure class: `pinsUnavailable`, `pinsInvalid`, `pinsStale`, `pinsRollback`, `attestationUnreachable`, `proxyNoTEE`, `collateralUnavailable`, `verifierUnavailable`, `attestationRefused` or `attestationTimedOut`; never a nonce, quote, signature or pin). Nothing from inside a seal reaches them: no inner route, status, outcome, content, ID, key or token.
+Logs are JSON lines on stderr: one per outer request, `{route: "handshake" | "tunnel", status, durationMs, channelError?}`, measured when its response ends, the retention sweep's outcomes under `retention sweep`, and each change of the proxy attestation's outcome under `proxy attestation` (`status` 200 for `proxyAttested`, 503 for a failure class: `pinsUnavailable`, `pinsInvalid`, `pinsStale`, `pinsRollback`, `attestationUnreachable`, `proxyNoTEE`, `collateralUnavailable`, `verifierUnavailable`, `attestationRefused` or `attestationTimedOut`; never a nonce, quote, signature or pin). Nothing else from inside a seal reaches them: no inner route, status, outcome, content, ID, key or token. The one exception is the operator audit record `{route: "operator", action, actor, status}` (see Operator): it names the operator action, its inner status and the Clerk user ID of the Operator, and never a path, an Organization ID, a body, a key or a token.
 
 ## Tests
 

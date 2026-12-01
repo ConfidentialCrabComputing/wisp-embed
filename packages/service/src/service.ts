@@ -86,6 +86,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     knowledgeIndexer,
     knowledgeRetriever,
     transcription: config.transcription,
+    log,
     memberAuth: config.memberAuth && createMemberAuthSettings(config.memberAuth, deriveKey(rootKey, organizationBindingPurpose)),
     proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, authorization: `Bearer ${config.proxyServiceCredential}`, cacheKeySecret: deriveKey(rootKey, cacheKeyPurpose), assertProxyAttested: proxyAttestation.assertProxyAttested },
   });

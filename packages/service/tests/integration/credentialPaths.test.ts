@@ -118,7 +118,7 @@ const memberRoutes = [
   "PUT /v1/assistants/:assistantID/knowledge-base/files/:fileID",
   "GET /v1/assistants/:assistantID/knowledge-base",
 ];
-const operatorRoutes = ["POST /v1/operator/organizations", "PUT /v1/operator/organizations/:organizationID/monthly-token-limit", "PUT /v1/operator/organizations/:organizationID/clerk-organization", "GET /v1/operator/usage"];
+const operatorRoutes = ["GET /v1/operator/organizations", "POST /v1/operator/organizations", "PUT /v1/operator/organizations/:organizationID/monthly-token-limit", "PUT /v1/operator/organizations/:organizationID/clerk-organization", "GET /v1/operator/usage"];
 
 describe("credential paths to a protected Organization", () => {
   it("give a Member, the operator, or both, no minting credential, key or stored history on any route", async () => {

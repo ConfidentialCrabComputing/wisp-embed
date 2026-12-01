@@ -5,7 +5,8 @@ import { requireOperator } from "./authentication.js";
 import { nameSchema, parseUUID } from "./fieldSchemas.js";
 import { enrollmentPublicKeyField } from "./enrollment.js";
 import type { Environment, Http } from "./http.js";
-import { createOrganization, linkClerkOrganization, setMonthlyTokenLimit } from "./organizations.js";
+import type { OperatorLogSink } from "./log.js";
+import { createOrganization, linkClerkOrganization, listOrganizations, setMonthlyTokenLimit } from "./organizations.js";
 import type { ClerkLink, Organization } from "./organizations.js";
 import type { Keyring } from "./rootKey.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
@@ -23,10 +24,13 @@ const clerkOrganizationSchema = z.strictObject({ clerkOrganizationID: clerkOrgan
 export function registerOperatorRoutes(
   app: Hono<Environment>,
   http: Http,
-  dependencies: { pool: pg.Pool; keyring: Keyring; enrollmentBindingKey: Buffer; operatorToken: string | undefined; memberAuth: MemberAuthSettings | undefined },
+  dependencies: { pool: pg.Pool; keyring: Keyring; enrollmentBindingKey: Buffer; operatorToken: string | undefined; memberAuth: MemberAuthSettings | undefined; log: OperatorLogSink },
 ): void {
-  const { pool, keyring, operatorToken } = dependencies;
-  app.post(organizationsRoute, requireOperator(http, operatorToken), http.limitBody(), async (context) => {
+  const { pool, keyring } = dependencies;
+  app.get(organizationsRoute, requireOperator(http, dependencies, "listOrganizations"), async (context) => {
+    return http.reply(context, 200, { organizations: await listOrganizations(pool, keyring, dependencies.memberAuth) });
+  });
+  app.post(organizationsRoute, requireOperator(http, dependencies, "createOrganization"), http.limitBody(), async (context) => {
     const request = await http.readBody(context, createSchema);
     if (request instanceof Response) {
       return request;
@@ -34,6 +38,9 @@ export function registerOperatorRoutes(
     const { memberAuth } = dependencies;
     if (request.clerkOrganizationID !== undefined && !memberAuth) {
       return http.fail(context, 409, "memberAuthDisabled");
+    }
+    if (request.clerkOrganizationID !== undefined && request.clerkOrganizationID === memberAuth?.operatorOrganizationID) {
+      return http.fail(context, 409, "operatorOrganization");
     }
     let clerk: ClerkLink | undefined;
     if (request.clerkOrganizationID !== undefined && memberAuth) {
@@ -45,7 +52,7 @@ export function registerOperatorRoutes(
     }
     return http.reply(context, 201, created);
   });
-  app.put(monthlyTokenLimitRoute, requireOperator(http, operatorToken), http.limitBody(), async (context) => {
+  app.put(monthlyTokenLimitRoute, requireOperator(http, dependencies, "setMonthlyTokenLimit"), http.limitBody(), async (context) => {
     const request = await http.readBody(context, monthlyTokenLimitSchema);
     if (request instanceof Response) {
       return request;
@@ -60,7 +67,7 @@ export function registerOperatorRoutes(
     }
     return http.reply(context, 200, organization);
   });
-  app.put(clerkOrganizationRoute, requireOperator(http, operatorToken), http.limitBody(), async (context) => {
+  app.put(clerkOrganizationRoute, requireOperator(http, dependencies, "linkClerkOrganization"), http.limitBody(), async (context) => {
     const request = await http.readBody(context, clerkOrganizationSchema);
     if (request instanceof Response) {
       return request;
@@ -69,6 +76,9 @@ export function registerOperatorRoutes(
     const { memberAuth } = dependencies;
     if (!memberAuth) {
       return http.fail(context, 409, "memberAuthDisabled");
+    }
+    if (request.clerkOrganizationID === memberAuth.operatorOrganizationID) {
+      return http.fail(context, 409, "operatorOrganization");
     }
     if (!organizationID) {
       return http.fail(context, 404, "organizationNotFound");

@@ -22,16 +22,29 @@ import { useOutsideDismiss } from "./outsideDismiss.js";
 
 type SidebarView = Exclude<Route["view"], "knowledgeBase">;
 
-const navItems: { view: SidebarView; label: string; icon: string }[] = [
+interface NavItem {
+  view: SidebarView;
+  label: string;
+  icon: string;
+}
+
+const navItems: NavItem[] = [
   { view: "assistants", label: "Assistants", icon: assistantsIcon },
   { view: "apiKeys", label: "API keys", icon: apiKeysIcon },
   { view: "usage", label: "Usage", icon: usageIcon },
   { view: "members", label: "Members", icon: membersIcon },
 ];
 
+const operatorNavItems: NavItem[] = [
+  { view: "organizations", label: "Organizations", icon: homeIcon },
+  { view: "operatorUsage", label: "Usage", icon: usageIcon },
+  { view: "members", label: "Operators", icon: membersIcon },
+];
+
 export interface ConsoleSidebarProps {
   route: Route;
   navigate: (route: Route) => void;
+  operator?: boolean;
 }
 
 function sidebarView(route: Route): SidebarView {
@@ -48,7 +61,11 @@ function currentPage(active: boolean): "page" | undefined {
   return undefined;
 }
 
-export function ConsoleSidebar({ route, navigate }: ConsoleSidebarProps) {
+export function ConsoleSidebar({
+  route,
+  navigate,
+  operator = false,
+}: ConsoleSidebarProps) {
   const { organization, membership } = useOrganization();
   const { userMemberships, setActive } = useOrganizationList({
     userMemberships: { infinite: true },
@@ -67,6 +84,10 @@ export function ConsoleSidebar({ route, navigate }: ConsoleSidebarProps) {
   useOutsideDismiss(organizationWrap, organizationMenu, closeOrganizationMenu);
   useOutsideDismiss(userWrap, userMenu, closeUserMenu);
   const active = sidebarView(route);
+  let items = navItems;
+  if (operator) {
+    items = operatorNavItems;
+  }
   function toggleOrganizationMenu(): void {
     setUserMenu(false);
     setOrganizationMenu(!organizationMenu);
@@ -168,7 +189,7 @@ export function ConsoleSidebar({ route, navigate }: ConsoleSidebarProps) {
         )}
       </div>
       <nav className="sidebar-nav" aria-label="Console">
-        {navItems.map((item) => (
+        {items.map((item) => (
           <button
             key={item.view}
             aria-current={currentPage(active === item.view)}

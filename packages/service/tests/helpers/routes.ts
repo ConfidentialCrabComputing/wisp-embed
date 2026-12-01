@@ -23,6 +23,7 @@ export async function routeInventory(): Promise<string[]> {
     knowledgeRetriever: { retrieve: async () => [] },
     transcription: { modelID: "m", provider: "p", upstreamModel: "u", timeoutMs: 1000 },
     memberAuth: undefined,
+    log: () => undefined,
   });
   await pool.end();
   return [...new Set(app.routes.filter((route) => route.method !== "ALL").map((route) => `${route.method} ${route.path}`))];

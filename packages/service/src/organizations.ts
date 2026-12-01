@@ -59,6 +59,23 @@ export async function clerkOrganizationOf(db: Queryable, organizationID: string,
   return row.clerk_organization_id;
 }
 
+export interface ListedOrganization extends Organization {
+  clerkOrganizationID: string | null;
+}
+
+export async function listOrganizations(db: Queryable, keyring: Keyring, memberAuth: Pick<MemberAuthSettings, "issuer" | "bindingKey"> | undefined): Promise<ListedOrganization[]> {
+  const { rows } = await db.query<OrganizationRow & { clerk_organization_id: string | null; clerk_binding: Buffer | null }>(
+    `SELECT ${columns}, clerk_organization_id, clerk_binding FROM organizations ORDER BY created_at, organization_id`,
+  );
+  return rows.map((row) => {
+    let clerkOrganizationID: string | null = null;
+    if (memberAuth && row.clerk_organization_id && row.clerk_binding && bindingVerifies(memberAuth, row.clerk_organization_id, row.organization_id, row.clerk_binding)) {
+      clerkOrganizationID = row.clerk_organization_id;
+    }
+    return { ...toOrganization(keyring, row), clerkOrganizationID };
+  });
+}
+
 export async function createOrganization(
   pool: pg.Pool,
   keys: { keyring: Keyring; enrollmentBindingKey: Buffer },

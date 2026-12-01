@@ -165,4 +165,19 @@ describe("parseConfig", () => {
     }
     expect(parseConfig({ ...environment, ...member, CONSOLE_ORIGINS: "http://localhost:5173" }).memberAuth?.origins).toEqual(new Set(["http://localhost:5173"]));
   });
+
+  it("names the Operators' Clerk Organization only beside the Member settings", () => {
+    const member = {
+      MEMBER_JWT_ISSUER: "https://clerk.example",
+      MEMBER_JWKS_URL: "https://clerk.example/.well-known/jwks.json",
+      MEMBER_JWT_AUDIENCE: "wisp-embed-console",
+      CONSOLE_ORIGINS: "https://console.example",
+    };
+    expect(parseConfig({ ...environment, ...member, OPERATOR_CLERK_ORGANIZATION_ID: "org_Operators" }).memberAuth?.operatorOrganizationID).toBe("org_Operators");
+    expect(parseConfig({ ...environment, ...member }).memberAuth?.operatorOrganizationID).toBeUndefined();
+    expect(() => parseConfig({ ...environment, OPERATOR_CLERK_ORGANIZATION_ID: "org_Operators" })).toThrow("OPERATOR_CLERK_ORGANIZATION_ID");
+    for (const invalid of ["Operators", "org_", "org_a-b"]) {
+      expect(() => parseConfig({ ...environment, ...member, OPERATOR_CLERK_ORGANIZATION_ID: invalid })).toThrow("OPERATOR_CLERK_ORGANIZATION_ID");
+    }
+  });
 });

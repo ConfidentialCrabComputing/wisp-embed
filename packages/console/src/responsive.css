@@ -70,4 +70,23 @@
     border: 0;
     padding: 2px 0;
   }
+  .operator-table table {
+    display: table;
+    min-width: 640px;
+  }
+  .operator-table thead {
+    display: table-header-group;
+  }
+  .operator-table tbody {
+    display: table-row-group;
+  }
+  .operator-table tr {
+    display: table-row;
+    padding: 0;
+  }
+  .operator-table th,
+  .operator-table td {
+    display: table-cell;
+    padding: 8px 12px 8px 0;
+  }
 }

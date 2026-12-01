@@ -1,0 +1,65 @@
+.operator-table th,
+.operator-table td,
+.operator-table th:nth-child(n) {
+  width: auto;
+}
+.operator-table td {
+  vertical-align: middle;
+}
+.copy-id {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.copy-id code,
+.usage-table code {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.operator-table .clerk-id {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.operator-created {
+  display: grid;
+  gap: 8px;
+}
+.operator-form {
+  border-top: 1px solid #edece8;
+  display: grid;
+  gap: 16px;
+  max-width: 560px;
+  padding-top: 24px;
+}
+.operator-form h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.operator-form .cta-button {
+  justify-self: start;
+}
+.operator-editor {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding: 8px 0 16px;
+  text-align: left;
+}
+.operator-editor form {
+  align-items: end;
+  display: flex;
+  gap: 8px;
+}
+.month-picker {
+  align-items: center;
+  display: flex;
+  font-size: 14px;
+  gap: 8px;
+}
+.month-picker span {
+  white-space: nowrap;
+}

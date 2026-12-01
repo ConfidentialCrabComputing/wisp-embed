@@ -98,7 +98,7 @@ const uncertainFailures = new Set([
   "streamBroken",
 ]);
 
-async function send<T>(
+export async function send<T>(
   client: Pick<ManagementClient, "request">,
   request: ManagementRequest,
   read: (body: unknown) => T,

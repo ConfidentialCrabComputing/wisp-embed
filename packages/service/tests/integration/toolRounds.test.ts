@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { conversationPath } from "@usewisp/embed-protocol/conversation";
 import { turnPath } from "@usewisp/embed-protocol/turn";
 import pg from "pg";
@@ -33,8 +34,12 @@ function path(): string {
   return turnPath(stack.assistant.assistantID, stack.conversation.conversationID);
 }
 
-async function post(body: unknown, serviceURL = stack.service.url, token?: string): Promise<{ status: number; frames: ReturnType<typeof rawFrames>; error?: string }> {
-  const response = await postTurn(serviceURL, path(), JSON.stringify(body), token ?? (await stack.token()));
+function post(body: unknown, serviceURL = stack.service.url, token?: string): Promise<{ status: number; frames: ReturnType<typeof rawFrames>; error?: string }> {
+  return postText(JSON.stringify(body), serviceURL, token);
+}
+
+async function postText(body: string, serviceURL = stack.service.url, token?: string): Promise<{ status: number; frames: ReturnType<typeof rawFrames>; error?: string }> {
+  const response = await postTurn(serviceURL, path(), body, token ?? (await stack.token()));
   const text = await response.text();
   if (response.status !== 200) {
     return { status: response.status, frames: [], error: (JSON.parse(text) as { error: string }).error };
@@ -80,11 +85,10 @@ describe("a results Turn", () => {
     expect(toolContents(requestBodies(stack.fake)[1])).toEqual(['{"status":"ok","result":"a"}', '{"status":"ok","result":"b"}']);
     expect(await post(results(turnID, ["a", "b"]))).toEqual({ status: 409, frames: [], error: "toolResultsMismatch" });
     expect(await post({ toolResults: { turnID, results: [] } })).toMatchObject({ status: 400 });
-    let deep: unknown = "bottom";
-    for (let level = 0; level < 5_000; level += 1) {
-      deep = [deep];
-    }
-    expect(await post({ toolResults: { turnID, results: [{ callID: "a", outcome: { status: "ok", result: deep } }] } })).toMatchObject({ status: 400 });
+    // Written as text: JSON.stringify recurses and overflows the stack at this depth on some platforms, before anything is sent.
+    const deep = `${"[".repeat(5_000)}"bottom"${"]".repeat(5_000)}`;
+    const nested = JSON.stringify({ messageID: randomUUID(), toolResults: { turnID, results: [{ callID: "a", outcome: { status: "ok", result: "DEEP" } }] } }).replace('"DEEP"', deep);
+    expect(await postText(nested)).toMatchObject({ status: 400 });
     expect(await post({ message: { text: "x" }, toolResults: { turnID, results: [] } })).toMatchObject({ status: 400 });
   });
 

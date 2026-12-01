@@ -1,10 +1,13 @@
-# Quick start
+---
+description: "Enroll the backend, configure staging and production Assistants, mint Session Tokens and connect the React SDK."
+sidebar_label: "Quick start"
+---
 
-> Enroll the backend, configure staging and production Assistants, mint Session Tokens and connect the React SDK.
+# Quick start
 
 From nothing to an assistant panel in the Organization's product: enroll the backend, configure an Assistant, mint Session Tokens on the backend and connect the React SDK. Read [the guarantee](guarantee.md) and [the integration requirements](integration-requirements.md) before going live.
 
-**Integrating with an AI coding agent?** Give it [agent-guide.md](agent-guide.md): the same integration in one self-contained file, with the rules it must follow and the checks it must run. [llms.txt](llms.txt) lists every page.
+**Integrating with an AI coding agent?** Give it [agent-guide.md](agent-guide.md): the same integration in one self-contained file, with the rules it must follow and the checks it must run. [`/llms.txt`](https://docs.embed.usewisp.io/llms.txt) lists every page.
 
 The code below comes from two files type-checked with the repository, which hold its helpers too: the backend parts are `packages/server/examples/quickStartBackend.ts`, the frontend part is `packages/react/examples/quickStartPanel.tsx`.
 

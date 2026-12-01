@@ -1,6 +1,9 @@
-# Wisp Embed: integration guide for AI coding agents 
+---
+description: "One self-contained file for an AI coding agent: what to ask, the security rules, the full code, the API reference and the final checks."
+sidebar_label: "For AI coding agents"
+---
 
-> Everything an AI coding agent needs to integrate Wisp Embed in one file: what to ask the human, the security rules, the full backend and React code, the API reference and the checks before calling it done.
+# Wisp Embed: integration guide for AI coding agents
 
 This file is written for an AI coding agent that integrates Wisp Embed into an Organization's product. It is self-contained: an agent can follow it without reading anything else. Humans can read it too; the longer versions are [quick-start.md](quick-start.md), [integration-requirements.md](integration-requirements.md) and [guarantee.md](guarantee.md).
 

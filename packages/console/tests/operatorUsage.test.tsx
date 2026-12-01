@@ -40,7 +40,20 @@ describe("the Operator usage", () => {
     expect(await screen.findByText("No usage in this month.")).toBeTruthy();
     cleanup();
     render(<OperatorUsageScreen api={createOperatorAPI(fakeClient(() => json(503, { error: "memberAuthUnavailable" })))} />);
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Sign-in verification is unavailable/);
+    expect((await screen.findAllByRole("alert")).map((alert) => alert.textContent).join(" ")).toMatch(/Sign-in verification is unavailable/);
+  });
+
+  it("warns when the Organization names cannot be loaded, and shows the IDs", async () => {
+    const client = fakeClient((request) => {
+      if (request.path === "/v1/operator/organizations") {
+        return json(503, { error: "memberAuthUnavailable" });
+      }
+      return json(200, { month: "x", rows: [row] });
+    });
+    render(<OperatorUsageScreen api={createOperatorAPI(client)} />);
+    const table = within(await screen.findByRole("table", { name: "Usage per Organization" }));
+    expect(table.getAllByRole("row")[1]?.querySelector("td")?.textContent).toBe("o1");
+    expect((await screen.findByRole("alert")).textContent).toMatch(/names could not be loaded/);
   });
 
   it("writes the month in UTC", () => {

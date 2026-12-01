@@ -76,10 +76,15 @@ export function OperatorUsageScreen({ api }: { api: OperatorAPI }) {
   const [organizations, setOrganizations] = useState<OperatorOrganization[]>(
     [],
   );
+  const [namesMissing, setNamesMissing] = useState(false);
   useEffect(() => {
     let live = true;
     void api.listOrganizations().then((outcome) => {
-      if (live && outcome.kind === "ok") {
+      if (!live) {
+        return;
+      }
+      setNamesMissing(outcome.kind !== "ok");
+      if (outcome.kind === "ok") {
         setOrganizations(outcome.value);
       }
     });
@@ -102,6 +107,7 @@ export function OperatorUsageScreen({ api }: { api: OperatorAPI }) {
   let content = <p className="helper-text">Loading usage…</p>;
   if (usage?.kind === "ok") {
     content = (
+      <div className="table-wrap operator-table">
       <table className="usage-table" aria-label="Usage per Organization">
         <thead>
           <tr>
@@ -119,6 +125,7 @@ export function OperatorUsageScreen({ api }: { api: OperatorAPI }) {
           <UsageRows usage={usage.value} organizations={organizations} />
         </tbody>
       </table>
+      </div>
     );
   } else if (usage?.kind === "refused") {
     content = (
@@ -156,6 +163,12 @@ export function OperatorUsageScreen({ api }: { api: OperatorAPI }) {
         estimated record is a call that ended without a usage report, whose
         tokens the service estimated.
       </p>
+      {namesMissing && (
+        <p className="error" role="alert">
+          The Organization names could not be loaded, so the table shows
+          Organization IDs. Open the page again to retry.
+        </p>
+      )}
       {content}
     </section>
   );

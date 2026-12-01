@@ -17,6 +17,8 @@ import type { OrganizationErrors } from "./operatorMessages.js";
 
 export const uncertainCreation =
   "We could not confirm whether the Organization was created. The list was reloaded: check it before you create the Organization again.";
+export const unreloadedCreation =
+  "We could not confirm whether the Organization was created, and the list could not be reloaded. Create Organization reloads the list first and sends nothing.";
 
 interface Draft {
   name: string;
@@ -56,7 +58,7 @@ const conflictFields: Record<string, keyof OrganizationErrors> = {
 export interface OperatorCreateFormProps {
   api: OperatorAPI;
   onCreated: (created: CreatedOrganization) => void;
-  onUncertain: () => void;
+  onUncertain: () => Promise<boolean>;
 }
 
 export function OperatorCreateForm({
@@ -68,6 +70,7 @@ export function OperatorCreateForm({
   const [errors, setErrors] = useState<OrganizationErrors>({});
   const [failure, setFailure] = useState<string>();
   const [creating, setCreating] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
 
   function edit(field: keyof Draft, value: string): void {
     setDraft({ ...draft, [field]: value });
@@ -76,6 +79,12 @@ export function OperatorCreateForm({
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (creating) {
+      return;
+    }
+    if (unconfirmed) {
+      setCreating(true);
+      await reconcile();
+      setCreating(false);
       return;
     }
     setFailure(undefined);
@@ -95,6 +104,11 @@ export function OperatorCreateForm({
       request.clerkOrganizationID = clerkOrganizationID;
     }
     const outcome = await api.createOrganization(request);
+    if (outcome.kind === "unknown") {
+      await reconcile();
+      setCreating(false);
+      return;
+    }
     setCreating(false);
     if (outcome.kind === "ok") {
       setDraft(emptyDraft);
@@ -114,8 +128,16 @@ export function OperatorCreateForm({
       setFailure(operatorRefusal(outcome));
       return;
     }
-    setFailure(uncertainCreation);
-    onUncertain();
+  }
+
+  async function reconcile(): Promise<void> {
+    const reloaded = await onUncertain();
+    setUnconfirmed(!reloaded);
+    if (reloaded) {
+      setFailure(uncertainCreation);
+      return;
+    }
+    setFailure(unreloadedCreation);
   }
 
   let label = "Create Organization";

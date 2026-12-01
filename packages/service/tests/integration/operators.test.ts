@@ -73,6 +73,23 @@ describe("an Operator signed in to the Console", () => {
     expect(linked).toMatchObject({ status: 409, body: { error: "operatorOrganization" } });
   });
 
+  it("logs the refused writes of an admitted Operator with their status, and no ID or body", async () => {
+    const missing = "00000000-0000-4000-8000-000000000000";
+    const invalid = await asOperator("POST", organizationsPath, { name: "Broken", monthlyTokenLimit: -1, enrollmentPublicKey: "short" });
+    const notFound = await asOperator("PUT", `${organizationsPath}/${missing}/monthly-token-limit`, { monthlyTokenLimit: 5 });
+    const conflict = await asOperator("PUT", `${organizationsPath}/${stack.organization.organizationID}/clerk-organization`, { clerkOrganizationID: operatorsClerk });
+    expect([invalid.status, notFound.status, conflict.status]).toEqual([400, 404, 409]);
+    expect(operatorLogs()).toEqual([
+      { route: "operator", action: "createOrganization", actor: "user_operator", status: 400 },
+      { route: "operator", action: "setMonthlyTokenLimit", actor: "user_operator", status: 404 },
+      { route: "operator", action: "linkClerkOrganization", actor: "user_operator", status: 409 },
+    ]);
+    const logged = JSON.stringify(stack.logs);
+    for (const hidden of [missing, stack.organization.organizationID, operatorsClerk, "Broken"]) {
+      expect(logged).not.toContain(hidden);
+    }
+  });
+
   it("gives an Operator token no Member access to any Organization", async () => {
     const assistants = await call(stack.service.url, "GET", "/v1/assistants", { key: await issuer.sign(), origin: consoleOrigin });
     expect(assistants.status).toBe(401);

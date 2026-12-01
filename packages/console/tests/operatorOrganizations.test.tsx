@@ -10,7 +10,7 @@ import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createOperatorAPI } from "../src/operatorAPI.js";
 import type { OperatorOrganization } from "../src/operatorAPI.js";
-import { uncertainCreation } from "../src/operatorCreateForm.js";
+import { uncertainCreation, unreloadedCreation } from "../src/operatorCreateForm.js";
 import { OperatorOrganizationsScreen } from "../src/operatorOrganizationsScreen.js";
 import { fakeClient, json } from "./fixtures.js";
 import type { Answer } from "./fixtures.js";
@@ -180,6 +180,31 @@ describe("creating an Organization", () => {
     await waitFor(() => expect(lists(client)).toBe(2));
     expect(client.requests.filter((request) => request.method === "POST")).toHaveLength(1);
   });
+
+  it("sends no second creation until a reload after a lost answer succeeds", async () => {
+    let listFails = false;
+    const client = renderScreen([], (request) => {
+      if (request.method === "POST") {
+        listFails = true;
+        return { failure: "responseLost" } as Answer;
+      }
+      if (listFails) {
+        listFails = false;
+        return { failure: "responseLost" } as Answer;
+      }
+      return undefined;
+    });
+    await screen.findByText("No Organization yet.");
+    fill({ Name: "Lost", "Monthly token limit": "1", "Enrollment public key": publicKey });
+    submit();
+    expect(await form().findByText(unreloadedCreation)).toBeTruthy();
+    submit();
+    expect(await form().findByText(uncertainCreation)).toBeTruthy();
+    expect(lists(client)).toBe(3);
+    expect(client.requests.filter((request) => request.method === "POST")).toHaveLength(1);
+    submit();
+    await waitFor(() => expect(client.requests.filter((request) => request.method === "POST")).toHaveLength(2));
+  });
 });
 
 describe("editing an Organization", () => {
@@ -225,5 +250,27 @@ describe("editing an Organization", () => {
     expect(client.requests.filter((request) => request.path.endsWith("/monthly-token-limit"))).toEqual([]);
     fireEvent.click(editor.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("group", { name: "Edit Northbook" })).toBeNull();
+  });
+
+  it("keeps the editor open, and every Edit locked, until a write answers", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    renderScreen([organization(), organization({ organizationID: "22222222-2222-4222-8222-222222222222", name: "Southwind" })], (request) => {
+      if (request.path.endsWith("/clerk-organization")) {
+        return new Promise<Response>((resolve) => {
+          answer = resolve;
+        });
+      }
+      return undefined;
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Northbook" }));
+    const editor = within(screen.getByRole("group", { name: "Edit Northbook" }));
+    fireEvent.change(editor.getByLabelText("Clerk Organization ID"), { target: { value: "org_Taken" } });
+    fireEvent.click(editor.getByRole("button", { name: "Link" }));
+    await waitFor(() => expect((editor.getByRole("button", { name: "Close" }) as HTMLButtonElement).disabled).toBe(true));
+    expect((screen.getByRole("button", { name: "Edit Southwind" }) as HTMLButtonElement).disabled).toBe(true);
+    answer(json(409, { error: "clerkOrganizationAlreadyLinked" }));
+    expect(await editor.findByText("This Clerk Organization is already linked to another Organization.")).toBeTruthy();
+    expect((editor.getByRole("button", { name: "Close" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Edit Southwind" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

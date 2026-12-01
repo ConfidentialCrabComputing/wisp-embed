@@ -4,11 +4,11 @@
   border-radius: 16px;
   box-shadow: 0 8px 24px rgba(28, 27, 25, 0.12);
   display: grid;
-  gap: 8px;
+  gap: 4px;
   left: 0;
-  padding: 12px;
+  padding: 8px;
   position: absolute;
-  width: 248px;
+  width: 280px;
   z-index: 10;
 }
 .organization-popover {
@@ -21,7 +21,7 @@
   align-items: center;
   display: flex;
   gap: 12px;
-  padding: 4px 0;
+  padding: 8px 12px 12px;
 }
 .popover-profile > span:last-child {
   display: grid;
@@ -68,11 +68,10 @@
   display: flex;
   font-size: 14px;
   font-weight: 500;
-  gap: 8px;
-  padding: 8px;
-}
-.organization-popover > button {
-  padding: 0 0 0 4px;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+  text-align: left;
 }
 .popover button:hover {
   background: rgba(28, 27, 25, 0.05);
@@ -84,9 +83,10 @@
 .popover-divider {
   background: #edece8;
   height: 1px;
+  margin: 4px 0;
 }
 .popover p {
-  padding-top: 4px;
+  padding: 4px 0;
   text-align: center;
 }
 .organization-option span {

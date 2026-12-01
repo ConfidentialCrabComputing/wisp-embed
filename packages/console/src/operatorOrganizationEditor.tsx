@@ -13,6 +13,7 @@ export interface OperatorOrganizationEditorProps {
   api: OperatorAPI;
   organization: OperatorOrganization;
   onChanged: (message: string) => void;
+  onSaving: (saving: boolean) => void;
   onClose: () => void;
 }
 
@@ -30,6 +31,7 @@ export function OperatorOrganizationEditor({
   api,
   organization,
   onChanged,
+  onSaving,
   onClose,
 }: OperatorOrganizationEditorProps) {
   const [limit, setLimit] = useState(String(organization.monthlyTokenLimit));
@@ -39,6 +41,11 @@ export function OperatorOrganizationEditor({
   const [saving, setSaving] = useState(false);
   const { name, organizationID } = organization;
 
+  function markSaving(value: boolean): void {
+    setSaving(value);
+    onSaving(value);
+  }
+
   async function saveLimit(event: FormEvent): Promise<void> {
     event.preventDefault();
     const found = tokenLimitError(limit);
@@ -46,9 +53,9 @@ export function OperatorOrganizationEditor({
     if (found || saving) {
       return;
     }
-    setSaving(true);
+    markSaving(true);
     const outcome = await api.setMonthlyTokenLimit(organizationID, Number(limit));
-    setSaving(false);
+    markSaving(false);
     if (outcome.kind === "ok") {
       onChanged(`The monthly limit of ${name} is now ${outcome.value.monthlyTokenLimit} tokens.`);
       return;
@@ -67,9 +74,9 @@ export function OperatorOrganizationEditor({
     if (found || saving) {
       return;
     }
-    setSaving(true);
+    markSaving(true);
     const outcome = await api.linkClerkOrganization(organizationID, clerk.trim());
-    setSaving(false);
+    markSaving(false);
     if (outcome.kind === "ok") {
       onChanged(`${name} is now linked to ${clerk.trim()}.`);
       return;
@@ -108,7 +115,7 @@ export function OperatorOrganizationEditor({
           Link
         </button>
       </form>
-      <button className="quiet" onClick={onClose}>
+      <button className="quiet" disabled={saving} onClick={onClose}>
         Close
       </button>
     </div>

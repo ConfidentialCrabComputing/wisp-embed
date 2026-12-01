@@ -39,25 +39,27 @@ export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
   const [message, setMessage] = useState<string>();
   const [created, setCreated] = useState<CreatedOrganization>();
   const [editing, setEditing] = useState<string>();
+  const [saving, setSaving] = useState(false);
   const reads = useRef(0);
 
-  async function read(): Promise<void> {
+  async function read(): Promise<boolean> {
     reads.current += 1;
     const request = reads.current;
     const outcome = await api.listOrganizations();
     if (reads.current !== request) {
-      return;
+      return false;
     }
     if (outcome.kind === "ok") {
       setOrganizations(outcome.value);
       setListFailure(undefined);
-      return;
+      return true;
     }
     if (outcome.kind === "refused") {
       setListFailure(operatorRefusal(outcome));
-      return;
+      return false;
     }
     setListFailure("The Organizations could not be loaded.");
+    return false;
   }
 
   useEffect(() => {
@@ -121,6 +123,7 @@ export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
                     <button
                       className="quiet"
                       aria-label={`Edit ${organization.name}`}
+                      disabled={saving}
                       onClick={() => setEditing(organization.organizationID)}
                     >
                       Edit
@@ -134,6 +137,7 @@ export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
                         api={api}
                         organization={organization}
                         onChanged={onChanged}
+                        onSaving={setSaving}
                         onClose={() => setEditing(undefined)}
                       />
                     </td>
@@ -181,7 +185,7 @@ export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
       <OperatorCreateForm
         api={api}
         onCreated={onCreated}
-        onUncertain={() => void read()}
+        onUncertain={read}
       />
     </section>
   );

@@ -117,6 +117,9 @@
 .keys-table th {
   white-space: nowrap;
 }
+.keys-table .key-creator {
+  overflow-wrap: anywhere;
+}
 .key-state span,
 .key-state small {
   display: block;

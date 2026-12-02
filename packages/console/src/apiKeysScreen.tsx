@@ -224,7 +224,7 @@ export function APIKeysScreen({
               </td>
               <td>{keyReach(lookup, key)}</td>
               <KeyStateCell apiKey={key} />
-              <td>{creator(key)}</td>
+              <td className="key-creator">{creator(key)}</td>
               <td>{formatDateTime(key.createdAt)}</td>
               <td>
                 {(key.lastUsedAt && formatDateTime(key.lastUsedAt)) || "Never"}

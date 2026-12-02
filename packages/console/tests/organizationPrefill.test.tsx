@@ -90,7 +90,7 @@ describe("the Wisp Organization ID in the signing flows", () => {
     expect(
       await recovery.findByRole("textbox", { name: "Wisp Organization ID" }),
     ).toBeTruthy();
-    expect(recovery.getByText(/from organization.json/)).toBeTruthy();
+    expect(recovery.getByText(/showed this ID when the\s+Organization was created/)).toBeTruthy();
     cleanup();
     const malformed = reading({
       kind: "ok",

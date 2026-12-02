@@ -115,8 +115,8 @@ function OrganizationIDField({
         />
       </Field>
       <p className="helper-text">
-        The ID comes from the init answer (Create an Organization shows it) or
-        from organization.json.
+        The "Organization requested" screen showed this ID when the
+        Organization was created.
       </p>
     </>
   );

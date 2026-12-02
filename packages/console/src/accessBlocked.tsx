@@ -62,9 +62,15 @@ export function AccessBlocked({
     body = (
       <>
         <p>
-          No Wisp Organization uses this Clerk Organization yet. Choose the
-          enrollment key file of your Wisp Organization: this links the Clerk
-          Organization and approves you as its first Member.
+          No Wisp Organization uses this Clerk Organization yet. New to Wisp?
+          Create your Wisp Organization, then link it here.
+        </p>
+        <button className="cta-button" onClick={() => setCreating(true)}>
+          Create a Wisp Organization
+        </button>
+        <p>
+          Already have one? Choose its enrollment key file: this links the
+          Clerk Organization and approves you as its first Member.
         </p>
         <LinkInBrowser
           connection={connection}
@@ -73,10 +79,6 @@ export function AccessBlocked({
           initialOrganizationID={createdID}
           onLinked={onCheckAgain}
         />
-        <p>No Wisp Organization yet? Create one first, then link it here.</p>
-        <button className="secondary-button" onClick={() => setCreating(true)}>
-          Create a Wisp Organization
-        </button>
       </>
     );
   }

@@ -97,7 +97,7 @@ export function CreateOrganization({
         aria-label="Organization requested"
       >
         <h2>Organization requested</h2>
-        <p>Organization ID, for the Console and for organization.json:</p>
+        <p>Organization ID:</p>
         <CopyID value={created.organizationID} />
         <p>
           Enrollment key fingerprint. Send it to Wisp over a channel you trust:
@@ -110,8 +110,8 @@ export function CreateOrganization({
           onDone={done}
         />
         <p className="helper-text">
-          Next, create a Clerk Organization with the Organization switcher and
-          open it: the Console then lets you link it with enrollment-key.pem.
+          Next, the Console links your Clerk Organization to this Wisp
+          Organization with enrollment-key.pem.
         </p>
       </section>
     );

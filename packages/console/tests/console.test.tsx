@@ -40,8 +40,10 @@ const management = vi.hoisted(() => ({
 vi.mock("@clerk/react", () => ({
   Show: ({ when, children }: { when: string; children: ReactNode }) =>
     (clerk.signedIn === (when === "signed-in") && <>{children}</>) || null,
-  SignIn: (props: { fallbackRedirectUrl?: string }) => (
-    <div>Clerk sign-in to {props.fallbackRedirectUrl}</div>
+  SignIn: (props: { fallbackRedirectUrl?: string; withSignUp?: boolean }) => (
+    <div>
+      Clerk sign-in to {props.fallbackRedirectUrl}, sign-up {String(props.withSignUp)}
+    </div>
   ),
   OrganizationSwitcher: (props: { hidePersonal?: boolean }) => (
     <div>Clerk switcher {String(props.hidePersonal)}</div>
@@ -147,7 +149,7 @@ describe("the Console shell", () => {
   it("shows only Clerk sign-in when signed out", () => {
     clerk.signedIn = false;
     render(<Console serviceURL="https://service.example" />);
-    expect(screen.getByText("Clerk sign-in to /")).toBeTruthy();
+    expect(screen.getByText("Clerk sign-in to /, sign-up true")).toBeTruthy();
     expect(screen.queryByText("Assistants")).toBeNull();
     expect(management.created).toEqual([]);
   });
@@ -218,7 +220,7 @@ describe("the Console shell", () => {
       true,
       true,
     ]);
-    expect(screen.getByText("Clerk sign-in to /assistants")).toBeTruthy();
+    expect(screen.getByText("Clerk sign-in to /assistants, sign-up true")).toBeTruthy();
   });
 
   it("switches to the Members screen without losing a draft", async () => {
@@ -270,7 +272,7 @@ describe("the Console locations", () => {
     window.history.replaceState(null, "", "/usage");
     clerk.signedIn = false;
     const view = render(<Console serviceURL="https://service.example" />);
-    expect(screen.getByText("Clerk sign-in to /usage")).toBeTruthy();
+    expect(screen.getByText("Clerk sign-in to /usage, sign-up true")).toBeTruthy();
     clerk.signedIn = true;
     view.rerender(<Console serviceURL="https://service.example" />);
     expect(await screen.findByRole("heading", { name: "Usage this month" })).toBeTruthy();

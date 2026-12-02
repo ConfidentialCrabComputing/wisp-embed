@@ -67,6 +67,7 @@ export function Console(props: ConsoleProps) {
         <main className="sign-in">
           <SignIn
             routing="hash"
+            withSignUp
             fallbackRedirectUrl={window.location.pathname}
           />
         </main>

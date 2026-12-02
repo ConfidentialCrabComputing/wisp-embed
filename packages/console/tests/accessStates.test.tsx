@@ -149,7 +149,10 @@ describe("the Console when the service blocks the Member", () => {
       "clerkOrganizationNotLinked",
       "Link this Organization",
     );
-    expect(state.textContent).toMatch(/Choose the\s+enrollment key file/);
+    expect(state.textContent).toMatch(/Choose its enrollment key file/);
+    expect(
+      screen.getByRole("button", { name: "Create a Wisp Organization" }).className,
+    ).toBe("cta-button");
     expect(state.textContent).toMatch(/approves you as its first Member/);
     noCommand();
     expect(

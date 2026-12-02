@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PasskeysPanel } from "./passkeysPanel.js";
 import { RecoveryKeyForm } from "./recoveryKeyForm.js";
 import { RotationForm } from "./rotationForm.js";
 import type { SignedConnection } from "./signedRequests.js";
@@ -49,6 +50,7 @@ export function EnrollmentKeyScreen({
           it replaces a lost enrollment key below.
         </p>
       )}
+      <PasskeysPanel connection={connection} />
       {recovery === "unset" && <RecoveryKeyForm connection={connection} />}
       <RotationForm connection={connection} />
     </section>

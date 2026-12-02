@@ -5,14 +5,15 @@ import { SignerFields } from "./keyFiles.js";
 import { SaveKeys, useGeneration } from "./keySaving.js";
 import { rotateEnrollmentKey } from "./signedKeyRequests.js";
 import { signedFailureMessage } from "./signedMessages.js";
-import type { SignedConnection, Signing } from "./signedRequests.js";
+import { keySigningOf } from "./signedRequests.js";
+import type { KeySigning, SignedConnection } from "./signedRequests.js";
 
 export function RecoveryKeyForm({
   connection,
 }: {
   connection: SignedConnection;
 }) {
-  const [signing, setSigning] = useState<Signing>();
+  const [signing, setSigning] = useState<KeySigning>();
   const generation = useGeneration<GeneratedKey>();
   const recovery = generation.current;
   const [busy, setBusy] = useState(false);
@@ -20,7 +21,7 @@ export function RecoveryKeyForm({
   const [done, setDone] = useState(false);
   const [locked, setLocked] = useState(false);
 
-  async function send(current: Signing, next: GeneratedKey): Promise<void> {
+  async function send(current: KeySigning, next: GeneratedKey): Promise<void> {
     setBusy(true);
     setFailure(undefined);
     const outcome = await rotateEnrollmentKey(current, {
@@ -72,7 +73,7 @@ export function RecoveryKeyForm({
         <SignerFields
           connection={connection}
           keyLabel="Enrollment key file"
-          onSigning={setSigning}
+          onSigning={(signing) => setSigning(keySigningOf(signing))}
         />
       )}
       {!recovery && (

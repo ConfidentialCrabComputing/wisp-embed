@@ -31,7 +31,8 @@
     "./tdxReportData": "./src/tdxReportData.ts",
     "./enrollment": "./src/enrollment.ts",
     "./keyApproval": "./src/keyApproval.ts",
-    "./onboarding": "./src/onboarding.ts"
+    "./onboarding": "./src/onboarding.ts",
+    "./passkeys": "./src/passkeys.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -132,6 +133,10 @@
       "./onboarding": {
         "types": "./dist/onboarding.d.ts",
         "default": "./dist/onboarding.js"
+      },
+      "./passkeys": {
+        "types": "./dist/passkeys.d.ts",
+        "default": "./dist/passkeys.js"
       }
     }
   }

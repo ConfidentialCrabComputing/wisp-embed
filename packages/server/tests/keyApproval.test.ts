@@ -90,7 +90,7 @@ describe("the signed key approval requests", () => {
       await readPendingKey(signerFor(inner, pair.privateKey), keyID),
     ).toEqual(pending);
     expect(sentPath(inner)).toBe("/v1/pending-api-keys/read");
-    const sent = pendingKeyReadRequestSchema.parse(sentBody(inner));
+    const sent = pendingKeyReadRequestSchema.options[0].parse(sentBody(inner));
     expect(sent.organizationID).toBe(organizationID);
     const message = pendingKeyReadMessage(
       organizationID,
@@ -111,7 +111,7 @@ describe("the signed key approval requests", () => {
       await approvePendingKey(signerFor(inner, pair.privateKey), pending),
     ).toEqual(approved);
     expect(sentPath(inner)).toBe("/v1/pending-api-keys/decision");
-    const sent = keyDecisionRequestSchema.parse(sentBody(inner));
+    const sent = keyDecisionRequestSchema.options[0].parse(sentBody(inner));
     expect(sent).toMatchObject({
       keyID,
       decision: "approve",
@@ -152,7 +152,7 @@ describe("the signed key approval requests", () => {
     const pair = generateEnrollmentKeyPair();
     const inner = answering(204);
     await rejectPendingKey(signerFor(inner, pair.privateKey), pending);
-    expect(keyDecisionRequestSchema.parse(sentBody(inner)).decision).toBe(
+    expect(keyDecisionRequestSchema.options[0].parse(sentBody(inner)).decision).toBe(
       "reject",
     );
   });

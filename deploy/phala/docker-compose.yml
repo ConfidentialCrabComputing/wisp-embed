@@ -44,6 +44,9 @@ services:
       - MEMBER_JWKS_URL=https://artistic-lab-7416.clerk.accounts.dev/.well-known/jwks.json
       - MEMBER_JWT_AUDIENCE=wisp-embed-console
       - CONSOLE_ORIGINS=https://embed.usewisp.io
+      # Passkeys that sign Console actions are bound to this RP ID.
+      - PASSKEY_RP_ID=embed.usewisp.io
+      - PASSKEY_ORIGINS=https://embed.usewisp.io
       - PROXY_SERVICE_CREDENTIAL=${PROXY_SERVICE_CREDENTIAL}
     # The dstack guest agent: quotes for every handshake and the root key.
     volumes:

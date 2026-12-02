@@ -14,7 +14,9 @@ import {
 } from "@usewisp/embed-protocol/onboarding";
 import type { MemberDecisionRequest } from "@usewisp/embed-protocol/onboarding";
 import { createChannel } from "@usewisp/embed-sdk/channel";
+import type { Passkey } from "@usewisp/embed-protocol/passkeys";
 import type { EnrollmentSigner } from "./enrollmentKeys.js";
+import type { PasskeySigner } from "./passkeyBrowser.js";
 import type {
   APIKey,
   Outcome,
@@ -28,12 +30,24 @@ export interface SignedConnection {
   readOrganization?: () => Promise<Outcome<WispOrganization>>;
   listAPIKeys?: () => Promise<Outcome<APIKey[]>>;
   listApprovedMembers?: () => Promise<Outcome<string[]>>;
+  listPasskeys?: () => Promise<Outcome<Passkey[]>>;
 }
 
 export interface Signing {
   connection: SignedConnection;
-  signer: EnrollmentSigner;
+  signer: EnrollmentSigner | PasskeySigner;
   organizationID: string;
+}
+
+export interface KeySigning extends Signing {
+  signer: EnrollmentSigner;
+}
+
+export function keySigningOf(signing: Signing | undefined): KeySigning | undefined {
+  if (signing?.signer.kind !== "key") {
+    return undefined;
+  }
+  return { ...signing, signer: signing.signer };
 }
 
 export type SignedOutcome<T> =
@@ -90,6 +104,39 @@ export async function signedFields(
     timestamp,
     signature: toB64u(signature),
   };
+}
+
+export const passkeyNotUsed: SignedOutcome<never> = {
+  kind: "refused",
+  httpStatus: 0,
+  error: "passkeyNotUsed",
+};
+
+/*
+ * Signs with the enrollment key, or asks the browser for a passkey assertion
+ * whose challenge is the SHA-256 of the same message. Undefined when the
+ * passkey prompt was cancelled.
+ */
+export async function operationalFields(
+  signing: Signing,
+  message: (
+    organizationID: string,
+    requestID: Bytes,
+    timestamp: number,
+  ) => Bytes,
+) {
+  const signer = signing.signer;
+  if (signer.kind === "key") {
+    return signedFields(signer, signing.organizationID, message);
+  }
+  const organizationID = signing.organizationID.toLowerCase();
+  const requestID = randomBytes(enrollmentRequestIDBytes);
+  const timestamp = Math.floor(Date.now() / 1000);
+  const passkey = await signer.assert(message(organizationID, requestID, timestamp));
+  if (!passkey) {
+    return undefined;
+  }
+  return { organizationID, requestID: toB64u(requestID), timestamp, passkey };
 }
 
 export async function send(
@@ -210,12 +257,14 @@ export async function linkConsole(
   signing: Signing,
   link: { clerkOrganizationID: string; memberUserID: string },
 ): Promise<SignedOutcome<void>> {
-  const fields = await signedFields(
-    signing.signer,
-    signing.organizationID,
+  const fields = await operationalFields(
+    signing,
     (organizationID, requestID, timestamp) =>
       consoleLinkMessage(organizationID, requestID, timestamp, link),
   );
+  if (!fields) {
+    return passkeyNotUsed;
+  }
   return readNoContent(
     await send(signing.connection, consoleLinkPath, { ...fields, ...link }),
   );
@@ -225,12 +274,14 @@ export async function decideMember(
   signing: Signing,
   decision: Pick<MemberDecisionRequest, "memberUserID" | "decision">,
 ): Promise<SignedOutcome<void>> {
-  const fields = await signedFields(
-    signing.signer,
-    signing.organizationID,
+  const fields = await operationalFields(
+    signing,
     (organizationID, requestID, timestamp) =>
       memberDecisionMessage(organizationID, requestID, timestamp, decision),
   );
+  if (!fields) {
+    return passkeyNotUsed;
+  }
   return readNoContent(
     await send(signing.connection, memberDecisionPath, {
       ...fields,

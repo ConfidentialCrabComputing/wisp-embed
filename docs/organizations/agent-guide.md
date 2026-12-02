@@ -95,7 +95,7 @@ npx @usewisp/embed-server@<version> recovery-key
 `rotate` makes a new enrollment key pair, and writes its private key over `enrollment-key.pem` only after the service accepted it. With `--revoke-all`, the same step revokes every API key of the Organization, pending keys included. A full-access API key cannot replace the enrollment key. Tell the human which command to run:
 
 - Leaked API key: `npx @usewisp/embed-server@<version> rotate --revoke-all`. Then the human enrolls again on the trusted machine with the new private key (step 2), runs `checkOnlyKey`, and creates again the restricted keys it needs.
-- Leaked or lost enrollment private key: `npx @usewisp/embed-server@<version> rotate --recovery-private-key <file> --revoke-all`, with the recovery private key in `<file>`. Then the human enrolls again as above, and the human runs `link-console` again with the new key: the rotation does not remove the Members or the Console link that a thief may have approved. `link-console` replaces the link and removes every approved Member except the one it names; the human then approves the other Members again.
+- Leaked or lost enrollment private key: `npx @usewisp/embed-server@<version> rotate --recovery-private-key <file> --revoke-all`, with the recovery private key in `<file>`. Then the human enrolls again as above, and the human runs `link-console` again with the new key: the rotation does not remove the Members or the Console link that a thief may have approved. It removes every passkey. `link-console` replaces the link and removes every approved Member except the one it names; the human then approves the other Members again.
 - Lost enrollment key and lost recovery key: stop and tell the human; they create a new Organization with `init` in a new folder.
 - A Session Token minted with a leaked key before the rotation still works for up to 15 minutes.
 
@@ -109,13 +109,13 @@ Add `POST /api/wisp/session-token` (any path works) behind the project's existin
 
 ## Link the Console and approve Members
 
-Members use the Console at `https://embed.usewisp.io` with the human's own Clerk Organization. Wisp cannot link a Clerk Organization or add a Member: only the enrollment key does. Give the human these commands; they run them on the trusted machine.
+Members use the Console at `https://embed.usewisp.io` with the human's own Clerk Organization. Wisp cannot link a Clerk Organization or add a Member: only the enrollment key, or a passkey that it registered, does. Give the human these commands; they run them on the trusted machine.
 
 1. The human signs in to the Console, creates a Clerk Organization, and copies the Clerk Organization ID and Clerk user ID that **Link this Organization** shows.
 2. `npx @usewisp/embed-server@<version> link-console <clerkOrganizationID> --member <clerkUserID>` links the Clerk Organization and approves that user as the first Member. It replaces any former link and its approved Members.
-3. Each later Member joins the Clerk Organization and gets 403 `memberPendingApproval` until the human runs `npx @usewisp/embed-server@<version> approve-member <clerkUserID>`. `remove-member <clerkUserID>` removes a Member.
+3. Each later Member joins the Clerk Organization and gets 403 `memberPendingApproval` until the human runs `npx @usewisp/embed-server@<version> approve-member <clerkUserID>`. `remove-member <clerkUserID>` removes a Member. In the Console, the human can sign these approvals with a passkey of the Organization; `passkeys` lists the passkeys and `remove-passkey <credentialID>` removes one.
 
-- The service accepts a Member only when Clerk lists them in the linked Clerk Organization **and** the enrollment key approved them. Without a link, the Console's tokens get 403 `clerkOrganizationNotLinked`.
+- The service accepts a Member only when Clerk lists them in the linked Clerk Organization **and** the enrollment key or one of its passkeys approved them. Without a link, the Console's tokens get 403 `clerkOrganizationNotLinked`.
 - Each command shows the IDs and asks for confirmation. The human approves only a user ID that a person they know sent.
 - The Console has the same steps in the browser (**Link in the browser**, and **Approve or remove Members in the browser** on the Members page). They read the enrollment key file in the browser and never store or send it.
 
@@ -441,7 +441,7 @@ Service URL: `https://api.embed.usewisp.io`.
 
 | Method and path | Answer |
 |---|---|
-| `GET /v1/organization` | `{ organizationID, name, hasRecoveryKey }` |
+| `GET /v1/organization` | `{ organizationID, name, hasRecoveryKey, hasPasskeys }` |
 | `GET /v1/models` | `{ models: [{ modelID, label, default, images, price, regions }] }` |
 | `POST /v1/assistants` | 201 `{ assistantID, … }` |
 | `GET /v1/assistants`, `GET /v1/assistants/{assistantID}` | The Assistants and their documents |
@@ -455,7 +455,14 @@ Service URL: `https://api.embed.usewisp.io`.
 
 `request` returns a `Response`, or an object with `failure` when the channel failed. Check both.
 
-Organization requests, the Console link, Member decisions, key approval and enrollment key rotation take no API key: the enrollment key or the recovery key signs them. Use the `embed-server` commands above, `@usewisp/embed-server/onboarding` (`requestOrganization`, `linkConsole`, `decideMember`) or `@usewisp/embed-server/keyApproval` (`readPendingKey`, `approvePendingKey`, `rejectPendingKey`, `rotateEnrollmentKey`).
+Organization requests, the Console link, Member decisions, key approval and enrollment key rotation take no API key; a key signs each of them:
+
+| Request | Signer |
+|---|---|
+| Organization request, enrollment, passkey registration, removal and list | The enrollment key |
+| Console link, Member decision, pending key read and decision | The enrollment key, or a passkey of the Organization in the Console |
+| Enrollment key rotation | The enrollment key, or the recovery key when the enrollment key is lost. The recovery key signs nothing else |
+ Use the `embed-server` commands above, `@usewisp/embed-server/onboarding` (`requestOrganization`, `linkConsole`, `decideMember`) or `@usewisp/embed-server/keyApproval` (`readPendingKey`, `approvePendingKey`, `rejectPendingKey`, `rotateEnrollmentKey`).
 
 ### Statuses (`useConversation().status`)
 

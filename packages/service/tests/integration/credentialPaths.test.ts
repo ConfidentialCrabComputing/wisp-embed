@@ -11,12 +11,15 @@ import { call, createTestAssistant, createTestKey, operatorToken, testDocument }
 import { linkTestConsole, requestedValues, requestKeys, signedConsoleLink, signedMemberDecision, signedOrganizationRequest } from "../helpers/onboarding.js";
 import type { CallOptions } from "../helpers/api.js";
 import { signedEnrollment } from "../helpers/enrollment.js";
-import { signedDecision, signedRead, signedRequestLimits, signedRotation, signerOptions } from "../helpers/keyApproval.js";
+import { signedDecision, signedRead, signedRequestLimits, signedRotation, signerOptions, signedFields } from "../helpers/keyApproval.js";
 import { consoleOrigin, memberAuthConfig, startMemberIssuer } from "../helpers/memberTokens.js";
 import type { MemberIssuer } from "../helpers/memberTokens.js";
 import { routeInventory } from "../helpers/routes.js";
 import { databaseURL, endUserID, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
+import { passkeyListMessage, passkeyListPath, passkeyRemovalMessage, passkeyRemovalPath, passkeysPath } from "@usewisp/embed-protocol/passkeys";
+import { signedRegistration } from "../helpers/passkeys.js";
+import { createSoftAuthenticator } from "../helpers/softAuthenticator.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
 const run = randomBytes(6).toString("hex");
@@ -25,7 +28,7 @@ const attackerClerk = `org_Attacker${run}`;
 const marker = "History-Marker-4c9e";
 const attackerPair = generateEnrollmentKeyPair();
 const mintRoute = "POST /v1/assistants/:assistantID/session-tokens";
-const sensitiveRoutes = [mintRoute, "POST /v1/api-keys", `POST ${enrollmentPath}`, `POST ${pendingKeyReadPath}`, `POST ${keyDecisionPath}`, `POST ${enrollmentRotationPath}`, `POST ${organizationRequestPath}`, `POST ${consoleLinkPath}`, `POST ${memberDecisionPath}`];
+const sensitiveRoutes = [mintRoute, "POST /v1/api-keys", `POST ${enrollmentPath}`, `POST ${pendingKeyReadPath}`, `POST ${keyDecisionPath}`, `POST ${enrollmentRotationPath}`, `POST ${organizationRequestPath}`, `POST ${consoleLinkPath}`, `POST ${memberDecisionPath}`, `POST ${passkeysPath}`, `POST ${passkeyRemovalPath}`, `POST ${passkeyListPath}`];
 let issuer: MemberIssuer;
 let stack: Stack;
 let conversationID: string;
@@ -69,6 +72,9 @@ function attackerSigned(): Record<string, Record<string, unknown>> {
     [`POST ${organizationRequestPath}`]: signedOrganizationRequest(attackerPair.privateKey, requestedValues(requestKeys(), "Attacker")),
     [`POST ${consoleLinkPath}`]: signedConsoleLink(attackerPair.privateKey, as, { clerkOrganizationID: attackerClerk, memberUserID: "user_attacker" }),
     [`POST ${memberDecisionPath}`]: signedMemberDecision(attackerPair.privateKey, as, { memberUserID: "user_attacker", decision: "approve" }),
+    [`POST ${passkeysPath}`]: signedRegistration(attackerPair.privateKey, createSoftAuthenticator(), as.organizationID),
+    [`POST ${passkeyRemovalPath}`]: { ...signedFields(attackerPair.privateKey, as, (organizationID, requestID, timestamp) => passkeyRemovalMessage(organizationID, requestID, timestamp, "A".repeat(22))), credentialID: "A".repeat(22) },
+    [`POST ${passkeyListPath}`]: signedFields(attackerPair.privateKey, as, passkeyListMessage),
   };
 }
 
@@ -130,6 +136,7 @@ const memberRoutes = [
   "PUT /v1/assistants/:assistantID",
   "POST /v1/api-keys",
   "GET /v1/api-keys",
+  "GET /v1/passkeys",
   "GET /v1/models",
   "GET /v1/usage",
   "GET /v1/organization",

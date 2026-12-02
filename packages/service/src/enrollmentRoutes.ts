@@ -19,9 +19,10 @@ import { enrollmentPublicKeyField, isSignedRefusal, requestIDBytes, withSignedRe
 import type { SignedRefusal } from "./signedRequests.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import { decidePendingKey, readPendingKey } from "./pendingKeys.js";
+import type { PasskeySettings } from "./passkeyStore.js";
 import type { Keyring } from "./rootKey.js";
 
-function refusal(
+export function signedRefusal(
   http: Http,
   context: AppContext,
   outcome: SignedRefusal,
@@ -43,6 +44,7 @@ export function registerEnrollmentRoutes(
     verifierKey: Buffer;
     keyring: Keyring;
     enrollmentBindingKey: Buffer;
+    passkeys: PasskeySettings | undefined;
   },
 ): void {
   const { pool, keyring, enrollmentBindingKey } = dependencies;
@@ -77,12 +79,12 @@ export function registerEnrollmentRoutes(
     const read = await withSignedRequest(
       pool,
       enrollmentBindingKey,
-      { request, signer: "enrollment", message, lock: "FOR NO KEY UPDATE" },
+      { request, signer: "operational", message, lock: "FOR NO KEY UPDATE", passkeys: dependencies.passkeys },
       (client) =>
         readPendingKey(client, keyring, request.organizationID, request.keyID),
     );
     if (isSignedRefusal(read)) {
-      return refusal(http, context, read);
+      return signedRefusal(http, context, read);
     }
     if (read === "apiKeyNotFound") {
       return http.fail(context, 404, read);
@@ -103,12 +105,12 @@ export function registerEnrollmentRoutes(
     const decided = await withSignedRequest(
       pool,
       enrollmentBindingKey,
-      { request, signer: "enrollment", message, lock: "FOR NO KEY UPDATE" },
+      { request, signer: "operational", message, lock: "FOR NO KEY UPDATE", passkeys: dependencies.passkeys },
       (client) =>
         decidePendingKey(client, dependencies, request.organizationID, request),
     );
     if (isSignedRefusal(decided)) {
-      return refusal(http, context, decided);
+      return signedRefusal(http, context, decided);
     }
     if (decided === "apiKeyNotFound") {
       return http.fail(context, 404, decided);
@@ -151,7 +153,7 @@ export function registerEnrollmentRoutes(
       request,
     );
     if (isSignedRefusal(rotated)) {
-      return refusal(http, context, rotated);
+      return signedRefusal(http, context, rotated);
     }
     if (rotated === "recoveryKeyLocked") {
       return http.fail(context, 403, rotated);

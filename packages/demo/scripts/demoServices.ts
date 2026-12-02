@@ -122,6 +122,8 @@ export async function startRealService(
   port: number,
 ): Promise<DemoService> {
   const operatorToken = randomBytes(32).toString("hex");
+  const consoleOrigins = env.CONSOLE_ORIGINS.split(",").map((origin) => origin.trim());
+  const passkeyHost = new URL(consoleOrigins[0] ?? "").hostname;
   const config = parseConfig({
     PORT: String(port),
     DATABASE_URL: databaseURL,
@@ -133,6 +135,8 @@ export async function startRealService(
     MEMBER_JWKS_URL: env.MEMBER_JWKS_URL,
     MEMBER_JWT_AUDIENCE: env.MEMBER_JWT_AUDIENCE,
     CONSOLE_ORIGINS: env.CONSOLE_ORIGINS,
+    PASSKEY_RP_ID: passkeyHost,
+    PASSKEY_ORIGINS: consoleOrigins.filter((origin) => new URL(origin).hostname === passkeyHost).join(","),
     OPERATOR_CLERK_ORGANIZATION_ID: env.OPERATOR_CLERK_ORG || undefined,
   });
   let attestation: LoggedRecord | undefined;

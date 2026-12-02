@@ -116,7 +116,7 @@ npx @usewisp/embed-server@<version> recovery-key
 `rotate` makes a new enrollment key pair. It writes the new private key to `enrollment-key.pem.next`, and moves it over `enrollment-key.pem` only after the service accepted it. With `--revoke-all`, the same step revokes every API key of the Organization, pending keys included. A full-access API key cannot replace the enrollment key.
 
 - **Leaked API key:** run `npx @usewisp/embed-server@<version> rotate --revoke-all`. Then enroll the backend again with the new private key, run `checkOnlyKey`, and create again the restricted keys your backend needs.
-- **Leaked or lost enrollment private key:** run `npx @usewisp/embed-server@<version> rotate --recovery-private-key <file> --revoke-all`, with the recovery private key in `<file>`. Then enroll again as above. The rotation does not remove the Members or the Console link that the thief may have approved: run `link-console` again with the new key. It replaces the link and removes every approved Member except the one it names. Then approve the other Members again. Without a recovery key, whoever holds a stolen enrollment key can set their own recovery key first.
+- **Leaked or lost enrollment private key:** run `npx @usewisp/embed-server@<version> rotate --recovery-private-key <file> --revoke-all`, with the recovery private key in `<file>`. Then enroll again as above. The rotation does not remove the Members or the Console link that the thief may have approved: run `link-console` again with the new key. It replaces the link and removes every approved Member except the one it names. Then approve the other Members again. The recovery rotation also removes every passkey; add them again with the new key. Without a recovery key, whoever holds a stolen enrollment key can set their own recovery key first.
 - **Lost enrollment key and lost recovery key:** no command can save the Organization. Create a new one with `init` in a new folder.
 - A Session Token minted with a leaked key before the rotation still works for up to 15 minutes.
 
@@ -177,7 +177,7 @@ export async function setUpAssistants(apiKey: string): Promise<{ staging: string
 
 ### Link the Console
 
-The Console uses your own Clerk Organization. Wisp cannot link a Clerk Organization to yours: only the enrollment key does it.
+The Console uses your own Clerk Organization. Wisp cannot link a Clerk Organization to yours: only the enrollment key, or a passkey that it registered, does it.
 
 1. Sign in to the Console with any account, and create a Clerk Organization from the Organization switcher.
 2. The Console shows **Link this Organization**, with your Clerk Organization ID and your own Clerk user ID. **Link in the browser** there does the link with your enrollment key file.
@@ -195,7 +195,7 @@ npx @usewisp/embed-server@<version> link-console <clerkOrganizationID> --member 
 
 ### Approve a Member
 
-The service accepts a Member only when Clerk lists them in the linked Clerk Organization **and** the enrollment key approved them. A person who joins the Clerk Organization gets 403 `memberPendingApproval` until then, and the Console asks them to have you approve them in its Members screen. A pending Member who holds the enrollment key file can approve themself on that screen. Wisp cannot add a Member: the enrollment key approves each one.
+The service accepts a Member only when Clerk lists them in the linked Clerk Organization **and** the enrollment key, or one of your passkeys, approved them. A person who joins the Clerk Organization gets 403 `memberPendingApproval` until then, and the Console asks them to have you approve them in its Members screen. A pending Member who holds the enrollment key file or a passkey of the Organization can approve themself on that screen. Wisp cannot add a Member: the enrollment key or a passkey approves each one.
 
 ```sh
 npx @usewisp/embed-server@<version> approve-member <clerkUserID>
@@ -206,7 +206,15 @@ npx @usewisp/embed-server@<version> remove-member <clerkUserID>
 - `remove-member` refuses the Member from their next request. Remove them from the Clerk Organization too.
 - Without a link, both commands fail with 409 `clerkOrganizationNotLinked`. `remove-member` fails with 404 `memberNotFound` for a user who is not approved.
 
-**In the browser.** On the Members page, **Approve or remove Members in the browser** reads your enrollment key file once. Each Member row then has **Approve** and **Remove**.
+**In the browser.** On the Members page, **Approve or remove Members in the browser** signs with a passkey of the Organization or reads your enrollment key file. Each Member row then has **Approve** and **Remove**.
+
+### Sign Console actions with a passkey
+
+So that the enrollment key file can stay offline, add a passkey: in the Console, **Enrollment key**, **Passkeys**, **Add or remove passkeys**. Choose the enrollment key file once, name the passkey, and select **Add a passkey**: the browser makes the passkey, and the enrollment key signs its registration. The Console link, Member approvals and key approvals then offer **A passkey**, and the browser asks for it at each confirmation. Only the enrollment key file adds or removes a passkey, replaces the enrollment key or sets the recovery key.
+
+- The page never reads the passkey's private key, but it chooses what the passkey signs, and the passkey prompt does not show the decision. To keep a decision away from the served page, use the commands.
+- `npx @usewisp/embed-server@<version> passkeys` lists the passkeys; `remove-passkey <credentialID>` removes one. Remove a passkey at once when the device that holds it is lost.
+- A synced passkey (iCloud Keychain, Google Password Manager) is as safe as the account that syncs it.
 
 ### Approve a key a Member requested
 

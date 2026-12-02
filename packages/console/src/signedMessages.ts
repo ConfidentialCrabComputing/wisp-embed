@@ -22,6 +22,13 @@ const messages: Record<string, string> = {
     "The key request changed after you read it. Read it again before you decide.",
   recoveryKeyLocked,
   organizationPendingApproval: "Wisp has not approved this Organization yet.",
+  passkeyNotUsed:
+    "The browser did not give a passkey. Try again, or sign with the key file.",
+  passkeyInvalid: "The browser did not make a valid passkey. Try again.",
+  tooManyPasskeys: "This Organization has 10 passkeys. Remove one first.",
+  passkeyInUse: "This passkey is already registered.",
+  passkeyNotFound: "This passkey is not registered anymore.",
+  passkeysDisabled: "This service does not accept passkeys.",
   attestationFailed:
     "The service could not prove it runs the expected code. Nothing was sent.",
 };

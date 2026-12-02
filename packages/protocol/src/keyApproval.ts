@@ -3,6 +3,7 @@ import { concatBytes, u32, utf8 } from "./channelBytes.js";
 import type { Bytes } from "./channelBytes.js";
 import {
   enrollmentPublicKeySchema,
+  operationalRequestSchema,
   signedRequestFields,
 } from "./enrollment.js";
 
@@ -20,15 +21,13 @@ const keyIDSchema = z
   .regex(/^[A-Za-z0-9_-]{22}$/, { message: "Must be an API key ID" });
 const assistantIDsSchema = z.array(z.uuid()).min(1).max(100).nullable();
 
-export const pendingKeyReadRequestSchema = z.strictObject({
-  ...signedRequestFields,
+export const pendingKeyReadRequestSchema = operationalRequestSchema({
   keyID: keyIDSchema,
 });
 
 export type PendingKeyReadRequest = z.infer<typeof pendingKeyReadRequestSchema>;
 
-export const keyDecisionRequestSchema = z.strictObject({
-  ...signedRequestFields,
+export const keyDecisionRequestSchema = operationalRequestSchema({
   keyID: keyIDSchema,
   decision: z.enum(["approve", "reject"]),
   name: z.string().min(1).max(200),

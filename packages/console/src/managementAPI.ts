@@ -1,3 +1,4 @@
+import type { Passkey } from "@usewisp/embed-protocol/passkeys";
 import type {
   ManagementClient,
   ManagementRequest,
@@ -78,6 +79,7 @@ export interface WispOrganization {
   organizationID: string;
   name: string;
   hasRecoveryKey: boolean;
+  hasPasskeys: boolean;
 }
 
 export interface ManagementAPI {
@@ -104,6 +106,7 @@ export interface ManagementAPI {
   readUsage: () => Promise<Outcome<Usage>>;
   readOrganization: () => Promise<Outcome<WispOrganization>>;
   listApprovedMembers: () => Promise<Outcome<string[]>>;
+  listPasskeys: () => Promise<Outcome<Passkey[]>>;
 }
 
 function knowledgeBasePath(assistantID: string): string {
@@ -272,6 +275,11 @@ export function createManagementAPI(
       call(
         { method: "GET", path: "/v1/approved-members" },
         (body) => (body as { memberUserIDs: string[] }).memberUserIDs,
+      ),
+    listPasskeys: () =>
+      call(
+        { method: "GET", path: "/v1/passkeys" },
+        (body) => (body as { passkeys: Passkey[] }).passkeys,
       ),
   };
 }

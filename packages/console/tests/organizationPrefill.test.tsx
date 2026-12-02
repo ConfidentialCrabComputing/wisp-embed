@@ -26,7 +26,7 @@ afterEach(() => {
   cleanup();
 });
 
-const organization = { organizationID: wispOrganizationID, name: "Acme", hasRecoveryKey: false };
+const organization = { organizationID: wispOrganizationID, name: "Acme", hasRecoveryKey: false, hasPasskeys: false };
 
 function reading(outcome: Outcome<WispOrganization>) {
   return vi.fn(async () => outcome);
@@ -70,7 +70,7 @@ describe("the Wisp Organization ID in the signing flows", () => {
     fireEvent.click(panel.getByRole("button", { name: "Read the request" }));
     await panel.findByText(/does not exist anymore/);
     expect(
-      pendingKeyReadRequestSchema.parse(sentBodies(inner)[0]).organizationID,
+      pendingKeyReadRequestSchema.options[0].parse(sentBodies(inner)[0]).organizationID,
     ).toBe(wispOrganizationID);
     expect(readOrganization).toHaveBeenCalledTimes(1);
   });

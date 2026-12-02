@@ -47,7 +47,7 @@ describe("the signed key requests from the browser", () => {
       value: pending,
     });
     expect(sentPaths(inner)).toEqual(["/v1/pending-api-keys/read"]);
-    const sent = pendingKeyReadRequestSchema.parse(sentBody(inner));
+    const sent = pendingKeyReadRequestSchema.options[0].parse(sentBody(inner));
     const message = (read: string) =>
       pendingKeyReadMessage(
         wispOrganizationID,
@@ -75,7 +75,7 @@ describe("the signed key requests from the browser", () => {
         key: approved.key,
       },
     });
-    const sent = keyDecisionRequestSchema.parse(sentBody(inner));
+    const sent = keyDecisionRequestSchema.options[0].parse(sentBody(inner));
     expect(sent).toMatchObject({
       keyID,
       decision: "approve",
@@ -103,7 +103,7 @@ describe("the signed key requests from the browser", () => {
       kind: "ok",
       value: undefined,
     });
-    const sent = keyDecisionRequestSchema.parse(sentBody(inner));
+    const sent = keyDecisionRequestSchema.options[0].parse(sentBody(inner));
     expect(sent.decision).toBe("reject");
     expect(
       signs(

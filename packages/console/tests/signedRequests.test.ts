@@ -136,7 +136,7 @@ describe("the signed Organization requests from the browser", () => {
       value: undefined,
     });
     expect(sentPaths(inner)).toEqual(["/v1/console-links"]);
-    const sent = consoleLinkRequestSchema.parse(sentBody(inner));
+    const sent = consoleLinkRequestSchema.options[0].parse(sentBody(inner));
     expect(sent.organizationID).toBe(wispOrganizationID);
     const message = (memberUserID: string) =>
       consoleLinkMessage(
@@ -160,7 +160,7 @@ describe("the signed Organization requests from the browser", () => {
       decision: "remove",
     });
     expect(sentPaths(inner)).toEqual(["/v1/member-decisions"]);
-    const sent = memberDecisionRequestSchema.parse(sentBody(inner));
+    const sent = memberDecisionRequestSchema.options[0].parse(sentBody(inner));
     const message = (decision: "approve" | "remove") =>
       memberDecisionMessage(
         wispOrganizationID,

@@ -26,6 +26,45 @@ export const signedRequestFields = {
   signature: b64uOfLength(enrollmentSignatureBytes),
 };
 
+export function b64uBetween(min: number, max: number) {
+  return z.string().refine(
+    (value) => {
+      const length = fromB64u(value)?.length ?? -1;
+      return length >= min && length <= max;
+    },
+    { message: `Must be ${min} to ${max} bytes in unpadded base64url` },
+  );
+}
+
+export const credentialIDSchema = b64uBetween(16, 1023);
+export const passkeyAssertionSchema = z.strictObject({
+  credentialID: credentialIDSchema,
+  authenticatorData: b64uBetween(37, 1024),
+  clientDataJSON: b64uBetween(1, 2048),
+  signature: b64uBetween(64, 160),
+  userHandle: b64uBetween(1, 64).optional(),
+});
+
+export type PasskeyAssertion = z.infer<typeof passkeyAssertionSchema>;
+
+/*
+ * A request that the enrollment key or a passkey may sign: either the 64-byte
+ * Ed25519 signature of the enrollment key, or a WebAuthn assertion whose
+ * challenge is the SHA-256 of the same message. Exactly one of them.
+ */
+export function operationalRequestSchema<T extends z.ZodRawShape>(fields: T) {
+  const base = {
+    organizationID: signedRequestFields.organizationID,
+    requestID: signedRequestFields.requestID,
+    timestamp: signedRequestFields.timestamp,
+    ...fields,
+  };
+  return z.union([
+    z.strictObject({ ...base, signature: signedRequestFields.signature }),
+    z.strictObject({ ...base, passkey: passkeyAssertionSchema }),
+  ]);
+}
+
 export const enrollmentRequestSchema = z.strictObject({
   ...signedRequestFields,
   name: z

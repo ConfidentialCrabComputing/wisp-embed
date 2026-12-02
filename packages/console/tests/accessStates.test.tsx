@@ -116,10 +116,10 @@ describe("the Console when the service blocks the Member", () => {
       "Your access waits for approval",
     );
     expect(state.textContent).toMatch(
-      /holds this Organization's enrollment key approves/,
+      /holds this Organization's enrollment key, or one of\s+its passkeys, approves/,
     );
     expect(state.textContent).toMatch(/approve you in the Members screen/);
-    expect(screen.getByRole("button", { name: "I hold the enrollment key" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "I hold the enrollment key or a passkey" })).toBeTruthy();
     noCommand();
     expect(screen.queryByRole("button", { name: "New Assistant" })).toBeNull();
     expect(
@@ -150,7 +150,7 @@ describe("the Console when the service blocks the Member", () => {
       "clerkOrganizationNotLinked",
       "Link this Organization",
     );
-    expect(state.textContent).toMatch(/Choose its enrollment key file/);
+    expect(state.textContent).toMatch(/one of its passkeys or its enrollment\s+key file/);
     expect(
       screen.getByRole("button", { name: "Create a Wisp Organization" }).className,
     ).toBe("cta-button");

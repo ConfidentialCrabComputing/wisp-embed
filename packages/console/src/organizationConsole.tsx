@@ -52,6 +52,7 @@ export function OrganizationConsole({
       readOrganization: api.readOrganization,
       listAPIKeys: api.listAPIKeys,
       listApprovedMembers: api.listApprovedMembers,
+      listPasskeys: api.listPasskeys,
     };
   }
   const assistants =

@@ -155,7 +155,7 @@ export function ApproveInBrowser({
   if (!open) {
     return (
       <div className="actions">
-        <span>You need the enrollment key file.</span>
+        <span>You need a passkey of this Organization or the enrollment key file.</span>
         <button className="secondary-button" onClick={() => setOpen(true)}>
           Approve in the browser
         </button>
@@ -173,6 +173,7 @@ export function ApproveInBrowser({
         <SignerFields
           connection={connection}
           keyLabel="Enrollment key file"
+          passkey="offered"
           onSigning={setSigning}
         />
       )}

@@ -16,6 +16,7 @@ import {
   clerkOrganizationOf,
   isUniqueConflict,
 } from "./organizations.js";
+import type { PasskeySettings } from "./passkeyStore.js";
 import type { Keyring } from "./rootKey.js";
 import { requestIDBytes, withSignedRequest } from "./signedRequests.js";
 import type { SignedOutcome } from "./signedRequests.js";
@@ -25,6 +26,7 @@ type LinkSettings = Pick<MemberAuthSettings, "issuer" | "bindingKey">;
 export interface ConsoleLinkKeys {
   keyring: Keyring;
   enrollmentBindingKey: Buffer;
+  passkeys: PasskeySettings | undefined;
 }
 
 /*
@@ -75,7 +77,7 @@ export async function linkConsoleFor(
     return await withSignedRequest(
       pool,
       keys.enrollmentBindingKey,
-      { request, signer: "enrollment", message, lock: "FOR UPDATE", allowPending: true },
+      { request, signer: "operational", message, lock: "FOR UPDATE", allowPending: true, passkeys: keys.passkeys },
       async (client) => {
         await linkConsole(
           client,
@@ -115,7 +117,7 @@ export async function decideMember(
   return withSignedRequest(
     pool,
     keys.enrollmentBindingKey,
-    { request, signer: "enrollment", message, lock: "FOR NO KEY UPDATE" },
+    { request, signer: "operational", message, lock: "FOR NO KEY UPDATE", passkeys: keys.passkeys },
     async (client) => {
       if (!(await clerkOrganizationOf(client, organizationID, settings))) {
         return "clerkOrganizationNotLinked";

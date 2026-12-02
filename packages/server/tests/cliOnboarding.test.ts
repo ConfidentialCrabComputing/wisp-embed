@@ -199,7 +199,7 @@ describe("embed-server link-console and the Member commands", () => {
       "First Member:       user_alice (Clerk user ID)",
     );
     expect(
-      consoleLinkRequestSchema.parse(sent("/v1/console-links")),
+      consoleLinkRequestSchema.options[0].parse(sent("/v1/console-links")),
     ).toMatchObject({
       organizationID,
       clerkOrganizationID: "org_acme",
@@ -228,13 +228,13 @@ describe("embed-server link-console and the Member commands", () => {
       "The Member is approved.",
     );
     expect(
-      memberDecisionRequestSchema.parse(sent("/v1/member-decisions")),
+      memberDecisionRequestSchema.options[0].parse(sent("/v1/member-decisions")),
     ).toMatchObject({ memberUserID: "user_bob", decision: "approve" });
     expect((await run(["remove-member", "user_bob"])).stderr).toContain(
       "The Member is removed.",
     );
     expect(
-      memberDecisionRequestSchema.parse(sent("/v1/member-decisions")).decision,
+      memberDecisionRequestSchema.options[0].parse(sent("/v1/member-decisions")).decision,
     ).toBe("remove");
   });
 

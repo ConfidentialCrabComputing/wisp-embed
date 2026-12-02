@@ -59,6 +59,7 @@ export function LinkInBrowser({
       <SignerFields
         connection={connection}
         keyLabel="Enrollment key file"
+        passkey="offered"
         initialOrganizationID={initialOrganizationID}
         onSigning={setSigning}
       />

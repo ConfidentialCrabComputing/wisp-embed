@@ -3,18 +3,21 @@ import { createHmac, createPublicKey, generateKeyPairSync, timingSafeEqual, veri
 import { ed25519 } from "@noble/curves/ed25519";
 import type { KeyObject } from "node:crypto";
 import { enrollmentPublicKeySchema, isWithinEnrollmentWindow } from "@usewisp/embed-protocol/enrollment";
+import type { PasskeyAssertion } from "@usewisp/embed-protocol/enrollment";
 import type pg from "pg";
 import { inTransaction } from "./database.js";
+import { recordPasskeyUse } from "./passkeyStore.js";
+import type { PasskeySettings } from "./passkeyStore.js";
+import { passkeyStillValid, verifyPasskeyRequest } from "./passkeyVerification.js";
 import { lengthPrefixed } from "./rootKey.js";
 
 export type Signer = "enrollment" | "recovery";
 
-export interface SignedRequest {
+export type SignedRequest = {
   organizationID: string;
   requestID: string;
   timestamp: number;
-  signature: string;
-}
+} & ({ signature: string } | { passkey: PasskeyAssertion });
 
 export function requestIDBytes(request: SignedRequest): Bytes {
   return Uint8Array.from(Buffer.from(request.requestID, "base64url"));
@@ -140,36 +143,80 @@ function boundPublicKey(
   return publicKey;
 }
 
+export interface SignedWork {
+  request: SignedRequest;
+  signer: Signer | "operational";
+  message: Bytes;
+  lock: "FOR UPDATE" | "FOR NO KEY UPDATE";
+  allowPending?: true;
+  passkeys?: PasskeySettings;
+}
+
 /*
- * Runs work for a request signed by the Organization's enrollment or recovery
- * key. The signature is checked first without a lock, so an unauthenticated
- * request locks nothing, and an Organization without the key is checked
- * against a throwaway key, so the answer time does not tell which
- * Organizations exist. The Organization row is then locked to the commit and
- * the bound key is read again under the lock: a request signed with a key that
- * a rotation replaced in the meantime is refused. A request ID is accepted
- * only within 300 seconds of its timestamp and recorded once, so a row older
- * than fifteen minutes can never stop a replay: the retention sweep prunes it.
- * An Organization that waits for the Operator's approval is refused, except
- * where allowPending is set, so its keys stay as the Operator compared them.
+ * Locks the Organization row to the commit, checks again under the lock that
+ * the signer is still valid, refuses a pending Organization unless
+ * allowPending is set, records the request ID once, then runs the work.
+ */
+async function underLock<T>(
+  pool: pg.Pool,
+  signed: SignedWork,
+  stillValid: (client: pg.PoolClient) => Promise<boolean>,
+  run: (client: pg.PoolClient) => Promise<T>,
+): Promise<SignedOutcome<T>> {
+  const { organizationID, requestID } = signed.request;
+  return inTransaction(pool, async (client) => {
+    const locked = await client.query<{ approved: boolean }>(
+      `SELECT approved_at IS NOT NULL AS "approved" FROM organizations WHERE organization_id = $1 ${signed.lock}`,
+      [organizationID],
+    );
+    if (!locked.rows[0] || !(await stillValid(client))) {
+      return "unauthenticated";
+    }
+    if (!locked.rows[0].approved && !signed.allowPending) {
+      return "organizationPendingApproval";
+    }
+    const recorded = await client.query(
+      "INSERT INTO enrollment_requests (request_id, organization_id) VALUES ($1, $2) ON CONFLICT (request_id) DO NOTHING RETURNING request_id",
+      [Buffer.from(requestID, "base64url"), organizationID],
+    );
+    if (recorded.rowCount !== 1) {
+      return "requestReplayed";
+    }
+    return run(client);
+  });
+}
+
+/*
+ * Runs work for a request signed by the enrollment key, the recovery key, or,
+ * where the signer is "operational", the enrollment key or a passkey. The
+ * signature is checked first without a lock, so an unauthenticated request
+ * locks nothing, and an Organization without the key is checked against a
+ * throwaway key, so the answer time does not tell which Organizations exist.
+ * Under the row lock the bound key is read again: a request signed with a key
+ * that a rotation replaced in the meantime is refused. A request ID is
+ * accepted only within 300 seconds of its timestamp and recorded once, so a
+ * row older than fifteen minutes can never stop a replay: the retention sweep
+ * prunes it. A pending Organization is refused, except where allowPending is
+ * set, so its keys stay as the Operator compared them.
  */
 export async function withSignedRequest<T>(
   pool: pg.Pool,
   bindingKey: Buffer,
-  signed: {
-    request: SignedRequest;
-    signer: Signer;
-    message: Uint8Array;
-    lock: "FOR UPDATE" | "FOR NO KEY UPDATE";
-    allowPending?: true;
-  },
+  signed: SignedWork,
   run: (client: pg.PoolClient) => Promise<T>,
 ): Promise<SignedOutcome<T>> {
-  const { request, signer } = signed;
+  const { request } = signed;
   if (
     !isWithinEnrollmentWindow(request.timestamp, Math.floor(Date.now() / 1000))
   ) {
     return "unauthenticated";
+  }
+  if ("passkey" in request) {
+    return withPasskeyRequest(pool, signed, request.passkey, run);
+  }
+  let signer: Signer = "enrollment";
+  if (signed.signer === "recovery") {
+    signer = "recovery";
   }
   const { organizationID } = request;
   const columns = signerColumns[signer];
@@ -188,29 +235,42 @@ export async function withSignedRequest<T>(
   if (!verifiedKey || !publicKey || !signatureValid) {
     return "unauthenticated";
   }
-  return inTransaction(pool, async (client) => {
-    const locked = await client.query<SignerKeyRow & { approved: boolean }>(
-      `SELECT ${columns}, approved_at IS NOT NULL AS "approved" FROM organizations WHERE organization_id = $1 ${signed.lock}`,
+  return underLock(pool, signed, async (client) => {
+    const locked = await client.query<SignerKeyRow>(
+      `SELECT ${columns} FROM organizations WHERE organization_id = $1`,
       [organizationID],
     );
     const lockedKey = locked.rows[0]?.publicKey;
-    if (
-      !lockedKey ||
-      !lockedKey.equals(verifiedKey) ||
-      !boundPublicKey(bindingKey, signer, organizationID, locked.rows[0])
-    ) {
-      return "unauthenticated";
-    }
-    if (!locked.rows[0]?.approved && !signed.allowPending) {
-      return "organizationPendingApproval";
-    }
-    const recorded = await client.query(
-      "INSERT INTO enrollment_requests (request_id, organization_id) VALUES ($1, $2) ON CONFLICT (request_id) DO NOTHING RETURNING request_id",
-      [Buffer.from(request.requestID, "base64url"), organizationID],
+    return Boolean(
+      lockedKey &&
+        lockedKey.equals(verifiedKey) &&
+        boundPublicKey(bindingKey, signer, organizationID, locked.rows[0]),
     );
-    if (recorded.rowCount !== 1) {
-      return "requestReplayed";
-    }
-    return run(client);
-  });
+  }, run);
+}
+
+async function withPasskeyRequest<T>(
+  pool: pg.Pool,
+  signed: SignedWork,
+  passkey: PasskeyAssertion,
+  run: (client: pg.PoolClient) => Promise<T>,
+): Promise<SignedOutcome<T>> {
+  const settings = signed.passkeys;
+  const { organizationID } = signed.request;
+  if (signed.signer !== "operational" || !settings) {
+    return "unauthenticated";
+  }
+  const verified = await verifyPasskeyRequest(pool, settings, organizationID, passkey, signed.message);
+  if (!verified) {
+    return "unauthenticated";
+  }
+  return underLock(
+    pool,
+    signed,
+    (client) => passkeyStillValid(client, settings, organizationID, verified),
+    async (client) => {
+      await recordPasskeyUse(client, organizationID, verified.credentialID, verified);
+      return run(client);
+    },
+  );
 }

@@ -27,7 +27,7 @@ describe("GET /v1/organization", () => {
   it("names the caller's Organization to its keys and approved Members only", async () => {
     const organization = await createTestOrganization(stack.service.url, "Named");
     await linkTestConsole(stack.service.url, organization, clerkOrganizationID, ["user_Admin"]);
-    const expected = { organizationID: organization.organizationID, name: "Named", hasRecoveryKey: false };
+    const expected = { organizationID: organization.organizationID, name: "Named", hasRecoveryKey: false, hasPasskeys: false };
     expect(await call(stack.service.url, "GET", "/v1/organization", { key: organization.apiKey.key })).toMatchObject({ status: 200, body: expected });
     const admin = await issuer.sign({ o: { id: clerkOrganizationID } }, { subject: "user_Admin" });
     expect(await call(stack.service.url, "GET", "/v1/organization", { key: admin, origin: consoleOrigin })).toMatchObject({ status: 200, body: expected });

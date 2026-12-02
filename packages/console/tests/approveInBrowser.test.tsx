@@ -101,8 +101,8 @@ describe("approving a key in the browser", () => {
       "/v1/pending-api-keys/read",
       "/v1/pending-api-keys/decision",
     ]);
-    pendingKeyReadRequestSchema.parse(sentBodies(inner)[0]);
-    const sent = keyDecisionRequestSchema.parse(sentBodies(inner)[1]);
+    pendingKeyReadRequestSchema.options[0].parse(sentBodies(inner)[0]);
+    const sent = keyDecisionRequestSchema.options[0].parse(sentBodies(inner)[1]);
     expect(sent).toMatchObject({
       decision: "approve",
       name: "web backend",
@@ -132,7 +132,7 @@ describe("approving a key in the browser", () => {
     expect(
       await screen.findByText("The request for web backend is rejected."),
     ).toBeTruthy();
-    expect(keyDecisionRequestSchema.parse(sentBodies(inner)[1]).decision).toBe(
+    expect(keyDecisionRequestSchema.options[0].parse(sentBodies(inner)[1]).decision).toBe(
       "reject",
     );
     expect(onDecided).toHaveBeenCalled();

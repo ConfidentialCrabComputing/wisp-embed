@@ -2,8 +2,10 @@ import { existsSync, unlinkSync } from "node:fs";
 import { parseArgs } from "node:util";
 import type { PendingKey } from "@usewisp/embed-protocol/keyApproval";
 import { init, linkConsoleCommand, memberCommand } from "./cliOnboarding.js";
+import { passkeysCommand, removePasskeyCommand } from "./cliPasskeys.js";
 import { confirmed, readSettings, signerFrom, storeRecoveryKey } from "./cliSettings.js";
 import type { CLIOutput, CLIValues } from "./cliSettings.js";
+import { shown } from "./cliText.js";
 import { usage } from "./cliUsage.js";
 import { generateEnrollmentKeyPair } from "./enrollment.js";
 import { approvePendingKey, readPendingKey, rejectPendingKey, rotateEnrollmentKey } from "./keyApproval.js";
@@ -21,13 +23,6 @@ async function intoFile<T>(path: string, work: () => Promise<T>, secretOf: (resu
   }
   fillFile(descriptor, path, secretOf(result));
   return result;
-}
-
-function shown(text: string): string {
-  return text.replace(
-    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
-    (character) => `\\u{${character.codePointAt(0)?.toString(16)}}`,
-  );
 }
 
 function describe(pending: PendingKey): string {
@@ -139,10 +134,14 @@ async function rotate(
   }
   const signer = signerFrom(settings, signerFile);
   const revokeAllKeys = values["revoke-all"] === true;
-  let question = "Replace the enrollment key? [y/N] ";
+  let change = "Replace the enrollment key";
   if (revokeAllKeys) {
-    question = "Replace the enrollment key and revoke every API key? [y/N] ";
+    change += " and revoke every API key";
   }
+  if (role === "recovery") {
+    change += ". With the recovery key, this also removes every passkey";
+  }
+  const question = `${change}? [y/N] `;
   if (!(await confirmed(values, output, question))) {
     output.stderr("Nothing changed.\n");
     return 1;
@@ -170,6 +169,9 @@ async function rotate(
   output.stderr(
     `The enrollment key is replaced. The new private key is in ${settings.privateKeyFile}.\n`,
   );
+  if (role === "recovery") {
+    output.stderr("Every passkey is removed. Add passkeys again with the new enrollment key.\n");
+  }
   return 0;
 }
 
@@ -222,6 +224,12 @@ export async function runCLI(
     }
     if (command === "rotate") {
       return await rotate(values, output);
+    }
+    if (command === "passkeys") {
+      return await passkeysCommand(values, output);
+    }
+    if (command === "remove-passkey") {
+      return await removePasskeyCommand(argument, values, output);
     }
     output.stdout(usage);
     if (values.help === true) {

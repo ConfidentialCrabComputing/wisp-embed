@@ -21,7 +21,8 @@ import { fakeQuoteSource } from "./fakeEnclave.js";
 import type { TestAssistant, TestOrganization } from "./api.js";
 import { isTitleRequest, serviceCredential, startFakeProxy } from "./fakeProxy.js";
 import type { FakeProxy, RecordedRequest } from "./fakeProxy.js";
-import { memberIssuer } from "./memberTokens.js";
+import { consoleOrigin, memberIssuer } from "./memberTokens.js";
+import { passkeyRPID } from "./passkeys.js";
 import { withMessageID } from "./messageIDs.js";
 import { mintSessionToken, serviceFetch } from "./sealed.js";
 
@@ -85,6 +86,7 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     knowledgeMinScore: 0.82,
     knowledgeCacheBytes: 512 * 1024 * 1024,
     transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 5_000 },
+    passkeys: { rpID: passkeyRPID, origins: [consoleOrigin] },
     ...overrides,
   };
 }

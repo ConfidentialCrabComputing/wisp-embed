@@ -15,6 +15,7 @@
     "./serverClient": "./src/serverClient.ts",
     "./enrollment": "./src/enrollment.ts",
     "./keyApproval": "./src/keyApproval.ts",
+    "./passkeys": "./src/passkeys.ts",
     "./signedRequests": "./src/signedRequests.ts",
     "./onboarding": "./src/onboarding.ts"
   },
@@ -48,6 +49,10 @@
       "./keyApproval": {
         "types": "./dist/keyApproval.d.ts",
         "default": "./dist/keyApproval.js"
+      },
+      "./passkeys": {
+        "types": "./dist/passkeys.d.ts",
+        "default": "./dist/passkeys.js"
       },
       "./signedRequests": {
         "types": "./dist/signedRequests.d.ts",

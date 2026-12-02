@@ -12,6 +12,7 @@ import {
 } from "@usewisp/embed-protocol/onboarding";
 
 export interface EnrollmentSigner {
+  kind: "key";
   publicKey: string;
   privateKey: CryptoKey;
   sign: (message: Bytes) => Promise<Bytes>;
@@ -37,6 +38,7 @@ async function signerOf(
     ["sign"],
   );
   return {
+    kind: "key",
     publicKey,
     privateKey,
     sign: async (message) =>

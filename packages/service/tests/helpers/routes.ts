@@ -24,6 +24,7 @@ export async function routeInventory(): Promise<string[]> {
     knowledgeRetriever: { retrieve: async () => [] },
     transcription: { modelID: "m", provider: "p", upstreamModel: "u", timeoutMs: 1000 },
     memberAuth: undefined,
+    passkeys: undefined,
     organizationRequestAttempts: defaultOrganizationRequestAttempts,
     log: () => undefined,
   });

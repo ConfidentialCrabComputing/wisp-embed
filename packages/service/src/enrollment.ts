@@ -8,6 +8,7 @@ import type { CreatedAPIKey, CredentialKeys } from "./apiKeys.js";
 import { enrollmentBinding, requestIDBytes, signerBinding, withSignedRequest } from "./signedRequests.js";
 import type { SignedOutcome } from "./signedRequests.js";
 import { enrollmentKeyConstraint, isUniqueConflict } from "./organizations.js";
+import { removeAllPasskeys } from "./passkeyStore.js";
 
 export const enrollmentBindingPurpose = "wisp-embed/enrollment-key-binding/v1";
 
@@ -61,8 +62,9 @@ export type Rotation = SignedOutcome<"rotated" | "recoveryKeyLocked"> | "enrollm
  * a recovery key only when none is set; only the recovery key replaces an
  * existing one, so a stolen enrollment key cannot lock the owner out. With
  * revokeAllKeys, every API key of the Organization is deleted in the same
- * transaction, pending ones included. An enrollment key that another
- * Organization holds is refused.
+ * transaction, pending ones included. A rotation signed by the recovery key
+ * also removes every passkey. An enrollment key that another Organization
+ * holds is refused.
  */
 export async function rotateEnrollmentKey(
   pool: pg.Pool,
@@ -111,6 +113,9 @@ export async function rotateEnrollmentKey(
           enrollmentBinding(bindingKey, organizationID, enrollmentKey),
         ],
       );
+      if (request.signer === "recovery") {
+        await removeAllPasskeys(client, organizationID);
+      }
       if (request.revokeAllKeys) {
         await client.query("DELETE FROM api_keys WHERE organization_id = $1", [
           organizationID,

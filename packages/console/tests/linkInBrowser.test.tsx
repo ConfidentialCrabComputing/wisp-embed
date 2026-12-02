@@ -65,7 +65,7 @@ describe("linking the Console in the browser", () => {
     );
     fireEvent.click(link);
     await vi.waitFor(() => expect(onLinked).toHaveBeenCalled());
-    const sent = consoleLinkRequestSchema.parse(sentBodies(inner)[0]);
+    const sent = consoleLinkRequestSchema.options[0].parse(sentBodies(inner)[0]);
     expect(sent).toMatchObject({
       organizationID: wispOrganizationID,
       clerkOrganizationID: "org_A",

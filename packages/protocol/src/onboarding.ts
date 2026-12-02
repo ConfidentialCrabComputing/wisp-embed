@@ -4,6 +4,7 @@ import type { Bytes } from "./channelBytes.js";
 import {
   enrollmentPublicKeySchema,
   maxEnrollmentNameLength,
+  operationalRequestSchema,
   signedRequestFields,
 } from "./enrollment.js";
 import { signedMessage } from "./keyApproval.js";
@@ -55,16 +56,14 @@ export type OrganizationRequestAnswer = z.infer<
   typeof organizationRequestAnswerSchema
 >;
 
-export const consoleLinkRequestSchema = z.strictObject({
-  ...signedRequestFields,
+export const consoleLinkRequestSchema = operationalRequestSchema({
   clerkOrganizationID: clerkOrganizationIDSchema,
   memberUserID: clerkUserIDSchema,
 });
 
 export type ConsoleLinkRequest = z.infer<typeof consoleLinkRequestSchema>;
 
-export const memberDecisionRequestSchema = z.strictObject({
-  ...signedRequestFields,
+export const memberDecisionRequestSchema = operationalRequestSchema({
   memberUserID: clerkUserIDSchema,
   decision: z.enum(["approve", "remove"]),
 });

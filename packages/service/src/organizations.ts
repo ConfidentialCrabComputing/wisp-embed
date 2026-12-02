@@ -154,8 +154,15 @@ export async function deleteOrganizationRequest(pool: pg.Pool, organizationID: s
   return missingOrApproved(pool, organizationID);
 }
 
-export async function readOrganization(db: Queryable, keyring: Keyring, organizationID: string): Promise<Pick<Organization, "organizationID" | "name"> & { hasRecoveryKey: boolean }> {
-  const row = insertedRow(await db.query<OrganizationRow & { has_recovery_key: boolean }>(`SELECT ${columns}, recovery_public_key IS NOT NULL AS has_recovery_key FROM organizations WHERE organization_id = $1`, [organizationID]));
+export async function readOrganization(db: Queryable, keyring: Keyring, organizationID: string, passkeysEnabled: boolean): Promise<Pick<Organization, "organizationID" | "name"> & { hasRecoveryKey: boolean; hasPasskeys: boolean }> {
+  const row = insertedRow(
+    await db.query<OrganizationRow & { has_recovery_key: boolean; has_passkeys: boolean }>(
+      `SELECT ${columns}, recovery_public_key IS NOT NULL AS has_recovery_key,
+              EXISTS (SELECT 1 FROM organization_passkeys WHERE organization_id = $1) AS has_passkeys
+         FROM organizations WHERE organization_id = $1`,
+      [organizationID],
+    ),
+  );
   const { name } = toOrganization(keyring, row);
-  return { organizationID, name, hasRecoveryKey: row.has_recovery_key };
+  return { organizationID, name, hasRecoveryKey: row.has_recovery_key, hasPasskeys: passkeysEnabled && row.has_passkeys };
 }

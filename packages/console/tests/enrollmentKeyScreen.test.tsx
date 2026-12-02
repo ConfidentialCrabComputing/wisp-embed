@@ -79,7 +79,7 @@ describe("setting the recovery key in the browser", () => {
   it("offers no recovery key form when the Organization already has a recovery key", async () => {
     const readOrganization = vi.fn(async () => ({
       kind: "ok" as const,
-      value: { organizationID: wispOrganizationID, name: "Acme", hasRecoveryKey: true },
+      value: { organizationID: wispOrganizationID, name: "Acme", hasRecoveryKey: true, hasPasskeys: false },
     }));
     render(
       <EnrollmentKeyScreen
@@ -206,6 +206,7 @@ describe("replacing the enrollment key in the browser", () => {
     const inner = answering(204);
     const form = formOf(inner, "Replace the enrollment key");
     fireEvent.click(form.getByLabelText(/The recovery key/));
+    expect(form.getByText(/also removes every\s+passkey/)).toBeTruthy();
     fireEvent.click(form.getByLabelText("Also revoke every API key"));
     fireEvent.click(form.getByLabelText("Also set a new recovery key"));
     const recovery = cliKeyFile("recovery-key.pem");
@@ -225,8 +226,8 @@ describe("replacing the enrollment key in the browser", () => {
       "Replace the enrollment key",
     );
     expect(
-      await form.findByText(/old recovery-key.pem is useless too/),
-    ).toBeTruthy();
+      (await form.findByText(/old recovery-key.pem is useless too/)).textContent,
+    ).toMatch(/Every passkey is removed/);
     const nextPEM = await downloaded(downloads, "enrollment-key.pem");
     const nextRecoveryPEM = await downloaded(downloads, "recovery-key.pem");
     const { sent, valid } = sentRotation(inner, recovery);

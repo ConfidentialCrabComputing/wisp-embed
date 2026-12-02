@@ -4,6 +4,7 @@ import { fingerprintOfPublicKey, readEnrollmentKey } from "./enrollmentKeys.js";
 import type { EnrollmentSigner } from "./enrollmentKeys.js";
 import { Field } from "./formField.js";
 import type { WispOrganization } from "./managementAPI.js";
+import { passkeySigner, passkeysSupported } from "./passkeyBrowser.js";
 import type { SignedConnection, Signing } from "./signedRequests.js";
 
 export function KeyFileInput({
@@ -133,35 +134,92 @@ function validID(text: unknown): string | undefined {
   return lowercase;
 }
 
+type SignMethod = "passkey" | "keyFile";
+
+function SignMethodChoice({
+  method,
+  onChange,
+}: {
+  method: SignMethod;
+  onChange: (method: SignMethod) => void;
+}) {
+  return (
+    <fieldset className="key-reach">
+      <legend>Sign with</legend>
+      <label>
+        <input
+          type="radio"
+          name="sign-method"
+          checked={method === "passkey"}
+          onChange={() => onChange("passkey")}
+        />
+        A passkey
+      </label>
+      <label>
+        <input
+          type="radio"
+          name="sign-method"
+          checked={method === "keyFile"}
+          onChange={() => onChange("keyFile")}
+        />
+        The enrollment key file
+      </label>
+    </fieldset>
+  );
+}
+
 /*
- * Asks for the Wisp Organization ID and the key file. When the connection
- * can read the Organization (an approved Member), the ID is shown read-only
- * with its name; when it cannot, or the read fails, the field is editable.
+ * Asks for the Wisp Organization ID and how to sign: the key file, or, where
+ * passkey is "offered" and the browser supports it, a passkey of this
+ * Organization, chosen first when the Organization read says it has one.
+ * When the connection can read the Organization (an approved Member), the ID
+ * is shown read-only with its name; when it cannot, or the read fails, the
+ * field is editable.
  */
 export function SignerFields({
   connection,
   keyLabel,
   initialOrganizationID = "",
+  passkey,
   onSigning,
 }: {
   connection: SignedConnection;
   keyLabel: string;
   initialOrganizationID?: string;
+  passkey?: "offered";
   onSigning: (signing: Signing | undefined) => void;
 }) {
+  const offered = passkey === "offered" && passkeysSupported();
   const [organizationID, setOrganizationID] = useState(initialOrganizationID);
+  const [method, setMethod] = useState<SignMethod>("keyFile");
   const [signer, setSigner] = useState<EnrollmentSigner>();
+  const [passkeyChoice] = useState(passkeySigner);
   const [known, setKnown] = useState<WispOrganization>();
   const [reading, setReading] = useState(
     connection.readOrganization !== undefined,
   );
 
-  function emit(id: string | undefined, nextSigner: EnrollmentSigner | undefined) {
-    if (!nextSigner || !id) {
+  function emit(
+    id: string | undefined,
+    nextMethod: SignMethod,
+    nextSigner: EnrollmentSigner | undefined,
+  ): void {
+    let current: Signing["signer"] | undefined = nextSigner;
+    if (nextMethod === "passkey") {
+      current = passkeyChoice;
+    }
+    if (!id || !current) {
       onSigning(undefined);
       return;
     }
-    onSigning({ connection, signer: nextSigner, organizationID: id });
+    onSigning({ connection, signer: current, organizationID: id });
+  }
+
+  function chosenID(text: string, readOrganization = known): string | undefined {
+    if (readOrganization) {
+      return validID(readOrganization.organizationID);
+    }
+    return validID(text);
   }
 
   useEffect(() => {
@@ -173,19 +231,16 @@ export function SignerFields({
       setReading(false);
       if (outcome.kind === "ok" && validID(outcome.value.organizationID)) {
         setKnown(outcome.value);
+        if (offered && outcome.value.hasPasskeys) {
+          setMethod("passkey");
+          emit(chosenID(organizationID, outcome.value), "passkey", undefined);
+        }
       }
     });
     return () => {
       live = false;
     };
   }, []);
-
-  function chosenID(text: string): string | undefined {
-    if (known) {
-      return validID(known.organizationID);
-    }
-    return validID(text);
-  }
 
   if (reading) {
     return <p className="helper-text">Reading the Organization…</p>;
@@ -197,16 +252,35 @@ export function SignerFields({
         value={organizationID}
         onChange={(text) => {
           setOrganizationID(text);
-          emit(chosenID(text), signer);
+          emit(chosenID(text), method, signer);
         }}
       />
-      <KeyFileInput
-        label={keyLabel}
-        onSigner={(next) => {
-          setSigner(next);
-          emit(chosenID(organizationID), next);
-        }}
-      />
+      {offered && (
+        <SignMethodChoice
+          method={method}
+          onChange={(next) => {
+            setSigner(undefined);
+            setMethod(next);
+            emit(chosenID(organizationID), next, undefined);
+          }}
+        />
+      )}
+      {method === "passkey" && (
+        <p className="helper-text">
+          Your browser asks for a passkey of this Organization when you
+          confirm. The holder of the enrollment key adds passkeys in the
+          Enrollment key screen.
+        </p>
+      )}
+      {method === "keyFile" && (
+        <KeyFileInput
+          label={keyLabel}
+          onSigner={(next) => {
+            setSigner(next);
+            emit(chosenID(organizationID), method, next);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -32,8 +32,9 @@ export function MemberAccessPanel({
   return (
     <div className="member-access">
       <p className="helper-text">
-        The service lets in only the Members that the enrollment key approved. A
-        Member who joins the Clerk Organization waits until then.
+        The service lets in only the Members that the enrollment key or one of
+        its passkeys approved. A Member who joins the Clerk Organization waits
+        until then.
       </p>
       {!open && (
         <button className="secondary-button" onClick={() => setOpen(true)}>
@@ -45,6 +46,7 @@ export function MemberAccessPanel({
           <SignerFields
             connection={connection}
             keyLabel="Enrollment key file"
+            passkey="offered"
             onSigning={onSigning}
           />
           <button
@@ -247,7 +249,7 @@ export function SelfApproval({
   if (!open) {
     return (
       <button className="secondary-button" onClick={() => setOpen(true)}>
-        I hold the enrollment key
+        I hold the enrollment key or a passkey
       </button>
     );
   }
@@ -256,6 +258,7 @@ export function SelfApproval({
       <SignerFields
         connection={connection}
         keyLabel="Enrollment key file"
+        passkey="offered"
         onSigning={setSigning}
       />
       <button

@@ -168,6 +168,19 @@ describe("parseConfig", () => {
     expect(parseConfig({ ...environment, ...member, CONSOLE_ORIGINS: "http://localhost:5173" }).memberAuth?.origins).toEqual(new Set(["http://localhost:5173"]));
   });
 
+  it("enables passkeys with an RP ID equal to the hostname of each origin, both or neither", () => {
+    const passkeys = { PASSKEY_RP_ID: "embed.usewisp.io", PASSKEY_ORIGINS: "https://embed.usewisp.io, https://embed.usewisp.io:8443" };
+    expect(parseConfig({ ...environment, ...passkeys }).passkeys).toEqual({ rpID: "embed.usewisp.io", origins: ["https://embed.usewisp.io", "https://embed.usewisp.io:8443"] });
+    expect(parseConfig(environment).passkeys).toBeUndefined();
+    expect(() => parseConfig({ ...environment, PASSKEY_RP_ID: "embed.usewisp.io" })).toThrow("PASSKEY_RP_ID");
+    expect(() => parseConfig({ ...environment, PASSKEY_ORIGINS: "https://embed.usewisp.io" })).toThrow("PASSKEY_RP_ID");
+    for (const origin of ["https://usewisp.io", "https://staging.embed.usewisp.io", "https://embed.usewisp.io.evil.example", "http://embed.usewisp.io"]) {
+      expect(() => parseConfig({ ...environment, ...passkeys, PASSKEY_ORIGINS: origin }), origin).toThrow("PASSKEY_ORIGINS");
+    }
+    expect(() => parseConfig({ ...environment, ...passkeys, PASSKEY_RP_ID: "https://embed.usewisp.io" })).toThrow("PASSKEY_RP_ID");
+    expect(parseConfig({ ...environment, PASSKEY_RP_ID: "localhost", PASSKEY_ORIGINS: "http://localhost:5173" }).passkeys).toEqual({ rpID: "localhost", origins: ["http://localhost:5173"] });
+  });
+
   it("names the Operators' Clerk Organization only beside the Member settings", () => {
     const member = {
       MEMBER_JWT_ISSUER: "https://clerk.example",

@@ -114,7 +114,7 @@ async function openMembers(inner: InnerFetch) {
   );
   expect(
     screen.getByText(
-      /lets in only the Members that the enrollment key approved/,
+      /lets in only the Members that the enrollment key or one of\s+its passkeys approved/,
     ),
   ).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Approve Bob" })).toBeNull();
@@ -134,7 +134,7 @@ async function openMembers(inner: InnerFetch) {
 }
 
 function signedDecision(inner: InnerFetch, index: number, publicKey: string) {
-  const sent = memberDecisionRequestSchema.parse(sentBodies(inner)[index]);
+  const sent = memberDecisionRequestSchema.options[0].parse(sentBodies(inner)[index]);
   const valid = verifies(
     memberDecisionMessage(
       wispOrganizationID,
@@ -316,7 +316,7 @@ describe("a Member who waits for approval and holds the enrollment key", () => {
     const onApproved = vi.fn();
     const inner = answering(401, { error: "unauthenticated" });
     render(<SelfApproval connection={connectionOf(inner)} memberUserID="user_Me" onApproved={onApproved} />);
-    fireEvent.click(screen.getByRole("button", { name: "I hold the enrollment key" }));
+    fireEvent.click(screen.getByRole("button", { name: "I hold the enrollment key or a passkey" }));
     const approve = screen.getByRole("button", { name: "Approve me" }) as HTMLButtonElement;
     expect(approve.disabled).toBe(true);
     const key = cliKeyFile();

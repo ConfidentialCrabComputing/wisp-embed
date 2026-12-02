@@ -169,7 +169,7 @@ describe("the Console link and the Member decisions", () => {
       link,
     );
     expect(sentPath(inner)).toBe("/v1/console-links");
-    const sent = consoleLinkRequestSchema.parse(sentBody(inner));
+    const sent = consoleLinkRequestSchema.options[0].parse(sentBody(inner));
     const requestID = fromB64u(sent.requestID) ?? new Uint8Array(0);
     expect(
       verifies(
@@ -204,7 +204,7 @@ describe("the Console link and the Member decisions", () => {
       { memberUserID: "user_bob", decision: "remove" },
     );
     expect(sentPath(inner)).toBe("/v1/member-decisions");
-    const sent = memberDecisionRequestSchema.parse(sentBody(inner));
+    const sent = memberDecisionRequestSchema.options[0].parse(sentBody(inner));
     const requestID = fromB64u(sent.requestID) ?? new Uint8Array(0);
     expect(
       verifies(

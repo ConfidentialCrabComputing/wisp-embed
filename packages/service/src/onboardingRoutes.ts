@@ -9,28 +9,15 @@ import {
 import type { Hono } from "hono";
 import type pg from "pg";
 import { decideMember, linkConsoleFor } from "./consoleLinks.js";
-import type { AppContext, Environment, Http } from "./http.js";
+import { signedRefusal } from "./enrollmentRoutes.js";
+import type { Environment, Http } from "./http.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
 import { createHandshakeGate } from "./handshakeGate.js";
 import { requestOrganization } from "./organizationRequests.js";
 import type { OrganizationRequestAttempts } from "./organizationRequests.js";
+import type { PasskeySettings } from "./passkeyStore.js";
 import type { Keyring } from "./rootKey.js";
 import { enrollmentPublicKeyField, isSignedRefusal } from "./signedRequests.js";
-import type { SignedRefusal } from "./signedRequests.js";
-
-function signedRefusal(
-  http: Http,
-  context: AppContext,
-  outcome: SignedRefusal,
-): Response {
-  if (outcome === "requestReplayed") {
-    return http.fail(context, 409, outcome);
-  }
-  if (outcome === "organizationPendingApproval") {
-    return http.fail(context, 403, outcome);
-  }
-  return http.fail(context, 401, outcome);
-}
 
 export function registerOnboardingRoutes(
   app: Hono<Environment>,
@@ -40,6 +27,7 @@ export function registerOnboardingRoutes(
     verifierKey: Buffer;
     keyring: Keyring;
     enrollmentBindingKey: Buffer;
+    passkeys: PasskeySettings | undefined;
     memberAuth: MemberAuthSettings | undefined;
     organizationRequestAttempts: OrganizationRequestAttempts;
   },

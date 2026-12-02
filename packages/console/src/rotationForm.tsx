@@ -7,7 +7,8 @@ import { SaveKeys, useGeneration } from "./keySaving.js";
 import type { KeyToSave } from "./keySaving.js";
 import { rotateEnrollmentKey } from "./signedKeyRequests.js";
 import { signedFailureMessage } from "./signedMessages.js";
-import type { SignedConnection, Signing } from "./signedRequests.js";
+import { keySigningOf } from "./signedRequests.js";
+import type { KeySigning, SignedConnection } from "./signedRequests.js";
 
 type Signer = "enrollment" | "recovery";
 
@@ -31,12 +32,16 @@ function doneMessage(signer: Signer, next: NextKeys): string {
     text +=
       " The old recovery-key.pem is useless too: move the new one offline.";
   }
+  if (signer === "recovery") {
+    text +=
+      " Every passkey is removed: add passkeys again with the new enrollment key.";
+  }
   return text;
 }
 
 export function RotationForm({ connection }: { connection: SignedConnection }) {
   const [signer, setSigner] = useState<Signer>("enrollment");
-  const [signing, setSigning] = useState<Signing>();
+  const [signing, setSigning] = useState<KeySigning>();
   const [revokeAllKeys, setRevokeAllKeys] = useState(false);
   const [newRecovery, setNewRecovery] = useState(false);
   const generation = useGeneration<NextKeys>();
@@ -59,7 +64,7 @@ export function RotationForm({ connection }: { connection: SignedConnection }) {
     return { enrollment: await generateEnrollmentKey(), recovery };
   }
 
-  async function send(current: Signing, keys: NextKeys): Promise<void> {
+  async function send(current: KeySigning, keys: NextKeys): Promise<void> {
     setBusy(true);
     setFailure(undefined);
     const outcome = await rotateEnrollmentKey(current, {
@@ -124,7 +129,7 @@ export function RotationForm({ connection }: { connection: SignedConnection }) {
             key={signer}
             connection={connection}
             keyLabel={keyLabel}
-            onSigning={setSigning}
+            onSigning={(signing) => setSigning(keySigningOf(signing))}
           />
           <Field label="Also revoke every API key" error={undefined}>
             <input
@@ -133,6 +138,12 @@ export function RotationForm({ connection }: { connection: SignedConnection }) {
               onChange={(event) => setRevokeAllKeys(event.target.checked)}
             />
           </Field>
+          {signer === "recovery" && (
+            <p className="helper-text">
+              A change signed with the recovery key also removes every
+              passkey of the Organization.
+            </p>
+          )}
           {signer === "recovery" && (
             <Field label="Also set a new recovery key" error={undefined}>
               <input

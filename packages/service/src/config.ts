@@ -82,6 +82,18 @@ export interface TranscriptionSettings extends TranscriptionModel {
   timeoutMs: number;
 }
 
+function checkPasskeySettings(rpID: string | undefined, origins: ReadonlySet<string> | undefined, context: z.RefinementCtx): void {
+  if ((rpID === undefined) !== (origins === undefined)) {
+    context.addIssue({ code: "custom", path: ["PASSKEY_RP_ID"], message: "PASSKEY_RP_ID and PASSKEY_ORIGINS go together" });
+    return;
+  }
+  for (const origin of origins ?? []) {
+    if (new URL(origin).hostname !== rpID) {
+      context.addIssue({ code: "custom", path: ["PASSKEY_ORIGINS"], message: `${origin} is not on PASSKEY_RP_ID: the Console asks the browser for passkeys of its own hostname` });
+    }
+  }
+}
+
 const transcriptionModel = z.string().transform((value, context): TranscriptionModel => {
   const [modelID = "", provider = "", upstreamModel = "", ...rest] = value.split(",").map((part) => part.trim());
   if (modelID === "" || provider === "" || upstreamModel === "" || rest.length > 0) {
@@ -135,6 +147,8 @@ const environmentSchema = z.object({
   MEMBER_JWT_AUDIENCE: z.string().min(1).optional(),
   CONSOLE_ORIGINS: consoleOrigins.optional(),
   OPERATOR_CLERK_ORGANIZATION_ID: z.string().regex(/^org_[A-Za-z0-9]+$/).optional(),
+  PASSKEY_RP_ID: z.string().regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/, { message: "must be a lowercase hostname" }).optional(),
+  PASSKEY_ORIGINS: consoleOrigins.optional(),
 }).superRefine((values, context) => {
   if (values.PROXY_ATTESTATION === "off" && isRemote(values.PROXY_URL)) {
     context.addIssue({ code: "custom", path: ["PROXY_ATTESTATION"], message: "off only when PROXY_URL is on 127.0.0.1, localhost or [::1]" });
@@ -167,6 +181,7 @@ const environmentSchema = z.object({
       }
     }
   }
+  checkPasskeySettings(values.PASSKEY_RP_ID, values.PASSKEY_ORIGINS, context);
 });
 
 export interface ServiceConfig {
@@ -191,6 +206,7 @@ export interface ServiceConfig {
   transcription: TranscriptionSettings;
   memberAuth?: { issuer: string; jwksURL: string; audience: string; origins: ReadonlySet<string>; operatorOrganizationID?: string };
   organizationRequestAttempts: OrganizationRequestAttempts;
+  passkeys?: { rpID: string; origins: string[] };
 }
 
 function proxyAttestation(values: z.infer<typeof environmentSchema>): ProxyAttestationSettings | "off" {
@@ -246,6 +262,9 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
   }
   if (values.MEMBER_JWT_ISSUER && values.MEMBER_JWKS_URL && values.MEMBER_JWT_AUDIENCE && values.CONSOLE_ORIGINS) {
     config.memberAuth = { issuer: values.MEMBER_JWT_ISSUER, jwksURL: values.MEMBER_JWKS_URL, audience: values.MEMBER_JWT_AUDIENCE, origins: values.CONSOLE_ORIGINS, operatorOrganizationID: values.OPERATOR_CLERK_ORGANIZATION_ID };
+  }
+  if (values.PASSKEY_RP_ID && values.PASSKEY_ORIGINS) {
+    config.passkeys = { rpID: values.PASSKEY_RP_ID, origins: [...values.PASSKEY_ORIGINS] };
   }
   return config;
 }

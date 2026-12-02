@@ -46,8 +46,8 @@ export function AccessBlocked({
     body = (
       <>
         <p>
-          The person who holds this Organization's enrollment key approves
-          each Member. Ask them to approve you in the Members screen of the
+          The person who holds this Organization's enrollment key, or one of
+          its passkeys, approves each Member. Ask them to approve you in the Members screen of the
           Console, and give them your Clerk user ID.
         </p>
         <p className="id-line">
@@ -73,8 +73,9 @@ export function AccessBlocked({
           Create a Wisp Organization
         </button>
         <p>
-          Already have one? Choose its enrollment key file: this links the
-          Clerk Organization and approves you as its first Member.
+          Already have one? Sign with one of its passkeys or its enrollment
+          key file: this links the Clerk Organization and approves you as its
+          first Member.
         </p>
         <LinkInBrowser
           connection={connection}

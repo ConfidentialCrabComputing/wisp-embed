@@ -26,6 +26,9 @@ import { readPendingKey } from "@usewisp/embed-server/keyApproval";
 import { startConsoleService } from "../helpers/consoleService.js";
 import type { ConsoleService } from "../helpers/consoleService.js";
 import { signerOptions } from "../helpers/keyApproval.js";
+import { passkeyUserHandle, registerTestPasskey } from "../helpers/passkeys.js";
+import { createSoftAuthenticator } from "../helpers/softAuthenticator.js";
+import { installWebAuthn, uninstallWebAuthn } from "../../../console/tests/webAuthnHarness.js";
 import { consoleOrigin } from "../helpers/memberTokens.js";
 
 const clerk = vi.hoisted(() => ({
@@ -49,6 +52,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   cleanup();
+  uninstallWebAuthn();
 });
 
 afterAll(async () => {
@@ -197,6 +201,27 @@ describe("the Console's API keys against the service", () => {
     await waitFor(() => expect(within(row("console-made")).getByText("Active")).toBeTruthy());
     expect(document.body.textContent).not.toContain(secret);
     expect((await call(url, "DELETE", `/v1/api-keys/${keyID}`, { key: service.stack.key })).status).toBe(204);
+  }, 60_000);
+
+  it("approves a requested key in the browser with a passkey of the Organization", async () => {
+    const { url } = service.stack.service;
+    const authenticator = createSoftAuthenticator();
+    await registerTestPasskey(url, service.stack.organization, authenticator, "MacBook");
+    installWebAuthn({ authenticator, userHandle: passkeyUserHandle(service.stack.organization.organizationID) });
+    const requested = await asMember("POST", "/v1/api-keys", { name: "passkey-made" });
+    expect(requested.status).toBe(202);
+    open("/api-keys");
+    fireEvent.click(await screen.findByRole("button", { name: "Approve passkey-made" }, { timeout: 10_000 }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve in the browser" }));
+    const approval = within(screen.getByRole("generic", { name: "Approve in the browser" }));
+    expect(await approval.findByRole("radio", { name: "A passkey" }, { timeout: 10_000 })).toHaveProperty("checked", true);
+    fireEvent.click(approval.getByRole("button", { name: "Read the request" }));
+    expect(await approval.findByText(String(requested.body.keyID), undefined, { timeout: 10_000 })).toBeTruthy();
+    fireEvent.click(approval.getByRole("button", { name: "Approve" }));
+    const secret = String((await find(/^wek_/)).textContent);
+    expect((await call(url, "GET", "/v1/assistants", { key: secret })).status).toBe(200);
+    expect((await call<{ passkeys: { lastUsedAt: string | null }[] }>(url, "GET", "/v1/passkeys", { key: service.stack.key })).body.passkeys[0]?.lastUsedAt).not.toBeNull();
+    expect((await call(url, "DELETE", `/v1/api-keys/${String(requested.body.keyID)}`, { key: service.stack.key })).status).toBe(204);
   }, 60_000);
 
   it("cancels a request, after which the enrollment key holder cannot approve it", async () => {

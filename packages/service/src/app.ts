@@ -19,6 +19,8 @@ import type { Keyring } from "./rootKey.js";
 import { StoredDataIntegrityError } from "./sealedBox.js";
 import { registerModelRoutes } from "./modelRoutes.js";
 import { registerOnboardingRoutes } from "./onboardingRoutes.js";
+import type { PasskeySettings } from "./passkeyStore.js";
+import { registerPasskeyRoutes } from "./passkeyRoutes.js";
 import { registerOperatorRoutes } from "./operatorRoutes.js";
 import { registerOrganizationRoute } from "./organizationRoute.js";
 import type { OrganizationRequestAttempts } from "./organizationRequests.js";
@@ -43,6 +45,7 @@ export interface AppDependencies {
   knowledgeRetriever: KnowledgeRetriever;
   transcription: TranscriptionSettings;
   memberAuth: MemberAuthSettings | undefined;
+  passkeys: PasskeySettings | undefined;
   organizationRequestAttempts: OrganizationRequestAttempts;
   log: OperatorLogSink;
 }
@@ -56,6 +59,7 @@ export function createApp(dependencies: AppDependencies): Hono<Environment> {
   registerAPIKeyRoutes(app, http, dependencies);
   registerEnrollmentRoutes(app, http, dependencies);
   registerOnboardingRoutes(app, http, dependencies);
+  registerPasskeyRoutes(app, http, dependencies);
   registerModelRoutes(app, http, dependencies);
   registerSessionTokenRoutes(app, http, dependencies);
   registerConversationRoutes(app, http, { ...dependencies, runningTurns });

@@ -73,6 +73,7 @@ describe("migration 018", () => {
     const plain = await insertOrganization(randomBytes(32), null);
     expect(await migrate(databaseURL)).toEqual([
       "018_organization_requests.sql",
+      "019_passkeys.sql",
     ]);
     const { rows } = await database.query<{
       organization_id: string;

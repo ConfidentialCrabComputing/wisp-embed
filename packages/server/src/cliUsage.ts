@@ -13,6 +13,9 @@ Commands:
   reject <keyID>    Reject a key a Member requested in the Console.
   recovery-key      Set the Organization's recovery key. Its private key goes to a new file first.
   rotate            Replace the enrollment key. Sign with --recovery-private-key if the enrollment key is lost.
+                    With the recovery key, it also removes every passkey.
+  passkeys          List the passkeys that sign Console actions for this Organization.
+  remove-passkey <credentialID>  Remove a passkey, so it can no longer sign.
 
 Options:
   --directory <path>             Folder with enrollment-key.pem and organization.json (default .wisp-embed)

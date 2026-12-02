@@ -33,6 +33,7 @@ const navItems: NavItem[] = [
   { view: "apiKeys", label: "API keys", icon: apiKeysIcon },
   { view: "usage", label: "Usage", icon: usageIcon },
   { view: "members", label: "Members", icon: membersIcon },
+  { view: "enrollmentKey", label: "Enrollment key", icon: settingsIcon },
 ];
 
 const operatorNavItems: NavItem[] = [

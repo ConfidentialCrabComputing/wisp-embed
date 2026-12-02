@@ -6,20 +6,19 @@ import { nameSchema, parseUUID } from "./fieldSchemas.js";
 import { enrollmentPublicKeyField } from "./signedRequests.js";
 import type { Environment, Http } from "./http.js";
 import type { OperatorLogSink } from "./log.js";
-import { createOrganization, linkClerkOrganization, listOrganizations, setMonthlyTokenLimit } from "./organizations.js";
-import type { ClerkLink, Organization } from "./organizations.js";
+import { approveOrganization, createOrganization, deleteOrganizationRequest, listOrganizations, setMonthlyTokenLimit } from "./organizations.js";
+import type { Organization } from "./organizations.js";
 import type { Keyring } from "./rootKey.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
 
 const organizationsRoute = "/v1/operator/organizations";
 const monthlyTokenLimitRoute = "/v1/operator/organizations/:organizationID/monthly-token-limit";
-const clerkOrganizationRoute = "/v1/operator/organizations/:organizationID/clerk-organization";
+const approvalRoute = "/v1/operator/organizations/:organizationID/approval";
+const requestRoute = "/v1/operator/organizations/:organizationID/request";
 
 const tokenLimitSchema = z.int().min(0);
-const clerkOrganizationIDSchema = z.string().regex(/^org_[A-Za-z0-9]+$/);
-const createSchema = z.strictObject({ name: nameSchema, monthlyTokenLimit: tokenLimitSchema, enrollmentPublicKey: enrollmentPublicKeyField, clerkOrganizationID: clerkOrganizationIDSchema.optional() });
+const createSchema = z.strictObject({ name: nameSchema, monthlyTokenLimit: tokenLimitSchema, enrollmentPublicKey: enrollmentPublicKeyField });
 const monthlyTokenLimitSchema = z.strictObject({ monthlyTokenLimit: tokenLimitSchema });
-const clerkOrganizationSchema = z.strictObject({ clerkOrganizationID: clerkOrganizationIDSchema });
 
 export function registerOperatorRoutes(
   app: Hono<Environment>,
@@ -35,19 +34,8 @@ export function registerOperatorRoutes(
     if (request instanceof Response) {
       return request;
     }
-    const { memberAuth } = dependencies;
-    if (request.clerkOrganizationID !== undefined && !memberAuth) {
-      return http.fail(context, 409, "memberAuthDisabled");
-    }
-    if (request.clerkOrganizationID !== undefined && request.clerkOrganizationID === memberAuth?.operatorOrganizationID) {
-      return http.fail(context, 409, "operatorOrganization");
-    }
-    let clerk: ClerkLink | undefined;
-    if (request.clerkOrganizationID !== undefined && memberAuth) {
-      clerk = { clerkOrganizationID: request.clerkOrganizationID, issuer: memberAuth.issuer, bindingKey: memberAuth.bindingKey };
-    }
-    const created = await createOrganization(pool, dependencies, { name: request.name, monthlyTokenLimit: request.monthlyTokenLimit, enrollmentPublicKey: request.enrollmentPublicKey }, clerk);
-    if (created === "clerkOrganizationAlreadyLinked") {
+    const created = await createOrganization(pool, dependencies, request);
+    if (created === "enrollmentKeyInUse") {
       return http.fail(context, 409, created);
     }
     return http.reply(context, 201, created);
@@ -67,28 +55,35 @@ export function registerOperatorRoutes(
     }
     return http.reply(context, 200, organization);
   });
-  app.put(clerkOrganizationRoute, requireOperator(http, dependencies, "linkClerkOrganization"), http.limitBody(), async (context) => {
-    const request = await http.readBody(context, clerkOrganizationSchema);
+  app.post(approvalRoute, requireOperator(http, dependencies, "approveOrganization"), http.limitBody(), async (context) => {
+    const request = await http.readBody(context, monthlyTokenLimitSchema);
     if (request instanceof Response) {
       return request;
     }
     const organizationID = parseUUID(context.req.param("organizationID"));
-    const { memberAuth } = dependencies;
-    if (!memberAuth) {
-      return http.fail(context, 409, "memberAuthDisabled");
-    }
-    if (request.clerkOrganizationID === memberAuth.operatorOrganizationID) {
-      return http.fail(context, 409, "operatorOrganization");
-    }
     if (!organizationID) {
       return http.fail(context, 404, "organizationNotFound");
     }
-    const outcome = await linkClerkOrganization(pool, organizationID, { clerkOrganizationID: request.clerkOrganizationID, issuer: memberAuth.issuer, bindingKey: memberAuth.bindingKey });
-    if (outcome === "organizationNotFound") {
-      return http.fail(context, 404, outcome);
+    const approved = await approveOrganization(pool, keyring, organizationID, request.monthlyTokenLimit);
+    if (approved === "organizationNotFound") {
+      return http.fail(context, 404, approved);
     }
-    if (outcome === "clerkOrganizationAlreadyLinked") {
-      return http.fail(context, 409, outcome);
+    if (approved === "organizationAlreadyApproved") {
+      return http.fail(context, 409, approved);
+    }
+    return http.reply(context, 200, approved);
+  });
+  app.delete(requestRoute, requireOperator(http, dependencies, "rejectOrganization"), async (context) => {
+    const organizationID = parseUUID(context.req.param("organizationID"));
+    if (!organizationID) {
+      return http.fail(context, 404, "organizationNotFound");
+    }
+    const deleted = await deleteOrganizationRequest(pool, organizationID);
+    if (deleted === "organizationNotFound") {
+      return http.fail(context, 404, deleted);
+    }
+    if (deleted === "organizationAlreadyApproved") {
+      return http.fail(context, 409, deleted);
     }
     return http.noContent(context);
   });

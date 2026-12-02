@@ -8,13 +8,14 @@ export interface OperatorOrganization {
   monthlyTokenLimit: number;
   clerkOrganizationID: string | null;
   createdAt: string;
+  approved: boolean;
+  enrollmentFingerprint: string | null;
 }
 
 export interface OrganizationRequest {
   name: string;
   monthlyTokenLimit: number;
   enrollmentPublicKey: string;
-  clerkOrganizationID?: string;
 }
 
 export interface CreatedOrganization {
@@ -50,10 +51,11 @@ export interface OperatorAPI {
     organizationID: string,
     monthlyTokenLimit: number,
   ) => Promise<Outcome<CreatedOrganization>>;
-  linkClerkOrganization: (
+  approveOrganization: (
     organizationID: string,
-    clerkOrganizationID: string,
-  ) => Promise<Outcome<void>>;
+    monthlyTokenLimit: number,
+  ) => Promise<Outcome<OperatorOrganization>>;
+  rejectOrganization: (organizationID: string) => Promise<Outcome<void>>;
   readUsage: (month: string) => Promise<Outcome<OperatorUsage>>;
 }
 
@@ -92,13 +94,22 @@ export function createOperatorAPI(
         },
         (body) => body as CreatedOrganization,
       ),
-    linkClerkOrganization: (organizationID, clerkOrganizationID) =>
+    approveOrganization: (organizationID, monthlyTokenLimit) =>
       send(
         client,
         {
-          method: "PUT",
-          path: organizationPath(organizationID, "clerk-organization"),
-          body: { clerkOrganizationID },
+          method: "POST",
+          path: organizationPath(organizationID, "approval"),
+          body: { monthlyTokenLimit },
+        },
+        (body) => body as OperatorOrganization,
+      ),
+    rejectOrganization: (organizationID) =>
+      send(
+        client,
+        {
+          method: "DELETE",
+          path: organizationPath(organizationID, "request"),
         },
         nothing,
         false,

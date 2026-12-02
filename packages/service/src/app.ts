@@ -18,7 +18,10 @@ import { registerKnowledgeRoutes } from "./knowledgeRoutes.js";
 import type { Keyring } from "./rootKey.js";
 import { StoredDataIntegrityError } from "./sealedBox.js";
 import { registerModelRoutes } from "./modelRoutes.js";
+import { registerOnboardingRoutes } from "./onboardingRoutes.js";
 import { registerOperatorRoutes } from "./operatorRoutes.js";
+import { registerOrganizationRoute } from "./organizationRoute.js";
+import type { OrganizationRequestAttempts } from "./organizationRequests.js";
 import { registerSessionTokenRoutes } from "./sessionTokenRoutes.js";
 import type { Catalogue } from "./catalogue.js";
 import type { ProxySettings } from "./modelStream.js";
@@ -40,6 +43,7 @@ export interface AppDependencies {
   knowledgeRetriever: KnowledgeRetriever;
   transcription: TranscriptionSettings;
   memberAuth: MemberAuthSettings | undefined;
+  organizationRequestAttempts: OrganizationRequestAttempts;
   log: OperatorLogSink;
 }
 
@@ -51,6 +55,7 @@ export function createApp(dependencies: AppDependencies): Hono<Environment> {
   registerAssistantRoutes(app, http, dependencies);
   registerAPIKeyRoutes(app, http, dependencies);
   registerEnrollmentRoutes(app, http, dependencies);
+  registerOnboardingRoutes(app, http, dependencies);
   registerModelRoutes(app, http, dependencies);
   registerSessionTokenRoutes(app, http, dependencies);
   registerConversationRoutes(app, http, { ...dependencies, runningTurns });
@@ -58,6 +63,7 @@ export function createApp(dependencies: AppDependencies): Hono<Environment> {
   registerTurnRoute(app, http, { ...dependencies, runningTurns });
   registerCapabilitiesRoute(app, http, dependencies);
   registerUsageRoutes(app, http, dependencies);
+  registerOrganizationRoute(app, http, dependencies);
   registerKnowledgeRoutes(app, http, dependencies);
   registerDictationRoute(app, http, dependencies);
   app.notFound((context) => http.fail(context, 404, "routeNotFound"));

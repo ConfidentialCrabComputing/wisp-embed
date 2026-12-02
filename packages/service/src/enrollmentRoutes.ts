@@ -149,6 +149,9 @@ export function registerEnrollmentRoutes(
     if (rotated === "recoveryKeyLocked") {
       return http.fail(context, 403, rotated);
     }
+    if (rotated === "enrollmentKeyInUse") {
+      return http.fail(context, 409, rotated);
+    }
     return http.noContent(context);
   });
 }

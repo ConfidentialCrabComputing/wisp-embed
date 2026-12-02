@@ -1,6 +1,6 @@
 import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
-import { publicKeyOf } from "./keyApproval.js";
+import { publicKeyOf } from "./signedRequests.js";
 
 function syncDirectory(path: string): void {
   const descriptor = openSync(dirname(path), "r");

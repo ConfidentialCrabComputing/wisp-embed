@@ -7,6 +7,7 @@ import { createAPIKey } from "./apiKeys.js";
 import type { CreatedAPIKey, CredentialKeys } from "./apiKeys.js";
 import { enrollmentBinding, requestIDBytes, signerBinding, withSignedRequest } from "./signedRequests.js";
 import type { SignedOutcome } from "./signedRequests.js";
+import { enrollmentKeyConstraint, isUniqueConflict } from "./organizations.js";
 
 export const enrollmentBindingPurpose = "wisp-embed/enrollment-key-binding/v1";
 
@@ -50,7 +51,7 @@ export async function enroll(
   return outcome;
 }
 
-export type Rotation = SignedOutcome<"rotated" | "recoveryKeyLocked">;
+export type Rotation = SignedOutcome<"rotated" | "recoveryKeyLocked"> | "enrollmentKeyInUse";
 
 /*
  * Replaces the enrollment public key for a request signed by the current
@@ -59,7 +60,8 @@ export type Rotation = SignedOutcome<"rotated" | "recoveryKeyLocked">;
  * a recovery key only when none is set; only the recovery key replaces an
  * existing one, so a stolen enrollment key cannot lock the owner out. With
  * revokeAllKeys, every API key of the Organization is deleted in the same
- * transaction, pending ones included.
+ * transaction, pending ones included. An enrollment key that another
+ * Organization holds is refused.
  */
 export async function rotateEnrollmentKey(
   pool: pg.Pool,
@@ -113,7 +115,12 @@ export async function rotateEnrollmentKey(
           organizationID,
         ]);
       }
-      return "rotated";
+      return "rotated" as const;
     },
-  );
+  ).catch((error: unknown) => {
+    if (isUniqueConflict(error, enrollmentKeyConstraint)) {
+      return "enrollmentKeyInUse" as const;
+    }
+    throw error;
+  });
 }

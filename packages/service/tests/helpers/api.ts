@@ -2,6 +2,7 @@ import { enroll, generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollm
 import { parseKey } from "../../src/apiKeys.js";
 import { operatorTokenHeader } from "../../src/authentication.js";
 import { withMessageID } from "./messageIDs.js";
+import { linkTestConsole } from "./onboarding.js";
 import { serviceFetch } from "./sealed.js";
 
 export const operatorToken = "operator-token-for-tests-0123456789abcdef";
@@ -93,13 +94,16 @@ export async function createTestOrganization(serviceURL: string, name = "Example
   const pair = generateEnrollmentKeyPair();
   const response = await call<CreatedOrganization>(serviceURL, "POST", "/v1/operator/organizations", {
     operator: operatorToken,
-    body: { name, monthlyTokenLimit: 1_000_000_000, enrollmentPublicKey: pair.publicKey, clerkOrganizationID },
+    body: { name, monthlyTokenLimit: 1_000_000_000, enrollmentPublicKey: pair.publicKey },
   });
   if (response.status !== 201) {
     throw new Error(`Creating an Organization answered ${response.status}`);
   }
   const { organizationID } = response.body;
   const enrolled = await enroll({ serviceURL, organizationID, privateKey: pair.privateKey, verification: "off" });
+  if (clerkOrganizationID !== undefined) {
+    await linkTestConsole(serviceURL, { organizationID, enrollmentPrivateKey: pair.privateKey }, clerkOrganizationID);
+  }
   return { ...response.body, enrollmentPrivateKey: pair.privateKey, apiKey: enrolled.apiKey };
 }
 

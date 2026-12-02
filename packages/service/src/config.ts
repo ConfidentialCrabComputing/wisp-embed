@@ -1,3 +1,5 @@
+import { defaultOrganizationRequestAttempts } from "./organizationRequests.js";
+import type { OrganizationRequestAttempts } from "./organizationRequests.js";
 import { fileURLToPath } from "node:url";
 import { toEd25519PublicKeyPem } from "@usewisp/attestation-schema";
 import { z } from "zod";
@@ -188,6 +190,7 @@ export interface ServiceConfig {
   knowledgeCacheBytes: number;
   transcription: TranscriptionSettings;
   memberAuth?: { issuer: string; jwksURL: string; audience: string; origins: ReadonlySet<string>; operatorOrganizationID?: string };
+  organizationRequestAttempts: OrganizationRequestAttempts;
 }
 
 function proxyAttestation(values: z.infer<typeof environmentSchema>): ProxyAttestationSettings | "off" {
@@ -220,6 +223,7 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     stallTimeoutMs: values.STALL_TIMEOUT_MS,
     turnMaxMs,
     retentionSweepMs: values.RETENTION_SWEEP_MS,
+    organizationRequestAttempts: defaultOrganizationRequestAttempts,
     channelLimits: {
       maxChannels: values.MAX_CHANNELS,
       maxOpenResponses: values.MAX_OPEN_RESPONSES,

@@ -70,13 +70,14 @@ describe("the operator path", () => {
     expect(attempts.map((attempt) => [attempt.status, attempt.body])).toEqual(attempts.map(() => [401, { error: "unauthenticated" }]));
   });
 
-  it("keeps sign-up closed: the only route that creates an Organization is the operator's, and no operator token disables it", async () => {
+  it("keeps sign-up gated: only the operator creates an approved Organization, a request creates a pending one, and no operator token disables the operator route", async () => {
     const routes = await routeInventory();
     expect([...new Set(routes)]).toEqual([
       "GET /v1/operator/organizations",
       "POST /v1/operator/organizations",
       "PUT /v1/operator/organizations/:organizationID/monthly-token-limit",
-      "PUT /v1/operator/organizations/:organizationID/clerk-organization",
+      "POST /v1/operator/organizations/:organizationID/approval",
+      "DELETE /v1/operator/organizations/:organizationID/request",
       "POST /v1/assistants",
       "GET /v1/assistants",
       "GET /v1/assistants/:assistantID",
@@ -89,6 +90,9 @@ describe("the operator path", () => {
       "POST /v1/pending-api-keys/read",
       "POST /v1/pending-api-keys/decision",
       "POST /v1/enrollment-key-rotations",
+      "POST /v1/organization-requests",
+      "POST /v1/console-links",
+      "POST /v1/member-decisions",
       "GET /v1/models",
       "POST /v1/assistants/:assistantID/session-tokens",
       "GET /v1/assistants/:assistantID/conversations",
@@ -102,6 +106,7 @@ describe("the operator path", () => {
       "GET /v1/assistants/:assistantID/capabilities",
       "GET /v1/usage",
       "GET /v1/operator/usage",
+      "GET /v1/organization",
       "PUT /v1/assistants/:assistantID/knowledge-base/files/:fileID",
       "GET /v1/assistants/:assistantID/knowledge-base",
       "DELETE /v1/assistants/:assistantID/knowledge-base/files/:fileID",

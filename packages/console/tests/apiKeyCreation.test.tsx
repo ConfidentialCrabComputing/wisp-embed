@@ -96,7 +96,7 @@ describe("requesting an API key in the Console", () => {
     );
     expect(panel.textContent).toContain(formatDateTime(pendingUntil));
     expect(panel.textContent).toMatch(/24 hours/);
-    expect(panel.textContent).toMatch(/The Console never shows it/);
+    expect(panel.textContent).toMatch(/the key's secret goes only to that machine/);
     expect(window.document.body.textContent).not.toMatch(/wek_/);
     expect(
       screen.queryByRole("form", { name: "Request an API key" }),

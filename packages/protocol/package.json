@@ -30,7 +30,8 @@
     "./channelRetryAfter": "./src/channelRetryAfter.ts",
     "./tdxReportData": "./src/tdxReportData.ts",
     "./enrollment": "./src/enrollment.ts",
-    "./keyApproval": "./src/keyApproval.ts"
+    "./keyApproval": "./src/keyApproval.ts",
+    "./onboarding": "./src/onboarding.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -127,6 +128,10 @@
       "./keyApproval": {
         "types": "./dist/keyApproval.d.ts",
         "default": "./dist/keyApproval.js"
+      },
+      "./onboarding": {
+        "types": "./dist/onboarding.d.ts",
+        "default": "./dist/onboarding.js"
       }
     }
   }

@@ -63,3 +63,68 @@
 .month-picker span {
   white-space: nowrap;
 }
+.operator-requests {
+  display: grid;
+  gap: 16px;
+}
+.operator-requests h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.operator-requests ul {
+  display: grid;
+  gap: 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.operator-request {
+  border: 1px solid #edece8;
+  border-radius: 8px;
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+}
+.operator-request h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.operator-request dl {
+  display: grid;
+  font-size: 14px;
+  gap: 8px 16px;
+  grid-template-columns: max-content 1fr;
+  margin: 0;
+}
+.operator-request dt {
+  color: #6b6965;
+}
+.operator-request dd {
+  margin: 0;
+}
+.operator-request .clerk-id {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: 12px;
+}
+.fingerprint {
+  display: grid;
+  gap: 8px;
+}
+.fingerprint span {
+  color: #6b6965;
+  font-size: 12px;
+  font-weight: 500;
+}
+.fingerprint code {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+.operator-request form {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

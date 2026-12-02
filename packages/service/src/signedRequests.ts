@@ -87,6 +87,11 @@ export const enrollmentPublicKeyField = enrollmentPublicKeySchema
     message: "Must be an Ed25519 public key",
   });
 
+export function signatureVerifies(publicKey: Buffer, message: Uint8Array, signature: string): boolean {
+  const key = importPublicKey(publicKey);
+  return key !== undefined && verify(null, message, key, Buffer.from(signature, "base64url"));
+}
+
 const absentKey = generateKeyPairSync("ed25519").publicKey;
 const absentRow: { publicKey: Buffer; binding: Buffer } = {
   publicKey: Buffer.from(

@@ -1,10 +1,13 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { AssistantLookup } from "./assistantLookup.js";
+import { ApproveInBrowser } from "./approveInBrowser.js";
 import { Field } from "./formField.js";
 import { formatDateTime } from "./formatting.js";
 import type { ManagementAPI, RequestedAPIKey } from "./managementAPI.js";
+import type { SignedConnection } from "./signedRequests.js";
 import { refusalMessage } from "./workspaceMessages.js";
+import { useCopy } from "./clipboard.js";
 
 export const tooManyPendingKeys =
   "This Organization already has 20 keys that wait for approval. Cancel a request, or ask the holder of the enrollment key to approve some, then try again.";
@@ -192,20 +195,29 @@ export function approveCommand(keyID: string): string {
 
 export function KeyRequestSent({
   requested,
+  connection,
   onDone,
+  onDecided,
 }: {
   requested: RequestedAPIKey;
+  connection?: SignedConnection;
   onDone: () => void;
+  onDecided: () => void;
 }) {
-  const [copyLabel, setCopyLabel] = useState("Copy");
+  const [decided, setDecided] = useState<string>();
   const command = approveCommand(requested.keyID);
-  async function copy(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopyLabel("Copied");
-    } catch {
-      setCopyLabel("Select and copy");
-    }
+  const { label: copyLabel, copy } = useCopy(command);
+  if (decided) {
+    return (
+      <div className="message key-request" role="status">
+        <p>{decided}</p>
+        <div className="actions">
+          <button className="quiet" onClick={onDone}>
+            Done
+          </button>
+        </div>
+      </div>
+    );
   }
   return (
     <div className="message key-request" role="status">
@@ -216,7 +228,10 @@ export function KeyRequestSent({
       </p>
       <p>Send them this command. They run it on their own machine:</p>
       <code>{command}</code>
-      <p>The key's secret goes only to that machine. The Console never shows it.</p>
+      <p>
+        With the command, the key's secret goes only to that machine. If they
+        approve here in the browser instead, this page shows the secret once.
+      </p>
       <div className="actions">
         <button className="secondary-button" onClick={() => void copy()}>
           {copyLabel}
@@ -225,6 +240,17 @@ export function KeyRequestSent({
           Done
         </button>
       </div>
+      {connection && (
+        <ApproveInBrowser
+          key={requested.keyID}
+          connection={connection}
+          keyID={requested.keyID}
+          onDecided={(message) => {
+            setDecided(message);
+            onDecided();
+          }}
+        />
+      )}
     </div>
   );
 }

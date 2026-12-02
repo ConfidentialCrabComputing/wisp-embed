@@ -5,6 +5,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   authenticate,
+  parseKey,
   verifierOf,
   verifierPurpose,
 } from "../../src/apiKeys.js";
@@ -105,7 +106,7 @@ describe("migration 017 on an Organization whose only full-access keys Members c
     const memberKey = await insertKey(verifierKey, organizationID, Buffer.from("sealed-creator"));
     await expect(migrate(databaseURL)).rejects.toThrow("Migration 017 would leave an Organization with no full-access key from its backend");
     expect(await keyCount(organizationID)).toBe(1);
-    expect(await authenticate(database, verifierKey, memberKey)).toMatchObject({ organizationID });
+    expect(await database.query("SELECT 1 FROM api_keys WHERE key_id = $1", [parseKey(memberKey)?.keyID])).toMatchObject({ rowCount: 1 });
     expect(await memberKeyCreation(organizationID)).toBe(true);
     const { rows } = await database.query<{ name: string }>("SELECT name FROM schema_migrations WHERE name >= '017'");
     expect(rows).toEqual([]);
@@ -121,8 +122,8 @@ describe("migration 017 on an Organization with a full-access key from its backe
     const organizationID = await insertOrganization();
     const backendKey = await insertKey(verifierKey, organizationID, null);
     const memberKey = await insertKey(verifierKey, organizationID, Buffer.from("sealed-creator"));
-    expect(await authenticate(database, verifierKey, memberKey)).toBeDefined();
-    expect(await migrate(databaseURL)).toEqual(["017_key_approval.sql"]);
+    expect(await keyCount(organizationID)).toBe(2);
+    expect(await migrate(databaseURL)).toEqual(["017_key_approval.sql", "018_organization_requests.sql"]);
     expect(await authenticate(database, verifierKey, memberKey)).toBeUndefined();
     expect(await authenticate(database, verifierKey, backendKey)).toMatchObject({ credential: "apiKey", organizationID, assistantIDs: null });
     expect(await keyCount(organizationID)).toBe(1);

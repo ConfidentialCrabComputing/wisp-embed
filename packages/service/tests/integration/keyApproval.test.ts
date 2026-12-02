@@ -18,6 +18,7 @@ import {
   operatorToken,
   testDocument,
 } from "../helpers/api.js";
+import { linkTestConsole } from "../helpers/onboarding.js";
 import type { CallOptions, TestOrganization } from "../helpers/api.js";
 import {
   signedDecision,
@@ -44,13 +45,7 @@ let other: TestOrganization;
 beforeAll(async () => {
   issuer = await startMemberIssuer(clerkOrganizationID);
   stack = await startStack({ memberAuth: memberAuthConfig(issuer.jwksURL), channelLimits: signedRequestLimits });
-  const linked = await call(
-    stack.service.url,
-    "PUT",
-    `/v1/operator/organizations/${stack.organization.organizationID}/clerk-organization`,
-    { operator: operatorToken, body: { clerkOrganizationID } },
-  );
-  expect(linked.status).toBe(204);
+  await linkTestConsole(stack.service.url, stack.organization, clerkOrganizationID, ["user_member", "user_Requester"]);
   other = await createTestOrganization(stack.service.url, "Other");
 });
 

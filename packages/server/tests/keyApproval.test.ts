@@ -11,14 +11,8 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { sealedFetch } from "../../sdk/tests/helpers/sealedFetch.js";
 import { generateEnrollmentKeyPair } from "../src/enrollment.js";
-import {
-  approvePendingKey,
-  KeyApprovalFailed,
-  publicKeyOf,
-  readPendingKey,
-  rejectPendingKey,
-  rotateEnrollmentKey,
-} from "../src/keyApproval.js";
+import { approvePendingKey, readPendingKey, rejectPendingKey, rotateEnrollmentKey } from "../src/keyApproval.js";
+import { KeyApprovalFailed, publicKeyOf } from "../src/signedRequests.js";
 
 const serviceURL = "http://127.0.0.1:8787";
 const organizationID = "0f8fad5b-d9cb-469f-a165-70867728950e";

@@ -1,3 +1,4 @@
+import { defaultOrganizationRequestAttempts } from "../../src/organizationRequests.js";
 import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { createApp } from "../../src/app.js";
@@ -23,6 +24,7 @@ export async function routeInventory(): Promise<string[]> {
     knowledgeRetriever: { retrieve: async () => [] },
     transcription: { modelID: "m", provider: "p", upstreamModel: "u", timeoutMs: 1000 },
     memberAuth: undefined,
+    organizationRequestAttempts: defaultOrganizationRequestAttempts,
     log: () => undefined,
   });
   await pool.end();

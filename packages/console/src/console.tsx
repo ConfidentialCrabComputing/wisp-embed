@@ -6,8 +6,11 @@ import {
   useOrganization,
 } from "@clerk/react";
 import { createManagementClient } from "@usewisp/embed-sdk/managementClient";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { AccessBlocked } from "./accessBlocked.js";
+import type { AccessRefusal } from "./accessRefusal.js";
 import { ConsoleSidebar } from "./consoleSidebar.js";
+import { CreateOrganization } from "./createOrganization.js";
 import { Copilot } from "./copilot.js";
 import type { CopilotSettings } from "./copilot.js";
 import { routeFor, routePath, useRoute } from "./consoleRoutes.js";
@@ -84,6 +87,11 @@ function SignedInConsole({
   const { getToken } = useAuth();
   const { organization } = useOrganization();
   const organizationID = organization?.id;
+  const [blocked, setBlocked] = useState<{
+    organizationID: string;
+    refusal: AccessRefusal;
+  }>();
+  const [creating, setCreating] = useState(false);
   const [shownRoute, navigate] = useRoute(organizationID);
   const operator =
     organizationID !== undefined && organizationID === operatorOrganizationID;
@@ -115,16 +123,32 @@ function SignedInConsole({
     }
     return token;
   };
+  const connection = {
+    serviceURL,
+    verification: verificationFor(serviceURL),
+    fetch,
+  };
   let content = (
     <section className="empty">
       <h1>Choose an Organization</h1>
       <p>
-        The Console manages one Organization at a time. Ask Wisp for an
-        invitation if you have none.
+        The Console manages one Organization at a time. To start with Wisp,
+        create an Organization.
       </p>
       <OrganizationSwitcher hidePersonal />
+      <button className="cta-button" onClick={() => setCreating(true)}>
+        Create an Organization
+      </button>
     </section>
   );
+  if (creating) {
+    content = (
+      <CreateOrganization
+        connection={connection}
+        onClose={() => setCreating(false)}
+      />
+    );
+  }
   const createClient = () =>
     createManagementClient({
       serviceURL,
@@ -139,6 +163,16 @@ function SignedInConsole({
         {route.view === "members" && <MembersScreen />}
       </div>
     );
+  } else if (organization && blocked?.organizationID === organization.id) {
+    content = (
+      <AccessBlocked
+        key={organization.id}
+        refusal={blocked.refusal}
+        clerkOrganizationID={organization.id}
+        connection={connection}
+        onCheckAgain={() => setBlocked(undefined)}
+      />
+    );
   } else if (organization) {
     content = (
       <div key={organization.id} className="console-view">
@@ -146,9 +180,12 @@ function SignedInConsole({
           route={route}
           navigate={navigate}
           memberName={memberName}
+          connection={connection}
           createClient={createClient}
+          onBlocked={(refusal) =>
+            setBlocked({ organizationID: organization.id, refusal })
+          }
         />
-        {route.view === "members" && <MembersScreen />}
         {copilot && (
           <Copilot
             settings={copilot}

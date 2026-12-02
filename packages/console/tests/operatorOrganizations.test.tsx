@@ -30,6 +30,8 @@ function organization(
     monthlyTokenLimit: 1_000_000,
     clerkOrganizationID: null,
     createdAt: "2026-11-01T10:00:00.000Z",
+    approved: true,
+    enrollmentFingerprint: null,
     ...overrides,
   };
 }
@@ -112,15 +114,15 @@ describe("creating an Organization", () => {
     }
   });
 
-  it("checks every field before it sends anything", async () => {
+  it("checks every field before it sends anything, and asks for no Clerk Organization", async () => {
     const client = renderScreen([]);
     await screen.findByText("No Organization yet.");
-    fill({ "Monthly token limit": "1.5", "Enrollment public key": "short", "Clerk Organization ID (optional)": "Clerk" });
+    expect(form().queryByLabelText(/Clerk/)).toBeNull();
+    fill({ "Monthly token limit": "1.5", "Enrollment public key": "short" });
     submit();
     expect(form().getByText("Write the Organization's name.")).toBeTruthy();
     expect(form().getByText("Write a whole number of tokens, 0 or more.")).toBeTruthy();
     expect(form().getByText(/43-character public key/)).toBeTruthy();
-    expect(form().getByText(/Write a Clerk Organization ID/)).toBeTruthy();
     expect(client.requests.filter((request) => request.method === "POST")).toEqual([]);
   });
 
@@ -146,24 +148,23 @@ describe("creating an Organization", () => {
     expect((form().getByLabelText("Name") as HTMLInputElement).value).toBe("");
   });
 
-  it("puts a Clerk conflict or a service issue on its field", async () => {
+  it("puts a service issue on its field, and shows a refusal", async () => {
     const answers = [
-      json(409, { error: "operatorOrganization" }),
       json(400, { error: "invalidRequest", issues: [{ path: "enrollmentPublicKey", message: "Not an Ed25519 key" }] }),
+      json(401, { error: "unauthenticated" }),
     ];
-    const client = renderScreen([], (request) => {
+    renderScreen([], (request) => {
       if (request.method === "POST") {
         return answers.shift();
       }
       return undefined;
     });
     await screen.findByText("No Organization yet.");
-    fill({ Name: "Trap", "Monthly token limit": "1", "Enrollment public key": publicKey, "Clerk Organization ID (optional)": "org_Operators" });
-    submit();
-    expect(await form().findByText(/Operators' Clerk Organization/)).toBeTruthy();
-    expect(client.requests.find((request) => request.method === "POST")?.body).toMatchObject({ clerkOrganizationID: "org_Operators" });
+    fill({ Name: "Trap", "Monthly token limit": "1", "Enrollment public key": publicKey });
     submit();
     expect(await form().findByText("Not an Ed25519 key")).toBeTruthy();
+    submit();
+    expect(await form().findByText(/not accepted as a Wisp Operator/)).toBeTruthy();
   });
 
   it("asks to check the list when the answer is lost, and does not resend", async () => {
@@ -208,34 +209,30 @@ describe("creating an Organization", () => {
 });
 
 describe("editing an Organization", () => {
-  it("changes the monthly limit and links a Clerk Organization", async () => {
-    const client = renderScreen([organization()], (request) => {
+  it("changes the monthly limit, and shows the Clerk Organization read-only", async () => {
+    const client = renderScreen([organization({ clerkOrganizationID: "org_North" })], (request) => {
       if (request.path.endsWith("/monthly-token-limit")) {
         return json(200, { ...organization(), monthlyTokenLimit: 42 });
-      }
-      if (request.path.endsWith("/clerk-organization")) {
-        return new Response(null, { status: 204 });
       }
       return undefined;
     });
     fireEvent.click(await screen.findByRole("button", { name: "Edit Northbook" }));
     const editor = within(screen.getByRole("group", { name: "Edit Northbook" }));
+    expect(editor.queryByLabelText(/Clerk/)).toBeNull();
+    expect(editor.queryByRole("button", { name: "Link" })).toBeNull();
     fireEvent.change(editor.getByLabelText("Monthly token limit"), { target: { value: "42" } });
     fireEvent.click(editor.getByRole("button", { name: "Save limit" }));
     expect(await screen.findByText("The monthly limit of Northbook is now 42 tokens.")).toBeTruthy();
-    fireEvent.change(editor.getByLabelText("Clerk Organization ID"), { target: { value: " org_North " } });
-    fireEvent.click(editor.getByRole("button", { name: "Link" }));
-    expect(await screen.findByText("Northbook is now linked to org_North.")).toBeTruthy();
     expect(client.requests.filter((request) => request.method === "PUT")).toEqual([
       { method: "PUT", path: "/v1/operator/organizations/11111111-1111-4111-8111-111111111111/monthly-token-limit", body: { monthlyTokenLimit: 42 } },
-      { method: "PUT", path: "/v1/operator/organizations/11111111-1111-4111-8111-111111111111/clerk-organization", body: { clerkOrganizationID: "org_North" } },
     ]);
+    expect(screen.getByRole("table", { name: "Organizations" }).textContent).toContain("org_North");
   });
 
-  it("shows a refused link and a wrong limit on their field", async () => {
+  it("shows a wrong limit and a refused limit on the field", async () => {
     const client = renderScreen([organization()], (request) => {
-      if (request.path.endsWith("/clerk-organization")) {
-        return json(409, { error: "clerkOrganizationAlreadyLinked" });
+      if (request.path.endsWith("/monthly-token-limit")) {
+        return json(404, { error: "organizationNotFound" });
       }
       return undefined;
     });
@@ -244,10 +241,10 @@ describe("editing an Organization", () => {
     fireEvent.change(editor.getByLabelText("Monthly token limit"), { target: { value: "-1" } });
     fireEvent.click(editor.getByRole("button", { name: "Save limit" }));
     expect(editor.getByText("Write a whole number of tokens, 0 or more.")).toBeTruthy();
-    fireEvent.change(editor.getByLabelText("Clerk Organization ID"), { target: { value: "org_Taken" } });
-    fireEvent.click(editor.getByRole("button", { name: "Link" }));
-    expect(await editor.findByText("This Clerk Organization is already linked to another Organization.")).toBeTruthy();
     expect(client.requests.filter((request) => request.path.endsWith("/monthly-token-limit"))).toEqual([]);
+    fireEvent.change(editor.getByRole("textbox"), { target: { value: "7" } });
+    fireEvent.click(editor.getByRole("button", { name: "Save limit" }));
+    expect(await editor.findByText("This Organization no longer exists.")).toBeTruthy();
     fireEvent.click(editor.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("group", { name: "Edit Northbook" })).toBeNull();
   });
@@ -255,7 +252,7 @@ describe("editing an Organization", () => {
   it("keeps the editor open, and every Edit locked, until a write answers", async () => {
     let answer: (response: Response) => void = () => undefined;
     renderScreen([organization(), organization({ organizationID: "22222222-2222-4222-8222-222222222222", name: "Southwind" })], (request) => {
-      if (request.path.endsWith("/clerk-organization")) {
+      if (request.path.endsWith("/monthly-token-limit")) {
         return new Promise<Response>((resolve) => {
           answer = resolve;
         });
@@ -264,13 +261,28 @@ describe("editing an Organization", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "Edit Northbook" }));
     const editor = within(screen.getByRole("group", { name: "Edit Northbook" }));
-    fireEvent.change(editor.getByLabelText("Clerk Organization ID"), { target: { value: "org_Taken" } });
-    fireEvent.click(editor.getByRole("button", { name: "Link" }));
+    fireEvent.change(editor.getByLabelText("Monthly token limit"), { target: { value: "9" } });
+    fireEvent.click(editor.getByRole("button", { name: "Save limit" }));
     await waitFor(() => expect((editor.getByRole("button", { name: "Close" }) as HTMLButtonElement).disabled).toBe(true));
     expect((screen.getByRole("button", { name: "Edit Southwind" }) as HTMLButtonElement).disabled).toBe(true);
-    answer(json(409, { error: "clerkOrganizationAlreadyLinked" }));
-    expect(await editor.findByText("This Clerk Organization is already linked to another Organization.")).toBeTruthy();
+    answer(json(404, { error: "organizationNotFound" }));
+    expect(await editor.findByText("This Organization no longer exists.")).toBeTruthy();
     expect((editor.getByRole("button", { name: "Close" }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole("button", { name: "Edit Southwind" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("asks to check the list when a new limit is not confirmed", async () => {
+    const client = renderScreen([organization()], (request) => {
+      if (request.path.endsWith("/monthly-token-limit")) {
+        return { failure: "responseLost" } as Answer;
+      }
+      return undefined;
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Northbook" }));
+    const editor = within(screen.getByRole("group", { name: "Edit Northbook" }));
+    fireEvent.change(editor.getByLabelText("Monthly token limit"), { target: { value: "9" } });
+    fireEvent.click(editor.getByRole("button", { name: "Save limit" }));
+    expect(await screen.findByText(/could not confirm the new limit of Northbook/)).toBeTruthy();
+    await waitFor(() => expect(lists(client)).toBe(2));
   });
 });

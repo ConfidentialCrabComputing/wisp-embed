@@ -205,6 +205,7 @@ describe("enrollment", () => {
     const attacker = await createTestOrganization(stack.service.url, "Attacker");
     const original = await enrollmentKeyRow(database, organization.organizationID);
     const attackerRow = await enrollmentKeyRow(database, attacker.organizationID);
+    await database.query("UPDATE organizations SET enrollment_public_key = NULL, enrollment_binding = NULL WHERE organization_id = $1", [attacker.organizationID]);
     await setEnrollmentKeyRow(database, organization.organizationID, { publicKey: attackerRow.publicKey, binding: original.binding });
     await expect(enrollAs(organization, attacker.enrollmentPrivateKey)).rejects.toMatchObject({
       failure: { failure: "refused", httpStatus: 401 },

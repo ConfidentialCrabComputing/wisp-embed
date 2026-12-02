@@ -74,6 +74,11 @@ export interface Usage {
   }[];
 }
 
+export interface WispOrganization {
+  organizationID: string;
+  name: string;
+}
+
 export interface ManagementAPI {
   listAssistants: () => Promise<Outcome<Assistant[]>>;
   readAssistant: (assistantID: string) => Promise<Outcome<Assistant>>;
@@ -96,6 +101,7 @@ export interface ManagementAPI {
   ) => Promise<Outcome<RequestedAPIKey>>;
   revokeAPIKey: (keyID: string) => Promise<Outcome<void>>;
   readUsage: () => Promise<Outcome<Usage>>;
+  readOrganization: () => Promise<Outcome<WispOrganization>>;
 }
 
 function knowledgeBasePath(assistantID: string): string {
@@ -171,17 +177,25 @@ export async function send<T>(
 
 export function createManagementAPI(
   client: Pick<ManagementClient, "request">,
+  onOutcome: (outcome: Outcome<unknown>) => void = nothing,
 ): ManagementAPI {
+  async function call<T>(
+    request: ManagementRequest,
+    read: (body: unknown) => T,
+    expectsBody = true,
+  ): Promise<Outcome<T>> {
+    const outcome = await send(client, request, read, expectsBody);
+    onOutcome(outcome);
+    return outcome;
+  }
   return {
     listAssistants: () =>
-      send(
-        client,
+      call(
         { method: "GET", path: "/v1/assistants" },
         (body) => (body as { assistants: Assistant[] }).assistants,
       ),
     readAssistant: (assistantID) =>
-      send(
-        client,
+      call(
         {
           method: "GET",
           path: `/v1/assistants/${encodeURIComponent(assistantID)}`,
@@ -189,20 +203,17 @@ export function createManagementAPI(
         (body) => body as Assistant,
       ),
     listModels: () =>
-      send(
-        client,
+      call(
         { method: "GET", path: "/v1/models" },
         (body) => (body as { models: Model[] }).models,
       ),
     createAssistant: (document) =>
-      send(
-        client,
+      call(
         { method: "POST", path: "/v1/assistants", body: document },
         (body) => body as Assistant,
       ),
     replaceAssistant: (assistantID, document) =>
-      send(
-        client,
+      call(
         {
           method: "PUT",
           path: `/v1/assistants/${encodeURIComponent(assistantID)}`,
@@ -211,39 +222,33 @@ export function createManagementAPI(
         (body) => body as Assistant,
       ),
     listFiles: (assistantID) =>
-      send(
-        client,
+      call(
         { method: "GET", path: knowledgeBasePath(assistantID) },
         (body) => body as KnowledgeBase,
       ),
     uploadFile: (assistantID, fileID, upload) =>
-      send(
-        client,
+      call(
         { method: "PUT", path: filePath(assistantID, fileID), body: upload },
         (body) => body as KnowledgeFile,
       ),
     deleteFile: (assistantID, fileID) =>
-      send(
-        client,
+      call(
         { method: "DELETE", path: filePath(assistantID, fileID) },
         nothing,
         false,
       ),
     listAPIKeys: () =>
-      send(
-        client,
+      call(
         { method: "GET", path: "/v1/api-keys" },
         (body) => (body as { apiKeys: APIKey[] }).apiKeys,
       ),
     requestAPIKey: (request) =>
-      send(
-        client,
+      call(
         { method: "POST", path: "/v1/api-keys", body: request },
         (body) => body as RequestedAPIKey,
       ),
     revokeAPIKey: (keyID) =>
-      send(
-        client,
+      call(
         {
           method: "DELETE",
           path: `/v1/api-keys/${encodeURIComponent(keyID)}`,
@@ -252,10 +257,14 @@ export function createManagementAPI(
         false,
       ),
     readUsage: () =>
-      send(
-        client,
+      call(
         { method: "GET", path: "/v1/usage" },
         (body) => body as Usage,
+      ),
+    readOrganization: () =>
+      call(
+        { method: "GET", path: "/v1/organization" },
+        (body) => body as WispOrganization,
       ),
   };
 }

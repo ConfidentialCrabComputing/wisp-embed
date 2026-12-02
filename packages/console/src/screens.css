@@ -17,6 +17,23 @@
   font-weight: 500;
   max-width: 340px;
 }
+.access-state {
+  gap: 16px;
+  padding: 24px;
+}
+.access-state p {
+  max-width: 480px;
+}
+.access-state .copy-id {
+  justify-content: center;
+  max-width: 560px;
+}
+.access-state .copy-id code {
+  white-space: normal;
+}
+.copy-word {
+  white-space: nowrap;
+}
 .single-screen {
   align-content: start;
   display: grid;
@@ -206,4 +223,46 @@
   font-family: "Roboto Mono", ui-monospace, monospace;
   font-size: 13px;
   word-break: break-all;
+}
+.onboarding {
+  margin: 0 auto;
+  max-width: 640px;
+  text-align: left;
+  width: 100%;
+}
+.onboarding ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
+}
+.key-file,
+.key-signer,
+.key-save {
+  display: grid;
+  gap: 8px;
+}
+.key-facts {
+  display: grid;
+  font-size: 14px;
+  gap: 4px 16px;
+  grid-template-columns: max-content 1fr;
+}
+.key-facts dt {
+  color: #6b6965;
+}
+.key-facts code,
+.key-file code {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+.member-access {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.member-decision {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

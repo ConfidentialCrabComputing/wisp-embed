@@ -14,7 +14,9 @@
   "exports": {
     "./serverClient": "./src/serverClient.ts",
     "./enrollment": "./src/enrollment.ts",
-    "./keyApproval": "./src/keyApproval.ts"
+    "./keyApproval": "./src/keyApproval.ts",
+    "./signedRequests": "./src/signedRequests.ts",
+    "./onboarding": "./src/onboarding.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -46,6 +48,14 @@
       "./keyApproval": {
         "types": "./dist/keyApproval.d.ts",
         "default": "./dist/keyApproval.js"
+      },
+      "./signedRequests": {
+        "types": "./dist/signedRequests.d.ts",
+        "default": "./dist/signedRequests.js"
+      },
+      "./onboarding": {
+        "types": "./dist/onboarding.d.ts",
+        "default": "./dist/onboarding.js"
       }
     }
   },

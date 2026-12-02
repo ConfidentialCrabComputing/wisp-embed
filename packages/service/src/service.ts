@@ -89,6 +89,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     log,
     memberAuth: config.memberAuth && createMemberAuthSettings(config.memberAuth, deriveKey(rootKey, organizationBindingPurpose)),
     proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, authorization: `Bearer ${config.proxyServiceCredential}`, cacheKeySecret: deriveKey(rootKey, cacheKeyPurpose), assertProxyAttested: proxyAttestation.assertProxyAttested },
+    organizationRequestAttempts: config.organizationRequestAttempts,
   });
   const routes = createChannelRoutes(innerApp, { quoteSource: options.quoteSource ?? dstackQuoteSource(config.dstackEndpoint), log, onInnerRequest: options.onInnerRequest, limits: config.channelLimits });
   const server = serve({ fetch: routes.fetch, hostname: config.host, port: config.port });

@@ -20,6 +20,7 @@ describe("parseConfig", () => {
       stallTimeoutMs: 60000,
       turnMaxMs: 300000,
       retentionSweepMs: 60000,
+      organizationRequestAttempts: { perSecond: 2, burst: 10, maxPendingQuotes: 2 },
       channelLimits: { maxChannels: 10000, maxOpenResponses: 2000, maxPendingUploads: 64, handshakesPerSecond: 10, handshakeBurst: 30, maxPendingQuotes: 16 },
       dstackEndpoint: undefined,
       rootKey: Buffer.alloc(32, 0xab),
@@ -48,6 +49,7 @@ describe("parseConfig", () => {
     expect(parseConfig({ ...environment, PROXY_URL: "http://127.0.0.1:9000", PORT: "0", STALL_TIMEOUT_MS: "500" })).toMatchObject({ proxyURL: "http://127.0.0.1:9000", port: 0, stallTimeoutMs: 500 });
     const channel = { MAX_CHANNELS: "5", MAX_OPEN_RESPONSES: "4", MAX_PENDING_UPLOADS: "3", HANDSHAKES_PER_SECOND: "0.5", HANDSHAKE_BURST: "3", MAX_PENDING_QUOTES: "2", DSTACK_ENDPOINT: "/var/run/dstack.sock" };
     expect(parseConfig({ ...environment, ...channel })).toMatchObject({
+      organizationRequestAttempts: { perSecond: 2, burst: 10, maxPendingQuotes: 2 },
       channelLimits: { maxChannels: 5, maxOpenResponses: 4, maxPendingUploads: 3, handshakesPerSecond: 0.5, handshakeBurst: 3, maxPendingQuotes: 2 },
       dstackEndpoint: "/var/run/dstack.sock",
     });

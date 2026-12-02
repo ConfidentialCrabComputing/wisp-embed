@@ -14,7 +14,8 @@ import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { sweepRetention } from "../../src/retentionSweep.js";
 import { createKeyring } from "../../src/rootKey.js";
-import { call, createTestOrganization, operatorToken } from "../helpers/api.js";
+import { call, createTestOrganization } from "../helpers/api.js";
+import { linkTestConsole } from "../helpers/onboarding.js";
 import type { TestOrganization } from "../helpers/api.js";
 import { signedRequestLimits, signerOptions } from "../helpers/keyApproval.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
@@ -53,7 +54,7 @@ beforeAll(async () => {
     memberAuth: memberAuthConfig(issuer.jwksURL),
     channelLimits: signedRequestLimits,
   });
-  await link(stack.organization.organizationID, clerkOrganizationID);
+  await link(stack.organization, clerkOrganizationID);
   await database.query(
     `CREATE FUNCTION stall_key_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock_shared(${insertLock}); RETURN NEW; END $$`,
   );
@@ -76,14 +77,8 @@ afterAll(async () => {
   await isolated.drop();
 });
 
-async function link(organizationID: string, clerkID: string): Promise<void> {
-  const linked = await call(
-    stack.service.url,
-    "PUT",
-    `/v1/operator/organizations/${organizationID}/clerk-organization`,
-    { operator: operatorToken, body: { clerkOrganizationID: clerkID } },
-  );
-  expect(linked.status).toBe(204);
+async function link(organization: TestOrganization, clerkID: string): Promise<void> {
+  await linkTestConsole(stack.service.url, organization, clerkID, ["user_member", "user_Maker"]);
 }
 
 async function memberRequests(name: string, clerkID = clerkOrganizationID) {
@@ -251,7 +246,7 @@ describe("a Member's key request", () => {
       "Parallel requests",
     );
     const clerkID = `org_Parallel${randomBytes(6).toString("hex")}`;
-    await link(organization.organizationID, clerkID);
+    await link(organization, clerkID);
     const answers = await Promise.all(
       Array.from({ length: 25 }, (_, index) =>
         memberRequests(`parallel-${index}`, clerkID),
@@ -342,7 +337,7 @@ describe("a Member's key request", () => {
       "Queued request",
     );
     const clerkID = `org_Queued${randomBytes(6).toString("hex")}`;
-    await link(organization.organizationID, clerkID);
+    await link(organization, clerkID);
     const replacement = generateEnrollmentKeyPair();
     const holder = await stallInserts();
     const request = memberRequests("in-progress", clerkID);
@@ -371,7 +366,7 @@ describe("revoking around pending keys", () => {
       "Last key",
     );
     const clerkID = `org_Last${randomBytes(6).toString("hex")}`;
-    await link(organization.organizationID, clerkID);
+    await link(organization, clerkID);
     const pending = (await memberRequests("pending-full", clerkID)).body;
     expect(pending.assistantIDs).toBeNull();
     const revoke = (keyID: string) =>

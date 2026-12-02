@@ -118,10 +118,10 @@ export async function createAPIKey(
   db: Queryable,
   keys: CredentialKeys,
   request: { organizationID: string; name: string; assistantIDs: string[] | null; createdByMember?: string },
+  secret = randomBytes(32).toString("base64url"),
 ): Promise<CreatedAPIKey> {
   const { verifierKey, keyring } = keys;
   const keyID = randomBytes(16).toString("base64url");
-  const secret = randomBytes(32).toString("base64url");
   const verifier = verifierOf(verifierKey, { keyID, organizationID: request.organizationID, assistantIDs: request.assistantIDs }, secret);
   const organizationKey = keyring.organizationKey(request.organizationID);
   const creator = sealedCreator(keys, request.organizationID, keyID, request.createdByMember);
@@ -197,13 +197,16 @@ export async function createAPIKeyFor(
   });
 }
 
-export async function authenticate(db: Queryable, verifierKey: Buffer, presented: string): Promise<APIKeyPrincipal | undefined> {
+export type APIKeyAuthentication = APIKeyPrincipal | "organizationPendingApproval" | undefined;
+
+export async function authenticate(db: Queryable, verifierKey: Buffer, presented: string): Promise<APIKeyAuthentication> {
   const parsed = parseKey(presented);
   if (!parsed) {
     return undefined;
   }
-  const { rows } = await db.query<{ organization_id: string; assistant_ids: string[] | null; verifier: Buffer }>(
-    "SELECT organization_id, assistant_ids::text[] AS assistant_ids, verifier FROM api_keys WHERE key_id = $1 AND verifier IS NOT NULL",
+  const { rows } = await db.query<{ organization_id: string; assistant_ids: string[] | null; verifier: Buffer; approved: boolean }>(
+    `SELECT k.organization_id, k.assistant_ids::text[] AS assistant_ids, k.verifier, o.approved_at IS NOT NULL AS approved
+       FROM api_keys k JOIN organizations o USING (organization_id) WHERE k.key_id = $1 AND k.verifier IS NOT NULL`,
     [parsed.keyID],
   );
   const row = rows[0];
@@ -214,6 +217,9 @@ export async function authenticate(db: Queryable, verifierKey: Buffer, presented
   const expected = verifierOf(verifierKey, principal, parsed.secret);
   if (row.verifier.length !== expected.length || !timingSafeEqual(row.verifier, expected)) {
     return undefined;
+  }
+  if (!row.approved) {
+    return "organizationPendingApproval";
   }
   return principal;
 }

@@ -17,7 +17,7 @@ import { sealedFetch } from "../../sdk/tests/helpers/sealedFetch.js";
 import { runCLI } from "../src/cliCommands.js";
 import { defaultServiceURL } from "../src/cliUsage.js";
 import { generateEnrollmentKeyPair } from "../src/enrollment.js";
-import { publicKeyOf } from "../src/keyApproval.js";
+import { publicKeyOf } from "../src/signedRequests.js";
 
 const organizationID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const keyID = "k".repeat(22);
@@ -127,18 +127,18 @@ describe("embed-server approve and reject", () => {
         assistantIDs: ["b1f0c4a2-5d3e-4c1b-9a8f-2e7d6c5b4a39"],
       },
     };
-    expect((await run(["approve", keyID, "--yes"])).stderr).toContain(
+    expect((await run(["approve", keyID])).stderr).toContain(
       "these Assistants: b1f0c4a2-5d3e-4c1b-9a8f-2e7d6c5b4a39",
     );
   });
 
   it("writes the secret to a new file readable by its owner only", async () => {
     const out = join(directory, "api-key");
-    const result = await run(["approve", keyID, "--out", out, "--yes"]);
+    const result = await run(["approve", keyID, "--out", out]);
     expect(result).toMatchObject({ code: 0, stdout: "" });
     expect(readFileSync(out, "utf8")).toBe(`${secret}\n`);
     expect(statSync(out).mode & 0o777).toBe(0o600);
-    expect(await run(["approve", keyID, "--out", out, "--yes"])).toMatchObject({
+    expect(await run(["approve", keyID, "--out", out])).toMatchObject({
       code: 1,
       stderr: `Error: ${out} already exists\n`,
     });
@@ -147,12 +147,19 @@ describe("embed-server approve and reject", () => {
   it("removes the reserved output file when the approval is refused", async () => {
     const out = join(directory, "api-key");
     answers["/v1/pending-api-keys/decision"] = { status: 409, body: { error: "pendingKeyChanged" } };
-    expect((await run(["approve", keyID, "--out", out, "--yes"])).code).toBe(1);
+    expect((await run(["approve", keyID, "--out", out])).code).toBe(1);
     expect(existsSync(out)).toBe(false);
   });
 
+  it("refuses --yes, since approving gives access", async () => {
+    const result = await run(["approve", keyID, "--yes"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(/never takes --yes/);
+    expect(inner).not.toHaveBeenCalled();
+  });
+
   it("refuses to turn verification off for a service that is not on this machine", async () => {
-    const result = await run(["approve", keyID, "--service", "https://embed.example", "--yes"]);
+    const result = await run(["approve", keyID, "--service", "https://embed.example"]);
     expect(result.code).toBe(1);
     expect(result.stderr).toMatch(/only on localhost/);
     expect(inner).not.toHaveBeenCalled();
@@ -198,31 +205,43 @@ describe("embed-server approve and reject", () => {
       "Error: Give the Organization ID with --organization, or put it in organization.json\n",
     );
     expect(
-      (await run(["approve", keyID, "--organization", organizationID, "--service", "http://127.0.0.1:8787", "--yes"]))
+      (await run(["approve", keyID, "--organization", organizationID, "--service", "http://127.0.0.1:8787"]))
         .code,
     ).toBe(0);
   });
 });
 
 describe("embed-server recovery-key and rotate", () => {
-  it("writes the recovery private key to a new 0600 file before the service stores its public key", async () => {
+  it("prints the recovery private key once and sends nothing until the admin confirms it is stored offline", async () => {
+    const declined = await run(["recovery-key"], false);
+    expect(declined.code).toBe(1);
+    expect(declined.stderr).toMatch(/Nothing was sent/);
+    expect(inner).not.toHaveBeenCalled();
     const result = await run(["recovery-key"]);
-    expect(result).toMatchObject({ code: 0, stdout: "" });
-    const file = join(directory, "recovery-key.pem");
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("BEGIN PRIVATE KEY");
+    expect(existsSync(join(directory, "recovery-key.pem"))).toBe(false);
     const rotation = enrollmentRotationRequestSchema.parse(sent("/v1/enrollment-key-rotations"));
     expect(rotation).toMatchObject({ signer: "enrollment", enrollmentPublicKey: publicKeyOf(readFileSync(join(directory, "enrollment-key.pem"), "utf8")), revokeAllKeys: false });
-    expect(rotation.recoveryPublicKey).toBe(publicKeyOf(readFileSync(file, "utf8")));
-    expect((await run(["recovery-key"])).stderr).toBe(`Error: ${file} already exists\n`);
+    expect(rotation.recoveryPublicKey).toBe(publicKeyOf(result.stdout));
   });
 
-  it("removes the recovery file when the service refuses, and keeps it when the answer is lost", async () => {
-    const file = join(directory, "recovery-key.pem");
+  it("writes the recovery private key to the --out file instead, before the service stores its public key", async () => {
+    const file = join(directory, "offline-recovery.pem");
+    const result = await run(["recovery-key", "--out", file]);
+    expect(result).toMatchObject({ code: 0, stdout: "" });
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(enrollmentRotationRequestSchema.parse(sent("/v1/enrollment-key-rotations")).recoveryPublicKey).toBe(publicKeyOf(readFileSync(file, "utf8")));
+    expect((await run(["recovery-key", "--out", file])).stderr).toBe(`Error: ${file} already exists\n`);
+  });
+
+  it("removes the --out file when the service refuses, and keeps it when the answer is lost", async () => {
+    const file = join(directory, "offline-recovery.pem");
     answers["/v1/enrollment-key-rotations"] = { status: 403, body: { error: "recoveryKeyLocked" } };
-    expect(await run(["recovery-key"])).toMatchObject({ code: 1, stderr: "Error: The service refused with HTTP 403 (recoveryKeyLocked)\n" });
+    expect(await run(["recovery-key", "--out", file])).toMatchObject({ code: 1, stderr: "Error: The service refused with HTTP 403 (recoveryKeyLocked)\n" });
     expect(existsSync(file)).toBe(false);
     let stderr = "";
-    const lost = await runCLI(["recovery-key", "--directory", directory, "--verification", "off"], {
+    const lost = await runCLI(["recovery-key", "--out", file, "--directory", directory, "--verification", "off"], {
       stdout: () => undefined,
       stderr: (text) => {
         stderr += text;

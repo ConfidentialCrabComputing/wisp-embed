@@ -76,6 +76,7 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     turnMaxMs: 20_000,
     retentionSweepMs: 60_000,
     channelLimits: defaultChannelLimits,
+    organizationRequestAttempts: { perSecond: 1000, burst: 1000, maxPendingQuotes: 100 },
     dstackEndpoint: undefined,
     rootKey,
     operatorToken,

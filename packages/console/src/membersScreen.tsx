@@ -7,8 +7,11 @@ import profileIcon from "./icons/b0c6a.svg";
 import seatsIcon from "./icons/619c4.svg";
 import { formatCount, formatDate } from "./formatting.js";
 import { InvitePanel } from "./invitePanel.js";
+import { MemberAccessPanel, MemberDecisionButtons } from "./memberAccess.js";
+import type { MembersScreenProps } from "./memberAccess.js";
 import { OrganizationGeneral } from "./organizationGeneral.js";
 import { RowActions } from "./rowActions.js";
+import type { Signing } from "./signedRequests.js";
 
 type OrganizationView = "general" | "members";
 type MembersTab = "members" | "invitations";
@@ -27,7 +30,7 @@ function roleLabel(value: string): string {
   return "Member";
 }
 
-export function MembersScreen() {
+export function MembersScreen({ connection }: MembersScreenProps) {
   const organizationState = useOrganization({
     memberships: { pageSize: 100, infinite: true },
     invitations: { pageSize: 100, status: ["pending"] },
@@ -42,6 +45,7 @@ export function MembersScreen() {
   const [emails, setEmails] = useState("");
   const [inviteRole, setInviteRole] = useState("org:member");
   const [leaving, setLeaving] = useState(false);
+  const [signing, setSigning] = useState<Signing>();
   const memberRows = memberships?.data || [];
   const invitationRows = invitations?.data || [];
   const filteredMembers = memberRows.filter((entry) => {
@@ -118,6 +122,9 @@ export function MembersScreen() {
             Invite
           </button>
         </div>
+        {connection && (
+          <MemberAccessPanel connection={connection} onSigning={setSigning} />
+        )}
         {inviteOpen && (
           <InvitePanel
             emails={emails}
@@ -180,6 +187,11 @@ export function MembersScreen() {
                       </label>
                     </td>
                     <td>
+                      <MemberDecisionButtons
+                        signing={signing}
+                        userID={data?.userId}
+                        name={fullName}
+                      />
                       <RowActions
                         label={`Actions for ${fullName}`}
                         actionLabel="Remove member"

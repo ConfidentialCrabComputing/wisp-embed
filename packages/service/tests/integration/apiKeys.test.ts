@@ -136,7 +136,10 @@ describe("API keys", () => {
     const principal = await authenticate(database, deriveKey(rootKey, verifierPurpose), created.key);
     expect(principal).toEqual({ credential: "apiKey", organizationID: stack.organization.organizationID, keyID: created.keyID, assistantIDs: null });
     await call(stack.service.url, "DELETE", `/v1/api-keys/${created.keyID}`, { key: stack.key });
-    expect(principal && (await recordUse(database, principal))).toBe(false);
+    if (!principal || principal === "organizationPendingApproval") {
+      throw new Error("The key did not authenticate");
+    }
+    expect(await recordUse(database, principal)).toBe(false);
   });
 
   it("lets the Organization replace and revoke its enrolled key", async () => {

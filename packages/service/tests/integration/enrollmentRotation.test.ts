@@ -23,6 +23,7 @@ import {
   createTestOrganization,
   operatorToken,
 } from "../helpers/api.js";
+import { linkTestConsole } from "../helpers/onboarding.js";
 import type { TestOrganization } from "../helpers/api.js";
 import {
   enrollmentKeyRow,
@@ -64,13 +65,7 @@ afterAll(async () => {
 async function owned(name: string): Promise<Owned> {
   const organization = await createTestOrganization(stack.service.url, name);
   const clerkID = `org_Rotation${randomBytes(6).toString("hex")}`;
-  const linked = await call(
-    stack.service.url,
-    "PUT",
-    `/v1/operator/organizations/${organization.organizationID}/clerk-organization`,
-    { operator: operatorToken, body: { clerkOrganizationID: clerkID } },
-  );
-  expect(linked.status).toBe(204);
+  await linkTestConsole(stack.service.url, organization, clerkID);
   return { organization, clerkID };
 }
 

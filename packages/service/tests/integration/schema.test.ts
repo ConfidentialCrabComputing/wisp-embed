@@ -87,6 +87,7 @@ describe("the database schema", () => {
     );
     expect(rows.map((row) => row.table_name)).toEqual([
       "api_keys",
+      "approved_members",
       "assistants",
       "contextual_updates",
       "conversation_entries",

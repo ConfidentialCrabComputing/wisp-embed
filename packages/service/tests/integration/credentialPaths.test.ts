@@ -1,12 +1,14 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { enrollmentPath, enrollmentPublicKeyPath } from "@usewisp/embed-protocol/enrollment";
 import { enrollmentRotationPath, keyDecisionPath, pendingKeyReadPath } from "@usewisp/embed-protocol/keyApproval";
+import { consoleLinkPath, memberDecisionPath, organizationRequestPath } from "@usewisp/embed-protocol/onboarding";
 import { sessionTokenPath } from "@usewisp/embed-protocol/sessionToken";
 import { generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
 import { approvePendingKey, readPendingKey } from "@usewisp/embed-server/keyApproval";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call, createTestAssistant, createTestKey, operatorToken, testDocument } from "../helpers/api.js";
+import { linkTestConsole, requestedValues, requestKeys, signedConsoleLink, signedMemberDecision, signedOrganizationRequest } from "../helpers/onboarding.js";
 import type { CallOptions } from "../helpers/api.js";
 import { signedEnrollment } from "../helpers/enrollment.js";
 import { signedDecision, signedRead, signedRequestLimits, signedRotation, signerOptions } from "../helpers/keyApproval.js";
@@ -23,18 +25,16 @@ const attackerClerk = `org_Attacker${run}`;
 const marker = "History-Marker-4c9e";
 const attackerPair = generateEnrollmentKeyPair();
 const mintRoute = "POST /v1/assistants/:assistantID/session-tokens";
-const sensitiveRoutes = [mintRoute, "POST /v1/api-keys", `POST ${enrollmentPath}`, `POST ${pendingKeyReadPath}`, `POST ${keyDecisionPath}`, `POST ${enrollmentRotationPath}`];
+const sensitiveRoutes = [mintRoute, "POST /v1/api-keys", `POST ${enrollmentPath}`, `POST ${pendingKeyReadPath}`, `POST ${keyDecisionPath}`, `POST ${enrollmentRotationPath}`, `POST ${organizationRequestPath}`, `POST ${consoleLinkPath}`, `POST ${memberDecisionPath}`];
 let issuer: MemberIssuer;
 let stack: Stack;
-let linkedClerk = protectedClerk;
 let conversationID: string;
 let endUserToken: string;
 
 beforeAll(async () => {
   issuer = await startMemberIssuer(protectedClerk);
   stack = await startStack({ memberAuth: memberAuthConfig(issuer.jwksURL), channelLimits: signedRequestLimits });
-  const linked = await call(stack.service.url, "PUT", `/v1/operator/organizations/${stack.organization.organizationID}/clerk-organization`, { operator: operatorToken, body: { clerkOrganizationID: protectedClerk } });
-  expect(linked.status).toBe(204);
+  await linkTestConsole(stack.service.url, stack.organization, protectedClerk, ["user_member", "user_KeyMaker", "user_Copied"]);
   expect(await stack.conversation.sendMessage(marker)).toMatchObject({ status: "completed" });
   conversationID = stack.conversation.conversationID;
   endUserToken = await stack.token();
@@ -47,7 +47,7 @@ afterAll(async () => {
 });
 
 async function asMember(): Promise<CallOptions> {
-  return { key: await issuer.sign({ o: { id: linkedClerk } }), origin: consoleOrigin };
+  return { key: await issuer.sign({ o: { id: protectedClerk } }), origin: consoleOrigin };
 }
 
 async function asOperator(): Promise<CallOptions> {
@@ -66,6 +66,9 @@ function attackerSigned(): Record<string, Record<string, unknown>> {
     [`POST ${pendingKeyReadPath}`]: signedRead(attackerPair.privateKey, as, keyID),
     [`POST ${keyDecisionPath}`]: signedDecision(attackerPair.privateKey, as, { keyID, decision: "approve", name: stack.organization.apiKey.name, assistantIDs: null }),
     [`POST ${enrollmentRotationPath}`]: signedRotation(attackerPair.privateKey, as, { signer: "recovery", enrollmentPublicKey: attackerPair.publicKey, recoveryPublicKey: attackerPair.publicKey, revokeAllKeys: true }),
+    [`POST ${organizationRequestPath}`]: signedOrganizationRequest(attackerPair.privateKey, requestedValues(requestKeys(), "Attacker")),
+    [`POST ${consoleLinkPath}`]: signedConsoleLink(attackerPair.privateKey, as, { clerkOrganizationID: attackerClerk, memberUserID: "user_attacker" }),
+    [`POST ${memberDecisionPath}`]: signedMemberDecision(attackerPair.privateKey, as, { memberUserID: "user_attacker", decision: "approve" }),
   };
 }
 
@@ -82,7 +85,7 @@ function requestOf(route: string): { method: string; path: string; body: unknown
   const bodies: Record<string, unknown> = {
     "POST /v1/operator/organizations": { name: "Operator-made", monthlyTokenLimit: 1, enrollmentPublicKey: attackerPair.publicKey },
     "PUT /v1/operator/organizations/:organizationID/monthly-token-limit": { monthlyTokenLimit: 1_000_000_000 },
-    "PUT /v1/operator/organizations/:organizationID/clerk-organization": { clerkOrganizationID: attackerClerk },
+    "POST /v1/operator/organizations/:organizationID/approval": { monthlyTokenLimit: 1_000_000_000 },
     "POST /v1/assistants": testDocument({ name: "attacker-made" }),
     "PUT /v1/assistants/:assistantID": testDocument(),
     "POST /v1/api-keys": { name: "attacker-made" },
@@ -129,10 +132,11 @@ const memberRoutes = [
   "GET /v1/api-keys",
   "GET /v1/models",
   "GET /v1/usage",
+  "GET /v1/organization",
   "PUT /v1/assistants/:assistantID/knowledge-base/files/:fileID",
   "GET /v1/assistants/:assistantID/knowledge-base",
 ];
-const operatorRoutes = ["GET /v1/operator/organizations", "POST /v1/operator/organizations", "PUT /v1/operator/organizations/:organizationID/monthly-token-limit", "PUT /v1/operator/organizations/:organizationID/clerk-organization", "GET /v1/operator/usage"];
+const operatorRoutes = ["GET /v1/operator/organizations", "POST /v1/operator/organizations", "PUT /v1/operator/organizations/:organizationID/monthly-token-limit", "POST /v1/operator/organizations/:organizationID/approval", "GET /v1/operator/usage"];
 
 describe("credential paths to an Organization", () => {
   it("give a Member, the operator, or both, no minting credential, key or stored history on any route", async () => {
@@ -143,7 +147,6 @@ describe("credential paths to an Organization", () => {
     const deletions = routes.filter((route) => route.startsWith("DELETE "));
     expect(await walk(reads, asMember)).toEqual(memberRoutes);
     expect(await walk(reads, asOperator)).toEqual(operatorRoutes);
-    linkedClerk = attackerClerk;
     expect(await walk(reads, asMemberAndOperator)).toEqual([...operatorRoutes, ...memberRoutes].sort((left, right) => reads.indexOf(left) - reads.indexOf(right)));
     const history = await call(stack.service.url, "GET", `/v1/assistants/${stack.assistant.assistantID}/conversations/${conversationID}`, { key: endUserToken });
     expect(JSON.stringify(history.body)).toContain(marker);
@@ -158,7 +161,6 @@ describe("credential paths to an Organization", () => {
   });
 
   it("answer minting, key creation, key rotation and enrollment with the exact outcome for each credential", async () => {
-    linkedClerk = attackerClerk;
     const { assistantID } = await createTestAssistant(stack.service.url, stack.key);
     const restrictedKey = (await createTestKey(stack.service.url, stack.key, { name: "restricted", assistantIDs: [assistantID] })).key;
     const requests: [string, string, unknown][] = [
@@ -196,9 +198,8 @@ describe("credential paths to an Organization", () => {
 
   it("give no minting credential to any Member token a Clerk administrator, the vendor or Console JavaScript can obtain", async () => {
     const tokens = [
-      await issuer.sign({ o: { id: linkedClerk, rol: "admin", per: "org:sys_memberships:manage,org:sys_profile:manage" } }),
-      await issuer.sign({ o: { id: linkedClerk } }, { subject: "user_just_invited" }),
-      await issuer.sign({ o: undefined, org_id: linkedClerk, org_role: "org:admin" }),
+      await issuer.sign({ o: { id: protectedClerk, rol: "admin", per: "org:sys_memberships:manage,org:sys_profile:manage" } }),
+      await issuer.sign({ o: undefined, org_id: protectedClerk, org_role: "org:admin" }),
     ];
     for (const key of tokens) {
       const options = { key, origin: consoleOrigin };
@@ -210,7 +211,10 @@ describe("credential paths to an Organization", () => {
       expect((await call(stack.service.url, "PUT", enrollmentPublicKeyPath, { ...options, body: { enrollmentPublicKey: attackerPair.publicKey } })).status).toBe(404);
       expect((await call(stack.service.url, "POST", enrollmentRotationPath, { ...options, body: attackerSigned()[`POST ${enrollmentRotationPath}`] })).status).toBe(401);
     }
-    const impersonation = await issuer.sign({ o: { id: linkedClerk }, act: { sub: "user_support" } });
+    const invited = { key: await issuer.sign({ o: { id: protectedClerk } }, { subject: "user_just_invited" }), origin: consoleOrigin };
+    expect(await call(stack.service.url, "GET", "/v1/assistants", invited)).toMatchObject({ status: 403, body: { error: "memberPendingApproval" } });
+    expect(await call(stack.service.url, "POST", "/v1/api-keys", { ...invited, body: { name: "member-made" } })).toMatchObject({ status: 403, body: { error: "memberPendingApproval" } });
+    const impersonation = await issuer.sign({ o: { id: protectedClerk }, act: { sub: "user_support" } });
     expect((await call(stack.service.url, "GET", "/v1/assistants", { key: impersonation, origin: consoleOrigin })).status).toBe(401);
   });
 
@@ -230,7 +234,7 @@ describe("credential paths to an Organization", () => {
 describe("Member key requests", () => {
   it("give a Member a pending key, marked with the Member, that mints only once the enrollment key approves it", async () => {
     const { assistantID } = await createTestAssistant(stack.service.url, stack.key);
-    const created = await call<{ keyID: string; createdByMember: string | null }>(stack.service.url, "POST", "/v1/api-keys", { key: await issuer.sign({ o: { id: linkedClerk } }, { subject: "user_KeyMaker" }), origin: consoleOrigin, body: { name: "console-made" } });
+    const created = await call<{ keyID: string; createdByMember: string | null }>(stack.service.url, "POST", "/v1/api-keys", { key: await issuer.sign({ o: { id: protectedClerk } }, { subject: "user_KeyMaker" }), origin: consoleOrigin, body: { name: "console-made" } });
     expect(created).toMatchObject({ status: 202, body: { createdByMember: "user_KeyMaker", state: "pending" } });
     const owner = signerOptions(stack.service.url, stack.organization.organizationID, stack.organization.enrollmentPrivateKey);
     const approved = await approvePendingKey(owner, await readPendingKey(owner, created.body.keyID));
@@ -245,7 +249,7 @@ describe("Member key requests", () => {
   });
 
   it("binds a key's sealed creator to that key and to its purpose", async () => {
-    const made = await call<{ keyID: string }>(stack.service.url, "POST", "/v1/api-keys", { key: await issuer.sign({ o: { id: linkedClerk } }, { subject: "user_Copied" }), origin: consoleOrigin, body: { name: "member-made" } });
+    const made = await call<{ keyID: string }>(stack.service.url, "POST", "/v1/api-keys", { key: await issuer.sign({ o: { id: protectedClerk } }, { subject: "user_Copied" }), origin: consoleOrigin, body: { name: "member-made" } });
     expect(made.status).toBe(202);
     const backendKeyID = stack.organization.apiKey.keyID;
     const listing = async () => call(stack.service.url, "GET", "/v1/api-keys", { key: stack.key });

@@ -147,7 +147,7 @@ describe("the selection behind a Knowledge Base path", () => {
     await screen.findByText("Support");
     await waitFor(() => expect(modelReads).toBe(1));
     fireEvent.click(screen.getByRole("button", { name: "New Assistant" }));
-    go({ view: "members" });
+    go({ view: "enrollmentKey" });
     navigate.mockClear();
     catalogue.resolve(json(200, { models: [{ modelID: "fake-model", label: "Fake Model", default: true, price: { usdPerMillionInputTokens: 1, usdPerMillionCachedInputTokens: 1, usdPerMillionOutputTokens: 1 }, regions: [] }] }));
     await new Promise((resolve) => setTimeout(resolve, 20));

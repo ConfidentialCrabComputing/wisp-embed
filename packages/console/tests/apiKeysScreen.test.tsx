@@ -117,7 +117,7 @@ describe("the API keys screen", () => {
       ),
     ).toBeTruthy();
     expect(within(rows[1] as HTMLElement).getByText("Active")).toBeTruthy();
-    expect(screen.getByText(/The Console never shows a key's secret/)).toBeTruthy();
+    expect(screen.getByText(/With the CLI, the secret goes only to that machine/)).toBeTruthy();
     const buttons = screen
       .getAllByRole("button")
       .map((button) => button.textContent);

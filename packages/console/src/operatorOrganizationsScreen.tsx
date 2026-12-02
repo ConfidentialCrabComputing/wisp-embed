@@ -1,4 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { CopyID } from "./copyID.js";
 import { formatCount, formatDateTime } from "./formatting.js";
 import { OperatorCreateForm } from "./operatorCreateForm.js";
 import type {
@@ -8,30 +10,7 @@ import type {
 } from "./operatorAPI.js";
 import { operatorRefusal } from "./operatorMessages.js";
 import { OperatorOrganizationEditor } from "./operatorOrganizationEditor.js";
-
-function CopyID({ value }: { value: string }) {
-  const [label, setLabel] = useState("Copy");
-  async function copy(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(value);
-      setLabel("Copied");
-    } catch {
-      setLabel("Select and copy");
-    }
-  }
-  return (
-    <span className="copy-id">
-      <code>{value}</code>
-      <button
-        className="quiet"
-        aria-label={`Copy ${value}`}
-        onClick={() => void copy()}
-      >
-        {label}
-      </button>
-    </span>
-  );
-}
+import { OperatorRequests } from "./operatorRequests.js";
 
 export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
   const [organizations, setOrganizations] = useState<OperatorOrganization[]>();
@@ -81,7 +60,18 @@ export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
   }
 
   let table = <p className="helper-text">Loading Organizations…</p>;
+  let requests: ReactNode = null;
   if (organizations) {
+    const approved = organizations.filter(
+      (organization) => organization.approved,
+    );
+    requests = (
+      <OperatorRequests
+        api={api}
+        requests={organizations.filter((organization) => !organization.approved)}
+        onChanged={onChanged}
+      />
+    );
     table = (
       <div className="table-wrap operator-table">
         <table aria-label="Organizations">
@@ -98,14 +88,14 @@ export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
             </tr>
           </thead>
           <tbody>
-            {organizations.length === 0 && (
+            {approved.length === 0 && (
               <tr>
                 <td colSpan={6} className="empty-cell">
                   No Organization yet.
                 </td>
               </tr>
             )}
-            {organizations.map((organization) => (
+            {approved.map((organization) => (
               <Fragment key={organization.organizationID}>
                 <tr>
                   <td>{organization.name}</td>
@@ -159,8 +149,9 @@ export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
         </button>
       </div>
       <p className="helper-text">
-        Every customer Organization of the Embed service. Create one from the
-        public key its backend sends you, then give it the Organization ID.
+        Every customer Organization of the Embed service. Approve the requests
+        that a customer's init sends, or create an Organization from the public
+        key its backend sends you.
       </p>
       {created && (
         <div className="message operator-created" role="status">
@@ -181,6 +172,7 @@ export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
           {listFailure}
         </p>
       )}
+      {requests}
       {table}
       <OperatorCreateForm
         api={api}

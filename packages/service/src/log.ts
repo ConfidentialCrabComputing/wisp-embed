@@ -11,6 +11,13 @@ export type Outcome =
   | "tooManyPendingKeys"
   | "pendingKeyChanged"
   | "recoveryKeyLocked"
+  | "organizationPendingApproval"
+  | "memberPendingApproval"
+  | "tooManyOrganizationRequests"
+  | "organizationAlreadyApproved"
+  | "enrollmentKeyInUse"
+  | "clerkOrganizationNotLinked"
+  | "memberNotFound"
   | "requestReplayed"
   | "enrollmentReplayed"
   | "unauthenticated"
@@ -88,7 +95,7 @@ export interface ChannelLogRecord {
 
 export type ChannelLogSink = (record: ChannelLogRecord) => void;
 
-export type OperatorAction = "listOrganizations" | "createOrganization" | "setMonthlyTokenLimit" | "linkClerkOrganization" | "readUsage";
+export type OperatorAction = "listOrganizations" | "createOrganization" | "setMonthlyTokenLimit" | "approveOrganization" | "rejectOrganization" | "readUsage";
 
 export interface OperatorLogRecord {
   route: "operator";

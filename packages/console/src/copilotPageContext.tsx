@@ -7,6 +7,7 @@ const pageNames: Record<Exclude<Route["view"], "knowledgeBase">, string> = {
   apiKeys: "the API keys page",
   usage: "the Usage page",
   members: "the Members page",
+  enrollmentKey: "the Enrollment key page",
   organizations: "the Operator's Organizations page",
   operatorUsage: "the Operator's usage page",
 };

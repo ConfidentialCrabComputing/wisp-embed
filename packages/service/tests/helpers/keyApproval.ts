@@ -6,10 +6,8 @@ import {
   pendingKeyReadMessage,
 } from "@usewisp/embed-protocol/keyApproval";
 import type { KeyDecisionRequest } from "@usewisp/embed-protocol/keyApproval";
-import type {
-  RotationChange,
-  SignerOptions,
-} from "@usewisp/embed-server/keyApproval";
+import type { RotationChange } from "@usewisp/embed-server/keyApproval";
+import type { SignerOptions } from "@usewisp/embed-server/signedRequests";
 import { defaultChannelLimits } from "../../src/channelRoutes.js";
 
 export type Decision = Pick<
@@ -37,7 +35,7 @@ export function signerOptions(
   return { serviceURL, organizationID, privateKey, verification: "off" };
 }
 
-function signedFields(
+export function signedFields(
   privateKey: string,
   as: SignedAs,
   message: (

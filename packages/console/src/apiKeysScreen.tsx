@@ -15,6 +15,7 @@ import type {
   RequestedAPIKey,
 } from "./managementAPI.js";
 import { formatDateTime } from "./formatting.js";
+import type { SignedConnection } from "./signedRequests.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
 type KeyRead = Outcome<APIKey[]> | { kind: "superseded" };
@@ -26,11 +27,13 @@ function sameID(userID: string): string {
 export interface APIKeysScreenProps {
   api: ManagementAPI;
   memberName?: (userID: string) => string;
+  connection?: SignedConnection;
 }
 
 export function APIKeysScreen({
   api,
   memberName = sameID,
+  connection,
 }: APIKeysScreenProps) {
   const lookup = useAssistantLookup(api);
   const [creating, setCreating] = useState(false);
@@ -256,8 +259,9 @@ export function APIKeysScreen({
       <p className="helper-text">
         Your backend uses a key to sign Session Tokens for your users. You
         request a key here, and the holder of the Organization's enrollment key
-        approves it on their own machine. The Console never shows a key's
-        secret. You can revoke a key or cancel a request here.
+        approves it, with the CLI on their own machine or here in the browser.
+        With the CLI, the secret goes only to that machine. In the browser,
+        this page shows it once. You can revoke a key or cancel a request here.
       </p>
       {creating && (
         <APIKeyCreateForm
@@ -271,7 +275,9 @@ export function APIKeysScreen({
       {requested && (
         <KeyRequestSent
           requested={requested}
+          connection={connection}
           onDone={() => setRequested(undefined)}
+          onDecided={() => void read(api)}
         />
       )}
       {message && (

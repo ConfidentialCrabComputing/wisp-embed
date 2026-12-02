@@ -69,7 +69,7 @@ const { publicKey, privateKey } = generateEnrollmentKeyPair();
 
 If `enroll` throws `EnrollmentFailed` after sending (the answer was lost), keep `error.requestID`, enroll again, and pass the lost request IDs to `checkOnlyKey`.
 
-**If a credential leaks**, rotate the enrollment key with a new key pair and `revokeOtherKeys: true`; without that flag the leaked keys stay valid. Only the calling key survives, so call from a full-access key that did not leak:
+**If a credential leaks**, rotate the enrollment key with a new key pair and `revokeOtherKeys: true`; without that flag the leaked keys stay valid. Only the calling key survives, so call from a full-access key that did not leak. An Organization that keeps Member key creation closed recovers with the full close instead: `{"enabled": false, "revokeOtherKeys": true, "enrollmentPublicKey": "<new public key>"}`, from the key the backend received by enrollment if that key did not leak, because a rotation does not turn Member key creation off again. The rotation:
 
 ```ts
 const newKeyPair = generateEnrollmentKeyPair();
@@ -114,7 +114,7 @@ export interface ReceivedKey {
 interface ListedKey {
   keyID: string;
   name: string;
-  createdByMember: string | null;
+  createdByMember?: string | null;
 }
 
 async function expectStatus(answer: Response | { failure: string }, status: number, action: string): Promise<Response> {
@@ -150,7 +150,7 @@ export async function checkOnlyKey(received: ReceivedKey, lostRequestIDs: string
     const { apiKeys } = (await answer.json()) as { apiKeys: ListedKey[] };
     const remaining = await revokeLostKeys(server, apiKeys, lostRequestIDs);
     const others = remaining.filter((apiKey) => apiKey.keyID !== received.keyID);
-    if (others.some((apiKey) => apiKey.createdByMember === null)) {
+    if (others.some((apiKey) => typeof apiKey.createdByMember !== "string")) {
       throw new Error("The Organization holds a key this backend never received. Do not use it; ask for a new Organization.");
     }
     return others;
@@ -404,9 +404,9 @@ Service URL: `https://api.embed.usewisp.io`.
 | `GET /v1/assistants`, `GET /v1/assistants/{assistantID}` | The Assistants and their documents |
 | `PUT /v1/assistants/{assistantID}` | 200; replaces the whole document |
 | `DELETE /v1/assistants/{assistantID}` | 204; deletes its Conversations too |
-| `GET /v1/api-keys` | `{ apiKeys: [{ keyID, name, assistantIDs, createdByMember, createdAt, lastUsedAt }] }`; `createdByMember` is the Clerk user ID of the Member who created the key in the Console, or who created the key it was created with, or `null` |
+| `GET /v1/api-keys` | `{ apiKeys: [{ keyID, name, assistantIDs, createdByMember, createdAt, lastUsedAt }] }`; `createdByMember` is the Clerk user ID of the Member who created the key in the Console, or who created the key it was created with, or `null`. A key from enrollment is always `null`, also when a Member's key set the enrollment key pair |
 | `POST /v1/api-keys` `{ name, assistantIDs? }` | 201 with `key`, shown once |
-| `PUT /v1/member-key-creation` `{ enabled, revokeOtherKeys?, enrollmentPublicKey? }` | 204. Members can create keys in the Console by default. `{ enabled: false }` only stops new Console creations; `{ enabled: false, revokeOtherKeys: true, enrollmentPublicKey }` also revokes every other key and replaces the enrollment public key in the same transaction, so a key a Member created cannot turn it on again and a key pair a Member set cannot enroll. Call it with the key from enrollment: the calling key stays |
+| `PUT /v1/member-key-creation` `{ enabled, revokeOtherKeys?, enrollmentPublicKey? }` | 204. Members can create keys in the Console by default for a new Organization; an Organization that existed before Member key creation was added starts with it off. `{ enabled: false }` only stops new Console creations; `{ enabled: false, revokeOtherKeys: true, enrollmentPublicKey }` also revokes every other key and replaces the enrollment public key in the same transaction, so a key a Member created cannot turn it on again and a key pair a Member set cannot enroll. Call it with the key from enrollment: the calling key stays |
 | `DELETE /v1/api-keys/{keyID}` | 204 |
 | `PUT /v1/enrollment-public-key` `{ enrollmentPublicKey, revokeOtherKeys? }` | 204 |
 | `POST /v1/assistants/{assistantID}/end-user-conversations/search` `{ endUserID }` | Conversation IDs, dates and message counts; never content |

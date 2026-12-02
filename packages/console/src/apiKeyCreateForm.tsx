@@ -6,7 +6,7 @@ import type { CreatedAPIKey, ManagementAPI } from "./managementAPI.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
 export const memberKeyCreationDisabled =
-  "Your Organization's backend has turned off key creation in the Console. Ask your developers for a key.";
+  "Key creation in the Console is off for this Organization. Your backend can turn it on, or ask your developers for a key.";
 export const uncertainKeyCreation =
   "We could not confirm whether the key was created. The list was reloaded: check it, and revoke a key you do not recognize.";
 

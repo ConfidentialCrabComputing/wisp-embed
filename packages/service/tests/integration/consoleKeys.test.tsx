@@ -186,7 +186,7 @@ describe("the Console's API keys against the service", () => {
     const again = within(screen.getByRole("form", { name: "New API key" }));
     fireEvent.change(again.getByRole("textbox"), { target: { value: "refused" } });
     fireEvent.click(again.getByRole("button", { name: "Create key" }));
-    await find(/has turned off key creation in the Console/);
+    await find(/Key creation in the Console is off for this Organization/);
     expect((await call(url, "PUT", "/v1/member-key-creation", { key: service.stack.key, body: { enabled: true } })).status).toBe(204);
   }, 60_000);
 

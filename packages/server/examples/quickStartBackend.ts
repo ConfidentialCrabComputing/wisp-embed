@@ -14,7 +14,7 @@ export interface ReceivedKey {
 interface ListedKey {
   keyID: string;
   name: string;
-  createdByMember: string | null;
+  createdByMember?: string | null;
 }
 
 async function expectStatus(answer: Response | { failure: string }, status: number, action: string): Promise<Response> {
@@ -50,7 +50,7 @@ export async function checkOnlyKey(received: ReceivedKey, lostRequestIDs: string
     const { apiKeys } = (await answer.json()) as { apiKeys: ListedKey[] };
     const remaining = await revokeLostKeys(server, apiKeys, lostRequestIDs);
     const others = remaining.filter((apiKey) => apiKey.keyID !== received.keyID);
-    if (others.some((apiKey) => apiKey.createdByMember === null)) {
+    if (others.some((apiKey) => typeof apiKey.createdByMember !== "string")) {
       throw new Error("The Organization holds a key this backend never received. Do not use it; ask for a new Organization.");
     }
     return others;

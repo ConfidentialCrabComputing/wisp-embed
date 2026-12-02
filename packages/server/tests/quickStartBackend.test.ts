@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const server = vi.hoisted(() => ({
-  listed: [] as { keyID: string; name: string; createdByMember: string | null }[],
+  listed: [] as { keyID: string; name: string; createdByMember?: string | null }[],
   deleted: [] as string[],
 }));
 
@@ -36,6 +36,11 @@ describe("checkOnlyKey", () => {
 
   it("refuses an unknown key that no Member created", async () => {
     server.listed = [own, { keyID: "kPlanted", name: "planted", createdByMember: null }];
+    await expect(checkOnlyKey(received)).rejects.toThrow("never received");
+  });
+
+  it("refuses an unknown key from a service that does not list createdByMember yet", async () => {
+    server.listed = [own, { keyID: "kPlanted", name: "planted" }];
     await expect(checkOnlyKey(received)).rejects.toThrow("never received");
   });
 

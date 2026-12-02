@@ -404,9 +404,9 @@ Service URL: `https://api.embed.usewisp.io`.
 | `GET /v1/assistants`, `GET /v1/assistants/{assistantID}` | The Assistants and their documents |
 | `PUT /v1/assistants/{assistantID}` | 200; replaces the whole document |
 | `DELETE /v1/assistants/{assistantID}` | 204; deletes its Conversations too |
-| `GET /v1/api-keys` | `{ apiKeys: [{ keyID, name, assistantIDs, createdByMember, createdAt, lastUsedAt }] }`; `createdByMember` is the Clerk user ID of the Member who created the key in the Console, or `null` |
+| `GET /v1/api-keys` | `{ apiKeys: [{ keyID, name, assistantIDs, createdByMember, createdAt, lastUsedAt }] }`; `createdByMember` is the Clerk user ID of the Member who created the key in the Console, or who created the key it was created with, or `null` |
 | `POST /v1/api-keys` `{ name, assistantIDs? }` | 201 with `key`, shown once |
-| `PUT /v1/member-key-creation` `{ enabled, revokeOtherKeys? }` | 204. Members can create keys in the Console by default. `{ enabled: false }` only stops new Console creations; `{ enabled: false, revokeOtherKeys: true }` also revokes every other key in the same transaction, so a key a Member created cannot turn it on again |
+| `PUT /v1/member-key-creation` `{ enabled, revokeOtherKeys?, enrollmentPublicKey? }` | 204. Members can create keys in the Console by default. `{ enabled: false }` only stops new Console creations; `{ enabled: false, revokeOtherKeys: true, enrollmentPublicKey }` also revokes every other key and replaces the enrollment public key in the same transaction, so a key a Member created cannot turn it on again and a key pair a Member set cannot enroll. Call it with the key from enrollment: the calling key stays |
 | `DELETE /v1/api-keys/{keyID}` | 204 |
 | `PUT /v1/enrollment-public-key` `{ enrollmentPublicKey, revokeOtherKeys? }` | 204 |
 | `POST /v1/assistants/{assistantID}/end-user-conversations/search` `{ endUserID }` | Conversation IDs, dates and message counts; never content |

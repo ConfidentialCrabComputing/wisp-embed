@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
+import { enroll, generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call, operatorToken } from "../helpers/api.js";
@@ -35,6 +35,10 @@ afterAll(async () => {
   await database.end();
   await isolated.drop();
 });
+
+function enrollWith(privateKey: string) {
+  return enroll({ serviceURL: stack.service.url, organizationID: stack.organization.organizationID, privateKey, verification: "off" });
+}
 
 async function memberCreates(name: string) {
   return call<{ key: string; keyID: string; createdByMember: string | null }>(stack.service.url, "POST", "/v1/api-keys", { key: await issuer.sign({}, { subject: "user_Maker" }), origin: consoleOrigin, body: { name } });
@@ -152,5 +156,32 @@ describe("Member key creation", () => {
     expect((await close)?.status).toBe(204);
     expect((await reopen)?.status).toBe(401);
     expect((await memberCreates("after")).status).toBe(403);
+  });
+
+  it("lists a key created with a Member's key as created by that Member", async () => {
+    await enable();
+    const memberKey = (await memberCreates("parent")).body.key;
+    const child = await call<{ keyID: string; createdByMember: string | null }>(stack.service.url, "POST", "/v1/api-keys", { key: memberKey, body: { name: "child" } });
+    expect(child).toMatchObject({ status: 201, body: { createdByMember: "user_Maker" } });
+    const listed = await call<{ apiKeys: { keyID: string; createdByMember: string | null }[] }>(stack.service.url, "GET", "/v1/api-keys", { key: stack.key });
+    expect(listed.body.apiKeys.find((apiKey) => apiKey.keyID === child.body.keyID)?.createdByMember).toBe("user_Maker");
+  });
+
+  it("refuses enrollment to a key pair a Member set, once the backend closed with its own enrollment key", async () => {
+    await enable();
+    const memberKey = (await memberCreates("rotator")).body.key;
+    const memberPair = generateEnrollmentKeyPair();
+    const rotated = await call(stack.service.url, "PUT", "/v1/enrollment-public-key", { key: memberKey, body: { enrollmentPublicKey: memberPair.publicKey } });
+    expect(rotated.status).toBe(204);
+    const backendPair = generateEnrollmentKeyPair();
+    expect((await setting({ enabled: false, revokeOtherKeys: true, enrollmentPublicKey: backendPair.publicKey })).status).toBe(204);
+    await expect(enrollWith(memberPair.privateKey)).rejects.toMatchObject({ failure: { failure: "refused", httpStatus: 401 } });
+    expect((await enrollWith(backendPair.privateKey)).organizationID).toBe(stack.organization.organizationID);
+  });
+
+  it("refuses a close whose enrollment key is not an Ed25519 public key, and changes nothing", async () => {
+    await enable();
+    expect((await setting({ enabled: false, revokeOtherKeys: true, enrollmentPublicKey: "not-a-key" })).status).toBe(400);
+    expect((await memberCreates("still-open")).status).toBe(201);
   });
 });

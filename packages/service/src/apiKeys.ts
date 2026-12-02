@@ -129,6 +129,11 @@ export async function keyExists(db: Queryable, organizationID: string, keyID: st
   return rowCount === 1;
 }
 
+export interface EnrollmentKey {
+  publicKey: Buffer;
+  binding: Buffer;
+}
+
 export type KeyCreation = CreatedAPIKey | "unauthenticated" | "memberKeyCreationDisabled";
 
 /*
@@ -152,8 +157,17 @@ export async function createAPIKeyFor(
       }
       return createAPIKey(client, keys, { ...request, createdByMember: caller.userID });
     }
-    if (!(await keyExists(client, request.organizationID, caller.keyID))) {
+    const callerRows = await client.query<{ created_by_member: Buffer | null }>("SELECT created_by_member FROM api_keys WHERE organization_id = $1 AND key_id = $2", [
+      request.organizationID,
+      caller.keyID,
+    ]);
+    const callerRow = callerRows.rows[0];
+    if (!callerRow) {
       return "unauthenticated";
+    }
+    if (callerRow.created_by_member) {
+      const createdByMember = openText(keys.keyring.organizationKey(request.organizationID), callerRow.created_by_member, apiKeyCreatorData(request.organizationID, caller.keyID));
+      return createAPIKey(client, keys, { ...request, createdByMember });
     }
     return createAPIKey(client, keys, request);
   });
@@ -163,15 +177,28 @@ export async function createAPIKeyFor(
  * Changes Member key creation for a caller that holds a full-access key,
  * under the Organization row lock that every key creation also takes. With
  * revokeOtherKeys, every other key of the Organization is deleted in the same
- * transaction, so no key a Member created can turn the setting on again.
+ * transaction, so no key a Member created can turn the setting on again. With
+ * an enrollment key, the enrollment public key is replaced in that transaction
+ * too, so a key pair a Member set cannot enroll after the close.
  */
-export async function setMemberKeyCreation(pool: pg.Pool, caller: APIKeyPrincipal, change: { enabled: boolean; revokeOtherKeys: boolean }): Promise<boolean> {
+export async function setMemberKeyCreation(
+  pool: pg.Pool,
+  caller: APIKeyPrincipal,
+  change: { enabled: boolean; revokeOtherKeys: boolean; enrollmentKey?: EnrollmentKey },
+): Promise<boolean> {
   return inTransaction(pool, async (client) => {
     await client.query("SELECT 1 FROM organizations WHERE organization_id = $1 FOR UPDATE", [caller.organizationID]);
     if (!(await keyExists(client, caller.organizationID, caller.keyID))) {
       return false;
     }
     await client.query("UPDATE organizations SET member_key_creation = $2 WHERE organization_id = $1", [caller.organizationID, change.enabled]);
+    if (change.enrollmentKey) {
+      await client.query("UPDATE organizations SET enrollment_public_key = $2, enrollment_binding = $3 WHERE organization_id = $1", [
+        caller.organizationID,
+        change.enrollmentKey.publicKey,
+        change.enrollmentKey.binding,
+      ]);
+    }
     if (change.revokeOtherKeys) {
       await client.query("DELETE FROM api_keys WHERE organization_id = $1 AND key_id <> $2", [caller.organizationID, caller.keyID]);
     }

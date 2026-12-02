@@ -102,6 +102,7 @@ export interface ManagementAPI {
   revokeAPIKey: (keyID: string) => Promise<Outcome<void>>;
   readUsage: () => Promise<Outcome<Usage>>;
   readOrganization: () => Promise<Outcome<WispOrganization>>;
+  listApprovedMembers: () => Promise<Outcome<string[]>>;
 }
 
 function knowledgeBasePath(assistantID: string): string {
@@ -265,6 +266,11 @@ export function createManagementAPI(
       call(
         { method: "GET", path: "/v1/organization" },
         (body) => body as WispOrganization,
+      ),
+    listApprovedMembers: () =>
+      call(
+        { method: "GET", path: "/v1/approved-members" },
+        (body) => (body as { memberUserIDs: string[] }).memberUserIDs,
       ),
   };
 }

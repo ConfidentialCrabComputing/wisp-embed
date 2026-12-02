@@ -7,7 +7,7 @@ import profileIcon from "./icons/b0c6a.svg";
 import seatsIcon from "./icons/619c4.svg";
 import { formatCount, formatDate } from "./formatting.js";
 import { InvitePanel } from "./invitePanel.js";
-import { MemberAccessPanel, MemberDecisionButtons } from "./memberAccess.js";
+import { MemberAccessPanel, MemberDecisionButtons, useApprovedMembers } from "./memberAccess.js";
 import type { MembersScreenProps } from "./memberAccess.js";
 import { OrganizationGeneral } from "./organizationGeneral.js";
 import { RowActions } from "./rowActions.js";
@@ -46,6 +46,7 @@ export function MembersScreen({ connection }: MembersScreenProps) {
   const [inviteRole, setInviteRole] = useState("org:member");
   const [leaving, setLeaving] = useState(false);
   const [signing, setSigning] = useState<Signing>();
+  const approvals = useApprovedMembers(connection);
   const memberRows = memberships?.data || [];
   const invitationRows = invitations?.data || [];
   const filteredMembers = memberRows.filter((entry) => {
@@ -191,6 +192,7 @@ export function MembersScreen({ connection }: MembersScreenProps) {
                         signing={signing}
                         userID={data?.userId}
                         name={fullName}
+                        approvals={approvals}
                       />
                       <RowActions
                         label={`Actions for ${fullName}`}

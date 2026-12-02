@@ -4,7 +4,7 @@ import type { MemberAuthSettings } from "./memberTokens.js";
 import { approvedMemberData } from "./recordData.js";
 import { lengthPrefixed } from "./rootKey.js";
 import type { Keyring } from "./rootKey.js";
-import { sealText } from "./sealedBox.js";
+import { openText, sealText } from "./sealedBox.js";
 
 type MemberHashSettings = Pick<MemberAuthSettings, "issuer" | "bindingKey">;
 
@@ -69,4 +69,22 @@ export async function isApprovedMember(
     [organizationID, memberHash(settings, organizationID, userID)],
   );
   return rows.length > 0;
+}
+
+export async function listApprovedMembers(
+  db: Queryable,
+  keyring: Keyring,
+  organizationID: string,
+): Promise<string[]> {
+  const { rows } = await db.query<{ member_hash: Buffer; member: Buffer }>(
+    "SELECT member_hash, member FROM approved_members WHERE organization_id = $1 ORDER BY created_at",
+    [organizationID],
+  );
+  return rows.map((row) =>
+    openText(
+      keyring.organizationKey(organizationID),
+      row.member,
+      approvedMemberData(organizationID, row.member_hash),
+    ),
+  );
 }

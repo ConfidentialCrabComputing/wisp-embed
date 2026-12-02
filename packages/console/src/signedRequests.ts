@@ -27,6 +27,7 @@ export interface SignedConnection {
   fetch?: typeof fetch;
   readOrganization?: () => Promise<Outcome<WispOrganization>>;
   listAPIKeys?: () => Promise<Outcome<APIKey[]>>;
+  listApprovedMembers?: () => Promise<Outcome<string[]>>;
 }
 
 export interface Signing {

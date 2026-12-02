@@ -10,11 +10,6 @@ export interface MembersScreenProps {
   connection?: SignedConnection;
 }
 
-const done: Record<Decision, string> = {
-  approve: "Approved",
-  remove: "Removed",
-};
-
 const confirmStyles: Record<Decision, string> = {
   approve: "cta-button",
   remove: "danger-solid",
@@ -67,22 +62,87 @@ export function MemberAccessPanel({
   );
 }
 
+export interface ApprovedMembers {
+  approved: (userID: string | undefined) => boolean | undefined;
+  record: (userID: string, decision: Decision) => void;
+}
+
+/*
+ * Tracks which Members the enrollment key approved. The service list is
+ * complete: a Member absent from it waits for approval. Without that list,
+ * only the decisions made on this page are known.
+ */
+export function useApprovedMembers(
+  connection: SignedConnection | undefined,
+): ApprovedMembers {
+  const [listed, setListed] = useState<Set<string>>();
+  const [decided, setDecided] = useState<Map<string, boolean>>(new Map());
+  const list = connection?.listApprovedMembers;
+  useEffect(() => {
+    if (!list) {
+      return;
+    }
+    void list().then((outcome) => {
+      if (outcome.kind === "ok") {
+        setListed(new Set(outcome.value));
+      }
+    });
+  }, [list]);
+  return {
+    approved: (userID) => {
+      if (!userID) {
+        return undefined;
+      }
+      const decision = decided.get(userID);
+      if (decision !== undefined) {
+        return decision;
+      }
+      if (!listed) {
+        return undefined;
+      }
+      return listed.has(userID);
+    },
+    record: (userID, decision) => {
+      setDecided(new Map(decided).set(userID, decision === "approve"));
+    },
+  };
+}
+
+function accessLabel(approved: boolean | undefined): string | undefined {
+  if (approved === true) {
+    return "Approved";
+  }
+  if (approved === false) {
+    return "Waits for approval";
+  }
+  return undefined;
+}
+
 export function MemberDecisionButtons({
   signing,
   userID,
   name,
+  approvals,
 }: {
   signing: Signing | undefined;
   userID: string | undefined;
   name: string;
+  approvals: ApprovedMembers;
 }) {
   const [confirming, setConfirming] = useState<Decision>();
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<string>();
   const [failure, setFailure] = useState<string>();
+  const approved = approvals.approved(userID);
+  const label = accessLabel(approved);
 
-  if (!signing || !userID) {
+  if (!userID) {
     return null;
+  }
+  if (!signing) {
+    if (!label) {
+      return null;
+    }
+    return <span className="member-access-state">{label}</span>;
   }
 
   async function decide(
@@ -99,7 +159,7 @@ export function MemberDecisionButtons({
       setFailure(signedFailureMessage(outcome));
       return;
     }
-    setResult(done[decision]);
+    approvals.record(memberUserID, decision);
   }
 
   if (confirming) {
@@ -127,21 +187,25 @@ export function MemberDecisionButtons({
   }
   return (
     <div className="member-decision">
-      <button
-        className="quiet"
-        aria-label={`Approve ${name}`}
-        onClick={() => setConfirming("approve")}
-      >
-        Approve
-      </button>
-      <button
-        className="quiet"
-        aria-label={`Remove access of ${name}`}
-        onClick={() => setConfirming("remove")}
-      >
-        Remove
-      </button>
-      {result && <span role="status">{result}</span>}
+      {label && <span role="status">{label}</span>}
+      {approved !== true && (
+        <button
+          className="quiet"
+          aria-label={`Approve ${name}`}
+          onClick={() => setConfirming("approve")}
+        >
+          Approve
+        </button>
+      )}
+      {approved !== false && (
+        <button
+          className="quiet"
+          aria-label={`Remove access of ${name}`}
+          onClick={() => setConfirming("remove")}
+        >
+          Remove
+        </button>
+      )}
       {failure && (
         <span className="error" role="alert">
           {failure}

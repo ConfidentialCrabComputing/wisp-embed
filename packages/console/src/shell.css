@@ -233,3 +233,26 @@ textarea {
   height: 100%;
   min-height: 0;
 }
+.invitation-notices {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.invitation-link-notice,
+.invitation-row {
+  background: #fdf9ef;
+  border: 1px solid #ebe5d8;
+  border-radius: 12px;
+  display: grid;
+  font-size: 13px;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.invitation-link-notice p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.invitation-row {
+  align-items: center;
+  grid-template-columns: 1fr auto;
+}

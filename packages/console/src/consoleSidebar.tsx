@@ -18,6 +18,7 @@ import darkHomeIcon from "./icons/a230a.svg";
 import settingsIcon from "./icons/744cc.svg";
 import userIcon from "./icons/19d75.svg";
 import signOutIcon from "./icons/3563e.svg";
+import { InvitationNotices } from "./invitations.js";
 import { useOutsideDismiss } from "./outsideDismiss.js";
 
 type SidebarView = Exclude<Route["view"], "knowledgeBase">;
@@ -189,6 +190,7 @@ export function ConsoleSidebar({
           </div>
         )}
       </div>
+      <InvitationNotices />
       <nav className="sidebar-nav" aria-label="Console">
         {items.map((item) => (
           <button

@@ -183,6 +183,8 @@
 .member-user > span:nth-child(2) {
   display: grid;
   gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .member-name-row {
   align-items: center;
@@ -199,6 +201,8 @@
   font-weight: 500;
 }
 .you-tag {
+  flex-shrink: 0;
+  white-space: nowrap;
   background: #edece8;
   border-radius: 9999px;
   color: #6b6965;
@@ -224,12 +228,17 @@
 .members-screen td:nth-child(2),
 .members-screen th:nth-child(3),
 .members-screen td:nth-child(3) {
-  width: 176px;
+  white-space: nowrap;
+  width: 1%;
+}
+.members-screen td .role-select {
+  width: 128px;
 }
 .members-screen th:last-child,
 .members-screen td:last-child {
   text-align: right;
-  width: 76px;
+  white-space: nowrap;
+  width: 1%;
 }
 .members-screen td {
   padding-bottom: 14px;

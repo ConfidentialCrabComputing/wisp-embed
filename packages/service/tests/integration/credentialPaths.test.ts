@@ -133,6 +133,7 @@ const memberRoutes = [
   "GET /v1/models",
   "GET /v1/usage",
   "GET /v1/organization",
+  "GET /v1/approved-members",
   "PUT /v1/assistants/:assistantID/knowledge-base/files/:fileID",
   "GET /v1/assistants/:assistantID/knowledge-base",
 ];

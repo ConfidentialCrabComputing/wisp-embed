@@ -47,7 +47,7 @@ vi.mock("@clerk/react", () => ({
     memberships: { data: [], hasNextPage: false },
     invitations: { data: [] },
   }),
-  useOrganizationList: () => ({ userMemberships: { data: [] } }),
+  useOrganizationList: () => ({ userMemberships: { data: [] }, userInvitations: { data: [] } }),
   useUser: () => ({ user: undefined }),
   useClerk: () => ({
     openUserProfile: () => undefined,

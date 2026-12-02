@@ -135,7 +135,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .knowledge-section {
   display: grid;
@@ -284,6 +284,11 @@
   grid-column: 1 / -1;
   overflow-wrap: anywhere;
   text-align: right;
+}
+.member-access-state {
+  color: #6b6965;
+  font-size: 12px;
+  white-space: nowrap;
 }
 .member-decision button {
   font-size: 12px;

@@ -164,6 +164,7 @@ describe("approving and removing Members in the browser", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByText("Approved")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve Bob" })).toBeNull();
     const approval = signedDecision(inner, 0, key.publicKey);
     expect(approval.sent).toMatchObject({
       memberUserID: "user_Bob",
@@ -178,7 +179,10 @@ describe("approving and removing Members in the browser", () => {
       "danger-solid",
     );
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect(await screen.findByText("Removed")).toBeTruthy();
+    expect(await screen.findByText("Waits for approval")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Remove access of Ada L" }),
+    ).toBeNull();
     const removal = signedDecision(inner, 1, key.publicKey);
     expect(removal.sent).toMatchObject({
       memberUserID: "user_Ada",
@@ -186,6 +190,27 @@ describe("approving and removing Members in the browser", () => {
     });
     expect(removal.valid).toBe(true);
     expectNoPrivateKey(inner, [key.pem]);
+  });
+
+  it("shows who the enrollment key approved, and offers only the decision that changes it", async () => {
+    const listApprovedMembers = vi.fn(() =>
+      Promise.resolve({ kind: "ok" as const, value: ["user_Ada"] }),
+    );
+    render(<MembersScreen connection={{ ...connectionOf(answering(204)), listApprovedMembers }} />);
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Organization" })).getByRole("button", { name: "Members" }),
+    );
+    expect(await screen.findByText("Approved")).toBeTruthy();
+    expect(screen.getAllByText("Waits for approval")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Approve Ada L" })).toBeNull();
+    const key = cliKeyFile();
+    fireEvent.click(screen.getByRole("button", { name: "Approve or remove Members in the browser" }));
+    await fillSigner(within(document.body), "Enrollment key file", key.file, wispOrganizationID);
+    expect(await screen.findByRole("button", { name: "Remove access of Ada L" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve Ada L" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Approve Bob" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove access of Bob" })).toBeNull();
+    expect(listApprovedMembers).toHaveBeenCalledOnce();
   });
 
   it("explains a refusal, and hides the buttons once the panel closes", async () => {

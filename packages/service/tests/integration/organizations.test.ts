@@ -107,6 +107,7 @@ describe("the operator path", () => {
       "GET /v1/usage",
       "GET /v1/operator/usage",
       "GET /v1/organization",
+      "GET /v1/approved-members",
       "PUT /v1/assistants/:assistantID/knowledge-base/files/:fileID",
       "GET /v1/assistants/:assistantID/knowledge-base",
       "DELETE /v1/assistants/:assistantID/knowledge-base/files/:fileID",

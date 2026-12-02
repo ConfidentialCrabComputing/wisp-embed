@@ -3,7 +3,7 @@ import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import { conversationPath } from "@usewisp/embed-protocol/conversation";
 import { turnPath } from "@usewisp/embed-protocol/turn";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestAssistant, createTestOrganization } from "../helpers/api.js";
+import { createTestAssistant, createTestOrganization, newClerkOrganizationID } from "../helpers/api.js";
 import { freePort, startChildService } from "../helpers/childService.js";
 import type { ChildService } from "../helpers/childService.js";
 import { exchange, openChannel } from "../helpers/fakeEnclave.js";
@@ -27,7 +27,7 @@ describe("a service killed during a Turn", () => {
     fake = await startFakeProxy();
     const config = serviceConfig(fake, { port: await freePort(), stallTimeoutMs: 10_000 });
     child = await startChildService(config);
-    const organization = await createTestOrganization(child.url);
+    const organization = await createTestOrganization(child.url, "Example", newClerkOrganizationID());
     const assistant = await createTestAssistant(child.url, organization.apiKey.key);
     const { token } = await mintSessionToken({ serviceURL: child.url, apiKey: organization.apiKey.key, assistantID: assistant.assistantID, endUserID: "restarted", promptVariables: { plan: "pro" } });
     const conversationID = randomUUID();
@@ -61,7 +61,7 @@ describe("a service killed during a Turn", () => {
     fake = await startFakeProxy();
     const config = serviceConfig(fake, { port: await freePort() });
     child = await startChildService(config);
-    const organization = await createTestOrganization(child.url);
+    const organization = await createTestOrganization(child.url, "Example", newClerkOrganizationID());
     const assistant = await createTestAssistant(child.url, organization.apiKey.key);
     const storedClient = createAssistantClient({ serviceURL: child.url, assistantID: assistant.assistantID, getSessionToken: tokenSource(child.url, organization.apiKey.key, assistant.assistantID), verification: "off" });
     const freshClient = createAssistantClient({ serviceURL: child.url, assistantID: assistant.assistantID, getSessionToken: tokenSource(child.url, organization.apiKey.key, assistant.assistantID), verification: "off" });

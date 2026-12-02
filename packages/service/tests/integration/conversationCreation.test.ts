@@ -10,7 +10,7 @@ import { createKeyring } from "../../src/rootKey.js";
 import { acceptTurn, settleTurn } from "../../src/turnStore.js";
 import { call, createTestAssistant, createTestOrganization, operatorToken, testDocument } from "../helpers/api.js";
 import { mintSessionToken } from "../helpers/sealed.js";
-import { databaseURL, endUserID, modelRequests, postTurn, rootKey, startStack, waitFor } from "../helpers/stack.js";
+import { databaseURL, endUserID, linkClerkOrganization, modelRequests, postTurn, rootKey, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 let stack: Stack;
@@ -195,6 +195,7 @@ describe("a Conversation created by its first Turn", () => {
   it("keeps one public id separate under two Organizations, and refuses ciphertext moved between Conversations sharing that id", async () => {
     const conversationID = randomUUID();
     const organization = await createTestOrganization(stack.service.url, "Other");
+    await linkClerkOrganization(organization.organizationID);
     const elsewhere = await createTestAssistant(stack.service.url, organization.apiKey.key);
     const foreignToken = (await mintSessionToken({ serviceURL: stack.service.url, apiKey: organization.apiKey.key, assistantID: elsewhere.assistantID, endUserID, promptVariables: { plan: "pro" } })).token;
     const foreign = { token: foreignToken, assistantID: elsewhere.assistantID };

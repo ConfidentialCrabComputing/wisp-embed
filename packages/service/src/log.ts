@@ -19,6 +19,8 @@ export type Outcome =
   | "conversationNotFound"
   | "imageNotFound"
   | "turnInProgress"
+  | "organizationNotLinked"
+  | "organizationUnavailable"
   | "toolResultsRequired"
   | "toolResultsMismatch"
   | "toolCallsInvalid"

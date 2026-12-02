@@ -97,6 +97,13 @@
   text-align: right;
   width: 216px;
 }
+.keys-table th:nth-child(n),
+.keys-table td:nth-child(n) {
+  width: auto;
+}
+.keys-table .key-name {
+  min-width: 180px;
+}
 .key-name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -155,4 +162,48 @@
 }
 .knowledge-files small {
   color: #6b6965;
+}
+.key-form {
+  border: 1px solid #edece8;
+  border-radius: 10px;
+  display: grid;
+  gap: 16px;
+  max-width: 560px;
+  padding: 16px;
+}
+.key-reach {
+  border: 0;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+.key-reach legend {
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 8px;
+}
+.key-reach label {
+  align-items: center;
+  display: flex;
+  font-size: 14px;
+  gap: 8px;
+}
+.key-reach input[type="radio"] {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0;
+  width: auto;
+}
+.key-reach .key-assistant {
+  padding-left: 24px;
+}
+.key-secret {
+  display: grid;
+  gap: 12px;
+}
+.key-secret code {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: 13px;
+  word-break: break-all;
 }

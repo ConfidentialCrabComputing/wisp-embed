@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { assistantName, useAssistantLookup } from "./assistantLookup.js";
 import type { AssistantLookup } from "./assistantLookup.js";
-import type { APIKey, ManagementAPI, Outcome } from "./managementAPI.js";
+import { APIKeyCreateForm, NewKeySecret } from "./apiKeyCreateForm.js";
+import type {
+  APIKey,
+  CreatedAPIKey,
+  ManagementAPI,
+  Outcome,
+} from "./managementAPI.js";
 import { formatDateTime } from "./formatting.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
 export const lastFullAccessKey =
-  "This is the last key that reaches every Assistant, so the service keeps it. The Organization's backend must first create another key that reaches every Assistant. Then you can revoke this key.";
+  "This is the last key that reaches every Assistant, so the service keeps it. Create another key that reaches every Assistant first, here or from your backend. Then you can revoke this key.";
 
 type KeyRead = Outcome<APIKey[]> | { kind: "superseded" };
 
@@ -39,8 +45,25 @@ function afterUncertainRevocation(key: APIKey, listed: Outcome<APIKey[]>): strin
   return `Revoked ${key.name}.`;
 }
 
-export function APIKeysScreen({ api }: { api: ManagementAPI }) {
+function sameID(userID: string): string {
+  return userID;
+}
+
+export interface APIKeysScreenProps {
+  api: ManagementAPI;
+  created: CreatedAPIKey | undefined;
+  onSecret: (created: CreatedAPIKey | undefined) => void;
+  memberName?: (userID: string) => string;
+}
+
+export function APIKeysScreen({
+  api,
+  created,
+  onSecret,
+  memberName = sameID,
+}: APIKeysScreenProps) {
   const lookup = useAssistantLookup(api);
+  const [creating, setCreating] = useState(false);
   const [keys, setKeys] = useState<APIKey[]>();
   const [listFailed, setListFailed] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -121,6 +144,20 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
     }
   }
 
+  function onCreated(key: CreatedAPIKey): void {
+    setCreating(false);
+    setMessage(undefined);
+    onSecret(key);
+    void read(api);
+  }
+
+  function creator(key: APIKey): string {
+    if (key.createdByMember === null) {
+      return "Backend";
+    }
+    return memberName(key.createdByMember);
+  }
+
   function actions(key: APIKey) {
     if (confirming === key.keyID) {
       return (
@@ -157,12 +194,13 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
   let table = <p className="helper-text">Loading keys…</p>;
   if (keys) {
     table = (
-      <div className="table-wrap">
+      <div className="table-wrap keys-table">
       <table aria-label="API keys">
         <thead>
           <tr>
             <th>Name</th>
             <th>Reach</th>
+            <th>Created by</th>
             <th>Created</th>
             <th>Last used</th>
             <th>
@@ -179,6 +217,7 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
                 </span>
               </td>
               <td>{reach(lookup, key)}</td>
+              <td>{creator(key)}</td>
               <td>{formatDateTime(key.createdAt)}</td>
               <td>
                 {(key.lastUsedAt && formatDateTime(key.lastUsedAt)) || "Never"}
@@ -197,15 +236,36 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
     <section className="single-screen" aria-label="API keys">
       <div className="screen-heading">
         <h1>API keys</h1>
-        <button className="quiet" onClick={() => void read(api)}>
-          Reload list
-        </button>
+        <div className="actions">
+          <button className="quiet" onClick={() => void read(api)}>
+            Reload list
+          </button>
+          <button
+            className="cta-button"
+            disabled={creating || created !== undefined}
+            onClick={() => setCreating(true)}
+          >
+            Create key
+          </button>
+        </div>
       </div>
       <p className="helper-text">
-        The Organization's backend gets its first key by enrollment and creates
-        the other keys. The Console cannot create a key and never shows a
-        secret. You can revoke a key here.
+        Your backend uses a key to sign Session Tokens for your users. The
+        Console shows a new key's secret once, right after you create it. You
+        can revoke a key here.
       </p>
+      {creating && (
+        <APIKeyCreateForm
+          api={api}
+          lookup={lookup}
+          onCreated={onCreated}
+          onUncertain={() => void read(api)}
+          onCancel={() => setCreating(false)}
+        />
+      )}
+      {created && (
+        <NewKeySecret created={created} onDone={() => onSecret(undefined)} />
+      )}
       {message && (
         <p className="message" role="status">
           {message}

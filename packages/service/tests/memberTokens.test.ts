@@ -94,6 +94,7 @@ describe("authenticateMember", () => {
       credential: "member",
       organizationID,
       assistantIDs: null,
+      userID: "user_member",
     });
     await expect(
       authenticateMember(

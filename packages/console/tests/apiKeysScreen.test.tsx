@@ -8,7 +8,8 @@ import {
 } from "@testing-library/react";
 import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
 import { afterEach, describe, expect, it } from "vitest";
-import { APIKeysScreen, lastFullAccessKey } from "../src/apiKeysScreen.js";
+import { lastFullAccessKey } from "../src/apiKeysScreen.js";
+import { KeysScreen } from "./keysScreenHost.js";
 import { formatDateTime } from "../src/formatting.js";
 import type { APIKey } from "../src/managementAPI.js";
 import { createManagementAPI } from "../src/managementAPI.js";
@@ -60,7 +61,12 @@ function keyService(
 }
 
 function renderScreen(client: FakeClient) {
-  return render(<APIKeysScreen api={createManagementAPI(client)} />);
+  return render(
+    <KeysScreen
+      api={createManagementAPI(client)}
+      memberName={(userID) => (userID === "user_ada" && "Ada Lovelace") || userID}
+    />,
+  );
 }
 
 function revokes(client: FakeClient): ManagementRequest[] {
@@ -78,11 +84,13 @@ const keys = () => [
 ];
 
 describe("the API keys screen", () => {
-  it("lists name, reach, created and last-used times, with no create control and no secret", async () => {
-    renderScreen(keyService(keys()));
+  it("lists name, reach, creator, created and last-used times, with no secret", async () => {
+    renderScreen(keyService([...keys(), apiKey({ keyID: "k3", name: "Console", createdByMember: "user_ada" }), apiKey({ keyID: "k4", name: "Gone", createdByMember: "user_left" })]));
     const table = await screen.findByRole("table", { name: "API keys" });
     const rows = within(table).getAllByRole("row");
-    expect(within(rows[1] as HTMLElement).getByText("Backend")).toBeTruthy();
+    expect(within(rows[1] as HTMLElement).getAllByText("Backend")).toHaveLength(2);
+    expect(within(rows[3] as HTMLElement).getByText("Ada Lovelace")).toBeTruthy();
+    expect(within(rows[4] as HTMLElement).getByText("user_left")).toBeTruthy();
     expect(
       within(rows[1] as HTMLElement).getByText("All Assistants"),
     ).toBeTruthy();
@@ -103,14 +111,12 @@ describe("the API keys screen", () => {
       ),
     ).toBeTruthy();
     expect(
-      screen.getByText(
-        /gets its first key by enrollment and creates the other keys/,
-      ),
+      screen.getByText(/shows a new key's secret once, right after you create it/),
     ).toBeTruthy();
     const buttons = screen
       .getAllByRole("button")
       .map((button) => button.textContent);
-    expect(buttons).toEqual(["Reload list", "Revoke", "Revoke"]);
+    expect(buttons).toEqual(["Reload list", "Create key", "Revoke", "Revoke", "Revoke", "Revoke"]);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(window.document.body.textContent).not.toMatch(/wisp_|secret:/i);
   });
@@ -172,13 +178,13 @@ describe("the API keys screen", () => {
       return undefined;
     });
     renderScreen(client);
-    await screen.findByText("Backend");
+    await screen.findByTitle("Backend");
     revoke("Backend");
     expect(await screen.findByText(lastFullAccessKey)).toBeTruthy();
     expect(lastFullAccessKey).toContain(
-      "backend must first create another key that reaches every Assistant",
+      "Create another key that reaches every Assistant first",
     );
-    expect(screen.getByText("Backend")).toBeTruthy();
+    expect(screen.getByTitle("Backend")).toBeTruthy();
   });
 
   it("reconciles an unknown revocation with the list: absent is revoked, present is not", async () => {

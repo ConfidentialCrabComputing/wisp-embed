@@ -49,6 +49,7 @@ function key(keyID: string, assistantIDs: string[] | null) {
     keyID,
     name: keyID,
     assistantIDs,
+    createdByMember: "user_a",
     createdAt: "2026-11-01",
     lastUsedAt: null,
   };
@@ -190,7 +191,7 @@ describe("the Copilot's Client Tools", () => {
         },
       ],
     });
-    expect(JSON.stringify(keys)).not.toMatch(/keyID|assistantIDs|a1/);
+    expect(JSON.stringify(keys)).not.toMatch(/keyID|assistantIDs|a1|user_a/);
   });
 
   it("fails the API keys when the Console refuses them", async () => {

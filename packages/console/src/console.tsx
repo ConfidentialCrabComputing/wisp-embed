@@ -6,11 +6,13 @@ import {
   useOrganization,
 } from "@clerk/react";
 import { createManagementClient } from "@usewisp/embed-sdk/managementClient";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConsoleSidebar } from "./consoleSidebar.js";
 import { Copilot } from "./copilot.js";
 import type { CopilotSettings } from "./copilot.js";
 import { routeFor, routePath, useRoute } from "./consoleRoutes.js";
+import type { CreatedAPIKey } from "./managementAPI.js";
+import { useMemberNames } from "./memberNames.js";
 import { MembersScreen } from "./membersScreen.js";
 import { OperatorConsole } from "./operatorConsole.js";
 import { OrganizationConsole } from "./organizationConsole.js";
@@ -98,6 +100,8 @@ function SignedInConsole({
       );
     }
   }, [organizationID, path]);
+  const memberName = useMemberNames();
+  const [secrets, setSecrets] = useState(new Map<string, CreatedAPIKey>());
   const tokens = useRef(getToken);
   tokens.current = getToken;
   const getCredential = async () => {
@@ -130,6 +134,19 @@ function SignedInConsole({
       verification: verificationFor(serviceURL),
       fetch,
     });
+  function secretFor(
+    ownerID: string,
+  ): (created: CreatedAPIKey | undefined) => void {
+    return (created) =>
+      setSecrets((current) => {
+        const next = new Map(current);
+        next.delete(ownerID);
+        if (created) {
+          next.set(ownerID, created);
+        }
+        return next;
+      });
+  }
   if (organization && operator) {
     content = (
       <div key={organization.id} className="console-view">
@@ -143,6 +160,9 @@ function SignedInConsole({
         <OrganizationConsole
           route={route}
           navigate={navigate}
+          memberName={memberName}
+          createdKey={secrets.get(organization.id)}
+          onSecret={secretFor(organization.id)}
           createClient={createClient}
         />
         {route.view === "members" && <MembersScreen />}

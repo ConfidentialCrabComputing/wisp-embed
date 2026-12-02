@@ -115,9 +115,6 @@ describe("the Console's API keys against the service", () => {
         "All Assistants",
       ),
     ).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: /create|new key/i }),
-    ).toBeNull();
     expect(document.body.textContent).not.toContain(restricted.key);
 
     expect(
@@ -162,13 +159,35 @@ describe("the Console's API keys against the service", () => {
     expect(screen.queryByText("stale-key")).toBeNull();
 
     revoke(service.stack.organization.apiKey.name);
-    await find(
-      /The Organization's backend must first create another key that reaches every Assistant/,
-    );
+    await find(/Create another key that reaches every Assistant first/);
     expect(
       (await call(url, "GET", "/v1/assistants", { key: service.stack.key }))
         .status,
     ).toBe(200);
+  }, 60_000);
+
+  it("creates a key as a Member, shows its secret once, and the key works and names its Member", async () => {
+    const { url } = service.stack.service;
+    open("/api-keys");
+    fireEvent.click(await screen.findByRole("button", { name: "Create key" }, { timeout: 10_000 }));
+    const form = within(screen.getByRole("form", { name: "New API key" }));
+    fireEvent.change(form.getByRole("textbox"), { target: { value: "console-made" } });
+    fireEvent.click(form.getByRole("button", { name: "Create key" }));
+    const shown = await find(/^wek_/);
+    const key = String(shown.textContent);
+    expect((await call(url, "GET", "/v1/assistants", { key })).status).toBe(200);
+    const listed = await call<{ apiKeys: { name: string; createdByMember: string | null }[] }>(url, "GET", "/v1/api-keys", { key: service.stack.key });
+    expect(listed.body.apiKeys.find((entry) => entry.name === "console-made")?.createdByMember).toMatch(/^user_/);
+    await waitFor(() => expect(within(row("console-made")).queryByText("Backend")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(document.body.textContent).not.toContain(key);
+    expect((await call(url, "PUT", "/v1/member-key-creation", { key: service.stack.key, body: { enabled: false } })).status).toBe(204);
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    const again = within(screen.getByRole("form", { name: "New API key" }));
+    fireEvent.change(again.getByRole("textbox"), { target: { value: "refused" } });
+    fireEvent.click(again.getByRole("button", { name: "Create key" }));
+    await find(/Key creation in the Console is off for this Organization/);
+    expect((await call(url, "PUT", "/v1/member-key-creation", { key: service.stack.key, body: { enabled: true } })).status).toBe(204);
   }, 60_000);
 
   it("lets an Organization A Member reach none of Organization B's files, keys or usage", async () => {

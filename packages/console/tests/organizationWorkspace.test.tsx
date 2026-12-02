@@ -75,6 +75,8 @@ function service(
 function renderWith(client: FakeClient) {
   return render(
     <OrganizationConsole
+      createdKey={undefined}
+      onSecret={() => undefined}
       createClient={() => client}
       route={{ view: "assistants" }}
       navigate={() => undefined}
@@ -489,6 +491,8 @@ describe("the Organization workspace", () => {
     render(
       <StrictMode>
         <OrganizationConsole
+          createdKey={undefined}
+          onSecret={() => undefined}
           route={{ view: "assistants" }}
           navigate={() => undefined}
           createClient={() => {

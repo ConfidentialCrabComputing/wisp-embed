@@ -141,13 +141,15 @@ function validID(text: unknown): string | undefined {
 export function SignerFields({
   connection,
   keyLabel,
+  initialOrganizationID = "",
   onSigning,
 }: {
   connection: SignedConnection;
   keyLabel: string;
+  initialOrganizationID?: string;
   onSigning: (signing: Signing | undefined) => void;
 }) {
-  const [organizationID, setOrganizationID] = useState("");
+  const [organizationID, setOrganizationID] = useState(initialOrganizationID);
   const [signer, setSigner] = useState<EnrollmentSigner>();
   const [known, setKnown] = useState<WispOrganization>();
   const [reading, setReading] = useState(

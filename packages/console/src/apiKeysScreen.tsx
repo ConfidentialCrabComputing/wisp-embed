@@ -4,7 +4,6 @@ import { APIKeyCreateForm, KeyRequestSent } from "./apiKeyCreateForm.js";
 import {
   afterUncertainRemoval,
   keyReach,
-  keyState,
   removalFailure,
   removed,
 } from "./apiKeyMessages.js";
@@ -15,6 +14,7 @@ import type {
   RequestedAPIKey,
 } from "./managementAPI.js";
 import { formatDateTime } from "./formatting.js";
+import { KeyStateCell } from "./keyStateCell.js";
 import type { SignedConnection } from "./signedRequests.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
@@ -148,10 +148,10 @@ export function APIKeysScreen({
         <div className="actions">
           <button
             className="quiet"
-            aria-label={`Approve command for ${key.name}`}
+            aria-label={`Approve ${key.name}`}
             onClick={() => showApproval(key)}
           >
-            Approve command
+            Approve
           </button>
           <button
             className="quiet"
@@ -223,7 +223,7 @@ export function APIKeysScreen({
                 </span>
               </td>
               <td>{keyReach(lookup, key)}</td>
-              <td>{keyState(key)}</td>
+              <KeyStateCell apiKey={key} />
               <td>{creator(key)}</td>
               <td>{formatDateTime(key.createdAt)}</td>
               <td>
@@ -259,9 +259,8 @@ export function APIKeysScreen({
       <p className="helper-text">
         Your backend uses a key to sign Session Tokens for your users. You
         request a key here, and the holder of the Organization's enrollment key
-        approves it, with the CLI on their own machine or here in the browser.
-        With the CLI, the secret goes only to that machine. In the browser,
-        this page shows it once. You can revoke a key or cancel a request here.
+        approves it here. The secret shows once, after the approval. You can
+        revoke a key or cancel a request here.
       </p>
       {creating && (
         <APIKeyCreateForm

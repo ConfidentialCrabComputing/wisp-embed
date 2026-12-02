@@ -2,21 +2,10 @@ import { useAuth } from "@clerk/react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { AccessRefusal } from "./accessRefusal.js";
-import { CopyID } from "./copyID.js";
 import { CreateOrganization } from "./createOrganization.js";
 import { LinkInBrowser } from "./linkInBrowser.js";
+import { SelfApproval } from "./memberAccess.js";
 import type { SignedConnection } from "./signedRequests.js";
-
-export function approveMemberCommand(userID: string): string {
-  return `npx @usewisp/embed-server approve-member ${userID}`;
-}
-
-export function linkConsoleCommand(
-  clerkOrganizationID: string,
-  userID: string,
-): string {
-  return `npx @usewisp/embed-server link-console ${clerkOrganizationID} --member ${userID}`;
-}
 
 export interface AccessBlockedProps {
   refusal: AccessRefusal;
@@ -33,16 +22,22 @@ export function AccessBlocked({
 }: AccessBlockedProps) {
   const { userId: userID } = useAuth();
   const [creating, setCreating] = useState(false);
+  const [createdID, setCreatedID] = useState<string>();
   const member = userID ?? "";
   if (creating) {
-    return <CreateOrganization connection={connection} onClose={() => setCreating(false)} />;
+    return (
+      <CreateOrganization
+        connection={connection}
+        onClose={() => setCreating(false)}
+        onCreated={setCreatedID}
+      />
+    );
   }
   let title = "Wisp has not approved this Organization yet";
   let body: ReactNode = (
     <p>
-      Wisp approves the request that <code>init</code> sent for this
-      Organization. You have nothing to do. The Console opens once Wisp
-      approves it.
+      Wisp approves the request made when this Organization was created.
+      You have nothing to do. The Console opens once Wisp approves it.
     </p>
   );
   if (refusal === "memberPendingApproval") {
@@ -51,10 +46,14 @@ export function AccessBlocked({
       <>
         <p>
           The person who holds this Organization's enrollment key approves
-          each Member. Send them this command. They run it on the machine that
-          holds the key:
+          each Member. Ask them to approve you in the Members screen of the
+          Console.
         </p>
-        <CopyID value={approveMemberCommand(member)} />
+        <SelfApproval
+          connection={connection}
+          memberUserID={member}
+          onApproved={onCheckAgain}
+        />
       </>
     );
   }
@@ -63,18 +62,15 @@ export function AccessBlocked({
     body = (
       <>
         <p>
-          No Wisp Organization uses this Clerk Organization yet. Run this
-          command on the machine that holds the Organization's enrollment key:
-        </p>
-        <CopyID value={linkConsoleCommand(clerkOrganizationID, member)} />
-        <p>
-          It links this Clerk Organization and approves you as its first
-          Member. You can also do it here, with the enrollment key file.
+          No Wisp Organization uses this Clerk Organization yet. Choose the
+          enrollment key file of your Wisp Organization: this links the Clerk
+          Organization and approves you as its first Member.
         </p>
         <LinkInBrowser
           connection={connection}
           clerkOrganizationID={clerkOrganizationID}
           memberUserID={member}
+          initialOrganizationID={createdID}
           onLinked={onCheckAgain}
         />
         <p>No Wisp Organization yet? Create one first, then link it here.</p>

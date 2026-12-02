@@ -92,6 +92,11 @@ describe("approving a key in the browser", () => {
     expect(panel.getByText("Every Assistant (full access)")).toBeTruthy();
     fireEvent.click(panel.getByRole("button", { name: "Approve" }));
     expect(await screen.findByText(secret)).toBeTruthy();
+    expect(onDecided).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("button", { name: "Done" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Copy" })).toHaveLength(1);
+    expect(document.body.textContent).not.toMatch(/waits for approval/);
+    expect(document.body.textContent).not.toContain("npx @usewisp");
     expect(sentPaths(inner)).toEqual([
       "/v1/pending-api-keys/read",
       "/v1/pending-api-keys/decision",
@@ -116,13 +121,8 @@ describe("approving a key in the browser", () => {
       ),
     ).toBe(true);
     expectNoPrivateKey(inner, [key.pem]);
-    const shown = within(screen.getByText(secret).closest("div") ?? document.body);
-    fireEvent.click(shown.getByRole("button", { name: "Done" }));
-    expect(document.body.textContent).not.toContain(secret);
-    expect(await screen.findByText("The key is active.")).toBeTruthy();
-    expect(onDecided).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(onDone).toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalledTimes(1);
   });
 
   it("rejects the request with a signed reject", async () => {
@@ -136,6 +136,7 @@ describe("approving a key in the browser", () => {
       "reject",
     );
     expect(onDecided).toHaveBeenCalled();
+    expect(screen.getAllByRole("button", { name: "Done" })).toHaveLength(1);
   });
 
   it("explains a refusal of the approval or of the rejection", async () => {
@@ -216,7 +217,7 @@ describe("the API keys screen with the browser approval", () => {
     );
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "Approve command for web backend",
+        name: "Approve web backend",
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Approve in the browser" }));

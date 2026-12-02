@@ -195,7 +195,7 @@ npx @usewisp/embed-server@<version> link-console <clerkOrganizationID> --member 
 
 ### Approve a Member
 
-The service accepts a Member only when Clerk lists them in the linked Clerk Organization **and** the enrollment key approved them. A person who joins the Clerk Organization gets 403 `memberPendingApproval` until then, and the Console shows them the command to send to you, with their Clerk user ID. Wisp cannot add a Member: the enrollment key approves each one.
+The service accepts a Member only when Clerk lists them in the linked Clerk Organization **and** the enrollment key approved them. A person who joins the Clerk Organization gets 403 `memberPendingApproval` until then, and the Console asks them to have you approve them in its Members screen. A pending Member who holds the enrollment key file can approve themself on that screen. Wisp cannot add a Member: the enrollment key approves each one.
 
 ```sh
 npx @usewisp/embed-server@<version> approve-member <clerkUserID>

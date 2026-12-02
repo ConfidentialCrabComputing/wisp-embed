@@ -2,12 +2,12 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import type { AssistantLookup } from "./assistantLookup.js";
 import { ApproveInBrowser } from "./approveInBrowser.js";
+import { OneTimeSecret } from "./keySaving.js";
 import { Field } from "./formField.js";
 import { formatDateTime } from "./formatting.js";
 import type { ManagementAPI, RequestedAPIKey } from "./managementAPI.js";
 import type { SignedConnection } from "./signedRequests.js";
 import { refusalMessage } from "./workspaceMessages.js";
-import { useCopy } from "./clipboard.js";
 
 export const tooManyPendingKeys =
   "This Organization already has 20 keys that wait for approval. Cancel a request, or ask the holder of the enrollment key to approve some, then try again.";
@@ -189,10 +189,6 @@ export function APIKeyCreateForm({
   );
 }
 
-export function approveCommand(keyID: string): string {
-  return `npx @usewisp/embed-server approve ${keyID}`;
-}
-
 export function KeyRequestSent({
   requested,
   connection,
@@ -205,8 +201,16 @@ export function KeyRequestSent({
   onDecided: () => void;
 }) {
   const [decided, setDecided] = useState<string>();
-  const command = approveCommand(requested.keyID);
-  const { label: copyLabel, copy } = useCopy(command);
+  const [secret, setSecret] = useState<string>();
+  if (secret) {
+    return (
+      <OneTimeSecret
+        intro={`${requested.name} is active. Copy its key now into your backend's secret store: it is not shown again.`}
+        secret={secret}
+        onDone={onDone}
+      />
+    );
+  }
   if (decided) {
     return (
       <div className="message key-request" role="status">
@@ -226,16 +230,12 @@ export function KeyRequestSent({
         holds the Organization's enrollment key. The request expires on{" "}
         {formatDateTime(requested.pendingUntil)}, 24 hours after you sent it.
       </p>
-      <p>Send them this command. They run it on their own machine:</p>
-      <code>{command}</code>
       <p>
-        With the command, the key's secret goes only to that machine. If they
-        approve here in the browser instead, this page shows the secret once.
+        If you hold the enrollment key, approve it below. Otherwise, ask its
+        holder to approve it in the API keys screen. The secret shows once,
+        after the approval.
       </p>
       <div className="actions">
-        <button className="secondary-button" onClick={() => void copy()}>
-          {copyLabel}
-        </button>
         <button className="quiet" onClick={onDone}>
           Done
         </button>
@@ -245,6 +245,10 @@ export function KeyRequestSent({
           key={requested.keyID}
           connection={connection}
           keyID={requested.keyID}
+          onApproved={(key) => {
+            setSecret(key);
+            onDecided();
+          }}
           onDecided={(message) => {
             setDecided(message);
             onDecided();

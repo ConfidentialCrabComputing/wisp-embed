@@ -15,8 +15,7 @@ export function EnrollmentKeyScreen({
       <p className="helper-text">
         The enrollment key approves API keys and Members. Its private key stays
         in your files: this page reads it in your browser, signs the change and
-        sends only public keys and signatures. The CLI does the same on your own
-        machine.
+        sends only public keys and signatures.
       </p>
       <RecoveryKeyForm connection={connection} />
       <RotationForm connection={connection} />

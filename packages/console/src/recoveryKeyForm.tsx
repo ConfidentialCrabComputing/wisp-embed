@@ -18,6 +18,7 @@ export function RecoveryKeyForm({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [done, setDone] = useState(false);
+  const [locked, setLocked] = useState(false);
 
   async function send(current: Signing, next: GeneratedKey): Promise<void> {
     setBusy(true);
@@ -31,6 +32,9 @@ export function RecoveryKeyForm({
     setBusy(false);
     if (outcome.kind !== "ok") {
       setFailure(signedFailureMessage(outcome));
+      setLocked(
+        outcome.kind === "refused" && outcome.error === "recoveryKeyLocked",
+      );
       return;
     }
     setSigning(undefined);
@@ -100,7 +104,7 @@ export function RecoveryKeyForm({
         <div className="actions">
           <button
             className="cta-button"
-            disabled={!generation.saved || busy}
+            disabled={!generation.saved || busy || locked}
             onClick={() => void send(signing, recovery.value)}
           >
             {label}

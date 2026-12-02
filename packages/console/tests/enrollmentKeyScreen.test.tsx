@@ -140,6 +140,9 @@ describe("setting the recovery key in the browser", () => {
         /A recovery key is already set. Only it can replace it/,
       ),
     ).toBeTruthy();
+    expect(
+      form.getByRole("button", { name: "Set the recovery key" }),
+    ).toHaveProperty("disabled", true);
   });
 });
 

@@ -55,6 +55,7 @@ async function approveWithLostAnswer(
     <ApproveInBrowser
       connection={{ ...connectionOf(inner), listAPIKeys }}
       keyID={keyID}
+      onApproved={vi.fn()}
       onDecided={onDecided}
     />,
   );

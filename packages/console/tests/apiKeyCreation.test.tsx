@@ -7,7 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   tooManyPendingKeys,
   uncertainKeyRequest,
@@ -23,7 +23,6 @@ afterEach(() => {
 });
 
 const pendingUntil = "2026-12-03T10:00:00.000Z";
-const command = "npx @usewisp/embed-server approve k9";
 const assistants = [
   assistant(),
   assistant({ assistantID: "a2", document: { ...document, name: "Sales" } }),
@@ -76,9 +75,7 @@ async function sendRequest(name: string) {
 }
 
 describe("requesting an API key in the Console", () => {
-  it("sends the name and every Assistant, shows the approve command and no secret, and closes on Done", async () => {
-    const writeText = vi.fn(async () => undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
+  it("sends the name and every Assistant, shows no command and no secret, and closes on Done", async () => {
     const client = service(() => json(202, requested()));
     render(<APIKeysScreen api={createManagementAPI(client)} />);
     const form = await openForm();
@@ -89,14 +86,14 @@ describe("requesting an API key in the Console", () => {
       target: { value: "  web backend " },
     });
     fireEvent.click(form.getByRole("button", { name: "Request key" }));
-    expect(await screen.findByText(command)).toBeTruthy();
-    const panel = screen.getByRole("status");
+    const panel = await screen.findByRole("status");
     expect(panel.textContent).toMatch(
       /waits for approval by the person who holds the Organization's enrollment key/,
     );
     expect(panel.textContent).toContain(formatDateTime(pendingUntil));
     expect(panel.textContent).toMatch(/24 hours/);
-    expect(panel.textContent).toMatch(/the key's secret goes only to that machine/);
+    expect(panel.textContent).toMatch(/ask its\s+holder to approve it in the API keys screen/);
+    expect(window.document.body.textContent).not.toMatch(/npx|embed-server/);
     expect(window.document.body.textContent).not.toMatch(/wek_/);
     expect(
       screen.queryByRole("form", { name: "Request an API key" }),
@@ -113,28 +110,9 @@ describe("requesting an API key in the Console", () => {
       name: "Request key",
     }) as HTMLButtonElement;
     expect(header.disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
-    await screen.findByText("Copied");
-    expect(writeText).toHaveBeenCalledWith(command);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(screen.queryByText(command)).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
     expect(header.disabled).toBe(false);
-  });
-
-  it("asks to select the command when the clipboard refuses it", async () => {
-    Object.assign(navigator, {
-      clipboard: {
-        writeText: vi.fn(async () => Promise.reject(new Error("denied"))),
-      },
-    });
-    render(
-      <APIKeysScreen
-        api={createManagementAPI(service(() => json(202, requested())))}
-      />,
-    );
-    await sendRequest("web backend");
-    fireEvent.click(await screen.findByRole("button", { name: "Copy" }));
-    expect(await screen.findByText("Select and copy")).toBeTruthy();
   });
 
   it("groups the reach radios and says when the Assistants cannot be loaded", async () => {
@@ -192,7 +170,7 @@ describe("requesting an API key in the Console", () => {
     expect(posts(client)).toEqual([]);
     fireEvent.click(await form.findByLabelText("Sales"));
     fireEvent.click(form.getByRole("button", { name: "Request key" }));
-    await screen.findByText(command);
+    await screen.findByRole("status");
     expect(posts(client)[0]?.body).toEqual({
       name: "sales widget",
       assistantIDs: ["a2"],

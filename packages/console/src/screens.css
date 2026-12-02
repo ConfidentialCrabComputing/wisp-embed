@@ -24,13 +24,6 @@
 .access-state p {
   max-width: 480px;
 }
-.access-state .copy-id {
-  justify-content: center;
-  max-width: 560px;
-}
-.access-state .copy-id code {
-  white-space: normal;
-}
 .copy-word {
   white-space: nowrap;
 }
@@ -119,7 +112,20 @@
   width: auto;
 }
 .keys-table .key-name {
-  min-width: 180px;
+  min-width: 96px;
+}
+.keys-table th {
+  white-space: nowrap;
+}
+.key-state span,
+.key-state small {
+  display: block;
+  white-space: nowrap;
+}
+.key-state small {
+  color: #6b6965;
+  font-size: 12px;
+  margin-top: 2px;
 }
 .key-name {
   display: -webkit-box;
@@ -225,7 +231,9 @@
   word-break: break-all;
 }
 .onboarding {
-  margin: 0 auto;
+  align-content: start;
+  flex: 0 1 auto;
+  margin: 24px auto;
   max-width: 640px;
   text-align: left;
   width: 100%;
@@ -261,8 +269,22 @@
   justify-items: start;
 }
 .member-decision {
-  align-items: center;
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: inline-grid;
+  gap: 4px;
+  grid-template-columns: auto auto;
+  justify-content: end;
+  max-width: 168px;
+  vertical-align: middle;
+}
+.member-decision > span {
+  font-size: 12px;
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.member-decision button {
+  font-size: 12px;
+  height: auto;
+  min-height: 0;
+  padding: 4px 10px;
 }

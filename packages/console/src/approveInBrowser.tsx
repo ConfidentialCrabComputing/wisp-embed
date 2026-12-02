@@ -2,7 +2,6 @@ import type { PendingKey } from "@usewisp/embed-protocol/keyApproval";
 import { useState } from "react";
 import { formatDateTime } from "./formatting.js";
 import { SignerFields } from "./keyFiles.js";
-import { OneTimeSecret } from "./keySaving.js";
 import {
   approvePendingKey,
   readPendingKey,
@@ -19,6 +18,7 @@ import type { SignedConnection, Signing } from "./signedRequests.js";
 export interface ApproveInBrowserProps {
   connection: SignedConnection;
   keyID: string;
+  onApproved: (secret: string) => void;
   onDecided: (message: string) => void;
 }
 
@@ -61,6 +61,7 @@ function PendingKeyFacts({ pending }: { pending: PendingKey }) {
 export function ApproveInBrowser({
   connection,
   keyID,
+  onApproved,
   onDecided,
 }: ApproveInBrowserProps) {
   const [open, setOpen] = useState(false);
@@ -68,12 +69,10 @@ export function ApproveInBrowser({
   const [pending, setPending] = useState<PendingKey>();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
-  const [secret, setSecret] = useState<string>();
 
   function close(): void {
     setSigning(undefined);
     setPending(undefined);
-    setSecret(undefined);
     setFailure(undefined);
     setOpen(false);
   }
@@ -149,27 +148,14 @@ export function ApproveInBrowser({
       setFailure(signedFailureMessage(outcome));
       return;
     }
-    setSigning(undefined);
-    setPending(undefined);
-    setSecret(outcome.value.key);
+    close();
+    onApproved(outcome.value.key);
   }
 
-  if (secret) {
-    return (
-      <OneTimeSecret
-        intro="The key is active. Copy it now into your backend's secret store: it is not shown again."
-        secret={secret}
-        onDone={() => {
-          close();
-          onDecided("The key is active.");
-        }}
-      />
-    );
-  }
   if (!open) {
     return (
       <div className="actions">
-        <span>Or, with the enrollment key file, approve here.</span>
+        <span>You need the enrollment key file.</span>
         <button className="secondary-button" onClick={() => setOpen(true)}>
           Approve in the browser
         </button>

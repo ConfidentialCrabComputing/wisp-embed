@@ -15,6 +15,11 @@ const done: Record<Decision, string> = {
   remove: "Removed",
 };
 
+const confirmStyles: Record<Decision, string> = {
+  approve: "cta-button",
+  remove: "danger-solid",
+};
+
 const questions: Record<Decision, string> = {
   approve: "Approve",
   remove: "Remove the access of",
@@ -104,7 +109,7 @@ export function MemberDecisionButtons({
           {questions[confirming]} {name} (<code>{userID}</code>)?
         </span>
         <button
-          className="danger-solid"
+          className={confirmStyles[confirming]}
           disabled={busy}
           onClick={() => void decide(signing, userID, confirming)}
         >
@@ -141,6 +146,65 @@ export function MemberDecisionButtons({
         <span className="error" role="alert">
           {failure}
         </span>
+      )}
+    </div>
+  );
+}
+
+export function SelfApproval({
+  connection,
+  memberUserID,
+  onApproved,
+}: {
+  connection: SignedConnection;
+  memberUserID: string;
+  onApproved: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [signing, setSigning] = useState<Signing>();
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string>();
+
+  async function approve(): Promise<void> {
+    if (!signing) {
+      return;
+    }
+    setBusy(true);
+    setFailure(undefined);
+    const outcome = await decideMember(signing, { memberUserID, decision: "approve" });
+    setBusy(false);
+    if (outcome.kind !== "ok") {
+      setFailure(signedFailureMessage(outcome));
+      return;
+    }
+    onApproved();
+  }
+
+  if (!open) {
+    return (
+      <button className="secondary-button" onClick={() => setOpen(true)}>
+        I hold the enrollment key
+      </button>
+    );
+  }
+  return (
+    <div className="member-access">
+      <SignerFields
+        connection={connection}
+        keyLabel="Enrollment key file"
+        onSigning={setSigning}
+      />
+      <button
+        className="cta-button"
+        disabled={!signing || busy}
+        onClick={() => void approve()}
+      >
+        Approve me
+      </button>
+      {failure && (
+        <p className="error" role="alert">
+          {failure}
+        </p>
       )}
     </div>
   );

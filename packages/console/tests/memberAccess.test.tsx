@@ -98,6 +98,7 @@ vi.mock("@clerk/react", () => ({
 }));
 
 const { MembersScreen } = await import("../src/membersScreen.js");
+const { SelfApproval } = await import("../src/memberAccess.js");
 
 afterEach(() => {
   cleanup();
@@ -158,6 +159,9 @@ describe("approving and removing Members in the browser", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(inner).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Approve Bob" }));
+    expect(screen.getByRole("button", { name: "Confirm" }).className).toBe(
+      "cta-button",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByText("Approved")).toBeTruthy();
     const approval = signedDecision(inner, 0, key.publicKey);
@@ -170,6 +174,9 @@ describe("approving and removing Members in the browser", () => {
       screen.getByRole("button", { name: "Remove access of Ada L" }),
     );
     expect(screen.getByText(/Remove the access of Ada L/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Confirm" }).className).toBe(
+      "danger-solid",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByText("Removed")).toBeTruthy();
     const removal = signedDecision(inner, 1, key.publicKey);
@@ -258,5 +265,28 @@ describe("the Clerk Member management next to the browser approval", () => {
     await vi.waitFor(() => expect(clerk.revoke).toHaveBeenCalled());
     fireEvent.click(screen.getByRole("tab", { name: /Members/ }));
     expect(screen.getByText("Bob")).toBeTruthy();
+  });
+});
+
+describe("a Member who waits for approval and holds the enrollment key", () => {
+  it("approves themself with the key file, and reports a refusal", async () => {
+    const onApproved = vi.fn();
+    const inner = answering(401, { error: "unauthenticated" });
+    render(<SelfApproval connection={connectionOf(inner)} memberUserID="user_Me" onApproved={onApproved} />);
+    fireEvent.click(screen.getByRole("button", { name: "I hold the enrollment key" }));
+    const approve = screen.getByRole("button", { name: "Approve me" }) as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    const key = cliKeyFile();
+    await fillSigner(within(document.body), "Enrollment key file", key.file, wispOrganizationID);
+    fireEvent.click(approve);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(onApproved).not.toHaveBeenCalled();
+    inner.mockResolvedValue(new Response(null, { status: 204 }));
+    fireEvent.click(approve);
+    await vi.waitFor(() => expect(onApproved).toHaveBeenCalledOnce());
+    const approval = signedDecision(inner, 1, key.publicKey);
+    expect(approval.sent).toMatchObject({ memberUserID: "user_Me", decision: "approve" });
+    expect(approval.valid).toBe(true);
+    expectNoPrivateKey(inner, [key.pem]);
   });
 });

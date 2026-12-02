@@ -8,6 +8,7 @@ export interface LinkInBrowserProps {
   connection: SignedConnection;
   clerkOrganizationID: string;
   memberUserID: string;
+  initialOrganizationID?: string;
   onLinked: () => void;
 }
 
@@ -15,9 +16,10 @@ export function LinkInBrowser({
   connection,
   clerkOrganizationID,
   memberUserID,
+  initialOrganizationID,
   onLinked,
 }: LinkInBrowserProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOrganizationID !== undefined);
   const [signing, setSigning] = useState<Signing>();
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -57,6 +59,7 @@ export function LinkInBrowser({
       <SignerFields
         connection={connection}
         keyLabel="Enrollment key file"
+        initialOrganizationID={initialOrganizationID}
         onSigning={setSigning}
       />
       <dl className="key-facts">

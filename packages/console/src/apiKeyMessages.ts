@@ -1,6 +1,5 @@
 import { assistantName } from "./assistantLookup.js";
 import type { AssistantLookup } from "./assistantLookup.js";
-import { formatDateTime } from "./formatting.js";
 import type { APIKey, Outcome } from "./managementAPI.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
@@ -57,10 +56,7 @@ export function keyState(key: APIKey): string {
   if (key.state === "active") {
     return "Active";
   }
-  if (!key.pendingUntil) {
-    return "Pending approval";
-  }
-  return `Pending approval, expires ${formatDateTime(key.pendingUntil)}`;
+  return "Pending approval";
 }
 
 export function keyReach(lookup: AssistantLookup, key: APIKey): string {

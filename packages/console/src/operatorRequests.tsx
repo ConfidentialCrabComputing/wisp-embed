@@ -177,7 +177,7 @@ export function OperatorRequests({
     <section className="operator-requests" aria-label="Requests">
       <h2>Requests</h2>
       <p className="helper-text">
-        Organizations that a customer's <code>init</code> asked for. Their first
+        Organizations that customers asked for. Their first
         API key works once you approve them.
       </p>
       {requests.length === 0 && (

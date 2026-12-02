@@ -7,7 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { lastFullAccessKey } from "../src/apiKeyMessages.js";
 import { APIKeysScreen } from "../src/apiKeysScreen.js";
 import { formatDateTime } from "../src/formatting.js";
@@ -117,7 +117,7 @@ describe("the API keys screen", () => {
       ),
     ).toBeTruthy();
     expect(within(rows[1] as HTMLElement).getByText("Active")).toBeTruthy();
-    expect(screen.getByText(/With the CLI, the secret goes only to that machine/)).toBeTruthy();
+    expect(screen.getByText(/The secret shows once, after the approval/)).toBeTruthy();
     const buttons = screen
       .getAllByRole("button")
       .map((button) => button.textContent);
@@ -270,7 +270,8 @@ describe("the API keys screen", () => {
     const client = keyService(stored);
     renderScreen(client);
     const row = (await screen.findByText("Requested")).closest("tr") as HTMLElement;
-    expect(within(row).getByText(`Pending approval, expires ${formatDateTime(pendingUntil)}`)).toBeTruthy();
+    expect(within(row).getByText("Pending approval")).toBeTruthy();
+    expect(within(row).getByText(`Expires ${formatDateTime(pendingUntil)}`).tagName).toBe("SMALL");
     expect(within(row).getByText("Ada Lovelace")).toBeTruthy();
     expect(within(row).queryByRole("button", { name: /Revoke/ })).toBeNull();
     fireEvent.click(within(row).getByRole("button", { name: "Cancel request Requested" }));
@@ -279,20 +280,15 @@ describe("the API keys screen", () => {
     expect(revokes(client).map((request) => request.path)).toEqual(["/v1/api-keys/k5"]);
   });
 
-  it("shows and copies the approve command of a pending key again", async () => {
-    const writeText = vi.fn(async () => undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
+  it("opens the approval of a pending key again, with no command", async () => {
     renderScreen(keyService([...keys(), pendingKey()]));
-    fireEvent.click(await screen.findByRole("button", { name: "Approve command for Requested" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve Requested" }));
     const panel = screen.getByRole("status");
-    expect(within(panel).getByText("npx @usewisp/embed-server approve k5")).toBeTruthy();
     expect(panel.textContent).toContain(formatDateTime(pendingUntil));
-    fireEvent.click(within(panel).getByRole("button", { name: "Copy" }));
-    await within(panel).findByText("Copied");
-    expect(writeText).toHaveBeenCalledWith("npx @usewisp/embed-server approve k5");
+    expect(window.document.body.textContent).not.toMatch(/npx|embed-server/);
     fireEvent.click(within(panel).getByRole("button", { name: "Done" }));
-    expect(screen.queryByText("npx @usewisp/embed-server approve k5")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Approve command for Widget" })).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve Widget" })).toBeNull();
   });
 
   it("keeps the last active full-access key even when a pending full-access key exists", async () => {

@@ -30,9 +30,11 @@ interface Created extends RequestedOrganization {
 export function CreateOrganization({
   connection,
   onClose,
+  onCreated,
 }: {
   connection: SignedConnection;
   onClose: () => void;
+  onCreated?: (organizationID: string) => void;
 }) {
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string>();
@@ -80,6 +82,9 @@ export function CreateOrganization({
   }
 
   function done(): void {
+    if (created) {
+      onCreated?.(created.organizationID);
+    }
     setCreated(undefined);
     generation.clear();
     onClose();

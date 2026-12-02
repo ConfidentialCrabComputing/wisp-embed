@@ -50,6 +50,7 @@ describe("the Wisp Organization ID in the signing flows", () => {
       <ApproveInBrowser
         connection={{ ...connectionOf(inner), readOrganization }}
         keyID={keyID}
+        onApproved={vi.fn()}
         onDecided={vi.fn()}
       />,
     );

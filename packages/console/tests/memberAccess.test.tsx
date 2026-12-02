@@ -154,8 +154,9 @@ describe("approving and removing Members in the browser", () => {
     const key = await openMembers(inner);
     expect(screen.getByRole("button", { name: "Approve cy@acme.test" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve Member" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy user_Bob" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Approve Bob" }));
-    expect(screen.getByText("user_Bob")).toBeTruthy();
+    expect(screen.getByText(/Approve Bob \(/).textContent).toContain("user_Bob");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(inner).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Approve Bob" }));

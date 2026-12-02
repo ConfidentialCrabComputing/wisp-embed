@@ -95,7 +95,7 @@ npx @usewisp/embed-server@<version> recovery-key
 `rotate` makes a new enrollment key pair, and writes its private key over `enrollment-key.pem` only after the service accepted it. With `--revoke-all`, the same step revokes every API key of the Organization, pending keys included. A full-access API key cannot replace the enrollment key. Tell the human which command to run:
 
 - Leaked API key: `npx @usewisp/embed-server@<version> rotate --revoke-all`. Then the backend enrolls again with the new private key, runs `checkOnlyKey`, and creates again the restricted keys it needs.
-- Leaked or lost enrollment private key: `npx @usewisp/embed-server@<version> rotate --recovery-private-key <file> --revoke-all`, with the recovery private key in `<file>`. Then the backend enrolls again as above.
+- Leaked or lost enrollment private key: `npx @usewisp/embed-server@<version> rotate --recovery-private-key <file> --revoke-all`, with the recovery private key in `<file>`. Then the backend enrolls again as above, and the human runs `link-console` again with the new key: the rotation does not remove the Members or the Console link that a thief may have approved. `link-console` replaces the link and removes every approved Member except the one it names; the human then approves the other Members again.
 - Lost enrollment key and lost recovery key: stop and tell the human; they create a new Organization with `init` in a new folder.
 - A Session Token minted with a leaked key before the rotation still works for up to 15 minutes.
 
@@ -111,7 +111,7 @@ Add `POST /api/wisp/session-token` (any path works) behind the project's existin
 
 Members use the Console at `https://embed.usewisp.io` with the human's own Clerk Organization. Wisp cannot link a Clerk Organization or add a Member: only the enrollment key does. Give the human these commands; they run them on the trusted machine.
 
-1. The human signs in to the Console, creates a Clerk Organization, and copies the `link-console` command that the Console shows.
+1. The human signs in to the Console, creates a Clerk Organization, and copies the Clerk Organization ID and Clerk user ID that **Link this Organization** shows.
 2. `npx @usewisp/embed-server@<version> link-console <clerkOrganizationID> --member <clerkUserID>` links the Clerk Organization and approves that user as the first Member. It replaces any former link and its approved Members.
 3. Each later Member joins the Clerk Organization and gets 403 `memberPendingApproval` until the human runs `npx @usewisp/embed-server@<version> approve-member <clerkUserID>`. `remove-member <clerkUserID>` removes a Member.
 
@@ -441,7 +441,7 @@ Service URL: `https://api.embed.usewisp.io`.
 
 | Method and path | Answer |
 |---|---|
-| `GET /v1/organization` | `{ organizationID, name }` |
+| `GET /v1/organization` | `{ organizationID, name, hasRecoveryKey }` |
 | `GET /v1/models` | `{ models: [{ modelID, label, default, images, price, regions }] }` |
 | `POST /v1/assistants` | 201 `{ assistantID, … }` |
 | `GET /v1/assistants`, `GET /v1/assistants/{assistantID}` | The Assistants and their documents |

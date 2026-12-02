@@ -18,7 +18,8 @@ export interface EnrollmentKeys extends CredentialKeys {
 export type Enrollment =
   | { organizationID: string; apiKey: CreatedAPIKey }
   | "unauthenticated"
-  | "enrollmentReplayed";
+  | "enrollmentReplayed"
+  | "organizationPendingApproval";
 
 export async function enroll(
   pool: pg.Pool,

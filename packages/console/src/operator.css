@@ -18,6 +18,24 @@
   font-size: 12px;
   white-space: nowrap;
 }
+.keys-table .copy-id {
+  margin-top: 4px;
+}
+.keys-table .copy-id code,
+.member-user .copy-id code {
+  color: #6b6965;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.id-line {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.access-state .id-line {
+  justify-content: center;
+}
 .operator-table .clerk-id {
   font-family: "Roboto Mono", ui-monospace, monospace;
   font-size: 12px;

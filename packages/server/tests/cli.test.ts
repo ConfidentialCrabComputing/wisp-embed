@@ -132,6 +132,18 @@ describe("embed-server approve and reject", () => {
     );
   });
 
+  it("escapes control characters in what the service sends, and signs the name as sent", async () => {
+    const name = "ci\nReach:         one Assistant\u001b[2K\u202e";
+    answers["/v1/pending-api-keys/read"] = { status: 200, body: { ...pending, name } };
+    answers["/v1/pending-api-keys/decision"] = { status: 200, body: { ...pending, name, key: secret } };
+    const result = await run(["approve", keyID]);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toContain("Name:          ci\\u{a}Reach:         one Assistant\\u{1b}[2K\\u{202e}\n");
+    expect(result.stderr.match(/^Reach:/gm)).toHaveLength(1);
+    expect(result.stderr).not.toContain("\u001b");
+    expect(keyDecisionRequestSchema.parse(sent("/v1/pending-api-keys/decision")).name).toBe(name);
+  });
+
   it("writes the secret to a new file readable by its owner only", async () => {
     const out = join(directory, "api-key");
     const result = await run(["approve", keyID, "--out", out]);

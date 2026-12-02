@@ -20,7 +20,15 @@ export function requestIDBytes(request: SignedRequest): Bytes {
   return Uint8Array.from(Buffer.from(request.requestID, "base64url"));
 }
 
-export type SignedOutcome<T> = T | "unauthenticated" | "requestReplayed";
+export type SignedRefusal = "unauthenticated" | "requestReplayed" | "organizationPendingApproval";
+
+export type SignedOutcome<T> = T | SignedRefusal;
+
+const signedRefusals: readonly unknown[] = ["unauthenticated", "requestReplayed", "organizationPendingApproval"];
+
+export function isSignedRefusal<T>(outcome: T | SignedRefusal): outcome is SignedRefusal {
+  return signedRefusals.includes(outcome);
+}
 
 
 interface SignerKeyRow {
@@ -142,6 +150,8 @@ function boundPublicKey(
  * a rotation replaced in the meantime is refused. A request ID is accepted
  * only within 300 seconds of its timestamp and recorded once, so a row older
  * than fifteen minutes can never stop a replay: the retention sweep prunes it.
+ * An Organization that waits for the Operator's approval is refused, except
+ * where allowPending is set, so its keys stay as the Operator compared them.
  */
 export async function withSignedRequest<T>(
   pool: pg.Pool,
@@ -151,6 +161,7 @@ export async function withSignedRequest<T>(
     signer: Signer;
     message: Uint8Array;
     lock: "FOR UPDATE" | "FOR NO KEY UPDATE";
+    allowPending?: true;
   },
   run: (client: pg.PoolClient) => Promise<T>,
 ): Promise<SignedOutcome<T>> {
@@ -178,8 +189,8 @@ export async function withSignedRequest<T>(
     return "unauthenticated";
   }
   return inTransaction(pool, async (client) => {
-    const locked = await client.query<SignerKeyRow>(
-      `SELECT ${columns} FROM organizations WHERE organization_id = $1 ${signed.lock}`,
+    const locked = await client.query<SignerKeyRow & { approved: boolean }>(
+      `SELECT ${columns}, approved_at IS NOT NULL AS "approved" FROM organizations WHERE organization_id = $1 ${signed.lock}`,
       [organizationID],
     );
     const lockedKey = locked.rows[0]?.publicKey;
@@ -189,6 +200,9 @@ export async function withSignedRequest<T>(
       !boundPublicKey(bindingKey, signer, organizationID, locked.rows[0])
     ) {
       return "unauthenticated";
+    }
+    if (!locked.rows[0]?.approved && !signed.allowPending) {
+      return "organizationPendingApproval";
     }
     const recorded = await client.query(
       "INSERT INTO enrollment_requests (request_id, organization_id) VALUES ($1, $2) ON CONFLICT (request_id) DO NOTHING RETURNING request_id",

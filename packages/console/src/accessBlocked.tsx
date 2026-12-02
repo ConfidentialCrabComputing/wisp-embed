@@ -2,6 +2,7 @@ import { useAuth } from "@clerk/react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { AccessRefusal } from "./accessRefusal.js";
+import { CopyID } from "./copyID.js";
 import { CreateOrganization } from "./createOrganization.js";
 import { LinkInBrowser } from "./linkInBrowser.js";
 import { SelfApproval } from "./memberAccess.js";
@@ -47,7 +48,10 @@ export function AccessBlocked({
         <p>
           The person who holds this Organization's enrollment key approves
           each Member. Ask them to approve you in the Members screen of the
-          Console.
+          Console, and give them your Clerk user ID.
+        </p>
+        <p className="id-line">
+          Your Clerk user ID <CopyID value={member} />
         </p>
         <SelfApproval
           connection={connection}

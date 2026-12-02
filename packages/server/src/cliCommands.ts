@@ -23,18 +23,25 @@ async function intoFile<T>(path: string, work: () => Promise<T>, secretOf: (resu
   return result;
 }
 
+function shown(text: string): string {
+  return text.replace(
+    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
+    (character) => `\\u{${character.codePointAt(0)?.toString(16)}}`,
+  );
+}
+
 function describe(pending: PendingKey): string {
   let reach = "every Assistant (full access)";
   if (pending.assistantIDs !== null) {
-    reach = `these Assistants: ${pending.assistantIDs.join(", ")}`;
+    reach = `these Assistants: ${pending.assistantIDs.map(shown).join(", ")}`;
   }
   return [
-    `Key ID:        ${pending.keyID}`,
-    `Name:          ${pending.name}`,
+    `Key ID:        ${shown(pending.keyID)}`,
+    `Name:          ${shown(pending.name)}`,
     `Reach:         ${reach}`,
-    `Requested by:  ${pending.createdByMember ?? "unknown"} (Clerk user ID)`,
-    `Requested at:  ${pending.createdAt}`,
-    `Expires at:    ${pending.pendingUntil}`,
+    `Requested by:  ${shown(pending.createdByMember ?? "unknown")} (Clerk user ID)`,
+    `Requested at:  ${shown(pending.createdAt)}`,
+    `Expires at:    ${shown(pending.pendingUntil)}`,
   ].join("\n");
 }
 

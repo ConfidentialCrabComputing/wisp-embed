@@ -15,7 +15,8 @@ import {
 import type { Hono } from "hono";
 import type pg from "pg";
 import { enroll, rotateEnrollmentKey } from "./enrollment.js";
-import { enrollmentPublicKeyField, requestIDBytes, withSignedRequest } from "./signedRequests.js";
+import { enrollmentPublicKeyField, isSignedRefusal, requestIDBytes, withSignedRequest } from "./signedRequests.js";
+import type { SignedRefusal } from "./signedRequests.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import { decidePendingKey, readPendingKey } from "./pendingKeys.js";
 import type { Keyring } from "./rootKey.js";
@@ -23,10 +24,13 @@ import type { Keyring } from "./rootKey.js";
 function refusal(
   http: Http,
   context: AppContext,
-  outcome: "unauthenticated" | "requestReplayed",
+  outcome: SignedRefusal,
 ): Response {
   if (outcome === "requestReplayed") {
     return http.fail(context, 409, outcome);
+  }
+  if (outcome === "organizationPendingApproval") {
+    return http.fail(context, 403, outcome);
   }
   return http.fail(context, 401, outcome);
 }
@@ -54,6 +58,9 @@ export function registerEnrollmentRoutes(
     if (enrolled === "enrollmentReplayed") {
       return http.fail(context, 409, enrolled);
     }
+    if (enrolled === "organizationPendingApproval") {
+      return http.fail(context, 403, enrolled);
+    }
     return http.reply(context, 201, enrolled);
   });
   app.post(pendingKeyReadPath, http.limitBody(), async (context) => {
@@ -74,7 +81,7 @@ export function registerEnrollmentRoutes(
       (client) =>
         readPendingKey(client, keyring, request.organizationID, request.keyID),
     );
-    if (read === "unauthenticated" || read === "requestReplayed") {
+    if (isSignedRefusal(read)) {
       return refusal(http, context, read);
     }
     if (read === "apiKeyNotFound") {
@@ -100,7 +107,7 @@ export function registerEnrollmentRoutes(
       (client) =>
         decidePendingKey(client, dependencies, request.organizationID, request),
     );
-    if (decided === "unauthenticated" || decided === "requestReplayed") {
+    if (isSignedRefusal(decided)) {
       return refusal(http, context, decided);
     }
     if (decided === "apiKeyNotFound") {
@@ -143,7 +150,7 @@ export function registerEnrollmentRoutes(
       enrollmentBindingKey,
       request,
     );
-    if (rotated === "unauthenticated" || rotated === "requestReplayed") {
+    if (isSignedRefusal(rotated)) {
       return refusal(http, context, rotated);
     }
     if (rotated === "recoveryKeyLocked") {

@@ -22,7 +22,7 @@ import {
   createTestKey,
   testDocument,
 } from "../helpers/api.js";
-import { approvePendingKey, readPendingKey } from "@usewisp/embed-server/keyApproval";
+import { readPendingKey } from "@usewisp/embed-server/keyApproval";
 import { startConsoleService } from "../helpers/consoleService.js";
 import type { ConsoleService } from "../helpers/consoleService.js";
 import { signerOptions } from "../helpers/keyApproval.js";
@@ -168,26 +168,34 @@ describe("the Console's API keys against the service", () => {
     ).toBe(200);
   }, 60_000);
 
-  it("requests a key as a Member with no secret, which works only once the enrollment key approves it", async () => {
+  it("requests a key as a Member with no secret, which works only once the enrollment key approves it in the browser", async () => {
     const { url } = service.stack.service;
-    const owner = signerOptions(url, service.stack.organization.organizationID, service.stack.organization.enrollmentPrivateKey);
     open("/api-keys");
     fireEvent.click(await screen.findByRole("button", { name: "Request key" }, { timeout: 10_000 }));
     const form = within(screen.getByRole("form", { name: "Request an API key" }));
     fireEvent.change(form.getByRole("textbox"), { target: { value: "console-made" } });
     fireEvent.click(form.getByRole("button", { name: "Request key" }));
-    const command = await find(/^npx @usewisp\/embed-server approve /);
-    const keyID = String(command.textContent).split(" ").at(-1) ?? "";
-    await waitFor(() => expect(within(row("console-made")).getByText(/^Pending approval, expires/)).toBeTruthy());
+    const panel = within((await find(/waits for approval/)).closest("[role=status]") as HTMLElement);
+    const keyID = String(panel.getByRole("button", { name: /^Copy / }).getAttribute("aria-label")).replace("Copy ", "");
+    await waitFor(() => expect(within(row("console-made")).getByText(/^Expires /)).toBeTruthy());
     expect(document.body.textContent).not.toContain("wek_");
-    const pending = await readPendingKey(owner, keyID);
-    expect(pending).toMatchObject({ name: "console-made", assistantIDs: null, createdByMember: expect.stringMatching(/^user_/) });
-    const approved = await approvePendingKey(owner, pending);
-    expect((await call(url, "GET", "/v1/assistants", { key: approved.key })).status).toBe(200);
+    fireEvent.click(panel.getByRole("button", { name: "Approve in the browser" }));
+    const approval = within(screen.getByRole("generic", { name: "Approve in the browser" }));
+    const pem = service.stack.organization.enrollmentPrivateKey;
+    fireEvent.change(await approval.findByLabelText("Enrollment key file", undefined, { timeout: 10_000 }), {
+      target: { files: [new File([pem], "enrollment-key.pem")] },
+    });
+    await approval.findByText(/Key fingerprint/);
+    fireEvent.click(approval.getByRole("button", { name: "Read the request" }));
+    expect(await approval.findByText(keyID, undefined, { timeout: 10_000 })).toBeTruthy();
+    expect(approval.getByText(/^user_/)).toBeTruthy();
+    fireEvent.click(approval.getByRole("button", { name: "Approve" }));
+    const secret = String((await find(/^wek_/)).textContent);
+    expect((await call(url, "GET", "/v1/assistants", { key: secret })).status).toBe(200);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
     await waitFor(() => expect(within(row("console-made")).getByText("Active")).toBeTruthy());
-    expect(document.body.textContent).not.toContain(approved.key);
+    expect(document.body.textContent).not.toContain(secret);
     expect((await call(url, "DELETE", `/v1/api-keys/${keyID}`, { key: service.stack.key })).status).toBe(204);
   }, 60_000);
 

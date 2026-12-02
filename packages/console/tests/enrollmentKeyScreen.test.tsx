@@ -76,6 +76,21 @@ async function downloaded(downloads: Downloads, fileName: string) {
 }
 
 describe("setting the recovery key in the browser", () => {
+  it("offers no recovery key form when the Organization already has a recovery key", async () => {
+    const readOrganization = vi.fn(async () => ({
+      kind: "ok" as const,
+      value: { organizationID: wispOrganizationID, name: "Acme", hasRecoveryKey: true },
+    }));
+    render(
+      <EnrollmentKeyScreen
+        connection={{ ...connectionOf(answering(204)), readOrganization }}
+      />,
+    );
+    expect(await screen.findByText(/This Organization has a recovery key/)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Set the recovery key" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Replace the enrollment key" })).toBeTruthy();
+  });
+
   it("signs with the enrollment key, after the new recovery key is downloaded", async () => {
     const downloads = captureDownloads();
     const inner = answering(204);

@@ -306,8 +306,8 @@ describe("an Organization request", () => {
         },
       }),
     ).toMatchObject(inUse);
-    const rotation = signedRotation(keys.enrollment.privateKey, { organizationID: (await send(requestFor(keys))).body.organizationID }, { signer: "enrollment", enrollmentPublicKey: pair.publicKey, revokeAllKeys: false });
-    expect(await call(stack.service.url, "POST", enrollmentRotationPath, { body: rotation })).toMatchObject(inUse);
+    const pendingRotation = signedRotation(keys.enrollment.privateKey, { organizationID: (await send(requestFor(keys))).body.organizationID }, { signer: "enrollment", enrollmentPublicKey: pair.publicKey, revokeAllKeys: false });
+    expect(await call(stack.service.url, "POST", enrollmentRotationPath, { body: pendingRotation })).toMatchObject({ status: 403, body: { error: "organizationPendingApproval" } });
     const approvedKeys = requestKeys();
     const pending = await send(requestFor(approvedKeys));
     await call(
@@ -318,6 +318,8 @@ describe("an Organization request", () => {
     );
     const afterApproval = await send(requestFor(approvedKeys));
     expect(afterApproval).toMatchObject({ status: 200, body: pending.body });
+    const rotation = signedRotation(approvedKeys.enrollment.privateKey, { organizationID: pending.body.organizationID }, { signer: "enrollment", enrollmentPublicKey: pair.publicKey, revokeAllKeys: false });
+    expect(await call(stack.service.url, "POST", enrollmentRotationPath, { body: rotation })).toMatchObject(inUse);
     expect(await send(requestFor({ ...approvedKeys, apiKeySecret: randomBytes(32).toString("base64url") }))).toMatchObject(inUse);
   });
 

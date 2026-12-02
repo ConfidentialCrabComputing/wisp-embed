@@ -77,6 +77,7 @@ export interface Usage {
 export interface WispOrganization {
   organizationID: string;
   name: string;
+  hasRecoveryKey: boolean;
 }
 
 export interface ManagementAPI {

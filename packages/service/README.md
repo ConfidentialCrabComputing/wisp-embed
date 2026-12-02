@@ -45,7 +45,7 @@ No operator route links a Clerk Organization or approves a Member: only the enro
 - refuses with 429 `tooManyOrganizationRequests` when 20 pending Organizations were created in the last hour. A retry does not count;
 - creates, in one transaction, the Organization with no approval and a monthly token limit of 0, binds both public keys, creates the first full-access key (name `init` and the first 16 characters of the request ID) from the secret, stored as a verifier only, and records the request ID (409 `requestReplayed` on a replay). It answers 201 `{organizationID, keyID}`; the API key is `wek_<keyID>_<secret>`.
 
-The secret is never stored, logged or answered. Until the Operator approves the Organization, its API keys and its Members get 403 `organizationPendingApproval` (after the key's verifier matched: a wrong key stays 401), so no Session Token can be minted. The signed routes (enrollment, pending keys, rotation, console link, Member decisions) work while the Organization is pending. The retention sweep deletes a pending Organization 30 days after its request, with all it holds.
+The secret is never stored, logged or answered. Until the Operator approves the Organization, its API keys and its Members get 403 `organizationPendingApproval` (after the key's verifier matched: a wrong key stays 401), so no Session Token can be minted. While the Organization is pending, every signed route except the Console link answers 403 `organizationPendingApproval`, so its keys stay as the Operator compared them. The retention sweep deletes a pending Organization 30 days after its request, with all it holds.
 
 ## Console link
 

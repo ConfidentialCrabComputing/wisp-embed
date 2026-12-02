@@ -32,7 +32,7 @@ npm install @usewisp/embed-react @usewisp/embed-sdk @usewisp/embed-protocol
 
 ## 1. Create the Organization, on a trusted machine
 
-Run `init` once, on a trusted machine of your team. It makes the keys that prove the Organization is yours, and asks Wisp for the Organization. `<version>` is the exact version of `@usewisp/embed-server` that your backend installed. Pin it, so that the code that makes and reads your private keys does not change without your decision.
+Run `init` once, on a trusted machine of your team. It makes the keys that prove the Organization is yours, and asks Wisp for the Organization. `<version>` is the exact version of `@usewisp/embed-server` that your backend installed. Pin it, so that the command itself does not change without your decision. The pin does not freeze the packages it depends on: a first `npx` run installs their newest versions in the allowed ranges.
 
 ```sh
 npx @usewisp/embed-server@<version> init --name "Acme"
@@ -116,7 +116,7 @@ npx @usewisp/embed-server@<version> recovery-key
 `rotate` makes a new enrollment key pair. It writes the new private key to `enrollment-key.pem.next`, and moves it over `enrollment-key.pem` only after the service accepted it. With `--revoke-all`, the same step revokes every API key of the Organization, pending keys included. A full-access API key cannot replace the enrollment key.
 
 - **Leaked API key:** run `npx @usewisp/embed-server@<version> rotate --revoke-all`. Then enroll the backend again with the new private key, run `checkOnlyKey`, and create again the restricted keys your backend needs.
-- **Leaked or lost enrollment private key:** run `npx @usewisp/embed-server@<version> rotate --recovery-private-key <file> --revoke-all`, with the recovery private key in `<file>`. Then enroll again as above. Without a recovery key, whoever holds a stolen enrollment key can set their own recovery key first.
+- **Leaked or lost enrollment private key:** run `npx @usewisp/embed-server@<version> rotate --recovery-private-key <file> --revoke-all`, with the recovery private key in `<file>`. Then enroll again as above. The rotation does not remove the Members or the Console link that the thief may have approved: run `link-console` again with the new key. It replaces the link and removes every approved Member except the one it names. Then approve the other Members again. Without a recovery key, whoever holds a stolen enrollment key can set their own recovery key first.
 - **Lost enrollment key and lost recovery key:** no command can save the Organization. Create a new one with `init` in a new folder.
 - A Session Token minted with a leaked key before the rotation still works for up to 15 minutes.
 
@@ -180,8 +180,8 @@ export async function setUpAssistants(apiKey: string): Promise<{ staging: string
 The Console uses your own Clerk Organization. Wisp cannot link a Clerk Organization to yours: only the enrollment key does it.
 
 1. Sign in to the Console with any account, and create a Clerk Organization from the Organization switcher.
-2. The Console shows **Link this Organization**, with a `link-console` command that holds your Clerk Organization ID and your own Clerk user ID.
-3. Run that command on the machine that holds the enrollment private key, with your pinned version:
+2. The Console shows **Link this Organization**, with your Clerk Organization ID and your own Clerk user ID. **Link in the browser** there does the link with your enrollment key file.
+3. Or, to keep the enrollment key off the browser, run this command on the machine that holds the enrollment private key, with your pinned version and those two IDs:
 
 ```sh
 npx @usewisp/embed-server@<version> link-console <clerkOrganizationID> --member <clerkUserID>

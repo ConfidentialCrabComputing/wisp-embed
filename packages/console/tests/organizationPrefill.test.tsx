@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { pendingKeyReadRequestSchema } from "@usewisp/embed-protocol/keyApproval";
@@ -25,7 +26,7 @@ afterEach(() => {
   cleanup();
 });
 
-const organization = { organizationID: wispOrganizationID, name: "Acme" };
+const organization = { organizationID: wispOrganizationID, name: "Acme", hasRecoveryKey: false };
 
 function reading(outcome: Outcome<WispOrganization>) {
   return vi.fn(async () => outcome);
@@ -85,7 +86,7 @@ describe("the Wisp Organization ID in the signing flows", () => {
       />,
     );
     const recovery = within(
-      screen.getByRole("region", { name: "Set the recovery key" }),
+      await screen.findByRole("region", { name: "Set the recovery key" }),
     );
     expect(
       await recovery.findByRole("textbox", { name: "Wisp Organization ID" }),
@@ -104,9 +105,10 @@ describe("the Wisp Organization ID in the signing flows", () => {
         }}
       />,
     );
-    expect(
-      (await screen.findAllByRole("textbox", { name: "Wisp Organization ID" }))
-        .length,
-    ).toBe(2);
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("textbox", { name: "Wisp Organization ID" }),
+      ).toHaveLength(2),
+    );
   });
 });

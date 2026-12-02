@@ -4,6 +4,7 @@ import type { AssistantLookup } from "./assistantLookup.js";
 import { ApproveInBrowser } from "./approveInBrowser.js";
 import { OneTimeSecret } from "./keySaving.js";
 import { Field } from "./formField.js";
+import { CopyID } from "./copyID.js";
 import { formatDateTime } from "./formatting.js";
 import type { ManagementAPI, RequestedAPIKey } from "./managementAPI.js";
 import type { SignedConnection } from "./signedRequests.js";
@@ -229,6 +230,9 @@ export function KeyRequestSent({
         <strong>{requested.name}</strong> waits for approval by the person who
         holds the Organization's enrollment key. The request expires on{" "}
         {formatDateTime(requested.pendingUntil)}, 24 hours after you sent it.
+      </p>
+      <p className="id-line">
+        Key ID <CopyID value={requested.keyID} />
       </p>
       <p>
         If you hold the enrollment key, approve it below. Otherwise, ask its

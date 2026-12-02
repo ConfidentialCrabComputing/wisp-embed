@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -266,7 +267,7 @@ describe("the onboarding entries in the Console", () => {
     expect(window.location.pathname).toBe("/enrollment-key");
     expect(await screen.findByRole("region", { name: "Set the recovery key" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Replace the enrollment key" })).toBeTruthy();
-    expect((await screen.findAllByText("Acme Wisp")).length).toBe(2);
+    await waitFor(() => expect(screen.getAllByText("Acme Wisp")).toHaveLength(2));
     expect(screen.queryByRole("textbox", { name: "Wisp Organization ID" })).toBeNull();
     fireEvent.click(
       within(screen.getByRole("navigation", { name: "Console" })).getByRole(

@@ -206,14 +206,16 @@ describe("the Operator's view of Organization requests", () => {
     expect(withItsOwnKey.status).toBe(401);
   });
 
-  it("rejects a pending Organization and deletes everything it holds", async () => {
+  it("refuses the signed routes of a pending Organization except the link, then rejects it and deletes everything it holds", async () => {
     const requested = await requestOrganization();
-    const enrolled = await enroll({
-      serviceURL: stack.service.url,
-      organizationID: requested.organizationID,
-      privateKey: requested.keys.enrollment.privateKey,
-      verification: "off",
-    });
+    await expect(
+      enroll({
+        serviceURL: stack.service.url,
+        organizationID: requested.organizationID,
+        privateKey: requested.keys.enrollment.privateKey,
+        verification: "off",
+      }),
+    ).rejects.toMatchObject({ failure: { failure: "refused", httpStatus: 403 } });
     const link = signedConsoleLink(
       requested.keys.enrollment.privateKey,
       { organizationID: requested.organizationID },
@@ -231,15 +233,7 @@ describe("the Operator's view of Organization requests", () => {
       status: 403,
       body: { error: "organizationPendingApproval" },
     });
-    expect(
-      await call(stack.service.url, "GET", "/v1/assistants", {
-        key: enrolled.apiKey.key,
-      }),
-    ).toMatchObject({
-      status: 403,
-      body: { error: "organizationPendingApproval" },
-    });
-    expect(await rowCounts(requested.organizationID)).toEqual([1, 2, 3, 1]);
+    expect(await rowCounts(requested.organizationID)).toEqual([1, 1, 2, 1]);
     expect(
       (
         await asOperator(
@@ -249,11 +243,9 @@ describe("the Operator's view of Organization requests", () => {
       ).status,
     ).toBe(204);
     expect(await rowCounts(requested.organizationID)).toEqual([0, 0, 0, 0]);
-    for (const key of [requested.key, enrolled.apiKey.key]) {
-      expect(
-        await call(stack.service.url, "GET", "/v1/assistants", { key }),
-      ).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
-    }
+    expect(
+      await call(stack.service.url, "GET", "/v1/assistants", { key: requested.key }),
+    ).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
     expect(
       (
         await asOperator(

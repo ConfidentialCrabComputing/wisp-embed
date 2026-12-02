@@ -14,7 +14,7 @@ import type {
   RequestedAPIKey,
 } from "./managementAPI.js";
 import { formatDateTime } from "./formatting.js";
-import { KeyStateCell } from "./keyStateCell.js";
+import { KeyNameCell, KeyStateCell } from "./keyStateCell.js";
 import type { SignedConnection } from "./signedRequests.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
@@ -149,6 +149,7 @@ export function APIKeysScreen({
           <button
             className="quiet"
             aria-label={`Approve ${key.name}`}
+            disabled={requested !== undefined}
             onClick={() => showApproval(key)}
           >
             Approve
@@ -217,11 +218,7 @@ export function APIKeysScreen({
         <tbody>
           {keys.map((key) => (
             <tr key={key.keyID}>
-              <td>
-                <span className="key-name" title={key.name}>
-                  {key.name}
-                </span>
-              </td>
+              <KeyNameCell apiKey={key} />
               <td>{keyReach(lookup, key)}</td>
               <KeyStateCell apiKey={key} />
               <td className="key-creator">{creator(key)}</td>
@@ -273,6 +270,7 @@ export function APIKeysScreen({
       )}
       {requested && (
         <KeyRequestSent
+          key={requested.keyID}
           requested={requested}
           connection={connection}
           onDone={() => setRequested(undefined)}

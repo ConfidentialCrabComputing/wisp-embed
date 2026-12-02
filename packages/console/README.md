@@ -50,9 +50,9 @@ When the service refuses the signed-in Member for one of these reasons, the Cons
 
 | Service answer                      | State                                         | What it says                                                                                                                                                                                                          |
 | ----------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 403 `memberPendingApproval`         | Your access waits for approval                | The holder of the Organization's enrollment key approves each Member. It shows `npx @usewisp/embed-server approve-member <user ID>` with the signed-in user's Clerk user ID, and Copy.                                |
+| 403 `memberPendingApproval`         | Your access waits for approval                | The holder of the Organization's enrollment key approves each Member. It shows the signed-in user's Clerk user ID with Copy, and lets a Member who holds the enrollment key file approve themself. |
 | 403 `organizationPendingApproval`   | Wisp has not approved this Organization yet   | Wisp approves the request that `init` sent. There is nothing to do but wait.                                                                                                                                          |
-| 403 `clerkOrganizationNotLinked`    | Link this Organization                        | No Organization uses this Clerk Organization. It shows `npx @usewisp/embed-server link-console <org ID> --member <user ID>` with Copy, to run on the machine that holds the enrollment key. It approves the signed-in user as the first Member. |
+| 403 `clerkOrganizationNotLinked`    | Link this Organization                        | No Organization uses this Clerk Organization. It offers **Create a Wisp Organization**, and **Link in the browser**, which shows the Clerk Organization ID and the signed-in user ID and links them with the enrollment key file. It approves the signed-in user as the first Member. |
 
 ## Hosting
 

@@ -15,15 +15,19 @@ import { createHandshakeGate } from "./handshakeGate.js";
 import { requestOrganization } from "./organizationRequests.js";
 import type { OrganizationRequestAttempts } from "./organizationRequests.js";
 import type { Keyring } from "./rootKey.js";
-import { enrollmentPublicKeyField } from "./signedRequests.js";
+import { enrollmentPublicKeyField, isSignedRefusal } from "./signedRequests.js";
+import type { SignedRefusal } from "./signedRequests.js";
 
 function signedRefusal(
   http: Http,
   context: AppContext,
-  outcome: "unauthenticated" | "requestReplayed",
+  outcome: SignedRefusal,
 ): Response {
   if (outcome === "requestReplayed") {
     return http.fail(context, 409, outcome);
+  }
+  if (outcome === "organizationPendingApproval") {
+    return http.fail(context, 403, outcome);
   }
   return http.fail(context, 401, outcome);
 }
@@ -104,7 +108,7 @@ export function registerOnboardingRoutes(
       memberAuth,
       request,
     );
-    if (outcome === "unauthenticated" || outcome === "requestReplayed") {
+    if (isSignedRefusal(outcome)) {
       return signedRefusal(http, context, outcome);
     }
     if (outcome === "clerkOrganizationAlreadyLinked") {
@@ -121,7 +125,7 @@ export function registerOnboardingRoutes(
       return http.fail(context, 409, "memberAuthDisabled");
     }
     const outcome = await decideMember(pool, dependencies, memberAuth, request);
-    if (outcome === "unauthenticated" || outcome === "requestReplayed") {
+    if (isSignedRefusal(outcome)) {
       return signedRefusal(http, context, outcome);
     }
     if (outcome === "clerkOrganizationNotLinked") {

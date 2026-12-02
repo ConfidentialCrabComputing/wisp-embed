@@ -3,12 +3,12 @@ import { useState } from "react";
 import generalIcon from "./icons/773b2.svg";
 import membersIcon from "./icons/1bc39.svg";
 import searchIcon from "./icons/86b5f.svg";
-import profileIcon from "./icons/b0c6a.svg";
 import seatsIcon from "./icons/619c4.svg";
 import { formatCount, formatDate } from "./formatting.js";
 import { InvitePanel } from "./invitePanel.js";
 import { MemberAccessPanel, MemberDecisionButtons, useApprovedMembers } from "./memberAccess.js";
 import type { MembersScreenProps } from "./memberAccess.js";
+import { MemberUserCell } from "./memberUserCell.js";
 import { OrganizationGeneral } from "./organizationGeneral.js";
 import { RowActions } from "./rowActions.js";
 import type { Signing } from "./signedRequests.js";
@@ -157,18 +157,12 @@ export function MembersScreen({ connection }: MembersScreenProps) {
                 return (
                   <tr key={entry.id}>
                     <td>
-                      <div className="member-user">
-                        <span className="member-avatar">
-                          <img src={profileIcon} alt="" />
-                        </span>
-                        <span>
-                          <span className="member-name-row">
-                            <strong>{fullName}</strong>
-                            {currentUser && <span className="you-tag">You</span>}
-                          </span>
-                          <small>{data?.identifier}</small>
-                        </span>
-                      </div>
+                      <MemberUserCell
+                        name={fullName}
+                        identifier={data?.identifier}
+                        userID={data?.userId}
+                        currentUser={currentUser}
+                      />
                     </td>
                     <td>{formatDate(entry.createdAt)}</td>
                     <td>

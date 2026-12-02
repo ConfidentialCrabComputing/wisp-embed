@@ -13,7 +13,7 @@ await server.request({ method: "GET", path: "/v1/assistants" });                
 
 ## Command line: `embed-server`
 
-The package installs the `embed-server` command. Run it on the trusted machine that holds the enrollment private key (for `init`, the machine that will hold it), with `npx @usewisp/embed-server@<version> <command>` or `node_modules/.bin/embed-server <command>`. Pin `<version>`, so that the code that reads the private key does not change without your decision.
+The package installs the `embed-server` command. Run it on the trusted machine that holds the enrollment private key (for `init`, the machine that will hold it), with `npx @usewisp/embed-server@<version> <command>` or `node_modules/.bin/embed-server <command>`. Pin `<version>`, so that the command itself does not change without your decision. The pin does not freeze its dependencies: a first `npx` run installs their newest versions in the allowed ranges.
 
 | Command | What it does |
 |---|---|
@@ -43,7 +43,7 @@ The package installs the `embed-server` command. Run it on the trusted machine t
 
 **`init` after a lost answer.** When `enrollment-key.pem`, `recovery-key.pub` and `api-key-secret` are all in the directory and `organization.json` is not, `init` sends the same keys and secret again, and the service answers 200 with the same Organization ID and key ID. A directory that holds only some of these files, or an `organization.json`, is refused. The service answers 409 `enrollmentKeyInUse` when another Organization holds the enrollment key, 429 `tooManyOrganizationRequests` when it got too many requests in the last hour, and 409 `requestReplayed` for a request it already got. Send the fingerprint to Wisp over a channel you trust: Wisp compares it before it approves. A request that Wisp does not approve within 30 days is deleted.
 
-Without a Clerk link, `approve-member` and `remove-member` fail with 409 `clerkOrganizationNotLinked`. Check the requester before you approve: anyone who can act as a Member can request a key, Wisp included. If the key changed after the command read it, the service answers `pendingKeyChanged` and nothing changes. The command exits 0 on success, 1 on a refusal, a failure or a declined confirmation, and 2 on an unknown command. A refusal prints the service's `error` code.
+Until Wisp approves the Organization, every command that signs a request, except `link-console`, fails with 403 `organizationPendingApproval`. Without a Clerk link, `approve-member` and `remove-member` fail with 409 `clerkOrganizationNotLinked`. Check the requester before you approve: anyone who can act as a Member can request a key, Wisp included. If the key changed after the command read it, the service answers `pendingKeyChanged` and nothing changes. The command exits 0 on success, 1 on a refusal, a failure or a declined confirmation, and 2 on an unknown command. A refusal prints the service's `error` code.
 
 ## Key approval in code: `@usewisp/embed-server/keyApproval`
 

@@ -120,8 +120,10 @@ describe("the API keys screen", () => {
     expect(screen.getByText(/The secret shows once, after the approval/)).toBeTruthy();
     const buttons = screen
       .getAllByRole("button")
-      .map((button) => button.textContent);
+      .map((button) => button.textContent)
+      .filter((text) => text !== "Copy");
     expect(buttons).toEqual(["Reload list", "Request key", "Revoke", "Revoke", "Revoke", "Revoke"]);
+    expect(within(rows[1] as HTMLElement).getByRole("button", { name: `Copy ${keys()[0]?.keyID}` })).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(window.document.body.textContent).not.toMatch(/wisp_|secret:/i);
   });
@@ -280,14 +282,18 @@ describe("the API keys screen", () => {
     expect(revokes(client).map((request) => request.path)).toEqual(["/v1/api-keys/k5"]);
   });
 
-  it("opens the approval of a pending key again, with no command", async () => {
-    renderScreen(keyService([...keys(), pendingKey()]));
+  it("opens the approval of a pending key again with its key ID, and no other approval while it is open", async () => {
+    const second = apiKey({ keyID: "k6", name: "Second", state: "pending", pendingUntil });
+    renderScreen(keyService([...keys(), pendingKey(), second]));
     fireEvent.click(await screen.findByRole("button", { name: "Approve Requested" }));
     const panel = screen.getByRole("status");
     expect(panel.textContent).toContain(formatDateTime(pendingUntil));
+    expect(within(panel).getByRole("button", { name: "Copy k5" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Approve Second" })).toHaveProperty("disabled", true);
     expect(window.document.body.textContent).not.toMatch(/npx|embed-server/);
     fireEvent.click(within(panel).getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("button", { name: "Approve Second" })).toHaveProperty("disabled", false);
     expect(screen.queryByRole("button", { name: "Approve Widget" })).toBeNull();
   });
 

@@ -75,7 +75,7 @@ export async function linkConsoleFor(
     return await withSignedRequest(
       pool,
       keys.enrollmentBindingKey,
-      { request, signer: "enrollment", message, lock: "FOR UPDATE" },
+      { request, signer: "enrollment", message, lock: "FOR UPDATE", allowPending: true },
       async (client) => {
         await linkConsole(
           client,

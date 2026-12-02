@@ -43,12 +43,14 @@ describe("API keys", () => {
       createdByMember: null,
       createdAt: expect.any(String),
       lastUsedAt: null,
+      state: "active",
+      pendingUntil: null,
       key: expect.stringMatching(/^wek_/),
     });
     const listed = await call<{ apiKeys: Record<string, unknown>[] }>(stack.service.url, "GET", "/v1/api-keys", { key: stack.key });
     const { key: _key, ...metadata } = created;
     const { key: _secret, ...enrolled } = stack.organization.apiKey;
-    expect(listed.body.apiKeys).toEqual([{ ...enrolled, createdByMember: null, lastUsedAt: expect.any(String) }, metadata]);
+    expect(listed.body.apiKeys).toEqual([{ ...enrolled, createdByMember: null, lastUsedAt: expect.any(String), state: "active", pendingUntil: null }, metadata]);
     const secret = secretOf(created.key);
     const reads = [
       listed,

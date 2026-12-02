@@ -19,11 +19,15 @@ function b64uOfLength(length: number) {
 
 export const enrollmentPublicKeySchema = b64uOfLength(enrollmentPublicKeyBytes);
 
-export const enrollmentRequestSchema = z.strictObject({
+export const signedRequestFields = {
   organizationID: z.uuid().regex(/^[0-9a-f-]+$/, { message: "Must be a lowercase UUID" }),
   requestID: b64uOfLength(enrollmentRequestIDBytes),
   timestamp: z.int().min(0),
   signature: b64uOfLength(enrollmentSignatureBytes),
+};
+
+export const enrollmentRequestSchema = z.strictObject({
+  ...signedRequestFields,
   name: z
     .string()
     .min(1)

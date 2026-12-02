@@ -7,6 +7,7 @@ import type { Keyring } from "./rootKey.js";
 export const sweepRoute = "retention sweep";
 
 const expiredEnrollmentRequests = "DELETE FROM enrollment_requests WHERE created_at < now() - interval '15 minutes'";
+const expiredPendingKeys = "DELETE FROM api_keys WHERE pending_until < now()";
 export const sweepPoolOptions: PoolOptions = { max: 1, statementTimeoutMs: 120_000, queryTimeoutMs: 130_000 };
 const batchSize = 500;
 const statementTimedOut = "57014";
@@ -26,10 +27,12 @@ const idleLongerThanMinutesInFirstValue = `${lastMessageOrCreation} < now() - ma
  * Assistant that cannot be read or whose deletions fail is reported and the
  * sweep goes on with the next one, so it never holds back the others.
  * Enrollment request IDs older than fifteen minutes can no longer stop a
- * replay, so the sweep deletes them for every Organization first.
+ * replay, and a pending API key past its 24 hours can no longer be approved,
+ * so the sweep deletes them for every Organization first.
  */
 export async function sweepRetention(db: Queryable, keyring: Keyring, report: (outcome: SweepOutcome) => void): Promise<void> {
   await db.query(expiredEnrollmentRequests);
+  await db.query(expiredPendingKeys);
   const candidates = await db.query<{ assistant_id: string }>(
     `SELECT a.assistant_id FROM assistants a WHERE EXISTS (SELECT 1 FROM conversations c WHERE c.assistant_id = a.assistant_id AND ${idleLongerThanMinutesInFirstValue})`,
     [minimumRetentionMinutes],

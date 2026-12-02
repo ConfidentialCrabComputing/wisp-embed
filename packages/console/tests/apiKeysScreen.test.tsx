@@ -7,9 +7,9 @@ import {
   within,
 } from "@testing-library/react";
 import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
-import { afterEach, describe, expect, it } from "vitest";
-import { lastFullAccessKey } from "../src/apiKeysScreen.js";
-import { KeysScreen } from "./keysScreenHost.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { lastFullAccessKey } from "../src/apiKeyMessages.js";
+import { APIKeysScreen } from "../src/apiKeysScreen.js";
 import { formatDateTime } from "../src/formatting.js";
 import type { APIKey } from "../src/managementAPI.js";
 import { createManagementAPI } from "../src/managementAPI.js";
@@ -62,7 +62,7 @@ function keyService(
 
 function renderScreen(client: FakeClient) {
   return render(
-    <KeysScreen
+    <APIKeysScreen
       api={createManagementAPI(client)}
       memberName={(userID) => (userID === "user_ada" && "Ada Lovelace") || userID}
     />,
@@ -76,6 +76,12 @@ function revokes(client: FakeClient): ManagementRequest[] {
 function revoke(name: string): void {
   fireEvent.click(screen.getByRole("button", { name: `Revoke ${name}` }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm revoke" }));
+}
+
+const pendingUntil = "2026-12-03T10:00:00.000Z";
+
+function pendingKey(): APIKey {
+  return apiKey({ keyID: "k5", name: "Requested", createdByMember: "user_ada", state: "pending", pendingUntil });
 }
 
 const keys = () => [
@@ -110,13 +116,12 @@ describe("the API keys screen", () => {
         formatDateTime("2026-01-01T00:00:00.000Z"),
       ),
     ).toBeTruthy();
-    expect(
-      screen.getByText(/shows a new key's secret once, right after you create it/),
-    ).toBeTruthy();
+    expect(within(rows[1] as HTMLElement).getByText("Active")).toBeTruthy();
+    expect(screen.getByText(/The Console never shows a key's secret/)).toBeTruthy();
     const buttons = screen
       .getAllByRole("button")
       .map((button) => button.textContent);
-    expect(buttons).toEqual(["Reload list", "Create key", "Revoke", "Revoke", "Revoke", "Revoke"]);
+    expect(buttons).toEqual(["Reload list", "Request key", "Revoke", "Revoke", "Revoke", "Revoke"]);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(window.document.body.textContent).not.toMatch(/wisp_|secret:/i);
   });
@@ -181,9 +186,7 @@ describe("the API keys screen", () => {
     await screen.findByTitle("Backend");
     revoke("Backend");
     expect(await screen.findByText(lastFullAccessKey)).toBeTruthy();
-    expect(lastFullAccessKey).toContain(
-      "Create another key that reaches every Assistant first",
-    );
+    expect(lastFullAccessKey).toContain("A pending key does not count.");
     expect(screen.getByTitle("Backend")).toBeTruthy();
   });
 
@@ -260,6 +263,82 @@ describe("the API keys screen", () => {
     expect(await screen.findByText("Revoked Widget.")).toBeTruthy();
     expect(screen.queryByText(/still in the list/)).toBeNull();
     expect(screen.queryByText("Widget")).toBeNull();
+  });
+
+  it("shows a pending key with its expiry, and cancels the request at once with DELETE", async () => {
+    const stored = [...keys(), pendingKey()];
+    const client = keyService(stored);
+    renderScreen(client);
+    const row = (await screen.findByText("Requested")).closest("tr") as HTMLElement;
+    expect(within(row).getByText(`Pending approval, expires ${formatDateTime(pendingUntil)}`)).toBeTruthy();
+    expect(within(row).getByText("Ada Lovelace")).toBeTruthy();
+    expect(within(row).queryByRole("button", { name: /Revoke/ })).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "Cancel request Requested" }));
+    expect(await screen.findByText("Cancelled the request for Requested.")).toBeTruthy();
+    expect(screen.queryByText("Requested")).toBeNull();
+    expect(revokes(client).map((request) => request.path)).toEqual(["/v1/api-keys/k5"]);
+  });
+
+  it("shows and copies the approve command of a pending key again", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    renderScreen(keyService([...keys(), pendingKey()]));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve command for Requested" }));
+    const panel = screen.getByRole("status");
+    expect(within(panel).getByText("npx @usewisp/embed-server approve k5")).toBeTruthy();
+    expect(panel.textContent).toContain(formatDateTime(pendingUntil));
+    fireEvent.click(within(panel).getByRole("button", { name: "Copy" }));
+    await within(panel).findByText("Copied");
+    expect(writeText).toHaveBeenCalledWith("npx @usewisp/embed-server approve k5");
+    fireEvent.click(within(panel).getByRole("button", { name: "Done" }));
+    expect(screen.queryByText("npx @usewisp/embed-server approve k5")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve command for Widget" })).toBeNull();
+  });
+
+  it("keeps the last active full-access key even when a pending full-access key exists", async () => {
+    const client = keyService([apiKey(), pendingKey()], (request) => {
+      if (request.method === "DELETE" && request.path.endsWith("/k1")) {
+        return json(409, { error: "lastFullAccessKey" });
+      }
+      return undefined;
+    });
+    renderScreen(client);
+    await screen.findByText("Requested");
+    revoke("Backend");
+    expect(await screen.findByText(lastFullAccessKey)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel request Requested" }));
+    expect(await screen.findByText("Cancelled the request for Requested.")).toBeTruthy();
+    expect(screen.getByTitle("Backend")).toBeTruthy();
+  });
+
+  it("reconciles an unknown cancellation with the list, and shows a refused one", async () => {
+    const stored = [pendingKey()];
+    let cancels = 0;
+    let listFails = false;
+    const client = keyService(stored, (request) => {
+      if (request.method === "DELETE") {
+        cancels += 1;
+        listFails = cancels === 3;
+        if (cancels === 1) {
+          return json(400, { error: "invalidRequest", issues: [] });
+        }
+        return { failure: "responseLost" };
+      }
+      return (request.path === "/v1/api-keys" && listFails && { failure: "responseLost" }) || undefined;
+    });
+    renderScreen(client);
+    const cancel = () => fireEvent.click(screen.getByRole("button", { name: "Cancel request Requested" }));
+    await screen.findByText("Requested");
+    cancel();
+    expect(await screen.findByText("The service did not cancel the request.")).toBeTruthy();
+    cancel();
+    expect(await screen.findByText("We could not confirm the cancellation of the request for Requested. The request is still in the list: cancel it again if you want to remove it.")).toBeTruthy();
+    cancel();
+    expect(await screen.findByText("We could not confirm whether the request for Requested was cancelled, and the list could not be reloaded. Select Reload list to check.")).toBeTruthy();
+    listFails = false;
+    stored.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
+    expect(await screen.findByText("Cancelled the request for Requested.")).toBeTruthy();
   });
 
   it("says when the keys cannot be loaded, and drops results after unmount", async () => {

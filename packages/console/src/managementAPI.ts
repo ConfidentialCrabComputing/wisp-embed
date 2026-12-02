@@ -44,10 +44,13 @@ export interface APIKey {
   createdByMember: string | null;
   createdAt: string;
   lastUsedAt: string | null;
+  state: "active" | "pending";
+  pendingUntil: string | null;
 }
 
-export interface CreatedAPIKey extends APIKey {
-  key: string;
+export interface RequestedAPIKey extends APIKey {
+  state: "pending";
+  pendingUntil: string;
 }
 
 export interface APIKeyRequest {
@@ -88,7 +91,9 @@ export interface ManagementAPI {
   ) => Promise<Outcome<KnowledgeFile>>;
   deleteFile: (assistantID: string, fileID: string) => Promise<Outcome<void>>;
   listAPIKeys: () => Promise<Outcome<APIKey[]>>;
-  createAPIKey: (request: APIKeyRequest) => Promise<Outcome<CreatedAPIKey>>;
+  requestAPIKey: (
+    request: APIKeyRequest,
+  ) => Promise<Outcome<RequestedAPIKey>>;
   revokeAPIKey: (keyID: string) => Promise<Outcome<void>>;
   readUsage: () => Promise<Outcome<Usage>>;
 }
@@ -230,11 +235,11 @@ export function createManagementAPI(
         { method: "GET", path: "/v1/api-keys" },
         (body) => (body as { apiKeys: APIKey[] }).apiKeys,
       ),
-    createAPIKey: (request) =>
+    requestAPIKey: (request) =>
       send(
         client,
         { method: "POST", path: "/v1/api-keys", body: request },
-        (body) => body as CreatedAPIKey,
+        (body) => body as RequestedAPIKey,
       ),
     revokeAPIKey: (keyID) =>
       send(

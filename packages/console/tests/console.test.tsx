@@ -88,9 +88,6 @@ vi.mock("@usewisp/embed-sdk/managementClient", () => ({
         if (request.path.startsWith("/v1/operator/usage")) {
           return Response.json({ month: "2026-11", rows: [] });
         }
-        if (request.path === "/v1/api-keys" && request.method === "POST") {
-          return Response.json({ keyID: "k1", name: "kept", assistantIDs: null, createdByMember: "user_a", createdAt: "2026-11-01T00:00:00.000Z", lastUsedAt: null, key: `wek_secret_of_${record.organizationID}` }, { status: 201 });
-        }
         if (request.path === "/v1/api-keys") {
           return Response.json({ apiKeys: [] });
         }
@@ -222,25 +219,6 @@ describe("the Console shell", () => {
       true,
     ]);
     expect(screen.getByText("Clerk sign-in to /assistants")).toBeTruthy();
-  });
-
-  it("keeps a new key's secret through an Organization switch, for its own Organization only, until Done", async () => {
-    window.history.replaceState(null, "", "/api-keys");
-    const view = render(<Console serviceURL="http://127.0.0.1:8787" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Create key" }));
-    const form = within(screen.getByRole("form", { name: "New API key" }));
-    fireEvent.change(form.getByLabelText("Name"), { target: { value: "kept" } });
-    fireEvent.click(form.getByRole("button", { name: "Create key" }));
-    expect(await screen.findByText("wek_secret_of_org_A")).toBeTruthy();
-    clerk.organizationID = "org_B";
-    view.rerender(<Console serviceURL="http://127.0.0.1:8787" />);
-    await screen.findByRole("button", { name: "Create key" });
-    expect(screen.queryByText("wek_secret_of_org_A")).toBeNull();
-    clerk.organizationID = "org_A";
-    view.rerender(<Console serviceURL="http://127.0.0.1:8787" />);
-    expect(await screen.findByText("wek_secret_of_org_A")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(screen.queryByText("wek_secret_of_org_A")).toBeNull();
   });
 
   it("switches to the Members screen without losing a draft", async () => {

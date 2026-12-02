@@ -90,6 +90,8 @@ export function CopilotHandlers({ api, navigate }: CopilotHandlersProps) {
         scope: keyScope(key.assistantIDs),
         createdAt: key.createdAt,
         lastUsedAt: key.lastUsedAt,
+        state: key.state,
+        pendingUntil: key.pendingUntil,
       })),
     };
   });

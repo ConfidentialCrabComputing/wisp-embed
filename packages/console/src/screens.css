@@ -198,11 +198,11 @@
 .key-reach .key-assistant {
   padding-left: 24px;
 }
-.key-secret {
+.key-request {
   display: grid;
   gap: 12px;
 }
-.key-secret code {
+.key-request code {
   font-family: "Roboto Mono", ui-monospace, monospace;
   font-size: 13px;
   word-break: break-all;

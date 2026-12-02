@@ -3,7 +3,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { requireOperator } from "./authentication.js";
 import { nameSchema, parseUUID } from "./fieldSchemas.js";
-import { enrollmentPublicKeyField } from "./enrollment.js";
+import { enrollmentPublicKeyField } from "./signedRequests.js";
 import type { Environment, Http } from "./http.js";
 import type { OperatorLogSink } from "./log.js";
 import { createOrganization, linkClerkOrganization, listOrganizations, setMonthlyTokenLimit } from "./organizations.js";

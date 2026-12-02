@@ -2,18 +2,19 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import type { AssistantLookup } from "./assistantLookup.js";
 import { Field } from "./formField.js";
-import type { CreatedAPIKey, ManagementAPI } from "./managementAPI.js";
+import { formatDateTime } from "./formatting.js";
+import type { ManagementAPI, RequestedAPIKey } from "./managementAPI.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
-export const memberKeyCreationDisabled =
-  "Key creation in the Console is off for this Organization. Your backend can turn it on, or ask your developers for a key.";
-export const uncertainKeyCreation =
-  "We could not confirm whether the key was created. The list was reloaded: check it, and revoke a key you do not recognize.";
+export const tooManyPendingKeys =
+  "This Organization already has 20 keys that wait for approval. Cancel a request, or ask the holder of the enrollment key to approve some, then try again.";
+export const uncertainKeyRequest =
+  "We could not confirm whether the request was sent. The list was reloaded: check it, and cancel a request you do not recognize.";
 
 export interface APIKeyCreateFormProps {
   api: ManagementAPI;
   lookup: AssistantLookup;
-  onCreated: (created: CreatedAPIKey) => void;
+  onRequested: (requested: RequestedAPIKey) => void;
   onUncertain: () => void;
   onCancel: () => void;
 }
@@ -41,7 +42,7 @@ function reachNote(lookup: AssistantLookup): string | undefined {
 export function APIKeyCreateForm({
   api,
   lookup,
-  onCreated,
+  onRequested,
   onUncertain,
   onCancel,
 }: APIKeyCreateFormProps) {
@@ -82,39 +83,40 @@ export function APIKeyCreateForm({
       assistantIDs = chosen;
     }
     setCreating(true);
-    const outcome = await api.createAPIKey({ name: name.trim(), assistantIDs });
+    const outcome = await api.requestAPIKey({ name: name.trim(), assistantIDs });
     setCreating(false);
     if (outcome.kind === "ok") {
-      onCreated(outcome.value);
+      onRequested(outcome.value);
       return;
     }
     if (outcome.kind === "invalid") {
       setFailure(outcome.issues.map((issue) => issue.message).join(" "));
       return;
     }
-    if (outcome.kind === "refused" && outcome.error === "memberKeyCreationDisabled") {
-      setFailure(memberKeyCreationDisabled);
+    if (outcome.kind === "refused" && outcome.error === "tooManyPendingKeys") {
+      setFailure(tooManyPendingKeys);
       return;
     }
     if (outcome.kind === "refused") {
       setFailure(refusalMessage(outcome));
       return;
     }
-    setFailure(uncertainKeyCreation);
+    setFailure(uncertainKeyRequest);
     onUncertain();
   }
 
   const note = reachNote(lookup);
-  let label = "Create key";
+  let label = "Request key";
   if (creating) {
-    label = "Creating…";
+    label = "Requesting…";
   }
   return (
     <form
       className="key-form"
-      aria-label="New API key"
+      aria-label="Request an API key"
       onSubmit={(event) => void submit(event)}
     >
+      <h2>Request an API key</h2>
       <Field label="Name" error={nameError}>
         <input
           autoComplete="off"
@@ -184,29 +186,37 @@ export function APIKeyCreateForm({
   );
 }
 
-export function NewKeySecret({
-  created,
+export function approveCommand(keyID: string): string {
+  return `npx @usewisp/embed-server approve ${keyID}`;
+}
+
+export function KeyRequestSent({
+  requested,
   onDone,
 }: {
-  created: CreatedAPIKey;
+  requested: RequestedAPIKey;
   onDone: () => void;
 }) {
   const [copyLabel, setCopyLabel] = useState("Copy");
+  const command = approveCommand(requested.keyID);
   async function copy(): Promise<void> {
     try {
-      await navigator.clipboard.writeText(created.key);
+      await navigator.clipboard.writeText(command);
       setCopyLabel("Copied");
     } catch {
       setCopyLabel("Select and copy");
     }
   }
   return (
-    <div className="message key-secret" role="status">
+    <div className="message key-request" role="status">
       <p>
-        <strong>{created.name}</strong> is ready. Copy the key now and store it
-        in your backend's secret store. The Console does not show it again.
+        <strong>{requested.name}</strong> waits for approval by the person who
+        holds the Organization's enrollment key. The request expires on{" "}
+        {formatDateTime(requested.pendingUntil)}, 24 hours after you sent it.
       </p>
-      <code>{created.key}</code>
+      <p>Send them this command. They run it on their own machine:</p>
+      <code>{command}</code>
+      <p>The key's secret goes only to that machine. The Console never shows it.</p>
       <div className="actions">
         <button className="secondary-button" onClick={() => void copy()}>
           {copyLabel}

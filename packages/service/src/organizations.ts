@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { insertedRow, inTransaction } from "./database.js";
 import type { Queryable } from "./database.js";
-import { enrollmentBinding } from "./enrollment.js";
+import { enrollmentBinding } from "./signedRequests.js";
 import { organizationNameData } from "./recordData.js";
 import type { Keyring } from "./rootKey.js";
 import { openText, sealText } from "./sealedBox.js";

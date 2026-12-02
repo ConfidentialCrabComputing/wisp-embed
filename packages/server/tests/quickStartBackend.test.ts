@@ -44,7 +44,7 @@ describe("checkOnlyKey", () => {
     await expect(checkOnlyKey(received)).rejects.toThrow("never received");
   });
 
-  it("returns the keys Members created in the Console, for the team to confirm", async () => {
+  it("returns the keys Members requested in the Console, for the team to confirm", async () => {
     const consoleKey = { keyID: "kConsole", name: "web", createdByMember: "user_Ada" };
     server.listed = [own, consoleKey];
     await expect(checkOnlyKey(received)).resolves.toEqual([consoleKey]);

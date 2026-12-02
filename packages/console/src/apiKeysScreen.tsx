@@ -1,49 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { assistantName, useAssistantLookup } from "./assistantLookup.js";
-import type { AssistantLookup } from "./assistantLookup.js";
-import { APIKeyCreateForm, NewKeySecret } from "./apiKeyCreateForm.js";
+import { useAssistantLookup } from "./assistantLookup.js";
+import { APIKeyCreateForm, KeyRequestSent } from "./apiKeyCreateForm.js";
+import {
+  afterUncertainRemoval,
+  keyReach,
+  keyState,
+  removalFailure,
+  removed,
+} from "./apiKeyMessages.js";
 import type {
   APIKey,
-  CreatedAPIKey,
   ManagementAPI,
   Outcome,
+  RequestedAPIKey,
 } from "./managementAPI.js";
 import { formatDateTime } from "./formatting.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
-export const lastFullAccessKey =
-  "This is the last key that reaches every Assistant, so the service keeps it. Create another key that reaches every Assistant first, here or from your backend. Then you can revoke this key.";
-
 type KeyRead = Outcome<APIKey[]> | { kind: "superseded" };
-
-function reach(lookup: AssistantLookup, key: APIKey): string {
-  if (key.assistantIDs === null) {
-    return "All Assistants";
-  }
-  return key.assistantIDs
-    .map((assistantID) => assistantName(lookup, assistantID))
-    .join(", ");
-}
-
-function revocationFailure(outcome: Outcome<void>): string {
-  if (outcome.kind === "refused" && outcome.error === "lastFullAccessKey") {
-    return lastFullAccessKey;
-  }
-  if (outcome.kind === "refused") {
-    return refusalMessage(outcome);
-  }
-  return "The service did not revoke the key.";
-}
-
-function afterUncertainRevocation(key: APIKey, listed: Outcome<APIKey[]>): string {
-  if (listed.kind !== "ok") {
-    return `We could not confirm whether ${key.name} was revoked, and the list could not be reloaded. Select Reload list to check.`;
-  }
-  if (listed.value.some((entry) => entry.keyID === key.keyID)) {
-    return `We could not confirm the revocation of ${key.name}. The key is still in the list: revoke it again if you want to remove it.`;
-  }
-  return `Revoked ${key.name}.`;
-}
 
 function sameID(userID: string): string {
   return userID;
@@ -51,19 +25,16 @@ function sameID(userID: string): string {
 
 export interface APIKeysScreenProps {
   api: ManagementAPI;
-  created: CreatedAPIKey | undefined;
-  onSecret: (created: CreatedAPIKey | undefined) => void;
   memberName?: (userID: string) => string;
 }
 
 export function APIKeysScreen({
   api,
-  created,
-  onSecret,
   memberName = sameID,
 }: APIKeysScreenProps) {
   const lookup = useAssistantLookup(api);
   const [creating, setCreating] = useState(false);
+  const [requested, setRequested] = useState<RequestedAPIKey>();
   const [keys, setKeys] = useState<APIKey[]>();
   const [listFailed, setListFailed] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -96,7 +67,7 @@ export function APIKeysScreen({
       const pending = unresolved.current;
       unresolved.current = undefined;
       if (pending) {
-        setMessage(afterUncertainRevocation(pending, outcome));
+        setMessage(afterUncertainRemoval(pending, outcome));
       }
     }
     if (outcome.kind === "refused") {
@@ -123,7 +94,7 @@ export function APIKeysScreen({
       (outcome.kind === "refused" && outcome.error === "apiKeyNotFound");
     if (!gone && outcome.kind !== "unknown") {
       setRevoking(undefined);
-      setMessage(revocationFailure(outcome));
+      setMessage(removalFailure(key, outcome));
       return;
     }
     let listed = await read(target);
@@ -135,19 +106,19 @@ export function APIKeysScreen({
     }
     setRevoking(undefined);
     if (gone) {
-      setMessage(`Revoked ${key.name}.`);
+      setMessage(removed(key));
       return;
     }
-    setMessage(afterUncertainRevocation(key, listed));
+    setMessage(afterUncertainRemoval(key, listed));
     if (listed.kind !== "ok") {
       unresolved.current = key;
     }
   }
 
-  function onCreated(key: CreatedAPIKey): void {
+  function onRequested(key: RequestedAPIKey): void {
     setCreating(false);
     setMessage(undefined);
-    onSecret(key);
+    setRequested(key);
     void read(api);
   }
 
@@ -158,7 +129,38 @@ export function APIKeysScreen({
     return memberName(key.createdByMember);
   }
 
+  function showApproval(key: APIKey): void {
+    if (key.pendingUntil) {
+      setRequested({ ...key, state: "pending", pendingUntil: key.pendingUntil });
+    }
+  }
+
   function actions(key: APIKey) {
+    if (key.state === "pending") {
+      let label = "Cancel request";
+      if (revoking === key.keyID) {
+        label = "Cancelling…";
+      }
+      return (
+        <div className="actions">
+          <button
+            className="quiet"
+            aria-label={`Approve command for ${key.name}`}
+            onClick={() => showApproval(key)}
+          >
+            Approve command
+          </button>
+          <button
+            className="quiet"
+            aria-label={`Cancel request ${key.name}`}
+            disabled={revoking !== undefined}
+            onClick={() => void revoke(key)}
+          >
+            {label}
+          </button>
+        </div>
+      );
+    }
     if (confirming === key.keyID) {
       return (
         <div className="actions">
@@ -200,6 +202,7 @@ export function APIKeysScreen({
           <tr>
             <th>Name</th>
             <th>Reach</th>
+            <th>State</th>
             <th>Created by</th>
             <th>Created</th>
             <th>Last used</th>
@@ -216,7 +219,8 @@ export function APIKeysScreen({
                   {key.name}
                 </span>
               </td>
-              <td>{reach(lookup, key)}</td>
+              <td>{keyReach(lookup, key)}</td>
+              <td>{keyState(key)}</td>
               <td>{creator(key)}</td>
               <td>{formatDateTime(key.createdAt)}</td>
               <td>
@@ -242,29 +246,33 @@ export function APIKeysScreen({
           </button>
           <button
             className="cta-button"
-            disabled={creating || created !== undefined}
+            disabled={creating || requested !== undefined}
             onClick={() => setCreating(true)}
           >
-            Create key
+            Request key
           </button>
         </div>
       </div>
       <p className="helper-text">
-        Your backend uses a key to sign Session Tokens for your users. The
-        Console shows a new key's secret once, right after you create it. You
-        can revoke a key here.
+        Your backend uses a key to sign Session Tokens for your users. You
+        request a key here, and the holder of the Organization's enrollment key
+        approves it on their own machine. The Console never shows a key's
+        secret. You can revoke a key or cancel a request here.
       </p>
       {creating && (
         <APIKeyCreateForm
           api={api}
           lookup={lookup}
-          onCreated={onCreated}
+          onRequested={onRequested}
           onUncertain={() => void read(api)}
           onCancel={() => setCreating(false)}
         />
       )}
-      {created && (
-        <NewKeySecret created={created} onDone={() => onSecret(undefined)} />
+      {requested && (
+        <KeyRequestSent
+          requested={requested}
+          onDone={() => setRequested(undefined)}
+        />
       )}
       {message && (
         <p className="message" role="status">

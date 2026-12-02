@@ -13,7 +13,8 @@
   ],
   "exports": {
     "./serverClient": "./src/serverClient.ts",
-    "./enrollment": "./src/enrollment.ts"
+    "./enrollment": "./src/enrollment.ts",
+    "./keyApproval": "./src/keyApproval.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -41,7 +42,14 @@
       "./enrollment": {
         "types": "./dist/enrollment.d.ts",
         "default": "./dist/enrollment.js"
+      },
+      "./keyApproval": {
+        "types": "./dist/keyApproval.d.ts",
+        "default": "./dist/keyApproval.js"
       }
     }
+  },
+  "bin": {
+    "embed-server": "./dist/cli.js"
   }
 }

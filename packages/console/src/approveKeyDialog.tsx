@@ -79,6 +79,7 @@ export function ApproveKeyDialog({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [secret, setSecret] = useState<string>();
+  const [revealed, setRevealed] = useState(false);
 
   async function afterLostApproval(): Promise<void> {
     const listed = await connection.listAPIKeys?.();
@@ -144,7 +145,7 @@ export function ApproveKeyDialog({
   return (
     <Modal
       title={`Approve the key “${apiKey.name}”`}
-      busy={busy}
+      busy={busy || secret !== undefined}
       onClose={onClose}
     >
       {secret && (
@@ -159,10 +160,14 @@ export function ApproveKeyDialog({
               Give it to the backend that requested it, through its secret
               store.
             </p>
-            <HiddenSecret value={secret} onReveal={() => undefined} />
+            <HiddenSecret value={secret} onReveal={() => setRevealed(true)} />
           </div>
           <div className="actions">
-            <button className="cta-button" onClick={onClose}>
+            <button
+              className="cta-button"
+              disabled={!revealed}
+              onClick={onClose}
+            >
               Done
             </button>
           </div>

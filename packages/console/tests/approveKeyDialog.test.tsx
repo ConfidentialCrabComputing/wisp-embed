@@ -41,9 +41,17 @@ describe("approving a key from its row", () => {
     const key = cliKeyFile();
     await chooseKeyFile(dialog, "Enrollment key file", key.file);
     fireEvent.click(approve);
-    fireEvent.click(
-      await dialog.findByRole("button", { name: "Click to reveal" }),
-    );
+    const reveal = await dialog.findByRole("button", {
+      name: "Click to reveal",
+    });
+    const done = dialog.getByRole("button", { name: "Done" });
+    expect(done).toHaveProperty("disabled", true);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.click(screen.getByRole("dialog").parentElement as HTMLElement);
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.click(reveal);
+    expect(done).toHaveProperty("disabled", false);
     expect(dialog.getByText(secret)).toBeTruthy();
     expect(dialog.getAllByRole("button", { name: "Copy" })).toHaveLength(1);
     expect(sentPaths(inner)).toEqual(["/v1/pending-api-keys/decision"]);

@@ -121,7 +121,7 @@ Members use the Console at `https://embed.usewisp.io` with the human's own Clerk
 
 ## Approve a key a Member requested
 
-Members can request API keys in the Console. A requested key is pending: it has no secret, authenticates nothing and expires after 24 hours. Only the holder of the enrollment private key activates it, on their own machine:
+Members can request API keys in the Console. A requested key is pending: it has no secret, authenticates nothing and expires after 24 hours. Only the holder of the enrollment private key, or of one of its passkeys in the Console, activates it. On their own machine, the holder runs:
 
 ```sh
 npx @usewisp/embed-server@<version> approve <keyID> --out <file>

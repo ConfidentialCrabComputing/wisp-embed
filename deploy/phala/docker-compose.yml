@@ -37,13 +37,16 @@ services:
       - PROXY_PINS_PUBLIC_KEY=ZEnCiKij/IfKa94PEzg3CCtzPfAIwpeY12olOoR76Js=
       - PCCS_URL=https://pccs.phala.network/tdx/certification/v4
       - PROXY_ATTESTATION_INTERVAL_MS=900000
-      # Who is a Member of the Console: the Console's own Clerk application.
-      # This is its development instance, for the first, test deploy. The
-      # production instance has another issuer and JWKS URL.
-      - MEMBER_JWT_ISSUER=https://artistic-lab-7416.clerk.accounts.dev
-      - MEMBER_JWKS_URL=https://artistic-lab-7416.clerk.accounts.dev/.well-known/jwks.json
+      # Who is a Member of the Console: the production instance of the Wisp
+      # App's Clerk application, shared with the other Wisp products. Only its
+      # wisp-embed-console JWT template gives the audience below.
+      - MEMBER_JWT_ISSUER=https://clerk.auth.usewisp.io
+      - MEMBER_JWKS_URL=https://clerk.auth.usewisp.io/.well-known/jwks.json
       - MEMBER_JWT_AUDIENCE=wisp-embed-console
       - CONSOLE_ORIGINS=https://embed.usewisp.io
+      # The Clerk Organization "Wisp Embed Operators": its Members reach the
+      # operator routes from the Console.
+      - OPERATOR_CLERK_ORGANIZATION_ID=org_3My95fweCfUmRWogtuaeONEbUCl
       # Passkeys that sign Console actions are bound to this RP ID.
       - PASSKEY_RP_ID=embed.usewisp.io
       - PASSKEY_ORIGINS=https://embed.usewisp.io

@@ -121,7 +121,9 @@ async function setRecoveryKey(
  * Writes the new enrollment private key to a side file before the service
  * changes anything, and moves it in place only after the service accepted it,
  * so a failure at any step never leaves the Organization without a private
- * key on disk that matches the service.
+ * key on disk that matches the service. After a 4xx answer the service did not
+ * replace the key, so the side file is removed; after a 5xx or a lost answer it
+ * stays.
  */
 async function rotate(
   values: CLIValues,
@@ -147,15 +149,23 @@ async function rotate(
   }
   const nextFile = `${settings.privateKeyFile}.next`;
   if (existsSync(nextFile)) {
-    throw new Error(`${nextFile} exists: an earlier rotation may have reached the service. Try a command with --private-key ${nextFile} first; move it in place if it works, delete it if the service refuses it.`);
+    const probe = `embed-server reject ${"k".repeat(22)} --private-key`;
+    throw new Error(`${nextFile} exists: an earlier rotation may have reached the service. Run "${probe} ${nextFile}". If it answers 404 apiKeyNotFound or 403 organizationPendingApproval, the service holds this key: move it in place of ${settings.privateKeyFile}. Delete ${nextFile} only if it answers 401 unauthenticated while "${probe} ${settings.privateKeyFile}" answers 404 or 403. After any other answer, run the commands again later.`);
   }
   const next = generateEnrollmentKeyPair();
   writePrivateKey(nextFile, next.privateKey, next.publicKey);
-  await rotateEnrollmentKey(signer, {
-    signer: role,
-    enrollmentPublicKey: next.publicKey,
-    revokeAllKeys,
-  });
+  try {
+    await rotateEnrollmentKey(signer, {
+      signer: role,
+      enrollmentPublicKey: next.publicKey,
+      revokeAllKeys,
+    });
+  } catch (error) {
+    if (error instanceof KeyApprovalFailed && error.failure.failure === "refused" && error.failure.httpStatus >= 400 && error.failure.httpStatus < 500) {
+      unlinkSync(nextFile);
+    }
+    throw error;
+  }
   moveFile(nextFile, settings.privateKeyFile);
   output.stderr(
     `The enrollment key is replaced. The new private key is in ${settings.privateKeyFile}.\n`,

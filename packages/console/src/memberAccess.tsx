@@ -103,7 +103,7 @@ export function useApprovedMembers(
       return listed.has(userID);
     },
     record: (userID, decision) => {
-      setDecided(new Map(decided).set(userID, decision === "approve"));
+      setDecided((current) => new Map(current).set(userID, decision === "approve"));
     },
   };
 }

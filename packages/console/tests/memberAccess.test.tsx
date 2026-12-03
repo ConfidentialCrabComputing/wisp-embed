@@ -214,6 +214,23 @@ describe("approving and removing Members in the browser", () => {
     expect(listApprovedMembers).toHaveBeenCalledOnce();
   });
 
+  it("keeps both decisions when two requests are in flight at once", async () => {
+    const pending: ((answer: Response) => void)[] = [];
+    const inner = vi.fn<typeof fetch>(() => new Promise<Response>((resolve) => pending.push(resolve)));
+    await openMembers(inner);
+    fireEvent.click(screen.getByRole("button", { name: "Approve Bob" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve cy@acme.test" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Confirm" })[1] as HTMLElement);
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
+    pending[1]?.(new Response(null, { status: 204 }));
+    expect(await screen.findByText("Approved")).toBeTruthy();
+    pending[0]?.(new Response(null, { status: 204 }));
+    await vi.waitFor(() => expect(screen.getAllByText("Approved")).toHaveLength(2));
+    expect(screen.queryByRole("button", { name: "Approve Bob" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve cy@acme.test" })).toBeNull();
+  });
+
   it("explains a refusal, and hides the buttons once the panel closes", async () => {
     const inner = answering(404, { error: "memberNotFound" });
     await openMembers(inner);

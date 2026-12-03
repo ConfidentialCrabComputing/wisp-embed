@@ -28,7 +28,7 @@ Stop and ask for anything below that the project does not already answer. Do not
 | You need | Why | Where it comes from |
 |---|---|---|
 | The API key, in the secret store | Every backend call needs it | The human runs `init` (step 1) and copies `.wisp-embed/api-key` to the secret store. It works once Wisp approves the Organization |
-| Where secrets are stored | The API key and the enrollment private key must never be in code, the repo or the browser | The project's secret store (environment, vault, KMS) |
+| Where secrets are stored | The API key and the enrollment private key must never be in code, the repo or the browser | The API key: the project's secret store (environment, vault, KMS). The enrollment private key: only the trusted machine where the human ran `init`, never the secret store |
 | How the backend knows the signed-in user | The End User ID must come from the backend's own session | The project's existing auth |
 | Which user fields the assistant may know | They become Prompt Variables, and the End User can read them | The human; keep it minimal |
 | The exact origins of staging and production | Requests from other origins are refused | The deployment, e.g. `https://app.example.com` |
@@ -72,9 +72,9 @@ The other `embed-server` commands read `.wisp-embed/enrollment-key.pem` and `.wi
 
 The Console's **Choose an Organization** screen does the same in the browser, with keys the browser makes. The human downloads both key files before anything is sent, and the Console shows the API key once. Wisp serves that page; the command is for those who do not want to trust it.
 
-## Step 2. Enroll a new key after a rotation (backend)
+## Step 2. Enroll a new key after a rotation (trusted machine)
 
-`init` gives the first API key. `enrollBackend` gets a new full-access API key, signed by the enrollment private key, through the attested channel, and hands it to `save` at once. Use it after a rotation (below). `checkOnlyKey` then proves that every other API key of this Organization names a Member who requested it. Run it only when the Organization holds no other key of the backend: after `rotate --revoke-all`, or after the first enrollment of an Organization that Wisp created before `init`. It returns the keys Members requested in the Console, pending or active, with their `createdByMember`: show them to the human and ask whether their team requested them. An active key that their team did not approve means someone else held the enrollment key: stop and tell the human that the Organization must not be used. Use the key only after the check passes. If the check fails on a network error, run it again with the saved key; do not enroll again. If it throws the "never received" error, stop and tell the human: the Organization must not be used.
+`init` gives the first API key. `enrollBackend` gets a new full-access API key, signed by the enrollment private key, through the attested channel, and hands it to `save` at once. The human runs it on the trusted machine that holds `enrollment-key.pem`, not in the deployed backend; `save` puts the new API key in the secret store. Use it after a rotation (below). `checkOnlyKey` then proves that every other API key of this Organization names a Member who requested it. Run it only when the Organization holds no other key of the backend: after `rotate --revoke-all`, or after the first enrollment of an Organization that Wisp created before `init`. It returns the keys Members requested in the Console, pending or active, with their `createdByMember`: show them to the human and ask whether their team requested them. An active key that their team did not approve means someone else held the enrollment key: stop and tell the human that the Organization must not be used. Use the key only after the check passes. If the check fails on a network error, run it again with the saved key; do not enroll again. If it throws the "never received" error, stop and tell the human: the Organization must not be used.
 
 If `enroll` throws `EnrollmentFailed` after sending (the answer was lost), keep `error.requestID`, enroll again, and pass the lost request IDs to `checkOnlyKey`.
 
@@ -94,8 +94,8 @@ npx @usewisp/embed-server@<version> recovery-key
 
 `rotate` makes a new enrollment key pair, and writes its private key over `enrollment-key.pem` only after the service accepted it. With `--revoke-all`, the same step revokes every API key of the Organization, pending keys included. A full-access API key cannot replace the enrollment key. Tell the human which command to run:
 
-- Leaked API key: `npx @usewisp/embed-server@<version> rotate --revoke-all`. Then the backend enrolls again with the new private key, runs `checkOnlyKey`, and creates again the restricted keys it needs.
-- Leaked or lost enrollment private key: `npx @usewisp/embed-server@<version> rotate --recovery-private-key <file> --revoke-all`, with the recovery private key in `<file>`. Then the backend enrolls again as above, and the human runs `link-console` again with the new key: the rotation does not remove the Members or the Console link that a thief may have approved. `link-console` replaces the link and removes every approved Member except the one it names; the human then approves the other Members again.
+- Leaked API key: `npx @usewisp/embed-server@<version> rotate --revoke-all`. Then the human enrolls again on the trusted machine with the new private key (step 2), runs `checkOnlyKey`, and creates again the restricted keys it needs.
+- Leaked or lost enrollment private key: `npx @usewisp/embed-server@<version> rotate --recovery-private-key <file> --revoke-all`, with the recovery private key in `<file>`. Then the human enrolls again as above, and the human runs `link-console` again with the new key: the rotation does not remove the Members or the Console link that a thief may have approved. `link-console` replaces the link and removes every approved Member except the one it names; the human then approves the other Members again.
 - Lost enrollment key and lost recovery key: stop and tell the human; they create a new Organization with `init` in a new folder.
 - A Session Token minted with a leaked key before the rotation still works for up to 15 minutes.
 
@@ -480,7 +480,7 @@ Organization requests, the Console link, Member decisions, key approval and enro
 Check each line, and report the result to the human.
 
 - [ ] `grep` the frontend source and build output for `wek_`, `apiKey`, `privateKey` and `PRIVATE KEY`: nothing found.
-- [ ] Search the whole project, including backend code, config, test fixtures and git history, for real credential values: an API key (`wek_` followed by a long random string) or a PEM block (`-----BEGIN PRIVATE KEY-----`). Mentions of the prefix in docs or code are fine; an actual key is not. The API key and private key are read from the secret store, and no code logs them, a minted Session Token or a request body sent to Wisp.
+- [ ] Search the whole project, including backend code, config, test fixtures and git history, for real credential values: an API key (`wek_` followed by a long random string) or a PEM block (`-----BEGIN PRIVATE KEY-----`). Mentions of the prefix in docs or code are fine; an actual key is not. The backend reads the API key from the secret store and never reads the enrollment private key, and no code logs them, a minted Session Token or a request body sent to Wisp.
 - [ ] No UI text, help page or marketing copy you wrote says that a voice feature on another provider has the Wisp Embed guarantee.
 - [ ] The Session Token endpoint rejects unauthenticated requests, and reads `endUserID` and Prompt Variables only from the server-side session.
 - [ ] Every side-effecting Client Tool awaits a confirmation card that renders the real arguments, and throws `ToolDeclined` on refusal.

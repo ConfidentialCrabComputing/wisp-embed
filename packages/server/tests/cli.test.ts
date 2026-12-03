@@ -287,19 +287,35 @@ describe("embed-server recovery-key and rotate", () => {
     expect(existsSync(`${file}.next`)).toBe(false);
   });
 
-  it("keeps the new private key aside when the service refuses, and refuses a second rotation until it is resolved", async () => {
+  it("removes the new private key when the service refuses, so a second rotation can run", async () => {
     const file = join(directory, "enrollment-key.pem");
     const before = readFileSync(file, "utf8");
     answers["/v1/enrollment-key-rotations"] = {
-      status: 401,
-      body: { error: "unauthenticated" },
+      status: 403,
+      body: { error: "organizationPendingApproval" },
+    };
+    expect((await run(["rotate", "--yes"])).code).toBe(1);
+    expect(readFileSync(file, "utf8")).toBe(before);
+    expect(existsSync(`${file}.next`)).toBe(false);
+    answers["/v1/enrollment-key-rotations"] = { status: 204 };
+    expect((await run(["rotate", "--yes"])).code).toBe(0);
+    expect(readFileSync(file, "utf8")).not.toBe(before);
+  });
+
+  it("keeps the new private key aside when the outcome is unknown, and refuses a second rotation until it is resolved", async () => {
+    const file = join(directory, "enrollment-key.pem");
+    const before = readFileSync(file, "utf8");
+    answers["/v1/enrollment-key-rotations"] = {
+      status: 503,
+      body: { error: "unavailable" },
     };
     expect((await run(["rotate", "--yes"])).code).toBe(1);
     expect(readFileSync(file, "utf8")).toBe(before);
     expect(existsSync(`${file}.next`)).toBe(true);
-    expect((await run(["rotate", "--yes"])).stderr).toMatch(
-      /enrollment-key\.pem\.next exists/,
-    );
+    const second = (await run(["rotate", "--yes"])).stderr;
+    expect(second).toMatch(/enrollment-key\.pem\.next exists/);
+    expect(second).toMatch(/404 apiKeyNotFound or 403 organizationPendingApproval, the service holds this key/);
+    expect(second).toMatch(/only if it answers 401 unauthenticated while .* answers 404 or 403/);
   });
 
   it("signs with the recovery key when the enrollment key file is lost", async () => {

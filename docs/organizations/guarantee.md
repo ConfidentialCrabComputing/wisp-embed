@@ -9,7 +9,6 @@ What Wisp Embed guarantees about an End User's Conversations, who can see what, 
 
 > **Status (2026-12-03): this is the guarantee of the finished production deploy (ticket 30, issue #44), which is still open.** Until it closes, these parts are not yet true in production:
 >
-> - **Wisp can still reach End User history through Member sign-in and provisioning.** Until every condition under [Who can read an End User's history](#who-can-read-an-end-users-history) holds in production, treat Member sign-in (Clerk) and provisioning as trust assumptions: Members, Wisp through its Clerk instance, the operator routes and whoever serves the Console, and Clerk itself can read any End User's history.
 > - The managed PostgreSQL database in the service's region, with backups kept 7 days, is not set up; the backup promise below has nothing behind it yet.
 > - wisp-proxy's source repository is private, so its verification steps and the source and build of its releases cannot be read from outside. This repository and its releases are public, but the release of one earlier compose hash that is still allowed (`12eb00a7…`) names the Deploy run's commit as its source, not the commit the image was built from.
 >

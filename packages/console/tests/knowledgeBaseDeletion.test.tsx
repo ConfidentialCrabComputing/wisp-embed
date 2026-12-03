@@ -122,9 +122,15 @@ describe("Knowledge Base deletion", () => {
       return undefined;
     });
     renderScreen(client);
-    fireEvent.click(await screen.findByRole("button", { name: "Delete guide.md" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete guide.md" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
-    expect(await screen.findByText(/We could not confirm whether guide.md was deleted/)).toBeTruthy();
+    expect(
+      await screen.findByText(
+        /We could not confirm whether guide.md was deleted/,
+      ),
+    ).toBeTruthy();
     listFails = false;
     fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
     expect(await screen.findByText("Deleted guide.md.")).toBeTruthy();

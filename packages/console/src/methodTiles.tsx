@@ -1,38 +1,67 @@
 export type SignMethod = "passkey" | "keyFile";
 
-export function MethodTiles({
-  method,
+export interface Choice<T extends string> {
+  key: T;
+  title: string;
+  detail: string;
+}
+
+export function ChoiceTiles<T extends string>({
+  label,
+  choices,
+  value,
   onChange,
 }: {
-  method: SignMethod;
-  onChange: (method: SignMethod) => void;
+  label: string;
+  choices: Choice<T>[];
+  value: T;
+  onChange: (value: T) => void;
 }) {
-  const tiles: { key: SignMethod; title: string; detail: string }[] = [
-    {
-      key: "passkey",
-      title: "A passkey",
-      detail: "Touch ID, a security key or your password manager.",
-    },
-    {
-      key: "keyFile",
-      title: "The enrollment key file",
-      detail: "enrollment-key.pem, from when the Organization was created.",
-    },
-  ];
   return (
-    <div className="method-tiles" role="radiogroup" aria-label="Sign with">
-      {tiles.map((tile) => (
+    <div className="method-tiles" role="radiogroup" aria-label={label}>
+      {choices.map((choice) => (
         <button
-          key={tile.key}
+          key={choice.key}
+          type="button"
           role="radio"
-          aria-checked={method === tile.key}
-          aria-label={tile.title}
-          onClick={() => onChange(tile.key)}
+          aria-checked={value === choice.key}
+          aria-label={choice.title}
+          onClick={() => onChange(choice.key)}
         >
-          <strong>{tile.title}</strong>
-          <span>{tile.detail}</span>
+          <strong>{choice.title}</strong>
+          <span>{choice.detail}</span>
         </button>
       ))}
     </div>
+  );
+}
+
+export function MethodTiles({
+  method,
+  keyTitle = "The enrollment key file",
+  onChange,
+}: {
+  method: SignMethod;
+  keyTitle?: string;
+  onChange: (method: SignMethod) => void;
+}) {
+  return (
+    <ChoiceTiles
+      label="Sign with"
+      value={method}
+      onChange={onChange}
+      choices={[
+        {
+          key: "passkey",
+          title: "A passkey",
+          detail: "Touch ID, a security key or your password manager.",
+        },
+        {
+          key: "keyFile",
+          title: keyTitle,
+          detail: "enrollment-key.pem, from when the Organization was created.",
+        },
+      ]}
+    />
   );
 }

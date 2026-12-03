@@ -1,33 +1,19 @@
 import { useOrganization, useUser } from "@clerk/react";
 import { useState } from "react";
-import generalIcon from "./icons/773b2.svg";
-import membersIcon from "./icons/1bc39.svg";
-import searchIcon from "./icons/86b5f.svg";
 import seatsIcon from "./icons/619c4.svg";
-import { formatCount, formatDate } from "./formatting.js";
+import { formatCount } from "./formatting.js";
 import { InvitePanel } from "./invitePanel.js";
-import { MemberAccessPanel, MemberDecisionButtons, useApprovedMembers } from "./memberAccess.js";
+import { useApprovedMembers } from "./memberAccess.js";
 import type { MembersScreenProps } from "./memberAccess.js";
-import { MemberUserCell } from "./memberUserCell.js";
-import { OrganizationGeneral } from "./organizationGeneral.js";
-import { RowActions } from "./rowActions.js";
-import type { Signing } from "./signedRequests.js";
+import { MemberRow } from "./memberRow.js";
+import { InvitationRow } from "./invitationRow.js";
+import { Modal } from "./modal.js";
 
-type OrganizationView = "general" | "members";
-type MembersTab = "members" | "invitations";
-
-function activePage(active: boolean): "page" | undefined {
-  if (active) {
-    return "page";
+function plural(count: number, one: string, other: string): string {
+  if (new Intl.PluralRules("en").select(count) === "one") {
+    return `${formatCount(count)} ${one}`;
   }
-  return undefined;
-}
-
-function roleLabel(value: string): string {
-  if (value === "org:admin") {
-    return "Admin";
-  }
-  return "Member";
+  return `${formatCount(count)} ${other}`;
 }
 
 export function MembersScreen({ connection }: MembersScreenProps) {
@@ -35,26 +21,21 @@ export function MembersScreen({ connection }: MembersScreenProps) {
     memberships: { pageSize: 100, infinite: true },
     invitations: { pageSize: 100, status: ["pending"] },
   });
-  const { organization, membership, memberships, invitations } =
-    organizationState;
+  const { organization, memberships, invitations } = organizationState;
   const { user } = useUser();
-  const [view, setView] = useState<OrganizationView>("general");
-  const [tab, setTab] = useState<MembersTab>("members");
-  const [query, setQuery] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [emails, setEmails] = useState("");
   const [inviteRole, setInviteRole] = useState("org:member");
-  const [leaving, setLeaving] = useState(false);
-  const [signing, setSigning] = useState<Signing>();
   const approvals = useApprovedMembers(connection);
   const memberRows = memberships?.data || [];
   const invitationRows = invitations?.data || [];
-  const filteredMembers = memberRows.filter((entry) => {
-    const data = entry.publicUserData;
-    const text =
-      `${data?.firstName || ""} ${data?.lastName || ""} ${data?.identifier || ""}`.toLowerCase();
-    return text.includes(query.toLowerCase());
-  });
+  const memberCount = organization?.membersCount || memberRows.length;
+  const invitedCount =
+    organization?.pendingInvitationsCount || invitationRows.length;
+  let countText = plural(memberCount, "Member", "Members");
+  if (invitedCount > 0) {
+    countText += ` · ${formatCount(invitedCount)} invited`;
+  }
 
   async function sendInvitations(): Promise<void> {
     if (!organization) {
@@ -70,63 +51,28 @@ export function MembersScreen({ connection }: MembersScreenProps) {
     }
     setEmails("");
     setInviteOpen(false);
-    setTab("invitations");
   }
 
-  let detail = (
-    <OrganizationGeneral
-      organizationName={organization?.name}
-      leaving={leaving}
-      onLeavingChange={setLeaving}
-      onLeave={() => void membership?.destroy()}
-    />
-  );
-  if (view === "members") {
-    detail = (
-      <section className="organization-detail members-screen">
-        <h1>Members</h1>
-        <div className="member-tabs" role="tablist">
-          <button
-            role="tab"
-            aria-selected={tab === "members"}
-            onClick={() => setTab("members")}
-          >
-            Members{" "}
-            <span>
-              {formatCount(organization?.membersCount || memberRows.length)}
-            </span>
-          </button>
-          <button
-            role="tab"
-            aria-selected={tab === "invitations"}
-            onClick={() => setTab("invitations")}
-          >
-            Invitations{" "}
-            <span>
-              {formatCount(
-                organization?.pendingInvitationsCount || invitationRows.length,
-              )}
-            </span>
-          </button>
+  return (
+    <section className="single-screen members-screen" aria-label="Members">
+      <div className="screen-heading">
+        <div className="members-title">
+          <h1>Members</h1>
+          <span className="members-count">{countText}</span>
         </div>
-        <div className="members-toolbar">
-          <label className="search-field">
-            <img src={searchIcon} alt="" />
-            <span className="visually-hidden">Search</span>
-            <input
-              placeholder="Search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <button className="dark-button" onClick={() => setInviteOpen(true)}>
-            Invite
-          </button>
-        </div>
-        {connection && (
-          <MemberAccessPanel connection={connection} onSigning={setSigning} />
-        )}
-        {inviteOpen && (
+        <button className="dark-button" onClick={() => setInviteOpen(true)}>
+          Invite
+        </button>
+      </div>
+      {connection && (
+        <p className="helper-text">
+          The service lets in only the Members that the enrollment key or one of
+          its passkeys approved. A Member who joins the Clerk Organization waits
+          until then.
+        </p>
+      )}
+      {inviteOpen && (
+        <Modal title="Invite Members" onClose={() => setInviteOpen(false)}>
           <InvitePanel
             emails={emails}
             onEmailsChange={setEmails}
@@ -135,160 +81,81 @@ export function MembersScreen({ connection }: MembersScreenProps) {
             onCancel={() => setInviteOpen(false)}
             onSend={() => void sendInvitations()}
           />
-        )}
-        {tab === "members" && !inviteOpen && (
-          <table>
-            <thead>
-              <tr>
-                <th>User</th>
-                <th>Joined</th>
-                <th>Role</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredMembers.map((entry) => {
-                const data = entry.publicUserData;
-                const fullName =
-                  `${data?.firstName || ""} ${data?.lastName || ""}`.trim() ||
-                  data?.identifier ||
-                  "Member";
-                const currentUser = data?.userId === user?.id;
-                return (
-                  <tr key={entry.id}>
-                    <td>
-                      <MemberUserCell
-                        name={fullName}
-                        identifier={data?.identifier}
-                        userID={data?.userId}
-                        currentUser={currentUser}
-                      />
-                    </td>
-                    <td>{formatDate(entry.createdAt)}</td>
-                    <td>
-                      <label className="role-select">
-                        <span className="visually-hidden">
-                          Role for {fullName}
-                        </span>
-                        <select
-                          value={entry.role}
-                          onChange={(event) =>
-                            void entry.update({ role: event.target.value })
-                          }
-                        >
-                          <option value="org:member">Member</option>
-                          <option value="org:admin">Admin</option>
-                        </select>
-                      </label>
-                    </td>
-                    <td>
-                      <MemberDecisionButtons
-                        signing={signing}
-                        userID={data?.userId}
-                        name={fullName}
-                        approvals={approvals}
-                      />
-                      <RowActions
-                        label={`Actions for ${fullName}`}
-                        actionLabel="Remove member"
-                        question={`Remove ${fullName} from this Organization?`}
-                        failure="The member could not be removed."
-                        disabled={currentUser}
-                        onConfirm={async () => {
-                          await entry.destroy();
-                          await memberships?.revalidate?.();
-                        }}
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-        {(tab === "invitations" || inviteOpen) && (
-          <table>
-            <thead>
-              <tr>
-                <th>User</th>
-                <th>Invited</th>
-                <th>Role</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {invitationRows.map((entry) => (
-                <tr key={entry.id}>
-                  <td>{entry.emailAddress}</td>
-                  <td>{formatDate(entry.createdAt)}</td>
-                  <td>{roleLabel(entry.role)}</td>
-                  <td>
-                    <RowActions
-                      label={`Actions for ${entry.emailAddress}`}
-                      actionLabel="Revoke invitation"
-                      question={`Revoke the invitation of ${entry.emailAddress}?`}
-                      failure="The invitation could not be revoked."
-                      onConfirm={async () => {
-                        await entry.revoke();
-                        await invitations?.revalidate?.();
-                      }}
-                    />
-                  </td>
-                </tr>
-              ))}
-              {invitationRows.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="empty-cell">
-                    No invitations to display
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        )}
-        {memberships?.hasNextPage && (
-          <button
-            type="button"
-            className="outline-button"
-            onClick={() => memberships.fetchNext()}
-          >
-            Load more members
-          </button>
-        )}
-        <p className="seats">
-          <img src={seatsIcon} alt="" />
-          {formatCount(organization?.membersCount || memberRows.length)} of{" "}
-          {formatCount(organization?.maxAllowedMemberships || 0)} seats used
-        </p>
-      </section>
-    );
-  }
-  return (
-    <div className="organization-layout">
-      <aside className="organization-nav">
-        <div>
-          <h1>Organization</h1>
-          <p>Manage your organization.</p>
-        </div>
-        <nav aria-label="Organization">
-          <button
-            aria-current={activePage(view === "general")}
-            onClick={() => setView("general")}
-          >
-            <img src={generalIcon} alt="" />
-            General
-          </button>
-          <button
-            aria-current={activePage(view === "members")}
-            onClick={() => setView("members")}
-          >
-            <img src={membersIcon} alt="" />
-            Members
-          </button>
-        </nav>
-        <p>Secured by Clerk</p>
-      </aside>
-      {detail}
-    </div>
+        </Modal>
+      )}
+      <table className="members-table">
+        <thead>
+          <tr>
+            <th>Member</th>
+            <th>Access</th>
+            <th>Role</th>
+            <th>Joined</th>
+            <th>
+              <span className="visually-hidden">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {memberRows.map((entry) => {
+            const data = entry.publicUserData;
+            const name =
+              `${data?.firstName || ""} ${data?.lastName || ""}`.trim();
+            return (
+              <MemberRow
+                key={entry.id}
+                member={{
+                  userID: data?.userId,
+                  name,
+                  email: data?.identifier || "",
+                  role: entry.role,
+                  joined: entry.createdAt,
+                  currentUser: data?.userId === user?.id,
+                }}
+                connection={connection}
+                approvals={approvals}
+                onRoleChange={(role) => void entry.update({ role })}
+                onRemove={async () => {
+                  await entry.destroy();
+                  await memberships?.revalidate?.();
+                }}
+              />
+            );
+          })}
+          {invitationRows.map((entry) => (
+            <InvitationRow
+              key={entry.id}
+              email={entry.emailAddress}
+              role={entry.role}
+              invited={entry.createdAt}
+              onRevoke={async () => {
+                await entry.revoke();
+                await invitations?.revalidate?.();
+              }}
+            />
+          ))}
+          {memberRows.length === 0 && invitationRows.length === 0 && (
+            <tr>
+              <td colSpan={5} className="empty-cell">
+                No Members to display
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {memberships?.hasNextPage && (
+        <button
+          type="button"
+          className="outline-button"
+          onClick={() => memberships.fetchNext()}
+        >
+          Load more members
+        </button>
+      )}
+      <p className="seats">
+        <img src={seatsIcon} alt="" />
+        {formatCount(organization?.membersCount || memberRows.length)} of{" "}
+        {formatCount(organization?.maxAllowedMemberships || 0)} seats used
+      </p>
+    </section>
   );
 }

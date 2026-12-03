@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { maxEnrollmentNameLength } from "@usewisp/embed-protocol/enrollment";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import {
   fingerprintOfPublicKey,
@@ -8,10 +9,12 @@ import {
 import type { GeneratedKey } from "./enrollmentKeys.js";
 import { Field } from "./formField.js";
 import { SaveKeys, useGeneration } from "./keySaving.js";
+import type { CreatedOrganization } from "./createdTimeline.js";
+import { OnboardingPasskey } from "./onboardingPasskey.js";
 import { RequestSentSheet } from "./requestSentSheet.js";
 import { WizardFrame } from "./wizardFrame.js";
 import { signedFailureMessage } from "./signedMessages.js";
-import { requestOrganization } from "./signedRequests.js";
+import { linkConsole, requestOrganization } from "./signedRequests.js";
 import type {
   RequestedOrganization,
   SignedConnection,
@@ -24,18 +27,33 @@ interface OrganizationKeys {
   apiKeySecret: string;
 }
 
+const namedSteps = ["Name", "Keys", "Passkey", "API key"];
+
 interface Created extends RequestedOrganization {
   fingerprint: string;
+  name: string;
+  linked: boolean;
+  enrollment: GeneratedKey;
 }
 
+/*
+ * The creation wizard. With fixedName, the Organization takes that name and
+ * the wizard starts at the keys, so it skips the Name step. With link, the
+ * enrollment key still in memory links the new Organization to that Clerk
+ * Organization right after the request; a failed link is left to the user.
+ */
 export function CreateOrganization({
   connection,
+  fixedName,
+  link,
   onClose,
   onCreated,
 }: {
   connection: SignedConnection;
+  fixedName?: string;
+  link?: { clerkOrganizationID: string; memberUserID: string };
   onClose: () => void;
-  onCreated?: (organizationID: string, name: string) => void;
+  onCreated?: (created: CreatedOrganization) => void;
 }) {
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string>();
@@ -45,6 +63,28 @@ export function CreateOrganization({
   const [attempted, setAttempted] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [created, setCreated] = useState<Created>();
+  const [passkeyAdded, setPasskeyAdded] = useState<boolean>();
+  let steps = namedSteps;
+  let firstStep = 0;
+  if (fixedName !== undefined) {
+    steps = namedSteps.slice(1);
+    firstStep = 1;
+  }
+
+  async function makeKeys(chosen: string): Promise<void> {
+    await generation.generate(async () => ({
+      name: chosen,
+      enrollment: await generateEnrollmentKey(),
+      recovery: await generateEnrollmentKey(),
+      apiKeySecret: generateAPIKeySecret(),
+    }));
+  }
+
+  useEffect(() => {
+    if (fixedName !== undefined) {
+      void makeKeys(fixedName.trim().slice(0, maxEnrollmentNameLength));
+    }
+  }, []);
 
   async function generate(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -53,12 +93,7 @@ export function CreateOrganization({
       return;
     }
     setNameError(undefined);
-    await generation.generate(async () => ({
-      name: name.trim(),
-      enrollment: await generateEnrollmentKey(),
-      recovery: await generateEnrollmentKey(),
-      apiKeySecret: generateAPIKeySecret(),
-    }));
+    await makeKeys(name.trim());
   }
 
   async function send(values: OrganizationKeys): Promise<void> {
@@ -71,29 +106,64 @@ export function CreateOrganization({
       recoveryPublicKey: values.recovery.publicKey,
       apiKeySecret: values.apiKeySecret,
     });
-    setSending(false);
     if (outcome.kind !== "ok") {
+      setSending(false);
       setFailure(signedFailureMessage(outcome));
       return;
     }
+    let linked = false;
+    if (link) {
+      const linkOutcome = await linkConsole(
+        {
+          connection,
+          signer: values.enrollment,
+          organizationID: outcome.value.organizationID,
+        },
+        link,
+      );
+      linked = linkOutcome.kind === "ok";
+    }
+    setSending(false);
     setCreated({
       ...outcome.value,
       fingerprint: await fingerprintOfPublicKey(values.enrollment.publicKey),
+      enrollment: values.enrollment,
+      name: values.name,
+      linked,
     });
   }
 
   function done(): void {
     if (created) {
-      onCreated?.(created.organizationID, name.trim());
+      onCreated?.({
+        organizationID: created.organizationID,
+        name: created.name,
+        passkey: passkeyAdded === true,
+        linked: created.linked,
+      });
     }
     setCreated(undefined);
+    setPasskeyAdded(undefined);
     generation.clear();
     onClose();
   }
 
+  if (created && passkeyAdded === undefined) {
+    return (
+      <WizardFrame steps={steps} step={2 - firstStep} onBack={undefined}>
+        <OnboardingPasskey
+          connection={connection}
+          organizationID={created.organizationID}
+          enrollment={created.enrollment}
+          onDone={setPasskeyAdded}
+        />
+      </WizardFrame>
+    );
+  }
+
   if (created) {
     return (
-      <WizardFrame step={2} onBack={undefined}>
+      <WizardFrame steps={steps} step={3 - firstStep} onBack={undefined}>
         <RequestSentSheet
           organizationID={created.organizationID}
           fingerprint={created.fingerprint}
@@ -113,7 +183,11 @@ export function CreateOrganization({
       label = "Sending…";
     }
     return (
-      <WizardFrame step={1} onBack={(!sending && done) || undefined}>
+      <WizardFrame
+        steps={steps}
+        step={1 - firstStep}
+        onBack={(!sending && done) || undefined}
+      >
         <section className="wizard-stage" aria-label="Save your keys">
           <h2>Save your keys</h2>
           <p className="helper-text">
@@ -123,7 +197,10 @@ export function CreateOrganization({
           <SaveKeys
             generationID={keys.generationID}
             files={[
-              { fileName: "enrollment-key.pem", pem: keys.value.enrollment.pem },
+              {
+                fileName: "enrollment-key.pem",
+                pem: keys.value.enrollment.pem,
+              },
               { fileName: "recovery-key.pem", pem: keys.value.recovery.pem },
             ]}
             confirmation="I saved both files"
@@ -149,8 +226,16 @@ export function CreateOrganization({
     );
   }
 
+  if (fixedName !== undefined) {
+    return (
+      <WizardFrame steps={steps} step={0} onBack={onClose}>
+        <p className="helper-text">Making your keys…</p>
+      </WizardFrame>
+    );
+  }
+
   return (
-    <WizardFrame step={0} onBack={onClose}>
+    <WizardFrame steps={steps} step={0} onBack={onClose}>
       <form
         className="wizard-stage"
         aria-label="Create an Organization"
@@ -158,8 +243,8 @@ export function CreateOrganization({
       >
         <h2>Name your Organization</h2>
         <p className="helper-text">
-          Your browser makes the Organization's keys and its first API key.
-          Wisp approves the request, then the API key works.
+          Your browser makes the Organization's keys and its first API key. Wisp
+          approves the request, then the API key works.
         </p>
         <Field label="Organization name" error={nameError}>
           <input

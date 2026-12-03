@@ -184,7 +184,7 @@ describe("the Console's API keys against the service", () => {
     await waitFor(() => expect(within(row("console-made")).getByText(/^Expires /)).toBeTruthy());
     expect(document.body.textContent).not.toContain("wek_");
     fireEvent.click(within(row("console-made")).getByRole("button", { name: "Approve console-made" }));
-    const approval = within(screen.getByRole("dialog", { name: "Approve the key console-made" }));
+    const approval = within(screen.getByRole("dialog", { name: "Approve the key “console-made”" }));
     expect(approval.getByText(keyID)).toBeTruthy();
     const pem = service.stack.organization.enrollmentPrivateKey;
     fireEvent.change(await approval.findByLabelText("Enrollment key file", undefined, { timeout: 10_000 }), {
@@ -213,7 +213,7 @@ describe("the Console's API keys against the service", () => {
     expect(requested.status).toBe(202);
     open("/api-keys");
     fireEvent.click(await screen.findByRole("button", { name: "Approve passkey-made" }, { timeout: 10_000 }));
-    const approval = within(screen.getByRole("dialog", { name: "Approve the key passkey-made" }));
+    const approval = within(screen.getByRole("dialog", { name: "Approve the key “passkey-made”" }));
     expect(approval.getByText(String(requested.body.keyID))).toBeTruthy();
     const passkey = await approval.findByRole("radio", { name: "A passkey" }, { timeout: 10_000 });
     await waitFor(() => expect(passkey.getAttribute("aria-checked")).toBe("true"));

@@ -1,12 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import type { EnrollmentSigner } from "./enrollmentKeys.js";
+import { useState } from "react";
 import { formatDateTime } from "./formatting.js";
-import { KeyFileInput, validOrganizationID } from "./keyFiles.js";
 import type { RequestedAPIKey } from "./managementAPI.js";
-import { MethodTiles } from "./methodTiles.js";
-import type { SignMethod } from "./methodTiles.js";
-import { passkeySigner, passkeysSupported } from "./passkeyBrowser.js";
-import type { PasskeySigner } from "./passkeyBrowser.js";
+import { Modal } from "./modal.js";
 import { HiddenSecret } from "./requestSentSheet.js";
 import { approvePendingKey, rejectPendingKey } from "./signedKeyRequests.js";
 import {
@@ -16,9 +11,7 @@ import {
   signedFailureMessage,
 } from "./signedMessages.js";
 import type { SignedConnection, Signing } from "./signedRequests.js";
-
-const unreadOrganization =
-  "The Organization could not be read. Close this and try again.";
+import { SignerFields } from "./signerFields.js";
 
 export interface ApproveKeyDialogProps {
   connection: SignedConnection;
@@ -82,56 +75,10 @@ export function ApproveKeyDialog({
   onReload,
   onSettled,
 }: ApproveKeyDialogProps) {
-  const offered = passkeysSupported();
-  const dialog = useRef<HTMLDivElement>(null);
-  const [organizationID, setOrganizationID] = useState<string>();
-  const [method, setMethod] = useState<SignMethod>("keyFile");
-  const [keySigner, setKeySigner] = useState<EnrollmentSigner>();
-  const [passkey] = useState(passkeySigner);
+  const [signing, setSigning] = useState<Signing>();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [secret, setSecret] = useState<string>();
-  let signer: EnrollmentSigner | PasskeySigner | undefined = keySigner;
-  if (method === "passkey") {
-    signer = passkey;
-  }
-
-  useEffect(() => {
-    dialog.current?.focus();
-    let live = true;
-    const read = connection.readOrganization?.() ?? Promise.resolve(undefined);
-    void read.then((outcome) => {
-      if (!live) {
-        return;
-      }
-      if (!outcome) {
-        setFailure(unreadOrganization);
-        return;
-      }
-      const readID =
-        outcome.kind === "ok" &&
-        validOrganizationID(outcome.value.organizationID);
-      if (!readID) {
-        setFailure(
-          "The Organization could not be read. Close this and try again.",
-        );
-        return;
-      }
-      setOrganizationID(readID);
-      if (offered && outcome.kind === "ok" && outcome.value.hasPasskeys) {
-        setMethod("passkey");
-      }
-    });
-    return () => {
-      live = false;
-    };
-  }, [connection, offered]);
-
-  function close(): void {
-    if (!busy) {
-      onClose();
-    }
-  }
 
   async function afterLostApproval(): Promise<void> {
     const listed = await connection.listAPIKeys?.();
@@ -151,11 +98,10 @@ export function ApproveKeyDialog({
     setFailure(approvalUnchecked);
   }
 
-  async function decide(decision: "approve" | "reject"): Promise<void> {
-    if (!organizationID || !signer) {
-      return;
-    }
-    const signing: Signing = { connection, signer, organizationID };
+  async function decide(
+    current: Signing,
+    decision: "approve" | "reject",
+  ): Promise<void> {
     const pending = {
       keyID: apiKey.keyID,
       name: apiKey.name,
@@ -167,7 +113,7 @@ export function ApproveKeyDialog({
     setBusy(true);
     setFailure(undefined);
     if (decision === "reject") {
-      const outcome = await rejectPendingKey(signing, pending);
+      const outcome = await rejectPendingKey(current, pending);
       setBusy(false);
       if (outcome.kind !== "ok") {
         setFailure(signedFailureMessage(outcome));
@@ -176,7 +122,7 @@ export function ApproveKeyDialog({
       onSettled(`The request for ${apiKey.name} is rejected.`);
       return;
     }
-    const outcome = await approvePendingKey(signing, pending);
+    const outcome = await approvePendingKey(current, pending);
     if (outcome.kind === "unknown") {
       await afterLostApproval();
       return;
@@ -194,103 +140,78 @@ export function ApproveKeyDialog({
   if (busy) {
     approveLabel = "Signing…";
   }
-  const ready = organizationID !== undefined && signer !== undefined && !busy;
+  const ready = signing !== undefined && !busy;
   return (
-    <div className="dialog-scrim" onClick={close}>
-      <div
-        ref={dialog}
-        className="approve-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Approve the key ${apiKey.name}`}
-        tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            close();
-          }
-        }}
-      >
-        <div className="approve-dialog-head">
-          <h2>Approve the key “{apiKey.name}”</h2>
-          <button className="text-button" disabled={busy} onClick={close}>
-            Close
-          </button>
-        </div>
-        {secret && (
-          <section className="approve-dialog-body" aria-label="Key approved">
-            <h3>Key approved</h3>
-            <div className="secret-panel">
-              <div className="secret-panel-head">
-                <strong>Secret of {apiKey.name}</strong>
-                <span>Shown once</span>
-              </div>
-              <p>
-                Give it to the backend that requested it, through its secret
-                store.
-              </p>
-              <HiddenSecret value={secret} onReveal={() => undefined} />
+    <Modal
+      title={`Approve the key “${apiKey.name}”`}
+      busy={busy}
+      onClose={onClose}
+    >
+      {secret && (
+        <section className="modal-section" aria-label="Key approved">
+          <h3>Key approved</h3>
+          <div className="secret-panel">
+            <div className="secret-panel-head">
+              <strong>Secret of {apiKey.name}</strong>
+              <span>Shown once</span>
             </div>
-            <div className="actions">
-              <button className="cta-button" onClick={onClose}>
-                Done
-              </button>
-            </div>
-          </section>
-        )}
-        {!secret && (
-          <section className="approve-dialog-body" aria-label="Key request">
-            <KeyFacts apiKey={apiKey} reach={reach} requestedBy={requestedBy} />
-            {offered && <span className="approve-label">Sign with</span>}
-            {offered && <MethodTiles
-                method={method}
-                onChange={(next) => {
-                  setKeySigner(undefined);
-                  setMethod(next);
-                }}
-              />}
-            <div className="approve-detail">
-              {method === "keyFile" && (
-                <KeyFileInput
-                  label="Enrollment key file"
-                  onSigner={setKeySigner}
-                />
-              )}
-              {method === "passkey" && (
-                <p className="helper-text">
-                  Your browser asks for one of the Organization&apos;s passkeys
-                  when you approve or reject.
-                </p>
-              )}
-            </div>
-            <p className="helper-text">
-              Approve only if you know who requested this key. The secret shows
-              once, here.
+            <p>
+              Give it to the backend that requested it, through its secret
+              store.
             </p>
-            {failure && (
-              <p className="error" role="alert">
-                {failure}
-              </p>
-            )}
-            <div className="actions approve-actions">
-              <button
-                className="danger-solid"
-                disabled={!ready}
-                onClick={() => void decide("reject")}
-              >
-                Reject
-              </button>
-              <button
-                className="cta-button"
-                disabled={!ready}
-                onClick={() => void decide("approve")}
-              >
-                {approveLabel}
-              </button>
-            </div>
-          </section>
-        )}
-      </div>
-    </div>
+            <HiddenSecret value={secret} onReveal={() => undefined} />
+          </div>
+          <div className="actions">
+            <button className="cta-button" onClick={onClose}>
+              Done
+            </button>
+          </div>
+        </section>
+      )}
+      {!secret && (
+        <section className="modal-section" aria-label="Key request">
+          <KeyFacts apiKey={apiKey} reach={reach} requestedBy={requestedBy} />
+          <SignerFields
+            connection={connection}
+            keyLabel="Enrollment key file"
+            passkey="offered"
+            onSigning={setSigning}
+          />
+          <p className="helper-text">
+            Approve only if you know who requested this key. The secret shows
+            once, here.
+          </p>
+          {failure && (
+            <p className="error" role="alert">
+              {failure}
+            </p>
+          )}
+          <div className="actions modal-split">
+            <button
+              className="danger-solid"
+              disabled={!ready}
+              onClick={() => {
+                if (signing) {
+                  void decide(signing, "reject");
+                }
+              }}
+            >
+              Reject
+            </button>
+            <button
+              className="cta-button"
+              disabled={!ready}
+              onClick={() => {
+                if (signing) {
+                  void decide(signing, "approve");
+                }
+              }}
+            >
+              {approveLabel}
+            </button>
+          </div>
+        </section>
+      )}
+    </Modal>
   );
 }

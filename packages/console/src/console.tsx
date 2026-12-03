@@ -8,14 +8,17 @@ import {
 import { createManagementClient } from "@usewisp/embed-sdk/managementClient";
 import { useEffect, useRef, useState } from "react";
 import { AccessBlocked } from "./accessBlocked.js";
+import { accessRefusal } from "./accessRefusal.js";
 import type { AccessRefusal } from "./accessRefusal.js";
 import { ConsoleSidebar } from "./consoleSidebar.js";
 import { CreateOrganization } from "./createOrganization.js";
+import { SignOutButton } from "./organizationPicker.js";
 import { SetupState } from "./setupState.js";
 import { Copilot } from "./copilot.js";
 import type { CopilotSettings } from "./copilot.js";
 import { routeFor, routePath, useRoute } from "./consoleRoutes.js";
 import { useMemberNames } from "./memberNames.js";
+import { createManagementAPI } from "./managementAPI.js";
 import { MembersScreen } from "./membersScreen.js";
 import { OperatorConsole } from "./operatorConsole.js";
 import { OrganizationConsole } from "./organizationConsole.js";
@@ -93,6 +96,7 @@ function SignedInConsole({
     organizationID: string;
     refusal: AccessRefusal;
   }>();
+  const [checked, setChecked] = useState<string>();
   const [creating, setCreating] = useState(false);
   const [shownRoute, navigate] = useRoute(organizationID);
   const operator =
@@ -121,7 +125,9 @@ function SignedInConsole({
       throw new Error("Clerk returned no Console token");
     }
     if (tokenOrganizationID(token) !== organizationID) {
-      throw new Error("Clerk returned a Console token for another Organization");
+      throw new Error(
+        "Clerk returned a Console token for another Organization",
+      );
     }
     return token;
   };
@@ -141,13 +147,14 @@ function SignedInConsole({
       <button className="cta-button" onClick={() => setCreating(true)}>
         Create an Organization
       </button>
+      <SignOutButton />
     </section>
   );
   if (creating) {
     content = (
       <SetupState
         title="Create a Wisp Organization"
-        lead="Three short steps, then Wisp approves the request."
+        lead="Four short steps, then Wisp approves the request."
       >
         <CreateOrganization
           connection={connection}
@@ -177,7 +184,7 @@ function SignedInConsole({
         refusal={blocked.refusal}
         clerkOrganizationID={organization.id}
         connection={connection}
-        onCheckAgain={() => setBlocked(undefined)}
+        onCheckAgain={() => void checkAgain(organization.id)}
       />
     );
   } else if (organization) {
@@ -192,6 +199,7 @@ function SignedInConsole({
           onBlocked={(refusal) =>
             setBlocked({ organizationID: organization.id, refusal })
           }
+          onChecked={() => setChecked(organization.id)}
         />
         {copilot && (
           <Copilot
@@ -208,9 +216,34 @@ function SignedInConsole({
       </div>
     );
   }
+  async function checkAgain(checkedID: string): Promise<void> {
+    const client = createClient();
+    const found: { refusal?: AccessRefusal } = {};
+    const api = createManagementAPI(client, (outcome) => {
+      found.refusal = accessRefusal(outcome) ?? found.refusal;
+    });
+    await api.readOrganization();
+    client.close();
+    if (found.refusal) {
+      setBlocked({ organizationID: checkedID, refusal: found.refusal });
+      return;
+    }
+    setChecked(checkedID);
+    setBlocked(undefined);
+  }
+  const restricted =
+    !organization || (!operator && blocked?.organizationID === organization.id);
+  const checking = !operator && !restricted && checked !== organizationID;
   return (
-    <div className="console">
-      <ConsoleSidebar route={route} navigate={navigate} operator={operator} />
+    <div
+      className="console"
+      data-bar={restricted || undefined}
+      data-checking={checking || undefined}
+      aria-busy={checking || undefined}
+    >
+      {!restricted && (
+        <ConsoleSidebar route={route} navigate={navigate} operator={operator} />
+      )}
       <main className="console-main">
         <div className="console-content-card">{content}</div>
       </main>

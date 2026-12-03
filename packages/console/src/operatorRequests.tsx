@@ -177,8 +177,8 @@ export function OperatorRequests({
     <section className="operator-requests" aria-label="Requests">
       <h2>Requests</h2>
       <p className="helper-text">
-        Organizations that customers asked for. Their first
-        API key works once you approve them.
+        Organizations that customers asked for. Their first API key works once
+        you approve them.
       </p>
       {requests.length === 0 && (
         <p className="table-empty">No request waits for approval.</p>

@@ -162,7 +162,11 @@ describe("the Copilot's Client Tools", () => {
           key("none", []),
           key("one", ["a1"]),
           key("many", ["a1", "a2"]),
-          { ...key("waiting", null), state: "pending", pendingUntil: "2026-11-02T00:00:00.000Z" },
+          {
+            ...key("waiting", null),
+            state: "pending",
+            pendingUntil: "2026-11-02T00:00:00.000Z",
+          },
         ]),
     });
     const keys = await tool("listAPIKeys")({});

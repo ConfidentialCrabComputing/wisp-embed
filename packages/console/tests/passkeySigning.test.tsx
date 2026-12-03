@@ -41,10 +41,14 @@ describe("signing Console actions with a passkey", () => {
   it("approves a key with one passkey prompt, whose challenge is the SHA-256 of the signed decision", async () => {
     const webAuthn = installWebAuthn({ userHandle });
     const inner = decisionService(approved);
-    const { dialog } = await openApproval(inner, { organization: organizationOf(true) });
+    const { dialog } = await openApproval(inner, {
+      organization: organizationOf(true),
+    });
     await vi.waitFor(() => expect(checked(dialog, "A passkey")).toBe("true"));
     fireEvent.click(dialog.getByRole("button", { name: "Approve" }));
-    fireEvent.click(await dialog.findByRole("button", { name: "Click to reveal" }));
+    fireEvent.click(
+      await dialog.findByRole("button", { name: "Click to reveal" }),
+    );
     expect(dialog.getByText(secret)).toBeTruthy();
     expect(webAuthn.get).toHaveBeenCalledTimes(1);
     const decision = sentBodies(inner)[0] ?? {};
@@ -56,15 +60,21 @@ describe("signing Console actions with a passkey", () => {
         userHandle,
       },
     });
-    const decisionID = fromB64u(String(decision.requestID)) ?? new Uint8Array(0);
+    const decisionID =
+      fromB64u(String(decision.requestID)) ?? new Uint8Array(0);
     expect(challengeOf(decision)).toBe(
       sha256(
-        keyDecisionMessage(wispOrganizationID, decisionID, Number(decision.timestamp), {
-          keyID,
-          decision: "approve",
-          name: "web backend",
-          assistantIDs: null,
-        }),
+        keyDecisionMessage(
+          wispOrganizationID,
+          decisionID,
+          Number(decision.timestamp),
+          {
+            keyID,
+            decision: "approve",
+            name: "web backend",
+            assistantIDs: null,
+          },
+        ),
       ),
     );
   });
@@ -78,26 +88,37 @@ describe("signing Console actions with a passkey", () => {
     expect(checked(dialog, "A passkey")).toBe("false");
     fireEvent.click(dialog.getByRole("radio", { name: "A passkey" }));
     await vi.waitFor(() =>
-      expect(dialog.getByRole("button", { name: "Approve" })).toHaveProperty("disabled", false),
+      expect(dialog.getByRole("button", { name: "Approve" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
     );
   });
 
   it("explains a cancelled passkey prompt and sends nothing", async () => {
     installWebAuthn({ refuse: true });
     const inner = decisionService(approved);
-    const { dialog } = await openApproval(inner, { organization: organizationOf(true) });
+    const { dialog } = await openApproval(inner, {
+      organization: organizationOf(true),
+    });
     await vi.waitFor(() => expect(checked(dialog, "A passkey")).toBe("true"));
     fireEvent.click(dialog.getByRole("button", { name: "Approve" }));
-    expect((await dialog.findByRole("alert")).textContent).toMatch(/did not give a passkey/);
+    expect((await dialog.findByRole("alert")).textContent).toMatch(
+      /did not give a passkey/,
+    );
     expect(inner).not.toHaveBeenCalled();
   });
 
   it("still signs with the key file when chosen", async () => {
     installWebAuthn({ userHandle });
     const inner = decisionService(approved);
-    const { dialog } = await openApproval(inner, { organization: organizationOf(true) });
+    const { dialog } = await openApproval(inner, {
+      organization: organizationOf(true),
+    });
     await vi.waitFor(() => expect(checked(dialog, "A passkey")).toBe("true"));
-    fireEvent.click(dialog.getByRole("radio", { name: "The enrollment key file" }));
+    fireEvent.click(
+      dialog.getByRole("radio", { name: "The enrollment key file" }),
+    );
     await chooseKeyFile(dialog, "Enrollment key file", cliKeyFile().file);
     fireEvent.click(dialog.getByRole("button", { name: "Approve" }));
     await dialog.findByRole("button", { name: "Click to reveal" });

@@ -5,22 +5,14 @@ export function SettingRow({
   description,
   value,
   action,
-  open,
-  onToggle,
-  children,
+  onAction,
 }: {
   title: string;
   description: string;
   value: ReactNode;
   action: string | undefined;
-  open: boolean;
-  onToggle: () => void;
-  children: ReactNode;
+  onAction: () => void;
 }) {
-  let actionLabel = action;
-  if (open) {
-    actionLabel = "Close";
-  }
   return (
     <section className="setting-row" aria-label={title}>
       <div className="setting-row-head">
@@ -30,14 +22,13 @@ export function SettingRow({
         </div>
         <span className="setting-row-value">{value}</span>
         <span className="setting-row-action">
-          {actionLabel && (
-            <button className="quiet" aria-expanded={open} onClick={onToggle}>
-              {actionLabel}
+          {action && (
+            <button className="quiet" onClick={onAction}>
+              {action}
             </button>
           )}
         </span>
       </div>
-      {open && <div className="setting-row-body">{children}</div>}
     </section>
   );
 }

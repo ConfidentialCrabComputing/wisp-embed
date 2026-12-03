@@ -80,7 +80,7 @@ describe("requesting an API key in the Console", () => {
     render(<APIKeysScreen api={createManagementAPI(client)} />);
     const form = await openForm();
     expect(
-      form.getByRole("heading", { name: "Request an API key" }),
+      screen.getByRole("dialog", { name: "Request an API key" }),
     ).toBeTruthy();
     fireEvent.change(form.getByLabelText("Name"), {
       target: { value: "  web backend " },
@@ -112,6 +112,7 @@ describe("requesting an API key in the Console", () => {
     expect(header.disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(header.disabled).toBe(false);
   });
 

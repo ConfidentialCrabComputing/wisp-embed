@@ -2,7 +2,8 @@ import { useState } from "react";
 import { generateEnrollmentKey } from "./enrollmentKeys.js";
 import type { GeneratedKey } from "./enrollmentKeys.js";
 import { Field } from "./formField.js";
-import { SignerFields } from "./keyFiles.js";
+import { ChoiceTiles } from "./methodTiles.js";
+import { SignerFields } from "./signerFields.js";
 import { SaveKeys, useGeneration } from "./keySaving.js";
 import type { KeyToSave } from "./keySaving.js";
 import { rotateEnrollmentKey } from "./signedKeyRequests.js";
@@ -92,10 +93,7 @@ export function RotationForm({ connection }: { connection: SignedConnection }) {
     label = "Replacing…";
   }
   return (
-    <section
-      className="setting-form"
-      aria-label="Replace the enrollment key"
-    >
+    <section className="modal-section" aria-label="Replace the enrollment key">
       {done && (
         <p className="message" role="status">
           {done}
@@ -103,27 +101,24 @@ export function RotationForm({ connection }: { connection: SignedConnection }) {
       )}
       {!done && !next && (
         <>
-          <fieldset className="key-reach">
-            <legend>Sign with</legend>
-            <label>
-              <input
-                type="radio"
-                name="signer"
-                checked={signer === "enrollment"}
-                onChange={() => chooseSigner("enrollment")}
-              />
-              The current enrollment key
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="signer"
-                checked={signer === "recovery"}
-                onChange={() => chooseSigner("recovery")}
-              />
-              The recovery key (the enrollment key is lost)
-            </label>
-          </fieldset>
+          <span className="signer-label">Sign with</span>
+          <ChoiceTiles
+            label="Sign with"
+            value={signer}
+            onChange={chooseSigner}
+            choices={[
+              {
+                key: "enrollment",
+                title: "The current enrollment key",
+                detail: "The enrollment-key.pem the Organization uses now.",
+              },
+              {
+                key: "recovery",
+                title: "The recovery key",
+                detail: "recovery-key.pem, when the enrollment key is lost.",
+              },
+            ]}
+          />
           <SignerFields
             key={signer}
             connection={connection}
@@ -139,8 +134,8 @@ export function RotationForm({ connection }: { connection: SignedConnection }) {
           </Field>
           {signer === "recovery" && (
             <p className="helper-text">
-              A change signed with the recovery key also removes every
-              passkey of the Organization.
+              A change signed with the recovery key also removes every passkey
+              of the Organization.
             </p>
           )}
           {signer === "recovery" && (

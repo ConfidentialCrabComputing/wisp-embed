@@ -59,7 +59,7 @@ export function registerPasskeyRoutes(
     const outcome = await withSignedRequest(
       pool,
       enrollmentBindingKey,
-      { request, signer: "enrollment", message, lock: "FOR UPDATE" },
+      { request, signer: "enrollment", message, lock: "FOR UPDATE", allowPending: true },
       async (client) => {
         const passkey = await verifyPasskeyRegistration(settings, request);
         if (!passkey) {

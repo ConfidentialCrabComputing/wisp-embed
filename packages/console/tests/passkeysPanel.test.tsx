@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { fromB64u } from "@usewisp/embed-protocol/channelBytes";
 import {
   passkeyRegistrationMessage,
@@ -7,8 +13,19 @@ import {
 } from "@usewisp/embed-protocol/passkeys";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PasskeysPanel } from "../src/passkeysPanel.js";
-import { cliKeyFile, expectNoPrivateKey, fillSigner } from "./keyFileHarness.js";
-import { connectionOf, jsonAnswer, sentBodies, sentPaths, verifies, wispOrganizationID } from "./signedFakes.js";
+import {
+  cliKeyFile,
+  expectNoPrivateKey,
+  fillSigner,
+} from "./keyFileHarness.js";
+import {
+  connectionOf,
+  jsonAnswer,
+  sentBodies,
+  sentPaths,
+  verifies,
+  wispOrganizationID,
+} from "./signedFakes.js";
 import { installWebAuthn, uninstallWebAuthn } from "./webAuthnHarness.js";
 
 afterEach(() => {
@@ -43,9 +60,12 @@ describe("the passkeys of an Organization", () => {
     render(
       <PasskeysPanel connection={{ ...connectionOf(inner), listPasskeys }} />,
     );
-    const panel = within(screen.getByRole("region", { name: "Passkeys" }));
-    expect(await panel.findByText("1 registered")).toBeTruthy();
-    fireEvent.click(panel.getByRole("button", { name: "Manage" }));
+    const row = within(screen.getByRole("region", { name: "Passkeys" }));
+    expect(await row.findByText("1 registered")).toBeTruthy();
+    fireEvent.click(row.getByRole("button", { name: "Manage" }));
+    const panel = within(
+      screen.getByRole("dialog", { name: "Manage passkeys" }),
+    );
     expect(panel.getByText("Old phone")).toBeTruthy();
     expect(panel.getByText("Synced")).toBeTruthy();
     expect(panel.queryByRole("radio", { name: "A passkey" })).toBeNull();
@@ -61,10 +81,12 @@ describe("the passkeys of an Organization", () => {
     });
     const later = Date.now() + 400_000;
     const create = webAuthn.create.getMockImplementation();
-    webAuthn.create.mockImplementationOnce(async (request: CredentialCreationOptions) => {
-      vi.setSystemTime(later);
-      return create?.(request) ?? {};
-    });
+    webAuthn.create.mockImplementationOnce(
+      async (request: CredentialCreationOptions) => {
+        vi.setSystemTime(later);
+        return create?.(request) ?? {};
+      },
+    );
     fireEvent.click(panel.getByRole("button", { name: "Add a passkey" }));
     expect(await panel.findByText("Added the passkey MacBook.")).toBeTruthy();
     vi.useRealTimers();
@@ -74,7 +96,11 @@ describe("the passkeys of an Organization", () => {
       Buffer.from(created.publicKey?.user.id as Uint8Array).toString("utf8"),
     ).toBe(wispOrganizationID);
     expect(created.publicKey?.user.name).not.toContain("Acme");
-    expect(created.publicKey?.excludeCredentials?.map((excluded) => Buffer.from(excluded.id as Uint8Array).toString("base64url"))).toEqual(["cred_Old"]);
+    expect(
+      created.publicKey?.excludeCredentials?.map((excluded) =>
+        Buffer.from(excluded.id as Uint8Array).toString("base64url"),
+      ),
+    ).toEqual(["cred_Old"]);
     expect(created.publicKey?.authenticatorSelection).toMatchObject({
       residentKey: "required",
       userVerification: "required",
@@ -134,15 +160,29 @@ describe("the passkeys of an Organization", () => {
       .fn()
       .mockResolvedValueOnce({ kind: "ok", value: [] })
       .mockResolvedValue({ kind: "unknown" });
-    render(<PasskeysPanel connection={{ ...connectionOf(inner), listPasskeys }} />);
-    const panel = within(screen.getByRole("region", { name: "Passkeys" }));
-    expect(await panel.findByText("0 registered")).toBeTruthy();
-    fireEvent.click(panel.getByRole("button", { name: "Manage" }));
+    render(
+      <PasskeysPanel connection={{ ...connectionOf(inner), listPasskeys }} />,
+    );
+    const row = within(screen.getByRole("region", { name: "Passkeys" }));
+    expect(await row.findByText("0 registered")).toBeTruthy();
+    fireEvent.click(row.getByRole("button", { name: "Manage" }));
+    const panel = within(
+      screen.getByRole("dialog", { name: "Manage passkeys" }),
+    );
     expect(panel.getByText("No passkey yet.")).toBeTruthy();
-    await fillSigner(panel, "Enrollment key file", cliKeyFile().file, wispOrganizationID);
-    fireEvent.change(panel.getByLabelText("Passkey name"), { target: { value: "Key" } });
+    await fillSigner(
+      panel,
+      "Enrollment key file",
+      cliKeyFile().file,
+      wispOrganizationID,
+    );
+    fireEvent.change(panel.getByLabelText("Passkey name"), {
+      target: { value: "Key" },
+    });
     fireEvent.click(panel.getByRole("button", { name: "Add a passkey" }));
-    expect((await panel.findByRole("alert")).textContent).toMatch(/could not be listed/);
+    expect((await panel.findByRole("alert")).textContent).toMatch(
+      /could not be listed/,
+    );
     expect(webAuthn.create).not.toHaveBeenCalled();
     expect(inner).not.toHaveBeenCalled();
   });
@@ -160,9 +200,12 @@ describe("the passkeys of an Organization", () => {
         }}
       />,
     );
-    const panel = within(screen.getByRole("region", { name: "Passkeys" }));
-    expect(await panel.findByText("0 registered")).toBeTruthy();
-    fireEvent.click(panel.getByRole("button", { name: "Manage" }));
+    const row = within(screen.getByRole("region", { name: "Passkeys" }));
+    expect(await row.findByText("0 registered")).toBeTruthy();
+    fireEvent.click(row.getByRole("button", { name: "Manage" }));
+    const panel = within(
+      screen.getByRole("dialog", { name: "Manage passkeys" }),
+    );
     expect(panel.getByText("No passkey yet.")).toBeTruthy();
     await fillSigner(
       panel,

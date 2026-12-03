@@ -209,7 +209,7 @@ describe("managing passkeys", () => {
     });
   });
 
-  it("removes every passkey on a recovery rotation, and refuses passkeys on a pending Organization", async () => {
+  it("removes every passkey on a recovery rotation, and registers a passkey on a pending Organization but refuses its signatures", async () => {
     const recovery = generateEnrollmentKeyPair();
     const organization = await linkedOrganization();
     const authenticator = createSoftAuthenticator();
@@ -255,15 +255,24 @@ describe("managing passkeys", () => {
       "UPDATE organizations SET approved_at = NULL WHERE organization_id = $1",
       [organization.organizationID],
     );
+    const pendingAuthenticator = createSoftAuthenticator();
     try {
       expect(
+        (
+          await send(
+            passkeysPath,
+            signedRegistration(
+              next.privateKey,
+              pendingAuthenticator,
+              organization.organizationID,
+            ),
+          )
+        ).status,
+      ).toBe(201);
+      expect(
         await send(
-          passkeysPath,
-          signedRegistration(
-            next.privateKey,
-            createSoftAuthenticator(),
-            organization.organizationID,
-          ),
+          memberDecisionPath,
+          passkeyMemberDecision(pendingAuthenticator, organization),
         ),
       ).toMatchObject({
         status: 403,

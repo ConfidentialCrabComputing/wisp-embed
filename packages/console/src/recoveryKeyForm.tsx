@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { generateEnrollmentKey } from "./enrollmentKeys.js";
 import type { GeneratedKey } from "./enrollmentKeys.js";
-import { SignerFields } from "./keyFiles.js";
+import { SignerFields } from "./signerFields.js";
 import { SaveKeys, useGeneration } from "./keySaving.js";
 import { rotateEnrollmentKey } from "./signedKeyRequests.js";
 import { signedFailureMessage } from "./signedMessages.js";
@@ -45,11 +45,8 @@ export function RecoveryKeyForm({
 
   if (done) {
     return (
-      <section
-        className="setting-form"
-        aria-label="Set the recovery key"
-      >
-          <p className="message" role="status">
+      <section className="modal-section" aria-label="Set the recovery key">
+        <p className="message" role="status">
           The recovery key is set. Move recovery-key.pem offline now, away from
           the enrollment key.
         </p>
@@ -61,7 +58,7 @@ export function RecoveryKeyForm({
     label = "Setting…";
   }
   return (
-    <section className="setting-form" aria-label="Set the recovery key">
+    <section className="modal-section" aria-label="Set the recovery key">
       <p className="helper-text">
         The recovery key replaces a lost enrollment key. Your browser makes it;
         Wisp never receives it. When a recovery key is already set, only it can

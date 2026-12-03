@@ -61,9 +61,6 @@
 .link-form .actions {
   justify-content: flex-end;
 }
-.link-form .key-facts code {
-  font-size: 12px;
-}
 .setup-footnote {
   color: #6b6965;
   font-size: 13px;
@@ -251,4 +248,9 @@
   .timeline-node.waiting {
     animation: none;
   }
+}
+.setup-sign-out {
+  color: #6b6965;
+  font-size: 13px;
+  font-weight: 500;
 }

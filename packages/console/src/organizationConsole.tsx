@@ -18,6 +18,7 @@ export interface OrganizationConsoleProps {
   navigate: (route: Route) => void;
   memberName?: (userID: string) => string;
   onBlocked?: (refusal: AccessRefusal) => void;
+  onChecked?: () => void;
   connection?: SignedConnection;
 }
 
@@ -27,19 +28,22 @@ export function OrganizationConsole({
   navigate,
   memberName,
   onBlocked,
+  onChecked,
   connection,
 }: OrganizationConsoleProps) {
   const [api, setAPI] = useState<ManagementAPI>();
   useEffect(() => {
     const client = createClient();
-    setAPI(
-      createManagementAPI(client, (outcome) => {
-        const refusal = accessRefusal(outcome);
-        if (refusal && onBlocked) {
-          onBlocked(refusal);
-        }
-      }),
-    );
+    const created = createManagementAPI(client, (outcome) => {
+      const refusal = accessRefusal(outcome);
+      if (refusal && onBlocked) {
+        onBlocked(refusal);
+      }
+    });
+    setAPI(created);
+    if (onChecked) {
+      void created.readOrganization().finally(onChecked);
+    }
     return () => client.close();
   }, []);
   if (!api) {
@@ -60,11 +64,7 @@ export function OrganizationConsole({
   return (
     <>
       {route.view === "apiKeys" && (
-        <APIKeysScreen
-          api={api}
-          memberName={memberName}
-          connection={signed}
-        />
+        <APIKeysScreen api={api} memberName={memberName} connection={signed} />
       )}
       {route.view === "usage" && <UsageScreen api={api} />}
       {route.view === "enrollmentKey" && signed && (

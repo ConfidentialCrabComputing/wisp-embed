@@ -176,14 +176,6 @@
 .knowledge-files small {
   color: #6b6965;
 }
-.key-form {
-  border: 1px solid #edece8;
-  border-radius: 10px;
-  display: grid;
-  gap: 16px;
-  max-width: 560px;
-  padding: 16px;
-}
 .key-reach {
   border: 0;
   display: grid;
@@ -211,15 +203,6 @@
 .key-reach .key-assistant {
   padding-left: 24px;
 }
-.key-request {
-  display: grid;
-  gap: 12px;
-}
-.key-request code {
-  font-family: "Roboto Mono", ui-monospace, monospace;
-  font-size: 13px;
-  word-break: break-all;
-}
 .onboarding {
   align-content: start;
   flex: 0 1 auto;
@@ -238,47 +221,12 @@
   display: grid;
   gap: 8px;
 }
-.key-facts {
-  display: grid;
-  font-size: 14px;
-  gap: 4px 16px;
-  grid-template-columns: max-content 1fr;
-}
-.key-facts dt {
-  color: #6b6965;
-}
-.key-facts code,
 .key-file code {
   font-family: "Roboto Mono", ui-monospace, monospace;
   overflow-wrap: anywhere;
 }
-.member-access {
-  display: grid;
-  gap: 12px;
-  justify-items: start;
-}
-.member-decision {
-  display: inline-grid;
-  gap: 4px;
-  grid-template-columns: auto auto;
-  justify-content: end;
-  max-width: 168px;
-  vertical-align: middle;
-}
-.member-decision > span {
-  font-size: 12px;
-  grid-column: 1 / -1;
-  overflow-wrap: anywhere;
-  text-align: right;
-}
-.member-access-state {
-  color: #6b6965;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.member-decision button {
-  font-size: 12px;
-  height: auto;
-  min-height: 0;
-  padding: 4px 10px;
+.aside-heading h1,
+.editor-heading h1,
+.screen-heading h1 {
+  line-height: 36px;
 }

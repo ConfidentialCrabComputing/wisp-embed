@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { PasskeysPanel } from "./passkeysPanel.js";
 import { RecoveryKeyForm } from "./recoveryKeyForm.js";
+import { Modal } from "./modal.js";
 import { RotationForm } from "./rotationForm.js";
 import { SettingRow } from "./settingRow.js";
 import type { SignedConnection } from "./signedRequests.js";
@@ -13,8 +14,7 @@ export function EnrollmentKeyScreen({
   connection: SignedConnection;
 }) {
   const [recovery, setRecovery] = useState<RecoveryState>("reading");
-  const [replacing, setReplacing] = useState(false);
-  const [settingRecovery, setSettingRecovery] = useState(true);
+  const [open, setOpen] = useState<"replace" | "recovery">();
 
   useEffect(() => {
     let live = true;
@@ -65,22 +65,29 @@ export function EnrollmentKeyScreen({
           description="Approves API keys and Members, and adds or removes passkeys. It stays in your backend's files."
           value={undefined}
           action="Replace"
-          open={replacing}
-          onToggle={() => setReplacing(!replacing)}
-        >
-          <RotationForm connection={connection} />
-        </SettingRow>
+          onAction={() => setOpen("replace")}
+        />
         <SettingRow
           title="Recovery key"
           description={recoveryDescription}
           value={recoveryValues[recovery]}
           action={(recovery === "unset" && "Set up") || undefined}
-          open={recovery === "unset" && settingRecovery}
-          onToggle={() => setSettingRecovery(!settingRecovery)}
-        >
-          <RecoveryKeyForm connection={connection} />
-        </SettingRow>
+          onAction={() => setOpen("recovery")}
+        />
       </div>
+      {open === "replace" && (
+        <Modal
+          title="Replace the enrollment key"
+          onClose={() => setOpen(undefined)}
+        >
+          <RotationForm connection={connection} />
+        </Modal>
+      )}
+      {open === "recovery" && (
+        <Modal title="Set the recovery key" onClose={() => setOpen(undefined)}>
+          <RecoveryKeyForm connection={connection} />
+        </Modal>
+      )}
     </section>
   );
 }

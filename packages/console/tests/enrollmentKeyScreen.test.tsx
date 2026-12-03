@@ -40,6 +40,9 @@ function formOf(inner: InnerFetch, name: string) {
   if (name === "Replace the enrollment key") {
     fireEvent.click(screen.getByRole("button", { name: "Replace" }));
   }
+  if (name === "Set the recovery key") {
+    fireEvent.click(screen.getByRole("button", { name: "Set up" }));
+  }
   return within(screen.getByRole("region", { name }));
 }
 
@@ -82,19 +85,30 @@ describe("setting the recovery key in the browser", () => {
   it("offers no recovery key form when the Organization already has a recovery key", async () => {
     const readOrganization = vi.fn(async () => ({
       kind: "ok" as const,
-      value: { organizationID: wispOrganizationID, name: "Acme", hasRecoveryKey: true, hasPasskeys: false },
+      value: {
+        organizationID: wispOrganizationID,
+        name: "Acme",
+        hasRecoveryKey: true,
+        hasPasskeys: false,
+      },
     }));
     render(
       <EnrollmentKeyScreen
         connection={{ ...connectionOf(answering(204)), readOrganization }}
       />,
     );
-    const recovery = within(screen.getByRole("region", { name: "Recovery key" }));
+    const recovery = within(
+      screen.getByRole("region", { name: "Recovery key" }),
+    );
     expect(await recovery.findByText("Set")).toBeTruthy();
     expect(recovery.queryByRole("button")).toBeNull();
-    expect(screen.queryByRole("region", { name: "Set the recovery key" })).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Set the recovery key" }),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Replace" }));
-    expect(screen.getByRole("region", { name: "Replace the enrollment key" })).toBeTruthy();
+    expect(
+      screen.getByRole("region", { name: "Replace the enrollment key" }),
+    ).toBeTruthy();
   });
 
   it("signs with the enrollment key, after the new recovery key is downloaded", async () => {
@@ -232,7 +246,8 @@ describe("replacing the enrollment key in the browser", () => {
       "Replace the enrollment key",
     );
     expect(
-      (await form.findByText(/old recovery-key.pem is useless too/)).textContent,
+      (await form.findByText(/old recovery-key.pem is useless too/))
+        .textContent,
     ).toMatch(/Every passkey is removed/);
     const nextPEM = await downloaded(downloads, "enrollment-key.pem");
     const nextRecoveryPEM = await downloaded(downloads, "recovery-key.pem");

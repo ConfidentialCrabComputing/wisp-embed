@@ -16,7 +16,6 @@ import {
   chooseKeyFile,
   cliKeyFile,
   expectNoPrivateKey,
-  fillSigner,
 } from "./keyFileHarness.js";
 import {
   answering,
@@ -38,6 +37,7 @@ function open(inner: InnerFetch) {
       connection={connectionOf(inner)}
       clerkOrganizationID="org_A"
       memberUserID="user_Member"
+      organizationID={wispOrganizationID}
       onLinked={onLinked}
     />,
   );
@@ -48,23 +48,19 @@ function open(inner: InnerFetch) {
 }
 
 describe("linking the Console in the browser", () => {
-  it("shows both IDs, signs the link with the enrollment key file and reloads", async () => {
+  it("signs the link with the enrollment key file and reloads", async () => {
     const inner = answering(204);
     const { onLinked, panel } = open(inner);
-    expect(panel.getByText("org_A")).toBeTruthy();
-    expect(panel.getByText("user_Member")).toBeTruthy();
     const link = panel.getByRole("button", { name: "Link and approve me" });
     expect(link).toHaveProperty("disabled", true);
     const key = cliKeyFile();
-    await fillSigner(
-      panel,
-      "Enrollment key file",
-      key.file,
-      wispOrganizationID.toUpperCase(),
-    );
+    expect(panel.queryByLabelText("Wisp Organization ID")).toBeNull();
+    await chooseKeyFile(panel, "Enrollment key file", key.file);
     fireEvent.click(link);
     await vi.waitFor(() => expect(onLinked).toHaveBeenCalled());
-    const sent = consoleLinkRequestSchema.options[0].parse(sentBodies(inner)[0]);
+    const sent = consoleLinkRequestSchema.options[0].parse(
+      sentBodies(inner)[0],
+    );
     expect(sent).toMatchObject({
       organizationID: wispOrganizationID,
       clerkOrganizationID: "org_A",
@@ -85,15 +81,9 @@ describe("linking the Console in the browser", () => {
     expectNoPrivateKey(inner, [key.pem]);
   });
 
-  it("waits for a valid Organization ID and refuses a file that is not an Ed25519 key", async () => {
+  it("refuses a file that is not an Ed25519 key", async () => {
     const inner = answering(204);
     const { panel } = open(inner);
-    const link = panel.getByRole("button", { name: "Link and approve me" });
-    await chooseKeyFile(panel, "Enrollment key file", cliKeyFile().file);
-    fireEvent.change(panel.getByLabelText("Wisp Organization ID"), {
-      target: { value: "not-an-id" },
-    });
-    expect(link).toHaveProperty("disabled", true);
     fireEvent.change(panel.getByLabelText("Enrollment key file"), {
       target: { files: [new File(["hello"], "notes.txt")] },
     });
@@ -108,12 +98,7 @@ describe("linking the Console in the browser", () => {
   it("explains a refusal and closes on Cancel", async () => {
     const inner = answering(401, { error: "unauthenticated" });
     const { onLinked, panel } = open(inner);
-    await fillSigner(
-      panel,
-      "Enrollment key file",
-      cliKeyFile().file,
-      wispOrganizationID,
-    );
+    await chooseKeyFile(panel, "Enrollment key file", cliKeyFile().file);
     fireEvent.click(panel.getByRole("button", { name: "Link and approve me" }));
     expect(await panel.findByText(/did not accept this key/)).toBeTruthy();
     expect(onLinked).not.toHaveBeenCalled();

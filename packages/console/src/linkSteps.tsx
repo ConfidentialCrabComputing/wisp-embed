@@ -1,14 +1,10 @@
 import { useState } from "react";
-import type { EnrollmentSigner } from "./enrollmentKeys.js";
 import { Field } from "./formField.js";
-import { KeyFileInput, validOrganizationID } from "./keyFiles.js";
-import { passkeySigner, passkeysSupported } from "./passkeyBrowser.js";
-import type { PasskeySigner } from "./passkeyBrowser.js";
+import { validOrganizationID } from "./keyFiles.js";
 import { signedFailureMessage } from "./signedMessages.js";
-import { MethodTiles } from "./methodTiles.js";
-import type { SignMethod } from "./methodTiles.js";
 import { linkConsole } from "./signedRequests.js";
-import type { SignedConnection } from "./signedRequests.js";
+import type { SignedConnection, Signing } from "./signedRequests.js";
+import { SignerFields } from "./signerFields.js";
 import { WizardFrame } from "./wizardFrame.js";
 
 const steps = ["Organization", "Sign", "Confirm"];
@@ -31,30 +27,23 @@ export function LinkSteps({
   onLinked: () => void;
   onBack: () => void;
 }) {
-  const offered = passkeysSupported();
   const [step, setStep] = useState(0);
   const [idText, setIDText] = useState("");
-  const [method, setMethod] = useState<SignMethod>("keyFile");
-  const [keySigner, setKeySigner] = useState<EnrollmentSigner>();
-  const [passkey] = useState(passkeySigner);
+  const [signing, setSigning] = useState<Signing>();
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string>();
   const organizationID = validOrganizationID(idText);
-  let signer: EnrollmentSigner | PasskeySigner | undefined = keySigner;
-  if (method === "passkey") {
-    signer = passkey;
-  }
 
   async function link(): Promise<void> {
-    if (!organizationID || !signer) {
+    if (!signing) {
       return;
     }
     setSending(true);
     setFailure(undefined);
-    const outcome = await linkConsole(
-      { connection, signer, organizationID },
-      { clerkOrganizationID, memberUserID },
-    );
+    const outcome = await linkConsole(signing, {
+      clerkOrganizationID,
+      memberUserID,
+    });
     setSending(false);
     if (outcome.kind !== "ok") {
       setFailure(signedFailureMessage(outcome));
@@ -69,7 +58,7 @@ export function LinkSteps({
       return;
     }
     setFailure(undefined);
-    setKeySigner(undefined);
+    setSigning(undefined);
     setStep(step - 1);
   }
 
@@ -112,20 +101,17 @@ export function LinkSteps({
       {step === 1 && (
         <section className="wizard-stage" aria-label="Sign the link">
           <h2>Sign the link</h2>
-          {offered && <MethodTiles method={method} onChange={setMethod} />}
-          {method === "keyFile" && (
-            <KeyFileInput label="Enrollment key file" onSigner={setKeySigner} />
-          )}
-          {method === "passkey" && (
-            <p className="helper-text">
-              Your browser asks for one of the Organization&apos;s passkeys when
-              you link.
-            </p>
-          )}
+          <SignerFields
+            connection={connection}
+            keyLabel="Enrollment key file"
+            fixedOrganizationID={organizationID}
+            passkey="offered"
+            onSigning={setSigning}
+          />
           <div className="actions">
             <button
               className="cta-button"
-              disabled={!signer}
+              disabled={!signing}
               onClick={() => setStep(2)}
             >
               Continue

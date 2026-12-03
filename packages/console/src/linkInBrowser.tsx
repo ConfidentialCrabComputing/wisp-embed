@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SignerFields } from "./keyFiles.js";
+import { SignerFields } from "./signerFields.js";
 import { signedFailureMessage } from "./signedMessages.js";
 import { linkConsole } from "./signedRequests.js";
 import type { SignedConnection, Signing } from "./signedRequests.js";
@@ -8,7 +8,8 @@ export interface LinkInBrowserProps {
   connection: SignedConnection;
   clerkOrganizationID: string;
   memberUserID: string;
-  initialOrganizationID?: string;
+  organizationID: string;
+  preferPasskey?: boolean;
   onLinked: () => void;
 }
 
@@ -16,9 +17,14 @@ export function LinkInBrowser({
   connection,
   clerkOrganizationID,
   memberUserID,
-  initialOrganizationID,
+  organizationID,
+  preferPasskey = false,
   onLinked,
 }: LinkInBrowserProps) {
+  let passkey: "offered" | "preferred" = "offered";
+  if (preferPasskey) {
+    passkey = "preferred";
+  }
   const [signing, setSigning] = useState<Signing>();
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -51,23 +57,10 @@ export function LinkInBrowser({
       <SignerFields
         connection={connection}
         keyLabel="Enrollment key file"
-        initialOrganizationID={initialOrganizationID}
+        fixedOrganizationID={organizationID}
+        passkey={passkey}
         onSigning={setSigning}
       />
-      <dl className="key-facts">
-        <dt>Clerk Organization</dt>
-        <dd>
-          <code>{clerkOrganizationID}</code>
-        </dd>
-        <dt>First Member (you)</dt>
-        <dd>
-          <code>{memberUserID}</code>
-        </dd>
-      </dl>
-      <p className="helper-text">
-        Link only if both IDs are yours. The link replaces any former link and
-        its approved Members.
-      </p>
       {failure && (
         <p className="error" role="alert">
           {failure}

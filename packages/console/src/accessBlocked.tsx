@@ -8,6 +8,7 @@ import { CreatedTimeline } from "./createdTimeline.js";
 import type { CreatedOrganization } from "./createdTimeline.js";
 import { LinkSteps } from "./linkSteps.js";
 import { SelfApproval } from "./memberAccess.js";
+import { OrganizationPicker, SignOutButton } from "./organizationPicker.js";
 import { PendingTimeline } from "./pendingTimeline.js";
 import { SetupState } from "./setupState.js";
 import type { SignedConnection } from "./signedRequests.js";
@@ -33,26 +34,38 @@ export function AccessBlocked({
   const member = userID ?? "";
   const clerkName = organization?.name ?? "this Organization";
   const setupTitle = `Set up Wisp for ${clerkName}`;
+  const setupHeading = (
+    <>
+      Set up Wisp for <OrganizationPicker />
+    </>
+  );
   if (creating) {
     return (
       <SetupState
         title={setupTitle}
+        heading={setupHeading}
         lead="Three short steps, then Wisp approves the request."
       >
         <CreateOrganization
           connection={connection}
+          fixedName={organization?.name}
+          link={{ clerkOrganizationID, memberUserID: member }}
           onClose={() => setCreating(false)}
-          onCreated={(organizationID, name) =>
-            setCreated({ organizationID, name })
-          }
+          onCreated={(next) => {
+            setCreated(next);
+            if (next.linked) {
+              onCheckAgain();
+            }
+          }}
         />
       </SetupState>
     );
   }
-  if (refusal === "organizationPendingApproval") {
+  if (refusal === "organizationPendingApproval" || created?.linked) {
     return (
       <SetupState
         title={setupTitle}
+        heading={setupHeading}
         lead="Almost there: Wisp reviews the Organization."
       >
         <PendingTimeline
@@ -69,9 +82,9 @@ export function AccessBlocked({
     body = (
       <>
         <p>
-          The person who holds this Organization's enrollment key, or one of
-          its passkeys, approves each Member. Ask them to approve you in the Members screen of the
-          Console, and give them your Clerk user ID.
+          The person who holds this Organization's enrollment key, or one of its
+          passkeys, approves each Member. Ask them to approve you in the Members
+          screen of the Console, and give them your Clerk user ID.
         </p>
         <p className="id-line">
           Your Clerk user ID <CopyID value={member} />
@@ -88,6 +101,7 @@ export function AccessBlocked({
     return (
       <SetupState
         title={setupTitle}
+        heading={setupHeading}
         lead="Link the Wisp Organization you already have."
       >
         <LinkSteps
@@ -104,6 +118,7 @@ export function AccessBlocked({
     return (
       <SetupState
         title={setupTitle}
+        heading={setupHeading}
         lead="One last step: link the Organization you just created."
       >
         <CreatedTimeline
@@ -137,6 +152,7 @@ export function AccessBlocked({
     return (
       <SetupState
         title={setupTitle}
+        heading={setupHeading}
         lead="This Clerk Organization has no Wisp Organization yet. Pick the case that fits."
       >
         <div className="setup-doors">
@@ -180,6 +196,7 @@ export function AccessBlocked({
       <button className="secondary-button" onClick={onCheckAgain}>
         Check again
       </button>
+      <SignOutButton />
     </section>
   );
 }

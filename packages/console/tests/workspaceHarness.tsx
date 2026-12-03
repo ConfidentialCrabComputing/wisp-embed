@@ -60,7 +60,10 @@ export function service(
   });
 }
 
-export function knowledgeReads(client: FakeClient, assistantID: string): number {
+export function knowledgeReads(
+  client: FakeClient,
+  assistantID: string,
+): number {
   return client.requests.filter(
     (request) =>
       request.method === "GET" &&

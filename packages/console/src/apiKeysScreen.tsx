@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAssistantLookup } from "./assistantLookup.js";
-import { APIKeyCreateForm, KeyRequestSent } from "./apiKeyCreateForm.js";
+import { RequestKeyModal } from "./apiKeyCreateForm.js";
 import { ApproveKeyDialog } from "./approveKeyDialog.js";
 import {
   afterUncertainRemoval,
@@ -36,8 +36,7 @@ export function APIKeysScreen({
   connection,
 }: APIKeysScreenProps) {
   const lookup = useAssistantLookup(api);
-  const [creating, setCreating] = useState(false);
-  const [requested, setRequested] = useState<RequestedAPIKey>();
+  const [requesting, setRequesting] = useState(false);
   const [approving, setApproving] = useState<RequestedAPIKey>();
   const [keys, setKeys] = useState<APIKey[]>();
   const [listFailed, setListFailed] = useState(false);
@@ -119,13 +118,6 @@ export function APIKeysScreen({
     }
   }
 
-  function onRequested(key: RequestedAPIKey): void {
-    setCreating(false);
-    setMessage(undefined);
-    setRequested(key);
-    void read(api);
-  }
-
   function creator(key: APIKey): string {
     if (key.createdByMember === null) {
       return "Backend";
@@ -135,7 +127,11 @@ export function APIKeysScreen({
 
   function showApproval(key: APIKey): void {
     if (key.pendingUntil) {
-      setApproving({ ...key, state: "pending", pendingUntil: key.pendingUntil });
+      setApproving({
+        ...key,
+        state: "pending",
+        pendingUntil: key.pendingUntil,
+      });
     }
   }
 
@@ -227,8 +223,11 @@ export function APIKeysScreen({
           </button>
           <button
             className="cta-button"
-            disabled={creating || requested !== undefined}
-            onClick={() => setCreating(true)}
+            disabled={requesting}
+            onClick={() => {
+              setMessage(undefined);
+              setRequesting(true);
+            }}
           >
             Request key
           </button>
@@ -240,20 +239,13 @@ export function APIKeysScreen({
         approves it here. The secret shows once, after the approval. You can
         revoke a key or cancel a request here.
       </p>
-      {creating && (
-        <APIKeyCreateForm
+      {requesting && (
+        <RequestKeyModal
           api={api}
           lookup={lookup}
-          onRequested={onRequested}
+          onRequested={() => void read(api)}
           onUncertain={() => void read(api)}
-          onCancel={() => setCreating(false)}
-        />
-      )}
-      {requested && (
-        <KeyRequestSent
-          key={requested.keyID}
-          requested={requested}
-          onDone={() => setRequested(undefined)}
+          onClose={() => setRequesting(false)}
         />
       )}
       {approving && connection && (

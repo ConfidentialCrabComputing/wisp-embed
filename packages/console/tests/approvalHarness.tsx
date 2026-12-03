@@ -1,10 +1,25 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { vi } from "vitest";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { expect, vi } from "vitest";
 import { APIKeysScreen } from "../src/apiKeysScreen.js";
 import { createManagementAPI } from "../src/managementAPI.js";
-import type { APIKey, Outcome, WispOrganization } from "../src/managementAPI.js";
+import type {
+  APIKey,
+  Outcome,
+  WispOrganization,
+} from "../src/managementAPI.js";
 import { apiKey, fakeClient, json } from "./fixtures.js";
-import { connectionOf, jsonAnswer, keyID, wispOrganizationID } from "./signedFakes.js";
+import {
+  connectionOf,
+  jsonAnswer,
+  keyID,
+  wispOrganizationID,
+} from "./signedFakes.js";
 
 export const pendingUntil = "2026-12-02T10:00:00.000Z";
 export const secret = `wek_${keyID}_c2VjcmV0`;
@@ -18,7 +33,9 @@ export const pendingRow = apiKey({
   pendingUntil,
 });
 
-export function organizationOf(hasPasskeys: boolean): Outcome<WispOrganization> {
+export function organizationOf(
+  hasPasskeys: boolean,
+): Outcome<WispOrganization> {
   return {
     kind: "ok",
     value: {
@@ -82,6 +99,9 @@ export async function openApproval(
     await screen.findByRole("button", { name: "Approve web backend" }),
   );
   const dialog = within(screen.getByRole("dialog"));
+  await waitFor(() =>
+    expect(dialog.queryByText("Reading the Organization…")).toBeNull(),
+  );
   const lists = () =>
     client.requests.filter((request) => request.path === "/v1/api-keys").length;
   return { dialog, lists };

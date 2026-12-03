@@ -4,6 +4,8 @@ import type { SignedConnection } from "./signedRequests.js";
 export interface CreatedOrganization {
   organizationID: string;
   name: string;
+  passkey: boolean;
+  linked: boolean;
 }
 
 /*
@@ -40,14 +42,12 @@ export function CreatedTimeline({
           <span className="timeline-node" aria-hidden="true" />
           <div>
             <h2>Link it to {clerkName}</h2>
-            <p className="helper-text">
-              Sign with enrollment-key.pem. You become its first Member.
-            </p>
             <LinkInBrowser
               connection={connection}
               clerkOrganizationID={clerkOrganizationID}
               memberUserID={memberUserID}
-              initialOrganizationID={created.organizationID}
+              organizationID={created.organizationID}
+              preferPasskey={created.passkey}
               onLinked={onLinked}
             />
           </div>

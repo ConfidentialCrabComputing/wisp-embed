@@ -14,7 +14,14 @@ import {
   downloadAll,
   chooseKeyFile,
 } from "./keyFileHarness.js";
-import { answering, serviceURL, wispOrganizationID } from "./signedFakes.js";
+import { organizationRequestSchema } from "@usewisp/embed-protocol/onboarding";
+import {
+  answering,
+  jsonAnswer,
+  sentBodies,
+  serviceURL,
+  wispOrganizationID,
+} from "./signedFakes.js";
 import { sealedFetch } from "../../sdk/tests/helpers/sealedFetch.js";
 
 const clerk = vi.hoisted(() => ({
@@ -45,10 +52,23 @@ vi.mock("@clerk/react", () => ({
         membersCount: 1,
       }) ||
       null,
-    memberships: { data: [], hasNextPage: false },
+    memberships: {
+      data: [
+        {
+          id: "m1",
+          role: "org:member",
+          createdAt: new Date(0),
+          publicUserData: { userId: "user_Bob", firstName: "Bob" },
+        },
+      ],
+      hasNextPage: false,
+    },
     invitations: { data: [] },
   }),
-  useOrganizationList: () => ({ userMemberships: { data: [] }, userInvitations: { data: [] } }),
+  useOrganizationList: () => ({
+    userMemberships: { data: [] },
+    userInvitations: { data: [] },
+  }),
   useUser: () => ({ user: undefined }),
   useClerk: () => ({
     openUserProfile: () => undefined,
@@ -98,14 +118,20 @@ afterEach(() => {
   cleanup();
 });
 
-async function blockedBy(status: number, error: string, title: string | RegExp) {
+async function blockedBy(
+  status: number,
+  error: string,
+  title: string | RegExp,
+) {
   service.refusal = { status, error };
   render(<Console serviceURL="https://service.example" copilot={copilot} />);
   return screen.findByRole("region", { name: title });
 }
 
 function noCommand(): void {
-  expect(window.document.body.textContent).not.toMatch(/npx|embed-server|terminal/);
+  expect(window.document.body.textContent).not.toMatch(
+    /npx|embed-server|terminal/,
+  );
 }
 
 describe("the Console when the service blocks the Member", () => {
@@ -119,7 +145,11 @@ describe("the Console when the service blocks the Member", () => {
       /holds this Organization's enrollment key, or one of\s+its passkeys, approves/,
     );
     expect(state.textContent).toMatch(/approve you in the Members screen/);
-    expect(screen.getByRole("button", { name: "I hold the enrollment key or a passkey" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: "I hold the enrollment key or a passkey",
+      }),
+    ).toBeTruthy();
     noCommand();
     expect(screen.queryByRole("button", { name: "New Assistant" })).toBeNull();
     expect(
@@ -128,12 +158,20 @@ describe("the Console when the service blocks the Member", () => {
   });
 
   it("asks to wait while Wisp has not approved the Organization", async () => {
-    const state = await blockedBy(403, "organizationPendingApproval", /^Set up Wisp for/);
-    expect(within(state).getByRole("heading", { name: "Wisp approves it" })).toBeTruthy();
+    const state = await blockedBy(
+      403,
+      "organizationPendingApproval",
+      /^Set up Wisp for/,
+    );
+    expect(
+      within(state).getByRole("heading", { name: "Wisp approves it" }),
+    ).toBeTruthy();
     expect(state.textContent).toMatch(/You have nothing else to do/);
     expect(screen.queryByRole("button", { name: /^Copy/ })).toBeNull();
     noCommand();
-    expect(screen.queryByRole("button", { name: "Ask the Copilot" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Ask the Copilot" }),
+    ).toBeNull();
   });
 
   it("checks the approval again when the person comes back to the page", async () => {
@@ -149,9 +187,12 @@ describe("the Console when the service blocks the Member", () => {
       "clerkOrganizationNotLinked",
       /^Set up Wisp for/,
     );
-    expect(state.textContent).toMatch(/one of its passkeys or its enrollment\s+key file/);
+    expect(state.textContent).toMatch(
+      /one of its passkeys or its enrollment\s+key file/,
+    );
     expect(
-      screen.getByRole("button", { name: "Create a Wisp Organization" }).className,
+      screen.getByRole("button", { name: "Create a Wisp Organization" })
+        .className,
     ).toBe("cta-button");
     expect(state.textContent).toMatch(/approves you as its first Member/);
     noCommand();
@@ -162,46 +203,75 @@ describe("the Console when the service blocks the Member", () => {
 
   it("lets a Member with no Wisp Organization yet create one from the link screen, and come back", async () => {
     await blockedBy(403, "clerkOrganizationNotLinked", /^Set up Wisp for/);
-    fireEvent.click(screen.getByRole("button", { name: "Create a Wisp Organization" }));
-    expect(await screen.findByRole("form", { name: "Create an Organization" })).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Create a Wisp Organization" }),
+    );
+    expect(
+      await screen.findByRole("region", { name: "Save your keys" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("form", { name: "Create an Organization" }),
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: "Link it" })).toBeNull();
   });
 
-  it("prefills Link in the browser with the Organization just created", async () => {
+  async function createFromSetup(linkStatus: number) {
     captureDownloads();
-    const inner = answering(201, {
-      organizationID: wispOrganizationID,
-      keyID: "k".repeat(22),
+    const inner = vi.fn<typeof fetch>(async (url) => {
+      if (new URL(String(url)).pathname === "/v1/console-links") {
+        if (linkStatus === 204) {
+          return jsonAnswer(204);
+        }
+        return jsonAnswer(linkStatus, { error: "unauthenticated" });
+      }
+      return jsonAnswer(201, {
+        organizationID: wispOrganizationID,
+        keyID: "k".repeat(22),
+      });
     });
     service.refusal = { status: 403, error: "clerkOrganizationNotLinked" };
     render(<Console serviceURL={serviceURL} fetch={sealedFetch(inner)} />);
     fireEvent.click(
       await screen.findByRole("button", { name: "Create a Wisp Organization" }),
     );
-    const form = screen.getByRole("form", { name: "Create an Organization" });
-    fireEvent.change(within(form).getByLabelText(/Organization name/), {
-      target: { value: "Acme" },
-    });
-    fireEvent.submit(form);
-    const step = within(await screen.findByRole("region", { name: "Save your keys" }));
+    const step = within(
+      await screen.findByRole("region", { name: "Save your keys" }),
+    );
     await downloadAll(step, ["enrollment-key.pem", "recovery-key.pem"]);
     fireEvent.click(step.getByLabelText("I saved both files"));
     fireEvent.click(step.getByRole("button", { name: "Send the request" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Skip" }));
     const result = within(
       await screen.findByRole("region", { name: "Organization requested" }),
     );
     fireEvent.click(result.getByRole("button", { name: "Click to reveal" }));
-    fireEvent.click(result.getByRole("button", { name: "Continue to the link" }));
+    fireEvent.click(result.getByRole("button", { name: "Continue" }));
+    return sentBodies(inner);
+  }
+
+  it("names the Organization after Clerk and links it with the key it just made", async () => {
+    const [request, link] = await createFromSetup(204);
+    expect(organizationRequestSchema.parse(request).name).toBe("Acme");
+    expect(link).toMatchObject({
+      organizationID: wispOrganizationID,
+      clerkOrganizationID: "org_A",
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Linked to Acme" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("generic", { name: "Link in the browser" }),
+    ).toBeNull();
+  });
+
+  it("leaves a failed link to the Member, with the Organization ID fixed", async () => {
+    await createFromSetup(401);
     const panel = within(
       await screen.findByRole("generic", { name: "Link in the browser" }),
     );
-    const field = panel.getByRole("textbox", { name: "Wisp Organization ID" });
-    expect(field).toHaveProperty("value", wispOrganizationID);
-    expect(field).toHaveProperty("readOnly", false);
+    expect(panel.queryByLabelText("Wisp Organization ID")).toBeNull();
     expect(screen.getByRole("heading", { name: "Acme created" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: /^Link it to/ })).toBeTruthy();
     expect(panel.queryByRole("radio", { name: "A passkey" })).toBeNull();
-    expect(panel.queryByRole("button", { name: "Cancel" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Link it" })).toBeNull();
   });
 
@@ -211,8 +281,12 @@ describe("the Console when the service blocks the Member", () => {
       "memberPendingApproval",
       "Your access waits for approval",
     );
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(screen.queryByRole("navigation", { name: "Console" })).toBeNull();
+    expect(screen.getByText("Your access waits for approval")).toBeTruthy();
     service.refusal = undefined;
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(screen.queryByRole("navigation", { name: "Console" })).toBeNull();
     expect(await screen.findByText("No Assistants yet.")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Ask the Copilot" }),
@@ -229,7 +303,11 @@ describe("the Console when the service blocks the Member", () => {
     service.refusal = { status: 401, error: "unauthenticated" };
     render(<Console serviceURL="https://service.example" />);
     expect(
-      (await screen.findAllByText(/could not be verified for this Organization/)).length,
+      (
+        await screen.findAllByText(
+          /could not be verified for this Organization/,
+        )
+      ).length,
     ).toBeGreaterThan(0);
     expect(
       screen.queryByRole("heading", { name: /^Set up Wisp for/ }),
@@ -254,7 +332,9 @@ describe("the onboarding entries in the Console", () => {
     await chooseKeyFile(screen, "Enrollment key file", cliKeyFile().file);
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     service.refusal = undefined;
-    fireEvent.click(screen.getByRole("button", { name: "Link and approve me" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Link and approve me" }),
+    );
     expect(await screen.findByText("No Assistants yet.")).toBeTruthy();
     expect(inner).toHaveBeenCalledTimes(1);
   });
@@ -262,21 +342,39 @@ describe("the onboarding entries in the Console", () => {
   it("offers to create an Organization when no Clerk Organization is open", async () => {
     clerk.organizationID = undefined;
     render(<Console serviceURL={serviceURL} />);
-    fireEvent.click(screen.getByRole("button", { name: "Create an Organization" }));
-    expect(screen.getByRole("form", { name: "Create an Organization" })).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Create an Organization" }),
+    );
+    expect(
+      screen.getByRole("form", { name: "Create an Organization" }),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByRole("heading", { name: "Choose an Organization" })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Choose an Organization" }),
+    ).toBeTruthy();
   });
 
   it("opens the Enrollment key page from the sidebar, and the Member approval on the Members page", async () => {
     render(<Console serviceURL={serviceURL} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Enrollment key" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Enrollment key" }),
+    );
     expect(window.location.pathname).toBe("/enrollment-key");
-    expect(await screen.findByRole("region", { name: "Set the recovery key" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Set up" }));
+    await waitFor(() =>
+      expect(screen.getAllByText("Acme Wisp")).toHaveLength(1),
+    );
+    expect(
+      screen.queryByRole("textbox", { name: "Wisp Organization ID" }),
+    ).toBeNull();
+    fireEvent.keyDown(
+      screen.getByRole("dialog", { name: "Set the recovery key" }),
+      { key: "Escape" },
+    );
     fireEvent.click(screen.getByRole("button", { name: "Replace" }));
-    expect(screen.getByRole("region", { name: "Replace the enrollment key" })).toBeTruthy();
-    await waitFor(() => expect(screen.getAllByText("Acme Wisp")).toHaveLength(2));
-    expect(screen.queryByRole("textbox", { name: "Wisp Organization ID" })).toBeNull();
+    expect(
+      screen.getByRole("region", { name: "Replace the enrollment key" }),
+    ).toBeTruthy();
     fireEvent.click(
       within(screen.getByRole("navigation", { name: "Console" })).getByRole(
         "button",
@@ -284,16 +382,10 @@ describe("the onboarding entries in the Console", () => {
       ),
     );
     fireEvent.click(
-      within(
-        await screen.findByRole("navigation", { name: "Organization" }),
-      ).getByRole("button", { name: "Members" }),
+      await screen.findByRole("button", { name: "Actions for Bob" }),
     );
-    expect(
-      await screen.findByRole("button", { name: "Approve or remove Members in the browser" }),
-    ).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Approve or remove Members in the browser" }),
-    );
-    expect(await screen.findByText("Acme Wisp")).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Approve access" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Approve Bob" }));
+    expect(await dialog.findByText("Acme Wisp")).toBeTruthy();
   });
 });

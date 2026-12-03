@@ -41,11 +41,15 @@ describe("approving a key from its row", () => {
     const key = cliKeyFile();
     await chooseKeyFile(dialog, "Enrollment key file", key.file);
     fireEvent.click(approve);
-    fireEvent.click(await dialog.findByRole("button", { name: "Click to reveal" }));
+    fireEvent.click(
+      await dialog.findByRole("button", { name: "Click to reveal" }),
+    );
     expect(dialog.getByText(secret)).toBeTruthy();
     expect(dialog.getAllByRole("button", { name: "Copy" })).toHaveLength(1);
     expect(sentPaths(inner)).toEqual(["/v1/pending-api-keys/decision"]);
-    const sent = keyDecisionRequestSchema.options[0].parse(sentBodies(inner)[0]);
+    const sent = keyDecisionRequestSchema.options[0].parse(
+      sentBodies(inner)[0],
+    );
     expect(sent).toMatchObject({
       organizationID: wispOrganizationID,
       keyID,
@@ -90,7 +94,11 @@ describe("approving a key from its row", () => {
     const changed = await openApproval(
       decisionService(() => jsonAnswer(409, { error: "pendingKeyChanged" })),
     );
-    await chooseKeyFile(changed.dialog, "Enrollment key file", cliKeyFile().file);
+    await chooseKeyFile(
+      changed.dialog,
+      "Enrollment key file",
+      cliKeyFile().file,
+    );
     fireEvent.click(changed.dialog.getByRole("button", { name: "Approve" }));
     expect(await changed.dialog.findByText(/request changed/)).toBeTruthy();
     fireEvent.click(changed.dialog.getByRole("button", { name: "Reject" }));
@@ -106,11 +114,16 @@ describe("approving a key from its row", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("refuses to sign when the Organization cannot be read", async () => {
-    for (const organization of [{ kind: "unknown" as const }, "none" as const]) {
+  it("asks for the Organization ID when the Organization cannot be read", async () => {
+    for (const organization of [
+      { kind: "unknown" as const },
+      "none" as const,
+    ]) {
       const inner = decisionService(approved);
       const { dialog } = await openApproval(inner, { organization });
-      expect(await dialog.findByText(/Organization could not be read/)).toBeTruthy();
+      expect(
+        dialog.getByRole("textbox", { name: "Wisp Organization ID" }),
+      ).toBeTruthy();
       await chooseKeyFile(dialog, "Enrollment key file", cliKeyFile().file);
       expect(dialog.getByRole("button", { name: "Approve" })).toHaveProperty(
         "disabled",
@@ -125,7 +138,9 @@ describe("approving a key from its row", () => {
     await openApproval(decisionService(approved));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Approve web backend" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Approve web backend" }),
+    );
     expect(screen.getByRole("dialog")).toBeTruthy();
     fireEvent.click(screen.getByRole("dialog").parentElement ?? document.body);
     expect(screen.queryByRole("dialog")).toBeNull();

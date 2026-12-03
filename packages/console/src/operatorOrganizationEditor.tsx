@@ -48,14 +48,21 @@ export function OperatorOrganizationEditor({
       return;
     }
     markSaving(true);
-    const outcome = await api.setMonthlyTokenLimit(organizationID, Number(limit));
+    const outcome = await api.setMonthlyTokenLimit(
+      organizationID,
+      Number(limit),
+    );
     markSaving(false);
     if (outcome.kind === "ok") {
-      onChanged(`The monthly limit of ${name} is now ${outcome.value.monthlyTokenLimit} tokens.`);
+      onChanged(
+        `The monthly limit of ${name} is now ${outcome.value.monthlyTokenLimit} tokens.`,
+      );
       return;
     }
     if (outcome.kind === "unknown") {
-      onChanged(`We could not confirm the new limit of ${name}. The list was reloaded: check it.`);
+      onChanged(
+        `We could not confirm the new limit of ${name}. The list was reloaded: check it.`,
+      );
       return;
     }
     setLimitError(failureOf(outcome));

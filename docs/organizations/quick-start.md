@@ -56,7 +56,7 @@ Then:
 
 The other `embed-server` commands of this page run on the same machine. They read `enrollment-key.pem` and `organization.json` in `.wisp-embed`; `--private-key <file>` and `--organization <ID>` replace these files.
 
-**In the browser.** After you sign in to the Console at `https://embed.usewisp.io`, its **Choose an Organization** screen does the same steps with keys that your browser makes. You download both key files before the Console sends anything. The Console does not store or send the private keys, and shows the API key once. Wisp serves that page, so whoever deploys it can change the code that holds the keys. Its code is open source. If you do not want to trust the served page, use the command.
+**In the browser.** After you sign in to the Console at `https://embed.usewisp.io`, its **Choose an Organization** screen does the same steps with keys that your browser makes. You download both key files before the Console sends anything. The Console does not store or send the private keys, and shows the API key once. It then offers to add a passkey, signed with the enrollment key still in memory; you can skip this step. Wisp serves that page, so whoever deploys it can change the code that holds the keys. Its code is open source. If you do not want to trust the served page, use the command.
 
 ## 2. Enroll a new key after a rotation
 

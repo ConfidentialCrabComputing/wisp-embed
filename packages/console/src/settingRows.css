@@ -10,7 +10,7 @@
   align-items: center;
   display: grid;
   gap: 16px;
-  grid-template-columns: minmax(0, 1fr) auto 112px;
+  grid-template-columns: minmax(0, 1fr) 120px 104px;
   padding: 18px 20px;
 }
 .setting-row-head h2 {
@@ -35,27 +35,12 @@
 .setting-row-action .quiet {
   font-size: 13px;
   height: 32px;
-  padding: 0 16px;
+  padding: 0 12px;
+  width: 100%;
 }
-.setting-row-body {
-  background: #fcfcfa;
-  border-top: 1px solid #edece8;
-  display: grid;
-  gap: 16px;
-  padding: 20px;
-}
-.setting-form,
 .passkey-add {
   display: grid;
   gap: 16px;
-}
-.setting-row-body .message,
-.setting-row-body .error,
-.setting-row-body .helper-text {
-  margin: 0;
-}
-.setting-row-body .actions {
-  justify-content: flex-end;
 }
 .passkey-empty {
   background: #f8f7f5;

@@ -5,6 +5,7 @@ import { Field } from "./formField.js";
 import { CopyID } from "./copyID.js";
 import { formatDateTime } from "./formatting.js";
 import type { ManagementAPI, RequestedAPIKey } from "./managementAPI.js";
+import { Modal } from "./modal.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
 export const tooManyPendingKeys =
@@ -18,6 +19,7 @@ export interface APIKeyCreateFormProps {
   onRequested: (requested: RequestedAPIKey) => void;
   onUncertain: () => void;
   onCancel: () => void;
+  onBusyChange: (busy: boolean) => void;
 }
 
 function assistantChoices(lookup: AssistantLookup): [string, string][] {
@@ -46,6 +48,7 @@ export function APIKeyCreateForm({
   onRequested,
   onUncertain,
   onCancel,
+  onBusyChange,
 }: APIKeyCreateFormProps) {
   const [name, setName] = useState("");
   const [allAssistants, setAllAssistants] = useState(true);
@@ -84,8 +87,13 @@ export function APIKeyCreateForm({
       assistantIDs = chosen;
     }
     setCreating(true);
-    const outcome = await api.requestAPIKey({ name: name.trim(), assistantIDs });
+    onBusyChange(true);
+    const outcome = await api.requestAPIKey({
+      name: name.trim(),
+      assistantIDs,
+    });
     setCreating(false);
+    onBusyChange(false);
     if (outcome.kind === "ok") {
       onRequested(outcome.value);
       return;
@@ -113,11 +121,10 @@ export function APIKeyCreateForm({
   }
   return (
     <form
-      className="key-form"
+      className="modal-section"
       aria-label="Request an API key"
       onSubmit={(event) => void submit(event)}
     >
-      <h2>Request an API key</h2>
       <Field label="Name" error={nameError}>
         <input
           autoComplete="off"
@@ -171,9 +178,6 @@ export function APIKeyCreateForm({
         </p>
       )}
       <div className="actions">
-        <button className="cta-button" type="submit" disabled={creating}>
-          {label}
-        </button>
         <button
           className="secondary-button"
           type="button"
@@ -182,12 +186,15 @@ export function APIKeyCreateForm({
         >
           Cancel
         </button>
+        <button className="cta-button" type="submit" disabled={creating}>
+          {label}
+        </button>
       </div>
     </form>
   );
 }
 
-export function KeyRequestSent({
+function KeyRequestSent({
   requested,
   onDone,
 }: {
@@ -195,7 +202,8 @@ export function KeyRequestSent({
   onDone: () => void;
 }) {
   return (
-    <div className="message key-request" role="status">
+    <section className="modal-section" role="status" aria-label="Key requested">
+      <h3>Key requested</h3>
       <p>
         <strong>{requested.name}</strong> waits for approval by the person who
         holds the Organization's enrollment key. The request expires on{" "}
@@ -209,10 +217,49 @@ export function KeyRequestSent({
         below. The secret shows once, after the approval.
       </p>
       <div className="actions">
-        <button className="quiet" onClick={onDone}>
+        <button className="cta-button" onClick={onDone}>
           Done
         </button>
       </div>
-    </div>
+    </section>
+  );
+}
+
+/*
+ * Requests a key in a modal: the form first, then what the request became.
+ * The list reloads once the request is sent; the modal stays open until Done.
+ */
+export function RequestKeyModal({
+  api,
+  lookup,
+  onRequested,
+  onUncertain,
+  onClose,
+}: {
+  api: ManagementAPI;
+  lookup: AssistantLookup;
+  onRequested: () => void;
+  onUncertain: () => void;
+  onClose: () => void;
+}) {
+  const [requested, setRequested] = useState<RequestedAPIKey>();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title="Request an API key" busy={busy} onClose={onClose}>
+      {requested && <KeyRequestSent requested={requested} onDone={onClose} />}
+      {!requested && (
+        <APIKeyCreateForm
+          api={api}
+          lookup={lookup}
+          onRequested={(key) => {
+            setRequested(key);
+            onRequested();
+          }}
+          onUncertain={onUncertain}
+          onCancel={onClose}
+          onBusyChange={setBusy}
+        />
+      )}
+    </Modal>
   );
 }

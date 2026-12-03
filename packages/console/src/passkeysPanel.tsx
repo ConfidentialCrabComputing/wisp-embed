@@ -2,8 +2,9 @@ import type { Passkey } from "@usewisp/embed-protocol/passkeys";
 import { useEffect, useState } from "react";
 import { formatShortDateTime } from "./formatting.js";
 import { Field } from "./formField.js";
-import { SignerFields } from "./keyFiles.js";
+import { SignerFields } from "./signerFields.js";
 import { passkeysSupported } from "./passkeyBrowser.js";
+import { Modal } from "./modal.js";
 import { SettingRow } from "./settingRow.js";
 import { registerPasskey, removePasskey } from "./signedPasskeys.js";
 import { signedFailureMessage } from "./signedMessages.js";
@@ -144,73 +145,89 @@ export function PasskeysPanel({
     count = `${passkeys.length} registered`;
   }
   return (
-    <SettingRow
-      title="Passkeys"
-      description="Sign the Console link, Member approvals and key approvals without the key file."
-      value={count}
-      action="Manage"
-      open={managing}
-      onToggle={() => setManaging(!managing)}
-    >
-      {passkeys && (
-        <PasskeyRows
-          passkeys={passkeys}
-          signing={signing}
+    <>
+      <SettingRow
+        title="Passkeys"
+        description="Sign the Console link, Member approvals and key approvals without the key file."
+        value={count}
+        action="Manage"
+        onAction={() => setManaging(true)}
+      />
+      {managing && (
+        <Modal
+          title="Manage passkeys"
           busy={busy}
-          onRemove={(passkey) => {
-            if (signing) {
-              void remove(signing, passkey);
-            }
+          onClose={() => {
+            setSigning(undefined);
+            setManaging(false);
           }}
-        />
+        >
+          {passkeys && (
+            <PasskeyRows
+              passkeys={passkeys}
+              signing={signing}
+              busy={busy}
+              onRemove={(passkey) => {
+                if (signing) {
+                  void remove(signing, passkey);
+                }
+              }}
+            />
+          )}
+          <section className="modal-section" aria-label="Add a passkey">
+            {!passkeysSupported() && (
+              <p className="helper-text">
+                This browser does not support passkeys.
+              </p>
+            )}
+            <SignerFields
+              connection={connection}
+              keyLabel="Enrollment key file"
+              onSigning={(next) => setSigning(keySigningOf(next))}
+            />
+            <Field label="Passkey name" error={undefined}>
+              <input
+                autoComplete="off"
+                maxLength={80}
+                placeholder="MacBook"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </Field>
+            <p className="helper-text">
+              Adding or removing a passkey needs the enrollment key file. Your
+              browser or password manager keeps the passkey: this page never
+              reads its private key, but it still chooses what the passkey
+              signs.
+            </p>
+            {message && (
+              <p className="message" role="status">
+                {message}
+              </p>
+            )}
+            {failure && (
+              <p className="error" role="alert">
+                {failure}
+              </p>
+            )}
+            <div className="actions">
+              <button
+                className="cta-button"
+                disabled={
+                  !signing || busy || !name.trim() || !passkeysSupported()
+                }
+                onClick={() => {
+                  if (signing) {
+                    void add(signing);
+                  }
+                }}
+              >
+                Add a passkey
+              </button>
+            </div>
+          </section>
+        </Modal>
       )}
-      <div className="passkey-add">
-        {!passkeysSupported() && (
-          <p className="helper-text">This browser does not support passkeys.</p>
-        )}
-        <SignerFields
-          connection={connection}
-          keyLabel="Enrollment key file"
-          onSigning={(next) => setSigning(keySigningOf(next))}
-        />
-        <Field label="Passkey name" error={undefined}>
-          <input
-            autoComplete="off"
-            maxLength={80}
-            placeholder="MacBook"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
-        <p className="helper-text">
-          Adding or removing a passkey needs the enrollment key file. Your
-          browser or password manager keeps the passkey: this page never reads
-          its private key, but it still chooses what the passkey signs.
-        </p>
-        <div className="actions">
-          <button
-            className="cta-button"
-            disabled={!signing || busy || !name.trim() || !passkeysSupported()}
-            onClick={() => {
-              if (signing) {
-                void add(signing);
-              }
-            }}
-          >
-            Add a passkey
-          </button>
-        </div>
-      </div>
-      {message && (
-        <p className="message" role="status">
-          {message}
-        </p>
-      )}
-      {failure && (
-        <p className="error" role="alert">
-          {failure}
-        </p>
-      )}
-    </SettingRow>
+    </>
   );
 }

@@ -1,8 +1,6 @@
 import { useRef } from "react";
 import type { ReactNode } from "react";
 
-const creationSteps = ["Name", "Keys", "Request sent"];
-
 function stateOf(index: number, step: number): string {
   if (index < step) {
     return "done";
@@ -15,12 +13,12 @@ function stateOf(index: number, step: number): string {
 
 export function WizardFrame({
   step,
-  steps = creationSteps,
+  steps,
   onBack,
   children,
 }: {
   step: number;
-  steps?: string[];
+  steps: string[];
   onBack: (() => void) | undefined;
   children: ReactNode;
 }) {

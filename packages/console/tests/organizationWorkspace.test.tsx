@@ -277,7 +277,10 @@ describe("the Organization workspace", () => {
         }
         saves += 1;
         if (saves === 1) {
-          return json(400, { error: "invalidRequest", issues: [{ path: "name", message: "Name refused" }] });
+          return json(400, {
+            error: "invalidRequest",
+            issues: [{ path: "name", message: "Name refused" }],
+          });
         }
         return json(503, { error: "memberAuthUnavailable" });
       }),
@@ -289,7 +292,11 @@ describe("the Organization workspace", () => {
     expect(name.value).toBe("Support");
     fireEvent.change(name, { target: { value: "Support desk" } });
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
-    expect(await screen.findByText(refusalMessage({ status: 503, error: "memberAuthUnavailable" }))).toBeTruthy();
+    expect(
+      await screen.findByText(
+        refusalMessage({ status: 503, error: "memberAuthUnavailable" }),
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText("Name refused")).toBeNull();
   });
 
@@ -406,7 +413,9 @@ describe("the Organization workspace", () => {
     fireEvent.click(await screen.findByText("Support"));
     const notice = await screen.findByText(/retired-model was withdrawn/);
     expect(notice.textContent).toContain("This Assistant now uses Fake Other.");
-    expect(notice.textContent).toContain(formatDateTime("2026-03-01T10:00:00.000Z"));
+    expect(notice.textContent).toContain(
+      formatDateTime("2026-03-01T10:00:00.000Z"),
+    );
     expect(notice.textContent).not.toContain("Fake Model");
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     await screen.findByText(/^Saved Support/);

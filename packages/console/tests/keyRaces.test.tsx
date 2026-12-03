@@ -47,19 +47,25 @@ describe("a second key generation while one runs", () => {
   it("is refused for the recovery key and for the new enrollment key", async () => {
     const generations = countGenerations();
     render(<EnrollmentKeyScreen connection={connectionOf(answering(204))} />);
-    fireEvent.click(screen.getByRole("button", { name: "Replace" }));
-    for (const [region, label, action] of [
+    for (const [opener, region, label, action] of [
       [
+        "Set up",
         "Set the recovery key",
         "Enrollment key file",
         "Generate a recovery key",
       ],
       [
+        "Replace",
         "Replace the enrollment key",
         "Current enrollment key file",
         "Generate the new key",
       ],
     ] as const) {
+      const open = screen.queryByRole("dialog");
+      if (open) {
+        fireEvent.keyDown(open, { key: "Escape" });
+      }
+      fireEvent.click(screen.getByRole("button", { name: opener }));
       const form = within(screen.getByRole("region", { name: region }));
       await fillSigner(form, label, cliKeyFile().file, wispOrganizationID);
       const button = form.getByRole("button", { name: action });

@@ -68,7 +68,9 @@ export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
     requests = (
       <OperatorRequests
         api={api}
-        requests={organizations.filter((organization) => !organization.approved)}
+        requests={organizations.filter(
+          (organization) => !organization.approved,
+        )}
         onChanged={onChanged}
       />
     );
@@ -174,11 +176,7 @@ export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
       )}
       {requests}
       {table}
-      <OperatorCreateForm
-        api={api}
-        onCreated={onCreated}
-        onUncertain={read}
-      />
+      <OperatorCreateForm api={api} onCreated={onCreated} onUncertain={read} />
     </section>
   );
 }

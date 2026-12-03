@@ -87,17 +87,13 @@ export function RequestSentSheet({
         </p>
         <HiddenSecret value={apiKey} onReveal={() => setRevealed(true)} />
       </div>
-      <p className="helper-text">
-        Next: link this Wisp Organization to your Clerk Organization with
-        enrollment-key.pem or a passkey.
-      </p>
       <div className="actions">
         <button
           className="cta-button"
           disabled={!revealed}
           onClick={onContinue}
         >
-          Continue to the link
+          Continue
         </button>
       </div>
     </section>

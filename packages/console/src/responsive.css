@@ -27,29 +27,10 @@
     border-right: 0;
     overflow: visible;
   }
-  .organization-layout {
-    grid-template-columns: minmax(0, 1fr);
-    height: auto;
-  }
-  .organization-nav {
-    border-bottom: 1px solid #edece8;
-    border-right: 0;
-  }
   .editor,
   .single-screen {
     overflow: visible;
     padding: 24px 16px 32px;
-  }
-  .organization-detail {
-    grid-template-columns: minmax(0, 1fr);
-    min-width: 0;
-  }
-  .members-toolbar {
-    flex-wrap: wrap;
-  }
-  .search-field {
-    max-width: 420px;
-    width: 100%;
   }
   table thead {
     display: none;

@@ -10,7 +10,7 @@ What Wisp Embed guarantees about an End User's Conversations, who can see what, 
 > **Status (2026-12-03): this is the guarantee of the finished production deploy (ticket 30, issue #44), which is still open.** Until it closes, these parts are not yet true in production:
 >
 > - The managed PostgreSQL database in the service's region, with backups kept 7 days, is not set up; the backup promise below has nothing behind it yet.
-> - wisp-proxy's source repository is private, so its verification steps and the source and build of its releases cannot be read from outside. This repository and its releases are public, but the release of one earlier compose hash that is still allowed (`12eb00a7…`) names the Deploy run's commit as its source, not the commit the image was built from.
+> - wisp-proxy's source repository is private, so its verification steps and the source and build of its releases cannot be read from outside. This repository and the release of every compose hash it allows are public.
 >
 > The [release checklist](https://github.com/ConfidentialCrabComputing/wisp-embed/blob/main/docs/release-checklist.md) records where each claim stands against the deployment.
 

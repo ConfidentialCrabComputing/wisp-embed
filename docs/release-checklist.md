@@ -13,7 +13,7 @@ Last run: 2026-11-27, against `main` at `bb94486` and the live endpoints. Lines 
 | 5 | Every allowed compose hash has a public release with source and build | `ComposeHashAdded` events on Base against the releases; the releases readable without a GitHub account | Pass (2026-12-03): the four events (`20980cf7…`, `12eb00a7…`, `2f90bd71…`, `cc1b173d…`) each have a public release naming the commit its image was built from and its Image run. The release `compose-12eb00a7…` first named the Deploy run's commit (`51ea69ac`); its notes were corrected to `31a557b6` and Image run 45817792198, which built `sha256:679d2c1f…` |
 | 6 | Member sign-in is the production Clerk instance | `MEMBER_JWT_ISSUER` in the Compose file | Pass: `https://clerk.auth.usewisp.io` |
 | 7 | The service calls wisp-proxy with the Embed service credential | No `PROXY_REFRESH_TOKEN` or `OIDC_*` in the Compose file | Pass: the measured Compose file has `PROXY_SERVICE_CREDENTIAL` and neither of the two |
-| 8 | Managed PostgreSQL in the service's region, backups kept 7 days | The database provider's settings | **Fail:** not set up (issue #44) |
+| 8 | Managed PostgreSQL in the service's region, backups kept 7 days | The database provider's settings | Pass (2026-12-03, the maintainer's check): set up, backups kept 7 days |
 | 9 | The stored-in-the-clear table matches the schema | Every column of `packages/service/migrations/*.sql` after the last migration, against the table in the guarantee | Pass through migration 019 |
 | 10 | Retention claims match the code | Ticket 19 merged; `retentionMinutes` minimum 15, no zero; sweep interval; erasure routes | Pass |
 | 11 | No content in logs | `packages/service/tests/integration/leaks.test.ts` passes on the release commit | Pass |

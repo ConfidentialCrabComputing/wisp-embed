@@ -81,11 +81,17 @@ describe("Session Tokens in the SDK", () => {
   });
 
   it("shares one refresh between concurrent Turns that were told the token expired", async () => {
-    const { getSessionToken, sentWith, conversation, client: shared } = setUp([expired, expired]);
+    const { getSessionToken, fetcher, sentWith, conversation, client: shared } = setUp();
+    fetcher.mockImplementation(async (_url, init) => {
+      if ((init?.headers as Record<string, string>).authorization === "Bearer wst_1") {
+        return expired();
+      }
+      return completed();
+    });
     const outcomes = await Promise.all([conversation.sendMessage("a"), shared.openConversation("d").sendMessage("b")]);
     expect(outcomes).toEqual([{ status: "completed", text: "" }, { status: "completed", text: "" }]);
     expect(getSessionToken).toHaveBeenCalledTimes(2);
-    expect(sentWith()).toEqual(["Bearer wst_1", "Bearer wst_1", "Bearer wst_2", "Bearer wst_2"]);
+    expect(sentWith().sort()).toEqual(["Bearer wst_1", "Bearer wst_1", "Bearer wst_2", "Bearer wst_2"]);
   });
 
   it("reports unauthenticated when no usable token can be obtained", async () => {

@@ -8,10 +8,39 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  sdk:
+  checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm publish:exports:check
+      - name: Pack and import the four packages
+        run: pnpm packages:check
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
+      - run: pnpm -r --filter '!@wisp-embed/service' test
+
+  service-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     services:
       # The database of docker-compose.yml, on the port the service's tests expect.
       postgres:
@@ -29,21 +58,11 @@ jobs:
           --health-retries 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm typecheck
+      - uses: ./.github/actions/setup
       - name: Cache the embedding model the service's tests load
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: packages/service/models
           key: embedding-model-${{ hashFiles('packages/service/src/embeddingModel.json') }}
-      - run: pnpm test
-      - run: pnpm build
-      - run: pnpm publish:exports:check
-      - name: Pack and import the four packages
-        run: pnpm packages:check
+      - run: pnpm --filter @wisp-embed/service fetch-model
+      - run: pnpm --filter @wisp-embed/service exec vitest run --shard=${{ matrix.shard }}/2

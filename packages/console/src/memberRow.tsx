@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useCopy } from "./clipboard.js";
 import { formatDate } from "./formatting.js";
 import type { ApprovedMembers } from "./memberAccess.js";
+import { roleLabel } from "./invitationRow.js";
 import { MemberDecisionModal } from "./memberDecisionModal.js";
 import type { Decision } from "./memberDecisionModal.js";
 import { MemberUserCell } from "./memberUserCell.js";
@@ -41,12 +42,14 @@ export function MemberRow({
   member,
   connection,
   approvals,
+  canManage,
   onRoleChange,
   onRemove,
 }: {
   member: MemberRowData;
   connection: SignedConnection | undefined;
   approvals: ApprovedMembers;
+  canManage: boolean;
   onRoleChange: (role: string) => void;
   onRemove: () => Promise<unknown>;
 }) {
@@ -72,16 +75,22 @@ export function MemberRow({
           {access.label}
         </span>
       </td>
-      <td>
-        <Select
-          label={`Role for ${shown}`}
-          value={member.role}
-          options={roleOptions}
-          onChange={onRoleChange}
-        />
-      </td>
+      {canManage && (
+        <td>
+          <Select
+            label={`Role for ${shown}`}
+            value={member.role}
+            options={roleOptions}
+            onChange={onRoleChange}
+          />
+        </td>
+      )}
+      {!canManage && (
+        <td className="member-role-text">{roleLabel(member.role)}</td>
+      )}
       <td className="member-joined">{formatDate(member.joined)}</td>
       <td>
+        {(canManage || userID) && (
         <PopupMenu label={`Actions for ${shown}`}>
           {(close) => (
             <>
@@ -112,21 +121,26 @@ export function MemberRow({
                   {(copyLabel === "Copy" && "Copy user ID") || copyLabel}
                 </button>
               )}
-              <span className="popup-menu-divider" role="separator" />
-              <button
-                role="menuitem"
-                className="popup-menu-danger"
-                disabled={member.currentUser}
-                onClick={() => {
-                  close();
-                  setRemoving(true);
-                }}
-              >
-                Remove from Organization
-              </button>
+              {canManage && (
+                <>
+                  <span className="popup-menu-divider" role="separator" />
+                  <button
+                    role="menuitem"
+                    className="popup-menu-danger"
+                    disabled={member.currentUser}
+                    onClick={() => {
+                      close();
+                      setRemoving(true);
+                    }}
+                  >
+                    Remove from Organization
+                  </button>
+                </>
+              )}
             </>
           )}
         </PopupMenu>
+        )}
         {deciding && connection && userID && (
           <MemberDecisionModal
             connection={connection}

@@ -46,6 +46,22 @@ describe("the Members table", () => {
     ]);
   });
 
+  it("hides the invitations, the roles and the removal from a Member without the Manage members permission", async () => {
+    const permissions = clerk.permissions;
+    clerk.permissions = ["org:sys_memberships:read"];
+    try {
+      await openMembers(undefined);
+      expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+      expect(screen.queryByRole("combobox", { name: "Role for Bob" })).toBeNull();
+      expect(screen.queryByText("Invited")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Actions for Member" })).toBeNull();
+      expect(screen.getAllByText("Member").length).toBeGreaterThan(0);
+      expect(menuItems("Bob")).toEqual(["Copy user ID"]);
+    } finally {
+      clerk.permissions = permissions;
+    }
+  });
+
   it("opens the row menu in the document body, and closes it on Escape", async () => {
     await openMembers(connectionOf(answering(204)));
     const menu = screen.getByRole("button", { name: "Actions for Bob" });

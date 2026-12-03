@@ -16,10 +16,23 @@ function plural(count: number, one: string, other: string): string {
   return `${formatCount(count)} ${other}`;
 }
 
+const manageMembers = "org:sys_memberships:manage";
+
+/*
+ * Clerk lets only a holder of the Manage members permission invite, remove,
+ * change a role or read the invitations. The Member role does not hold it,
+ * so these controls are shown to Admins only.
+ */
 export function MembersScreen({ connection }: MembersScreenProps) {
+  const { membership } = useOrganization();
+  const canManage = membership?.permissions.includes(manageMembers) ?? false;
+  let invitationsQuery: { pageSize: number; status: ["pending"] } | undefined;
+  if (canManage) {
+    invitationsQuery = { pageSize: 100, status: ["pending"] };
+  }
   const organizationState = useOrganization({
     memberships: { pageSize: 100, infinite: true },
-    invitations: { pageSize: 100, status: ["pending"] },
+    invitations: invitationsQuery,
   });
   const { organization, memberships, invitations } = organizationState;
   const { user } = useUser();
@@ -60,9 +73,11 @@ export function MembersScreen({ connection }: MembersScreenProps) {
           <h1>Members</h1>
           <span className="members-count">{countText}</span>
         </div>
-        <button className="dark-button" onClick={() => setInviteOpen(true)}>
-          Invite
-        </button>
+        {canManage && (
+          <button className="dark-button" onClick={() => setInviteOpen(true)}>
+            Invite
+          </button>
+        )}
       </div>
       {connection && (
         <p className="helper-text">
@@ -113,6 +128,7 @@ export function MembersScreen({ connection }: MembersScreenProps) {
                 }}
                 connection={connection}
                 approvals={approvals}
+                canManage={canManage}
                 onRoleChange={(role) => void entry.update({ role })}
                 onRemove={async () => {
                   await entry.destroy();

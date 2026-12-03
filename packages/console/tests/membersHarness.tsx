@@ -37,6 +37,7 @@ export const clerk = {
   revalidateMembers: vi.fn(async () => undefined),
   revalidateInvitations: vi.fn(async () => undefined),
   members: [] as unknown[],
+  permissions: ["org:sys_memberships:read", "org:sys_memberships:manage"],
 };
 
 clerk.members = [
@@ -50,20 +51,21 @@ clerk.members = [
 ];
 
 export const clerkModule = {
-  useOrganization: () => ({
+  useOrganization: (query?: { invitations?: unknown }) => ({
     organization: {
       id: "org_A",
       name: "Acme",
       membersCount: 2,
       inviteMembers: clerk.inviteMembers,
     },
+    membership: { permissions: clerk.permissions },
     memberships: {
       data: clerk.members,
       hasNextPage: true,
       fetchNext: clerk.fetchNext,
       revalidate: clerk.revalidateMembers,
     },
-    invitations: {
+    invitations: query?.invitations !== undefined && {
       data: [
         {
           id: "i1",

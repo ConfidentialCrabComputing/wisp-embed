@@ -7,14 +7,6 @@ sidebar_label: "The guarantee"
 
 What Wisp Embed guarantees about an End User's Conversations, who can see what, how to check it, and where it stops. Written for an Organization's security owner. Integration requirements are in [integration-requirements.md](integration-requirements.md); the integration itself is in [quick-start.md](quick-start.md).
 
-> **Status (2026-12-03): this is the guarantee of the finished production deploy (ticket 30, issue #44), which is still open.** Until it closes, these parts are not yet true in production:
->
-> - **Wisp can still reach End User history through Member sign-in and provisioning.** Until every condition under [Who can read an End User's history](#who-can-read-an-end-users-history) holds in production, treat Member sign-in (Clerk) and provisioning as trust assumptions: Members, Wisp through its Clerk instance, the operator routes and whoever serves the Console, and Clerk itself can read any End User's history.
-> - The managed PostgreSQL database in the service's region, with backups kept 7 days, is not set up; the backup promise below has nothing behind it yet.
-> - wisp-proxy's source repository is private, so its verification steps and the source and build of its releases cannot be read from outside. This repository and its releases are public, but the release of one earlier compose hash that is still allowed (`12eb00a7…`) names the Deploy run's commit as its source, not the commit the image was built from.
->
-> The [release checklist](https://github.com/ConfidentialCrabComputing/wisp-embed/blob/main/docs/release-checklist.md) records where each claim stands against the deployment.
-
 ## In one paragraph
 
 A Conversation is processed inside TEEs (machines whose code is measured and signed by the CPU): the Embed service, the gateway of its hosting provider in front of wisp-proxy, wisp-proxy, and the model and dictation providers behind it. The browser checks the Embed service's measurement before it sends anything, the Embed service makes no model call without a passed check of wisp-proxy's measurement, renewed every 15 minutes (a check is trusted for at most 16, while the next one runs), and wisp-proxy checks the dictation provider's on every clip. **For chat, the verified chain ends at wisp-proxy**: that the model providers run in a TEE is their own claim, which nobody in the chain checks yet. Everything an End User writes is encrypted inside the Embed service before it is stored, with keys that exist only inside it. Nothing in logs carries content. Three powers stay that the code does not remove, and all three are named below: the Organization's own backend can act as any of its End Users, whoever holds the enrollment private key or one of the Organization's passkeys can activate API keys and approve Members, and whoever can change an Assistant's configuration can steer later answers over earlier history.

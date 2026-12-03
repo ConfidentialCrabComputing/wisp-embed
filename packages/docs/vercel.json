@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "docusaurus-2",
+  "installCommand": "pnpm install --frozen-lockfile --filter \"@wisp-embed/docs...\"",
+  "buildCommand": "pnpm build",
+  "outputDirectory": "build"
+}

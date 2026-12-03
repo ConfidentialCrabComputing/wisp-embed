@@ -480,7 +480,7 @@ Organization requests, the Console link, Member decisions, key approval and enro
 - A message is at most 16 KB of text.
 - A dictation clip is 0.5 seconds to 2 minutes and at most 4 MB.
 - A Session Token lives 15 minutes; the SDK renews it two minutes before expiry by calling `getSessionToken` again.
-- A deploy makes the service unavailable for about two and a half minutes.
+- A deploy makes the service unavailable for about five minutes.
 
 ## Before you say you are done
 

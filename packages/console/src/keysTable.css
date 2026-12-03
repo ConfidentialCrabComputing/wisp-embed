@@ -1,0 +1,29 @@
+.keys-table th:nth-child(n),
+.keys-table td:nth-child(n) {
+  width: auto;
+}
+.keys-table .key-name {
+  min-width: 96px;
+}
+.keys-table td {
+  vertical-align: top;
+}
+.keys-table td:last-child > button,
+.keys-table td:last-child > .actions {
+  margin-top: -6px;
+}
+.keys-table td:last-child button {
+  font-size: 13px;
+  height: 32px;
+  padding: 0 16px;
+}
+.keys-table .revoke-button:hover:not(:disabled) {
+  border-color: #f1c9c7;
+  color: #d6332f;
+}
+.keys-table th {
+  white-space: nowrap;
+}
+.keys-table .key-creator {
+  overflow-wrap: anywhere;
+}

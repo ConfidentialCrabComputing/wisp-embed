@@ -1,6 +1,11 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseRoute, routeFor, routePath, useRoute } from "../src/consoleRoutes.js";
+import {
+  parseRoute,
+  routeFor,
+  routePath,
+  useRoute,
+} from "../src/consoleRoutes.js";
 
 afterEach(() => {
   cleanup();
@@ -18,7 +23,11 @@ function location(): string {
 
 describe("the Organization of a Knowledge Base path", () => {
   it("replaces another Organization's path once, keeping search and hash", () => {
-    window.history.replaceState({ organizationID: "org_A" }, "", "/assistants/a1/knowledge-base?x=1#/state");
+    window.history.replaceState(
+      { organizationID: "org_A" },
+      "",
+      "/assistants/a1/knowledge-base?x=1#/state",
+    );
     const replace = vi.spyOn(window.history, "replaceState");
     const view = render(<Probe organizationID="org_B" />);
     expect(screen.getByText("assistants")).toBeTruthy();
@@ -49,12 +58,22 @@ describe("the Operator views", () => {
   });
 
   it("show only to the Operators, who see no customer view", () => {
-    expect(routeFor({ view: "assistants" }, true)).toEqual({ view: "organizations" });
-    expect(routeFor({ view: "knowledgeBase", assistantID: "a1" }, true)).toEqual({ view: "organizations" });
-    expect(routeFor({ view: "operatorUsage" }, true)).toEqual({ view: "operatorUsage" });
+    expect(routeFor({ view: "assistants" }, true)).toEqual({
+      view: "organizations",
+    });
+    expect(
+      routeFor({ view: "knowledgeBase", assistantID: "a1" }, true),
+    ).toEqual({ view: "organizations" });
+    expect(routeFor({ view: "operatorUsage" }, true)).toEqual({
+      view: "operatorUsage",
+    });
     expect(routeFor({ view: "members" }, true)).toEqual({ view: "members" });
-    expect(routeFor({ view: "organizations" }, false)).toEqual({ view: "assistants" });
-    expect(routeFor({ view: "operatorUsage" }, false)).toEqual({ view: "assistants" });
+    expect(routeFor({ view: "organizations" }, false)).toEqual({
+      view: "assistants",
+    });
+    expect(routeFor({ view: "operatorUsage" }, false)).toEqual({
+      view: "assistants",
+    });
     expect(routeFor({ view: "members" }, false)).toEqual({ view: "members" });
     expect(routeFor({ view: "usage" }, false)).toEqual({ view: "usage" });
   });

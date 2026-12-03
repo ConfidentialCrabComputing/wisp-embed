@@ -14,11 +14,15 @@ useWorkspaceTimers();
 
 describe("the Knowledge Base inside the Assistant workspace", () => {
   it("shows the selected Assistant's Knowledge Base inside the editor, and none for a new Assistant", async () => {
-    renderAt(service({ a2: [knowledgeFile({ name: "pricing.md" })] }), { view: "assistants" });
+    renderAt(service({ a2: [knowledgeFile({ name: "pricing.md" })] }), {
+      view: "assistants",
+    });
     const list = await screen.findByRole("list", { name: "Assistants" });
     fireEvent.click(await within(list).findByText("Sales"));
     const form = screen.getByRole("form", { name: "Assistant" });
-    expect(within(form).getByRole("region", { name: "Knowledge Base" })).toBeTruthy();
+    expect(
+      within(form).getByRole("region", { name: "Knowledge Base" }),
+    ).toBeTruthy();
     expect(await within(form).findByText("pricing.md")).toBeTruthy();
     await waitFor(() =>
       expect(
@@ -58,7 +62,9 @@ describe("the Knowledge Base inside the Assistant workspace", () => {
       view: "knowledgeBase",
       assistantID: "a1",
     });
-    expect(await screen.findByRole("heading", { name: "Edit Support" })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "Edit Support" }),
+    ).toBeTruthy();
   });
 
   it("stops polling when the Member leaves the Assistants view", async () => {

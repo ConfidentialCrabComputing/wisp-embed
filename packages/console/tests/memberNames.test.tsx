@@ -2,16 +2,34 @@ import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 interface Page {
-  data: { publicUserData: { userId: string; firstName: string | null; lastName: string | null; identifier: string } }[];
+  data: {
+    publicUserData: {
+      userId: string;
+      firstName: string | null;
+      lastName: string | null;
+      identifier: string;
+    };
+  }[];
   hasNextPage: boolean;
   isFetching: boolean;
   fetchNext: () => void;
 }
 
-const clerk = vi.hoisted(() => ({ pages: 1, total: 2, listeners: new Set<() => void>() }));
+const clerk = vi.hoisted(() => ({
+  pages: 1,
+  total: 2,
+  listeners: new Set<() => void>(),
+}));
 
 function member(index: number) {
-  return { publicUserData: { userId: `user_${index}`, firstName: `Member${index}`, lastName: null, identifier: `m${index}@example.com` } };
+  return {
+    publicUserData: {
+      userId: `user_${index}`,
+      firstName: `Member${index}`,
+      lastName: null,
+      identifier: `m${index}@example.com`,
+    },
+  };
 }
 
 vi.mock("@clerk/react", async () => {
@@ -28,7 +46,9 @@ vi.mock("@clerk/react", async () => {
       }, []);
       return {
         memberships: {
-          data: Array.from({ length: clerk.pages * 100 }, (_, index) => member(index)),
+          data: Array.from({ length: clerk.pages * 100 }, (_, index) =>
+            member(index),
+          ),
           hasNextPage: clerk.pages < clerk.total,
           isFetching: false,
           fetchNext: () => {

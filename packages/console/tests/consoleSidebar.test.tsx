@@ -19,6 +19,7 @@ vi.mock("@clerk/react", () => ({
   }),
   useOrganizationList: () => ({
     userMemberships: { data: clerk.memberships },
+    userInvitations: { data: [] },
     setActive: clerk.setActive,
   }),
   useUser: () => ({ user: undefined }),

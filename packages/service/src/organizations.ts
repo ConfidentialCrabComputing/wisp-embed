@@ -1,12 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { fingerprintOf } from "@usewisp/embed-protocol/onboarding";
 import type pg from "pg";
 import { insertedRow, inTransaction } from "./database.js";
 import type { Queryable } from "./database.js";
-import { enrollmentBinding } from "./enrollment.js";
+import { enrollmentBinding } from "./signedRequests.js";
 import { organizationNameData } from "./recordData.js";
 import type { Keyring } from "./rootKey.js";
 import { openText, sealText } from "./sealedBox.js";
-import { bindingVerifies, organizationBinding } from "./memberTokens.js";
+import { bindingVerifies } from "./memberTokens.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
 
 export const organizationBindingPurpose = "wisp-embed/clerk-organization-binding/v1";
@@ -32,16 +33,11 @@ function toOrganization(keyring: Keyring, row: OrganizationRow): Organization {
   return { organizationID: row.organization_id, name, monthlyTokenLimit: Number(row.monthly_token_limit), createdAt: row.created_at.toISOString() };
 }
 
-export interface ClerkLink {
-  clerkOrganizationID: string;
-  issuer: string;
-  bindingKey: Buffer;
-}
+export const clerkOrganizationConstraint = "organizations_clerk_organization_id_key";
+export const enrollmentKeyConstraint = "organizations_enrollment_public_key";
 
-const clerkOrganizationConstraint = "organizations_clerk_organization_id_key";
-
-function isClerkOrganizationConflict(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "23505" && "constraint" in error && error.constraint === clerkOrganizationConstraint;
+export function isUniqueConflict(error: unknown, constraint: string): boolean {
+  return error instanceof Error && "code" in error && error.code === "23505" && "constraint" in error && error.constraint === constraint;
 }
 
 export async function clerkOrganizationOf(db: Queryable, organizationID: string, memberAuth: Pick<MemberAuthSettings, "issuer" | "bindingKey"> | undefined): Promise<string | undefined> {
@@ -61,18 +57,34 @@ export async function clerkOrganizationOf(db: Queryable, organizationID: string,
 
 export interface ListedOrganization extends Organization {
   clerkOrganizationID: string | null;
+  approved: boolean;
+  enrollmentFingerprint: string | null;
+}
+
+interface ListedRow extends OrganizationRow {
+  clerk_organization_id: string | null;
+  clerk_binding: Buffer | null;
+  approved: boolean;
+  enrollment_public_key: Buffer | null;
+}
+
+function fingerprintOfKey(publicKey: Buffer | null): string | null {
+  if (!publicKey) {
+    return null;
+  }
+  return fingerprintOf(Uint8Array.from(createHash("sha256").update(publicKey).digest()));
 }
 
 export async function listOrganizations(db: Queryable, keyring: Keyring, memberAuth: Pick<MemberAuthSettings, "issuer" | "bindingKey"> | undefined): Promise<ListedOrganization[]> {
-  const { rows } = await db.query<OrganizationRow & { clerk_organization_id: string | null; clerk_binding: Buffer | null }>(
-    `SELECT ${columns}, clerk_organization_id, clerk_binding FROM organizations ORDER BY created_at, organization_id`,
+  const { rows } = await db.query<ListedRow>(
+    `SELECT ${columns}, clerk_organization_id, clerk_binding, approved_at IS NOT NULL AS approved, enrollment_public_key FROM organizations ORDER BY created_at, organization_id`,
   );
   return rows.map((row) => {
     let clerkOrganizationID: string | null = null;
     if (memberAuth && row.clerk_organization_id && row.clerk_binding && bindingVerifies(memberAuth, row.clerk_organization_id, row.organization_id, row.clerk_binding)) {
       clerkOrganizationID = row.clerk_organization_id;
     }
-    return { ...toOrganization(keyring, row), clerkOrganizationID };
+    return { ...toOrganization(keyring, row), clerkOrganizationID, approved: row.approved, enrollmentFingerprint: fingerprintOfKey(row.enrollment_public_key) };
   });
 }
 
@@ -80,27 +92,20 @@ export async function createOrganization(
   pool: pg.Pool,
   keys: { keyring: Keyring; enrollmentBindingKey: Buffer },
   request: { name: string; monthlyTokenLimit: number; enrollmentPublicKey: Buffer },
-  clerk: ClerkLink | undefined,
-): Promise<Organization | "clerkOrganizationAlreadyLinked"> {
+): Promise<Organization | "enrollmentKeyInUse"> {
   const organizationID = randomUUID();
   const name = sealText(keys.keyring.organizationKey(organizationID), request.name, organizationNameData(organizationID));
   const binding = enrollmentBinding(keys.enrollmentBindingKey, organizationID, request.enrollmentPublicKey);
-  let clerkOrganizationID: string | null = null;
-  let clerkBinding: Buffer | null = null;
-  if (clerk) {
-    clerkOrganizationID = clerk.clerkOrganizationID;
-    clerkBinding = organizationBinding(clerk.bindingKey, clerk.issuer, clerk.clerkOrganizationID, organizationID);
-  }
   try {
     const result = await pool.query<OrganizationRow>(
-      `INSERT INTO organizations (organization_id, name, monthly_token_limit, clerk_organization_id, clerk_binding, enrollment_public_key, enrollment_binding)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${columns}`,
-      [organizationID, name, request.monthlyTokenLimit, clerkOrganizationID, clerkBinding, request.enrollmentPublicKey, binding],
+      `INSERT INTO organizations (organization_id, name, monthly_token_limit, enrollment_public_key, enrollment_binding, approved_at)
+       VALUES ($1, $2, $3, $4, $5, now()) RETURNING ${columns}`,
+      [organizationID, name, request.monthlyTokenLimit, request.enrollmentPublicKey, binding],
     );
     return toOrganization(keys.keyring, insertedRow(result));
   } catch (error) {
-    if (isClerkOrganizationConflict(error)) {
-      return "clerkOrganizationAlreadyLinked";
+    if (isUniqueConflict(error, enrollmentKeyConstraint)) {
+      return "enrollmentKeyInUse";
     }
     throw error;
   }
@@ -116,26 +121,48 @@ export async function setMonthlyTokenLimit(pool: pg.Pool, keyring: Keyring, orga
   });
 }
 
-export async function linkClerkOrganization(
-  pool: pg.Pool,
-  organizationID: string,
-  clerk: ClerkLink,
-): Promise<"linked" | "organizationNotFound" | "clerkOrganizationAlreadyLinked"> {
-  const binding = organizationBinding(clerk.bindingKey, clerk.issuer, clerk.clerkOrganizationID, organizationID);
-  try {
-    const { rowCount } = await pool.query("UPDATE organizations SET clerk_organization_id = $2, clerk_binding = $3 WHERE organization_id = $1", [
-      organizationID,
-      clerk.clerkOrganizationID,
-      binding,
-    ]);
-    if (rowCount === 1) {
-      return "linked";
-    }
+async function missingOrApproved(db: Queryable, organizationID: string): Promise<"organizationNotFound" | "organizationAlreadyApproved"> {
+  const { rows } = await db.query("SELECT 1 FROM organizations WHERE organization_id = $1", [organizationID]);
+  if (rows.length === 0) {
     return "organizationNotFound";
-  } catch (error) {
-    if (isClerkOrganizationConflict(error)) {
-      return "clerkOrganizationAlreadyLinked";
-    }
-    throw error;
   }
+  return "organizationAlreadyApproved";
+}
+
+export async function approveOrganization(
+  pool: pg.Pool,
+  keyring: Keyring,
+  organizationID: string,
+  monthlyTokenLimit: number,
+): Promise<Organization | "organizationNotFound" | "organizationAlreadyApproved"> {
+  const { rows } = await pool.query<OrganizationRow>(
+    `UPDATE organizations SET approved_at = now(), monthly_token_limit = $2 WHERE organization_id = $1 AND approved_at IS NULL RETURNING ${columns}`,
+    [organizationID, monthlyTokenLimit],
+  );
+  const [row] = rows;
+  if (!row) {
+    return missingOrApproved(pool, organizationID);
+  }
+  return toOrganization(keyring, row);
+}
+
+export async function deleteOrganizationRequest(pool: pg.Pool, organizationID: string): Promise<"deleted" | "organizationNotFound" | "organizationAlreadyApproved"> {
+  const { rowCount } = await pool.query("DELETE FROM organizations WHERE organization_id = $1 AND approved_at IS NULL", [organizationID]);
+  if (rowCount === 1) {
+    return "deleted";
+  }
+  return missingOrApproved(pool, organizationID);
+}
+
+export async function readOrganization(db: Queryable, keyring: Keyring, organizationID: string, passkeysEnabled: boolean): Promise<Pick<Organization, "organizationID" | "name"> & { hasRecoveryKey: boolean; hasPasskeys: boolean }> {
+  const row = insertedRow(
+    await db.query<OrganizationRow & { has_recovery_key: boolean; has_passkeys: boolean }>(
+      `SELECT ${columns}, recovery_public_key IS NOT NULL AS has_recovery_key,
+              EXISTS (SELECT 1 FROM organization_passkeys WHERE organization_id = $1) AS has_passkeys
+         FROM organizations WHERE organization_id = $1`,
+      [organizationID],
+    ),
+  );
+  const { name } = toOrganization(keyring, row);
+  return { organizationID, name, hasRecoveryKey: row.has_recovery_key, hasPasskeys: passkeysEnabled && row.has_passkeys };
 }

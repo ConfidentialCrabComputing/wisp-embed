@@ -65,7 +65,7 @@ export const copilotToolDefinitions = [
   {
     name: listAPIKeysTool,
     description:
-      'Reads the API keys of the Organization, never their secret. Returns {"keys": [{"name", "scope", "createdAt", "lastUsedAt"}]}. "scope" is "all Assistants" or the number of Assistants the key reaches.',
+      'Reads the API keys of the Organization, never their secret. Returns {"keys": [{"name", "scope", "createdAt", "lastUsedAt", "state", "pendingUntil"}]}. "scope" is "all Assistants" or the number of Assistants the key reaches. "state" is "active", or "pending" for a key that waits for approval and authenticates nothing; "pendingUntil" is the expiry of a pending key, and null for an active key.',
     parameters: noArguments,
     timeoutSeconds: 15,
   },

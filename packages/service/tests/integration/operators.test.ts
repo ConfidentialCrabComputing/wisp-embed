@@ -1,8 +1,10 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { consoleLinkPath, fingerprintOf } from "@usewisp/embed-protocol/onboarding";
 import { generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { call, operatorToken } from "../helpers/api.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
+import { signedConsoleLink } from "../helpers/onboarding.js";
 import { consoleOrigin, memberAuthConfig, startMemberIssuer } from "../helpers/memberTokens.js";
 import type { MemberIssuer } from "../helpers/memberTokens.js";
 import { startStack } from "../helpers/stack.js";
@@ -42,24 +44,31 @@ function operatorLogs() {
 }
 
 describe("an Operator signed in to the Console", () => {
-  it("lists, creates, limits and links Organizations, and reads the usage, each logged with the Clerk user", async () => {
+  it("lists, creates and limits Organizations, and reads the usage, each logged with the Clerk user", async () => {
     const pair = generateEnrollmentKeyPair();
     const created = await asOperator("POST", organizationsPath, { name: "Northbook", monthlyTokenLimit: 1000, enrollmentPublicKey: pair.publicKey });
     expect(created.status).toBe(201);
     const organizationID = String(created.body.organizationID);
     expect((await asOperator("PUT", `${organizationsPath}/${organizationID}/monthly-token-limit`, { monthlyTokenLimit: 2000 })).status).toBe(200);
-    expect((await asOperator("PUT", `${organizationsPath}/${organizationID}/clerk-organization`, { clerkOrganizationID: customerClerk })).status).toBe(204);
     const listed = await asOperator("GET", organizationsPath);
     expect(listed.status).toBe(200);
     const organizations = listed.body.organizations as Record<string, unknown>[];
-    expect(organizations).toContainEqual({ organizationID, name: "Northbook", monthlyTokenLimit: 2000, clerkOrganizationID: customerClerk, createdAt: expect.any(String) });
+    expect(organizations).toContainEqual({
+      organizationID,
+      name: "Northbook",
+      monthlyTokenLimit: 2000,
+      clerkOrganizationID: null,
+      approved: true,
+      enrollmentFingerprint: fingerprintOf(Uint8Array.from(createHash("sha256").update(Buffer.from(pair.publicKey, "base64url")).digest())),
+      createdAt: expect.any(String),
+    });
     expect(organizations).toContainEqual(expect.objectContaining({ organizationID: stack.organization.organizationID, clerkOrganizationID: null }));
-    expect(JSON.stringify(listed.body)).not.toMatch(/wek_|enrollment|binding/i);
+    expect(JSON.stringify(listed.body)).not.toMatch(/wek_|enrollmentPublicKey|binding/i);
+    expect(JSON.stringify(listed.body)).not.toContain(pair.publicKey);
     expect((await asOperator("GET", "/v1/operator/usage")).status).toBe(200);
     expect(operatorLogs()).toEqual([
       { route: "operator", action: "createOrganization", actor: "user_operator", status: 201 },
       { route: "operator", action: "setMonthlyTokenLimit", actor: "user_operator", status: 200 },
-      { route: "operator", action: "linkClerkOrganization", actor: "user_operator", status: 204 },
       { route: "operator", action: "listOrganizations", actor: "user_operator", status: 200 },
       { route: "operator", action: "readUsage", actor: "user_operator", status: 200 },
     ]);
@@ -67,22 +76,23 @@ describe("an Operator signed in to the Console", () => {
   });
 
   it("never links the Operators' Clerk Organization to an Organization", async () => {
-    const created = await asOperator("POST", organizationsPath, { name: "Trap", monthlyTokenLimit: 1, enrollmentPublicKey: generateEnrollmentKeyPair().publicKey, clerkOrganizationID: operatorsClerk });
-    expect(created).toMatchObject({ status: 409, body: { error: "operatorOrganization" } });
-    const linked = await asOperator("PUT", `${organizationsPath}/${stack.organization.organizationID}/clerk-organization`, { clerkOrganizationID: operatorsClerk });
+    const { organizationID, enrollmentPrivateKey } = stack.organization;
+    const linked = await call(stack.service.url, "POST", consoleLinkPath, { body: signedConsoleLink(enrollmentPrivateKey, { organizationID }, { clerkOrganizationID: operatorsClerk, memberUserID: "user_operator" }) });
     expect(linked).toMatchObject({ status: 409, body: { error: "operatorOrganization" } });
+    const removed = await asOperator("PUT", `${organizationsPath}/${organizationID}/clerk-organization`, { clerkOrganizationID: customerClerk });
+    expect(removed).toMatchObject({ status: 404, body: { error: "routeNotFound" } });
   });
 
   it("logs the refused writes of an admitted Operator with their status, and no ID or body", async () => {
     const missing = "00000000-0000-4000-8000-000000000000";
     const invalid = await asOperator("POST", organizationsPath, { name: "Broken", monthlyTokenLimit: -1, enrollmentPublicKey: "short" });
     const notFound = await asOperator("PUT", `${organizationsPath}/${missing}/monthly-token-limit`, { monthlyTokenLimit: 5 });
-    const conflict = await asOperator("PUT", `${organizationsPath}/${stack.organization.organizationID}/clerk-organization`, { clerkOrganizationID: operatorsClerk });
+    const conflict = await asOperator("POST", `${organizationsPath}/${stack.organization.organizationID}/approval`, { monthlyTokenLimit: 5 });
     expect([invalid.status, notFound.status, conflict.status]).toEqual([400, 404, 409]);
     expect(operatorLogs()).toEqual([
       { route: "operator", action: "createOrganization", actor: "user_operator", status: 400 },
       { route: "operator", action: "setMonthlyTokenLimit", actor: "user_operator", status: 404 },
-      { route: "operator", action: "linkClerkOrganization", actor: "user_operator", status: 409 },
+      { route: "operator", action: "approveOrganization", actor: "user_operator", status: 409 },
     ]);
     const logged = JSON.stringify(stack.logs);
     for (const hidden of [missing, stack.organization.organizationID, operatorsClerk, "Broken"]) {

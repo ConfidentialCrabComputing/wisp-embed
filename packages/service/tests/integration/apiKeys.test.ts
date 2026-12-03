@@ -43,12 +43,14 @@ describe("API keys", () => {
       createdByMember: null,
       createdAt: expect.any(String),
       lastUsedAt: null,
+      state: "active",
+      pendingUntil: null,
       key: expect.stringMatching(/^wek_/),
     });
     const listed = await call<{ apiKeys: Record<string, unknown>[] }>(stack.service.url, "GET", "/v1/api-keys", { key: stack.key });
     const { key: _key, ...metadata } = created;
     const { key: _secret, ...enrolled } = stack.organization.apiKey;
-    expect(listed.body.apiKeys).toEqual([{ ...enrolled, createdByMember: null, lastUsedAt: expect.any(String) }, metadata]);
+    expect(listed.body.apiKeys).toEqual([{ ...enrolled, createdByMember: null, lastUsedAt: expect.any(String), state: "active", pendingUntil: null }, metadata]);
     const secret = secretOf(created.key);
     const reads = [
       listed,
@@ -134,7 +136,10 @@ describe("API keys", () => {
     const principal = await authenticate(database, deriveKey(rootKey, verifierPurpose), created.key);
     expect(principal).toEqual({ credential: "apiKey", organizationID: stack.organization.organizationID, keyID: created.keyID, assistantIDs: null });
     await call(stack.service.url, "DELETE", `/v1/api-keys/${created.keyID}`, { key: stack.key });
-    expect(principal && (await recordUse(database, principal))).toBe(false);
+    if (!principal || principal === "organizationPendingApproval") {
+      throw new Error("The key did not authenticate");
+    }
+    expect(await recordUse(database, principal)).toBe(false);
   });
 
   it("lets the Organization replace and revoke its enrolled key", async () => {

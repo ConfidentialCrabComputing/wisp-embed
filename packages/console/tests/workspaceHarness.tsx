@@ -60,7 +60,10 @@ export function service(
   });
 }
 
-export function knowledgeReads(client: FakeClient, assistantID: string): number {
+export function knowledgeReads(
+  client: FakeClient,
+  assistantID: string,
+): number {
   return client.requests.filter(
     (request) =>
       request.method === "GET" &&
@@ -72,8 +75,6 @@ export function renderAt(client: FakeClient, route: Route) {
   const navigate = vi.fn<(route: Route) => void>();
   const view = render(
     <OrganizationConsole
-      createdKey={undefined}
-      onSecret={() => undefined}
       createClient={() => client}
       route={route}
       navigate={navigate}
@@ -82,8 +83,6 @@ export function renderAt(client: FakeClient, route: Route) {
   const go = (next: Route) =>
     view.rerender(
       <OrganizationConsole
-        createdKey={undefined}
-        onSecret={() => undefined}
         createClient={() => client}
         route={next}
         navigate={navigate}

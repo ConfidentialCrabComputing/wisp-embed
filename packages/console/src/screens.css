@@ -17,6 +17,16 @@
   font-weight: 500;
   max-width: 340px;
 }
+.access-state {
+  gap: 16px;
+  padding: 24px;
+}
+.access-state p {
+  max-width: 480px;
+}
+.copy-word {
+  white-space: nowrap;
+}
 .single-screen {
   align-content: start;
   display: grid;
@@ -97,19 +107,22 @@
   text-align: right;
   width: 216px;
 }
-.keys-table th:nth-child(n),
-.keys-table td:nth-child(n) {
-  width: auto;
+.key-state span,
+.key-state small {
+  display: block;
+  white-space: nowrap;
 }
-.keys-table .key-name {
-  min-width: 180px;
+.key-state small {
+  color: #6b6965;
+  font-size: 12px;
+  margin-top: 2px;
 }
 .key-name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .knowledge-section {
   display: grid;
@@ -163,14 +176,6 @@
 .knowledge-files small {
   color: #6b6965;
 }
-.key-form {
-  border: 1px solid #edece8;
-  border-radius: 10px;
-  display: grid;
-  gap: 16px;
-  max-width: 560px;
-  padding: 16px;
-}
 .key-reach {
   border: 0;
   display: grid;
@@ -198,12 +203,30 @@
 .key-reach .key-assistant {
   padding-left: 24px;
 }
-.key-secret {
-  display: grid;
-  gap: 12px;
+.onboarding {
+  align-content: start;
+  flex: 0 1 auto;
+  margin: 24px auto;
+  max-width: 640px;
+  text-align: left;
+  width: 100%;
 }
-.key-secret code {
+.onboarding ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
+}
+.key-file,
+.key-signer {
+  display: grid;
+  gap: 8px;
+}
+.key-file code {
   font-family: "Roboto Mono", ui-monospace, monospace;
-  font-size: 13px;
-  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+.aside-heading h1,
+.editor-heading h1,
+.screen-heading h1 {
+  line-height: 36px;
 }

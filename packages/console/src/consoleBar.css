@@ -1,0 +1,10 @@
+.console[data-bar] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.console[data-bar] .console-main {
+  padding: 8px;
+}
+.console[data-checking] .console-sidebar,
+.console[data-checking] .console-content-card > * {
+  visibility: hidden;
+}

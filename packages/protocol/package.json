@@ -1,6 +1,6 @@
 {
   "name": "@usewisp/embed-protocol",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -29,7 +29,10 @@
     "./channelFrames": "./src/channelFrames.ts",
     "./channelRetryAfter": "./src/channelRetryAfter.ts",
     "./tdxReportData": "./src/tdxReportData.ts",
-    "./enrollment": "./src/enrollment.ts"
+    "./enrollment": "./src/enrollment.ts",
+    "./keyApproval": "./src/keyApproval.ts",
+    "./onboarding": "./src/onboarding.ts",
+    "./passkeys": "./src/passkeys.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -122,6 +125,18 @@
       "./enrollment": {
         "types": "./dist/enrollment.d.ts",
         "default": "./dist/enrollment.js"
+      },
+      "./keyApproval": {
+        "types": "./dist/keyApproval.d.ts",
+        "default": "./dist/keyApproval.js"
+      },
+      "./onboarding": {
+        "types": "./dist/onboarding.d.ts",
+        "default": "./dist/onboarding.js"
+      },
+      "./passkeys": {
+        "types": "./dist/passkeys.d.ts",
+        "default": "./dist/passkeys.js"
       }
     }
   }

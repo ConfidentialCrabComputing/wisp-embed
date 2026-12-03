@@ -197,7 +197,8 @@ describe("Knowledge Base uploads", () => {
     await screen.findByText("No files yet.");
     const file = new File(["text"], "locked.txt");
     Object.defineProperty(file, "arrayBuffer", {
-      value: () => Promise.reject(new DOMException("Locked", "NotReadableError")),
+      value: () =>
+        Promise.reject(new DOMException("Locked", "NotReadableError")),
     });
     fireEvent.change(screen.getByLabelText("File to upload"), {
       target: { files: [file] },
@@ -233,7 +234,12 @@ describe("Knowledge Base uploads", () => {
     let afterUpload = false;
     const client = knowledgeService(files, (request) => {
       if (request.method === "PUT") {
-        files.push(knowledgeFile({ fileID: request.path.split("/files/")[1], name: "notes.txt" }));
+        files.push(
+          knowledgeFile({
+            fileID: request.path.split("/files/")[1],
+            name: "notes.txt",
+          }),
+        );
         afterUpload = true;
         return { failure: "responseLost" };
       }
@@ -251,7 +257,9 @@ describe("Knowledge Base uploads", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
     await screen.findByText("notes.txt");
     stale.resolve(json(200, { revision: 0, files: [] }));
-    expect(await screen.findByText("The service confirmed the upload of notes.txt.")).toBeTruthy();
+    expect(
+      await screen.findByText("The service confirmed the upload of notes.txt."),
+    ).toBeTruthy();
     expect(screen.queryByText(uploadNotStored)).toBeNull();
     expect(requests(client, "PUT")).toHaveLength(1);
   });

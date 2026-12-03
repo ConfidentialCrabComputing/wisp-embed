@@ -48,7 +48,7 @@ describe("rows sealed by this storage format", () => {
     const keyID = vectorAPIKeyID;
     const secret = "B".repeat(43);
     const verifier = verifierOf(deriveKey(vectorRoot, verifierPurpose), { keyID, organizationID: vectorOrganizationID, assistantIDs: null }, secret);
-    await database.query("INSERT INTO organizations (organization_id, name, monthly_token_limit) VALUES ($1, $2, 1000)", [vectorOrganizationID, hex(vectorSealedOrganizationName)]);
+    await database.query("INSERT INTO organizations (organization_id, name, monthly_token_limit, approved_at) VALUES ($1, $2, 1000, now())", [vectorOrganizationID, hex(vectorSealedOrganizationName)]);
     await database.query("INSERT INTO api_keys (key_id, organization_id, name, verifier) VALUES ($1, $2, $3, $4)", [keyID, vectorOrganizationID, hex(vectorSealedAPIKeyName), verifier]);
     await database.query("INSERT INTO assistants (assistant_id, organization_id, document) VALUES ($1, $2, $3)", [vectorAssistantID, vectorOrganizationID, hex(vectorSealedAssistant)]);
     await database.query("INSERT INTO conversations (conversation_id, organization_id, assistant_id, end_user_hash, title, last_message_at) VALUES ($1, $2, $3, $4, $5, now())", [

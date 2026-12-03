@@ -18,6 +18,36 @@
   font-size: 12px;
   white-space: nowrap;
 }
+.copy-id button.quiet {
+  background: #f3f2ef;
+  border: 0;
+  color: #4a4844;
+  font-size: 12px;
+  height: 24px;
+  padding: 0 10px;
+}
+.copy-id button.quiet:hover {
+  background: #e9e8e4;
+}
+.keys-table .copy-id {
+  gap: 6px;
+  margin-top: 4px;
+}
+.keys-table .copy-id code,
+.member-user .copy-id code {
+  color: #6b6965;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.id-line {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.access-state .id-line {
+  justify-content: center;
+}
 .operator-table .clerk-id {
   font-family: "Roboto Mono", ui-monospace, monospace;
   font-size: 12px;
@@ -62,4 +92,69 @@
 }
 .month-picker span {
   white-space: nowrap;
+}
+.operator-requests {
+  display: grid;
+  gap: 16px;
+}
+.operator-requests h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.operator-requests ul {
+  display: grid;
+  gap: 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.operator-request {
+  border: 1px solid #edece8;
+  border-radius: 8px;
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+}
+.operator-request h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.operator-request dl {
+  display: grid;
+  font-size: 14px;
+  gap: 8px 16px;
+  grid-template-columns: max-content 1fr;
+  margin: 0;
+}
+.operator-request dt {
+  color: #6b6965;
+}
+.operator-request dd {
+  margin: 0;
+}
+.operator-request .clerk-id {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: 12px;
+}
+.fingerprint {
+  display: grid;
+  gap: 8px;
+}
+.fingerprint span {
+  color: #6b6965;
+  font-size: 12px;
+  font-weight: 500;
+}
+.fingerprint code {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+.operator-request form {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

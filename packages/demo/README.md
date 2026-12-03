@@ -69,7 +69,7 @@ In both modes the service itself runs on the laptop with a fake TDX quote, so th
 
 1. Starts PostgreSQL (`docker compose up -d --wait postgres`) and fetches the embedding model the Knowledge Base needs (`pnpm --filter @wisp-embed/service fetch-model`, skipped when the model on disk matches its sha256). Then it recreates the database `wisp_embed_demo`. Nothing survives a restart: `ROOT_KEY` and `OPERATOR_TOKEN` are generated at each start.
 2. Starts the service in process on http://127.0.0.1:8787, in the chosen mode.
-3. Provisions Tallyfox the real way (`scripts/provision.ts`): an enrollment key pair, `POST /v1/operator/organizations` linked to `CLERK_LINKED_ORG`, `enroll()` for the first API key, then the Assistant (prompt in `scripts/assistantPrompt.ts`, allowed origin `http://localhost:5174`, Client Tools `findInvoices` and `sendPaymentReminder` in `src/clientTools.ts`) and the three Knowledge Base files of `knowledge/`, and waits until they are indexed.
+3. Provisions Tallyfox the real way (`scripts/provision.ts`): an enrollment key pair, `POST /v1/operator/organizations`, `enroll()` for the first API key, `linkConsole()` signed by the enrollment key to link `CLERK_LINKED_ORG` and approve `DEMO_CLERK_MEMBER_USER_ID`, then the Assistant (prompt in `scripts/assistantPrompt.ts`, allowed origin `http://localhost:5174`, Client Tools `findInvoices` and `sendPaymentReminder` in `src/clientTools.ts`) and the three Knowledge Base files of `knowledge/`, and waits until they are indexed.
 4. Serves the demo site on http://localhost:5174 (Tallyfox is at `/tallyfox.html`; the main page lists only Tallyfox here). A Vite middleware (`scripts/demoBackend.ts`) holds the API key and mints Session Tokens for one End User; the browser gets only the token.
 5. Runs the Console (`pnpm --filter @wisp-embed/console dev`) on http://localhost:5173.
 
@@ -85,6 +85,7 @@ Names only; never commit the values.
 | `VITE_CLERK_PUBLISHABLE_KEY`                                                     | both                                             | the Console's Clerk application                                                                       |
 | `CLERK_LINKED_ORG`                                                               | both                                             | the Clerk Organization the demo Organization is linked to, so its Members see it in the Console       |
 | `OPERATOR_CLERK_ORG`                                                             | both, optional                                   | the Operators' Clerk Organization: its Members see the Operator views in the Console                  |
+| `DEMO_CLERK_MEMBER_USER_ID` | both, optional | your Clerk user ID (`user_…`), approved as the first Member. Unset, the demo does not link `CLERK_LINKED_ORG` and the Console refuses every Member |
 | `PROXY_URL`                                                                      | real                                             | the wisp-proxy origin                                                                                 |
 | `PROXY_SERVICE_CREDENTIAL`                                                       | real                                             | the Embed service credential that wisp-proxy accepts (`EMBED_SERVICE_CREDENTIAL` there)              |
 

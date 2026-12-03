@@ -1,3 +1,4 @@
+import { defaultOrganizationRequestAttempts } from "../../src/organizationRequests.js";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -90,6 +91,8 @@ describe("the inner request", () => {
       knowledgeRetriever: { retrieve: async () => [] },
       transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 1000 },
       memberAuth: undefined,
+      passkeys: undefined,
+      organizationRequestAttempts: defaultOrganizationRequestAttempts,
       log: () => undefined,
     });
     harness = await startHarness({ inner: app });

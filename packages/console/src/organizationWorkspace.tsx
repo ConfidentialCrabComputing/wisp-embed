@@ -121,7 +121,9 @@ export function OrganizationWorkspace({
   }
 
   function open(assistant: Assistant): void {
-    const keep = selection?.assistant?.assistantID === assistant.assistantID && !isUnchanged(selection);
+    const keep =
+      selection?.assistant?.assistantID === assistant.assistantID &&
+      !isUnchanged(selection);
     if (!keep && !mayReplace(selection)) {
       return;
     }
@@ -142,7 +144,12 @@ export function OrganizationWorkspace({
     }
     const model = catalogue.find((entry) => entry.default) ?? catalogue[0];
     const moved = routePath(latest.current.route) !== startedPath;
-    if (!model || moved || latest.current.selection !== started || !mayReplace(started)) {
+    if (
+      !model ||
+      moved ||
+      latest.current.selection !== started ||
+      !mayReplace(started)
+    ) {
       return;
     }
     select(undefined, emptyDraft(model.modelID));

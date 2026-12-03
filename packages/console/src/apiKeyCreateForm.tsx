@@ -2,20 +2,24 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import type { AssistantLookup } from "./assistantLookup.js";
 import { Field } from "./formField.js";
-import type { CreatedAPIKey, ManagementAPI } from "./managementAPI.js";
+import { CopyID } from "./copyID.js";
+import { formatDateTime } from "./formatting.js";
+import type { ManagementAPI, RequestedAPIKey } from "./managementAPI.js";
+import { Modal } from "./modal.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
-export const memberKeyCreationDisabled =
-  "Key creation in the Console is off for this Organization. Your backend can turn it on, or ask your developers for a key.";
-export const uncertainKeyCreation =
-  "We could not confirm whether the key was created. The list was reloaded: check it, and revoke a key you do not recognize.";
+export const tooManyPendingKeys =
+  "This Organization already has 20 keys that wait for approval. Cancel a request, or ask the holder of the enrollment key to approve some, then try again.";
+export const uncertainKeyRequest =
+  "We could not confirm whether the request was sent. The list was reloaded: check it, and cancel a request you do not recognize.";
 
 export interface APIKeyCreateFormProps {
   api: ManagementAPI;
   lookup: AssistantLookup;
-  onCreated: (created: CreatedAPIKey) => void;
+  onRequested: (requested: RequestedAPIKey) => void;
   onUncertain: () => void;
   onCancel: () => void;
+  onBusyChange: (busy: boolean) => void;
 }
 
 function assistantChoices(lookup: AssistantLookup): [string, string][] {
@@ -41,9 +45,10 @@ function reachNote(lookup: AssistantLookup): string | undefined {
 export function APIKeyCreateForm({
   api,
   lookup,
-  onCreated,
+  onRequested,
   onUncertain,
   onCancel,
+  onBusyChange,
 }: APIKeyCreateFormProps) {
   const [name, setName] = useState("");
   const [allAssistants, setAllAssistants] = useState(true);
@@ -82,37 +87,42 @@ export function APIKeyCreateForm({
       assistantIDs = chosen;
     }
     setCreating(true);
-    const outcome = await api.createAPIKey({ name: name.trim(), assistantIDs });
+    onBusyChange(true);
+    const outcome = await api.requestAPIKey({
+      name: name.trim(),
+      assistantIDs,
+    });
     setCreating(false);
+    onBusyChange(false);
     if (outcome.kind === "ok") {
-      onCreated(outcome.value);
+      onRequested(outcome.value);
       return;
     }
     if (outcome.kind === "invalid") {
       setFailure(outcome.issues.map((issue) => issue.message).join(" "));
       return;
     }
-    if (outcome.kind === "refused" && outcome.error === "memberKeyCreationDisabled") {
-      setFailure(memberKeyCreationDisabled);
+    if (outcome.kind === "refused" && outcome.error === "tooManyPendingKeys") {
+      setFailure(tooManyPendingKeys);
       return;
     }
     if (outcome.kind === "refused") {
       setFailure(refusalMessage(outcome));
       return;
     }
-    setFailure(uncertainKeyCreation);
+    setFailure(uncertainKeyRequest);
     onUncertain();
   }
 
   const note = reachNote(lookup);
-  let label = "Create key";
+  let label = "Request key";
   if (creating) {
-    label = "Creating…";
+    label = "Requesting…";
   }
   return (
     <form
-      className="key-form"
-      aria-label="New API key"
+      className="modal-section"
+      aria-label="Request an API key"
       onSubmit={(event) => void submit(event)}
     >
       <Field label="Name" error={nameError}>
@@ -168,9 +178,6 @@ export function APIKeyCreateForm({
         </p>
       )}
       <div className="actions">
-        <button className="cta-button" type="submit" disabled={creating}>
-          {label}
-        </button>
         <button
           className="secondary-button"
           type="button"
@@ -179,42 +186,80 @@ export function APIKeyCreateForm({
         >
           Cancel
         </button>
+        <button className="cta-button" type="submit" disabled={creating}>
+          {label}
+        </button>
       </div>
     </form>
   );
 }
 
-export function NewKeySecret({
-  created,
+function KeyRequestSent({
+  requested,
   onDone,
 }: {
-  created: CreatedAPIKey;
+  requested: RequestedAPIKey;
   onDone: () => void;
 }) {
-  const [copyLabel, setCopyLabel] = useState("Copy");
-  async function copy(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(created.key);
-      setCopyLabel("Copied");
-    } catch {
-      setCopyLabel("Select and copy");
-    }
-  }
   return (
-    <div className="message key-secret" role="status">
+    <section className="modal-section" role="status" aria-label="Key requested">
+      <h3>Key requested</h3>
       <p>
-        <strong>{created.name}</strong> is ready. Copy the key now and store it
-        in your backend's secret store. The Console does not show it again.
+        <strong>{requested.name}</strong> waits for approval by the person who
+        holds the Organization's enrollment key. The request expires on{" "}
+        {formatDateTime(requested.pendingUntil)}, 24 hours after you sent it.
       </p>
-      <code>{created.key}</code>
+      <p className="id-line">
+        Key ID <CopyID value={requested.keyID} />
+      </p>
+      <p>
+        If you hold the enrollment key or a passkey, approve it from its row
+        below. The secret shows once, after the approval.
+      </p>
       <div className="actions">
-        <button className="secondary-button" onClick={() => void copy()}>
-          {copyLabel}
-        </button>
-        <button className="quiet" onClick={onDone}>
+        <button className="cta-button" onClick={onDone}>
           Done
         </button>
       </div>
-    </div>
+    </section>
+  );
+}
+
+/*
+ * Requests a key in a modal: the form first, then what the request became.
+ * The list reloads once the request is sent; the modal stays open until Done.
+ */
+export function RequestKeyModal({
+  api,
+  lookup,
+  onRequested,
+  onUncertain,
+  onClose,
+}: {
+  api: ManagementAPI;
+  lookup: AssistantLookup;
+  onRequested: () => void;
+  onUncertain: () => void;
+  onClose: () => void;
+}) {
+  const [requested, setRequested] = useState<RequestedAPIKey>();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title="Request an API key" busy={busy} onClose={onClose}>
+      {requested && <KeyRequestSent requested={requested} onDone={onClose} />}
+      {!requested && (
+        <APIKeyCreateForm
+          api={api}
+          lookup={lookup}
+          onRequested={(key) => {
+            setRequested(key);
+            onRequested();
+          }}
+          onUncertain={onUncertain}
+          onCancel={onClose}
+          onBusyChange={setBusy}
+        />
+      )}
+    </Modal>
   );
 }

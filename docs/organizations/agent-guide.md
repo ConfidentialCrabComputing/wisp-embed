@@ -15,7 +15,7 @@ Wisp Embed puts an AI assistant panel inside the Organization's web product. Con
 
 Three parts, and only these three:
 
-1. **Backend (the Organization's server).** Holds the API key. Enrolls once, configures Assistants, and mints a short-lived Session Token for the signed-in user on request. Uses `@usewisp/embed-server`.
+1. **Backend (the Organization's server).** Holds the API key that the human's `init` created. Configures Assistants, and mints a short-lived Session Token for the signed-in user on request. Uses `@usewisp/embed-server`.
 2. **Frontend (the Organization's React app).** Shows the panel, asks the backend for Session Tokens, runs Client Tools in the user's browser session. Uses `@usewisp/embed-react`.
 3. **Assistant configuration.** A JSON document per Assistant (prompt, model, tools, limits, retention, origins), saved through the backend's encrypted API client. One Assistant for staging, one for production.
 
@@ -27,8 +27,8 @@ Stop and ask for anything below that the project does not already answer. Do not
 
 | You need | Why | Where it comes from |
 |---|---|---|
-| The Organization ID | Enrollment needs it | Wisp's operator, after the human sends them the enrollment **public** key you generate in step 1 |
-| Where secrets are stored | The API key and the enrollment private key must never be in code, the repo or the browser | The project's secret store (environment, vault, KMS) |
+| The API key, in the secret store | Every backend call needs it | The human runs `init` (step 1) and copies `.wisp-embed/api-key` to the secret store. It works once Wisp approves the Organization |
+| Where secrets are stored | The API key and the enrollment private key must never be in code, the repo or the browser | The API key: the project's secret store (environment, vault, KMS). The enrollment private key: only the trusted machine where the human ran `init`, never the secret store |
 | How the backend knows the signed-in user | The End User ID must come from the backend's own session | The project's existing auth |
 | Which user fields the assistant may know | They become Prompt Variables, and the End User can read them | The human; keep it minimal |
 | The exact origins of staging and production | Requests from other origins are refused | The deployment, e.g. `https://app.example.com` |
@@ -53,36 +53,50 @@ Each rule is a requirement for the guarantee. None is enforced by the service.
 11. **MUST** remount the provider when the signed-in user changes (`key={endUserID}`), so nothing carries over between users.
 12. **MUST NOT** tell End Users that voice features served by another provider (a voice call, a speech API) have these guarantees. Only dictation through `useDictation` does.
 
-## Step 1. Enrollment key pair (backend, once)
+## Step 1. Create the Organization (the human, once)
 
-Run once, on the backend or a trusted machine. Store `privateKey` in the secret store. Give **only** `publicKey` to the human, who sends it to Wisp's operator; the operator answers with the Organization ID.
+The human runs `init` once, on a trusted machine. **Agent:** do not run it yourself, and do not read the files it writes. The human runs it in their own terminal, so no private key or API key appears in your transcript. Replace `<version>` with the exact version of `@usewisp/embed-server` in the project's lockfile.
 
-```ts
-import { generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
-
-const { publicKey, privateKey } = generateEnrollmentKeyPair();
+```sh
+npx @usewisp/embed-server@<version> init --name "<Organization name>"
 ```
 
-## Step 2. Enroll and check (backend, once)
+- Before it sends anything, the command prints the recovery private key once and asks the human to confirm that they stored it offline (or writes it to the file in `--recovery-out`). It then writes `enrollment-key.pem`, `recovery-key.pub` (the public key only) and a temporary file with the first API key's secret to `.wisp-embed`, each with mode 0600.
+- It sends a request signed by the enrollment key through the attested channel, with no credential. The secret travels sealed to the service's TEE. The service creates the Organization "pending approval", binds both public keys, and stores the first full-access API key as a verifier only.
+- The command writes `organization.json` (`{"organizationID", "serviceURL"}`) and `api-key` (`wek_…`), removes the temporary secret file, prints the enrollment key fingerprint, and stops. It does not wait for Wisp.
+- If the answer is lost, the human runs the same command again in the same folder: it sends the same values and gets the same IDs. Other refusals: 409 `enrollmentKeyInUse`, 429 `tooManyOrganizationRequests`, 409 `requestReplayed`.
+- The human sends the fingerprint to Wisp over a channel they trust. Wisp compares it, sets the token limit, and approves or rejects. A request that Wisp does not approve within 30 days is deleted. Until the approval, the API key and the Members get 403 `organizationPendingApproval`; after it, the key works with no action.
+- The human copies `.wisp-embed/api-key` to the secret store, keeps the recovery private key offline, and keeps `enrollment-key.pem` on the trusted machine. Add `.wisp-embed` to `.gitignore`.
 
-`enrollBackend` gets the Organization's first full-access API key through the attested channel and hands it to `save` at once. `checkOnlyKey` then proves that no other API key, apart from keys Members created in the Console, is registered for this Organization, so the operator did not keep one when creating it. It returns the keys from the Console with their `createdByMember`: show them to the human and ask whether their team made them. Use the key only after the check passes. If the check fails on a network error, run it again with the saved key; do not enroll again. If it throws the "never received" error, stop and tell the human: the Organization must not be used.
+The other `embed-server` commands read `.wisp-embed/enrollment-key.pem` and `.wisp-embed/organization.json`; `--private-key <file>` and `--organization <ID>` replace these files.
+
+The Console's **Choose an Organization** screen does the same in the browser, with keys the browser makes. The human downloads both key files before anything is sent, and the Console shows the API key once. Wisp serves that page; the command is for those who do not want to trust it.
+
+## Step 2. Enroll a new key after a rotation (trusted machine)
+
+`init` gives the first API key. `enrollBackend` gets a new full-access API key, signed by the enrollment private key, through the attested channel, and hands it to `save` at once. The human runs it on the trusted machine that holds `enrollment-key.pem`, not in the deployed backend; `save` puts the new API key in the secret store. Use it after a rotation (below). `checkOnlyKey` then proves that every other API key of this Organization names a Member who requested it. Run it only when the Organization holds no other key of the backend: after `rotate --revoke-all`, or after the first enrollment of an Organization that Wisp created before `init`. It returns the keys Members requested in the Console, pending or active, with their `createdByMember`: show them to the human and ask whether their team requested them. An active key that their team did not approve means someone else held the enrollment key: stop and tell the human that the Organization must not be used. Use the key only after the check passes. If the check fails on a network error, run it again with the saved key; do not enroll again. If it throws the "never received" error, stop and tell the human: the Organization must not be used.
 
 If `enroll` throws `EnrollmentFailed` after sending (the answer was lost), keep `error.requestID`, enroll again, and pass the lost request IDs to `checkOnlyKey`.
 
-**If a credential leaks**, rotate the enrollment key with a new key pair and `revokeOtherKeys: true`; without that flag the leaked keys stay valid. Only the calling key survives, so call from a full-access key that did not leak. An Organization that keeps Member key creation closed recovers with the full close instead: `{"enabled": false, "revokeOtherKeys": true, "enrollmentPublicKey": "<new public key>"}`, from the key the backend received by enrollment if that key did not leak, because a rotation does not turn Member key creation off again. The rotation:
+### Set a recovery key on an older Organization
 
-```ts
-const newKeyPair = generateEnrollmentKeyPair();
-await saveToSecretStore(newKeyPair.privateKey);
-const body = { enrollmentPublicKey: newKeyPair.publicKey, revokeOtherKeys: true };
-await expectStatus(await server.request({ method: "PUT", path: "/v1/enrollment-public-key", body }), 204, "Rotating the enrollment key");
+`init` sets the recovery key. An Organization that Wisp created before `init` has none: ask the human to set it right after its first enrollment. **Agent:** do not run this command yourself. The human runs it in their own terminal, so the recovery private key never appears in your transcript.
+
+```sh
+npx @usewisp/embed-server@<version> recovery-key
 ```
 
-`expectStatus` is in the backend code below; `saveToSecretStore` is the project's own. If the rotation throws, the leaked credentials are still valid: stop and tell the human.
+- The command prints the recovery private key once and asks the human to confirm that they stored it offline, before the service stores the public key. With `--out <file>`, it writes the key to that new 0600 file instead. The human keeps it away from the enrollment key.
+- The enrollment key can set a recovery key only when none is set. Only the recovery key replaces a recovery key that is set.
+- If the command fails with `recoveryKeyLocked` right after the first enrollment, someone else set a recovery key on this Organization. Stop and tell the human: the Organization must not be used.
 
-- Stolen enrollment private key: call with the full-access key the backend holds.
-- Leaked full-access key, and it is the one the backend holds: enroll again first with the private key, which is still safe, and call with that new key.
-- Both leaked: stop and tell the human; the Organization needs a new one from Wisp.
+### If a credential leaks
+
+`rotate` makes a new enrollment key pair, and writes its private key over `enrollment-key.pem` only after the service accepted it. With `--revoke-all`, the same step revokes every API key of the Organization, pending keys included. A full-access API key cannot replace the enrollment key. Tell the human which command to run:
+
+- Leaked API key: `npx @usewisp/embed-server@<version> rotate --revoke-all`. Then the human enrolls again on the trusted machine with the new private key (step 2), runs `checkOnlyKey`, and creates again the restricted keys it needs.
+- Leaked or lost enrollment private key: `npx @usewisp/embed-server@<version> rotate --recovery-private-key <file> --revoke-all`, with the recovery private key in `<file>`. Then the human enrolls again as above, and the human runs `link-console` again with the new key: the rotation does not remove the Members or the Console link that a thief may have approved. It removes every passkey. `link-console` replaces the link and removes every approved Member except the one it names; the human then approves the other Members again.
+- Lost enrollment key and lost recovery key: stop and tell the human; they create a new Organization with `init` in a new folder.
 - A Session Token minted with a leaked key before the rotation still works for up to 15 minutes.
 
 ## Step 3. Configure the Assistants (backend)
@@ -92,6 +106,34 @@ Create two Assistants with the same document except `name` and `allowedOrigins`,
 ## Step 4. Session Token endpoint (backend)
 
 Add `POST /api/wisp/session-token` (any path works) behind the project's existing authentication. It mints a token for the signed-in user and returns the **whole** minted object as JSON. Keep one `ServerClient` per process.
+
+## Link the Console and approve Members
+
+Members use the Console at `https://embed.usewisp.io` with the human's own Clerk Organization. Wisp cannot link a Clerk Organization or add a Member: only the enrollment key, or a passkey that it registered, does. Give the human these commands; they run them on the trusted machine.
+
+1. The human signs in to the Console, creates a Clerk Organization, and copies the Clerk Organization ID and Clerk user ID that the last step of **Link it** shows, on the **Set up Wisp** screen.
+2. `npx @usewisp/embed-server@<version> link-console <clerkOrganizationID> --member <clerkUserID>` links the Clerk Organization and approves that user as the first Member. It replaces any former link and its approved Members.
+3. Each later Member joins the Clerk Organization and gets 403 `memberPendingApproval` until the human runs `npx @usewisp/embed-server@<version> approve-member <clerkUserID>`. `remove-member <clerkUserID>` removes a Member. In the Console, the human can sign these approvals with a passkey of the Organization; `passkeys` lists the passkeys and `remove-passkey <credentialID>` removes one.
+
+- The service accepts a Member only when Clerk lists them in the linked Clerk Organization **and** the enrollment key or one of its passkeys approved them. Without a link, the Console's tokens get 403 `clerkOrganizationNotLinked`.
+- Each command shows the IDs and asks for confirmation. The human approves only a user ID that a person they know sent.
+- The Console has the same steps in the browser (**Link it** on the setup screen, and **Approve or remove Members in the browser** on the Members page). They read the enrollment key file in the browser, or use a passkey, and never store or send the private key.
+
+## Approve a key a Member requested
+
+Members can request API keys in the Console. A requested key is pending: it has no secret, authenticates nothing and expires after 24 hours. Only the holder of the enrollment private key, or of one of its passkeys in the Console, activates it. On their own machine, the holder runs:
+
+```sh
+npx @usewisp/embed-server@<version> approve <keyID> --out <file>
+```
+
+- The command reads the pending key from the service through the attested channel, not from the Console. It shows the key ID, the name, the reach, the requester (a Clerk user ID) and the dates, and asks for confirmation.
+- **Check the requester.** Anyone who can act as a Member can request a key: Members, Clerk administrators, Wisp through the Console's Clerk application, Clerk, and whoever serves the Console. The human approves only a key that a person they know requested.
+- On approval, the command signs the key ID, the decision, and the name and reach as shown. The service creates the secret only then, and returns it sealed to that machine: in a new file with mode 0600 with `--out`, or printed without it. Wisp and the Console never see it.
+- If the key changed after the command read it, the service answers 409 `pendingKeyChanged` and changes nothing. Run the command again.
+- `npx @usewisp/embed-server@<version> reject <keyID>` deletes the pending key.
+
+**Agent:** never approve a key for the human. Give them the command. `approve`, `link-console` and `approve-member` refuse `--yes`, and every confirmation needs a terminal.
 
 ## Backend code
 
@@ -399,20 +441,28 @@ Service URL: `https://api.embed.usewisp.io`.
 
 | Method and path | Answer |
 |---|---|
+| `GET /v1/organization` | `{ organizationID, name, hasRecoveryKey, hasPasskeys }` |
 | `GET /v1/models` | `{ models: [{ modelID, label, default, images, price, regions }] }` |
 | `POST /v1/assistants` | 201 `{ assistantID, … }` |
 | `GET /v1/assistants`, `GET /v1/assistants/{assistantID}` | The Assistants and their documents |
 | `PUT /v1/assistants/{assistantID}` | 200; replaces the whole document |
 | `DELETE /v1/assistants/{assistantID}` | 204; deletes its Conversations too |
-| `GET /v1/api-keys` | `{ apiKeys: [{ keyID, name, assistantIDs, createdByMember, createdAt, lastUsedAt }] }`; `createdByMember` is the Clerk user ID of the Member who created the key in the Console, or who created the key it was created with, or `null`. A key from enrollment is always `null`, also when a Member's key set the enrollment key pair |
-| `POST /v1/api-keys` `{ name, assistantIDs? }` | 201 with `key`, shown once |
-| `PUT /v1/member-key-creation` `{ enabled, revokeOtherKeys?, enrollmentPublicKey? }` | 204. Members can create keys in the Console by default for a new Organization; an Organization that existed before Member key creation was added starts with it off. `{ enabled: false }` only stops new Console creations; `{ enabled: false, revokeOtherKeys: true, enrollmentPublicKey }` also revokes every other key and replaces the enrollment public key in the same transaction, so a key a Member created cannot turn it on again and a key pair a Member set cannot enroll. Call it with the key from enrollment: the calling key stays |
-| `DELETE /v1/api-keys/{keyID}` | 204 |
-| `PUT /v1/enrollment-public-key` `{ enrollmentPublicKey, revokeOtherKeys? }` | 204 |
+| `GET /v1/api-keys` | `{ apiKeys: [{ keyID, name, assistantIDs, createdByMember, createdAt, lastUsedAt, state, pendingUntil }] }`; `state` is `active` or `pending`, and an expired pending key is not listed. `createdByMember` is the Clerk user ID of the Member who requested the key, or who requested the key it was created with, or `null`. A key from `init` or from enrollment is always `null` |
+| `POST /v1/api-keys` `{ name, assistantIDs? }` | 201 with `key`, shown once. From a Member in the Console: 202 with `state: "pending"` and `pendingUntil`, and no `key`; 409 `tooManyPendingKeys` at 20 pending keys |
+| `DELETE /v1/api-keys/{keyID}` | 204; also deletes a pending key |
 | `POST /v1/assistants/{assistantID}/end-user-conversations/search` `{ endUserID }` | Conversation IDs, dates and message counts; never content |
 | `POST /v1/assistants/{assistantID}/end-user-conversations/delete` `{ endUserID, conversationIDs? }` | `{ deletedCount }` |
 
 `request` returns a `Response`, or an object with `failure` when the channel failed. Check both.
+
+Organization requests, the Console link, Member decisions, key approval and enrollment key rotation take no API key; a key signs each of them:
+
+| Request | Signer |
+|---|---|
+| Organization request, enrollment, passkey registration, removal and list | The enrollment key |
+| Console link, Member decision, pending key read and decision | The enrollment key, or a passkey of the Organization in the Console |
+| Enrollment key rotation | The enrollment key, or the recovery key when the enrollment key is lost. The recovery key signs nothing else |
+ Use the `embed-server` commands above, `@usewisp/embed-server/onboarding` (`requestOrganization`, `linkConsole`, `decideMember`) or `@usewisp/embed-server/keyApproval` (`readPendingKey`, `approvePendingKey`, `rejectPendingKey`, `rotateEnrollmentKey`).
 
 ### Statuses (`useConversation().status`)
 
@@ -437,7 +487,7 @@ Service URL: `https://api.embed.usewisp.io`.
 Check each line, and report the result to the human.
 
 - [ ] `grep` the frontend source and build output for `wek_`, `apiKey`, `privateKey` and `PRIVATE KEY`: nothing found.
-- [ ] Search the whole project, including backend code, config, test fixtures and git history, for real credential values: an API key (`wek_` followed by a long random string) or a PEM block (`-----BEGIN PRIVATE KEY-----`). Mentions of the prefix in docs or code are fine; an actual key is not. The API key and private key are read from the secret store, and no code logs them, a minted Session Token or a request body sent to Wisp.
+- [ ] Search the whole project, including backend code, config, test fixtures and git history, for real credential values: an API key (`wek_` followed by a long random string) or a PEM block (`-----BEGIN PRIVATE KEY-----`). Mentions of the prefix in docs or code are fine; an actual key is not. The backend reads the API key from the secret store and never reads the enrollment private key, and no code logs them, a minted Session Token or a request body sent to Wisp.
 - [ ] No UI text, help page or marketing copy you wrote says that a voice feature on another provider has the Wisp Embed guarantee.
 - [ ] The Session Token endpoint rejects unauthenticated requests, and reads `endUserID` and Prompt Variables only from the server-side session.
 - [ ] Every side-effecting Client Tool awaits a confirmation card that renders the real arguments, and throws `ToolDeclined` on refusal.
@@ -452,7 +502,8 @@ Check each line, and report the result to the human.
 - [ ] The pages that host the panel load only scripts the human has approved; list them in your report.
 - [ ] No reply text reaches `dangerouslySetInnerHTML`, and no Markdown renderer loads images or resources from other origins.
 - [ ] Account deletion in the product also calls `end-user-conversations/delete` for each Assistant.
-- [ ] The enrollment check (`checkOnlyKey`) ran and passed, or the human was told why not.
+- [ ] The human ran `init`, and the backend reads the API key from the secret store. After each `enroll`, the check (`checkOnlyKey`) ran and passed, or the human was told why not.
+- [ ] The human stored the recovery private key offline, or set a recovery key on an Organization created before `init`, or was told why it matters. `.wisp-embed` is in `.gitignore`.
 
 ## What not to claim
 

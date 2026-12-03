@@ -15,6 +15,8 @@ import type {
   TestAssistant,
   TestOrganization,
 } from "../helpers/api.js";
+import { signedConsoleLink, signedMemberDecision, linkTestConsole } from "../helpers/onboarding.js";
+import { consoleLinkPath, memberDecisionPath } from "@usewisp/embed-protocol/onboarding";
 import { exchange, openChannel } from "../helpers/fakeEnclave.js";
 import {
   consoleOrigin,
@@ -43,16 +45,7 @@ let other: { organization: TestOrganization; assistant: TestAssistant };
 beforeAll(async () => {
   issuer = await startMemberIssuer(clerkOrganizationID);
   stack = await startStack({ memberAuth: memberAuthConfig(issuer.jwksURL) });
-  const linked = await call(
-    stack.service.url,
-    "PUT",
-    `/v1/operator/organizations/${stack.organization.organizationID}/clerk-organization`,
-    {
-      operator: operatorToken,
-      body: { clerkOrganizationID },
-    },
-  );
-  expect(linked.status).toBe(204);
+  await linkTestConsole(stack.service.url, stack.organization, clerkOrganizationID, ["user_member", "user_LogMarker"]);
   const organization = await createTestOrganization(
     stack.service.url,
     "Other",
@@ -248,7 +241,12 @@ describe("Member credentials", () => {
     expect(request.model).toContain("other");
   });
 
-  it("are refused for every invalid token, origin and binding with one response shape", async () => {
+  it("tell a valid token of an unlinked Clerk Organization that it is not linked", async () => {
+    const unlinked = await asMember("GET", "/v1/assistants", undefined, await issuer.sign({ o: { id: clerk("Unlinked") } }));
+    expect(unlinked).toMatchObject({ status: 403, body: { error: "clerkOrganizationNotLinked" } });
+  });
+
+  it("are refused for every invalid token and origin with one response shape", async () => {
     const refusals = [
       await asMember(
         "GET",
@@ -279,12 +277,6 @@ describe("Member credentials", () => {
         "/v1/assistants",
         undefined,
         await issuer.sign({ o: undefined }),
-      ),
-      await asMember(
-        "GET",
-        "/v1/assistants",
-        undefined,
-        await issuer.sign({ o: { id: clerk("Unlinked") } }),
       ),
       await asMember(
         "GET",
@@ -348,7 +340,7 @@ describe("Member credentials", () => {
         "UPDATE organizations SET clerk_binding = $2 WHERE organization_id = $1",
         [stack.organization.organizationID, Buffer.alloc(32)],
       );
-      expect((await asMember("GET", "/v1/assistants")).status).toBe(401);
+      expect(await asMember("GET", "/v1/assistants")).toMatchObject({ status: 403, body: { error: "clerkOrganizationNotLinked" } });
       await database.query(
         "UPDATE organizations SET clerk_organization_id = NULL, clerk_binding = NULL WHERE organization_id = $1",
         [other.organization.organizationID],
@@ -366,7 +358,7 @@ describe("Member credentials", () => {
             await issuer.sign({ o: { id: otherClerkOrganizationID } }),
           )
         ).status,
-      ).toBe(401);
+      ).toBe(403);
     } finally {
       await database.query(
         "UPDATE organizations SET clerk_binding = $2 WHERE organization_id = $1",
@@ -389,125 +381,34 @@ describe("Member credentials", () => {
   });
 });
 
+function link(organization: TestOrganization, clerkID: string, serviceURL = stack.service.url) {
+  return call(serviceURL, "POST", consoleLinkPath, {
+    body: signedConsoleLink(organization.enrollmentPrivateKey, { organizationID: organization.organizationID }, { clerkOrganizationID: clerkID, memberUserID: "user_member" }),
+  });
+}
+
 describe("Clerk Organization linkage", () => {
-  it("refuses a Clerk Organization already linked, at creation and on relinking", async () => {
-    const duplicate = await call(
-      stack.service.url,
-      "POST",
-      "/v1/operator/organizations",
-      {
-        operator: operatorToken,
-        body: {
-          name: "Duplicate",
-          monthlyTokenLimit: 1,
-          enrollmentPublicKey: generateEnrollmentKeyPair().publicKey,
-          clerkOrganizationID,
-        },
-      },
-    );
-    expect(duplicate).toMatchObject({
-      status: 409,
-      body: { error: "clerkOrganizationAlreadyLinked" },
+  it("refuses a Clerk Organization already linked, and a Clerk link at creation", async () => {
+    const duplicate = await call(stack.service.url, "POST", "/v1/operator/organizations", {
+      operator: operatorToken,
+      body: { name: "Duplicate", monthlyTokenLimit: 1, enrollmentPublicKey: generateEnrollmentKeyPair().publicKey, clerkOrganizationID: clerk("Created") },
     });
-    const relinked = await call(
-      stack.service.url,
-      "PUT",
-      `/v1/operator/organizations/${other.organization.organizationID}/clerk-organization`,
-      {
-        operator: operatorToken,
-        body: { clerkOrganizationID },
-      },
-    );
-    expect(relinked).toMatchObject({
-      status: 409,
-      body: { error: "clerkOrganizationAlreadyLinked" },
-    });
+    expect(duplicate.status).toBe(400);
+    expect(await link(other.organization, clerkOrganizationID)).toMatchObject({ status: 409, body: { error: "clerkOrganizationAlreadyLinked" } });
   });
 
-  it("validates the Clerk Organization id and the internal Organization, and needs the operator", async () => {
-    const path = `/v1/operator/organizations/${other.organization.organizationID}/clerk-organization`;
-    expect(
-      (
-        await call(stack.service.url, "PUT", path, {
-          operator: operatorToken,
-          body: { clerkOrganizationID: "acme" },
-        })
-      ).status,
-    ).toBe(400);
-    expect(
-      (
-        await call(stack.service.url, "PUT", path, {
-          body: { clerkOrganizationID: clerk("New") },
-        })
-      ).status,
-    ).toBe(401);
-    expect(
-      await asMember("PUT", path, { clerkOrganizationID: clerk("New") }),
-    ).toMatchObject({ status: 401 });
-    const missing = await call(
-      stack.service.url,
-      "PUT",
-      "/v1/operator/organizations/2b0b8f8e-6f0c-4a5b-9d3c-1d2e3f4a5b6c/clerk-organization",
-      {
-        operator: operatorToken,
-        body: { clerkOrganizationID: clerk("New") },
-      },
-    );
-    expect(missing).toMatchObject({
-      status: 404,
-      body: { error: "organizationNotFound" },
-    });
-    expect(
-      (
-        await call(
-          stack.service.url,
-          "PUT",
-          "/v1/operator/organizations/not-a-uuid/clerk-organization",
-          {
-            operator: operatorToken,
-            body: { clerkOrganizationID: clerk("New") },
-          },
-        )
-      ).status,
-    ).toBe(404);
+  it("validates the Clerk Organization id", async () => {
+    expect((await link(other.organization, "acme")).status).toBe(400);
   });
 
   it("relinks an Organization to a new Clerk Organization without returning a secret", async () => {
-    const organization = await createTestOrganization(
-      stack.service.url,
-      "Relinked",
-    );
-    const path = `/v1/operator/organizations/${organization.organizationID}/clerk-organization`;
-    const relinked = await call(stack.service.url, "PUT", path, {
-      operator: operatorToken,
-      body: { clerkOrganizationID: clerk("First") },
-    });
+    const organization = await createTestOrganization(stack.service.url, "Relinked");
+    const relinked = await link(organization, clerk("First"));
     expect(relinked).toMatchObject({ status: 204 });
     expect(relinked.body).toBeUndefined();
-    await call(stack.service.url, "PUT", path, {
-      operator: operatorToken,
-      body: { clerkOrganizationID: clerk("Second") },
-    });
-    expect(
-      (
-        await asMember(
-          "GET",
-          "/v1/assistants",
-          undefined,
-          await issuer.sign({ o: { id: clerk("First") } }),
-        )
-      ).status,
-    ).toBe(401);
-    expect(
-      (
-        await asMember(
-          "GET",
-          "/v1/assistants",
-          undefined,
-          await issuer.sign({ o: { id: clerk("Second") } }),
-        )
-      ).status,
-    ).toBe(200);
+    expect((await link(organization, clerk("Second"))).status).toBe(204);
+    expect(await asMember("GET", "/v1/assistants", undefined, await issuer.sign({ o: { id: clerk("First") } }))).toMatchObject({ status: 403, body: { error: "clerkOrganizationNotLinked" } });
+    expect((await asMember("GET", "/v1/assistants", undefined, await issuer.sign({ o: { id: clerk("Second") } }))).status).toBe(200);
   });
 });
 
@@ -551,37 +452,12 @@ describe("Member authentication outages and disabled configuration", () => {
           })
         ).status,
       ).toBe(401);
-      const linked = await call(
-        disabled.service.url,
-        "PUT",
-        `/v1/operator/organizations/${disabled.organization.organizationID}/clerk-organization`,
-        {
-          operator: operatorToken,
-          body: { clerkOrganizationID: clerk("Disabled") },
-        },
-      );
-      expect(linked).toMatchObject({
+      expect(await link(disabled.organization, clerk("Disabled"), disabled.service.url)).toMatchObject({
         status: 409,
         body: { error: "memberAuthDisabled" },
       });
-      const created = await call(
-        disabled.service.url,
-        "POST",
-        "/v1/operator/organizations",
-        {
-          operator: operatorToken,
-          body: {
-            name: "Disabled",
-            monthlyTokenLimit: 1,
-            enrollmentPublicKey: generateEnrollmentKeyPair().publicKey,
-            clerkOrganizationID: clerk("Disabled"),
-          },
-        },
-      );
-      expect(created).toMatchObject({
-        status: 409,
-        body: { error: "memberAuthDisabled" },
-      });
+      const decision = signedMemberDecision(disabled.organization.enrollmentPrivateKey, { organizationID: disabled.organization.organizationID }, { memberUserID: "user_member", decision: "approve" });
+      expect(await call(disabled.service.url, "POST", memberDecisionPath, { body: decision })).toMatchObject({ status: 409, body: { error: "memberAuthDisabled" } });
     } finally {
       await disabled.close();
     }

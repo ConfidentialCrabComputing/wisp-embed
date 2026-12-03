@@ -16,7 +16,7 @@ Every page of this site is also served as Markdown: add `.md` to its address, an
 
 ## Integrating by hand?
 
-Follow the [quick start](quick-start.md): enroll your backend, configure a staging and a production Assistant, mint Session Tokens on the backend and connect the React SDK.
+Follow the [quick start](quick-start.md): create the Organization with `init`, configure a staging and a production Assistant, mint Session Tokens on the backend and connect the React SDK.
 
 ## Reviewing security?
 

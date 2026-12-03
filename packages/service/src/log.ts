@@ -8,7 +8,22 @@ export type Outcome =
   | "operatorOrganization"
   | "apiKeyNotFound"
   | "lastFullAccessKey"
-  | "memberKeyCreationDisabled"
+  | "tooManyPendingKeys"
+  | "pendingKeyChanged"
+  | "recoveryKeyLocked"
+  | "organizationPendingApproval"
+  | "memberPendingApproval"
+  | "tooManyOrganizationRequests"
+  | "organizationAlreadyApproved"
+  | "enrollmentKeyInUse"
+  | "clerkOrganizationNotLinked"
+  | "memberNotFound"
+  | "passkeysDisabled"
+  | "passkeyInvalid"
+  | "tooManyPasskeys"
+  | "passkeyInUse"
+  | "passkeyNotFound"
+  | "requestReplayed"
   | "enrollmentReplayed"
   | "unauthenticated"
   | "memberAuthUnavailable"
@@ -85,7 +100,7 @@ export interface ChannelLogRecord {
 
 export type ChannelLogSink = (record: ChannelLogRecord) => void;
 
-export type OperatorAction = "listOrganizations" | "createOrganization" | "setMonthlyTokenLimit" | "linkClerkOrganization" | "readUsage";
+export type OperatorAction = "listOrganizations" | "createOrganization" | "setMonthlyTokenLimit" | "approveOrganization" | "rejectOrganization" | "readUsage";
 
 export interface OperatorLogRecord {
   route: "operator";

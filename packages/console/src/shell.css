@@ -161,8 +161,7 @@ textarea {
   display: grid;
   gap: 4px;
 }
-.sidebar-nav button,
-.organization-nav nav button {
+.sidebar-nav button {
   align-items: center;
   background: transparent;
   border: 0;
@@ -176,13 +175,11 @@ textarea {
   text-align: left;
   width: 100%;
 }
-.sidebar-nav button[aria-current="page"],
-.organization-nav nav button[aria-current="page"] {
+.sidebar-nav button[aria-current="page"] {
   background: rgba(28, 27, 25, 0.05);
   color: #1c1b19;
 }
-.sidebar-nav img,
-.organization-nav nav img {
+.sidebar-nav img {
   height: 16px;
   width: 16px;
 }
@@ -232,4 +229,27 @@ textarea {
 .console-view {
   height: 100%;
   min-height: 0;
+}
+.invitation-notices {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.invitation-link-notice,
+.invitation-row {
+  background: #fdf9ef;
+  border: 1px solid #ebe5d8;
+  border-radius: 12px;
+  display: grid;
+  font-size: 13px;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.invitation-link-notice p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.invitation-row {
+  align-items: center;
+  grid-template-columns: 1fr auto;
 }

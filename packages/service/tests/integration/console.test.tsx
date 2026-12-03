@@ -16,7 +16,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { call, operatorToken } from "../helpers/api.js";
+import { call } from "../helpers/api.js";
+import { linkTestConsole } from "../helpers/onboarding.js";
 import {
   consoleOrigin,
   memberAuthConfig,
@@ -65,16 +66,7 @@ const browserFetch: typeof fetch = async (input, init) => {
 beforeAll(async () => {
   issuer = await startMemberIssuer(clerkOrganizationID);
   stack = await startStack({ memberAuth: memberAuthConfig(issuer.jwksURL) });
-  const linked = await call(
-    stack.service.url,
-    "PUT",
-    `/v1/operator/organizations/${stack.organization.organizationID}/clerk-organization`,
-    {
-      operator: operatorToken,
-      body: { clerkOrganizationID },
-    },
-  );
-  expect(linked.status).toBe(204);
+  await linkTestConsole(stack.service.url, stack.organization, clerkOrganizationID);
   clerk.organizationID = clerkOrganizationID;
   clerk.getToken = async (options) => {
     expect(options).toEqual({ template: memberTokenTemplate, organizationId: clerkOrganizationID });

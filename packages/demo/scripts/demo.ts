@@ -172,6 +172,7 @@ async function start(): Promise<void> {
     serviceURL,
     operatorToken: service.operatorToken,
     clerkOrganizationID: options.env.CLERK_LINKED_ORG,
+    memberUserID: options.env.DEMO_CLERK_MEMBER_USER_ID,
     siteOrigin,
     realModel: options.realModel,
   });
@@ -207,6 +208,11 @@ async function start(): Promise<void> {
   say(
     `  Console    ${consoleURL}   sign in as a Member of the linked Clerk Organization`,
   );
+  if (!options.env.DEMO_CLERK_MEMBER_USER_ID) {
+    say(
+      "  DEMO_CLERK_MEMBER_USER_ID is not set: the Clerk Organization is not linked, so the Console refuses every Member until a Member is approved. Set it to your Clerk user ID and start the demo again.",
+    );
+  }
   say(
     `  Service    ${serviceURL}   fake TDX quote, ${model}, browser verification off`,
   );

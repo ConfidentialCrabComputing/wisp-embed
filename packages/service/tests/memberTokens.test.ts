@@ -36,16 +36,17 @@ function database(
     clerkOrganizationID,
     organizationID,
   ),
+  state: { approved: boolean; memberApproved: boolean } = { approved: true, memberApproved: true },
 ): Queryable {
   return {
-    query: async () => ({
-      rows: [{ organization_id: organizationID, clerk_binding: binding }],
-      command: "SELECT",
-      rowCount: 1,
-      oid: 0,
-      fields: [],
-    }),
-  } as Queryable;
+    query: async (text: string) => {
+      let rows: object[] = [{ organization_id: organizationID, clerk_binding: binding, approved: state.approved }];
+      if (text.includes("approved_members") && !state.memberApproved) {
+        rows = [];
+      }
+      return { rows, command: "SELECT", rowCount: rows.length, oid: 0, fields: [] };
+    },
+  } as unknown as Queryable;
 }
 
 function settings() {
@@ -110,6 +111,13 @@ describe("authenticateMember", () => {
     const operators = createMemberAuthSettings({ ...memberAuthConfig(issuer.jwksURL), operatorOrganizationID: clerkOrganizationID }, bindingKey);
     await expect(authenticateMember(database(), operators, await issuer.sign(), consoleOrigin)).resolves.toBeUndefined();
     await expect(verifyConsoleToken(operators, await issuer.sign({}, { subject: "user_operator" }), consoleOrigin)).resolves.toEqual({ clerkOrganizationID, userID: "user_operator" });
+  });
+
+  it("refuses a pending Organization, then a Member the enrollment key did not approve", async () => {
+    const pending = database(undefined, { approved: false, memberApproved: true });
+    await expect(authenticateMember(pending, settings(), await issuer.sign(), consoleOrigin)).resolves.toBe("organizationPendingApproval");
+    const unapproved = database(undefined, { approved: true, memberApproved: false });
+    await expect(authenticateMember(unapproved, settings(), await issuer.sign(), consoleOrigin)).resolves.toBe("memberPendingApproval");
   });
 
   it("accepts the null actor Clerk's template writes for ordinary sessions", async () => {
@@ -197,21 +205,12 @@ describe("authenticateMember", () => {
         await issuer.sign(),
         "https://evil.example",
       ),
-      authenticateMember(
-        database(Buffer.alloc(32)),
-        settings(),
-        await issuer.sign(),
-        consoleOrigin,
-      ),
-      authenticateMember(
-        database(Buffer.alloc(8)),
-        settings(),
-        await issuer.sign(),
-        consoleOrigin,
-      ),
     ];
     for (const outcome of refused) {
       await expect(outcome).resolves.toBeUndefined();
+    }
+    for (const binding of [Buffer.alloc(32), Buffer.alloc(8)]) {
+      await expect(authenticateMember(database(binding), settings(), await issuer.sign(), consoleOrigin)).resolves.toBe("clerkOrganizationNotLinked");
     }
   });
 
@@ -221,7 +220,7 @@ describe("authenticateMember", () => {
     await expect(authenticateMember(database(), settings(), await issuer.sign({}, { issuedAt: stale, expiresIn: "1d" }), consoleOrigin)).resolves.toBeUndefined();
   });
 
-  it("refuses an unlinked Clerk Organization", async () => {
+  it("refuses a valid token of an unlinked Clerk Organization as not linked", async () => {
     const empty = {
       query: async () => ({
         rows: [],
@@ -233,7 +232,7 @@ describe("authenticateMember", () => {
     } as unknown as Queryable;
     await expect(
       authenticateMember(empty, settings(), await issuer.sign(), consoleOrigin),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe("clerkOrganizationNotLinked");
   });
 
   it("refuses a symmetric algorithm even with a valid shape", async () => {

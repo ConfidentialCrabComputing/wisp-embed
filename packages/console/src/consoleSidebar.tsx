@@ -17,7 +17,10 @@ import profileIcon from "./icons/6bc28.svg";
 import darkHomeIcon from "./icons/a230a.svg";
 import settingsIcon from "./icons/744cc.svg";
 import userIcon from "./icons/19d75.svg";
+import organizationIcon from "./icons/773b2.svg";
 import signOutIcon from "./icons/3563e.svg";
+import { InvitationNotices } from "./invitations.js";
+import { OrganizationModal } from "./organizationModal.js";
 import { useOutsideDismiss } from "./outsideDismiss.js";
 
 type SidebarView = Exclude<Route["view"], "knowledgeBase">;
@@ -33,6 +36,7 @@ const navItems: NavItem[] = [
   { view: "apiKeys", label: "API keys", icon: apiKeysIcon },
   { view: "usage", label: "Usage", icon: usageIcon },
   { view: "members", label: "Members", icon: membersIcon },
+  { view: "enrollmentKey", label: "Enrollment key", icon: settingsIcon },
 ];
 
 const operatorNavItems: NavItem[] = [
@@ -74,6 +78,7 @@ export function ConsoleSidebar({
   const clerk = useClerk();
   const [organizationMenu, setOrganizationMenu] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
+  const [organizationOpen, setOrganizationOpen] = useState(false);
   const organizationWrap = useRef<HTMLDivElement>(null);
   const userWrap = useRef<HTMLDivElement>(null);
   const closeOrganizationMenu = useCallback(
@@ -188,6 +193,7 @@ export function ConsoleSidebar({
           </div>
         )}
       </div>
+      <InvitationNotices />
       <nav className="sidebar-nav" aria-label="Console">
         {items.map((item) => (
           <button
@@ -232,6 +238,17 @@ export function ConsoleSidebar({
               <img src={settingsIcon} alt="" />
               Manage account
             </button>
+            {organization && (
+              <button
+                onClick={() => {
+                  setUserMenu(false);
+                  setOrganizationOpen(true);
+                }}
+              >
+                <img src={organizationIcon} alt="" />
+                Organization
+              </button>
+            )}
             <button onClick={() => void clerk.signOut()}>
               <img src={signOutIcon} alt="" />
               Sign out
@@ -241,6 +258,9 @@ export function ConsoleSidebar({
           </div>
         )}
       </div>
+      {organizationOpen && (
+        <OrganizationModal onClose={() => setOrganizationOpen(false)} />
+      )}
     </aside>
   );
 }

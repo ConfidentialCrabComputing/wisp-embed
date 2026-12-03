@@ -6,6 +6,7 @@ export type Route =
   | { view: "apiKeys" }
   | { view: "usage" }
   | { view: "members" }
+  | { view: "enrollmentKey" }
   | { view: "organizations" }
   | { view: "operatorUsage" };
 
@@ -14,6 +15,7 @@ const fixedViews: Record<string, Route> = {
   "/api-keys": { view: "apiKeys" },
   "/usage": { view: "usage" },
   "/members": { view: "members" },
+  "/enrollment-key": { view: "enrollmentKey" },
   "/organizations": { view: "organizations" },
   "/operator/usage": { view: "operatorUsage" },
 };

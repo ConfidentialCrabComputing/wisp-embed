@@ -7,7 +7,6 @@ import type {
   OrganizationRequest,
 } from "./operatorAPI.js";
 import {
-  clerkOrganizationError,
   enrollmentKeyError,
   fieldErrors,
   operatorRefusal,
@@ -24,14 +23,12 @@ interface Draft {
   name: string;
   monthlyTokenLimit: string;
   enrollmentPublicKey: string;
-  clerkOrganizationID: string;
 }
 
 const emptyDraft: Draft = {
   name: "",
   monthlyTokenLimit: "",
   enrollmentPublicKey: "",
-  clerkOrganizationID: "",
 };
 
 function draftErrors(draft: Draft): OrganizationErrors {
@@ -42,18 +39,8 @@ function draftErrors(draft: Draft): OrganizationErrors {
   if (draft.name.trim().length === 0) {
     errors.name = "Write the Organization's name.";
   }
-  if (draft.clerkOrganizationID.trim().length > 0) {
-    errors.clerkOrganizationID = clerkOrganizationError(
-      draft.clerkOrganizationID,
-    );
-  }
   return errors;
 }
-
-const conflictFields: Record<string, keyof OrganizationErrors> = {
-  clerkOrganizationAlreadyLinked: "clerkOrganizationID",
-  operatorOrganization: "clerkOrganizationID",
-};
 
 export interface OperatorCreateFormProps {
   api: OperatorAPI;
@@ -99,10 +86,6 @@ export function OperatorCreateForm({
       monthlyTokenLimit: Number(draft.monthlyTokenLimit),
       enrollmentPublicKey: draft.enrollmentPublicKey.trim(),
     };
-    const clerkOrganizationID = draft.clerkOrganizationID.trim();
-    if (clerkOrganizationID) {
-      request.clerkOrganizationID = clerkOrganizationID;
-    }
     const outcome = await api.createOrganization(request);
     if (outcome.kind === "unknown") {
       await reconcile();
@@ -120,11 +103,6 @@ export function OperatorCreateForm({
       return;
     }
     if (outcome.kind === "refused") {
-      const field = conflictFields[outcome.error];
-      if (field) {
-        setErrors({ [field]: operatorRefusal(outcome) });
-        return;
-      }
       setFailure(operatorRefusal(outcome));
       return;
     }
@@ -173,19 +151,6 @@ export function OperatorCreateForm({
           spellCheck={false}
           value={draft.enrollmentPublicKey}
           onChange={(event) => edit("enrollmentPublicKey", event.target.value)}
-        />
-      </Field>
-      <Field
-        label="Clerk Organization ID (optional)"
-        error={errors.clerkOrganizationID}
-      >
-        <input
-          spellCheck={false}
-          placeholder="org_…"
-          value={draft.clerkOrganizationID}
-          onChange={(event) =>
-            edit("clerkOrganizationID", event.target.value)
-          }
         />
       </Field>
       {failure && (

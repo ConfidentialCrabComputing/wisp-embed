@@ -1,6 +1,6 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ManagementAPI } from "../src/managementAPI.js";
+import type { APIKey, ManagementAPI } from "../src/managementAPI.js";
 import { assistant } from "./fixtures.js";
 
 const tools = vi.hoisted(
@@ -44,7 +44,7 @@ function renderHandlers(api: Partial<ManagementAPI>) {
   };
 }
 
-function key(keyID: string, assistantIDs: string[] | null) {
+function key(keyID: string, assistantIDs: string[] | null): APIKey {
   return {
     keyID,
     name: keyID,
@@ -52,6 +52,8 @@ function key(keyID: string, assistantIDs: string[] | null) {
     createdByMember: "user_a",
     createdAt: "2026-11-01",
     lastUsedAt: null,
+    state: "active",
+    pendingUntil: null,
   };
 }
 
@@ -152,7 +154,7 @@ describe("the Copilot's Client Tools", () => {
     );
   });
 
-  it("lists API keys with their scope and never their id or Assistant ids", async () => {
+  it("lists API keys with their scope and state, and never their id or Assistant ids", async () => {
     const { tool } = renderHandlers({
       listAPIKeys: () =>
         ok([
@@ -160,6 +162,11 @@ describe("the Copilot's Client Tools", () => {
           key("none", []),
           key("one", ["a1"]),
           key("many", ["a1", "a2"]),
+          {
+            ...key("waiting", null),
+            state: "pending",
+            pendingUntil: "2026-11-02T00:00:00.000Z",
+          },
         ]),
     });
     const keys = await tool("listAPIKeys")({});
@@ -170,24 +177,40 @@ describe("the Copilot's Client Tools", () => {
           scope: "all Assistants",
           createdAt: "2026-11-01",
           lastUsedAt: null,
+          state: "active",
+          pendingUntil: null,
         },
         {
           name: "none",
           scope: "0 Assistants",
           createdAt: "2026-11-01",
           lastUsedAt: null,
+          state: "active",
+          pendingUntil: null,
         },
         {
           name: "one",
           scope: "1 Assistant",
           createdAt: "2026-11-01",
           lastUsedAt: null,
+          state: "active",
+          pendingUntil: null,
         },
         {
           name: "many",
           scope: "2 Assistants",
           createdAt: "2026-11-01",
           lastUsedAt: null,
+          state: "active",
+          pendingUntil: null,
+        },
+        {
+          name: "waiting",
+          scope: "all Assistants",
+          createdAt: "2026-11-01",
+          lastUsedAt: null,
+          state: "pending",
+          pendingUntil: "2026-11-02T00:00:00.000Z",
         },
       ],
     });

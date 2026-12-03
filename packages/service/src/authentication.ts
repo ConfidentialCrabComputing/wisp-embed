@@ -85,11 +85,18 @@ export function requireCredential(
     const presented = bearerOf(context);
     let principal: Principal | undefined;
     if (presented) {
-      principal = await authenticate(db, verifierKey, presented);
+      const key = await authenticate(db, verifierKey, presented);
+      if (key === "organizationPendingApproval") {
+        return http.fail(context, 403, key);
+      }
+      principal = key;
       if (!principal) {
         const member = await authenticateMember(db, memberAuth, presented, context.req.header("origin"));
         if (member === "unavailable") {
           return http.fail(context, 503, "memberAuthUnavailable");
+        }
+        if (member === "clerkOrganizationNotLinked" || member === "organizationPendingApproval" || member === "memberPendingApproval") {
+          return http.fail(context, 403, member);
         }
         principal = member;
       }

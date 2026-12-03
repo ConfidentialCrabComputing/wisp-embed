@@ -1,0 +1,211 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+interface Placement {
+  left: number;
+  width: number;
+  top?: number;
+  bottom?: number;
+}
+
+const gap = 4;
+const rowHeight = 36;
+
+function placementOf(trigger: HTMLElement, count: number): Placement {
+  const box = trigger.getBoundingClientRect();
+  const height = count * rowHeight + 12;
+  const roomBelow = window.innerHeight - box.bottom;
+  if (roomBelow < height + gap && box.top > height + gap) {
+    return {
+      left: box.left,
+      width: box.width,
+      bottom: window.innerHeight - box.top + gap,
+    };
+  }
+  return { left: box.left, width: box.width, top: box.bottom + gap };
+}
+
+/*
+ * A select in the Console's style: a trigger button and a listbox that
+ * renders in document.body at a fixed position, so no table clips it. Arrow
+ * keys move the highlight, Enter or Space chooses, Escape and outside clicks
+ * close, and the focus returns to the trigger.
+ */
+export function Select({
+  label,
+  value,
+  options,
+  disabled = false,
+  inline = false,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: SelectOption[];
+  disabled?: boolean;
+  inline?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [placement, setPlacement] = useState<Placement>();
+  const [active, setActive] = useState(0);
+  const open = placement !== undefined;
+  const selected = options.find((option) => option.value === value);
+
+  function close(): void {
+    setPlacement(undefined);
+    trigger.current?.focus();
+  }
+
+  function openList(): void {
+    if (!trigger.current || disabled) {
+      return;
+    }
+    setActive(
+      Math.max(
+        0,
+        options.findIndex((option) => option.value === value),
+      ),
+    );
+    setPlacement(placementOf(trigger.current, options.length));
+  }
+
+  function choose(index: number): void {
+    const option = options[index];
+    if (option && option.value !== value) {
+      onChange(option.value);
+    }
+    close();
+  }
+
+  useLayoutEffect(() => {
+    if (open) {
+      list.current?.focus();
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    function outside(event: PointerEvent): void {
+      const target = event.target as Node;
+      if (list.current?.contains(target) || trigger.current?.contains(target)) {
+        return;
+      }
+      setPlacement(undefined);
+    }
+    function moved(): void {
+      setPlacement(undefined);
+    }
+    document.addEventListener("pointerdown", outside);
+    window.addEventListener("scroll", moved, true);
+    window.addEventListener("resize", moved);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      window.removeEventListener("scroll", moved, true);
+      window.removeEventListener("resize", moved);
+    };
+  }, [open]);
+
+  function onListKey(event: KeyboardEvent): void {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActive(Math.min(options.length - 1, active + 1));
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActive(Math.max(0, active - 1));
+    }
+    if (event.key === "Home") {
+      event.preventDefault();
+      setActive(0);
+    }
+    if (event.key === "End") {
+      event.preventDefault();
+      setActive(options.length - 1);
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      choose(active);
+    }
+    if (event.key === "Escape" || event.key === "Tab") {
+      event.preventDefault();
+      close();
+    }
+  }
+
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        className="select-trigger"
+        data-inline={inline || undefined}
+        role="combobox"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => {
+          if (open) {
+            close();
+            return;
+          }
+          openList();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            openList();
+          }
+        }}
+      >
+        <span>{selected?.label ?? ""}</span>
+        <span className="select-chevron" aria-hidden="true" />
+      </button>
+      {placement &&
+        createPortal(
+          <div
+            ref={list}
+            className="select-list"
+            role="listbox"
+            aria-label={label}
+            tabIndex={-1}
+            data-above={placement.bottom !== undefined || undefined}
+            style={{
+              left: placement.left,
+              minWidth: placement.width,
+              top: placement.top,
+              bottom: placement.bottom,
+            }}
+            onKeyDown={onListKey}
+          >
+            {options.map((option, index) => (
+              <div
+                key={option.value}
+                role="option"
+                aria-selected={option.value === value}
+                data-active={index === active || undefined}
+                onPointerEnter={() => setActive(index)}
+                onClick={() => choose(index)}
+              >
+                <span>{option.label}</span>
+                {option.value === value && (
+                  <span className="select-check" aria-hidden="true" />
+                )}
+              </div>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}

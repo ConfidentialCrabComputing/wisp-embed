@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { enrollmentMessage, enrollmentPath, enrollmentPublicKeyPath, enrollmentPurpose } from "@usewisp/embed-protocol/enrollment";
+import { enrollmentMessage, enrollmentPath, enrollmentPurpose } from "@usewisp/embed-protocol/enrollment";
+import { enrollmentRotationPath, keyDecisionPath, pendingKeyReadPath } from "@usewisp/embed-protocol/keyApproval";
 import { enroll, generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollment";
+import { rotateEnrollmentKey } from "@usewisp/embed-server/keyApproval";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sweepRetention } from "../../src/retentionSweep.js";
@@ -8,6 +10,7 @@ import { createKeyring, lengthPrefixed } from "../../src/rootKey.js";
 import { call, createTestKey, createTestOrganization, operatorToken } from "../helpers/api.js";
 import type { CreatedOrganization, TestOrganization } from "../helpers/api.js";
 import { enrollmentKeyRow, setEnrollmentKeyRow, signedEnrollment } from "../helpers/enrollment.js";
+import { signerOptions } from "../helpers/keyApproval.js";
 import { databaseURL, rootKey, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
@@ -124,12 +127,20 @@ describe("enrollment", () => {
       ["GET", "/v1/api-keys"],
       ["POST", "/v1/api-keys"],
       ["GET", "/v1/assistants"],
-      ["PUT", enrollmentPublicKeyPath],
     ];
     for (const [method, path] of targets) {
       for (const key of [String(valid.signature), `${String(valid.requestID)}.${String(valid.signature)}`]) {
         expect(await call(stack.service.url, method, path, { key, body: bodyFor(method) }), `${method} ${path}`).toMatchObject(unauthenticated);
       }
+    }
+    const keyID = organization.apiKey.keyID;
+    const borrowed = [
+      [pendingKeyReadPath, { ...valid, keyID }],
+      [keyDecisionPath, { ...valid, keyID, decision: "approve", name: organization.apiKey.name, assistantIDs: null }],
+      [enrollmentRotationPath, { ...valid, signer: "enrollment", enrollmentPublicKey: generateEnrollmentKeyPair().publicKey, revokeAllKeys: false }],
+    ] as const;
+    for (const [path, body] of borrowed) {
+      expect(await call(stack.service.url, "POST", path, { body }), path).toMatchObject(unauthenticated);
     }
   });
 
@@ -194,6 +205,7 @@ describe("enrollment", () => {
     const attacker = await createTestOrganization(stack.service.url, "Attacker");
     const original = await enrollmentKeyRow(database, organization.organizationID);
     const attackerRow = await enrollmentKeyRow(database, attacker.organizationID);
+    await database.query("UPDATE organizations SET enrollment_public_key = NULL, enrollment_binding = NULL WHERE organization_id = $1", [attacker.organizationID]);
     await setEnrollmentKeyRow(database, organization.organizationID, { publicKey: attackerRow.publicKey, binding: original.binding });
     await expect(enrollAs(organization, attacker.enrollmentPrivateKey)).rejects.toMatchObject({
       failure: { failure: "refused", httpStatus: 401 },
@@ -218,8 +230,7 @@ describe("enrollment", () => {
     });
     const organizationID = created.body.organizationID;
     const operator = await enroll({ serviceURL: stack.service.url, organizationID, privateKey: operatorPair.privateKey, verification: "off" });
-    const rotated = await call(stack.service.url, "PUT", enrollmentPublicKeyPath, { key: operator.apiKey.key, body: { enrollmentPublicKey: organizationPair.publicKey } });
-    expect(rotated.status).toBe(204);
+    await rotateEnrollmentKey(signerOptions(stack.service.url, organizationID, operatorPair.privateKey), { signer: "enrollment", enrollmentPublicKey: organizationPair.publicKey, revokeAllKeys: false });
     const own = await enroll({ serviceURL: stack.service.url, organizationID, privateKey: organizationPair.privateKey, verification: "off" });
     expect(own.organizationID).toBe(organizationID);
     const hidden = await createTestKey(stack.service.url, operator.apiKey.key, { name: `enrollment ${own.requestID.slice(0, 16)}` });

@@ -20,6 +20,7 @@ describe("parseConfig", () => {
       stallTimeoutMs: 60000,
       turnMaxMs: 300000,
       retentionSweepMs: 60000,
+      organizationRequestAttempts: { perSecond: 2, burst: 10, maxPendingQuotes: 2 },
       channelLimits: { maxChannels: 10000, maxOpenResponses: 2000, maxPendingUploads: 64, handshakesPerSecond: 10, handshakeBurst: 30, maxPendingQuotes: 16 },
       dstackEndpoint: undefined,
       rootKey: Buffer.alloc(32, 0xab),
@@ -48,6 +49,7 @@ describe("parseConfig", () => {
     expect(parseConfig({ ...environment, PROXY_URL: "http://127.0.0.1:9000", PORT: "0", STALL_TIMEOUT_MS: "500" })).toMatchObject({ proxyURL: "http://127.0.0.1:9000", port: 0, stallTimeoutMs: 500 });
     const channel = { MAX_CHANNELS: "5", MAX_OPEN_RESPONSES: "4", MAX_PENDING_UPLOADS: "3", HANDSHAKES_PER_SECOND: "0.5", HANDSHAKE_BURST: "3", MAX_PENDING_QUOTES: "2", DSTACK_ENDPOINT: "/var/run/dstack.sock" };
     expect(parseConfig({ ...environment, ...channel })).toMatchObject({
+      organizationRequestAttempts: { perSecond: 2, burst: 10, maxPendingQuotes: 2 },
       channelLimits: { maxChannels: 5, maxOpenResponses: 4, maxPendingUploads: 3, handshakesPerSecond: 0.5, handshakeBurst: 3, maxPendingQuotes: 2 },
       dstackEndpoint: "/var/run/dstack.sock",
     });
@@ -164,6 +166,19 @@ describe("parseConfig", () => {
       expect(() => parseConfig({ ...environment, ...member, CONSOLE_ORIGINS: insecure })).toThrow("CONSOLE_ORIGINS");
     }
     expect(parseConfig({ ...environment, ...member, CONSOLE_ORIGINS: "http://localhost:5173" }).memberAuth?.origins).toEqual(new Set(["http://localhost:5173"]));
+  });
+
+  it("enables passkeys with an RP ID equal to the hostname of each origin, both or neither", () => {
+    const passkeys = { PASSKEY_RP_ID: "embed.usewisp.io", PASSKEY_ORIGINS: "https://embed.usewisp.io, https://embed.usewisp.io:8443" };
+    expect(parseConfig({ ...environment, ...passkeys }).passkeys).toEqual({ rpID: "embed.usewisp.io", origins: ["https://embed.usewisp.io", "https://embed.usewisp.io:8443"] });
+    expect(parseConfig(environment).passkeys).toBeUndefined();
+    expect(() => parseConfig({ ...environment, PASSKEY_RP_ID: "embed.usewisp.io" })).toThrow("PASSKEY_RP_ID");
+    expect(() => parseConfig({ ...environment, PASSKEY_ORIGINS: "https://embed.usewisp.io" })).toThrow("PASSKEY_RP_ID");
+    for (const origin of ["https://usewisp.io", "https://staging.embed.usewisp.io", "https://embed.usewisp.io.evil.example", "http://embed.usewisp.io"]) {
+      expect(() => parseConfig({ ...environment, ...passkeys, PASSKEY_ORIGINS: origin }), origin).toThrow("PASSKEY_ORIGINS");
+    }
+    expect(() => parseConfig({ ...environment, ...passkeys, PASSKEY_RP_ID: "https://embed.usewisp.io" })).toThrow("PASSKEY_RP_ID");
+    expect(parseConfig({ ...environment, PASSKEY_RP_ID: "localhost", PASSKEY_ORIGINS: "http://localhost:5173" }).passkeys).toEqual({ rpID: "localhost", origins: ["http://localhost:5173"] });
   });
 
   it("names the Operators' Clerk Organization only beside the Member settings", () => {

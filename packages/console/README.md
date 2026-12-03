@@ -1,6 +1,6 @@
 # Wisp Embed Console
 
-A single-page app where Members of an Organization sign in through Clerk, manage membership with Clerk's components, list, create and configure Assistants, manage each Assistant's Knowledge Base, request, list and revoke API keys, and read this month's usage. All Members are equal. The Console calls the service's backend API through the encrypted channel, with the Member's Clerk token sealed inside each request.
+A single-page app where Members of an Organization sign in through Clerk, manage membership with Clerk's components, list, create and configure Assistants, manage each Assistant's Knowledge Base, request, list and revoke API keys, and read this month's usage. The service gives every approved Member the same rights; in Clerk, only an Admin invites and removes Members. The Console calls the service's backend API through the encrypted channel, with the Member's Clerk token sealed inside each request.
 
 ## Running
 
@@ -64,12 +64,14 @@ The project needs these environment variables:
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `VITE_SERVICE_URL`           | `https://api.embed.usewisp.io`                                                                                                                |
 | `VITE_CLERK_PUBLISHABLE_KEY` | The publishable key of the Clerk instance named in the service's `MEMBER_JWT_ISSUER`.                                                         |
-| `VITE_OPERATOR_CLERK_ORGANIZATION_ID` | The `org_…` ID of "Wisp Operators", the same as the service's `OPERATOR_CLERK_ORGANIZATION_ID`. |
+| `VITE_OPERATOR_CLERK_ORGANIZATION_ID` | The `org_…` ID of "Wisp Embed Operators", the same as the service's `OPERATOR_CLERK_ORGANIZATION_ID`. |
 Whoever can deploy this project can change the code Members run, and so reach what a Member can. Keep its access narrow.
 
 ## Clerk settings
 
-Use a separate Clerk application for the Console, in development and in production. Do not use the Wisp App's application: restricted sign-up, required Organizations and the role settings below would break the Wisp App. The service reads the issuer and the JWKS of this application from `MEMBER_JWT_ISSUER` and `MEMBER_JWKS_URL`.
+In production the Console signs in with the Wisp App's Clerk application (`clerk.auth.usewisp.io`), so one account reaches every Wisp product. The instance is shared: every setting below also applies to the Wisp App, whose users have no Organization. Three settings would break it and stay as they are: _Membership required_ (a user without an Organization would get a pending session), multi-factor authentication (the mobile sign-in does not handle a second factor) and the Paths (the Wisp site's sign-in returns through them). In development, use any Clerk development instance with the same settings. The service reads the issuer and the JWKS from `MEMBER_JWT_ISSUER` and `MEMBER_JWKS_URL`.
+
+The Wisp App's services accept only the audience of the `wisp-proxy` JWT template, and this service accepts only the template below, so a token of one product gives nothing in the other. Whoever administers this Clerk application or holds its secret key can sign in as a Member.
 
 1. **JWT template** named `wisp-embed-console`, signed RS256 by the instance, with a lifetime of at most 5 minutes and these claims:
    ```json
@@ -82,10 +84,10 @@ Use a separate Clerk application for the Console, in development and in producti
    The audience matches `MEMBER_JWT_AUDIENCE`. `act` is `null` except during impersonation, and the service refuses any token whose `act` is not `null`.
 2. **Authorized party**: Clerk sets `azp` to the origin of the page that asks for the token. The Console's origin must equal an entry of `CONSOLE_ORIGINS`, so that `azp` is accepted.
 3. **Sign-up mode: Public**. A new customer admin creates an account to reach the Console. An account gives nothing by itself: the service answers only for a Clerk Organization that an enrollment key or one of its passkeys linked, and only to the Members that this key or its passkeys approved.
-4. **Organizations**: enabled; personal accounts off (_Membership required_); _Allow new members to create organizations_ on. The customer's admin creates its Clerk Organization from the Organization switcher.
-5. **Roles**: keep `org:admin` as the Creator role. Clerk requires `org:sys_profile:delete` on the Creator role, so it cannot be the Member role. The admin who creates a Clerk Organization holds `org:admin` in it. Set `org:member` as the default role for new members. On `org:member`, enable only _Read members_ (`org:sys_memberships:read`) and _Manage members_ (`org:sys_memberships:manage`). Every Member can then invite and remove Members in Clerk. The creator holds more Clerk rights, but no Clerk role gives access to the service: only the holder of the enrollment key or one of its passkeys approves a Member.
-6. **Operators**: create one Clerk Organization named "Wisp Operators", invite only Wisp's Operators, and require multi-factor authentication for its Members. Put its `org_…` ID in the service's `OPERATOR_CLERK_ORGANIZATION_ID` and in `VITE_OPERATOR_CLERK_ORGANIZATION_ID`. Never link it to an Organization; the service refuses it.
-6. **Paths**: set the home URL and the after-sign-up URL to the Console's origin. The invitation link opens Clerk's Account Portal, which cannot redirect to the Console without these paths.
+4. **Organizations**: enabled; personal accounts on (_Membership optional_); _Allow new members to create organizations_ on. A signed-in user with no active Organization sees **Choose an Organization**, and the customer's admin creates its Clerk Organization there.
+5. **Roles**: keep `org:admin` as the Creator role. Clerk requires `org:sys_profile:delete` on the Creator role, so it cannot be the Member role. The admin who creates a Clerk Organization holds `org:admin` in it. Set `org:member` as the default role for new members. On `org:member`, enable only _Read members_ (`org:sys_memberships:read`). Roles belong to the instance, so _Manage members_ on `org:member` would let every member of any Wisp Organization remove the others. Only an Admin invites and removes Members and changes a role, and an Admin can make another Member an Admin. No Clerk role gives access to the service: only the holder of the enrollment key or one of its passkeys approves a Member.
+6. **Operators**: create one Clerk Organization named "Wisp Embed Operators" and invite only Wisp's Operators. The instance has no multi-factor authentication, so an Operator's sign-in is as strong as their email or Google account: keep the Operators few. Put its `org_…` ID in the service's `OPERATOR_CLERK_ORGANIZATION_ID` and in `VITE_OPERATOR_CLERK_ORGANIZATION_ID`. Never link it to an Organization; the service refuses it.
+7. **Paths**: unchanged, they lead to the Wisp site. So the invitation link opens Clerk's Account Portal and then the Wisp site, not the Console. The invited person opens the Console themself: the session is the same, and a pending invitation shows there with **Join**.
 
 ## Provisioning an Organization
 
@@ -122,7 +124,7 @@ When the channel cannot confirm a result (`requestRejected`, `responseLost`, `st
 
 Switching Organization or signing out discards every screen, draft, poll and pending result of the previous Organization and closes its channel. The Console records the Organization of each history entry; a Knowledge Base path of another Organization, after a switch or through Back, is replaced by `/assistants`. A Knowledge Base screen also drops the results of another Assistant.
 
-There is no Assistant deletion, version, change log, playground or Conversation view. Every Member has the role `org:member`.
+There is no Assistant deletion, version, change log, playground or Conversation view. The Clerk role (`org:admin` or `org:member`) changes nothing in the service.
 
 ## Tests
 

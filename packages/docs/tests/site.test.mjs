@@ -5,7 +5,7 @@ import { URL } from "node:url";
 
 const siteURL = "https://docs.embed.usewisp.io";
 const contentDirectory = new URL("../../../docs/organizations/", import.meta.url);
-const readingOrder = ["index", "agent-guide", "quick-start", "integration-requirements", "guarantee", "release-checklist"];
+const readingOrder = ["index", "agent-guide", "quick-start", "integration-requirements", "guarantee"];
 
 function built(path) {
   return readFileSync(new URL(`../build/${path}`, import.meta.url), "utf8");

@@ -54,7 +54,7 @@ const config: Config = {
       {
         docsDir: [{ path: contentPath, routeBasePath: "/" }],
         generateMarkdownFiles: true,
-        includeOrder: ["index.md", "agent-guide.md", "quick-start.md", "integration-requirements.md", "guarantee.md", "release-checklist.md"],
+        includeOrder: ["index.md", "agent-guide.md", "quick-start.md", "integration-requirements.md", "guarantee.md"],
         rootContent: "An AI coding agent integrating Wisp Embed should read agent-guide.md first: it is self-contained.",
       },
     ],

@@ -7,16 +7,13 @@ sidebar_label: "The guarantee"
 
 What Wisp Embed guarantees about an End User's Conversations, who can see what, how to check it, and where it stops. Written for an Organization's security owner. Integration requirements are in [integration-requirements.md](integration-requirements.md); the integration itself is in [quick-start.md](quick-start.md).
 
-> **Status (2026-11-27): this is the guarantee of the finished production deploy (ticket 30, issue #44), which is still open.** Until it closes, these parts are not yet true in production:
+> **Status (2026-12-03): this is the guarantee of the finished production deploy (ticket 30, issue #44), which is still open.** Until it closes, these parts are not yet true in production:
 >
 > - **Wisp can still reach End User history through Member sign-in and provisioning.** Until every condition under [Who can read an End User's history](#who-can-read-an-end-users-history) holds in production, treat Member sign-in (Clerk) and provisioning as trust assumptions: Members, Wisp through its Clerk instance, the operator routes and whoever serves the Console, and Clerk itself can read any End User's history.
-> - Member sign-in uses Clerk's development instance, not the production one.
-> - The service calls wisp-proxy with a Wisp user's refresh token, not the Embed service credential (ticket 29, issue #7), and sends wisp-proxy neither the Clerk organization ID nor the Assistant's keyed hash described below.
 > - The managed PostgreSQL database in the service's region, with backups kept 7 days, is not set up; the backup promise below has nothing behind it yet.
-> - Both source repositories are private, so the release records, source and build of each allowed compose hash cannot be read from outside. The release of the running compose hash also names the Deploy run's commit as its source, not the commit the image was built from.
-> - No run of the Deploy workflow has completed.
+> - wisp-proxy's source repository is private, so its verification steps and the source and build of its releases cannot be read from outside. This repository and its releases are public, but the release of one earlier compose hash that is still allowed (`12eb00a7…`) names the Deploy run's commit as its source, not the commit the image was built from.
 >
-> The [release checklist](release-checklist.md) records where each claim stands against the deployment.
+> The [release checklist](https://github.com/ConfidentialCrabComputing/wisp-embed/blob/main/docs/release-checklist.md) records where each claim stands against the deployment.
 
 ## In one paragraph
 
@@ -85,7 +82,7 @@ In the clear, because listing, limits, retention and billing need them:
 | `usage_records` (the ledger) | Turn or dictation ID, kind (`turn`, `title`, `dictation`), attempt, Organization and Assistant IDs, End User hash, model ID, token counts and whether they are estimated, dictated seconds, time |
 | `usage_holds` | Turn ID, Organization and Assistant IDs, End User hash, reserved tokens, expiry |
 | `approved_members` | Organization ID, an HMAC of the approved Member's Clerk user ID, creation time |
-| `organization_passkeys` | Organization ID, credential ID, credential public key, transports, whether the passkey is synced, signature counter, creation and last-use times, an HMAC binding of the RP ID, Organization, credential ID and public key |
+| `organization_passkeys` | Organization ID, credential ID, credential public key, transports, whether the passkey can be synced and whether it is, signature counter, creation and last-use times, an HMAC binding of the RP ID, Organization, credential ID and public key |
 | `enrollment_requests` | Request nonce, Organization ID, time (pruned after 15 minutes) |
 
 The length of every sealed record is visible too, so the rough size of each message, image and file.
@@ -143,5 +140,5 @@ These are accepted for this version.
 
   None of this reveals content to the database operator. Rotating the enrollment key after a theft therefore does not protect against someone who both kept the stolen private key and can restore the old row.
 - **A second instance.** Deploys keep one instance, but the hosting provider can start a second instance of an allowed image. Requests answered by the other instance do not see the running Turn, so a Turn can show as ended or be resent, and the one-Turn-at-a-time limit does not hold across instances. Same cost as above.
-- **Deploy pause.** A deploy stops the service for about two and a half minutes. A new request fails `channelFailed` (the React status `unavailable`) and the next request tries again. A Turn whose answer was streaming when the service stopped ends `responseLost`; the SDK then reads the Conversation's history instead of resending, so the message is not sent twice. The new pins are published two minutes before the new image answers, but the pins store propagates in about a minute and that margin is not a guarantee: a browser that still reads the old pins after the new image answers stops with `attestation_failed` until the page is reloaded.
+- **Deploy pause.** A deploy stops the service for about five minutes. A new request fails `channelFailed` (the React status `unavailable`) and the next request tries again. A Turn whose answer was streaming when the service stopped ends `responseLost`; the SDK then reads the Conversation's history instead of resending, so the message is not sent twice. The new pins are published at least two minutes before the new image answers, but the pins store propagates in about a minute and that margin is not a guarantee: a browser that still reads the old pins after the new image answers stops with `attestation_failed` until the page is reloaded.
 - **Configuration-mediated disclosure.** See [Who can read an End User's history](#who-can-read-an-end-users-history).

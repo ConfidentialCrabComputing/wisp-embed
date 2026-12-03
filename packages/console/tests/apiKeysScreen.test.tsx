@@ -282,18 +282,13 @@ describe("the API keys screen", () => {
     expect(revokes(client).map((request) => request.path)).toEqual(["/v1/api-keys/k5"]);
   });
 
-  it("opens the approval of a pending key again with its key ID, and no other approval while it is open", async () => {
+  it("offers no approval without a connection that can sign", async () => {
     const second = apiKey({ keyID: "k6", name: "Second", state: "pending", pendingUntil });
     renderScreen(keyService([...keys(), pendingKey(), second]));
-    fireEvent.click(await screen.findByRole("button", { name: "Approve Requested" }));
-    const panel = screen.getByRole("status");
-    expect(panel.textContent).toContain(formatDateTime(pendingUntil));
-    expect(within(panel).getByRole("button", { name: "Copy k5" })).toBeTruthy();
+    const approve = await screen.findByRole("button", { name: "Approve Requested" });
+    expect(approve).toHaveProperty("disabled", true);
     expect(screen.getByRole("button", { name: "Approve Second" })).toHaveProperty("disabled", true);
-    expect(window.document.body.textContent).not.toMatch(/npx|embed-server/);
-    fireEvent.click(within(panel).getByRole("button", { name: "Done" }));
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.getByRole("button", { name: "Approve Second" })).toHaveProperty("disabled", false);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("button", { name: "Approve Widget" })).toBeNull();
   });
 

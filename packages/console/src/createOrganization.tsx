@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { CopyID } from "./copyID.js";
 import {
   fingerprintOfPublicKey,
   generateAPIKeySecret,
@@ -8,7 +7,9 @@ import {
 } from "./enrollmentKeys.js";
 import type { GeneratedKey } from "./enrollmentKeys.js";
 import { Field } from "./formField.js";
-import { OneTimeSecret, SaveKeys, useGeneration } from "./keySaving.js";
+import { SaveKeys, useGeneration } from "./keySaving.js";
+import { RequestSentSheet } from "./requestSentSheet.js";
+import { WizardFrame } from "./wizardFrame.js";
 import { signedFailureMessage } from "./signedMessages.js";
 import { requestOrganization } from "./signedRequests.js";
 import type {
@@ -34,7 +35,7 @@ export function CreateOrganization({
 }: {
   connection: SignedConnection;
   onClose: () => void;
-  onCreated?: (organizationID: string) => void;
+  onCreated?: (organizationID: string, name: string) => void;
 }) {
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string>();
@@ -83,7 +84,7 @@ export function CreateOrganization({
 
   function done(): void {
     if (created) {
-      onCreated?.(created.organizationID);
+      onCreated?.(created.organizationID, name.trim());
     }
     setCreated(undefined);
     generation.clear();
@@ -92,28 +93,14 @@ export function CreateOrganization({
 
   if (created) {
     return (
-      <section
-        className="key-form onboarding"
-        aria-label="Organization requested"
-      >
-        <h2>Organization requested</h2>
-        <p>Organization ID:</p>
-        <CopyID value={created.organizationID} />
-        <p>
-          Enrollment key fingerprint. Send it to Wisp over a channel you trust:
-          Wisp compares it before it approves.
-        </p>
-        <CopyID value={created.fingerprint} />
-        <OneTimeSecret
-          intro="Your first API key. Copy it now into your backend's secret store: it is not shown again. It works once Wisp approves the Organization."
-          secret={created.apiKey}
-          onDone={done}
+      <WizardFrame step={2} onBack={undefined}>
+        <RequestSentSheet
+          organizationID={created.organizationID}
+          fingerprint={created.fingerprint}
+          apiKey={created.apiKey}
+          onContinue={done}
         />
-        <p className="helper-text">
-          Next, the Console links your Clerk Organization to this Wisp
-          Organization with enrollment-key.pem.
-        </p>
-      </section>
+      </WizardFrame>
     );
   }
 
@@ -126,87 +113,71 @@ export function CreateOrganization({
       label = "Sending…";
     }
     return (
-      <section className="key-form onboarding" aria-label="Save your keys">
-        <h2>Save your keys</h2>
-        <p className="helper-text">
-          Your browser made two private keys. Wisp never receives them. Download
-          both files now, before anything is sent.
-        </p>
-        <ul className="helper-text">
-          <li>
-            enrollment-key.pem approves API keys and Members. Keep it safe, on
-            the machine you use for that.
-          </li>
-          <li>
-            recovery-key.pem replaces a lost enrollment key. Store it offline,
-            away from the enrollment key.
-          </li>
-        </ul>
-        <SaveKeys
-          generationID={keys.generationID}
-          files={[
-            { fileName: "enrollment-key.pem", pem: keys.value.enrollment.pem },
-            { fileName: "recovery-key.pem", pem: keys.value.recovery.pem },
-          ]}
-          confirmation="I saved both files"
-          saved={generation.saved}
-          onSavedChange={generation.setSaved}
-        />
-        {failure && (
-          <p className="error" role="alert">
-            {failure}
+      <WizardFrame step={1} onBack={(!sending && done) || undefined}>
+        <section className="wizard-stage" aria-label="Save your keys">
+          <h2>Save your keys</h2>
+          <p className="helper-text">
+            Your browser made two private keys. Wisp never receives them.
+            Download both files now, before anything is sent.
           </p>
-        )}
-        <div className="actions">
-          <button
-            className="cta-button"
-            disabled={!generation.saved || sending}
-            onClick={() => void send(keys.value)}
-          >
-            {label}
-          </button>
-          <button
-            className="secondary-button"
-            disabled={sending}
-            onClick={done}
-          >
-            Cancel
-          </button>
-        </div>
-      </section>
+          <SaveKeys
+            generationID={keys.generationID}
+            files={[
+              { fileName: "enrollment-key.pem", pem: keys.value.enrollment.pem },
+              { fileName: "recovery-key.pem", pem: keys.value.recovery.pem },
+            ]}
+            confirmation="I saved both files"
+            saved={generation.saved}
+            onSavedChange={generation.setSaved}
+          />
+          {failure && (
+            <p className="error" role="alert">
+              {failure}
+            </p>
+          )}
+          <div className="actions">
+            <button
+              className="cta-button"
+              disabled={!generation.saved || sending}
+              onClick={() => void send(keys.value)}
+            >
+              {label}
+            </button>
+          </div>
+        </section>
+      </WizardFrame>
     );
   }
 
   return (
-    <form
-      className="key-form onboarding"
-      aria-label="Create an Organization"
-      onSubmit={(event) => void generate(event)}
-    >
-      <h2>Create an Organization</h2>
-      <p className="helper-text">
-        Your browser makes the Organization's keys and its first API key. Wisp
-        approves the request, then the API key works.
-      </p>
-      <Field label="Organization name" error={nameError}>
-        <input
-          autoComplete="off"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </Field>
-      <div className="actions">
-        <button
-          className="cta-button"
-          type="submit"
-          disabled={generation.generating}
-        >
-          Generate keys
-        </button>
-        <button className="secondary-button" type="button" onClick={onClose}>
-          Cancel
-        </button>
-      </div>
-    </form>
+    <WizardFrame step={0} onBack={onClose}>
+      <form
+        className="wizard-stage"
+        aria-label="Create an Organization"
+        onSubmit={(event) => void generate(event)}
+      >
+        <h2>Name your Organization</h2>
+        <p className="helper-text">
+          Your browser makes the Organization's keys and its first API key.
+          Wisp approves the request, then the API key works.
+        </p>
+        <Field label="Organization name" error={nameError}>
+          <input
+            autoComplete="off"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Field>
+        <div className="actions">
+          <button
+            className="cta-button"
+            type="submit"
+            disabled={generation.generating}
+          >
+            Generate keys
+          </button>
+        </div>
+      </form>
+    </WizardFrame>
   );
 }

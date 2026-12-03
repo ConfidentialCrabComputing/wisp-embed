@@ -1,9 +1,10 @@
 import type { Passkey } from "@usewisp/embed-protocol/passkeys";
 import { useEffect, useState } from "react";
-import { formatDateTime } from "./formatting.js";
+import { formatShortDateTime } from "./formatting.js";
 import { Field } from "./formField.js";
 import { SignerFields } from "./keyFiles.js";
 import { passkeysSupported } from "./passkeyBrowser.js";
+import { SettingRow } from "./settingRow.js";
 import { registerPasskey, removePasskey } from "./signedPasskeys.js";
 import { signedFailureMessage } from "./signedMessages.js";
 import { keySigningOf } from "./signedRequests.js";
@@ -14,6 +15,13 @@ function kindOf(passkey: Passkey): string {
     return "Synced";
   }
   return "On one device";
+}
+
+function lastUseOf(passkey: Passkey): string {
+  if (!passkey.lastUsedAt) {
+    return "Never used";
+  }
+  return `Last used ${formatShortDateTime(passkey.lastUsedAt)}`;
 }
 
 function PasskeyRows({
@@ -28,55 +36,42 @@ function PasskeyRows({
   onRemove: (passkey: Passkey) => void;
 }) {
   if (passkeys.length === 0) {
-    return <p className="helper-text">No passkey yet.</p>;
+    return <p className="passkey-empty">No passkey yet.</p>;
   }
   return (
-    <div className="table-wrap">
-      <table aria-label="Passkeys">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Kind</th>
-            <th>Added</th>
-            <th>Last used</th>
-            <th>
-              <span className="visually-hidden">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {passkeys.map((passkey) => (
-            <tr key={passkey.credentialID}>
-              <td>{passkey.name}</td>
-              <td>{kindOf(passkey)}</td>
-              <td>{formatDateTime(passkey.createdAt)}</td>
-              <td>
-                {(passkey.lastUsedAt && formatDateTime(passkey.lastUsedAt)) ||
-                  "Never"}
-              </td>
-              <td>
-                {signing && (
-                  <button
-                    className="quiet"
-                    aria-label={`Remove ${passkey.name}`}
-                    disabled={busy}
-                    onClick={() => onRemove(passkey)}
-                  >
-                    Remove
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <ul className="passkey-list" aria-label="Registered passkeys">
+      {passkeys.map((passkey) => (
+        <li key={passkey.credentialID}>
+          <span className="passkey-main">
+            <span className="passkey-name" title={passkey.name}>
+              {passkey.name}
+            </span>
+            <span className="passkey-meta">
+              <span>{kindOf(passkey)}</span>
+              <span>Added {formatShortDateTime(passkey.createdAt)}</span>
+              <span>{lastUseOf(passkey)}</span>
+            </span>
+          </span>
+          {signing && (
+            <button
+              className="quiet"
+              aria-label={`Remove ${passkey.name}`}
+              disabled={busy}
+              onClick={() => onRemove(passkey)}
+            >
+              Remove
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
 /*
- * Lists the Organization's passkeys. Adding or removing one needs the
- * enrollment key file: a passkey cannot manage passkeys.
+ * The Organization's passkeys as a setting row. Its body lists them and adds
+ * one; adding or removing one needs the enrollment key file: a passkey cannot
+ * manage passkeys.
  */
 export function PasskeysPanel({
   connection,
@@ -144,16 +139,19 @@ export function PasskeysPanel({
     await load();
   }
 
+  let count = "Reading…";
+  if (passkeys) {
+    count = `${passkeys.length} registered`;
+  }
   return (
-    <section className="key-form onboarding" aria-label="Passkeys">
-      <h2>Passkeys</h2>
-      <p className="helper-text">
-        A passkey signs the Console link, Member approvals and key approvals
-        without the key file. Only the enrollment key file adds or removes a
-        passkey, replaces the enrollment key or sets the recovery key. Your
-        browser and its passkey provider keep the passkey: this page never reads
-        its private key, but it still chooses what the passkey signs.
-      </p>
+    <SettingRow
+      title="Passkeys"
+      description="Sign the Console link, Member approvals and key approvals without the key file."
+      value={count}
+      action="Manage"
+      open={managing}
+      onToggle={() => setManaging(!managing)}
+    >
       {passkeys && (
         <PasskeyRows
           passkeys={passkeys}
@@ -166,6 +164,43 @@ export function PasskeysPanel({
           }}
         />
       )}
+      <div className="passkey-add">
+        {!passkeysSupported() && (
+          <p className="helper-text">This browser does not support passkeys.</p>
+        )}
+        <SignerFields
+          connection={connection}
+          keyLabel="Enrollment key file"
+          onSigning={(next) => setSigning(keySigningOf(next))}
+        />
+        <Field label="Passkey name" error={undefined}>
+          <input
+            autoComplete="off"
+            maxLength={80}
+            placeholder="MacBook"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Field>
+        <p className="helper-text">
+          Adding or removing a passkey needs the enrollment key file. Your
+          browser or password manager keeps the passkey: this page never reads
+          its private key, but it still chooses what the passkey signs.
+        </p>
+        <div className="actions">
+          <button
+            className="cta-button"
+            disabled={!signing || busy || !name.trim() || !passkeysSupported()}
+            onClick={() => {
+              if (signing) {
+                void add(signing);
+              }
+            }}
+          >
+            Add a passkey
+          </button>
+        </div>
+      </div>
       {message && (
         <p className="message" role="status">
           {message}
@@ -176,52 +211,6 @@ export function PasskeysPanel({
           {failure}
         </p>
       )}
-      {!managing && (
-        <div className="actions">
-          <button
-            className="secondary-button"
-            onClick={() => setManaging(true)}
-          >
-            Add or remove passkeys
-          </button>
-        </div>
-      )}
-      {managing && !passkeysSupported() && (
-        <p className="helper-text">This browser does not support passkeys.</p>
-      )}
-      {managing && (
-        <>
-          <SignerFields
-            connection={connection}
-            keyLabel="Enrollment key file"
-            onSigning={(next) => setSigning(keySigningOf(next))}
-          />
-          <Field label="Passkey name" error={undefined}>
-            <input
-              autoComplete="off"
-              maxLength={80}
-              placeholder="MacBook"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </Field>
-          <div className="actions">
-            <button
-              className="cta-button"
-              disabled={
-                !signing || busy || !name.trim() || !passkeysSupported()
-              }
-              onClick={() => {
-                if (signing) {
-                  void add(signing);
-                }
-              }}
-            >
-              Add a passkey
-            </button>
-          </div>
-        </>
-      )}
-    </section>
+    </SettingRow>
   );
 }

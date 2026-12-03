@@ -3,15 +3,12 @@ import {
   enrollmentRotationRequestSchema,
   keyDecisionMessage,
   keyDecisionRequestSchema,
-  pendingKeyReadMessage,
-  pendingKeyReadRequestSchema,
 } from "@usewisp/embed-protocol/keyApproval";
 import type { PendingKey } from "@usewisp/embed-protocol/keyApproval";
 import { describe, expect, it } from "vitest";
 import { generateEnrollmentKey } from "../src/enrollmentKeys.js";
 import {
   approvePendingKey,
-  readPendingKey,
   rejectPendingKey,
   rotateEnrollmentKey,
 } from "../src/signedKeyRequests.js";
@@ -39,26 +36,6 @@ const pending: PendingKey = {
 };
 
 describe("the signed key requests from the browser", () => {
-  it("reads a pending key with a signature over the key ID", async () => {
-    const inner = answering(200, pending);
-    const { signer, signing } = await signingFor(inner);
-    expect(await readPendingKey(signing, keyID)).toEqual({
-      kind: "ok",
-      value: pending,
-    });
-    expect(sentPaths(inner)).toEqual(["/v1/pending-api-keys/read"]);
-    const sent = pendingKeyReadRequestSchema.options[0].parse(sentBody(inner));
-    const message = (read: string) =>
-      pendingKeyReadMessage(
-        wispOrganizationID,
-        requestIDOf(sent),
-        sent.timestamp,
-        read,
-      );
-    expect(signs(signer, message(keyID), sent.signature)).toBe(true);
-    expect(signs(signer, message("x".repeat(22)), sent.signature)).toBe(false);
-  });
-
   it("approves the exact name and reach it read, and returns the secret", async () => {
     const approved = { ...pending, key: `wek_${keyID}_secret` };
     const inner = answering(200, approved);

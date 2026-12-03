@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { PasskeysPanel } from "./passkeysPanel.js";
 import { RecoveryKeyForm } from "./recoveryKeyForm.js";
 import { RotationForm } from "./rotationForm.js";
+import { SettingRow } from "./settingRow.js";
 import type { SignedConnection } from "./signedRequests.js";
 
 type RecoveryState = "reading" | "set" | "unset";
@@ -12,6 +13,8 @@ export function EnrollmentKeyScreen({
   connection: SignedConnection;
 }) {
   const [recovery, setRecovery] = useState<RecoveryState>("reading");
+  const [replacing, setReplacing] = useState(false);
+  const [settingRecovery, setSettingRecovery] = useState(true);
 
   useEffect(() => {
     let live = true;
@@ -34,6 +37,17 @@ export function EnrollmentKeyScreen({
     };
   }, [connection]);
 
+  const recoveryValues: Record<RecoveryState, string> = {
+    reading: "Reading…",
+    set: "Set",
+    unset: "Not set",
+  };
+  let recoveryDescription =
+    "Replaces a lost enrollment key. Keep recovery-key.pem offline, away from the enrollment key.";
+  if (recovery === "unset") {
+    recoveryDescription =
+      "Not set yet: without it, a lost enrollment key cannot be replaced.";
+  }
   return (
     <section className="single-screen" aria-label="Enrollment key">
       <div className="screen-heading">
@@ -44,15 +58,29 @@ export function EnrollmentKeyScreen({
         in your files: this page reads it in your browser, signs the change and
         sends only public keys and signatures.
       </p>
-      {recovery === "set" && (
-        <p className="helper-text">
-          This Organization has a recovery key. Keep recovery-key.pem offline:
-          it replaces a lost enrollment key below.
-        </p>
-      )}
-      <PasskeysPanel connection={connection} />
-      {recovery === "unset" && <RecoveryKeyForm connection={connection} />}
-      <RotationForm connection={connection} />
+      <div className="setting-rows">
+        <PasskeysPanel connection={connection} />
+        <SettingRow
+          title="Enrollment key"
+          description="Approves API keys and Members, and adds or removes passkeys. It stays in your backend's files."
+          value={undefined}
+          action="Replace"
+          open={replacing}
+          onToggle={() => setReplacing(!replacing)}
+        >
+          <RotationForm connection={connection} />
+        </SettingRow>
+        <SettingRow
+          title="Recovery key"
+          description={recoveryDescription}
+          value={recoveryValues[recovery]}
+          action={(recovery === "unset" && "Set up") || undefined}
+          open={recovery === "unset" && settingRecovery}
+          onToggle={() => setSettingRecovery(!settingRecovery)}
+        >
+          <RecoveryKeyForm connection={connection} />
+        </SettingRow>
+      </div>
     </section>
   );
 }

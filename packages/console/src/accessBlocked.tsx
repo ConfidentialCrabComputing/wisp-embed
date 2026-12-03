@@ -1,11 +1,15 @@
-import { useAuth } from "@clerk/react";
+import { useAuth, useOrganization } from "@clerk/react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { AccessRefusal } from "./accessRefusal.js";
 import { CopyID } from "./copyID.js";
 import { CreateOrganization } from "./createOrganization.js";
-import { LinkInBrowser } from "./linkInBrowser.js";
+import { CreatedTimeline } from "./createdTimeline.js";
+import type { CreatedOrganization } from "./createdTimeline.js";
+import { LinkSteps } from "./linkSteps.js";
 import { SelfApproval } from "./memberAccess.js";
+import { PendingTimeline } from "./pendingTimeline.js";
+import { SetupState } from "./setupState.js";
 import type { SignedConnection } from "./signedRequests.js";
 
 export interface AccessBlockedProps {
@@ -22,27 +26,46 @@ export function AccessBlocked({
   onCheckAgain,
 }: AccessBlockedProps) {
   const { userId: userID } = useAuth();
+  const { organization } = useOrganization();
   const [creating, setCreating] = useState(false);
-  const [createdID, setCreatedID] = useState<string>();
+  const [created, setCreated] = useState<CreatedOrganization>();
+  const [linking, setLinking] = useState(false);
   const member = userID ?? "";
+  const clerkName = organization?.name ?? "this Organization";
+  const setupTitle = `Set up Wisp for ${clerkName}`;
   if (creating) {
     return (
-      <CreateOrganization
-        connection={connection}
-        onClose={() => setCreating(false)}
-        onCreated={setCreatedID}
-      />
+      <SetupState
+        title={setupTitle}
+        lead="Three short steps, then Wisp approves the request."
+      >
+        <CreateOrganization
+          connection={connection}
+          onClose={() => setCreating(false)}
+          onCreated={(organizationID, name) =>
+            setCreated({ organizationID, name })
+          }
+        />
+      </SetupState>
     );
   }
-  let title = "Wisp has not approved this Organization yet";
-  let body: ReactNode = (
-    <p>
-      Wisp approves the request made when this Organization was created.
-      You have nothing to do. The Console opens once Wisp approves it.
-    </p>
-  );
+  if (refusal === "organizationPendingApproval") {
+    return (
+      <SetupState
+        title={setupTitle}
+        lead="Almost there: Wisp reviews the Organization."
+      >
+        <PendingTimeline
+          organizationID={created?.organizationID}
+          clerkName={clerkName}
+          onCheckAgain={onCheckAgain}
+        />
+      </SetupState>
+    );
+  }
+  const title = "Your access waits for approval";
+  let body: ReactNode = undefined;
   if (refusal === "memberPendingApproval") {
-    title = "Your access waits for approval";
     body = (
       <>
         <p>
@@ -61,30 +84,93 @@ export function AccessBlocked({
       </>
     );
   }
-  if (refusal === "organizationNotLinked") {
-    title = "Link this Organization";
-    body = (
-      <>
-        <p>
-          No Wisp Organization uses this Clerk Organization yet. New to Wisp?
-          Create your Wisp Organization, then link it here.
-        </p>
-        <button className="cta-button" onClick={() => setCreating(true)}>
-          Create a Wisp Organization
-        </button>
-        <p>
-          Already have one? Sign with one of its passkeys or its enrollment
-          key file: this links the Clerk Organization and approves you as its
-          first Member.
-        </p>
-        <LinkInBrowser
+  if (refusal === "organizationNotLinked" && linking) {
+    return (
+      <SetupState
+        title={setupTitle}
+        lead="Link the Wisp Organization you already have."
+      >
+        <LinkSteps
           connection={connection}
           clerkOrganizationID={clerkOrganizationID}
           memberUserID={member}
-          initialOrganizationID={createdID}
+          onLinked={onCheckAgain}
+          onBack={() => setLinking(false)}
+        />
+      </SetupState>
+    );
+  }
+  if (refusal === "organizationNotLinked" && created) {
+    return (
+      <SetupState
+        title={setupTitle}
+        lead="One last step: link the Organization you just created."
+      >
+        <CreatedTimeline
+          created={created}
+          clerkName={clerkName}
+          connection={connection}
+          clerkOrganizationID={clerkOrganizationID}
+          memberUserID={member}
           onLinked={onCheckAgain}
         />
-      </>
+        <p className="setup-footnote">
+          Not this Organization?{" "}
+          <button className="text-button" onClick={() => setCreating(true)}>
+            Create another
+          </button>{" "}
+          or{" "}
+          <button
+            className="text-button"
+            onClick={() => {
+              setCreated(undefined);
+              setLinking(true);
+            }}
+          >
+            link a different one
+          </button>
+        </p>
+      </SetupState>
+    );
+  }
+  if (refusal === "organizationNotLinked") {
+    return (
+      <SetupState
+        title={setupTitle}
+        lead="This Clerk Organization has no Wisp Organization yet. Pick the case that fits."
+      >
+        <div className="setup-doors">
+          <div className="setup-door">
+            <h2>New to Wisp</h2>
+            <p>
+              Create a Wisp Organization. Wisp approves it, then you link it
+              here.
+            </p>
+            <button className="cta-button" onClick={() => setCreating(true)}>
+              Create a Wisp Organization
+            </button>
+          </div>
+          <div className="setup-door">
+            <h2>Already on Wisp</h2>
+            <p>
+              Link your Wisp Organization with one of its passkeys or its
+              enrollment key file. This approves you as its first Member.
+            </p>
+            <button
+              className="secondary-button"
+              onClick={() => setLinking(true)}
+            >
+              Link it
+            </button>
+          </div>
+        </div>
+        <p className="setup-footnote">
+          Linked it with the CLI?{" "}
+          <button className="text-button" onClick={onCheckAgain}>
+            Check again
+          </button>
+        </p>
+      </SetupState>
     );
   }
   return (

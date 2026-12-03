@@ -1,13 +1,10 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { AssistantLookup } from "./assistantLookup.js";
-import { ApproveInBrowser } from "./approveInBrowser.js";
-import { OneTimeSecret } from "./keySaving.js";
 import { Field } from "./formField.js";
 import { CopyID } from "./copyID.js";
 import { formatDateTime } from "./formatting.js";
 import type { ManagementAPI, RequestedAPIKey } from "./managementAPI.js";
-import type { SignedConnection } from "./signedRequests.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
 export const tooManyPendingKeys =
@@ -192,38 +189,11 @@ export function APIKeyCreateForm({
 
 export function KeyRequestSent({
   requested,
-  connection,
   onDone,
-  onDecided,
 }: {
   requested: RequestedAPIKey;
-  connection?: SignedConnection;
   onDone: () => void;
-  onDecided: () => void;
 }) {
-  const [decided, setDecided] = useState<string>();
-  const [secret, setSecret] = useState<string>();
-  if (secret) {
-    return (
-      <OneTimeSecret
-        intro={`${requested.name} is active. Copy its key now into your backend's secret store: it is not shown again.`}
-        secret={secret}
-        onDone={onDone}
-      />
-    );
-  }
-  if (decided) {
-    return (
-      <div className="message key-request" role="status">
-        <p>{decided}</p>
-        <div className="actions">
-          <button className="quiet" onClick={onDone}>
-            Done
-          </button>
-        </div>
-      </div>
-    );
-  }
   return (
     <div className="message key-request" role="status">
       <p>
@@ -235,30 +205,14 @@ export function KeyRequestSent({
         Key ID <CopyID value={requested.keyID} />
       </p>
       <p>
-        If you hold the enrollment key, approve it below. Otherwise, ask its
-        holder to approve it in the API keys screen. The secret shows once,
-        after the approval.
+        If you hold the enrollment key or a passkey, approve it from its row
+        below. The secret shows once, after the approval.
       </p>
       <div className="actions">
         <button className="quiet" onClick={onDone}>
           Done
         </button>
       </div>
-      {connection && (
-        <ApproveInBrowser
-          key={requested.keyID}
-          connection={connection}
-          keyID={requested.keyID}
-          onApproved={(key) => {
-            setSecret(key);
-            onDecided();
-          }}
-          onDecided={(message) => {
-            setDecided(message);
-            onDecided();
-          }}
-        />
-      )}
     </div>
   );
 }

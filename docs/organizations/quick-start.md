@@ -180,7 +180,7 @@ export async function setUpAssistants(apiKey: string): Promise<{ staging: string
 The Console uses your own Clerk Organization. Wisp cannot link a Clerk Organization to yours: only the enrollment key, or a passkey that it registered, does it.
 
 1. Sign in to the Console with any account, and create a Clerk Organization from the Organization switcher.
-2. The Console shows **Link this Organization**, with your Clerk Organization ID and your own Clerk user ID. **Link in the browser** there does the link with your enrollment key file.
+2. The Console shows **Set up Wisp for** your Clerk Organization. **Link it** there does the link with your enrollment key file or one of its passkeys.
 3. Or, to keep the enrollment key off the browser, run this command on the machine that holds the enrollment private key, with your pinned version and those two IDs:
 
 ```sh
@@ -191,7 +191,7 @@ npx @usewisp/embed-server@<version> link-console <clerkOrganizationID> --member 
 - In one step, the service links the Clerk Organization and approves that user as the first Member. The link replaces any former link of the Organization, and removes the Members that the former link approved.
 - One Clerk Organization links to one Organization only. The service refuses a Clerk Organization that another Organization holds with 409 `clerkOrganizationAlreadyLinked`.
 
-**In the browser.** On **Link this Organization**, **Link in the browser** reads your enrollment key file, shows both IDs, and links them. The Console does not store or send the private key.
+**In the browser.** On **Set up Wisp**, **Link it** asks for the Wisp Organization ID, then a passkey or your enrollment key file, then shows both Clerk IDs before it links them. The Console does not store or send the private key.
 
 ### Approve a Member
 

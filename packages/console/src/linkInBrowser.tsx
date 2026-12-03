@@ -19,7 +19,6 @@ export function LinkInBrowser({
   initialOrganizationID,
   onLinked,
 }: LinkInBrowserProps) {
-  const [open, setOpen] = useState(initialOrganizationID !== undefined);
   const [signing, setSigning] = useState<Signing>();
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -43,23 +42,15 @@ export function LinkInBrowser({
     onLinked();
   }
 
-  if (!open) {
-    return (
-      <button className="secondary-button" onClick={() => setOpen(true)}>
-        Link in the browser
-      </button>
-    );
-  }
   let label = "Link and approve me";
   if (sending) {
     label = "Linking…";
   }
   return (
-    <div className="key-form onboarding" aria-label="Link in the browser">
+    <div className="link-form" aria-label="Link in the browser">
       <SignerFields
         connection={connection}
         keyLabel="Enrollment key file"
-        passkey="offered"
         initialOrganizationID={initialOrganizationID}
         onSigning={setSigning}
       />
@@ -89,16 +80,6 @@ export function LinkInBrowser({
           onClick={() => void link()}
         >
           {label}
-        </button>
-        <button
-          className="secondary-button"
-          disabled={sending}
-          onClick={() => {
-            setSigning(undefined);
-            setOpen(false);
-          }}
-        >
-          Cancel
         </button>
       </div>
     </div>

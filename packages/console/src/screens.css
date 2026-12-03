@@ -107,19 +107,6 @@
   text-align: right;
   width: 216px;
 }
-.keys-table th:nth-child(n),
-.keys-table td:nth-child(n) {
-  width: auto;
-}
-.keys-table .key-name {
-  min-width: 96px;
-}
-.keys-table th {
-  white-space: nowrap;
-}
-.keys-table .key-creator {
-  overflow-wrap: anywhere;
-}
 .key-state span,
 .key-state small {
   display: block;
@@ -247,8 +234,7 @@
   padding-left: 20px;
 }
 .key-file,
-.key-signer,
-.key-save {
+.key-signer {
   display: grid;
   gap: 8px;
 }

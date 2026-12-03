@@ -11,6 +11,7 @@ import { AccessBlocked } from "./accessBlocked.js";
 import type { AccessRefusal } from "./accessRefusal.js";
 import { ConsoleSidebar } from "./consoleSidebar.js";
 import { CreateOrganization } from "./createOrganization.js";
+import { SetupState } from "./setupState.js";
 import { Copilot } from "./copilot.js";
 import type { CopilotSettings } from "./copilot.js";
 import { routeFor, routePath, useRoute } from "./consoleRoutes.js";
@@ -144,10 +145,15 @@ function SignedInConsole({
   );
   if (creating) {
     content = (
-      <CreateOrganization
-        connection={connection}
-        onClose={() => setCreating(false)}
-      />
+      <SetupState
+        title="Create a Wisp Organization"
+        lead="Three short steps, then Wisp approves the request."
+      >
+        <CreateOrganization
+          connection={connection}
+          onClose={() => setCreating(false)}
+        />
+      </SetupState>
     );
   }
   const createClient = () =>

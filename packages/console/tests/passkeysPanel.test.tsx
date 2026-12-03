@@ -44,11 +44,10 @@ describe("the passkeys of an Organization", () => {
       <PasskeysPanel connection={{ ...connectionOf(inner), listPasskeys }} />,
     );
     const panel = within(screen.getByRole("region", { name: "Passkeys" }));
-    expect(await panel.findByText("Old phone")).toBeTruthy();
+    expect(await panel.findByText("1 registered")).toBeTruthy();
+    fireEvent.click(panel.getByRole("button", { name: "Manage" }));
+    expect(panel.getByText("Old phone")).toBeTruthy();
     expect(panel.getByText("Synced")).toBeTruthy();
-    fireEvent.click(
-      panel.getByRole("button", { name: "Add or remove passkeys" }),
-    );
     expect(panel.queryByRole("radio", { name: "A passkey" })).toBeNull();
     const key = cliKeyFile();
     await fillSigner(
@@ -137,8 +136,9 @@ describe("the passkeys of an Organization", () => {
       .mockResolvedValue({ kind: "unknown" });
     render(<PasskeysPanel connection={{ ...connectionOf(inner), listPasskeys }} />);
     const panel = within(screen.getByRole("region", { name: "Passkeys" }));
-    expect(await panel.findByText("No passkey yet.")).toBeTruthy();
-    fireEvent.click(panel.getByRole("button", { name: "Add or remove passkeys" }));
+    expect(await panel.findByText("0 registered")).toBeTruthy();
+    fireEvent.click(panel.getByRole("button", { name: "Manage" }));
+    expect(panel.getByText("No passkey yet.")).toBeTruthy();
     await fillSigner(panel, "Enrollment key file", cliKeyFile().file, wispOrganizationID);
     fireEvent.change(panel.getByLabelText("Passkey name"), { target: { value: "Key" } });
     fireEvent.click(panel.getByRole("button", { name: "Add a passkey" }));
@@ -161,10 +161,9 @@ describe("the passkeys of an Organization", () => {
       />,
     );
     const panel = within(screen.getByRole("region", { name: "Passkeys" }));
-    expect(await panel.findByText("No passkey yet.")).toBeTruthy();
-    fireEvent.click(
-      panel.getByRole("button", { name: "Add or remove passkeys" }),
-    );
+    expect(await panel.findByText("0 registered")).toBeTruthy();
+    fireEvent.click(panel.getByRole("button", { name: "Manage" }));
+    expect(panel.getByText("No passkey yet.")).toBeTruthy();
     await fillSigner(
       panel,
       "Enrollment key file",

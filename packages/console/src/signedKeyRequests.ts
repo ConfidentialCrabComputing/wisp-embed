@@ -4,9 +4,6 @@ import {
   enrollmentRotationPath,
   keyDecisionMessage,
   keyDecisionPath,
-  pendingKeyReadMessage,
-  pendingKeyReadPath,
-  pendingKeySchema,
 } from "@usewisp/embed-protocol/keyApproval";
 import type {
   ApprovedKey,
@@ -26,25 +23,6 @@ import type {
   SignedOutcome,
   Signing,
 } from "./signedRequests.js";
-
-export async function readPendingKey(
-  signing: Signing,
-  keyID: string,
-): Promise<SignedOutcome<PendingKey>> {
-  const fields = await operationalFields(
-    signing,
-    (organizationID, requestID, timestamp) =>
-      pendingKeyReadMessage(organizationID, requestID, timestamp, keyID),
-  );
-  if (!fields) {
-    return passkeyNotUsed;
-  }
-  return readBody(
-    await send(signing.connection, pendingKeyReadPath, { ...fields, keyID }),
-    [200],
-    pendingKeySchema,
-  );
-}
 
 async function sendDecision(
   signing: Signing,

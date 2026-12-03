@@ -91,10 +91,14 @@ describe("creating an Organization in the browser", () => {
     expectNoPrivateKey(inner, [enrollmentPEM, recoveryPEM]);
     const writeText = vi.fn(async () => undefined);
     Object.assign(navigator, { clipboard: { writeText } });
+    expect(
+      result.getByRole("button", { name: "Continue to the link" }),
+    ).toHaveProperty("disabled", true);
+    fireEvent.click(result.getByRole("button", { name: "Click to reveal" }));
     fireEvent.click(result.getByRole("button", { name: "Copy" }));
     expect(await result.findByText("Copied")).toBeTruthy();
     expect(writeText).toHaveBeenCalledWith(apiKey);
-    fireEvent.click(result.getByRole("button", { name: "Done" }));
+    fireEvent.click(result.getByRole("button", { name: "Continue to the link" }));
     expect(document.body.textContent).not.toContain(apiKey);
     expect(onClose).toHaveBeenCalled();
   });
@@ -131,7 +135,7 @@ describe("creating an Organization in the browser", () => {
     expect(second?.requestID).not.toBe(first?.requestID);
   });
 
-  it("explains a refusal and closes on Cancel", async () => {
+  it("explains a refusal and closes on Back", async () => {
     captureDownloads();
     const inner = vi.fn<typeof fetch>(async () =>
       jsonAnswer(429, { error: "tooManyOrganizationRequests" }),
@@ -143,7 +147,7 @@ describe("creating an Organization in the browser", () => {
     expect(
       await step.findByText(/Too many Organization requests/),
     ).toBeTruthy();
-    fireEvent.click(step.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(onClose).toHaveBeenCalled();
   });
 });

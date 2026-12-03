@@ -1,0 +1,118 @@
+.setting-rows {
+  border: 1px solid #edece8;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.setting-row + .setting-row {
+  border-top: 1px solid #edece8;
+}
+.setting-row-head {
+  align-items: center;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) auto 112px;
+  padding: 18px 20px;
+}
+.setting-row-head h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+.setting-row-head p {
+  color: #6b6965;
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+.setting-row-value {
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.setting-row-action {
+  display: flex;
+  justify-content: flex-end;
+}
+.setting-row-action .quiet {
+  font-size: 13px;
+  height: 32px;
+  padding: 0 16px;
+}
+.setting-row-body {
+  background: #fcfcfa;
+  border-top: 1px solid #edece8;
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+}
+.setting-form,
+.passkey-add {
+  display: grid;
+  gap: 16px;
+}
+.setting-row-body .message,
+.setting-row-body .error,
+.setting-row-body .helper-text {
+  margin: 0;
+}
+.setting-row-body .actions {
+  justify-content: flex-end;
+}
+.passkey-empty {
+  background: #f8f7f5;
+  border-radius: 10px;
+  color: #6b6965;
+  font-size: 14px;
+  margin: 0;
+  padding: 16px;
+}
+.passkey-list {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.passkey-list li {
+  align-items: center;
+  background: #f3f2ef;
+  border-radius: 10px;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 14px 16px;
+}
+.passkey-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.passkey-name {
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.passkey-meta {
+  color: #6b6965;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 2px 12px;
+}
+.passkey-list .quiet {
+  flex-shrink: 0;
+  font-size: 13px;
+  height: 32px;
+  padding: 0 16px;
+}
+@media (max-width: 700px) {
+  .setting-row-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .setting-row-value {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}

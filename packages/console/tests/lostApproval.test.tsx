@@ -1,48 +1,23 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react";
-import type { PendingKey } from "@usewisp/embed-protocol/keyApproval";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApproveInBrowser } from "../src/approveInBrowser.js";
 import type { APIKey, Outcome } from "../src/managementAPI.js";
 import {
   approvalStillPending,
   approvalUnchecked,
   lostApprovedSecret,
 } from "../src/signedMessages.js";
+import { openApproval } from "./approvalHarness.js";
 import { apiKey } from "./fixtures.js";
-import { cliKeyFile, fillSigner } from "./keyFileHarness.js";
-import {
-  connectionOf,
-  jsonAnswer,
-  keyID,
-  sentPaths,
-  wispOrganizationID,
-} from "./signedFakes.js";
+import { chooseKeyFile, cliKeyFile } from "./keyFileHarness.js";
+import { keyID, sentPaths } from "./signedFakes.js";
 
 afterEach(() => {
   cleanup();
 });
 
-const pending: PendingKey = {
-  keyID,
-  name: "web backend",
-  assistantIDs: null,
-  createdByMember: "user_ada",
-  createdAt: "2026-12-01T10:00:00.000Z",
-  pendingUntil: "2026-12-02T10:00:00.000Z",
-};
-
 function lostDecision() {
-  return vi.fn<typeof fetch>(async (url) => {
-    if (new URL(String(url)).pathname === "/v1/pending-api-keys/read") {
-      return jsonAnswer(200, pending);
-    }
-    return jsonAnswer(200, { keyID });
+  return vi.fn<typeof fetch>(async () => {
+    throw new TypeError("lost");
   });
 }
 
@@ -50,30 +25,10 @@ async function approveWithLostAnswer(
   inner: ReturnType<typeof lostDecision>,
   listAPIKeys?: () => Promise<Outcome<APIKey[]>>,
 ) {
-  const onDecided = vi.fn();
-  render(
-    <ApproveInBrowser
-      connection={{ ...connectionOf(inner), listAPIKeys }}
-      keyID={keyID}
-      onApproved={vi.fn()}
-      onDecided={onDecided}
-    />,
-  );
-  fireEvent.click(
-    screen.getByRole("button", { name: "Approve in the browser" }),
-  );
-  const panel = within(
-    screen.getByRole("generic", { name: "Approve in the browser" }),
-  );
-  await fillSigner(
-    panel,
-    "Enrollment key file",
-    cliKeyFile().file,
-    wispOrganizationID,
-  );
-  fireEvent.click(panel.getByRole("button", { name: "Read the request" }));
-  fireEvent.click(await panel.findByRole("button", { name: "Approve" }));
-  return { onDecided };
+  const { dialog } = await openApproval(inner, { listAPIKeys });
+  await chooseKeyFile(dialog, "Enrollment key file", cliKeyFile().file);
+  fireEvent.click(dialog.getByRole("button", { name: "Approve" }));
+  return { dialog };
 }
 
 function listing(state: "active" | "pending") {
@@ -84,48 +39,27 @@ function listing(state: "active" | "pending") {
 }
 
 describe("an approval whose answer is lost", () => {
-  it("says the secret is lost when the key is now active, and offers no new approval", async () => {
+  it("says the secret is lost when the key is now active, and closes the dialog", async () => {
     const list = listing("active");
-    const { onDecided } = await approveWithLostAnswer(lostDecision(), list);
-    await vi.waitFor(() =>
-      expect(onDecided).toHaveBeenCalledWith(lostApprovedSecret),
-    );
+    await approveWithLostAnswer(lostDecision(), list);
+    expect(await screen.findByText(lostApprovedSecret)).toBeTruthy();
     expect(list).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("reads the key again when it still waits, before it can be approved again", async () => {
+  it("keeps the decision open when the key still waits, so it can be approved again", async () => {
     const inner = lostDecision();
-    await approveWithLostAnswer(inner, listing("pending"));
-    expect(await screen.findByText(approvalStillPending)).toBeTruthy();
-    expect(sentPaths(inner)).toEqual([
-      "/v1/pending-api-keys/read",
-      "/v1/pending-api-keys/decision",
-      "/v1/pending-api-keys/read",
-    ]);
-    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+    const { dialog } = await approveWithLostAnswer(inner, listing("pending"));
+    expect(await dialog.findByText(approvalStillPending)).toBeTruthy();
+    expect(sentPaths(inner)).toEqual(["/v1/pending-api-keys/decision"]);
+    expect(dialog.getByRole("button", { name: "Approve" })).toHaveProperty(
+      "disabled",
+      false,
+    );
   });
 
-  it("offers no decision when the key cannot be checked", async () => {
-    await approveWithLostAnswer(lostDecision());
-    expect(await screen.findByText(approvalUnchecked)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
-  });
-
-  it("explains a refusal of the second read", async () => {
-    let reads = 0;
-    const inner = vi.fn<typeof fetch>(async (url) => {
-      if (new URL(String(url)).pathname !== "/v1/pending-api-keys/read") {
-        throw new TypeError("lost");
-      }
-      reads += 1;
-      if (reads === 1) {
-        return jsonAnswer(200, pending);
-      }
-      return jsonAnswer(404, { error: "apiKeyNotFound" });
-    });
-    await approveWithLostAnswer(inner, listing("pending"));
-    expect(await screen.findByText(/does not exist anymore/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  it("says the key could not be checked when the list cannot be read", async () => {
+    const { dialog } = await approveWithLostAnswer(lostDecision());
+    expect(await dialog.findByText(approvalUnchecked)).toBeTruthy();
   });
 });

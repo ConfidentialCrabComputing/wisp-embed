@@ -93,10 +93,9 @@ export function RotationForm({ connection }: { connection: SignedConnection }) {
   }
   return (
     <section
-      className="key-form onboarding"
+      className="setting-form"
       aria-label="Replace the enrollment key"
     >
-      <h2>Replace the enrollment key</h2>
       {done && (
         <p className="message" role="status">
           {done}

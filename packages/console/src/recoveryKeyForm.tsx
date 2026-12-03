@@ -46,11 +46,10 @@ export function RecoveryKeyForm({
   if (done) {
     return (
       <section
-        className="key-form onboarding"
+        className="setting-form"
         aria-label="Set the recovery key"
       >
-        <h2>Set the recovery key</h2>
-        <p className="message" role="status">
+          <p className="message" role="status">
           The recovery key is set. Move recovery-key.pem offline now, away from
           the enrollment key.
         </p>
@@ -62,8 +61,7 @@ export function RecoveryKeyForm({
     label = "Setting…";
   }
   return (
-    <section className="key-form onboarding" aria-label="Set the recovery key">
-      <h2>Set the recovery key</h2>
+    <section className="setting-form" aria-label="Set the recovery key">
       <p className="helper-text">
         The recovery key replaces a lost enrollment key. Your browser makes it;
         Wisp never receives it. When a recovery key is already set, only it can

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAssistantLookup } from "./assistantLookup.js";
 import { APIKeyCreateForm, KeyRequestSent } from "./apiKeyCreateForm.js";
+import { ApproveKeyDialog } from "./approveKeyDialog.js";
 import {
   afterUncertainRemoval,
   keyReach,
@@ -13,8 +14,7 @@ import type {
   Outcome,
   RequestedAPIKey,
 } from "./managementAPI.js";
-import { formatDateTime } from "./formatting.js";
-import { KeyNameCell, KeyStateCell } from "./keyStateCell.js";
+import { KeysTable } from "./keysTable.js";
 import type { SignedConnection } from "./signedRequests.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
@@ -38,6 +38,7 @@ export function APIKeysScreen({
   const lookup = useAssistantLookup(api);
   const [creating, setCreating] = useState(false);
   const [requested, setRequested] = useState<RequestedAPIKey>();
+  const [approving, setApproving] = useState<RequestedAPIKey>();
   const [keys, setKeys] = useState<APIKey[]>();
   const [listFailed, setListFailed] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -134,8 +135,14 @@ export function APIKeysScreen({
 
   function showApproval(key: APIKey): void {
     if (key.pendingUntil) {
-      setRequested({ ...key, state: "pending", pendingUntil: key.pendingUntil });
+      setApproving({ ...key, state: "pending", pendingUntil: key.pendingUntil });
     }
+  }
+
+  function settled(text: string): void {
+    setApproving(undefined);
+    setMessage(text);
+    void read(api);
   }
 
   function actions(key: APIKey) {
@@ -149,7 +156,7 @@ export function APIKeysScreen({
           <button
             className="quiet"
             aria-label={`Approve ${key.name}`}
-            disabled={requested !== undefined}
+            disabled={!connection}
             onClick={() => showApproval(key)}
           >
             Approve
@@ -187,7 +194,7 @@ export function APIKeysScreen({
     }
     return (
       <button
-        className="quiet"
+        className="quiet revoke-button"
         aria-label={`Revoke ${key.name}`}
         disabled={revoking !== undefined}
         onClick={() => setConfirming(key.keyID)}
@@ -200,38 +207,12 @@ export function APIKeysScreen({
   let table = <p className="helper-text">Loading keys…</p>;
   if (keys) {
     table = (
-      <div className="table-wrap keys-table">
-      <table aria-label="API keys">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Reach</th>
-            <th>State</th>
-            <th>Created by</th>
-            <th>Created</th>
-            <th>Last used</th>
-            <th>
-              <span className="visually-hidden">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {keys.map((key) => (
-            <tr key={key.keyID}>
-              <KeyNameCell apiKey={key} />
-              <td>{keyReach(lookup, key)}</td>
-              <KeyStateCell apiKey={key} />
-              <td className="key-creator">{creator(key)}</td>
-              <td>{formatDateTime(key.createdAt)}</td>
-              <td>
-                {(key.lastUsedAt && formatDateTime(key.lastUsedAt)) || "Never"}
-              </td>
-              <td>{actions(key)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
+      <KeysTable
+        keys={keys}
+        reach={(key) => keyReach(lookup, key)}
+        creator={creator}
+        actions={actions}
+      />
     );
   } else if (listFailed) {
     table = <p className="helper-text">The keys could not be loaded.</p>;
@@ -272,9 +253,18 @@ export function APIKeysScreen({
         <KeyRequestSent
           key={requested.keyID}
           requested={requested}
-          connection={connection}
           onDone={() => setRequested(undefined)}
-          onDecided={() => void read(api)}
+        />
+      )}
+      {approving && connection && (
+        <ApproveKeyDialog
+          connection={connection}
+          apiKey={approving}
+          reach={keyReach(lookup, approving)}
+          requestedBy={creator(approving)}
+          onClose={() => setApproving(undefined)}
+          onReload={() => void read(api)}
+          onSettled={settled}
         />
       )}
       {message && (

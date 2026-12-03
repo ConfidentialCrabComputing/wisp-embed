@@ -64,6 +64,12 @@ function memberAuthOf(env: DemoEnv) {
   };
 }
 
+function passkeysOf(env: DemoEnv): { rpID: string; origins: string[] } {
+  const consoleOrigins = env.CONSOLE_ORIGINS.split(",").map((origin) => origin.trim());
+  const rpID = new URL(consoleOrigins[0] ?? "").hostname;
+  return { rpID, origins: consoleOrigins.filter((origin) => new URL(origin).hostname === rpID) };
+}
+
 export async function startScriptedService(
   env: DemoEnv,
   databaseURL: string,
@@ -92,6 +98,7 @@ export async function startScriptedService(
     stallTimeoutMs: 30_000,
     turnMaxMs: 60_000,
     memberAuth: memberAuthOf(env),
+    passkeys: passkeysOf(env),
   });
   const service = await startTestService(config, reportFailures).catch(
     async (error: unknown) => {
@@ -122,8 +129,7 @@ export async function startRealService(
   port: number,
 ): Promise<DemoService> {
   const operatorToken = randomBytes(32).toString("hex");
-  const consoleOrigins = env.CONSOLE_ORIGINS.split(",").map((origin) => origin.trim());
-  const passkeyHost = new URL(consoleOrigins[0] ?? "").hostname;
+  const passkeys = passkeysOf(env);
   const config = parseConfig({
     PORT: String(port),
     DATABASE_URL: databaseURL,
@@ -135,8 +141,8 @@ export async function startRealService(
     MEMBER_JWKS_URL: env.MEMBER_JWKS_URL,
     MEMBER_JWT_AUDIENCE: env.MEMBER_JWT_AUDIENCE,
     CONSOLE_ORIGINS: env.CONSOLE_ORIGINS,
-    PASSKEY_RP_ID: passkeyHost,
-    PASSKEY_ORIGINS: consoleOrigins.filter((origin) => new URL(origin).hostname === passkeyHost).join(","),
+    PASSKEY_RP_ID: passkeys.rpID,
+    PASSKEY_ORIGINS: passkeys.origins.join(","),
     OPERATOR_CLERK_ORGANIZATION_ID: env.OPERATOR_CLERK_ORG || undefined,
   });
   let attestation: LoggedRecord | undefined;

@@ -123,7 +123,7 @@ function OrganizationIDField({
   );
 }
 
-function validID(text: unknown): string | undefined {
+export function validOrganizationID(text: unknown): string | undefined {
   if (typeof text !== "string") {
     return undefined;
   }
@@ -217,9 +217,9 @@ export function SignerFields({
 
   function chosenID(text: string, readOrganization = known): string | undefined {
     if (readOrganization) {
-      return validID(readOrganization.organizationID);
+      return validOrganizationID(readOrganization.organizationID);
     }
-    return validID(text);
+    return validOrganizationID(text);
   }
 
   useEffect(() => {
@@ -229,7 +229,7 @@ export function SignerFields({
         return;
       }
       setReading(false);
-      if (outcome.kind === "ok" && validID(outcome.value.organizationID)) {
+      if (outcome.kind === "ok" && validOrganizationID(outcome.value.organizationID)) {
         setKnown(outcome.value);
         if (offered && outcome.value.hasPasskeys) {
           setMethod("passkey");

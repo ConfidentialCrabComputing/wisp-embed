@@ -41,7 +41,6 @@ function open(inner: InnerFetch) {
       onLinked={onLinked}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Link in the browser" }));
   return {
     onLinked,
     panel: within(screen.getByRole("generic", { name: "Link in the browser" })),
@@ -118,9 +117,5 @@ describe("linking the Console in the browser", () => {
     fireEvent.click(panel.getByRole("button", { name: "Link and approve me" }));
     expect(await panel.findByText(/did not accept this key/)).toBeTruthy();
     expect(onLinked).not.toHaveBeenCalled();
-    fireEvent.click(panel.getByRole("button", { name: "Cancel" }));
-    expect(
-      screen.getByRole("button", { name: "Link in the browser" }),
-    ).toBeTruthy();
   });
 });

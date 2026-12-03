@@ -19,7 +19,7 @@ const messages: Record<string, string> = {
   apiKeyNotFound:
     "This key request does not exist anymore. It expired, was cancelled, or was already decided.",
   pendingKeyChanged:
-    "The key request changed after you read it. Read it again before you decide.",
+    "The key request changed. Close this and open it again before you decide.",
   recoveryKeyLocked,
   organizationPendingApproval: "Wisp has not approved this Organization yet.",
   passkeyNotUsed:
@@ -37,10 +37,10 @@ export const lostApprovedSecret =
   "The service approved this key, but its answer was lost, and the secret with it. Revoke the key in the list, then request a new key.";
 
 export const approvalStillPending =
-  "We could not confirm the approval. The key still waits for approval: check it below before you approve again.";
+  "We could not confirm the approval. The key still waits for approval: check it, then approve it again.";
 
 export const approvalUnchecked =
-  "We could not confirm the approval, and could not check the key. Cancel, reload the list, and check the key before you decide again.";
+  "We could not confirm the approval, and could not check the key. Close this, reload the list, and check the key before you decide again.";
 
 export const uncertainResult =
   "We could not confirm the result. Check the state, then try again.";

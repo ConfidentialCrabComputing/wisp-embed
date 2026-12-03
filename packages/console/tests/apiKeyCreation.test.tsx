@@ -92,7 +92,7 @@ describe("requesting an API key in the Console", () => {
     );
     expect(panel.textContent).toContain(formatDateTime(pendingUntil));
     expect(panel.textContent).toMatch(/24 hours/);
-    expect(panel.textContent).toMatch(/ask its\s+holder to approve it in the API keys screen/);
+    expect(panel.textContent).toMatch(/approve it from its row/);
     expect(window.document.body.textContent).not.toMatch(/npx|embed-server/);
     expect(window.document.body.textContent).not.toMatch(/wek_/);
     expect(

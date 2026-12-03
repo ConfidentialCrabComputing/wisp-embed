@@ -37,6 +37,9 @@ afterEach(() => {
 
 function formOf(inner: InnerFetch, name: string) {
   render(<EnrollmentKeyScreen connection={connectionOf(inner)} />);
+  if (name === "Replace the enrollment key") {
+    fireEvent.click(screen.getByRole("button", { name: "Replace" }));
+  }
   return within(screen.getByRole("region", { name }));
 }
 
@@ -86,8 +89,11 @@ describe("setting the recovery key in the browser", () => {
         connection={{ ...connectionOf(answering(204)), readOrganization }}
       />,
     );
-    expect(await screen.findByText(/This Organization has a recovery key/)).toBeTruthy();
+    const recovery = within(screen.getByRole("region", { name: "Recovery key" }));
+    expect(await recovery.findByText("Set")).toBeTruthy();
+    expect(recovery.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("region", { name: "Set the recovery key" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Replace" }));
     expect(screen.getByRole("region", { name: "Replace the enrollment key" })).toBeTruthy();
   });
 

@@ -47,6 +47,7 @@ describe("a second key generation while one runs", () => {
   it("is refused for the recovery key and for the new enrollment key", async () => {
     const generations = countGenerations();
     render(<EnrollmentKeyScreen connection={connectionOf(answering(204))} />);
+    fireEvent.click(screen.getByRole("button", { name: "Replace" }));
     for (const [region, label, action] of [
       [
         "Set the recovery key",

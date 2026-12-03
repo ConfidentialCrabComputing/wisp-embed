@@ -1,0 +1,83 @@
+.dialog-scrim {
+  align-items: center;
+  animation: dialog-fade 150ms ease-out;
+  background: rgba(28, 27, 25, 0.32);
+  display: grid;
+  inset: 0;
+  justify-items: center;
+  position: fixed;
+  z-index: 30;
+}
+.approve-dialog {
+  animation: dialog-enter 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 24px 64px rgba(28, 27, 25, 0.2);
+  display: grid;
+  gap: 12px;
+  max-height: calc(100vh - 48px);
+  outline: none;
+  overflow: auto;
+  padding: 20px;
+  text-align: left;
+  width: min(600px, calc(100vw - 32px));
+}
+.approve-dialog-head {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+}
+.approve-dialog-head h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.approve-dialog-body {
+  background: #f8f7f5;
+  border-radius: 16px;
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+}
+.approve-dialog-body h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+.approve-dialog-body p {
+  margin: 0;
+}
+.approve-dialog-body .link-sheet dd {
+  font-size: 14px;
+}
+.approve-label {
+  font-size: 13px;
+  font-weight: 500;
+}
+.approve-detail {
+  align-content: start;
+  display: grid;
+  min-height: 104px;
+}
+.approve-dialog-body .actions {
+  justify-content: flex-end;
+}
+.approve-dialog-body .approve-actions {
+  justify-content: space-between;
+}
+@keyframes dialog-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dialog-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .approve-dialog {
+    animation-name: dialog-fade;
+  }
+}

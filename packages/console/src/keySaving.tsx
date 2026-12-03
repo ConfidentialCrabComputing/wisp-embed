@@ -1,6 +1,4 @@
 import { useRef, useState } from "react";
-import { Field } from "./formField.js";
-import { useCopy } from "./clipboard.js";
 
 export interface KeyToSave {
   fileName: string;
@@ -81,6 +79,17 @@ export function downloadFile(fileName: string, text: string): void {
  * when every file of this generation was downloaded, so keys from a newer
  * generation are never confirmed by an older download.
  */
+const purposes: Record<string, string> = {
+  "enrollment-key.pem":
+    "Approves API keys and Members. Keep it on the machine you use for that.",
+  "recovery-key.pem":
+    "Replaces a lost enrollment key. Store it offline, away from the enrollment key.",
+};
+
+/*
+ * A checklist: one item per file to download, then the confirmation, which
+ * opens once every file is downloaded. Each item ticks itself when done.
+ */
 export function SaveKeys({
   generationID,
   files,
@@ -98,6 +107,7 @@ export function SaveKeys({
   const done = (file: KeyToSave) =>
     downloaded.includes(`${generationID}/${file.fileName}`);
   const all = files.every(done);
+  const confirmed = saved && all;
 
   function download(file: KeyToSave): void {
     downloadFile(file.fileName, file.pem);
@@ -105,59 +115,48 @@ export function SaveKeys({
   }
 
   return (
-    <div className="key-save">
-      <div className="actions">
-        {files.map((file) => {
-          let label = `Download ${file.fileName}`;
-          if (done(file)) {
-            label = `Download ${file.fileName} again`;
-          }
-          return (
+    <ol className="key-checklist">
+      {files.map((file) => {
+        let label = `Download ${file.fileName}`;
+        let text = "Download";
+        if (done(file)) {
+          label = `Download ${file.fileName} again`;
+          text = "Again";
+        }
+        return (
+          <li key={file.fileName} data-done={done(file) || undefined}>
+            <span className="key-check" aria-hidden="true" />
+            <span className="key-check-text">
+              <strong>Download {file.fileName}</strong>
+              <span>{purposes[file.fileName]}</span>
+            </span>
             <button
-              key={file.fileName}
               type="button"
               className="secondary-button"
+              aria-label={label}
               onClick={() => download(file)}
             >
-              {label}
+              {text}
             </button>
-          );
-        })}
-      </div>
-      <Field label={confirmation} error={undefined}>
-        <input
-          type="checkbox"
-          checked={saved && all}
-          disabled={!all}
-          onChange={(event) => onSavedChange(event.target.checked)}
-        />
-      </Field>
-    </div>
-  );
-}
-
-export function OneTimeSecret({
-  intro,
-  secret,
-  onDone,
-}: {
-  intro: string;
-  secret: string;
-  onDone: () => void;
-}) {
-  const { label: copyLabel, copy } = useCopy(secret);
-  return (
-    <div className="message key-request" role="status">
-      <p>{intro}</p>
-      <code>{secret}</code>
-      <div className="actions">
-        <button className="secondary-button" onClick={() => void copy()}>
-          {copyLabel}
-        </button>
-        <button className="quiet" onClick={onDone}>
-          Done
-        </button>
-      </div>
-    </div>
+          </li>
+        );
+      })}
+      <li data-done={confirmed || undefined} data-locked={!all || undefined}>
+        <label className="key-check-confirm">
+          <input
+            type="checkbox"
+            aria-label={confirmation}
+            checked={confirmed}
+            disabled={!all}
+            onChange={(event) => onSavedChange(event.target.checked)}
+          />
+          <span className="key-check" aria-hidden="true" />
+          <span className="key-check-text">
+            <strong>{confirmation}</strong>
+            <span>Opens once every file is downloaded.</span>
+          </span>
+        </label>
+      </li>
+    </ol>
   );
 }

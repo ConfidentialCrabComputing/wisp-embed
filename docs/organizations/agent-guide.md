@@ -111,13 +111,13 @@ Add `POST /api/wisp/session-token` (any path works) behind the project's existin
 
 Members use the Console at `https://embed.usewisp.io` with the human's own Clerk Organization. Wisp cannot link a Clerk Organization or add a Member: only the enrollment key, or a passkey that it registered, does. Give the human these commands; they run them on the trusted machine.
 
-1. The human signs in to the Console, creates a Clerk Organization, and copies the Clerk Organization ID and Clerk user ID that **Link this Organization** shows.
+1. The human signs in to the Console, creates a Clerk Organization, and copies the Clerk Organization ID and Clerk user ID that the last step of **Link it** shows, on the **Set up Wisp** screen.
 2. `npx @usewisp/embed-server@<version> link-console <clerkOrganizationID> --member <clerkUserID>` links the Clerk Organization and approves that user as the first Member. It replaces any former link and its approved Members.
 3. Each later Member joins the Clerk Organization and gets 403 `memberPendingApproval` until the human runs `npx @usewisp/embed-server@<version> approve-member <clerkUserID>`. `remove-member <clerkUserID>` removes a Member. In the Console, the human can sign these approvals with a passkey of the Organization; `passkeys` lists the passkeys and `remove-passkey <credentialID>` removes one.
 
 - The service accepts a Member only when Clerk lists them in the linked Clerk Organization **and** the enrollment key or one of its passkeys approved them. Without a link, the Console's tokens get 403 `clerkOrganizationNotLinked`.
 - Each command shows the IDs and asks for confirmation. The human approves only a user ID that a person they know sent.
-- The Console has the same steps in the browser (**Link in the browser**, and **Approve or remove Members in the browser** on the Members page). They read the enrollment key file in the browser and never store or send it.
+- The Console has the same steps in the browser (**Link it** on the setup screen, and **Approve or remove Members in the browser** on the Members page). They read the enrollment key file in the browser, or use a passkey, and never store or send the private key.
 
 ## Approve a key a Member requested
 

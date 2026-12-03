@@ -18,7 +18,19 @@
   font-size: 12px;
   white-space: nowrap;
 }
+.copy-id button.quiet {
+  background: #f3f2ef;
+  border: 0;
+  color: #4a4844;
+  font-size: 12px;
+  height: 24px;
+  padding: 0 10px;
+}
+.copy-id button.quiet:hover {
+  background: #e9e8e4;
+}
 .keys-table .copy-id {
+  gap: 6px;
   margin-top: 4px;
 }
 .keys-table .copy-id code,

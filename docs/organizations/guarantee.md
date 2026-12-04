@@ -5,7 +5,7 @@ sidebar_label: "The guarantee"
 
 # The Wisp Embed guarantee
 
-What Wisp Embed guarantees about an End User's Conversations, who can see what, how to check it, and where it stops. Written for an Organization's security owner. Integration requirements are in [integration-requirements.md](integration-requirements.md); the integration itself is in [quick-start.md](quick-start.md).
+What Wisp Embed guarantees about an End User's Conversations, who can see what, how to check it, and where it stops. Written for an Organization's security owner. The short version in plain words is the [security overview](security.md). Integration requirements are in [integration-requirements.md](integration-requirements.md); the integration itself is in [quick-start.md](quick-start.md).
 
 ## In one paragraph
 

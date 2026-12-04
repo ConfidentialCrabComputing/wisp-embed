@@ -1,0 +1,121 @@
+---
+description: "Let the model act through functions of your page: define a Client Tool, handle it in the browser, confirm changes, and read every outcome."
+sidebar_label: "Client Tools"
+---
+
+# Client Tools
+
+A Client Tool is a function of your page that the model may ask to run. This is how an Assistant does things: reads an order, fills a form, creates a task, draws on a chart.
+
+The model only asks. Your code runs the function in the End User's browser, in the End User's own session, and your API checks permissions as it always does. Wisp Embed runs no tool and reaches none of your systems. So you decide what is safe to offer, one function at a time.
+
+## 1. Define the tool on the Assistant
+
+In the Console's editor, select **Add Client Tool**. Over the API, it is an item of `clientTools`:
+
+```json
+{
+  "name": "createTask",
+  "description": "Creates a task in one project. The End User confirms it first.",
+  "parameters": {
+    "type": "object",
+    "properties": { "projectID": { "type": "string" }, "title": { "type": "string", "minLength": 1, "maxLength": 200 } },
+    "required": ["projectID", "title"],
+    "additionalProperties": false
+  },
+  "timeoutSeconds": 120
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | What your code handles. Letters, digits, `_` and `-` |
+| `description` | Tells the model when to call the tool. Write it as you would brief a colleague |
+| `parameters` | A JSON Schema of the arguments. The service checks every call against it before your code runs |
+| `timeoutSeconds` | How long a call may take, 1 to 120, 30 by default. It includes the time the End User needs to confirm |
+
+A precise description and a strict schema are the best ways to get correct calls. The accepted JSON Schema subset is in the [Assistant document reference](assistant-document.md#client-tools).
+
+## 2. Handle it in the page
+
+```tsx
+useConversationClientTool("createTask", async (args, { signal }) => {
+  const task = taskDraftOf(args);
+  if (!(await props.confirmTask(task, signal))) {
+    throw new ToolDeclined();
+  }
+  return props.createTask(task, signal);
+});
+```
+
+`useConversationClientTool` comes from `@usewisp/embed-react/useConversationClientTool`, and `ToolDeclined` from `@usewisp/embed-sdk/toolRound`.
+
+- **Return** any JSON value: the model reads it as the result.
+- **Throw** an error: the model reads its message and can explain or try again.
+- **Throw `ToolDeclined`** when the End User refuses: the model learns that nothing was done.
+- **`signal`** is aborted when the call times out or the End User sends a new message. Pass it to your `fetch`.
+
+Register each name once, in a component that stays mounted while the panel is open. A tool with no handler in the page answers the model with an error.
+
+## 3. Follow the rules
+
+The service cannot check these, and each one matters. The reasons are in the [integration requirements](integration-requirements.md).
+
+- **Confirm every change.** A tool that creates, sends, pays or deletes first shows the End User a card built from the real arguments of the call, not from the model's description of them.
+- **Call your own API as the End User.** Your API checks permissions on every call. The tool list and the prompt are not permission checks.
+- **Return only what the model needs.** Whatever the model reads can appear in its answer.
+- **A read-only tool sends its arguments nowhere but your own API.** No third-party search, analytics or logging.
+
+## How a call ends
+
+Every call ends with exactly one outcome, which the model reads:
+
+| Outcome | When | What the model does |
+|---|---|---|
+| `ok` | The handler returned | Uses the result |
+| `error` | The handler threw, the arguments were invalid, or no handler exists | Explains, or corrects the call |
+| `declined` | The handler threw `ToolDeclined` | Knows that nothing changed |
+| `timed_out` | The call passed its timeout | Does not claim success or failure. Offers to check |
+| `cancelled` | The End User sent a new message during the call | The same |
+| `interrupted` | The page was reloaded or closed during the call | The same |
+
+After a timeout or a new message, your handler has two more seconds to return. A result that arrives in that time is kept.
+
+A call with invalid arguments never reaches your handler: the model gets the list of what is wrong and can call again.
+
+## Rounds
+
+The model may ask for several calls at once, up to 16. The page runs them together and sends all results back in one step. Then the model answers, or asks for more: at most 8 such rounds for one message of the End User.
+
+## Show the calls
+
+A round appears in `messages` as an item with `role: "tools"`:
+
+```tsx
+export function MessageRow({ message }: { message: Message }) {
+  if (message.role !== "tools") {
+    return <p>{message.text}</p>;
+  }
+  return (
+    <ul>
+      {message.calls.map((call) => (
+        <li key={call.callID}>
+          {call.name}: {call.outcome?.status ?? "running"}
+        </li>
+      ))}
+    </ul>
+  );
+}
+```
+
+Each call carries its `name`, its `arguments` and, once it ended, its `outcome`. `Message` comes from `@usewisp/embed-react/conversationStore`.
+
+## Bounds
+
+| What | Bound |
+|---|---|
+| Client Tools per Assistant | 128 |
+| Calls in one round | 16 |
+| Rounds per message | 8 |
+| One result | 32 KB as JSON. A longer one is cut, and the model is asked to make a narrower query |
+| Timeout | 1 to 120 seconds |

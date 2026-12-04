@@ -4,6 +4,39 @@ import type * as Preset from "@docusaurus/preset-classic";
 
 const contentPath = "../../docs/organizations";
 
+/* The order of llms.txt and llms-full.txt: the overview, the agent guide, then the sidebar's order. tests/site.test.mjs holds the same list. */
+const readingOrder = [
+  "index",
+  "agent-guide",
+  "concepts",
+  "quick-start",
+  "organization",
+  "console",
+  "members",
+  "api-keys",
+  "key-recovery",
+  "assistants",
+  "session-tokens",
+  "react",
+  "client-tools",
+  "knowledge-base",
+  "page-context",
+  "images",
+  "dictation",
+  "conversations",
+  "statuses-and-errors",
+  "usage-and-limits",
+  "javascript-sdk",
+  "go-live",
+  "integration-requirements",
+  "security",
+  "guarantee",
+  "assistant-document",
+  "api",
+  "cli",
+  "limits",
+];
+
 /*
  * Docusaurus wraps its own CSS in cascade layers so that unlayered site CSS
  * wins. postcss-preset-env rewrites those layers into raised specificity for
@@ -54,7 +87,7 @@ const config: Config = {
       {
         docsDir: [{ path: contentPath, routeBasePath: "/" }],
         generateMarkdownFiles: true,
-        includeOrder: ["index.md", "agent-guide.md", "quick-start.md", "integration-requirements.md", "guarantee.md"],
+        includeOrder: readingOrder.map((page) => `${page}.md`),
         rootContent: "An AI coding agent integrating Wisp Embed should read agent-guide.md first: it is self-contained.",
       },
     ],

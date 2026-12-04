@@ -1,6 +1,8 @@
 # Wisp Embed docs site
 
-The Organization documentation as a Docusaurus site. The pages are not here: the site reads them from `docs/organizations/`, so they stay readable on GitHub and next to the code they describe. Each page's `description` in its front matter is its summary in `llms.txt` and under its title in the Markdown copy.
+The Organization documentation as a Docusaurus site. The pages are not here: the site reads them from `docs/organizations/`, so they stay readable on GitHub and next to the code they describe. Each page's `description` in its front matter is its summary in `llms.txt` and under its title in the Markdown copy. Keep it under 150 characters: the plugin cuts a longer one, and the test fails.
+
+A new page needs three entries: the sidebar (`sidebars.ts`), and the reading order in `docusaurus.config.ts` and in `tests/site.test.mjs`. The code in the guides comes from files type-checked with the repository: `packages/server/examples/` and `packages/react/examples/`.
 
 ```sh
 pnpm --filter @wisp-embed/docs start   # local preview with reload

@@ -1,0 +1,51 @@
+---
+description: "The checklist before production: keys, Assistants, the security rules your integration must follow, privacy, and what your interface must handle."
+sidebar_label: "Go-live checklist"
+---
+
+# Go-live checklist
+
+Go through this list before real users reach the Assistant. Each line links to its guide.
+
+## Keys
+
+- [ ] The API key is in the backend's secret store, and in no frontend code, bundle, log or repository. [API keys](api-keys.md)
+- [ ] The enrollment key is with one trusted person or machine, and the recovery key is offline, away from it. [Create your Organization](organization.md)
+- [ ] The production backend uses a key restricted to the production Assistant. [Reach](api-keys.md#reach)
+- [ ] Your team knows what to do when a key leaks. [Lost or leaked keys](key-recovery.md)
+- [ ] Every Member in the Console is a person you know. [Members](members.md)
+
+## Assistants
+
+- [ ] Staging and production use different Assistants. [Staging and production](assistants.md#staging-and-production)
+- [ ] The production Assistant allows only your production origins. [Allowed origins](assistants.md#allowed-origins)
+- [ ] The Assistant documents are in your repository, since there are no versions.
+- [ ] The prompt and the Prompt Variables hold nothing that an End User may not read.
+- [ ] The production Knowledge Base has the files, all **Indexed**. [Knowledge Base](knowledge-base.md)
+- [ ] The daily limit per End User fits your monthly limit. [Usage and limits](usage-and-limits.md)
+
+## Security rules
+
+The service cannot check these. Read the [integration requirements](integration-requirements.md) once in full.
+
+- [ ] The End User ID and the Prompt Variables come from the backend's session, never from the browser. [Session Tokens](session-tokens.md#the-rules)
+- [ ] Every Client Tool that changes something shows a confirmation card with the real arguments. [Client Tools](client-tools.md#3-follow-the-rules)
+- [ ] Every Client Tool calls your own API as the End User, and returns only what the model needs.
+- [ ] No read-only Client Tool sends its arguments to a third party.
+- [ ] Replies are shown as text, or as Markdown without raw HTML and without outside images. [Render replies safely](react.md#render-replies-safely)
+- [ ] The pages that host the panel load only scripts that you trust.
+- [ ] No `verification` prop in production code.
+- [ ] The provider has `key={endUserID}`.
+
+## Privacy
+
+- [ ] Each Assistant has the retention you decided on, and the panel deletes the Conversation on close if you want nothing kept. [Retention](conversations.md#retention)
+- [ ] Account deletion in your product also erases the user's Conversations. [Erase an End User](conversations.md#erase-an-end-user-from-your-backend)
+- [ ] Your own copy about privacy claims no more than [the guarantee](security.md#what-to-tell-your-users) does.
+
+## Interface
+
+- [ ] `attestation_failed` shows a stop message with a reload, and nothing else. [Statuses](statuses-and-errors.md#statuses)
+- [ ] `limit` and `unavailable` say what happened and disable Send until `retryAt`.
+- [ ] A failed Turn shows a message and lets the user send again.
+- [ ] A dictated transcript goes to the input for the user to read, not straight to the model. [Dictation](dictation.md)

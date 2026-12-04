@@ -1,0 +1,43 @@
+---
+description: "A tour of the Console: what each screen does, what a Member can and cannot do there, and the three waiting screens you may meet."
+sidebar_label: "The Console"
+---
+
+# The Console
+
+The Console at `https://embed.usewisp.io` is where your team configures the Organization. Everything it does is also possible over the [backend API](api.md) or the [command line](cli.md).
+
+## Screens
+
+| Screen | What you do there |
+|---|---|
+| **Assistants** | Create an Assistant and edit it: name, model, prompt template, Client Tools, limits, retention, allowed origins and dictation. The editor also holds the Assistant's Knowledge Base. See [Assistants](assistants.md) and [Knowledge Base](knowledge-base.md) |
+| **API keys** | See every key with its reach, state, creator and last use. Request a key, approve a request, and revoke a key. See [API keys](api-keys.md) |
+| **Usage** | This month's tokens per Assistant, with the Organization's monthly limit, used and remaining tokens. See [Usage and limits](usage-and-limits.md) |
+| **Members** | Invite people, approve them, and remove them. See [Members and passkeys](members.md) |
+| **Enrollment key** | Add or remove passkeys, set the recovery key, and replace the enrollment key. See [Lost or leaked keys](key-recovery.md) |
+
+## Good to know
+
+- **A saved change applies at once.** The next Turn uses the saved Assistant, in running Conversations too. There are no versions and no undo: the last save wins.
+- **The Console never shows Conversations.** No Member can read what End Users write.
+- **It does not show an Assistant's ID.** Read it over the API: `GET /v1/assistants`, as in the [quick start](quick-start.md#2-create-an-assistant).
+- **It does not delete an Assistant.** Use the API: `DELETE /v1/assistants/{assistantID}`.
+- **Every approved Member has the same rights.** Only the right to invite and remove people differs: it belongs to the Admins of the Organization.
+
+## What a Member cannot do
+
+A Member configures. A Member cannot:
+
+- mint Session Tokens, or list or delete an End User's Conversations: only an API key does that;
+- activate an API key or approve a Member alone: that takes the enrollment key or a passkey of the Organization.
+
+## Waiting screens
+
+| Screen | Why | What to do |
+|---|---|---|
+| **Wisp has not approved this Organization yet** | Your request waits for Wisp | Wait. See [Get Wisp's approval](organization.md#get-wisps-approval) |
+| **Your access waits for approval** | You joined the Organization, and nobody approved you yet | Send the user ID that the screen shows to the holder of the enrollment key or of a passkey. See [Approve a Member](members.md#approve-a-member) |
+| **Set up Wisp for** your Organization | The Console is not linked to a Wisp Organization | Create one with **Continue setup**, or select **Link it** for an Organization made with the command line. See [Members and passkeys](members.md#link-the-console-to-an-organization-made-with-the-command-line) |
+
+**Check again** on each screen tries again.

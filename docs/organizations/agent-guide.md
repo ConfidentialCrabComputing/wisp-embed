@@ -5,21 +5,21 @@ sidebar_label: "For AI coding agents"
 
 # Wisp Embed: integration guide for AI coding agents
 
-This file is written for an AI coding agent that integrates Wisp Embed into an Organization's product. It is self-contained: an agent can follow it without reading anything else. Humans can read it too; the longer versions are [quick-start.md](quick-start.md), [integration-requirements.md](integration-requirements.md) and [guarantee.md](guarantee.md).
+This file is written for an AI coding agent that integrates Wisp Embed into an Organization's product. It is self-contained: an agent can follow it without reading anything else. Humans can read it too; they start at the [quick start](quick-start.md). Each topic also has its own page, listed in [`/llms.txt`](https://docs.embed.usewisp.io/llms.txt); the security pages are [integration-requirements.md](integration-requirements.md) and [guarantee.md](guarantee.md).
 
 **Agent: read this whole file before writing code.** The rules in [Hard rules](#hard-rules) are security requirements that the service does not check. Breaking one does not fail any test; it silently removes the privacy guarantee the Organization is paying for. When this file and your habits disagree, follow this file.
 
 ## What you are building
 
-Wisp Embed puts an AI assistant panel inside the Organization's web product. Conversations are processed in attested TEEs and stored encrypted; the browser SDK verifies the service's attestation before sending anything.
+Wisp Embed gives the Organization's web product an AI assistant that works by calling functions of the page (Client Tools). Wisp runs the model and gets no access to the Organization's systems: the model only asks, and the page runs each function in the user's own session. The interface is the Organization's own: usually a chat panel, but it can be a command bar, a button, or no chat at all. Conversations are processed in attested TEEs and stored encrypted; the browser SDK verifies the service's attestation before sending anything.
 
 Three parts, and only these three:
 
-1. **Backend (the Organization's server).** Holds the API key that the human's `init` created. Configures Assistants, and mints a short-lived Session Token for the signed-in user on request. Uses `@usewisp/embed-server`.
+1. **Backend (the Organization's server).** Holds the API key that the human got when they created the Organization. Configures Assistants, and mints a short-lived Session Token for the signed-in user on request. Uses `@usewisp/embed-server`.
 2. **Frontend (the Organization's React app).** Shows the panel, asks the backend for Session Tokens, runs Client Tools in the user's browser session. Uses `@usewisp/embed-react`.
-3. **Assistant configuration.** A JSON document per Assistant (prompt, model, tools, limits, retention, origins), saved through the backend's encrypted API client. One Assistant for staging, one for production.
+3. **Assistant configuration.** A JSON document per Assistant (prompt, model, tools, limits, retention, origins), saved through the backend's encrypted API client or in the Console. One Assistant for staging, one for production.
 
-Terms: an **Organization** is the customer company; an **End User** is a signed-in user of the Organization's product; an **Assistant** is one configured assistant; a **Conversation** is one chat; a **Turn** is one request to the model; a **Client Tool** is a function the model can ask the browser to run; a **Prompt Variable** is a per-End-User value filled into the prompt template.
+Terms: an **Organization** is the customer company; a **Member** is a person of its team who uses the Console (`https://embed.usewisp.io`); an **End User** is a signed-in user of the Organization's product; an **Assistant** is one configured assistant; a **Conversation** is one chat; a **Turn** is one request to the model; a **Client Tool** is a function the model can ask the browser to run; a **Prompt Variable** is a per-End-User value filled into the prompt template; a **Knowledge Base** is an Assistant's documents; a **Contextual Update** is text about what the End User is doing on the page.
 
 ## Ask the human first
 
@@ -27,14 +27,17 @@ Stop and ask for anything below that the project does not already answer. Do not
 
 | You need | Why | Where it comes from |
 |---|---|---|
-| The API key, in the secret store | Every backend call needs it | The human runs `init` (step 1) and copies `.wisp-embed/api-key` to the secret store. It works once Wisp approves the Organization |
-| Where secrets are stored | The API key and the enrollment private key must never be in code, the repo or the browser | The API key: the project's secret store (environment, vault, KMS). The enrollment private key: only the trusted machine where the human ran `init`, never the secret store |
+| The API key, in the secret store | Every backend call needs it | The human creates the Organization (step 1) and puts the API key in the secret store. It works once Wisp approves the Organization |
+| Where secrets are stored | The API key and the enrollment private key must never be in code, the repo or the browser | The API key: the project's secret store (environment, vault, KMS). The enrollment private key: only with the human who created the Organization, on their trusted machine, never the secret store |
 | How the backend knows the signed-in user | The End User ID must come from the backend's own session | The project's existing auth |
 | Which user fields the assistant may know | They become Prompt Variables, and the End User can read them | The human; keep it minimal |
 | The exact origins of staging and production | Requests from other origins are refused | The deployment, e.g. `https://app.example.com` |
 | Which actions the assistant may take, and which ones change something | Each becomes a Client Tool; each side-effecting one needs a confirmation card | The human |
 | Retention in minutes (at least 15) | How long a Conversation is kept after its last message | The human |
 | Whether dictation is wanted | It needs the microphone and a `dictation: true` Assistant | The human |
+| Which documents the assistant should answer from | They go into the Knowledge Base, and End Users can get their content through the model | The human; text, Markdown or HTML files |
+| Whether users attach images | It needs a model that reads images, and limits on the Assistant | The human |
+| Which interface is wanted | The packages ship no interface | The human: a chat panel, a command bar, a button |
 
 ## Hard rules
 
@@ -55,7 +58,11 @@ Each rule is a requirement for the guarantee. None is enforced by the service.
 
 ## Step 1. Create the Organization (the human, once)
 
-The human runs `init` once, on a trusted machine. **Agent:** do not run it yourself, and do not read the files it writes. The human runs it in their own terminal, so no private key or API key appears in your transcript. Replace `<version>` with the exact version of `@usewisp/embed-server` in the project's lockfile.
+The human creates the Organization once, in one of two ways. **Agent:** do neither yourself, and do not read the key files or the API key. The human does it in their own browser or terminal, so no private key or API key appears in your transcript.
+
+**In the Console**, the simplest way: the human signs up at `https://embed.usewisp.io` and selects **Create an Organization**. They download `enrollment-key.pem` and `recovery-key.pem` before anything is sent, and copy the API key, which is shown once, to the secret store. The Console links itself to the new Organization. Wisp serves that page; the command below is for those who do not want their keys made in a served page.
+
+**With the command**, on a trusted machine. Replace `<version>` with the exact version of `@usewisp/embed-server` in the project's lockfile.
 
 ```sh
 npx @usewisp/embed-server@<version> init --name "<Organization name>"
@@ -63,14 +70,14 @@ npx @usewisp/embed-server@<version> init --name "<Organization name>"
 
 - Before it sends anything, the command prints the recovery private key once and asks the human to confirm that they stored it offline (or writes it to the file in `--recovery-out`). It then writes `enrollment-key.pem`, `recovery-key.pub` (the public key only) and a temporary file with the first API key's secret to `.wisp-embed`, each with mode 0600.
 - It sends a request signed by the enrollment key through the attested channel, with no credential. The secret travels sealed to the service's TEE. The service creates the Organization "pending approval", binds both public keys, and stores the first full-access API key as a verifier only.
-- The command writes `organization.json` (`{"organizationID", "serviceURL"}`) and `api-key` (`wek_…`), removes the temporary secret file, prints the enrollment key fingerprint, and stops. It does not wait for Wisp.
+- The command writes `organization.json` (`{"organizationID", "serviceURL"}`) and `api-key` (`wek_…`), removes the temporary secret file, and stops. It does not wait for Wisp.
 - If the answer is lost, the human runs the same command again in the same folder: it sends the same values and gets the same IDs. Other refusals: 409 `enrollmentKeyInUse`, 429 `tooManyOrganizationRequests`, 409 `requestReplayed`.
-- The human sends the fingerprint to Wisp over a channel they trust. Wisp compares it, sets the token limit, and approves or rejects. A request that Wisp does not approve within 30 days is deleted. Until the approval, the API key and the Members get 403 `organizationPendingApproval`; after it, the key works with no action.
+- Wisp reviews the request, sets the token limit, and approves or rejects. A request that Wisp does not approve within 30 days is deleted. Until the approval, the API key and the Members get 403 `organizationPendingApproval`; after it, the key works with no action.
 - The human copies `.wisp-embed/api-key` to the secret store, keeps the recovery private key offline, and keeps `enrollment-key.pem` on the trusted machine. Add `.wisp-embed` to `.gitignore`.
 
 The other `embed-server` commands read `.wisp-embed/enrollment-key.pem` and `.wisp-embed/organization.json`; `--private-key <file>` and `--organization <ID>` replace these files.
 
-The Console's **Choose an Organization** screen does the same in the browser, with keys the browser makes. The human downloads both key files before anything is sent, and the Console shows the API key once. Wisp serves that page; the command is for those who do not want to trust it.
+In both ways, the human then waits for Wisp's approval. An Organization made with the command is linked to the Console later (see [Link the Console and approve Members](#link-the-console-and-approve-members)).
 
 ## Step 2. Enroll a new key after a rotation (trusted machine)
 
@@ -103,6 +110,8 @@ npx @usewisp/embed-server@<version> recovery-key
 
 Create two Assistants with the same document except `name` and `allowedOrigins`, one for staging and one for production. Store both `assistantID`s in the backend's configuration. To change an Assistant later, change staging first, test, then apply the same change to production with `replaceAssistant`. There are no versions: keep the documents in the repository.
 
+A Member can also create and edit Assistants in the Console (**Assistants**, **New Assistant**). The Console does not show an Assistant's ID: read it with `GET /v1/assistants`. For local development, add the local origin, such as `http://localhost:3000`, to the staging Assistant's `allowedOrigins`.
+
 ## Step 4. Session Token endpoint (backend)
 
 Add `POST /api/wisp/session-token` (any path works) behind the project's existing authentication. It mints a token for the signed-in user and returns the **whole** minted object as JSON. Keep one `ServerClient` per process.
@@ -128,7 +137,7 @@ npx @usewisp/embed-server@<version> approve <keyID> --out <file>
 ```
 
 - The command reads the pending key from the service through the attested channel, not from the Console. It shows the key ID, the name, the reach, the requester (a Clerk user ID) and the dates, and asks for confirmation.
-- **Check the requester.** Anyone who can act as a Member can request a key: Members, Clerk administrators, Wisp through the Console's Clerk application, Clerk, and whoever serves the Console. The human approves only a key that a person they know requested.
+- **Check the requester.** The human approves only a key that a person they know requested.
 - On approval, the command signs the key ID, the decision, and the name and reach as shown. The service creates the secret only then, and returns it sealed to that machine: in a new file with mode 0600 with `--out`, or printed without it. Wisp and the Console never see it.
 - If the key changed after the command read it, the service answers 409 `pendingKeyChanged` and changes nothing. Run the command again.
 - `npx @usewisp/embed-server@<version> reject <keyID>` deletes the pending key.
@@ -393,6 +402,93 @@ function Chat(props: Pick<PanelProps, "confirmTask" | "createTask">) {
 }
 ```
 
+## More features
+
+Add only what the human asked for. The snippets are from the type-checked files `packages/server/examples/guideBackend.ts` and `packages/react/examples/guidePanels.tsx`.
+
+### A helper for backend calls
+
+```ts
+export async function call<Answer>(server: ServerClient, request: ServerRequest, ...statuses: number[]): Promise<Answer> {
+  const answer = await server.request(request);
+  if (!(answer instanceof Response)) {
+    throw new Error(`${request.method} ${request.path} failed: ${answer.failure}`);
+  }
+  if (!statuses.includes(answer.status)) {
+    const refusal = (await answer.json().catch(() => ({}))) as { error?: string };
+    throw new Error(`${request.method} ${request.path} failed with HTTP ${answer.status} ${refusal.error ?? ""}`);
+  }
+  if (answer.status === 204) {
+    return undefined as Answer;
+  }
+  return (await answer.json()) as Answer;
+}
+```
+
+### Knowledge Base
+
+Each Assistant has its own Knowledge Base: text, Markdown or HTML files of at most 5 MB, at most 1,000 files and 50 MB per Assistant. For each message the model gets the passages that fit, at most 10, or none when nothing fits well enough. Upload to the staging and the production Assistant both. A Member can upload in the Console too.
+
+```ts
+export async function uploadKnowledgeFile(server: ServerClient, assistantID: string, name: string, content: string): Promise<KnowledgeFile> {
+  const fileID = crypto.randomUUID();
+  const body = { name, mediaType: "text/markdown", content };
+  return call<KnowledgeFile>(server, { method: "PUT", path: `/v1/assistants/${assistantID}/knowledge-base/files/${fileID}`, body }, 202, 200);
+}
+```
+
+- `mediaType` is `text/plain`, `text/markdown` or `text/html`. The file starts in state `indexing` and becomes `indexed` or `failed`; list them with `GET /v1/assistants/{assistantID}/knowledge-base`.
+- The same `fileID` sent again changes nothing, so a failed request can be sent again. A file with the same name is a second file: delete the old one first.
+- Upload nothing that End Users may not read.
+
+### Page context
+
+A Contextual Update tells the model what the End User has open. The model reads it as data and does not answer it. It needs an open session and is at most 4 KB.
+
+```tsx
+export function usePageContext(text: string | undefined): void {
+  const { conversationID, sendContextualUpdate } = useConversation();
+  useEffect(() => {
+    if (!conversationID || !text) {
+      return;
+    }
+    sendContextualUpdate(text).catch((error: unknown) => console.warn("The Contextual Update was not sent", error));
+  }, [conversationID, text, sendContextualUpdate]);
+}
+```
+
+### Images
+
+`sendUserMessage(text, { images })` takes `File` or `Blob` objects: JPEG, PNG or WEBP, within the Assistant's `imageBytes` and `imagesPerMessage`, on a model that reads images. `useConversation().capabilities.images` gives the page these values. A refused message throws `InvalidMessage` (from `@usewisp/embed-sdk/messageImages`) with a `reason`: `imagesNotReadable`, `tooManyImages`, `imageTypeNotAllowed`, `imageTooLarge`, `imageTypeMismatch`, `imageTruncated`, `imageMalformed` or `textTooLong`. A stored image is read with `readImage(sequence, position)`, which gives a `Blob`.
+
+### History
+
+`listConversations({ cursor? })` gives pages of 20 Conversations with `conversationID`, `title`, `createdAt` and `lastMessageAt`. `startSession({ conversationID })` reopens one, and `deleteConversation(id)` deletes one.
+
+### Messages and Client Tool cards
+
+Each item of `messages` has a stable `key` and a `role`: `"user"` (`text`, `images`), `"assistant"` (`text`, and `failure` when the Turn failed) or `"tools"` (`calls`, each with `name`, `arguments` and, once it ended, `outcome.status`: `ok`, `error`, `declined`, `cancelled`, `timed_out` or `interrupted`). While an answer streams, show `reply` after the messages.
+
+### Usage and erasure
+
+```ts
+export async function readUsage(server: ServerClient): Promise<Usage> {
+  return call<Usage>(server, { method: "GET", path: "/v1/usage" }, 200);
+}
+
+export async function eraseEndUser(server: ServerClient, assistantIDs: string[], endUserID: string): Promise<number> {
+  let deleted = 0;
+  for (const assistantID of assistantIDs) {
+    const path = `/v1/assistants/${assistantID}/end-user-conversations/delete`;
+    const { deletedCount } = await call<{ deletedCount: number }>(server, { method: "POST", path, body: { endUserID } }, 200);
+    deleted += deletedCount;
+  }
+  return deleted;
+}
+```
+
+A send that meets a limit resolves `{ status: "limit", scope, retryAt }`, with `scope` being `endUserDay`, `organizationMonth` or `concurrentTurns`.
+
 ## Reference
 
 ### Packages and imports
@@ -404,10 +500,15 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 | `@usewisp/embed-server/enrollment` | `generateEnrollmentKeyPair()`, `enroll({ serviceURL, organizationID, privateKey, name? })`, `EnrollmentFailed` |
 | `@usewisp/embed-server/serverClient` | `createServerClient({ serviceURL, apiKey })` → `{ mintSessionToken({ assistantID, endUserID, promptVariables? }), request({ method, path, body? }), close() }`; `MintFailed` |
 | `@usewisp/embed-react/conversationProvider` | `ConversationProvider` props: `serviceURL`, `assistantID`, `getSessionToken`, `onMessage?`, `onStatusChange?`, `onError?` |
-| `@usewisp/embed-react/useConversation` | `status`, `retryAt`, `messages`, `reply`, `isReplying`, `startSession()`, `sendUserMessage(text, { images? })`, `sendContextualUpdate(text)`, `listConversations()`, `deleteConversation(id)`, `getID()`, `endSession()` |
+| `@usewisp/embed-react/useConversation` | `status`, `message`, `retryAt`, `messages`, `reply`, `isReplying`, `capabilities`, `conversationID`, `startSession({ conversationID? })`, `sendUserMessage(text, { images? })`, `sendContextualUpdate(text)`, `listConversations({ cursor? })`, `deleteConversation(id)`, `readImage(sequence, position)`, `getID()`, `endSession()` |
+| `@usewisp/embed-react/useConversationStatus` | `useConversationStatus()` → `{ status, message?, retryAt? }` |
+| `@usewisp/embed-react/useConversationControls` | `useConversationControls()` → the actions of `useConversation()` only |
 | `@usewisp/embed-react/useConversationClientTool` | `useConversationClientTool(name, async (args, { signal }) => result)` |
-| `@usewisp/embed-react/useDictation` | `status`, `text`, `start()`, `stop()`, `cancel()` |
+| `@usewisp/embed-react/useDictation` | `status`, `inputLevel`, `text`, `result`, `start()`, `stop()`, `cancel()` |
+| `@usewisp/embed-react/conversationStore` | The types `Message` and `MessageImage` |
 | `@usewisp/embed-sdk/toolRound` | `ToolDeclined` |
+| `@usewisp/embed-sdk/messageImages` | `InvalidMessage` |
+| `@usewisp/embed-sdk/client` | `createAssistantClient(...)`, the framework-free client for a frontend without React |
 | `@usewisp/embed-protocol/sessionToken` | `sessionTokenSchema`, `SessionToken` (`{ token, expiresIn, expiresAt? }`) |
 
 Service URL: `https://api.embed.usewisp.io`.
@@ -450,6 +551,10 @@ Service URL: `https://api.embed.usewisp.io`.
 | `GET /v1/api-keys` | `{ apiKeys: [{ keyID, name, assistantIDs, createdByMember, createdAt, lastUsedAt, state, pendingUntil }] }`; `state` is `active` or `pending`, and an expired pending key is not listed. `createdByMember` is the Clerk user ID of the Member who requested the key, or who requested the key it was created with, or `null`. A key from `init` or from enrollment is always `null` |
 | `POST /v1/api-keys` `{ name, assistantIDs? }` | 201 with `key`, shown once. From a Member in the Console: 202 with `state: "pending"` and `pendingUntil`, and no `key`; 409 `tooManyPendingKeys` at 20 pending keys |
 | `DELETE /v1/api-keys/{keyID}` | 204; also deletes a pending key |
+| `GET /v1/usage` | `{ month, organization: { monthlyTokenLimit, usedTokens, remainingTokens }, assistants: [{ assistantID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds }] }` |
+| `PUT /v1/assistants/{assistantID}/knowledge-base/files/{fileID}` `{ name, mediaType, content }` | 202 with the file in state `indexing`; 200 for a `fileID` already stored. 415 `unsupportedFormat`, 413 `fileTooLarge`, 409 `knowledgeBaseFull` |
+| `GET /v1/assistants/{assistantID}/knowledge-base` | `{ revision, files: [{ fileID, name, mediaType, bytes, state, passageCount, createdAt, updatedAt }] }` |
+| `DELETE /v1/assistants/{assistantID}/knowledge-base/files/{fileID}` | 204 |
 | `POST /v1/assistants/{assistantID}/end-user-conversations/search` `{ endUserID }` | Conversation IDs, dates and message counts; never content |
 | `POST /v1/assistants/{assistantID}/end-user-conversations/delete` `{ endUserID, conversationIDs? }` | `{ deletedCount }` |
 
@@ -478,9 +583,13 @@ Organization requests, the Console link, Member decisions, key approval and enro
 ### Limits to design for
 
 - A message is at most 16 KB of text.
+- A Turn lasts at most 5 minutes.
+- One message gets at most 8 rounds of Client Tool calls, with at most 16 calls in a round. A tool result over 32 KB is cut.
+- An image is at most 10 MB (2 MB by default), and a message holds at most 20 (5 by default).
+- A Contextual Update is at most 4 KB, and the model sees the latest 10.
 - A dictation clip is 0.5 seconds to 2 minutes and at most 4 MB.
 - A Session Token lives 15 minutes; the SDK renews it two minutes before expiry by calling `getSessionToken` again.
-- A deploy makes the service unavailable for about five minutes.
+- While the service is updated, requests can end `unavailable` for a few minutes.
 
 ## Before you say you are done
 
@@ -499,10 +608,11 @@ Check each line, and report the result to the human.
 - [ ] Staging and production use different Assistants, and the Assistant documents are in the repository.
 - [ ] The prompt template and every Prompt Variable hold nothing the End User may not read: no secret, internal URL, other user's data or confidential rule.
 - [ ] Every Client Tool result holds only what the model needs; no field the user may not see.
+- [ ] Every Knowledge Base file and every Contextual Update holds only what the End User may read.
 - [ ] The pages that host the panel load only scripts the human has approved; list them in your report.
 - [ ] No reply text reaches `dangerouslySetInnerHTML`, and no Markdown renderer loads images or resources from other origins.
 - [ ] Account deletion in the product also calls `end-user-conversations/delete` for each Assistant.
-- [ ] The human ran `init`, and the backend reads the API key from the secret store. After each `enroll`, the check (`checkOnlyKey`) ran and passed, or the human was told why not.
+- [ ] The human created the Organization, and the backend reads the API key from the secret store. After each `enroll`, the check (`checkOnlyKey`) ran and passed, or the human was told why not.
 - [ ] The human stored the recovery private key offline, or set a recovery key on an Organization created before `init`, or was told why it matters. `.wisp-embed` is in `.gitignore`.
 
 ## What not to claim

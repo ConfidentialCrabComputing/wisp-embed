@@ -1,0 +1,142 @@
+---
+description: "The React package: the provider, the useConversation hook, sessions, messages and streamed replies, and the rules the provider needs."
+sidebar_label: "The React panel"
+---
+
+# The React panel
+
+`@usewisp/embed-react` gives a provider and hooks. It ships no interface: you build the panel, the command bar or the button yourself. It works with React 18.3 and 19.
+
+```sh
+npm install @usewisp/embed-react @usewisp/embed-sdk @usewisp/embed-protocol
+```
+
+The packages have no root import. Import each name from its own path, as the examples do.
+
+## The smallest panel
+
+```tsx
+export function AssistantPanel(props: { endUserID: string; assistantID: string }) {
+  return (
+    <ConversationProvider key={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+      <Chat />
+    </ConversationProvider>
+  );
+}
+
+function Chat() {
+  const { messages, reply, isReplying, startSession, sendUserMessage, getID } = useConversation();
+  const [draft, setDraft] = useState("");
+
+  const send = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!getID()) {
+      startSession();
+    }
+    const text = draft;
+    setDraft("");
+    await sendUserMessage(text);
+  };
+
+  return (
+    <section>
+      {messages.map((message) => (
+        <p key={message.key}>{message.text}</p>
+      ))}
+      {isReplying && <p>{reply}</p>}
+      <form onSubmit={send}>
+        <textarea value={draft} onChange={(event) => setDraft(event.target.value)} />
+        <button type="submit" disabled={isReplying || draft.length === 0}>
+          Send
+        </button>
+      </form>
+    </section>
+  );
+}
+```
+
+The [quick start](quick-start.md#5-add-the-panel-to-your-frontend) has the same code with its imports and `getSessionToken`.
+
+## The provider
+
+`ConversationProvider` from `@usewisp/embed-react/conversationProvider`:
+
+| Prop | Meaning |
+|---|---|
+| `serviceURL` | `https://api.embed.usewisp.io` |
+| `assistantID` | The Assistant of this environment |
+| `getSessionToken` | An async function that asks your backend for a [Session Token](session-tokens.md) and returns the whole object |
+| `onMessage` | Optional. Called with `{ message, role, turnID? }` for each message the End User sends and each completed answer |
+| `onStatusChange` | Optional. Called with `{ status }` when the [status](statuses-and-errors.md) changes |
+| `onError` | Optional. Called with `(message, context?)` when an operation fails |
+
+Three rules:
+
+- **Remount the provider when the signed-in user changes**: `key={endUserID}`. Nothing then carries over from one user to the next.
+- **Keep it mounted while the user works.** Unmounting it closes the connection and stops a streaming reply.
+- **Never pass `verification="off"` in production.** It skips the check of the service, and the SDK accepts it only on `localhost`.
+
+## `useConversation()`
+
+From `@usewisp/embed-react/useConversation`, inside the provider.
+
+| State | Meaning |
+|---|---|
+| `messages` | The Conversation so far, ready to render |
+| `reply` | The text of the answer that is streaming now |
+| `isReplying` | `true` from a send until its answer ends |
+| `status`, `retryAt`, `message` | See [Statuses and errors](statuses-and-errors.md) |
+| `conversationID` | The open Conversation, or `undefined` |
+| `capabilities` | What this Assistant accepts: message size, [images](images.md), [dictation](dictation.md) |
+
+| Action | What it does |
+|---|---|
+| `startSession()` | Starts a new Conversation and returns its ID. It sends nothing: the first message creates the Conversation |
+| `startSession({ conversationID })` | Reopens a stored Conversation and loads its messages |
+| `sendUserMessage(text, { images? })` | Sends a message. Resolves with the Turn's outcome when the answer ends |
+| `sendContextualUpdate(text)` | Tells the model what the End User is doing. See [Page context](page-context.md) |
+| `listConversations({ cursor? })`, `deleteConversation(id)` | See [Conversation history](conversations.md) |
+| `readImage(sequence, position)` | Reads one stored image |
+| `endSession()` | Closes the open Conversation in the page. It stays stored |
+| `getID()` | The open Conversation's ID, or an empty string |
+
+Start a session before the first send: `sendUserMessage` and `sendContextualUpdate` throw without one.
+
+## Messages
+
+Each item of `messages` has a stable `key` and a `role`:
+
+| `role` | Fields | What it is |
+|---|---|---|
+| `"user"` | `text`, `images` | A message of the End User |
+| `"assistant"` | `text`, `failure?` | An answer. A failed Turn keeps the text streamed before the failure, with `failure` set to its reason |
+| `"tools"` | `text`, `calls`, `outstanding` | A round of Client Tool calls, with each call's name, arguments and outcome. See [Client Tools](client-tools.md#show-the-calls) |
+
+While an answer streams, show `reply` after the messages. When it ends, the answer is in `messages` and `reply` is empty.
+
+`sendUserMessage` resolves with one of three outcomes:
+
+| Outcome | Meaning |
+|---|---|
+| `{ status: "completed", text }` | The answer |
+| `{ status: "failed", reason, partialText? }` | The Turn failed. See [the reasons](statuses-and-errors.md#when-a-turn-fails) |
+| `{ status: "limit", scope, retryAt }` | A [limit](usage-and-limits.md) was reached |
+
+## Render replies safely
+
+Replies are Markdown, and the package does not render them. Show them as plain text, or render the Markdown **without raw HTML and without loading images or anything else from outside your own origins**. Links stay links that the user clicks. The reason is in the [integration requirements](integration-requirements.md#5-render-replies-without-raw-html-or-outside-resources).
+
+## Smaller hooks
+
+- `useConversationStatus()` from `@usewisp/embed-react/useConversationStatus`: only `{ status, message?, retryAt? }`. A component that shows a banner re-renders only when the status changes.
+- `useConversationControls()` from `@usewisp/embed-react/useConversationControls`: only the actions, which never change.
+- `useConversationClientTool(name, handler)`: see [Client Tools](client-tools.md).
+- `useDictation()`: see [Dictation](dictation.md).
+
+## Develop locally
+
+Serve your page on `localhost` and use the real service: add your local origin, such as `http://localhost:3000`, to the allowed origins of your staging Assistant.
+
+## Coming from `@elevenlabs/react`
+
+Names and shapes follow `@elevenlabs/react` where the idea is the same: `ConversationProvider`, `useConversation`, `startSession`, `sendUserMessage`, `sendContextualUpdate`, `useConversationClientTool`. The difference is that Wisp Embed is turn-based text, not a voice session: nothing runs between messages, and `messages`, `reply` and the history are kept for you.

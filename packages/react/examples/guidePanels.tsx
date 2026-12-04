@@ -1,0 +1,186 @@
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
+import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
+import { createAssistantClient } from "@usewisp/embed-sdk/client";
+import { InvalidMessage } from "@usewisp/embed-sdk/messageImages";
+import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
+import type { Message, MessageImage } from "@usewisp/embed-react/conversationStore";
+import { useConversation } from "@usewisp/embed-react/useConversation";
+import { useConversationControls } from "@usewisp/embed-react/useConversationControls";
+import { useConversationStatus } from "@usewisp/embed-react/useConversationStatus";
+
+/*
+ * The frontend snippets of the guides in docs/organizations, type-checked
+ * with this package.
+ */
+const serviceURL = "https://api.embed.usewisp.io";
+
+async function getSessionToken(): Promise<SessionToken> {
+  const response = await fetch("/api/wisp/session-token", { method: "POST", credentials: "same-origin" });
+  if (!response.ok) {
+    throw new Error(`Session Token request failed with HTTP ${response.status}`);
+  }
+  return sessionTokenSchema.parse(await response.json());
+}
+
+export function AssistantPanel(props: { endUserID: string; assistantID: string }) {
+  return (
+    <ConversationProvider key={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+      <Chat />
+    </ConversationProvider>
+  );
+}
+
+function Chat() {
+  const { messages, reply, isReplying, startSession, sendUserMessage, getID } = useConversation();
+  const [draft, setDraft] = useState("");
+
+  const send = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!getID()) {
+      startSession();
+    }
+    const text = draft;
+    setDraft("");
+    await sendUserMessage(text);
+  };
+
+  return (
+    <section>
+      {messages.map((message) => (
+        <p key={message.key}>{message.text}</p>
+      ))}
+      {isReplying && <p>{reply}</p>}
+      <form onSubmit={send}>
+        <textarea value={draft} onChange={(event) => setDraft(event.target.value)} />
+        <button type="submit" disabled={isReplying || draft.length === 0}>
+          Send
+        </button>
+      </form>
+    </section>
+  );
+}
+
+export function usePageContext(text: string | undefined): void {
+  const { conversationID, sendContextualUpdate } = useConversation();
+  useEffect(() => {
+    if (!conversationID || !text) {
+      return;
+    }
+    sendContextualUpdate(text).catch((error: unknown) => console.warn("The Contextual Update was not sent", error));
+  }, [conversationID, text, sendContextualUpdate]);
+}
+
+export function useSendWithImages(): (text: string, images: File[]) => Promise<string | undefined> {
+  const { sendUserMessage } = useConversationControls();
+  return async (text, images) => {
+    try {
+      await sendUserMessage(text, { images });
+      return undefined;
+    } catch (error) {
+      if (error instanceof InvalidMessage) {
+        return error.reason;
+      }
+      throw error;
+    }
+  };
+}
+
+export function StoredImage({ image }: { image: MessageImage & { sequence: number } }) {
+  const { readImage } = useConversationControls();
+  const [url, setURL] = useState<string>();
+  useEffect(() => {
+    let created: string | undefined;
+    let current = true;
+    readImage(image.sequence, image.position).then(
+      (blob) => {
+        if (current) {
+          created = URL.createObjectURL(blob);
+          setURL(created);
+        }
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+      if (created) {
+        URL.revokeObjectURL(created);
+      }
+    };
+  }, [readImage, image.sequence, image.position]);
+  return <img src={url} alt="Attached image" />;
+}
+
+export function History() {
+  const { listConversations, startSession, deleteConversation } = useConversationControls();
+  const [page, setPage] = useState<ConversationPage>();
+  useEffect(() => {
+    listConversations().then(setPage, () => undefined);
+  }, [listConversations]);
+  return (
+    <ul>
+      {page?.conversations.map((conversation) => (
+        <li key={conversation.conversationID}>
+          <button type="button" onClick={() => startSession({ conversationID: conversation.conversationID })}>
+            {conversation.title ?? "New conversation"}
+          </button>
+          <button type="button" onClick={() => void deleteConversation(conversation.conversationID)}>
+            Delete
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function MessageRow({ message }: { message: Message }) {
+  if (message.role !== "tools") {
+    return <p>{message.text}</p>;
+  }
+  return (
+    <ul>
+      {message.calls.map((call) => (
+        <li key={call.callID}>
+          {call.name}: {call.outcome?.status ?? "running"}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function StatusNotice() {
+  const { status, retryAt } = useConversationStatus();
+  if (status === "attestation_failed") {
+    return <p>The assistant could not verify its server and stopped. Reload the page to try again.</p>;
+  }
+  if (status === "limit") {
+    return <p>You reached the usage limit. Try again after {retryAt}.</p>;
+  }
+  if (status === "unavailable") {
+    return <p>The assistant is unavailable right now. Try again in a moment.</p>;
+  }
+  return null;
+}
+
+export async function askOnce(assistantID: string, question: string, lookUpOrder: (orderID: string, signal: AbortSignal) => Promise<unknown>): Promise<string> {
+  const client = createAssistantClient({ serviceURL, assistantID, getSessionToken });
+  client.registerTool("lookUpOrder", async (args, { signal }) => lookUpOrder(String(args.orderID), signal));
+  try {
+    const conversation = client.startConversation();
+    const outcome = await conversation.sendMessage(question, {
+      onEvent: (event) => {
+        if (event.kind === "text.delta") {
+          console.log(event.text);
+        }
+      },
+    });
+    if (outcome.status !== "completed") {
+      throw new Error(`The Turn ended ${outcome.status}`);
+    }
+    return outcome.text;
+  } finally {
+    client.close();
+  }
+}

@@ -5,7 +5,37 @@ import { URL } from "node:url";
 
 const siteURL = "https://docs.embed.usewisp.io";
 const contentDirectory = new URL("../../../docs/organizations/", import.meta.url);
-const readingOrder = ["index", "agent-guide", "quick-start", "integration-requirements", "guarantee"];
+const readingOrder = [
+  "index",
+  "agent-guide",
+  "concepts",
+  "quick-start",
+  "organization",
+  "console",
+  "members",
+  "api-keys",
+  "key-recovery",
+  "assistants",
+  "session-tokens",
+  "react",
+  "client-tools",
+  "knowledge-base",
+  "page-context",
+  "images",
+  "dictation",
+  "conversations",
+  "statuses-and-errors",
+  "usage-and-limits",
+  "javascript-sdk",
+  "go-live",
+  "integration-requirements",
+  "security",
+  "guarantee",
+  "assistant-document",
+  "api",
+  "cli",
+  "limits",
+];
 
 function built(path) {
   return readFileSync(new URL(`../build/${path}`, import.meta.url), "utf8");

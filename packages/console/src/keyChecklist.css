@@ -51,9 +51,7 @@
   border-radius: 50%;
   height: 20px;
   position: relative;
-  transition:
-    background-color 150ms ease-out,
-    border-color 150ms ease-out;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
   width: 20px;
 }
 .key-checklist li[data-done] .key-check {

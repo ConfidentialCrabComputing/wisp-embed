@@ -13,9 +13,7 @@
   min-width: 112px;
   padding: 0 10px 0 12px;
   text-align: left;
-  transition:
-    border-color 150ms ease-out,
-    box-shadow 150ms ease-out;
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
 }
 .select-trigger:hover:not(:disabled) {
   border-color: #d6d4cf;

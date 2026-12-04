@@ -63,5 +63,5 @@ const dictate = async () => {
 
 - A clip is half a second to 2 minutes. Recording stops by itself just before 2 minutes.
 - Audio and transcripts are never stored. Usage shows only the seconds dictated, and they count against no token limit.
-- When the dictation provider is down, dictation fails and the End User types. There is no second provider.
+- When the dictation provider is down, dictation fails and the End User types.
 - **Only this dictation has the Wisp Embed guarantee.** A voice call or a speech feature that you run on another provider does not: do not present it as if it did.

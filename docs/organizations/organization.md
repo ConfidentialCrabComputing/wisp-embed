@@ -57,7 +57,6 @@ Wisp must approve the new Organization before it works. Wisp reviews the request
 
 - Until then, the API key and the Console answer 403 `organizationPendingApproval`.
 - After the approval, the API key works with no action from you.
-- Wisp deletes a request that it does not approve within 30 days.
 
 ## Next
 

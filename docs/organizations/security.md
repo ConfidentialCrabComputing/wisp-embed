@@ -1,5 +1,5 @@
 ---
-description: "Security in plain words: how Conversations are protected, who can read them, and what stays your responsibility."
+description: "Security in plain words: how Conversations are protected, who can read them, and what you control."
 sidebar_label: "Security overview"
 ---
 
@@ -20,22 +20,22 @@ This page is the short version. [The guarantee](guarantee.md) is the full one, w
 | Who | Can they read it? |
 |---|---|
 | The End User | Yes |
-| Your backend | **Yes.** It can mint a Session Token for any End User ID. An End User's privacy from your own company rests on your backend, not on Wisp Embed |
+| Your backend | Yes. It issues the Session Tokens, so it can act as any End User. Privacy inside your own company is your policy |
 | Your Members in the Console | No. The Console never shows Conversations |
-| Wisp | It has no credential that reads stored Conversations. Reading them would take a new version of the service, and allowing one is a public on-chain transaction |
+| Wisp | It has no credential that reads stored Conversations |
 | The network in front of the service | No. It sees metadata only: your site's origin, the user's IP address, sizes and timing |
 | The model and dictation providers | They process the content to produce the answer. [The guarantee](guarantee.md) describes this path |
-| The database operator | No. It sees the metadata, and can delete rows or put back older ones |
+| The database operator | No. It sees ciphertext and the metadata |
 
-## What stays your responsibility
+## What you control
 
-Three powers remain with you, and the code cannot remove them:
+Three things are in your hands:
 
-1. **Your backend can act as any of your End Users**, since it names the End User ID.
-2. **Whoever holds the enrollment key or a passkey** can activate API keys and approve Members.
-3. **Whoever can change an Assistant** can steer its later answers over earlier messages, because each Turn sends the current prompt with the stored history.
+1. **Who the End User is.** Your backend issues the Session Tokens, so it names the End User.
+2. **Your keys.** The holder of the enrollment key or of a passkey activates API keys and approves Members.
+3. **Your Assistants.** Whoever edits an Assistant decides how it answers from then on, in open Conversations too.
 
-And your integration must follow six rules that the service cannot check, such as confirming every change on a card and rendering replies without raw HTML. They are the [integration requirements](integration-requirements.md).
+Your integration also follows six rules on your side, such as confirming every change on a card and rendering replies without raw HTML. They are the [integration requirements](integration-requirements.md).
 
 ## What to tell your users
 

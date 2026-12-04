@@ -17,7 +17,7 @@ sidebar_label: "Statuses and errors"
 | `error` | The last operation failed. `message` holds the code | Show it, and let the user try again |
 | `limit` | A usage limit was reached | Say so, and disable Send until `retryAt` |
 | `unavailable` | The service could not be reached right now | Say so. Disable Send until `retryAt` when it is set. The next send tries again |
-| `attestation_failed` | The SDK could not verify the service, and stopped for good | Tell the user and offer a page reload. Never offer a way around it |
+| `attestation_failed` | The SDK could not verify the service, and stopped until the page reloads | Tell the user and offer a page reload, nothing else |
 
 ```tsx
 export function StatusNotice() {
@@ -93,4 +93,4 @@ The codes of dictation are on the [Dictation](dictation.md#refusals) page, and t
 
 **Everything is `unavailable` for a few minutes.** The service is being updated; the next request tries again. A reply that was streaming is not resent: the SDK shows what was stored.
 
-**`attestation_failed` right after a deploy.** In a short window a browser can still hold the previous release's data. A reload fixes it.
+**`attestation_failed` right after a service update.** The browser still holds the previous release's data. A reload fixes it.

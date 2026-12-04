@@ -99,7 +99,7 @@ function find(text: string | RegExp, timeout = 10_000): Promise<HTMLElement> {
 }
 
 async function choose(name: string, content: string, type = ""): Promise<void> {
-  fireEvent.change(await screen.findByLabelText("File to upload"), {
+  fireEvent.change(await screen.findByLabelText("Files to upload"), {
     target: { files: [new File([content], name, { type })] },
   });
 }

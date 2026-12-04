@@ -22,10 +22,15 @@ export interface KnowledgeTarget {
   assistantID: string;
 }
 
-interface Selected {
-  upload: KnowledgeUpload;
+type Phase =
+  "ready" | "busy" | "unknown" | "retry" | "unresolved" | "done" | "refused";
+
+interface Item {
+  name: string;
   fileID: string;
-  phase: "ready" | "retry" | "busy" | "unresolved";
+  upload?: KnowledgeUpload;
+  phase: Phase;
+  message?: string;
 }
 
 export interface KnowledgeUploadFormProps {
@@ -35,10 +40,19 @@ export interface KnowledgeUploadFormProps {
   onMessage: (message: string | undefined) => void;
 }
 
+const statusOf: Partial<Record<Phase, string>> = {
+  ready: "Ready to upload",
+  busy: "Uploading…",
+  unknown: "Checking…",
+  retry: uploadNotStored,
+  unresolved: uploadUnresolved,
+};
+
 /**
- * Sends one selected file with a fileID chosen when the file is selected. An
- * unknown outcome never sends again by itself: the list is read, and the
- * Member retries with the same fileID or checks the list again.
+ * Sends the selected files one after another, each with a fileID chosen when
+ * it is selected. An unknown outcome never sends again by itself: after the
+ * batch the list is read once, and the Member retries the files it lacks with
+ * the same fileIDs, or checks the list again.
  */
 export function KnowledgeUploadForm({
   target,
@@ -46,150 +60,186 @@ export function KnowledgeUploadForm({
   onUploaded,
   onMessage,
 }: KnowledgeUploadFormProps) {
-  const [selected, setSelected] = useState<Selected>();
+  const [items, setItems] = useState<Item[]>([]);
   const busy = useRef(false);
   const selections = useRef(0);
-  const input = useRef<HTMLInputElement>(null);
 
-  function clearSelection(): void {
-    setSelected(undefined);
-    if (input.current) {
-      input.current.value = "";
-    }
+  function patch(fileID: string, change: Partial<Item>): void {
+    setItems((current) =>
+      current.map((item) => {
+        if (item.fileID !== fileID) {
+          return item;
+        }
+        return { ...item, ...change };
+      }),
+    );
   }
 
-  async function choose(file: File | undefined): Promise<void> {
+  async function choose(files: File[]): Promise<void> {
     const chosenFor = target();
-    if (!file || !chosenFor) {
+    if (files.length === 0 || !chosenFor) {
       return;
     }
     selections.current += 1;
     const selection = selections.current;
-    setSelected(undefined);
+    setItems([]);
     onMessage(undefined);
-    const prepared = await prepareUpload(file);
+    const prepared = await Promise.all(files.map(prepareUpload));
     if (target() !== chosenFor || selections.current !== selection) {
       return;
     }
-    if (prepared.kind === "refused") {
-      clearSelection();
-      onMessage(prepared.message);
-      return;
-    }
-    setSelected({
-      upload: prepared.upload,
-      fileID: crypto.randomUUID(),
-      phase: "ready",
-    });
+    setItems(
+      prepared.map((result, index): Item => {
+        const name = files[index]?.name ?? "";
+        const fileID = crypto.randomUUID();
+        if (result.kind === "refused") {
+          return { name, fileID, phase: "refused", message: result.message };
+        }
+        return { name, fileID, upload: result.upload, phase: "ready" };
+      }),
+    );
   }
 
   async function reconcile(
     sentTo: KnowledgeTarget,
-    { upload, fileID }: Selected,
+    unknown: Item[],
   ): Promise<void> {
-    setSelected({ upload, fileID, phase: "busy" });
+    for (const item of unknown) {
+      patch(item.fileID, { phase: "unknown" });
+    }
     const listed = await read(sentTo);
     if (listed.kind === "superseded" || target() !== sentTo) {
       return;
     }
-    if (listed.kind !== "ok") {
-      setSelected({ upload, fileID, phase: "unresolved" });
-      onMessage(uploadUnresolved);
-      return;
+    for (const item of unknown) {
+      if (listed.kind !== "ok") {
+        patch(item.fileID, { phase: "unresolved" });
+      } else if (listed.value.files.some((f) => f.fileID === item.fileID)) {
+        patch(item.fileID, {
+          phase: "done",
+          message: `The service confirmed the upload of ${item.name}.`,
+        });
+      } else {
+        patch(item.fileID, { phase: "retry" });
+      }
     }
-    if (listed.value.files.some((file) => file.fileID === fileID)) {
-      clearSelection();
-      onMessage(`The service confirmed the upload of ${upload.name}.`);
-      return;
-    }
-    setSelected({ upload, fileID, phase: "retry" });
-    onMessage(uploadNotStored);
   }
 
-  async function send(
-    sentTo: KnowledgeTarget,
-    chosen: Selected,
-  ): Promise<void> {
-    setSelected({ ...chosen, phase: "busy" });
-    const outcome = await sentTo.api.uploadFile(
-      sentTo.assistantID,
-      chosen.fileID,
-      chosen.upload,
-    );
-    if (target() !== sentTo) {
-      return;
+  async function send(sentTo: KnowledgeTarget, chosen: Item[]): Promise<void> {
+    const unknown: Item[] = [];
+    for (const item of chosen) {
+      if (!item.upload) {
+        continue;
+      }
+      patch(item.fileID, { phase: "busy" });
+      const outcome = await sentTo.api.uploadFile(
+        sentTo.assistantID,
+        item.fileID,
+        item.upload,
+      );
+      if (target() !== sentTo) {
+        return;
+      }
+      if (outcome.kind === "unknown") {
+        unknown.push(item);
+        patch(item.fileID, { phase: "unknown" });
+      } else if (outcome.kind === "ok") {
+        patch(item.fileID, {
+          phase: "done",
+          message: uploadedMessage(outcome.value),
+        });
+        onUploaded(sentTo, outcome.value);
+      } else {
+        patch(item.fileID, {
+          phase: "refused",
+          message: uploadRefusal(outcome),
+        });
+      }
     }
-    if (outcome.kind === "unknown") {
-      await reconcile(sentTo, chosen);
-      return;
+    if (unknown.length > 0) {
+      await reconcile(sentTo, unknown);
     }
-    clearSelection();
-    if (outcome.kind === "ok") {
-      onMessage(uploadedMessage(outcome.value));
-      onUploaded(sentTo, outcome.value);
-      return;
-    }
-    onMessage(uploadRefusal(outcome));
   }
 
   async function run(
-    work: (sentTo: KnowledgeTarget, chosen: Selected) => Promise<void>,
+    phases: Phase[],
+    work: (sentTo: KnowledgeTarget, chosen: Item[]) => Promise<void>,
   ): Promise<void> {
     const sentTo = target();
-    if (!sentTo || !selected || busy.current) {
+    const chosen = items.filter((item) => phases.includes(item.phase));
+    if (!sentTo || chosen.length === 0 || busy.current) {
       return;
     }
     busy.current = true;
     onMessage(undefined);
-    await work(sentTo, selected);
+    await work(sentTo, chosen);
     busy.current = false;
   }
 
-  const phase = selected?.phase;
+  const has = (phase: Phase) => items.some((item) => item.phase === phase);
+  const working = has("busy") || has("unknown");
+  const locked = working || has("unresolved");
   let label = "Upload";
-  if (phase === "retry") {
-    label = "Upload again";
-  } else if (phase === "busy") {
+  if (working) {
     label = "Uploading…";
+  } else if (has("retry") && !has("ready")) {
+    label = "Upload again";
   }
   let chosenName = "No file chosen";
-  if (selected) {
-    chosenName = selected.upload.name;
+  if (items.length === 1) {
+    chosenName = items[0]?.name ?? "";
+  } else if (items.length > 1) {
+    chosenName = `${items.length} files chosen`;
   }
   return (
     <div className="upload-card">
-      <span className="upload-label">File to upload</span>
+      <span className="upload-label">Files to upload</span>
       <div>
         <label className="file-input">
           <input
-            ref={input}
             type="file"
-            aria-label="File to upload"
+            multiple
+            aria-label="Files to upload"
             accept={acceptedFiles}
-            disabled={phase === "busy" || phase === "unresolved"}
-            onChange={(event) => void choose(event.target.files?.[0])}
+            disabled={locked}
+            onChange={(event) => {
+              const files = [...(event.target.files ?? [])];
+              // Cleared so that choosing the same file again is a change.
+              event.target.value = "";
+              void choose(files);
+            }}
           />
-          <span className="outline-button">Choose file</span>
+          <span className="outline-button">Choose files</span>
           <span>{chosenName}</span>
         </label>
         <button
           type="button"
           className="cta-button"
-          disabled={phase !== "ready" && phase !== "retry"}
-          onClick={() => void run(send)}
+          disabled={locked || (!has("ready") && !has("retry"))}
+          onClick={() => void run(["ready", "retry"], send)}
         >
           {label}
         </button>
-        {phase === "unresolved" && (
+        {has("unresolved") && !working && (
           <button
             type="button"
             className="quiet"
-            onClick={() => void run(reconcile)}
+            onClick={() => void run(["unresolved"], reconcile)}
           >
             Check again
           </button>
         )}
       </div>
+      {items.length > 0 && (
+        <ul className="upload-list" aria-label="Chosen files">
+          {items.map((item) => (
+            <li key={item.fileID} className={`upload-${item.phase}`}>
+              <span className="upload-name">{item.name}</span>
+              <span>{item.message ?? statusOf[item.phase]}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

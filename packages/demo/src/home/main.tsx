@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { cases } from "../cases.js";
 import type { DemoCase } from "../cases.js";
 import { loadConfig } from "../demoConfig.js";
+import { homeURL } from "../site.js";
 import askArrow from "./assets/ask-arrow.svg";
 import askGlow from "./assets/ask-glow.webp";
 import chevron from "./assets/chevron-prev.svg";
@@ -160,7 +161,7 @@ function Header({ demo }: { demo: string }) {
   }, []);
   return (
     <header className="siteHeader" data-scrolled={scrolled || undefined}>
-      <a className="brand" href="/" aria-label="Wisp Embed">
+      <a className="brand" href={homeURL} aria-label="Wisp Embed">
         <img src={wispLogo} alt="" />
         <span>Embed</span>
       </a>

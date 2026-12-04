@@ -1,6 +1,7 @@
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 
-export const configRoute = "/api/config";
+/* Under /embed, as the built files are: that is the part of this site the main site passes on, so the main page reaches both from usewisp.io/embed. */
+export const configRoute = "/embed/api/config";
 export const sessionTokenRoute = "/api/session-token";
 
 /* What the page's backend tells the page. `verification: "off"` only comes from the local stack (pnpm demo). */

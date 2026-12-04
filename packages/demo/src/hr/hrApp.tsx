@@ -1,6 +1,7 @@
 /* Fernhill People: who is signed in, their leave, the handbook, and the chat docked on the right. */
 import type { ReactNode } from "react";
 import { RichText } from "../assistant/richText.js";
+import { homeURL } from "../site.js";
 import { balanceOf, dayFromNow, inProbation, people, probationEnd, requestsOf, showPolicy, signInAs, tenureText, usePortal, withdrawRequest } from "./hr.js";
 import type { LeaveRequest, Person } from "./hr.js";
 import { dayText } from "./hrCase.js";
@@ -103,14 +104,14 @@ export function HrApp({ chat }: { chat: ReactNode }) {
   return (
     <div className="fh">
       <header className="fhTop">
-        <a className="fhBrand" href="/" title="All demos">
+        <a className="fhBrand" href={homeURL} title="All demos">
           fernhill<i>people</i>
         </a>
         <span className="fhAs">Signed in as</span>
         {people.map((candidate) => (
           <PersonButton key={candidate.key} person={candidate} on={candidate.key === person.key} />
         ))}
-        <a className="fhAll" href="/">
+        <a className="fhAll" href={homeURL}>
           ← All demos
         </a>
       </header>

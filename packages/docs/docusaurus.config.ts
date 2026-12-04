@@ -97,13 +97,9 @@ const config: Config = {
     navbar: {
       title: "Embed",
       logo: { alt: "Wisp", src: "img/wisp-wordmark-ink.svg", srcDark: "img/wisp-wordmark-cream.svg" },
-      items: [
-        { type: "docSidebar", sidebarId: "embedSidebar", label: "Docs", position: "left" },
-        { href: "pathname:///llms.txt", label: "llms.txt", position: "right", className: "navbar__link--wisp-cta" },
-        { href: "https://docs.usewisp.io", label: "Wisp docs", position: "right" },
-      ],
+      items: [{ href: "https://docs.usewisp.io", label: "Wisp docs", position: "right" }],
     },
-    footer: { style: "light", copyright: `Copyright © ${new Date().getFullYear()} Wisp` },
+    footer: { style: "light", links: [{ label: "llms.txt", href: "pathname:///llms.txt" }], copyright: `Copyright © ${new Date().getFullYear()} Wisp` },
     prism: { theme: prismThemes.github, darkTheme: prismThemes.vsDark },
   } satisfies Preset.ThemeConfig,
 };

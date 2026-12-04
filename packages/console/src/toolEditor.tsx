@@ -16,7 +16,6 @@ export function ToolEditor({
   onRemove: () => void;
 }) {
   const field = (name: string) => errors[`clientTools.${index}.${name}`];
-  const number = index + 1;
   const [opened, setOpened] = useState(tool.name === "");
   return (
     <details
@@ -25,10 +24,10 @@ export function ToolEditor({
       onToggle={(event) => setOpened(event.currentTarget.open)}
     >
       <summary>
-        <span>Client Tool {number}</span>
+        <span>{tool.name || "New tool"}</span>
       </summary>
       <div className="tool-body">
-        <Field label={`Tool ${number} name`} error={field("name")}>
+        <Field label="Name" error={field("name")}>
           <input
             value={tool.name}
             onChange={(event) =>
@@ -36,10 +35,7 @@ export function ToolEditor({
             }
           />
         </Field>
-        <Field
-          label={`Tool ${number} timeout (seconds)`}
-          error={field("timeoutSeconds")}
-        >
+        <Field label="Timeout (seconds)" error={field("timeoutSeconds")}>
           <input
             type="number"
             min="1"
@@ -50,10 +46,7 @@ export function ToolEditor({
             }
           />
         </Field>
-        <Field
-          label={`Tool ${number} description`}
-          error={field("description")}
-        >
+        <Field label="Description" error={field("description")}>
           <textarea
             value={tool.description}
             onChange={(event) =>
@@ -61,10 +54,7 @@ export function ToolEditor({
             }
           />
         </Field>
-        <Field
-          label={`Tool ${number} parameters (JSON Schema)`}
-          error={field("parameters")}
-        >
+        <Field label="Parameters (JSON Schema)" error={field("parameters")}>
           <textarea
             className="code"
             spellCheck={false}
@@ -75,7 +65,7 @@ export function ToolEditor({
           />
         </Field>
         <button type="button" className="quiet" onClick={onRemove}>
-          Remove tool {number}
+          Remove tool
         </button>
       </div>
     </details>

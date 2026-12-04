@@ -49,6 +49,8 @@ export interface ConsoleSidebarProps {
   route: Route;
   navigate: (route: Route) => void;
   operator?: boolean;
+  /** Receives the element under the Assistants item that the workspace fills with its list. */
+  assistantSlot?: (element: HTMLElement | null) => void;
 }
 
 function sidebarView(route: Route): SidebarView {
@@ -69,6 +71,7 @@ export function ConsoleSidebar({
   route,
   navigate,
   operator = false,
+  assistantSlot,
 }: ConsoleSidebarProps) {
   const { organization, membership } = useOrganization();
   const { userMemberships, setActive } = useOrganizationList({
@@ -196,14 +199,18 @@ export function ConsoleSidebar({
       <InvitationNotices />
       <nav className="sidebar-nav" aria-label="Console">
         {items.map((item) => (
-          <button
-            key={item.view}
-            aria-current={currentPage(active === item.view)}
-            onClick={() => navigate({ view: item.view })}
-          >
-            <img src={item.icon} alt="" />
-            {item.label}
-          </button>
+          <div key={item.view} className="nav-group">
+            <button
+              aria-current={currentPage(active === item.view)}
+              onClick={() => navigate({ view: item.view })}
+            >
+              <img src={item.icon} alt="" />
+              {item.label}
+            </button>
+            {item.view === "assistants" && active === "assistants" && (
+              <div ref={assistantSlot} />
+            )}
+          </div>
         ))}
       </nav>
       <div

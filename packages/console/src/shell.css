@@ -160,6 +160,8 @@ textarea {
 .sidebar-nav {
   display: grid;
   gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
 }
 .sidebar-nav button {
   align-items: center;

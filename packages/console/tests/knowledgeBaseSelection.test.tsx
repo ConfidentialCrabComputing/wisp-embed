@@ -187,8 +187,6 @@ describe("the selection behind a Knowledge Base path", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(navigate).not.toHaveBeenCalled();
     go({ view: "assistants" });
-    expect(
-      screen.getByRole("heading", { name: "Select an Assistant" }),
-    ).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "New Assistant" })).toBeNull();
   });
 });

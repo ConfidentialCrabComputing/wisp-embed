@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AssistantWidget } from "../assistant/assistantWidget.js";
-import { loadCase } from "../demoConfig.js";
+import { loadCase } from "../loadCase.js";
 import type { CaseConnection } from "../demoConfig.js";
 import type { WidgetCase } from "../assistant/widgetCase.js";
 import { people, usePortal } from "./hr.js";

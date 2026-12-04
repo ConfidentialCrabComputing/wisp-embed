@@ -15,6 +15,7 @@
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 64px;
 }
 
 body {
@@ -30,6 +31,8 @@ body {
   --button: #edece8;
   --brand: #ffc16d;
   --brand-ink: #ea8d10;
+  --line: #edece8;
+  --stroke: #e4e3df;
   --gutter: clamp(20px, 8.33vw, 120px);
   --mono: "jetBrainsMono", ui-monospace, monospace;
   --float: 0 1px 3px rgba(28, 27, 25, 0.06), 0 8px 24px -8px rgba(28, 27, 25, 0.12);
@@ -46,6 +49,7 @@ body {
 .home h1,
 .home h2,
 .home h3,
+.home h4,
 .home p,
 .home ul,
 .home ol {
@@ -84,7 +88,7 @@ body {
 
 .hero {
   position: relative;
-  padding-bottom: 41px;
+  padding: 64px 0 41px;
 }
 
 .heroBackground,
@@ -119,12 +123,17 @@ body {
   translate: -50% 0;
 }
 
+/* The glows are blurred ellipses drawn ahead of time at a fraction of their size: a blur that wide costs most of the page's painting when the browser draws it. */
 .backgroundTop .glow {
   top: -1168px;
+  width: 2009.6px;
+  height: 1798.4px;
 }
 
 .backgroundBottom .glow {
   top: -96px;
+  width: 1814.4px;
+  height: 1392px;
 }
 
 /* Hairlines every 74px, fading away from the edge they start at. */
@@ -164,16 +173,26 @@ body {
   background: linear-gradient(rgba(252, 252, 250, 0), #fcfcfa);
 }
 
+/* The bar stays at the top of the window; the padding keeps what is in it within 1440px. */
 .siteHeader {
-  position: relative;
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
   box-sizing: border-box;
-  max-width: 1440px;
   height: 64px;
-  margin: 0 auto;
-  padding: 0 var(--gutter);
+  padding: 0 max(var(--gutter), 50% - 600px);
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* The hero's background shows through the bar; below it the bar needs its own. */
+.siteHeader[data-scrolled] {
+  background: var(--background);
+  box-shadow: 0 1px 0 var(--line);
 }
 
 .brand {
@@ -193,6 +212,12 @@ body {
   gap: 32px;
   font-size: 13.8px;
   line-height: 20px;
+}
+
+.navGithub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .headerButton {
@@ -457,127 +482,445 @@ body {
   line-height: 29px;
 }
 
-/* How it works */
+/* What a user could ask */
 
-.flow {
+.section.ask {
+  position: relative;
+  padding-top: clamp(80px, 8.33vw, 120px);
+}
+
+.askGlow {
+  position: absolute;
+  top: 90px;
+  left: 100px;
+  width: 1040px;
+  height: 700px;
+  pointer-events: none;
+}
+
+.ask .heading,
+.asks {
+  position: relative;
+}
+
+.ask .heading {
+  max-width: none;
+}
+
+.asks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.askCard {
   display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 28px 24px 28px 28px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow:
+    0 12px 32px -8px rgba(28, 27, 25, 0.05),
+    0 1px 2px rgba(28, 27, 25, 0.04);
+  transition: border-color 0.15s;
+}
+
+.askCard:hover,
+.askCard:focus-visible {
+  border-color: var(--brand);
+}
+
+.askAvatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  background: var(--brand);
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.askCopy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
 }
 
-.flow > .beat {
-  flex: 0 0 358px;
-  margin: 28px 0 14px;
-  background: var(--field);
+.askQuote {
+  font-weight: 500;
+  font-size: 21px;
+  line-height: 28px;
+  letter-spacing: -0.3px;
 }
 
-.beat {
+.askCopy .tag {
+  padding: 4px 10px;
+  line-height: normal;
+}
+
+/* Features: the copy beside a picture of it in a product */
+
+.section.features {
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
-  height: 264px;
-  padding: 22px 24px 24px;
-  border-radius: 16px;
-  background: var(--background);
+  gap: clamp(72px, 8.33vw, 120px);
+  padding-top: 80px;
+  padding-bottom: 0;
 }
 
-.beatLabel {
+.feature {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: clamp(40px, 6.67vw, 96px);
+}
+
+.feature[data-flipped] .featureCopy {
+  order: 1;
+}
+
+.featureCopy h2 {
+  margin-bottom: 16px;
+  font-weight: 500;
+  font-size: clamp(30px, 3.6vw, 40px);
+  line-height: 1.2;
+  letter-spacing: -1px;
+}
+
+.featureCopy p {
   color: var(--text-secondary);
-  font: 12px var(--mono);
-  letter-spacing: 0.96px;
-  text-transform: uppercase;
+  font-size: 19px;
+  line-height: 29px;
 }
 
-.illo {
-  position: relative;
-  width: 240px;
-  margin: auto;
+.mock {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  line-height: 22px;
 }
 
-.illo img {
-  display: block;
+.mock b {
+  font-weight: 600;
 }
 
-.illoAsk,
-.illoCall {
-  position: absolute;
-  translate: -50% -50%;
-  white-space: nowrap;
+.mock code {
+  font: 13px/18px var(--mono);
 }
 
-.illoAsk {
-  top: 39px;
-  left: 128px;
+.mockHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  line-height: 20px;
+}
+
+.privatePill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--button);
+  color: var(--text-secondary);
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.mock .mockBubble {
+  align-self: flex-end;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: var(--text);
+  color: var(--background);
+}
+
+.mockBox {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f7f7f5;
+}
+
+.fetched {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.fetchedHeader,
+.fetchedRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fetchedHeader span,
+.fetchedRow span,
+.fetchedNote.muted {
+  color: var(--text-secondary);
+}
+
+.fetchedHeader span {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.fetched .fetchedRow {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.fetchedRow b {
   font-weight: 500;
 }
 
-.illoCall {
-  top: 119px;
-  left: 120px;
-  font: 500 12.5px var(--mono);
+.mockAnswer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.flowArrow {
-  flex: none;
-  align-self: center;
-  margin: 0 15px;
+.mockCall {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
 }
 
-.enclave {
-  position: relative;
+.mockCall code {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--button);
+  color: var(--text);
+}
+
+.approval {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.approval p {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+  color: var(--text-secondary);
+}
+
+.approval b {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.approve,
+.notNow {
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.approve {
+  background: var(--text);
+  box-shadow: none;
+  color: var(--background);
+  font-weight: 600;
+}
+
+.inventory {
+  gap: 12px;
+}
+
+.inventory h3 {
+  color: var(--text-secondary);
+  font: 11px var(--mono);
+  letter-spacing: 0.66px;
+  text-transform: uppercase;
+}
+
+.inventory ul + h3 {
+  margin-top: 20px;
+}
+
+.inventory ul {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.inventory li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.inventory .absent li {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.inventory .absent li:last-child {
+  border-bottom: 0;
+}
+
+/* Private by design: a message's way, with the sealed steps in one frame */
+
+.private .heading {
+  margin-bottom: 88px;
+}
+
+.journeyHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 24px;
+  margin-bottom: 30px;
+}
+
+.journeyHeading h3 {
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 34px;
+  letter-spacing: -0.6px;
+}
+
+.journeyHeading p {
+  color: var(--text-tertiary);
+  line-height: 22px;
+}
+
+.journey,
+.sealed ol {
+  display: flex;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--field);
+}
+
+.journey > .step {
+  flex: 0 1 257px;
+}
+
+.stepTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  color: var(--text-tertiary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.stepTop span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--button);
+}
+
+.step h4 {
+  margin: 0 0 6px;
+  font-weight: 400;
+  font-size: 21px;
+  line-height: 28px;
+  letter-spacing: -0.5px;
+}
+
+.step div p {
+  color: var(--text-secondary);
+  line-height: 22px;
+}
+
+.journeyArrow {
+  display: grid;
+  flex: 0 0 48px;
+  place-items: center;
+}
+
+.sealed {
+  position: relative;
+  flex: 0 1 590px;
   min-width: 0;
   padding: 28px 14px 14px;
-  border-radius: 24px;
-  background: #f3f2ef;
+  border: 1.5px solid var(--brand);
+  border-radius: 10px;
+  background: rgba(255, 193, 109, 0.1);
 }
 
-.enclaveLabel {
+.sealed .sealedLabel {
   position: absolute;
-  top: -14px;
-  left: 18px;
+  top: -15.5px;
+  left: 16.5px;
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 5px 12px !important;
+  padding: 5px 12px;
   border-radius: 999px;
-  background: var(--button);
+  background: var(--brand);
+  color: #121110;
   font-weight: 500;
   font-size: 13px;
   line-height: 16px;
   letter-spacing: 0.2px;
 }
 
-.steps {
-  display: grid;
-  grid-template-columns: 424fr 418fr 358fr;
-  margin-top: 40px !important;
+.sealed .step {
+  flex: 1;
+  min-height: 250px;
+  background: #fff;
 }
 
-.steps li {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.sealed .journeyArrow {
+  flex-basis: 40px;
 }
 
-.steps li:not(:last-child) {
-  padding-right: 66px;
-}
-
-.stepNumber {
-  color: var(--text-secondary);
-  font: 12px var(--mono);
-}
-
-.steps h3 {
-  font-weight: 400;
-  font-size: 22px;
-  line-height: 30px;
-}
-
-.steps p {
-  color: var(--text-secondary);
-  font-size: 17px;
-  line-height: 27px;
+.sealed .stepTop span {
+  background: rgba(255, 193, 109, 0.25);
 }
 
 /* Cases */
@@ -675,6 +1018,240 @@ body {
   }
 }
 
+/* Compare */
+
+.compare h2,
+.faq h2 {
+  font-weight: 500;
+  font-size: clamp(28px, 3.9vw, 44px);
+  line-height: 1.227;
+  letter-spacing: -0.0227em;
+}
+
+/* "only" and the stroke are pinned to the title's first line, where "safest" is; both are sized in em so they follow it. */
+.compare h2 {
+  position: relative;
+  margin-bottom: 56px;
+}
+
+.compareOnly {
+  position: absolute;
+  top: -0.698em;
+  left: 1.981em;
+  font: 1.2045em/1 var(--display);
+  letter-spacing: -0.0396em;
+}
+
+.compareStrike {
+  position: absolute;
+  top: 0.449em;
+  left: 1.872em;
+  width: 2.87em;
+  height: 0.42em;
+  rotate: -3deg;
+}
+
+.compareBody {
+  position: relative;
+}
+
+/* The mascot looks over the table from behind it; its tail hangs over the table's corner. */
+.mascot,
+.mascotTail {
+  position: absolute;
+  pointer-events: none;
+}
+
+.mascot {
+  top: -150px;
+  right: 8px;
+  scale: -1 1;
+}
+
+.mascotTail {
+  top: -28px;
+  right: 26.6px;
+}
+
+.compareCard {
+  position: relative;
+  padding: 30px 28px 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+}
+
+.compareCard table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.compareCard th,
+.compareCard td {
+  padding: 15px 0;
+  font-weight: 400;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.compareCard thead th {
+  width: 28.5%;
+  padding: 0 0 22px;
+  color: var(--text-tertiary);
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: -0.4px;
+}
+
+.compareCard thead img {
+  display: block;
+  margin: 0 auto 5px;
+}
+
+.compareCard small {
+  display: block;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.2px;
+}
+
+.compareCard th:last-child small {
+  opacity: 0.85;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.compareCard tbody th,
+.compareCard tbody td {
+  border-top: 1px solid var(--line);
+}
+
+.compareCard tbody th {
+  color: var(--text-secondary);
+  font-size: 18px;
+  line-height: 25px;
+  text-align: left;
+}
+
+.compareCard tbody b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.compareCard tbody td {
+  line-height: 0;
+}
+
+.compareCard .no {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--button);
+}
+
+.compareCard .policy {
+  display: inline-block;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--text-tertiary);
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.compareAction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px 26px;
+  margin-top: 40px;
+}
+
+.compareAction p {
+  color: var(--text-tertiary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.compareAction p span {
+  margin: 0 3px;
+  opacity: 0.45;
+}
+
+/* FAQ */
+
+.section.faq {
+  padding-bottom: 110px;
+}
+
+.faq h2 {
+  margin-bottom: 28px;
+}
+
+.faqList {
+  border-bottom: 1px solid var(--stroke);
+}
+
+.faq details {
+  border-top: 1px solid var(--stroke);
+}
+
+.faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 24px 0;
+  font-size: 21px;
+  line-height: 29px;
+  letter-spacing: -0.3px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq summary img {
+  flex: none;
+  transition: rotate 0.2s ease;
+}
+
+.faq details[open] summary {
+  padding-bottom: 14px;
+}
+
+.faq details[open] summary img {
+  rotate: 45deg;
+}
+
+.faq details p {
+  max-width: 900px;
+  color: var(--text-secondary);
+  font-size: 16px;
+  line-height: 26px;
+}
+
+.faq details p + p {
+  margin-top: 10px;
+}
+
+.faq details p:last-child {
+  padding-bottom: 24px;
+}
+
+/* Calendly's stylesheet caps its popup at 700px with !important, too short for the details form; its 90% height still applies. */
+body .calendly-overlay .calendly-popup {
+  max-height: 860px !important;
+}
+
 /* Closing call and footer */
 
 .closing {
@@ -704,11 +1281,51 @@ body {
 }
 
 .closing h2 {
-  font: clamp(40px, 5.3vw, 76.27px) / 0.951 var(--display);
+  font: clamp(26px, 5.3vw, 76.27px) / 0.951 var(--display);
   letter-spacing: -0.05em;
 }
 
+/* Three layers in one grid cell, pinned to each other in em: the struck line, "can’t" above it, the marker across "won’t". */
+.stack {
+  display: grid;
+  white-space: nowrap;
+}
+
+.stack > * {
+  grid-area: 1 / 1;
+  place-self: start;
+}
+
+.written {
+  margin-left: 2.734em;
+  color: var(--brand-ink);
+}
+
+/* The design tightens the "n" so that "n’t" reads as one mark. */
+.tight {
+  letter-spacing: -0.129em;
+}
+
+.struck {
+  margin-top: 0.708em;
+}
+
+.strike {
+  display: grid;
+  place-items: center;
+  width: 1.955em;
+  height: 1.007em;
+  margin: 0.834em 0 0 2.619em;
+}
+
+.strike img {
+  width: 1.872em;
+  height: 0.61em;
+  rotate: 13.53deg;
+}
+
 .closing p {
+  max-width: 768px;
   margin: 7px 0 25px;
   color: var(--text-tertiary);
   font-size: 19px;
@@ -776,7 +1393,7 @@ body {
   color: var(--brand-ink);
 }
 
-.footerCopyright {
+.siteFooter .footerCopyright {
   max-width: 1280px;
   margin: 64px auto 0;
   padding-top: 33px;
@@ -786,42 +1403,59 @@ body {
   text-align: right;
 }
 
-/* Narrower screens: the callouts and arrows have no room beside the picture, the columns stack. */
+/* Narrower screens: the callouts, arrows and mascot have no room beside what they sit on, the columns stack. */
 @media (max-width: 1240px) {
   .callout,
-  .slideStep {
+  .slideStep,
+  .mascot,
+  .mascotTail {
     display: none;
   }
 }
 
 @media (max-width: 940px) {
-  .flow {
+  .feature {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .feature[data-flipped] .featureCopy {
+    order: 0;
+  }
+
+  .journey,
+  .sealed ol {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .flow > .beat {
+  .journey > .step,
+  .sealed,
+  .sealed .step {
     flex: none;
-    margin: 0;
   }
 
-  .flowArrow {
-    margin: 16px 0;
+  .sealed .step {
+    min-height: 0;
+  }
+
+  /* Room for the label above the frame, which the arrow would otherwise touch. */
+  .sealed {
+    margin-top: 12px;
+  }
+
+  .journeyArrow,
+  .sealed .journeyArrow {
+    flex-basis: 40px;
     rotate: 90deg;
   }
 
-  .enclave {
-    margin-top: 14px;
-  }
-
-  .steps,
+  .asks,
   .cases {
     grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
   }
 
-  .steps li:not(:last-child) {
-    padding-right: 0;
+  .cases {
+    gap: 28px;
   }
 
   .casePreview {
@@ -852,6 +1486,20 @@ body {
   .siteHeader nav {
     display: none;
   }
+
+  .compareCard {
+    padding: 20px 16px 12px;
+  }
+
+  .compareCard thead th {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .compareCard tbody th {
+    font-size: 15px;
+    line-height: 21px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -862,5 +1510,9 @@ body {
   .heroText,
   .shotImage {
     animation: none;
+  }
+
+  .faq summary img {
+    transition: none;
   }
 }

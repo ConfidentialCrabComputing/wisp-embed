@@ -200,7 +200,7 @@ export function APIKeysScreen({
     );
   }
 
-  let table = <p className="helper-text">Loading keys…</p>;
+  let table = <p className="helper-text loading">Loading keys…</p>;
   if (keys) {
     table = (
       <KeysTable

@@ -51,7 +51,7 @@ vi.mock("@clerk/react", () => ({
   OrganizationSwitcher: (props: { hidePersonal?: boolean }) => (
     <div>Clerk switcher {String(props.hidePersonal)}</div>
   ),
-  useAuth: () => ({ getToken: clerk.getToken }),
+  useAuth: () => ({ isLoaded: true, getToken: clerk.getToken }),
   useOrganization: () => ({
     organization:
       (clerk.organizationID && {
@@ -216,6 +216,13 @@ describe("the Console shell", () => {
     expect(screen.getByText("Clerk sign-in to /, sign-up true")).toBeTruthy();
     expect(screen.queryByText("Assistants")).toBeNull();
     expect(management.created).toEqual([]);
+  });
+
+  it("shows the sidebar at once and a spinner in place of the screen while access is checked", () => {
+    clerk.getToken = () => new Promise(() => undefined);
+    render(<Console serviceURL="https://service.example" />);
+    expect(screen.getByRole("navigation", { name: "Console" })).toBeTruthy();
+    expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy();
   });
 
   it("asks for an Organization, without a personal workspace, before opening one", () => {

@@ -58,7 +58,10 @@ export function AssistantList({
   }
   if (listNote) {
     list = [
-      <li key="note" className="muted">
+      <li
+        key="note"
+        className={(loading && !loadFailed && "muted loading") || "muted"}
+      >
         {listNote}
       </li>,
     ];

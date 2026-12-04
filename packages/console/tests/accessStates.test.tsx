@@ -42,6 +42,7 @@ vi.mock("@clerk/react", () => ({
   SignIn: () => null,
   OrganizationSwitcher: () => null,
   useAuth: () => ({
+    isLoaded: true,
     userId: clerk.userID,
     getToken: async () =>
       `e30.${btoa(JSON.stringify({ o: { id: clerk.organizationID } })).replace(/=+$/, "")}.c2ln`,

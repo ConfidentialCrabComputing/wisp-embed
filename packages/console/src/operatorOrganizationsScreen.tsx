@@ -59,7 +59,7 @@ export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
     void read();
   }
 
-  let table = <p className="helper-text">Loading Organizations…</p>;
+  let table = <p className="helper-text loading">Loading Organizations…</p>;
   let requests: ReactNode = null;
   if (organizations) {
     const approved = organizations.filter(

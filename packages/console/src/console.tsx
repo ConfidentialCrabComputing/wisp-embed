@@ -69,6 +69,14 @@ export interface ConsoleProps {
 }
 
 export function Console(props: ConsoleProps) {
+  const { isLoaded } = useAuth();
+  if (!isLoaded) {
+    return (
+      <main className="sign-in">
+        <div className="page-loading" role="status" aria-label="Loading" />
+      </main>
+    );
+  }
   return (
     <>
       <Show when="signed-out">
@@ -233,7 +241,7 @@ function SignedInConsole({
     );
   }
   if (opening && !organization) {
-    content = <p className="helper-text">Opening your Organization…</p>;
+    content = <p className="helper-text loading">Opening your Organization…</p>;
   }
   const createClient = () =>
     createManagementClient({
@@ -321,7 +329,12 @@ function SignedInConsole({
         <ConsoleSidebar route={route} navigate={navigate} operator={operator} />
       )}
       <main className="console-main">
-        <div className="console-content-card">{content}</div>
+        <div className="console-content-card">
+          {checking && (
+            <div className="page-loading" role="status" aria-label="Loading" />
+          )}
+          {content}
+        </div>
       </main>
     </div>
   );

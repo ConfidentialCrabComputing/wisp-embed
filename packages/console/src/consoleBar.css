@@ -4,7 +4,7 @@
 .console[data-bar] .console-main {
   padding: 8px;
 }
-.console[data-checking] .console-sidebar,
-.console[data-checking] .console-content-card > * {
-  visibility: hidden;
+/* The screens stay mounted (they run the access check) under the spinner. */
+.console[data-checking] .console-content-card > :not(.page-loading) {
+  display: none;
 }

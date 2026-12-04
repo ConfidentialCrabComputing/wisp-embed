@@ -86,7 +86,13 @@ afterAll(async () => {
 });
 
 function change(label: string, value: string): void {
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  // The first match is the Assistant's own field: a Client Tool repeats Name.
+  fireEvent.change(screen.getAllByLabelText(label)[0] as HTMLElement, { target: { value } });
+}
+
+function changeTool(tool: number, label: string, value: string): void {
+  const field = within(screen.getByLabelText("Client Tools")).getAllByLabelText(label)[tool - 1];
+  fireEvent.change(field as HTMLElement, { target: { value } });
 }
 
 describe("the Console against the service", () => {
@@ -101,13 +107,10 @@ describe("the Console against the service", () => {
     change("Model", "fake-other");
     change("Prompt template", `${promptMarker} for the {{plan}} plan.`);
     fireEvent.click(screen.getByRole("button", { name: "Add Client Tool" }));
-    change("Tool 1 name", toolMarker);
-    change("Tool 1 description", "Reads a value");
-    change(
-      "Tool 1 parameters (JSON Schema)",
-      '{"type":"object","properties":{"id":{"type":"string"}}}',
-    );
-    change("Tool 1 timeout (seconds)", "40");
+    changeTool(1, "Name", toolMarker);
+    changeTool(1, "Description", "Reads a value");
+    changeTool(1, "Parameters (JSON Schema)", '{"type":"object","properties":{"id":{"type":"string"}}}');
+    changeTool(1, "Timeout (seconds)", "40");
     change("Tokens per End User per day", "900000");
     change("Concurrent Turns per End User", "4");
     change("Image bytes", "4096");

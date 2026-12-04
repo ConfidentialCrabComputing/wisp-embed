@@ -83,7 +83,19 @@ function renderWith(client: FakeClient) {
 }
 
 function change(label: string, value: string): void {
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  // The first match is the Assistant's own field: a Client Tool repeats Name.
+  fireEvent.change(screen.getAllByLabelText(label)[0] as HTMLElement, {
+    target: { value },
+  });
+}
+
+function toolField(tool: number, label: string): HTMLElement {
+  const tools = screen.getByLabelText("Client Tools");
+  return within(tools).getAllByLabelText(label)[tool - 1] as HTMLElement;
+}
+
+function changeTool(tool: number, label: string, value: string): void {
+  fireEvent.change(toolField(tool, label), { target: { value } });
 }
 
 async function openNewAssistant(): Promise<void> {
@@ -140,15 +152,18 @@ describe("the Organization workspace", () => {
       "Prompt Variables: plan, accountName",
     );
     fireEvent.click(screen.getByRole("button", { name: "Add Client Tool" }));
-    change("Tool 1 name", "refund");
-    change("Tool 1 description", "Refunds a payment");
-    change(
-      "Tool 1 parameters (JSON Schema)",
+    changeTool(1, "Name", "refund");
+    changeTool(1, "Description", "Refunds a payment");
+    changeTool(
+      1,
+      "Parameters (JSON Schema)",
       '{"type":"object","properties":{"amount":{"type":"number"}}}',
     );
-    change("Tool 1 timeout (seconds)", "45");
+    changeTool(1, "Timeout (seconds)", "45");
     fireEvent.click(screen.getByRole("button", { name: "Add Client Tool" }));
-    fireEvent.click(screen.getByRole("button", { name: "Remove tool 2" }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Remove tool" })[1] as HTMLElement,
+    );
     change("Tokens per End User per day", "5000");
     change("Concurrent Turns per End User", "3");
     change("Image bytes", "2048");
@@ -222,8 +237,8 @@ describe("the Organization workspace", () => {
     const client = service([assistant()]);
     renderWith(client);
     fireEvent.click(await screen.findByText("Support"));
-    change("Tool 1 parameters (JSON Schema)", "{");
-    change("Tool 1 timeout (seconds)", "121");
+    changeTool(1, "Parameters (JSON Schema)", "{");
+    changeTool(1, "Timeout (seconds)", "121");
     change("Retention (minutes)", "10");
     change("Name", "");
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
@@ -353,9 +368,13 @@ describe("the Organization workspace", () => {
     change("Name", "Changed");
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     expect(await screen.findByText(uncertainSave)).toBeTruthy();
-    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(
-      "Saved anyway",
-    );
+    expect(
+      (
+        screen.getAllByLabelText(
+          "Name",
+        )[0] as HTMLInputElement as HTMLInputElement
+      ).value,
+    ).toBe("Saved anyway");
     expect(
       (
         screen.getByRole("button", {
@@ -565,16 +584,16 @@ describe("the Organization workspace", () => {
     });
     renderWith(service([twoTools]));
     fireEvent.click(await screen.findByText("Support"));
-    change("Tool 1 parameters (JSON Schema)", "{");
+    changeTool(1, "Parameters (JSON Schema)", "{");
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     expect(
       await screen.findByText("The parameters are not valid JSON."),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Remove tool 1" }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Remove tool" })[0] as HTMLElement,
+    );
     expect(screen.queryByText("The parameters are not valid JSON.")).toBeNull();
-    expect(
-      (screen.getByLabelText("Tool 1 name") as HTMLInputElement).value,
-    ).toBe("second");
+    expect((toolField(1, "Name") as HTMLInputElement).value).toBe("second");
   });
 
   it("loads the model catalogue again when New Assistant is chosen after it failed", async () => {
@@ -689,9 +708,11 @@ describe("the Organization workspace", () => {
     );
     fireEvent.click(await screen.findByText("Support"));
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
-    expect(screen.getByLabelText("Name").closest("fieldset")?.disabled).toBe(
-      true,
-    );
+    expect(
+      (screen.getAllByLabelText("Name")[0] as HTMLInputElement).closest(
+        "fieldset",
+      )?.disabled,
+    ).toBe(true);
     expect(
       (screen.getByText("Other").closest("button") as HTMLButtonElement)
         .disabled,
@@ -705,9 +726,11 @@ describe("the Organization workspace", () => {
     ).toBe(true);
     answer(json(200, stored[0]));
     expect(await screen.findByText(/^Saved Support/)).toBeTruthy();
-    expect(screen.getByLabelText("Name").closest("fieldset")?.disabled).toBe(
-      false,
-    );
+    expect(
+      (screen.getAllByLabelText("Name")[0] as HTMLInputElement).closest(
+        "fieldset",
+      )?.disabled,
+    ).toBe(false);
   });
 
   it("keeps the list locked until an uncertain save is reconciled", async () => {
@@ -735,9 +758,11 @@ describe("the Organization workspace", () => {
     fireEvent.click(await screen.findByText("Support"));
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     await waitFor(() =>
-      expect(screen.getByLabelText("Name").closest("fieldset")?.disabled).toBe(
-        true,
-      ),
+      expect(
+        (screen.getAllByLabelText("Name")[0] as HTMLInputElement).closest(
+          "fieldset",
+        )?.disabled,
+      ).toBe(true),
     );
     expect(
       (screen.getByText("Other").closest("button") as HTMLButtonElement)

@@ -1,5 +1,5 @@
 ---
-description: "Security in plain words: how Conversations are protected, who can read them, what stays your responsibility, and the known limits."
+description: "Security in plain words: how Conversations are protected, who can read them, and what stays your responsibility."
 sidebar_label: "Security overview"
 ---
 
@@ -24,7 +24,7 @@ This page is the short version. [The guarantee](guarantee.md) is the full one, w
 | Your Members in the Console | No. The Console never shows Conversations |
 | Wisp | It has no credential that reads stored Conversations. Reading them would take a new version of the service, and allowing one is a public on-chain transaction |
 | The network in front of the service | No. It sees metadata only: your site's origin, the user's IP address, sizes and timing |
-| The model and dictation providers | They process the content, inside TEEs of their own. See the first limit below |
+| The model and dictation providers | They process the content to produce the answer. [The guarantee](guarantee.md) describes this path |
 | The database operator | No. It sees the metadata, and can delete rows or put back older ones |
 
 ## What stays your responsibility
@@ -37,23 +37,9 @@ Three powers remain with you, and the code cannot remove them:
 
 And your integration must follow six rules that the service cannot check, such as confirming every change on a card and rendering replies without raw HTML. They are the [integration requirements](integration-requirements.md).
 
-## Known limits
-
-- **Chat model providers are not verified yet.** The verified chain ends at Wisp's model router. That a chat provider runs the model in a TEE is the provider's own claim. The dictation provider is verified on every clip.
-- **No choice of region.** The service runs in one region, and the providers do not publish the regions of their machines.
-- **A new version of the service is visible only after the fact.** Wisp allows each version in a public transaction, but nothing announces it in advance yet.
-- **A deploy stops the service for about five minutes.**
-
-The full list, with the reasons, is under [Limits](guarantee.md#limits) in the guarantee.
-
 ## What to tell your users
 
-Stay within the guarantee in your own interface, help pages and marketing:
-
-- Do not write that nobody at your company can read the conversations: your backend can act as any End User.
-- Do not write that every step is verified: for chat, the verified chain ends before the model provider.
-- Do not name a region.
-- Do not extend the guarantee to a voice feature that runs on another provider. Only the SDK's [dictation](dictation.md) has it.
+In your own interface, help pages and marketing, promise your users only what [the guarantee](guarantee.md) says.
 
 ## Report a problem
 

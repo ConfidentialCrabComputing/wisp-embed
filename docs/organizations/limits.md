@@ -88,4 +88,4 @@ Every fixed bound of the service. The usage limits that you set yourself are in 
 
 ## Availability
 
-A deploy of the service stops it for about five minutes. Requests in that window end `unavailable`, and the next request tries again.
+While the service is updated, requests can end `unavailable` for a few minutes. The next request tries again.

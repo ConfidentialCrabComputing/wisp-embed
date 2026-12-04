@@ -12,7 +12,7 @@ Wisp Embed adds AI to your web product without an AI project of your own. You de
 
 - **You do not build AI.** No model keys, no model hosting, no prompt pipeline, no vector database. Your backend gets one small route, and your frontend gets a provider and a few hooks.
 - **Wisp gets no access to your systems.** No database connection, no API credentials, no webhook into your backend. The model can only ask your page to run a **Client Tool**: a function that you wrote and that you consider safe to offer. It runs in the user's browser, in the user's own session, through your own API with its usual permission checks. Your page has the last word: it can ask the user to confirm, or refuse.
-- **Conversations stay private.** They are processed inside sealed hardware (TEEs) that the browser checks before it sends anything, and stored encrypted with keys that exist only inside the service. [Security overview](security.md) says what that covers and what it does not.
+- **Conversations stay private.** They are processed inside sealed hardware (TEEs) that the browser checks before it sends anything, and stored encrypted with keys that exist only inside the service. [Security overview](security.md) explains how.
 
 ## What you can build
 

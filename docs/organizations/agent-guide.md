@@ -589,7 +589,7 @@ Organization requests, the Console link, Member decisions, key approval and enro
 - A Contextual Update is at most 4 KB, and the model sees the latest 10.
 - A dictation clip is 0.5 seconds to 2 minutes and at most 4 MB.
 - A Session Token lives 15 minutes; the SDK renews it two minutes before expiry by calling `getSessionToken` again.
-- A deploy makes the service unavailable for about five minutes.
+- While the service is updated, requests can end `unavailable` for a few minutes.
 
 ## Before you say you are done
 

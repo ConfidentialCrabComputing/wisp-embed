@@ -91,6 +91,6 @@ The codes of dictation are on the [Dictation](dictation.md#refusals) page, and t
 
 **One user sees another user's history.** The provider needs `key={endUserID}`, and the End User ID must come from your backend's session. See [Session Tokens](session-tokens.md#the-rules).
 
-**Everything is `unavailable` for a few minutes.** A deploy of the service stops it for about five minutes. A reply that was streaming is not resent: the SDK shows what was stored.
+**Everything is `unavailable` for a few minutes.** The service is being updated; the next request tries again. A reply that was streaming is not resent: the SDK shows what was stored.
 
 **`attestation_failed` right after a deploy.** In a short window a browser can still hold the previous release's data. A reload fixes it.

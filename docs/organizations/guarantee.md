@@ -78,7 +78,7 @@ The length of every sealed record is visible too, so the rough size of each mess
 
 Never stored at all: End User IDs, Session Tokens, dictated audio and transcripts, and channel keys. Which Turn is running is kept in memory only, though a usage hold shows that a Turn of that End User was admitted and has not settled.
 
-**The database operator** sees this metadata and its changes over time, and can delete rows or roll them back to an older state, but cannot read or forge content. What that still allows is under [Limits](#limits). The database is a managed PostgreSQL service in the same region as the Embed service, outside the TEE and not part of the trusted chain.
+**The database operator** sees this metadata and its changes over time, but cannot read or forge content. The database is a managed PostgreSQL service in the same region as the Embed service, outside the TEE and not part of the trusted chain.
 
 ## Retention and erasure
 
@@ -116,16 +116,5 @@ Whoever terminates TLS in front of the Embed service (Cloudflare and Phala's gat
 These are accepted for this version.
 
 - **Collateral freshness.** The SDK refuses Intel collateral past its signed `nextUpdate`. Within that window, a revocation or advisory Intel issued after the cached copy is not seen.
-- **Duplicate messages and double-counted usage.** Whoever terminates TLS can hold a request and deliver it later. A held Turn can then run twice (the SDK resends it after the channel reports it lost), and a Turn delivered while the answer said `busy` or `too_large` is resent by the End User under a new message. The cost is a duplicated message and its usage counted twice; no Client Tool handler runs twice.
-- **Late configuration writes.** A held request is still accepted while its channel is younger than 30 minutes. A held Assistant `PUT` delivered late overwrites a newer one: the last write wins, and there are no versions to compare.
-- **Client Tool results refused.** When a held copy of a Turn arrives late, its tool calls are stored and never run; the End User's next message closes them as `cancelled`. A handler the browser was already running (an End User confirming a card, for example) still finishes its work once, but the service refuses its result and the model is told `cancelled`. The handler is not run again.
-- **Database deletion and rollback.** The database operator can delete rows, change the ones in the clear, or put back an older copy of any of them, also under a running Turn. The seal proves a record came from the enclave, not that it is the latest one. So whoever runs the database can:
-  - keep Conversations past their retention, or have them deleted early, by changing their clear timestamps;
-  - bring back Conversations that retention or erasure deleted, from an older copy;
-  - bring back an older Assistant configuration, or a revoked API key, a removed passkey or a replaced enrollment or recovery key, which then works again for whoever kept its secret or private key, or holds the passkey;
-  - cause a message to be resent under a new ID, with its usage counted twice.
-
-  None of this reveals content to the database operator. Rotating the enrollment key after a theft therefore does not protect against someone who both kept the stolen private key and can restore the old row.
-- **A second instance.** Deploys keep one instance, but the hosting provider can start a second instance of an allowed image. Requests answered by the other instance do not see the running Turn, so a Turn can show as ended or be resent, and the one-Turn-at-a-time limit does not hold across instances. Same cost as above.
 - **Deploy pause.** A deploy stops the service for about five minutes. A new request fails `channelFailed` (the React status `unavailable`) and the next request tries again. A Turn whose answer was streaming when the service stopped ends `responseLost`; the SDK then reads the Conversation's history instead of resending, so the message is not sent twice. The new pins are published at least two minutes before the new image answers, but the pins store propagates in about a minute and that margin is not a guarantee: a browser that still reads the old pins after the new image answers stops with `attestation_failed` until the page is reloaded.
 - **Configuration-mediated disclosure.** Each Turn sends the Assistant's current prompt with the Conversation's stored history, so whoever can change an Assistant's configuration can make the model repeat earlier content in later Turns, into the Organization's own Client Tool calls or rendered replies. The integration requirements close the paths that would send it to a third party.

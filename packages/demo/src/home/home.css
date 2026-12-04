@@ -15,6 +15,7 @@
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 64px;
 }
 
 body {
@@ -87,7 +88,7 @@ body {
 
 .hero {
   position: relative;
-  padding-bottom: 41px;
+  padding: 64px 0 41px;
 }
 
 .heroBackground,
@@ -172,16 +173,26 @@ body {
   background: linear-gradient(rgba(252, 252, 250, 0), #fcfcfa);
 }
 
+/* The bar stays at the top of the window; the padding keeps what is in it within 1440px. */
 .siteHeader {
-  position: relative;
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
   box-sizing: border-box;
-  max-width: 1440px;
   height: 64px;
-  margin: 0 auto;
-  padding: 0 var(--gutter);
+  padding: 0 max(var(--gutter), 50% - 600px);
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* The hero's background shows through the bar; below it the bar needs its own. */
+.siteHeader[data-scrolled] {
+  background: var(--background);
+  box-shadow: 0 1px 0 var(--line);
 }
 
 .brand {

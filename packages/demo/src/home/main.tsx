@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { cases } from "../cases.js";
@@ -150,8 +150,16 @@ function BookDemo({ children }: { children: string }) {
 }
 
 function Header({ demo }: { demo: string }) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    // One bar height: the bar has its background before the page's text slides under it.
+    const onScroll = () => setScrolled(window.scrollY > 64);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   return (
-    <header className="siteHeader">
+    <header className="siteHeader" data-scrolled={scrolled || undefined}>
       <a className="brand" href="/" aria-label="Wisp Embed">
         <img src={wispLogo} alt="" />
         <span>Embed</span>

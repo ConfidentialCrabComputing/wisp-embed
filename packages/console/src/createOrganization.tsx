@@ -1,5 +1,5 @@
 import { maxEnrollmentNameLength } from "@usewisp/embed-protocol/enrollment";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   fingerprintOfPublicKey,
@@ -33,14 +33,25 @@ interface Created extends RequestedOrganization {
   fingerprint: string;
   name: string;
   linked: boolean;
+  clerkOrganizationID: string | undefined;
   enrollment: GeneratedKey;
 }
+
+export interface LinkTarget {
+  clerkOrganizationID: string;
+  memberUserID: string;
+}
+
+const linkTargetFailure =
+  "The Organization could not be created. Check your connection and try again.";
 
 /*
  * The creation wizard. With fixedName, the Organization takes that name and
  * the wizard starts at the keys, so it skips the Name step. With link, the
- * enrollment key still in memory links the new Organization to that Clerk
- * Organization right after the request; a failed link is left to the user.
+ * wizard asks for the Clerk Organization (which may create it) before the
+ * request, keeps it for Try again, and the enrollment key still in memory
+ * links the new Organization to it right after the request; a failed link is
+ * left to the user.
  */
 export function CreateOrganization({
   connection,
@@ -48,12 +59,15 @@ export function CreateOrganization({
   link,
   onClose,
   onCreated,
+  onLeft,
 }: {
   connection: SignedConnection;
   fixedName?: string;
-  link?: { clerkOrganizationID: string; memberUserID: string };
+  link?: (name: string) => Promise<LinkTarget>;
   onClose: () => void;
   onCreated?: (created: CreatedOrganization) => void;
+  /** Back after link made a Clerk Organization but the request failed. */
+  onLeft?: (target: LinkTarget) => void;
 }) {
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string>();
@@ -64,6 +78,7 @@ export function CreateOrganization({
   const [failure, setFailure] = useState<string>();
   const [created, setCreated] = useState<Created>();
   const [passkeyAdded, setPasskeyAdded] = useState<boolean>();
+  const linkTarget = useRef<LinkTarget>(undefined);
   let steps = namedSteps;
   let firstStep = 0;
   if (fixedName !== undefined) {
@@ -100,6 +115,16 @@ export function CreateOrganization({
     setSending(true);
     setFailure(undefined);
     setAttempted(true);
+    if (link && !linkTarget.current) {
+      try {
+        linkTarget.current = await link(values.name);
+      } catch {
+        setSending(false);
+        setFailure(linkTargetFailure);
+        return;
+      }
+    }
+    const target = linkTarget.current;
     const outcome = await requestOrganization(connection, {
       name: values.name,
       enrollment: values.enrollment,
@@ -112,14 +137,14 @@ export function CreateOrganization({
       return;
     }
     let linked = false;
-    if (link) {
+    if (target) {
       const linkOutcome = await linkConsole(
         {
           connection,
           signer: values.enrollment,
           organizationID: outcome.value.organizationID,
         },
-        link,
+        target,
       );
       linked = linkOutcome.kind === "ok";
     }
@@ -130,6 +155,7 @@ export function CreateOrganization({
       enrollment: values.enrollment,
       name: values.name,
       linked,
+      clerkOrganizationID: target?.clerkOrganizationID,
     });
   }
 
@@ -140,7 +166,10 @@ export function CreateOrganization({
         name: created.name,
         passkey: passkeyAdded === true,
         linked: created.linked,
+        clerkOrganizationID: created.clerkOrganizationID,
       });
+    } else if (linkTarget.current) {
+      onLeft?.(linkTarget.current);
     }
     setCreated(undefined);
     setPasskeyAdded(undefined);
@@ -249,6 +278,7 @@ export function CreateOrganization({
         <Field label="Organization name" error={nameError}>
           <input
             autoComplete="off"
+            maxLength={maxEnrollmentNameLength}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />

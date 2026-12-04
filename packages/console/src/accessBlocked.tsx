@@ -18,6 +18,8 @@ export interface AccessBlockedProps {
   clerkOrganizationID: string;
   connection: SignedConnection;
   onCheckAgain: () => void;
+  created?: CreatedOrganization;
+  startLinking?: boolean;
 }
 
 export function AccessBlocked({
@@ -25,12 +27,14 @@ export function AccessBlocked({
   clerkOrganizationID,
   connection,
   onCheckAgain,
+  created: createdBefore,
+  startLinking = false,
 }: AccessBlockedProps) {
   const { userId: userID } = useAuth();
   const { organization } = useOrganization();
   const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState<CreatedOrganization>();
-  const [linking, setLinking] = useState(false);
+  const [created, setCreated] = useState(createdBefore);
+  const [linking, setLinking] = useState(startLinking);
   const member = userID ?? "";
   const clerkName = organization?.name ?? "this Organization";
   const setupTitle = `Set up Wisp for ${clerkName}`;
@@ -49,7 +53,7 @@ export function AccessBlocked({
         <CreateOrganization
           connection={connection}
           fixedName={organization?.name}
-          link={{ clerkOrganizationID, memberUserID: member }}
+          link={async () => ({ clerkOrganizationID, memberUserID: member })}
           onClose={() => setCreating(false)}
           onCreated={(next) => {
             setCreated(next);
@@ -153,37 +157,21 @@ export function AccessBlocked({
       <SetupState
         title={setupTitle}
         heading={setupHeading}
-        lead="This Clerk Organization has no Wisp Organization yet. Pick the case that fits."
+        lead="Make its keys, then Wisp approves it."
       >
-        <div className="setup-doors">
-          <div className="setup-door">
-            <h2>New to Wisp</h2>
-            <p>
-              Create a Wisp Organization. Wisp approves it, then you link it
-              here.
-            </p>
-            <button className="cta-button" onClick={() => setCreating(true)}>
-              Create a Wisp Organization
-            </button>
-          </div>
-          <div className="setup-door">
-            <h2>Already on Wisp</h2>
-            <p>
-              Link your Wisp Organization with one of its passkeys or its
-              enrollment key file. This approves you as its first Member.
-            </p>
-            <button
-              className="secondary-button"
-              onClick={() => setLinking(true)}
-            >
-              Link it
-            </button>
-          </div>
+        <div className="actions">
+          <button className="cta-button" onClick={() => setCreating(true)}>
+            Continue setup
+          </button>
         </div>
         <p className="setup-footnote">
-          Linked it with the CLI?{" "}
+          Already set up Wisp with the CLI?{" "}
+          <button className="text-button" onClick={() => setLinking(true)}>
+            Link it
+          </button>{" "}
+          or{" "}
           <button className="text-button" onClick={onCheckAgain}>
-            Check again
+            check again
           </button>
         </p>
       </SetupState>

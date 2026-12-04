@@ -6,6 +6,7 @@ export interface CreatedOrganization {
   name: string;
   passkey: boolean;
   linked: boolean;
+  clerkOrganizationID?: string;
 }
 
 /*

@@ -13,44 +13,12 @@
   gap: 8px;
   text-align: center;
 }
-.setup-heading h1,
-.setup-door h2 {
+.setup-heading h1 {
   margin: 0;
 }
 .setup-heading p {
   color: #4a4844;
   font-size: 15px;
-  margin: 0;
-}
-.setup-doors {
-  animation: setup-enter 150ms cubic-bezier(0.23, 1, 0.32, 1);
-  align-items: stretch;
-  display: grid;
-  gap: 16px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: 100%;
-}
-.setup-door {
-  align-items: flex-start;
-  background: #f8f7f5;
-  border-radius: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 24px;
-}
-.setup-door > button:last-child {
-  align-self: stretch;
-  margin-top: auto;
-}
-.setup-door h2 {
-  font-size: 16px;
-  font-weight: 600;
-}
-.setup-door p {
-  color: #4a4844;
-  font-size: 14px;
-  line-height: 1.5;
   margin: 0;
 }
 .link-form {
@@ -75,11 +43,6 @@
   padding: 0;
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-@media (max-width: 760px) {
-  .setup-doors {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .setup-wizard {
   animation: setup-enter 200ms cubic-bezier(0.23, 1, 0.32, 1);
@@ -162,7 +125,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .setup-doors,
   .setup-wizard,
   .wizard-body[data-step-change] {
     animation-name: setup-fade;

@@ -4,14 +4,18 @@ import {
   SignIn,
   useAuth,
   useOrganization,
+  useOrganizationList,
 } from "@clerk/react";
 import { createManagementClient } from "@usewisp/embed-sdk/managementClient";
 import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
 import { AccessBlocked } from "./accessBlocked.js";
 import { accessRefusal } from "./accessRefusal.js";
 import type { AccessRefusal } from "./accessRefusal.js";
 import { ConsoleSidebar } from "./consoleSidebar.js";
 import { CreateOrganization } from "./createOrganization.js";
+import type { CreatedOrganization } from "./createdTimeline.js";
+import { Field } from "./formField.js";
 import { SignOutButton } from "./organizationPicker.js";
 import { SetupState } from "./setupState.js";
 import { Copilot } from "./copilot.js";
@@ -65,6 +69,14 @@ export interface ConsoleProps {
 }
 
 export function Console(props: ConsoleProps) {
+  const { isLoaded } = useAuth();
+  if (!isLoaded) {
+    return (
+      <main className="sign-in">
+        <div className="page-loading" role="status" aria-label="Loading" />
+      </main>
+    );
+  }
   return (
     <>
       <Show when="signed-out">
@@ -89,8 +101,9 @@ function SignedInConsole({
   fetch,
   copilot,
 }: ConsoleProps) {
-  const { getToken } = useAuth();
+  const { getToken, userId: userID } = useAuth();
   const { organization } = useOrganization();
+  const { createOrganization, setActive } = useOrganizationList();
   const organizationID = organization?.id;
   const [blocked, setBlocked] = useState<{
     organizationID: string;
@@ -98,6 +111,12 @@ function SignedInConsole({
   }>();
   const [checked, setChecked] = useState<string>();
   const [creating, setCreating] = useState(false);
+  const [linkingCLI, setLinkingCLI] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [setup, setSetup] = useState<{
+    clerkOrganizationID: string;
+    created?: CreatedOrganization;
+  }>();
   const [shownRoute, navigate] = useRoute(organizationID);
   const operator =
     organizationID !== undefined && organizationID === operatorOrganizationID;
@@ -136,6 +155,30 @@ function SignedInConsole({
     verification: verificationFor(serviceURL),
     fetch,
   };
+  /*
+   * For the person there is one Organization: the Clerk Organization is made
+   * with the name they give, then opened once the Wisp Organization is
+   * requested and linked to it (or, for the CLI, once it is made).
+   */
+  async function newClerkOrganization(name: string): Promise<string> {
+    if (!createOrganization || !userID) {
+      throw new Error("Clerk is not ready");
+    }
+    const made = await createOrganization({ name });
+    return made.id;
+  }
+  function open(next: {
+    clerkOrganizationID: string;
+    created?: CreatedOrganization;
+  }): void {
+    setSetup(next);
+    setOpening(true);
+    void Promise.resolve(
+      setActive?.({ organization: next.clerkOrganizationID }),
+    )
+      .catch(() => setSetup(undefined))
+      .finally(() => setOpening(false));
+  }
   let content = (
     <section className="empty">
       <h1>Choose an Organization</h1>
@@ -147,21 +190,61 @@ function SignedInConsole({
       <button className="cta-button" onClick={() => setCreating(true)}>
         Create an Organization
       </button>
+      <p className="setup-footnote">
+        Already set up Wisp with the CLI?{" "}
+        <button className="text-button" onClick={() => setLinkingCLI(true)}>
+          Link it
+        </button>
+      </p>
       <SignOutButton />
     </section>
   );
   if (creating) {
     content = (
       <SetupState
-        title="Create a Wisp Organization"
+        title="Create an Organization"
         lead="Four short steps, then Wisp approves the request."
       >
         <CreateOrganization
           connection={connection}
+          link={async (name) => ({
+            clerkOrganizationID: await newClerkOrganization(name),
+            memberUserID: userID ?? "",
+          })}
           onClose={() => setCreating(false)}
+          onLeft={(target) =>
+            open({ clerkOrganizationID: target.clerkOrganizationID })
+          }
+          onCreated={(created) => {
+            if (created.clerkOrganizationID) {
+              open({
+                clerkOrganizationID: created.clerkOrganizationID,
+                created,
+              });
+            }
+          }}
         />
       </SetupState>
     );
+  }
+  if (linkingCLI) {
+    content = (
+      <SetupState
+        title="Link your Wisp Organization"
+        lead="Name it here, then sign the link with one of its passkeys or its enrollment key file."
+      >
+        <NameForLink
+          onBack={() => setLinkingCLI(false)}
+          onName={async (name) => {
+            open({ clerkOrganizationID: await newClerkOrganization(name) });
+            setLinkingCLI(false);
+          }}
+        />
+      </SetupState>
+    );
+  }
+  if (opening && !organization) {
+    content = <p className="helper-text loading">Opening your Organization…</p>;
   }
   const createClient = () =>
     createManagementClient({
@@ -178,6 +261,8 @@ function SignedInConsole({
       </div>
     );
   } else if (organization && blocked?.organizationID === organization.id) {
+    const ownSetup =
+      (setup?.clerkOrganizationID === organization.id && setup) || undefined;
     content = (
       <AccessBlocked
         key={organization.id}
@@ -185,6 +270,8 @@ function SignedInConsole({
         clerkOrganizationID={organization.id}
         connection={connection}
         onCheckAgain={() => void checkAgain(organization.id)}
+        created={ownSetup?.created}
+        startLinking={ownSetup !== undefined && !ownSetup.created}
       />
     );
   } else if (organization) {
@@ -245,8 +332,72 @@ function SignedInConsole({
         <ConsoleSidebar route={route} navigate={navigate} operator={operator} />
       )}
       <main className="console-main">
-        <div className="console-content-card">{content}</div>
+        <div className="console-content-card">
+          {checking && (
+            <div className="page-loading" role="status" aria-label="Loading" />
+          )}
+          {content}
+        </div>
       </main>
     </div>
+  );
+}
+
+function NameForLink({
+  onBack,
+  onName,
+}: {
+  onBack: () => void;
+  onName: (name: string) => Promise<void>;
+}) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string>();
+  const [sending, setSending] = useState(false);
+
+  async function submit(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    if (name.trim().length === 0) {
+      setError("Write the name of your company or product.");
+      return;
+    }
+    setError(undefined);
+    setSending(true);
+    try {
+      await onName(name.trim());
+    } catch {
+      setError(
+        "The Organization could not be created. Check your connection and try again.",
+      );
+      setSending(false);
+    }
+  }
+
+  return (
+    <form
+      className="wizard-stage"
+      aria-label="Name your Organization"
+      onSubmit={(event) => void submit(event)}
+    >
+      <Field label="Organization name" error={error}>
+        <input
+          autoComplete="off"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </Field>
+      <div className="actions">
+        <button
+          className="secondary-button"
+          type="button"
+          disabled={sending}
+          onClick={onBack}
+        >
+          Back
+        </button>
+        <button className="cta-button" type="submit" disabled={sending}>
+          {(sending && "Creating…") || "Continue"}
+        </button>
+      </div>
+    </form>
   );
 }

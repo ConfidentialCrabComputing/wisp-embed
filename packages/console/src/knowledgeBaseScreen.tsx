@@ -172,7 +172,7 @@ export function KnowledgeBaseScreen({
     }
   }
 
-  let list = <p className="helper-text">Loading files…</p>;
+  let list = <p className="helper-text loading">Loading files…</p>;
   if (files) {
     list = (
       <KnowledgeFileTable

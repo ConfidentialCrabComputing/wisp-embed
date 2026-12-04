@@ -104,7 +104,7 @@ export function OperatorUsageScreen({ api }: { api: OperatorAPI }) {
       live = false;
     };
   }, [api, month]);
-  let content = <p className="helper-text">Loading usage…</p>;
+  let content = <p className="helper-text loading">Loading usage…</p>;
   if (usage?.kind === "ok") {
     content = (
       <div className="table-wrap operator-table">

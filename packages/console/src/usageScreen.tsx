@@ -115,7 +115,7 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
       live = false;
     };
   }, [api]);
-  let content = <p className="helper-text">Loading usage…</p>;
+  let content = <p className="helper-text loading">Loading usage…</p>;
   if (usage?.kind === "ok") {
     content = <UsageTables lookup={lookup} usage={usage.value} />;
   } else if (usage?.kind === "refused") {

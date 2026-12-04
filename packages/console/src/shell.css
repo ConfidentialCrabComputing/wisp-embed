@@ -218,6 +218,35 @@ textarea {
   min-height: 0;
   overflow: auto;
 }
+.loading,
+.page-loading {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+.page-loading {
+  justify-content: center;
+}
+.loading::before,
+.page-loading::before {
+  animation: spin 0.8s linear infinite;
+  border: 2px solid #edece8;
+  border-radius: 50%;
+  border-top-color: #6b6965;
+  content: "";
+  flex: none;
+  height: 14px;
+  width: 14px;
+}
+.page-loading::before {
+  height: 24px;
+  width: 24px;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
 .sign-in {
   display: grid;
   min-height: 100vh;

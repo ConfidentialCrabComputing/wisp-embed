@@ -46,13 +46,15 @@ The Operator never gets an API key or another Organization secret, and cannot li
 
 ## Access states
 
+With no Clerk Organization open, the Console offers **Create an Organization**: one wizard (name, keys, passkey, API key). When the request is sent it first makes a Clerk Organization with that name, then requests the Wisp Organization and links the two with the enrollment key still in memory; Try again reuses the Clerk Organization. Its last step opens the Clerk Organization, which waits for approval. **Already set up Wisp with the CLI? Link it** asks for a name, makes the Clerk Organization with it and opens the link steps below.
+
 When the service refuses the signed-in Member for one of these reasons, the Console shows a full-screen state instead of the Organization's screens, without the Copilot. **Check again** opens the screens again.
 
 | Service answer                      | State                                         | What it says                                                                                                                                                                                                          |
 | ----------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 403 `memberPendingApproval`         | Your access waits for approval                | The holder of the Organization's enrollment key approves each Member. It shows the signed-in user's Clerk user ID with Copy, and lets a Member who holds the enrollment key file approve themself. |
 | 403 `organizationPendingApproval`   | Wisp has not approved this Organization yet   | Wisp approves the request that `init` sent. There is nothing to do but wait.                                                                                                                                          |
-| 403 `clerkOrganizationNotLinked`    | Set up Wisp for the Clerk Organization        | No Organization uses this Clerk Organization. It offers **Create a Wisp Organization** and **Link it**. **Link it** asks for the Wisp Organization ID, then a passkey or the enrollment key file, then shows the Clerk Organization ID and the signed-in user ID before it links them. It approves the signed-in user as the first Member. |
+| 403 `clerkOrganizationNotLinked`    | Set up Wisp for the Clerk Organization        | No Organization uses this Clerk Organization. It offers **Continue setup**, the same wizard named after the Clerk Organization, and, for an Organization set up with the CLI, **Link it**. **Link it** asks for the Wisp Organization ID, then a passkey or the enrollment key file, then shows the Clerk Organization ID and the signed-in user ID before it links them. It approves the signed-in user as the first Member. |
 
 ## Hosting
 

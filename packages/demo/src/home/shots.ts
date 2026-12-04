@@ -1,18 +1,18 @@
 /*
- * The pictures of the cases on the main page, exported from the design at 2x.
+ * The pictures of the cases on the main page, exported from the design at 2x as lossless WebP.
  * A slide is the product at 920 by 575; a preview is the crop a case card shows.
- * When a case's page changes, export both again.
+ * When a case's page changes, export both again. index.html preloads the first slide by name.
  */
-import previewClinic from "./assets/preview-clinic.png";
-import previewExchange from "./assets/preview-exchange.png";
-import previewHr from "./assets/preview-hr.png";
-import previewRobot from "./assets/preview-robot.png";
-import previewTallyfox from "./assets/preview-tallyfox.png";
-import slideClinic from "./assets/slide-clinic.png";
-import slideExchange from "./assets/slide-exchange.png";
-import slideHr from "./assets/slide-hr.png";
-import slideRobot from "./assets/slide-robot.png";
-import slideTallyfox from "./assets/slide-tallyfox.png";
+import previewClinic from "./assets/preview-clinic.webp";
+import previewExchange from "./assets/preview-exchange.webp";
+import previewHr from "./assets/preview-hr.webp";
+import previewRobot from "./assets/preview-robot.webp";
+import previewTallyfox from "./assets/preview-tallyfox.webp";
+import slideClinic from "./assets/slide-clinic.webp";
+import slideExchange from "./assets/slide-exchange.webp";
+import slideHr from "./assets/slide-hr.webp";
+import slideRobot from "./assets/slide-robot.webp";
+import slideTallyfox from "./assets/slide-tallyfox.webp";
 
 export interface Shot {
   /** The case's name in the slider's tabs. */

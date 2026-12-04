@@ -122,12 +122,17 @@ body {
   translate: -50% 0;
 }
 
+/* The glows are blurred ellipses drawn ahead of time at a fraction of their size: a blur that wide costs most of the page's painting when the browser draws it. */
 .backgroundTop .glow {
   top: -1168px;
+  width: 2009.6px;
+  height: 1798.4px;
 }
 
 .backgroundBottom .glow {
   top: -96px;
+  width: 1814.4px;
+  height: 1392px;
 }
 
 /* Hairlines every 74px, fading away from the edge they start at. */
@@ -477,6 +482,8 @@ body {
   position: absolute;
   top: 90px;
   left: 100px;
+  width: 1040px;
+  height: 700px;
   pointer-events: none;
 }
 

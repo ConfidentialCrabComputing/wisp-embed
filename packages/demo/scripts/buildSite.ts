@@ -40,5 +40,10 @@ for (const route of [configRoute, sessionTokenRoute]) {
   cpSync(bundle, `${output}/functions${route}.func`, { recursive: true });
 }
 rmSync(bundle, { recursive: true });
-writeFileSync(`${output}/config.json`, JSON.stringify({ version: 3, routes: [{ src: "/(.*)", headers: { "X-Content-Type-Options": "nosniff" }, continue: true }] }));
+// Vite names every file in /assets by its content, so a browser may keep them for good.
+const routes = [
+  { src: "/(.*)", headers: { "X-Content-Type-Options": "nosniff" }, continue: true },
+  { src: "/assets/(.*)", headers: { "Cache-Control": "public, max-age=31536000, immutable" }, continue: true },
+];
+writeFileSync(`${output}/config.json`, JSON.stringify({ version: 3, routes }));
 console.log(`Built ${pages.length} pages and the backend function into ${output}`);

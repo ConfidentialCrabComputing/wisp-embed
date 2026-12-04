@@ -5,15 +5,15 @@ import { cases } from "../cases.js";
 import type { DemoCase } from "../cases.js";
 import { loadConfig } from "../demoConfig.js";
 import askArrow from "./assets/ask-arrow.svg";
-import askGlow from "./assets/ask-glow.svg";
+import askGlow from "./assets/ask-glow.webp";
 import chevron from "./assets/chevron-prev.svg";
 import circleCheck from "./assets/circle-check.svg";
 import compareStrike from "./assets/compare-strike.svg";
 import ctaStrike from "./assets/cta-strike.svg";
 import footerLogo from "./assets/footer-logo.svg";
 import githubIcon from "./assets/github.svg";
-import glowBottom from "./assets/glow-bottom.svg";
-import glowTop from "./assets/glow-top.svg";
+import glowBottom from "./assets/glow-bottom.webp";
+import glowTop from "./assets/glow-top.webp";
 import itemNo from "./assets/item-no.svg";
 import itemYes from "./assets/item-yes.svg";
 import linkedin from "./assets/linkedin.svg";
@@ -174,7 +174,9 @@ function Header({ demo }: { demo: string }) {
 
 /* One product at a time, with the three beats of the idea pinned on it. */
 function Slider({ slides }: { slides: DemoCase[] }) {
-  const [index, setIndex] = useState(0);
+  const [chosen, setIndex] = useState(0);
+  // The slides can get fewer once the backend has answered.
+  const index = Math.min(chosen, slides.length - 1);
   const item = slides[index];
   const shot = item && shots[item.key];
   if (!item || !shot) {
@@ -191,8 +193,7 @@ function Slider({ slides }: { slides: DemoCase[] }) {
         ))}
       </div>
       <div className="shot">
-        {/* ponytail: only the open slide is loaded, so a new tab shows after its picture arrives; preload the rest if that shows */}
-        <img key={item.key} className="shotImage" src={shot.slide} alt={`${item.title}: ${item.line}`} />
+        <img key={item.key} className="shotImage" src={shot.slide} alt={`${item.title}: ${item.line}`} fetchPriority="high" />
         {shot.callouts.map(([left, top], at) => (
           <span key={at} className="callout" style={{ left: `${left / 9.2}%`, top: `${top / 5.75}%` }}>
             <b>{at + 1}</b>
@@ -629,14 +630,28 @@ function Home({ available }: { available: DemoCase[] }) {
   );
 }
 
-// Only the cases whose Assistant the backend knows are shown.
+// Only the cases whose Assistant the backend knows are shown. The page does not wait for the backend: it shows every case, then drops the ones the backend does not know.
 async function start(): Promise<void> {
-  const root = document.getElementById("root");
-  if (!root) {
+  const element = document.getElementById("root");
+  if (!element) {
     throw new Error("The page has no #root");
   }
+  const root = createRoot(element);
+  root.render(<Home available={cases} />);
   const config = await loadConfig();
-  createRoot(root).render(<Home available={cases.filter((item) => config.assistants[item.key])} />);
+  const known = cases.filter((item) => config.assistants[item.key]);
+  if (known.length < cases.length) {
+    root.render(<Home available={known} />);
+  }
 }
 
 void start();
+
+// The slides behind the other tabs are fetched once the page has loaded, so a tab shows its picture at once.
+addEventListener("load", () => {
+  for (const shot of Object.values(shots)) {
+    if (shot) {
+      new Image().src = shot.slide;
+    }
+  }
+});

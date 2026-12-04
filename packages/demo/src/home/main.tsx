@@ -11,6 +11,7 @@ import circleCheck from "./assets/circle-check.svg";
 import compareStrike from "./assets/compare-strike.svg";
 import ctaStrike from "./assets/cta-strike.svg";
 import footerLogo from "./assets/footer-logo.svg";
+import githubIcon from "./assets/github.svg";
 import glowBottom from "./assets/glow-bottom.svg";
 import glowTop from "./assets/glow-top.svg";
 import itemNo from "./assets/item-no.svg";
@@ -35,6 +36,7 @@ import "../wisp.css";
 import "./home.css";
 
 const docs = "https://docs.embed.usewisp.io";
+const github = "https://github.com/ConfidentialCrabComputing/wisp-embed";
 const calendly = "https://calendly.com/d/d39j-fjz-jsh/wisp";
 
 const checks = ["Nobody can read the chat", "Runs your page’s own functions", "No AI code in your product"];
@@ -123,6 +125,7 @@ const footerColumns = [
 const socials = [
   ["X", "https://x.com/usewisp_io", x],
   ["LinkedIn", "https://www.linkedin.com/company/usewisp/", linkedin],
+  ["GitHub", github, githubIcon],
 ];
 
 /*
@@ -157,6 +160,10 @@ function Header({ demo }: { demo: string }) {
         <a href="#how">How it works</a>
         <a href="#demos">Demos</a>
         <a href={docs}>Docs</a>
+        <a className="navGithub" href={github}>
+          <img src={githubIcon} alt="" />
+          GitHub
+        </a>
       </nav>
       <a className="headerButton" href={demo}>
         Open a demo

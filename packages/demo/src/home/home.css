@@ -198,6 +198,12 @@ body {
   line-height: 20px;
 }
 
+.navGithub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .headerButton {
   padding: 9px 22px;
   border-radius: 1px;

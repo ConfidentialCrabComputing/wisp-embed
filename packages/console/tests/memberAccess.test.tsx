@@ -43,6 +43,8 @@ describe("the Clerk Member management next to the browser approval", () => {
       ),
     );
     expect(clerk.update).toHaveBeenCalledWith({ role: "org:admin" });
+    await vi.waitFor(() => expect(clerk.revalidateMembers).toHaveBeenCalled());
+    clerk.revalidateMembers.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Actions for Bob" }));
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Remove from Organization" }),

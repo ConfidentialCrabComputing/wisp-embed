@@ -129,7 +129,11 @@ export function MembersScreen({ connection }: MembersScreenProps) {
                 connection={connection}
                 approvals={approvals}
                 canManage={canManage}
-                onRoleChange={(role) => void entry.update({ role })}
+                onRoleChange={(role) =>
+                  void entry
+                    .update({ role })
+                    .finally(() => memberships?.revalidate?.())
+                }
                 onRemove={async () => {
                   await entry.destroy();
                   await memberships?.revalidate?.();

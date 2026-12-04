@@ -212,6 +212,9 @@ function SignedInConsole({
             memberUserID: userID ?? "",
           })}
           onClose={() => setCreating(false)}
+          onLeft={(target) =>
+            open({ clerkOrganizationID: target.clerkOrganizationID })
+          }
           onCreated={(created) => {
             if (created.clerkOrganizationID) {
               open({

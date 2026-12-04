@@ -59,12 +59,15 @@ export function CreateOrganization({
   link,
   onClose,
   onCreated,
+  onLeft,
 }: {
   connection: SignedConnection;
   fixedName?: string;
   link?: (name: string) => Promise<LinkTarget>;
   onClose: () => void;
   onCreated?: (created: CreatedOrganization) => void;
+  /** Back after link made a Clerk Organization but the request failed. */
+  onLeft?: (target: LinkTarget) => void;
 }) {
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string>();
@@ -165,6 +168,8 @@ export function CreateOrganization({
         linked: created.linked,
         clerkOrganizationID: created.clerkOrganizationID,
       });
+    } else if (linkTarget.current) {
+      onLeft?.(linkTarget.current);
     }
     setCreated(undefined);
     setPasskeyAdded(undefined);
@@ -273,6 +278,7 @@ export function CreateOrganization({
         <Field label="Organization name" error={nameError}>
           <input
             autoComplete="off"
+            maxLength={maxEnrollmentNameLength}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />

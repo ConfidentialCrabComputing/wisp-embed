@@ -15,6 +15,7 @@ import {
   chooseKeyFile,
 } from "./keyFileHarness.js";
 import { organizationRequestSchema } from "@usewisp/embed-protocol/onboarding";
+import { maxEnrollmentNameLength } from "@usewisp/embed-protocol/enrollment";
 import {
   answering,
   jsonAnswer,
@@ -438,6 +439,52 @@ describe("the onboarding entries in the Console", () => {
     await screen.findByRole("button", { name: "Skip" });
     expect(clerk.made).toEqual(["Acme"]);
     expect(sentBodies(inner)).toHaveLength(2);
+  });
+
+  function wispFailsOnce() {
+    const answers = wispAnswers();
+    let failed = false;
+    return vi.fn<typeof fetch>(async (url, init) => {
+      if (!failed) {
+        failed = true;
+        return jsonAnswer(503, { error: "unavailable" });
+      }
+      return answers(url, init);
+    });
+  }
+
+  it("keeps the Clerk Organization it made when the request fails, and makes no second one on Try again", async () => {
+    const inner = wispFailsOnce();
+    const step = await createWithNoOrganizationOpen(inner);
+    fireEvent.click(step.getByRole("button", { name: "Send the request" }));
+    await step.findByRole("alert");
+    fireEvent.click(step.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("button", { name: "Skip" });
+    expect(clerk.made).toEqual(["Acme"]);
+    expect(sentBodies(inner)[2]).toMatchObject({
+      clerkOrganizationID: "org_New1",
+    });
+  });
+
+  it("opens the Clerk Organization it made when the person goes Back after a failed request", async () => {
+    const inner = wispFailsOnce();
+    const step = await createWithNoOrganizationOpen(inner);
+    fireEvent.click(step.getByRole("button", { name: "Send the request" }));
+    await step.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(clerk.organizationID).toBe("org_New1"));
+    expect(clerk.made).toEqual(["Acme"]);
+  });
+
+  it("caps the Organization name at the length Wisp accepts", () => {
+    clerk.organizationID = undefined;
+    render(<Console serviceURL={serviceURL} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Create an Organization" }),
+    );
+    expect(
+      screen.getByLabelText(/Organization name/).getAttribute("maxlength"),
+    ).toBe(String(maxEnrollmentNameLength));
   });
 
   it("links an Organization set up with the CLI: names it, then asks for the Wisp Organization ID", async () => {

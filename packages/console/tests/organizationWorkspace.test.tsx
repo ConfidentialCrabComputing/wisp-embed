@@ -99,7 +99,7 @@ function writes(client: FakeClient, method: string): ManagementRequest[] {
 }
 
 describe("the Organization workspace", () => {
-  it("lists Assistants with their model label and update time", async () => {
+  it("lists Assistants by name and opens the first one", async () => {
     renderWith(
       service([
         assistant(),
@@ -111,9 +111,14 @@ describe("the Organization workspace", () => {
     );
     const list = await screen.findByRole("list", { name: "Assistants" });
     expect(await within(list).findByText("Support")).toBeTruthy();
-    expect(within(list).getByText("Fake Model")).toBeTruthy();
-    expect(within(list).getByText("gone-model")).toBeTruthy();
-    expect(within(list).getAllByText(/^Updated /)).toHaveLength(2);
+    expect(within(list).getByText("Sales")).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        within(list)
+          .getByRole("button", { name: "Support" })
+          .getAttribute("aria-current"),
+      ).toBe("true"),
+    );
   });
 
   it("says when there is no Assistant yet", async () => {

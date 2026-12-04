@@ -1,11 +1,9 @@
 import type { ReactNode } from "react";
-import type { Assistant, Model } from "./assistantForm.js";
-import { formatDateTime } from "./formatting.js";
-import { modelLabel } from "./modelLabels.js";
+import type { Assistant } from "./assistantForm.js";
+import plusIcon from "./icons/plus.svg";
 
 export interface AssistantListProps {
   assistants: Assistant[];
-  models: Model[];
   selectedID: string | undefined;
   loading: boolean;
   loadFailed: boolean;
@@ -15,9 +13,9 @@ export interface AssistantListProps {
   onRetry: () => void;
 }
 
+/** The Assistants of the Organization by name, shown under the Assistants item of the sidebar. */
 export function AssistantList({
   assistants,
-  models,
   selectedID,
   loading,
   loadFailed,
@@ -35,11 +33,7 @@ export function AssistantList({
         onClick={() => onOpen(assistant)}
         aria-current={selectedID === assistant.assistantID}
       >
-        <strong>{assistant.document.name}</strong>
-        <span>{modelLabel(models, assistant.document.model)}</span>
-        <time dateTime={assistant.updatedAt}>
-          Updated {formatDateTime(assistant.updatedAt)}
-        </time>
+        {assistant.document.name}
       </button>
     </li>
   ));
@@ -67,14 +61,19 @@ export function AssistantList({
     ];
   }
   return (
-    <aside>
-      <div className="aside-heading">
-        <h1>Assistants</h1>
-        <button className="outline-button" onClick={onNew} disabled={saving}>
-          New Assistant
-        </button>
-      </div>
-      <ul aria-label="Assistants">{list}</ul>
-    </aside>
+    <>
+      <button
+        className="nav-add"
+        aria-label="New Assistant"
+        title="New Assistant"
+        onClick={onNew}
+        disabled={saving}
+      >
+        <img src={plusIcon} alt="" />
+      </button>
+      <ul className="assistant-nav" aria-label="Assistants">
+        {list}
+      </ul>
+    </>
   );
 }

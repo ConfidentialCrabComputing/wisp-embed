@@ -110,6 +110,7 @@ function SignedInConsole({
     refusal: AccessRefusal;
   }>();
   const [checked, setChecked] = useState<string>();
+  const [assistantSlot, setAssistantSlot] = useState<HTMLElement | null>(null);
   const [creating, setCreating] = useState(false);
   const [linkingCLI, setLinkingCLI] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -279,6 +280,7 @@ function SignedInConsole({
       <div key={organization.id} className="console-view">
         <OrganizationConsole
           route={route}
+          assistantSlot={assistantSlot}
           navigate={navigate}
           memberName={memberName}
           connection={connection}
@@ -329,7 +331,12 @@ function SignedInConsole({
       aria-busy={checking || undefined}
     >
       {!restricted && (
-        <ConsoleSidebar route={route} navigate={navigate} operator={operator} />
+        <ConsoleSidebar
+          route={route}
+          navigate={navigate}
+          operator={operator}
+          assistantSlot={setAssistantSlot}
+        />
       )}
       <main className="console-main">
         <div className="console-content-card">

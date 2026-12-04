@@ -319,6 +319,26 @@ describe("the Console shell", () => {
     ).toBeTruthy();
   });
 
+  it("lists the Assistants under the sidebar's Assistants item, opens the first, and folds the list away on another screen", async () => {
+    management.linkedAssistants = true;
+    render(<Console serviceURL="https://service.example" />);
+    const list = await waitFor(() =>
+      consoleNav().getByRole("list", { name: "Assistants" }),
+    );
+    await waitFor(() =>
+      expect(
+        within(list).getAllByRole("button")[0]?.getAttribute("aria-current"),
+      ).toBe("true"),
+    );
+    expect(
+      consoleNav().getByRole("button", { name: "New Assistant" }),
+    ).toBeTruthy();
+    fireEvent.click(consoleNav().getByRole("button", { name: "Members" }));
+    expect(consoleNav().queryByRole("list", { name: "Assistants" })).toBeNull();
+    fireEvent.click(consoleNav().getByRole("button", { name: "Assistants" }));
+    expect(consoleNav().getByRole("list", { name: "Assistants" })).toBeTruthy();
+  });
+
   it("switches to the Members screen without losing a draft", async () => {
     render(<Console serviceURL="https://service.example" />);
     await screen.findByText("No Assistants yet.");

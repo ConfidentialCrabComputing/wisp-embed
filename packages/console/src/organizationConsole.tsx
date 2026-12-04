@@ -20,6 +20,7 @@ export interface OrganizationConsoleProps {
   onBlocked?: (refusal: AccessRefusal) => void;
   onChecked?: () => void;
   connection?: SignedConnection;
+  assistantSlot?: HTMLElement | null;
 }
 
 export function OrganizationConsole({
@@ -30,6 +31,7 @@ export function OrganizationConsole({
   onBlocked,
   onChecked,
   connection,
+  assistantSlot,
 }: OrganizationConsoleProps) {
   const [api, setAPI] = useState<ManagementAPI>();
   useEffect(() => {
@@ -72,7 +74,12 @@ export function OrganizationConsole({
       )}
       {route.view === "members" && <MembersScreen connection={signed} />}
       <div hidden={!assistants} className="console-view">
-        <OrganizationWorkspace api={api} route={route} navigate={navigate} />
+        <OrganizationWorkspace
+          api={api}
+          route={route}
+          navigate={navigate}
+          listSlot={assistantSlot}
+        />
       </div>
     </>
   );

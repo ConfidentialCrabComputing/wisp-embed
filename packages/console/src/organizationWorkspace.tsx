@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AssistantEditor, NoAssistantSelected } from "./assistantEditor.js";
 import { emptyDraft, toDocument, toDraft } from "./assistantForm.js";
 import { issueErrors } from "./assistantIssues.js";
@@ -22,10 +23,13 @@ export function OrganizationWorkspace({
   api,
   route,
   navigate,
+  listSlot,
 }: {
   api: ManagementAPI;
   route: Route;
   navigate: (route: Route) => void;
+  /** The sidebar element the list goes into; without one the list stands beside the editor. */
+  listSlot?: HTMLElement | null;
 }) {
   const [assistants, setAssistants] = useState<Assistant[]>([]);
   const [models, setModels] = useState<Model[]>([]);
@@ -61,6 +65,13 @@ export function OrganizationWorkspace({
       select(shown, toDraft(shown.document));
     }
   }, [shownID, assistants, saving]);
+
+  const first = assistants[0];
+  useEffect(() => {
+    if (route.view === "assistants" && !selection && first) {
+      select(first, toDraft(first.document));
+    }
+  }, [route.view, first, selection]);
 
   function report(outcome: Exclude<Outcome<unknown>, { kind: "ok" }>): void {
     if (outcome.kind === "refused") {
@@ -265,19 +276,21 @@ export function OrganizationWorkspace({
     );
   }
   const selectedID = selection?.assistant?.assistantID;
+  const list = (
+    <AssistantList
+      assistants={assistants}
+      selectedID={selectedID}
+      loading={loading}
+      loadFailed={loadFailed}
+      saving={saving}
+      onOpen={open}
+      onNew={() => void newAssistant()}
+      onRetry={() => void retryList()}
+    />
+  );
   return (
     <section className="workspace">
-      <AssistantList
-        assistants={assistants}
-        models={models}
-        selectedID={selectedID}
-        loading={loading}
-        loadFailed={loadFailed}
-        saving={saving}
-        onOpen={open}
-        onNew={() => void newAssistant()}
-        onRetry={() => void retryList()}
-      />
+      {(listSlot && createPortal(list, listSlot)) || <aside>{list}</aside>}
       <section className="editor">
         {notice && (
           <p className="message" role="status">

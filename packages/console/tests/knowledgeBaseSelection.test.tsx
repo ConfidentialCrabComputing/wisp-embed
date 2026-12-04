@@ -25,7 +25,7 @@ function highlighted(name: string): string | null | undefined {
 async function editSupport(): Promise<void> {
   const list = await screen.findByRole("list", { name: "Assistants" });
   fireEvent.click(await within(list).findByText("Support"));
-  fireEvent.change(screen.getByLabelText("Name"), {
+  fireEvent.change(screen.getAllByLabelText("Name")[0] as HTMLInputElement, {
     target: { value: "Unsaved name" },
   });
 }

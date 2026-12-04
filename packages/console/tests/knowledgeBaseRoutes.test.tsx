@@ -113,7 +113,7 @@ describe("the Knowledge Base inside the Assistant workspace", () => {
       assistantID: "a1",
     });
     await screen.findByText("a-file.md");
-    fireEvent.change(screen.getByLabelText("File to upload"), {
+    fireEvent.change(screen.getByLabelText("Files to upload"), {
       target: { files: [new File(["text"], "a-upload.txt")] },
     });
     await waitFor(() =>

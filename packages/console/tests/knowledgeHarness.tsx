@@ -81,7 +81,7 @@ export function requests(
 }
 
 export function choose(name: string, content: string, type = ""): void {
-  fireEvent.change(screen.getByLabelText("File to upload"), {
+  fireEvent.change(screen.getByLabelText("Files to upload"), {
     target: { files: [new File([content], name, { type })] },
   });
 }

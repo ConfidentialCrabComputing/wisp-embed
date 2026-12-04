@@ -3,5 +3,10 @@
   "framework": "docusaurus-2",
   "installCommand": "pnpm install --frozen-lockfile --filter \"@wisp-embed/docs...\"",
   "buildCommand": "pnpm build",
-  "outputDirectory": "build"
+  "outputDirectory": "build",
+  "headers": [
+    { "source": "/(.*).md", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] },
+    { "source": "/llms.txt", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] },
+    { "source": "/llms-full.txt", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] }
+  ]
 }

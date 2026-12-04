@@ -36,7 +36,7 @@ A Member configures. A Member cannot:
 
 | Screen | Why | What to do |
 |---|---|---|
-| **Wisp has not approved this Organization yet** | Your request waits for Wisp | Send the enrollment key fingerprint to Wisp, then wait. See [Get Wisp's approval](organization.md#get-wisps-approval) |
+| **Wisp has not approved this Organization yet** | Your request waits for Wisp | Wait. See [Get Wisp's approval](organization.md#get-wisps-approval) |
 | **Your access waits for approval** | You joined the Organization, and nobody approved you yet | Send the user ID that the screen shows to the holder of the enrollment key or of a passkey. See [Approve a Member](members.md#approve-a-member) |
 | **Set up Wisp for** your Organization | The Console is not linked to a Wisp Organization | Create one with **Continue setup**, or select **Link it** for an Organization made with the command line. See [Members and passkeys](members.md#link-the-console-to-an-organization-made-with-the-command-line) |
 

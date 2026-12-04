@@ -21,8 +21,8 @@ Five steps to a first answer in your product, then a sixth for the first Client 
 2. Select **Create an Organization** and give it a name.
 3. **Save your keys.** The Console makes two key files in your browser. Download `enrollment-key.pem` and `recovery-key.pem`, then tick **I saved both files**. Nothing is sent before that.
 4. Add a passkey when the Console offers it, or skip the step.
-5. The last step shows the **API key** once, with the Organization ID and the fingerprint of the enrollment key. Copy the API key to your backend's secret store.
-6. **Send the fingerprint to Wisp** over a channel that you already trust. Wisp compares it with your request, sets your monthly token limit and approves the Organization.
+5. The last step shows the **API key** once, with the Organization ID. Copy the API key to your backend's secret store.
+6. **Wait for Wisp's approval.** Wisp reviews the request, sets your monthly token limit and approves the Organization.
 
 Until Wisp approves, the Console shows a waiting screen and the API key answers 403 `organizationPendingApproval`. After the approval, the key works with no action from you.
 

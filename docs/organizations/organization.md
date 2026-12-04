@@ -25,7 +25,7 @@ The fastest way. The keys are made in your browser.
 2. Select **Create an Organization** and enter a name.
 3. On **Save your keys**, download `enrollment-key.pem` and `recovery-key.pem`, and tick **I saved both files**. Nothing is sent before that.
 4. Optional: **Add a passkey**. It will sign everyday approvals in the Console, so that you do not load the key file each time. See [Members and passkeys](members.md#passkeys).
-5. The last step shows the Organization ID, the fingerprint of the enrollment key and the API key. The API key is shown once: copy it to your backend's secret store.
+5. The last step shows the Organization ID and the API key. The API key is shown once: copy it to your backend's secret store.
 
 The Console links itself to the new Organization and approves you as its first Member, so there is nothing else to set up.
 
@@ -43,7 +43,7 @@ npx @usewisp/embed-server@<version> init --name "Acme"
 
 1. The command prints the recovery private key once and asks you to confirm that you stored it offline. `--recovery-out <file>` writes it to a file instead.
 2. It writes the folder `.wisp-embed` with `enrollment-key.pem`, `recovery-key.pub`, `organization.json` and `api-key`.
-3. It prints the fingerprint of the enrollment key and stops. It does not wait for Wisp.
+3. It stops. It does not wait for Wisp's approval.
 
 Then copy `.wisp-embed/api-key` to your backend's secret store, and keep `.wisp-embed` out of the repository.
 
@@ -53,7 +53,7 @@ To use the Console with an Organization created this way, link it: see [Members 
 
 ## Get Wisp's approval
 
-**Send the fingerprint to Wisp** over a channel that you already trust. Wisp compares it with the fingerprint of your request, sets your monthly token limit, and approves the request.
+Wisp must approve the new Organization before it works. Wisp reviews the request, sets your monthly token limit and approves it. You only wait.
 
 - Until then, the API key and the Console answer 403 `organizationPendingApproval`.
 - After the approval, the API key works with no action from you.

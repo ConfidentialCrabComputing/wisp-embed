@@ -70,14 +70,14 @@ npx @usewisp/embed-server@<version> init --name "<Organization name>"
 
 - Before it sends anything, the command prints the recovery private key once and asks the human to confirm that they stored it offline (or writes it to the file in `--recovery-out`). It then writes `enrollment-key.pem`, `recovery-key.pub` (the public key only) and a temporary file with the first API key's secret to `.wisp-embed`, each with mode 0600.
 - It sends a request signed by the enrollment key through the attested channel, with no credential. The secret travels sealed to the service's TEE. The service creates the Organization "pending approval", binds both public keys, and stores the first full-access API key as a verifier only.
-- The command writes `organization.json` (`{"organizationID", "serviceURL"}`) and `api-key` (`wek_…`), removes the temporary secret file, prints the enrollment key fingerprint, and stops. It does not wait for Wisp.
+- The command writes `organization.json` (`{"organizationID", "serviceURL"}`) and `api-key` (`wek_…`), removes the temporary secret file, and stops. It does not wait for Wisp.
 - If the answer is lost, the human runs the same command again in the same folder: it sends the same values and gets the same IDs. Other refusals: 409 `enrollmentKeyInUse`, 429 `tooManyOrganizationRequests`, 409 `requestReplayed`.
-- The human sends the fingerprint to Wisp over a channel they trust. Wisp compares it, sets the token limit, and approves or rejects. A request that Wisp does not approve within 30 days is deleted. Until the approval, the API key and the Members get 403 `organizationPendingApproval`; after it, the key works with no action.
+- Wisp reviews the request, sets the token limit, and approves or rejects. A request that Wisp does not approve within 30 days is deleted. Until the approval, the API key and the Members get 403 `organizationPendingApproval`; after it, the key works with no action.
 - The human copies `.wisp-embed/api-key` to the secret store, keeps the recovery private key offline, and keeps `enrollment-key.pem` on the trusted machine. Add `.wisp-embed` to `.gitignore`.
 
 The other `embed-server` commands read `.wisp-embed/enrollment-key.pem` and `.wisp-embed/organization.json`; `--private-key <file>` and `--organization <ID>` replace these files.
 
-In both ways, the human sends the fingerprint to Wisp and waits for the approval. An Organization made with the command is linked to the Console later (see [Link the Console and approve Members](#link-the-console-and-approve-members)).
+In both ways, the human then waits for Wisp's approval. An Organization made with the command is linked to the Console later (see [Link the Console and approve Members](#link-the-console-and-approve-members)).
 
 ## Step 2. Enroll a new key after a rotation (trusted machine)
 

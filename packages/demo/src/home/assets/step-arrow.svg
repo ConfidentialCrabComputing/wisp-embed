@@ -1,9 +1,9 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="22" height="18.6154" viewBox="0 0 22 18.6154" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="arrow" clip-path="url(#clip0_0_28)">
-<path id="Vector" d="M0.421875 9.30652H21.5757M12.685 0.421875L21.5757 9.30652L12.685 18.1911" stroke-width="0.846154" stroke="#1C1B19"/>
+<g id="icon" clip-path="url(#clip0_0_19)">
+<path id="Vector" d="M0 9.30919H20.3077M11.8462 17.7707L20.3077 9.30919L11.8462 0.847656" stroke-width="1.1" stroke="#8A8884"/>
 </g>
 <defs>
-<clipPath id="clip0_0_28">
+<clipPath id="clip0_0_19">
 <rect width="22" height="18.6154" fill="white"/>
 </clipPath>
 </defs>

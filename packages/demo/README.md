@@ -20,12 +20,19 @@ pnpm --filter @wisp-embed/demo dev /path/to/secrets.json                        
 `secrets.json` is `{"serviceURL", "apiKey"}` of an Organization; neither script prints the key. Attestation verification is on. Every Turn is billed to the Organization.
 
 - **`provision`** (`scripts/provisionCases.ts`) writes the Assistant of every case (`scripts/caseAssistants.ts`): it creates it, or updates the one with the same name, and uploads the Knowledge Base files that are missing. Allowed origins are `http://localhost:5174` plus the ones given. `ROBOT_MODEL`, `EXCHANGE_MODEL`, `CLINIC_MODEL`, `HR_MODEL` and `TALLYFOX_MODEL` pick a model; without them a new Assistant gets the catalogue default and an existing one keeps its model.
-- **`dev`** (`scripts/dev.ts`) changes no Assistant. It finds the Assistants by name and plays the pages' backend (`scripts/demoBackend.ts`): `GET /api/config` tells a page the service URL and the Assistant of each case, `POST /api/session-token?case=<key>` mints a Session Token. A case without an Assistant is hidden from the main page.
+- **`dev`** (`scripts/dev.ts`) changes no Assistant. It finds the Assistants by name and plays the pages' backend (`scripts/demoBackend.ts`): `GET /embed/api/config` tells a page the service URL and the Assistant of each case, `POST /api/session-token?case=<key>` mints a Session Token. A case without an Assistant is hidden from the main page.
 - Each browser is an End User of its own per case (in `hr`, per person the page can sign in as: `?case=hr&as=<person>`): the backend keeps a visitor id in an `HttpOnly` cookie and adds it to the End User id. Clearing the cookie gives a fresh End User with a fresh daily limit; the Organization's monthly token limit is the cap on the whole site.
 
 ## On Vercel
 
-The site is a Vercel project whose Root Directory is `packages/demo`. `vercel.json` installs only the demo and its workspace dependencies and runs `pnpm build` (`scripts/buildSite.ts`), which writes Vercel's Build Output into `.vercel/output`: the six pages as static files, and the pages' backend (`scripts/siteFunction.ts`, the same handler as `dev`) as one bundled function at `/api/config` and `/api/session-token`.
+The site is a Vercel project whose Root Directory is `packages/demo`. `vercel.json` installs only the demo and its workspace dependencies and runs `pnpm build` (`scripts/buildSite.ts`), which writes Vercel's Build Output into `.vercel/output`: the six pages as static files, and the pages' backend (`scripts/siteFunction.ts`, the same handler as `dev`) as one bundled function at `/embed/api/config` and `/api/session-token`.
+
+In production the site is seen from two domains:
+
+- **`https://usewisp.io/embed`** is the main page. The main site (`wisp-landing`, `next.config.ts`) passes `/embed` and everything under `/embed/` on to this project, so the built files and the config route are under `/embed/` here: the main page finds them from either domain. Its links to the cases name the demo's own domain.
+- **`https://demo.embed.usewisp.io`** has the cases. They are not passed on, so a page a model drives never runs on the origin people sign in to Wisp on, and the Assistants allow only this origin. The main page is here too, at `/`, and names the one on `usewisp.io` as the original.
+
+`buildSite.ts` writes both addresses into a production build (`VERCEL_ENV` is `production`); a preview deploy and a laptop are one site with relative links.
 
 | Environment variable | Value |
 | -------------------- | ----- |
@@ -34,7 +41,7 @@ The site is a Vercel project whose Root Directory is `packages/demo`. `vercel.js
 After the first deploy, run `provision` once more with the site's origin, so the Assistants allow it:
 
 ```sh
-pnpm --filter @wisp-embed/demo provision /path/to/secrets.json https://<the demo's domain>
+pnpm --filter @wisp-embed/demo provision /path/to/secrets.json https://demo.embed.usewisp.io
 ```
 
 A function instance opens one attested channel to the service and looks the Assistants up by name when it starts, so a new Assistant shows up after the next cold start or deploy.

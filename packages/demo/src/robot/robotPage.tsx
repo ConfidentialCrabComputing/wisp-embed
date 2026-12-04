@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import type { AssistantClient } from "@usewisp/embed-sdk/client";
 import type { DictationState } from "@usewisp/embed-sdk/dictation";
 import type { TurnOutcome } from "@usewisp/embed-sdk/turnStream";
+import { homeURL } from "../site.js";
 import { RobotPiece, ThingPiece } from "./pieces.js";
 import { giveRobotFunctions } from "./robotHandlers.js";
 import handlersSource from "./robotHandlers.ts?raw";
@@ -271,7 +272,7 @@ export function RobotPage({ client }: { client: AssistantClient }) {
     <main className="robotPage">
       <header className="masthead">
         <p className="eyebrow">
-          <a href="/">← Wisp Embed demos</a>
+          <a href={homeURL}>← Wisp Embed demos</a>
         </p>
         <h1>The robot and its functions</h1>
         <p className="lede">

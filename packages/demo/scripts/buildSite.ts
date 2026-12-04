@@ -17,12 +17,19 @@ const pages = readdirSync(root).filter((name) => name.endsWith(".html"));
 
 rmSync(output, { recursive: true, force: true });
 
+// Only the production deploy is split in two: the main site serves the main page at usewisp.io/embed, the cases stay on this project's domain (src/site.ts).
+if (process.env.VERCEL_ENV === "production") {
+  process.env.VITE_HOME_URL = "https://usewisp.io/embed";
+  process.env.VITE_CASES_ORIGIN = "https://demo.embed.usewisp.io";
+}
+
+// The built files go under /embed, with the config route: the main site passes that path on, so the main page finds them from usewisp.io/embed too.
 await build({
   root,
   configFile: false,
   logLevel: "warn",
   plugins: [react()],
-  build: { outDir: `${output}/static`, rollupOptions: { input: pages.map((page) => `${root}${page}`) } },
+  build: { outDir: `${output}/static`, assetsDir: "embed/assets", rollupOptions: { input: pages.map((page) => `${root}${page}`) } },
 });
 
 // The function is one file with everything inside, so it needs no node_modules on Vercel.
@@ -40,10 +47,10 @@ for (const route of [configRoute, sessionTokenRoute]) {
   cpSync(bundle, `${output}/functions${route}.func`, { recursive: true });
 }
 rmSync(bundle, { recursive: true });
-// Vite names every file in /assets by its content, so a browser may keep them for good.
+// Vite names every built file by its content, so a browser may keep them for good.
 const routes = [
   { src: "/(.*)", headers: { "X-Content-Type-Options": "nosniff" }, continue: true },
-  { src: "/assets/(.*)", headers: { "Cache-Control": "public, max-age=31536000, immutable" }, continue: true },
+  { src: "/embed/assets/(.*)", headers: { "Cache-Control": "public, max-age=31536000, immutable" }, continue: true },
 ];
 writeFileSync(`${output}/config.json`, JSON.stringify({ version: 3, routes }));
 console.log(`Built ${pages.length} pages and the backend function into ${output}`);

@@ -115,7 +115,6 @@ Whoever terminates TLS in front of the Embed service (Cloudflare and Phala's gat
 
 These are accepted for this version.
 
-- **Wisp can allow an image that reads stored history.** Any image whose compose hash the application contract allows gets the root key and can read every stored Conversation without serving a browser. Allowing one is a public transaction on Base by Wisp's Safe, so it is visible, but only after the fact. A timelock that would announce an image before it gets the key is planned and not built.
 - **Collateral freshness.** The SDK refuses Intel collateral past its signed `nextUpdate`. Within that window, a revocation or advisory Intel issued after the cached copy is not seen.
 - **Duplicate messages and double-counted usage.** Whoever terminates TLS can hold a request and deliver it later. A held Turn can then run twice (the SDK resends it after the channel reports it lost), and a Turn delivered while the answer said `busy` or `too_large` is resent by the End User under a new message. The cost is a duplicated message and its usage counted twice; no Client Tool handler runs twice.
 - **Late configuration writes.** A held request is still accepted while its channel is younger than 30 minutes. A held Assistant `PUT` delivered late overwrites a newer one: the last write wins, and there are no versions to compare.

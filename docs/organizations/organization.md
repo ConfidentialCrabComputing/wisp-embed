@@ -29,8 +29,6 @@ The fastest way. The keys are made in your browser.
 
 The Console links itself to the new Organization and approves you as its first Member, so there is nothing else to set up.
 
-**What you trust.** Wisp serves the Console page, so whoever deploys it could change the code that makes your keys. The code is open source. A team that does not want to trust a served page uses the command line.
-
 ## With the command line
 
 One command, on a trusted machine of your team. The keys are made on that machine.

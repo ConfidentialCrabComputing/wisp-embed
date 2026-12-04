@@ -137,7 +137,7 @@ npx @usewisp/embed-server@<version> approve <keyID> --out <file>
 ```
 
 - The command reads the pending key from the service through the attested channel, not from the Console. It shows the key ID, the name, the reach, the requester (a Clerk user ID) and the dates, and asks for confirmation.
-- **Check the requester.** Anyone who can act as a Member can request a key: Members, Clerk administrators, Wisp through the Console's Clerk application, Clerk, and whoever serves the Console. The human approves only a key that a person they know requested.
+- **Check the requester.** The human approves only a key that a person they know requested.
 - On approval, the command signs the key ID, the decision, and the name and reach as shown. The service creates the secret only then, and returns it sealed to that machine: in a new file with mode 0600 with `--out`, or printed without it. Wisp and the Console never see it.
 - If the key changed after the command read it, the service answers 409 `pendingKeyChanged` and changes nothing. Run the command again.
 - `npx @usewisp/embed-server@<version> reject <keyID>` deletes the pending key.

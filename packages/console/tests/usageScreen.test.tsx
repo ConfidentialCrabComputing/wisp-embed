@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Usage } from "../src/managementAPI.js";
 import { createManagementAPI } from "../src/managementAPI.js";
 import { monthDates, UsageScreen } from "../src/usageScreen.js";
-import { assistant, deferred, fakeClient, json } from "./fixtures.js";
+import { assistant, deferred, fakeClient, json, models } from "./fixtures.js";
 import type { Answer, FakeClient } from "./fixtures.js";
 
 type Handler = (request: ManagementRequest) => Answer | undefined;
@@ -57,6 +57,9 @@ function usageService(
     if (request.path === "/v1/assistants") {
       return json(200, { assistants: [assistant()] });
     }
+    if (request.path === "/v1/models") {
+      return json(200, { models });
+    }
     return json(200, body);
   });
 }
@@ -76,9 +79,9 @@ describe("the usage screen", () => {
       .getAllByRole("row")
       .map((row) => row.textContent);
     expect(rows).toEqual([
-      "AssistantInput tokensOutput tokensTotal tokens",
-      "Support1,1501151,265",
-      "Deleted Assistant9010100",
+      "AssistantInput tokensOutput tokensTotal tokensEst. cost",
+      "Support1,1501151,265< $0.01",
+      "Deleted Assistant9010100—",
     ]);
     const limit = screen.getByLabelText("Organization limit");
     expect(within(limit).getByText("1,000,000 tokens")).toBeTruthy();
@@ -92,6 +95,33 @@ describe("the usage screen", () => {
     expect(
       client.requests.filter((request) => request.path === "/v1/usage"),
     ).toHaveLength(1);
+  });
+
+  it("estimates the cost in USD at each Assistant's model price, cached input at its own rate", async () => {
+    const [first, deleted] = usage.assistants;
+    renderScreen(
+      usageService({
+        ...usage,
+        assistants: [
+          {
+            ...first,
+            assistantID: "a1",
+            inputTokens: 2_000_000,
+            cachedInputTokens: 1_000_000,
+            outputTokens: 500_000,
+          },
+          { ...deleted, assistantID: "gone" },
+        ],
+      }),
+    );
+    const table = await screen.findByRole("table", {
+      name: "Usage per Assistant",
+    });
+    expect(await within(table).findByText("$2.50")).toBeTruthy();
+    expect(within(table).getByText("—")).toBeTruthy();
+    expect(
+      within(screen.getByLabelText("Organization limit")).getByText("≈ $2.50"),
+    ).toBeTruthy();
   });
 
   it("derives the UTC month bounds whatever the local time zone", () => {

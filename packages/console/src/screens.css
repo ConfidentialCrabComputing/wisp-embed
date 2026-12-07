@@ -229,3 +229,7 @@
 .screen-heading h1 {
   line-height: 36px;
 }
+.stat-card dd.stat-cost {
+  color: #6b6965;
+  font-size: 13px;
+}

@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { lastFullAccessKey } from "../src/apiKeyMessages.js";
 import { APIKeysScreen } from "../src/apiKeysScreen.js";
 import { formatDateTime } from "../src/formatting.js";
+import { RefreshProvider } from "../src/refresh.js";
 import type { APIKey } from "../src/managementAPI.js";
 import { createManagementAPI } from "../src/managementAPI.js";
 import {
@@ -62,12 +63,14 @@ function keyService(
 
 function renderScreen(client: FakeClient) {
   return render(
-    <APIKeysScreen
-      api={createManagementAPI(client)}
-      memberName={(userID) =>
-        (userID === "user_ada" && "Ada Lovelace") || userID
-      }
-    />,
+    <RefreshProvider>
+      <APIKeysScreen
+        api={createManagementAPI(client)}
+        memberName={(userID) =>
+          (userID === "user_ada" && "Ada Lovelace") || userID
+        }
+      />
+    </RefreshProvider>,
   );
 }
 
@@ -143,7 +146,7 @@ describe("the API keys screen", () => {
       .map((button) => button.textContent)
       .filter((text) => text !== "Copy");
     expect(buttons).toEqual([
-      "Reload list",
+      "Refresh",
       "Request key",
       "Revoke",
       "Revoke",
@@ -278,12 +281,12 @@ describe("the API keys screen", () => {
     revoke("Widget");
     expect(
       await screen.findByText(
-        "We could not confirm whether Widget was revoked, and the list could not be reloaded. Select Reload list to check.",
+        "We could not confirm whether Widget was revoked, and the list could not be reloaded. Select Refresh to check.",
       ),
     ).toBeTruthy();
     expect(screen.getByText("The list could not be refreshed.")).toBeTruthy();
     listFails = false;
-    fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(
       await screen.findByText(/The key is still in the list: revoke it again/),
     ).toBeTruthy();
@@ -317,7 +320,7 @@ describe("the API keys screen", () => {
         client.requests.filter((request) => request.path === "/v1/api-keys"),
       ).toHaveLength(2),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(screen.queryByText("Widget")).toBeNull());
     stale.resolve(json(200, { apiKeys: keys() }));
     expect(await screen.findByText("Revoked Widget.")).toBeTruthy();
@@ -427,12 +430,12 @@ describe("the API keys screen", () => {
     cancel();
     expect(
       await screen.findByText(
-        "We could not confirm whether the request for Requested was cancelled, and the list could not be reloaded. Select Reload list to check.",
+        "We could not confirm whether the request for Requested was cancelled, and the list could not be reloaded. Select Refresh to check.",
       ),
     ).toBeTruthy();
     listFails = false;
     stored.length = 0;
-    fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(
       await screen.findByText("Cancelled the request for Requested."),
     ).toBeTruthy();
@@ -453,7 +456,7 @@ describe("the API keys screen", () => {
       "Your sign-in cannot do this.",
     );
     refuse = false;
-    fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(await screen.findByText("Widget")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     cleanup();

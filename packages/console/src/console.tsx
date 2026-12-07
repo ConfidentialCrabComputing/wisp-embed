@@ -26,6 +26,8 @@ import { createManagementAPI } from "./managementAPI.js";
 import { MembersScreen } from "./membersScreen.js";
 import { OperatorConsole } from "./operatorConsole.js";
 import { OrganizationConsole } from "./organizationConsole.js";
+import { RefreshProvider } from "./refresh.js";
+import { Splash } from "./splash.js";
 
 export const memberTokenTemplate = "wisp-embed-console";
 
@@ -71,11 +73,7 @@ export interface ConsoleProps {
 export function Console(props: ConsoleProps) {
   const { isLoaded } = useAuth();
   if (!isLoaded) {
-    return (
-      <main className="sign-in">
-        <div className="page-loading" role="status" aria-label="Loading" />
-      </main>
-    );
+    return <Splash step={0} />;
   }
   return (
     <>
@@ -110,6 +108,7 @@ function SignedInConsole({
     refusal: AccessRefusal;
   }>();
   const [checked, setChecked] = useState<string>();
+  const [ready, setReady] = useState<string>();
   const [assistantSlot, setAssistantSlot] = useState<HTMLElement | null>(null);
   const [creating, setCreating] = useState(false);
   const [linkingCLI, setLinkingCLI] = useState(false);
@@ -289,6 +288,7 @@ function SignedInConsole({
             setBlocked({ organizationID: organization.id, refusal })
           }
           onChecked={() => setChecked(organization.id)}
+          onReady={() => setReady(organization.id)}
         />
         {copilot && (
           <Copilot
@@ -322,31 +322,36 @@ function SignedInConsole({
   }
   const restricted =
     !organization || (!operator && blocked?.organizationID === organization.id);
-  const checking = !operator && !restricted && checked !== organizationID;
+  const opened = !operator && !restricted;
+  let splashStep: number | undefined = undefined;
+  if (opened && checked !== organizationID) {
+    splashStep = 1;
+  } else if (opened && ready !== organizationID) {
+    splashStep = 2;
+  }
   return (
-    <div
-      className="console"
-      data-bar={restricted || undefined}
-      data-checking={checking || undefined}
-      aria-busy={checking || undefined}
-    >
-      {!restricted && (
-        <ConsoleSidebar
-          route={route}
-          navigate={navigate}
-          operator={operator}
-          assistantSlot={setAssistantSlot}
-        />
-      )}
-      <main className="console-main">
-        <div className="console-content-card">
-          {checking && (
-            <div className="page-loading" role="status" aria-label="Loading" />
-          )}
-          {content}
-        </div>
-      </main>
-    </div>
+    <RefreshProvider>
+      {splashStep !== undefined && <Splash step={splashStep} />}
+      <div
+        className="console"
+        data-bar={restricted || undefined}
+        hidden={splashStep !== undefined}
+      >
+        {!restricted && (
+          <ConsoleSidebar
+            route={route}
+            navigate={navigate}
+            operator={operator}
+            assistantSlot={setAssistantSlot}
+          />
+        )}
+        <main className="console-main">
+          <div className="console-content-card">
+            {content}
+          </div>
+        </main>
+      </div>
+    </RefreshProvider>
   );
 }
 

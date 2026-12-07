@@ -1,0 +1,58 @@
+.splash {
+  align-content: center;
+  animation: splash-enter 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  background: #fcfcfa;
+  display: grid;
+  gap: 28px;
+  justify-items: center;
+  min-height: 100vh;
+}
+.splash-wordmark {
+  height: 28px;
+}
+.splash-steps {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.splash-steps li {
+  align-items: center;
+  color: #8a8884;
+  display: flex;
+  font-size: 14px;
+  gap: 10px;
+}
+.splash-steps li::before {
+  border-radius: 50%;
+  content: "";
+  flex: none;
+  height: 14px;
+  width: 14px;
+}
+.splash-steps li[data-state="current"] {
+  color: #1c1b19;
+}
+.splash-steps li[data-state="done"] {
+  color: #4a4844;
+}
+.splash-steps li[data-state="done"]::before {
+  background: #1c1b19;
+  transform: scale(0.6);
+}
+.splash-steps li[data-state="next"]::before {
+  border: 2px solid #d6d4cf;
+  box-sizing: border-box;
+  transform: scale(0.75);
+}
+@keyframes splash-enter {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash {
+    animation: none;
+  }
+}

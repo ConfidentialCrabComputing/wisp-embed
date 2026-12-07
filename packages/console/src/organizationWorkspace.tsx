@@ -8,6 +8,7 @@ import { AssistantList } from "./assistantList.js";
 import { routePath } from "./consoleRoutes.js";
 import type { Route } from "./consoleRoutes.js";
 import { KnowledgeBaseScreen } from "./knowledgeBaseScreen.js";
+import { useOnRefresh } from "./refresh.js";
 import {
   refusalMessage,
   uncertainCreate,
@@ -16,7 +17,12 @@ import {
   unreadableAfterUncertainSave,
 } from "./workspaceMessages.js";
 import type { ManagementAPI, Outcome } from "./managementAPI.js";
-import { isUnchanged, mayReplace, withDraft } from "./workspaceSelection.js";
+import {
+  freshAssistant,
+  isUnchanged,
+  mayReplace,
+  withDraft,
+} from "./workspaceSelection.js";
 import type { Selection } from "./workspaceSelection.js";
 
 export function OrganizationWorkspace({
@@ -24,12 +30,14 @@ export function OrganizationWorkspace({
   route,
   navigate,
   listSlot,
+  onReady,
 }: {
   api: ManagementAPI;
   route: Route;
   navigate: (route: Route) => void;
   /** The sidebar element the list goes into; without one the list stands beside the editor. */
   listSlot?: HTMLElement | null;
+  onReady?: () => void;
 }) {
   const [assistants, setAssistants] = useState<Assistant[]>([]);
   const [models, setModels] = useState<Model[]>([]);
@@ -65,6 +73,15 @@ export function OrganizationWorkspace({
       select(shown, toDraft(shown.document));
     }
   }, [shownID, assistants, saving]);
+
+  useOnRefresh(() => void reload(api, false));
+
+  useEffect(() => {
+    const fresh = freshAssistant(selection, assistants);
+    if (fresh && !saving) {
+      select(fresh, toDraft(fresh.document));
+    }
+  }, [assistants]);
 
   const first = assistants[0];
   useEffect(() => {
@@ -105,6 +122,7 @@ export function OrganizationWorkspace({
       return listed.kind === "ok";
     }
     setLoading(false);
+    onReady?.();
     if (listed.kind === "ok") {
       setAssistants(listed.value);
       setLoadFailed(false);

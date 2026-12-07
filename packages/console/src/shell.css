@@ -177,6 +177,9 @@ textarea {
   text-align: left;
   width: 100%;
 }
+.sidebar-nav button:focus-visible {
+  outline-offset: -2px;
+}
 .sidebar-nav button[aria-current="page"] {
   background: rgba(28, 27, 25, 0.05);
   color: #1c1b19;
@@ -220,17 +223,13 @@ textarea {
   min-height: 0;
   overflow: auto;
 }
-.loading,
-.page-loading {
+.loading {
   align-items: center;
   display: flex;
   gap: 8px;
 }
-.page-loading {
-  justify-content: center;
-}
 .loading::before,
-.page-loading::before {
+.splash-steps li[data-state="current"]::before {
   animation: spin 0.8s linear infinite;
   border: 2px solid #edece8;
   border-radius: 50%;
@@ -239,10 +238,6 @@ textarea {
   flex: none;
   height: 14px;
   width: 14px;
-}
-.page-loading::before {
-  height: 24px;
-  width: 24px;
 }
 @keyframes spin {
   to {

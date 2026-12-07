@@ -1,5 +1,6 @@
 import type { Passkey } from "@usewisp/embed-protocol/passkeys";
 import { useEffect, useState } from "react";
+import { useOnRefresh } from "./refresh.js";
 import { formatShortDateTime } from "./formatting.js";
 import { Field } from "./formField.js";
 import { SignerFields } from "./signerFields.js";
@@ -97,6 +98,7 @@ export function PasskeysPanel({
   useEffect(() => {
     void load();
   }, [connection]);
+  useOnRefresh(() => void load());
 
   async function add(current: KeySigning): Promise<void> {
     setBusy(true);

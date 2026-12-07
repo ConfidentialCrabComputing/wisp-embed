@@ -218,11 +218,14 @@ describe("the Console shell", () => {
     expect(management.created).toEqual([]);
   });
 
-  it("shows the sidebar at once and a spinner in place of the screen while access is checked", () => {
+  it("shows one full-page splash with its steps, not the sidebar, while access is checked", () => {
     clerk.getToken = () => new Promise(() => undefined);
     render(<Console serviceURL="https://service.example" />);
-    expect(screen.getByRole("navigation", { name: "Console" })).toBeTruthy();
-    expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy();
+    const splash = screen.getByRole("status", { name: "Loading the Console" });
+    expect(splash.querySelector('[data-state="current"]')?.textContent).toBe(
+      "Checking your access",
+    );
+    expect(screen.queryByRole("navigation", { name: "Console" })).toBeNull();
   });
 
   it("asks for an Organization, without a personal workspace, before opening one", () => {

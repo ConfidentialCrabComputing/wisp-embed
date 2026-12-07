@@ -1,5 +1,5 @@
 ---
-description: "The three usage limits, what counts as usage, what happens when a limit is reached, and how to read this month's usage."
+description: "The three usage limits, what counts as usage, what happens when a limit is reached, and how to read your usage and its cost per day."
 sidebar_label: "Usage and limits"
 ---
 
@@ -37,7 +37,7 @@ Tell the End User when to come back, and disable Send until `retryAt`. For `orga
 
 ## Read your usage
 
-**In the Console.** The **Usage** screen shows this month's input, output and total tokens per Assistant, with the monthly limit, the used and the remaining tokens.
+**In the Console.** The **Usage** screen shows the monthly limit with the used and the remaining tokens of this month. For the month you choose, it shows the input, output and total tokens and the estimated cost per Assistant and model, and per day.
 
 **Over the API**, with any key:
 
@@ -59,6 +59,42 @@ export async function readUsage(server: ServerClient): Promise<Usage> {
 
 A simple alert: read the usage once an hour, and warn your team when `remainingTokens` is under a fifth of `monthlyTokenLimit`.
 
+## Read a usage report
+
+`GET /v1/usage/report?from=YYYY-MM-DD&to=YYYY-MM-DD&granularity=day` gives the usage of a period, with any key or as a Member:
+
+```ts
+export interface UsageReportTotals {
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  dictatedSeconds: number;
+  records: number;
+  estimatedRecords: number;
+  costUSD: number | null;
+}
+
+export interface UsageReport {
+  from: string;
+  to: string;
+  granularity: "hour" | "day" | "week" | "month";
+  organization: UsageReportTotals;
+  rows: (UsageReportTotals & { bucket: string; assistantID: string; modelID: string })[];
+}
+
+export async function readUsageReport(server: ServerClient, from: string, to: string): Promise<UsageReport> {
+  const query = new URLSearchParams({ from, to, granularity: "day" });
+  return call<UsageReport>(server, { method: "GET", path: `/v1/usage/report?${query}` }, 200);
+}
+```
+
+- The period is in UTC, from the start of `from` to the end of `to`. It is at most 366 days, or 31 days by `hour`. An invalid or too long period is refused with `invalidRequest` and the field that is wrong.
+- `granularity` is `hour`, `day` (the default), `week` (from Monday) or `month`. `bucket` is the start of the hour, day, week or month: `2026-03-02`, or `2026-03-02T10:00:00Z` by hour. The first and last week or month can start before `from`, but they hold only the usage of the period.
+- There is one row per bucket, Assistant and model. An Assistant that changed model in the period has one row per model.
+- A record is one model call or one dictation. An estimated record is a call that ended without a usage report, whose tokens the service estimated. Estimated tokens are counted and priced like the others.
+- `costUSD` is the cost of the tokens, at today's price of the row's model in `GET /v1/models`, with cached input at the cached rate. It is `null` when the model is no longer in the catalogue, and the Organization's `costUSD` is then `null` too. Dictation is not priced.
+- A restricted key sees the Organization's totals and the rows of its own Assistants.
+
 ## Prices
 
-`GET /v1/models` gives each model's price per million tokens, for input, cached input and output. The Console shows it in the **Model** field.
+`GET /v1/models` gives each model's price per million tokens, for input, cached input and output. The Console shows it in the **Model** field. The usage report uses these prices for its costs.

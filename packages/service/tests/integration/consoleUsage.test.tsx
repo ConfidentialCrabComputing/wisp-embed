@@ -54,7 +54,7 @@ function open(path: string): void {
 }
 
 describe("the Console's usage against the service", () => {
-  it("shows this UTC month's ledger per Assistant, deleted ones included, and the remaining limit after live holds", async () => {
+  it("shows this UTC month's ledger per Assistant and model and per day, deleted ones included, at the service's cost, and the remaining limit after live holds", async () => {
     const { organizationID } = service.stack.organization;
     const assistantID = service.stack.assistant.assistantID;
     const deletedID = randomUUID();
@@ -64,10 +64,11 @@ describe("the Console's usage against the service", () => {
       cached: number,
       output: number,
       createdAt = "now()",
+      modelID = "fake-model",
     ) =>
       database.query(
         `INSERT INTO usage_records (turn_id, kind, attempt, organization_id, assistant_id, end_user_hash, model_id, input_tokens, cached_input_tokens, output_tokens, estimated, created_at)
-         VALUES ($1, 'turn', 0, $2, $3, $4, 'fake-model', $5, $6, $7, false, ${createdAt})`,
+         VALUES ($1, 'turn', 0, $2, $3, $4, $8, $5, $6, $7, false, ${createdAt})`,
         [
           randomUUID(),
           organizationID,
@@ -76,11 +77,13 @@ describe("the Console's usage against the service", () => {
           input,
           cached,
           output,
+          modelID,
         ],
       );
     await seed(assistantID, 1_200, 200, 300);
     await seed(assistantID, 800, 0, 100);
     await seed(deletedID, 500, 0, 50);
+    await seed(assistantID, 1_000_000, 0, 100_000, "now()", "fake-other");
     await seed(
       assistantID,
       70_000,
@@ -98,21 +101,36 @@ describe("the Console's usage against the service", () => {
       { name: "Usage per Assistant" },
       { timeout: 10_000 },
     );
-    await within(table).findByText("dashboard-staging", undefined, { timeout: 10_000 });
-    const rows = within(table)
-      .getAllByRole("row")
-      .slice(1)
-      .map((entry) =>
-        Array.from(entry.querySelectorAll("td"))
-          .slice(0, 4)
-          .map((cell) => cell.textContent)
-          .join(""),
-      );
-    expect(rows.sort()).toEqual(
-      ["Deleted Assistant50050550", "dashboard-staging2,0004002,400"].sort(),
+    await within(table).findAllByText("dashboard-staging", undefined, { timeout: 10_000 });
+    await within(table).findByText("Fake Other", undefined, { timeout: 10_000 });
+    const cells = (name: string) =>
+      within(screen.getByRole("table", { name }))
+        .getAllByRole("row")
+        .slice(1)
+        .map((entry) =>
+          Array.from(entry.querySelectorAll("td"))
+            .map((cell) => cell.textContent)
+            .join("|"),
+        );
+    expect(cells("Usage per Assistant").sort()).toEqual(
+      [
+        "Deleted Assistant|Fake Model|500|50|550|< $0.01",
+        "dashboard-staging|Fake Model|2,000|400|2,400|< $0.01",
+        "dashboard-staging|Fake Other|1,000,000|100,000|1,100,000|$0.80",
+      ].sort(),
     );
-    const used = 2_950;
-    const limit = within(screen.getByLabelText("Organization limit"));
+    const days = cells("Usage per day");
+    expect(days).toHaveLength(1);
+    expect(days[0]).toMatch(/\|1,002,500\|100,450\|1,102,950\|\$0\.80$/);
+    expect(
+      within(screen.getByLabelText("Month total")).getByText("≈ $0.80"),
+    ).toBeTruthy();
+    const used = 1_102_950;
+    const limit = within(
+      await screen.findByLabelText("Organization limit", undefined, {
+        timeout: 10_000,
+      }),
+    );
     expect(limit.getByText("1,000,000,000 tokens")).toBeTruthy();
     expect(limit.getByText(`${used.toLocaleString("en")} tokens`)).toBeTruthy();
     expect(

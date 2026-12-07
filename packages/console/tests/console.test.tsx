@@ -112,6 +112,23 @@ vi.mock("@usewisp/embed-sdk/managementClient", () => ({
         if (request.path === "/v1/api-keys") {
           return Response.json({ apiKeys: [] });
         }
+        if (request.path.startsWith("/v1/usage/report?")) {
+          return Response.json({
+            from: "2026-11-01",
+            to: "2026-11-30",
+            granularity: "day",
+            organization: {
+              inputTokens: 0,
+              cachedInputTokens: 0,
+              outputTokens: 0,
+              dictatedSeconds: 0,
+              records: 0,
+              estimatedRecords: 0,
+              costUSD: 0,
+            },
+            rows: [],
+          });
+        }
         if (request.path === "/v1/usage") {
           return Response.json({
             month: "2026-11",
@@ -384,14 +401,14 @@ describe("the Console locations", () => {
     fireEvent.click(consoleNav().getByRole("button", { name: "Usage" }));
     expect(window.location.pathname).toBe("/usage");
     expect(
-      await screen.findByRole("heading", { name: "Usage this month" }),
+      await screen.findByRole("heading", { name: "Usage" }),
     ).toBeTruthy();
     fireEvent.click(consoleNav().getByRole("button", { name: "Members" }));
     expect(window.location.pathname).toBe("/members");
     expect(currentPage("Members")).toBe("page");
     act(() => window.history.back());
     expect(
-      await screen.findByRole("heading", { name: "Usage this month" }),
+      await screen.findByRole("heading", { name: "Usage" }),
     ).toBeTruthy();
     expect(currentPage("Usage")).toBe("page");
     act(() => window.history.back());
@@ -400,7 +417,7 @@ describe("the Console locations", () => {
     ).toBeTruthy();
     act(() => window.history.forward());
     expect(
-      await screen.findByRole("heading", { name: "Usage this month" }),
+      await screen.findByRole("heading", { name: "Usage" }),
     ).toBeTruthy();
     expect(management.created).toHaveLength(1);
   });
@@ -415,7 +432,7 @@ describe("the Console locations", () => {
     clerk.signedIn = true;
     view.rerender(<Console serviceURL="https://service.example" />);
     expect(
-      await screen.findByRole("heading", { name: "Usage this month" }),
+      await screen.findByRole("heading", { name: "Usage" }),
     ).toBeTruthy();
     expect(window.location.pathname).toBe("/usage");
   });

@@ -75,6 +75,31 @@ export interface Usage {
   }[];
 }
 
+export interface UsageReportTotals {
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  dictatedSeconds: number;
+  records: number;
+  estimatedRecords: number;
+  costUSD: number | null;
+}
+
+export interface UsagePeriod {
+  from: string;
+  to: string;
+  granularity: "hour" | "day" | "week" | "month";
+}
+
+export interface UsageReport extends UsagePeriod {
+  organization: UsageReportTotals;
+  rows: (UsageReportTotals & {
+    bucket: string;
+    assistantID: string;
+    modelID: string;
+  })[];
+}
+
 export interface WispOrganization {
   organizationID: string;
   name: string;
@@ -104,6 +129,7 @@ export interface ManagementAPI {
   ) => Promise<Outcome<RequestedAPIKey>>;
   revokeAPIKey: (keyID: string) => Promise<Outcome<void>>;
   readUsage: () => Promise<Outcome<Usage>>;
+  readUsageReport: (period: UsagePeriod) => Promise<Outcome<UsageReport>>;
   readOrganization: () => Promise<Outcome<WispOrganization>>;
   listApprovedMembers: () => Promise<Outcome<string[]>>;
   listPasskeys: () => Promise<Outcome<Passkey[]>>;
@@ -265,6 +291,14 @@ export function createManagementAPI(
       call(
         { method: "GET", path: "/v1/usage" },
         (body) => body as Usage,
+      ),
+    readUsageReport: (period) =>
+      call(
+        {
+          method: "GET",
+          path: `/v1/usage/report?${new URLSearchParams({ ...period }).toString()}`,
+        },
+        (body) => body as UsageReport,
       ),
     readOrganization: () =>
       call(

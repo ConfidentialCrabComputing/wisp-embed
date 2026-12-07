@@ -1,34 +1,17 @@
-import type { Model } from "./assistantForm.js";
-import type { Usage } from "./managementAPI.js";
-
-type UsageRow = Usage["assistants"][number];
-
 const usd = new Intl.NumberFormat("en", { style: "currency", currency: "USD" });
 
-/*
- * The cost of an Assistant's tokens at its model's price, in USD. Cached
- * input tokens are part of the input tokens and count at the cached rate.
- * Without the model, for example for a deleted Assistant, the cost is
- * unknown.
- */
-export function costOf(
-  row: UsageRow,
-  model: Model | undefined,
-): number | undefined {
-  if (!model) {
-    return undefined;
+export function addCost(
+  sum: number | null,
+  cost: number | null,
+): number | null {
+  if (sum === null || cost === null) {
+    return null;
   }
-  const price = model.price;
-  const freshInput = row.inputTokens - row.cachedInputTokens;
-  const perMillion =
-    freshInput * price.usdPerMillionInputTokens +
-    row.cachedInputTokens * price.usdPerMillionCachedInputTokens +
-    row.outputTokens * price.usdPerMillionOutputTokens;
-  return perMillion / 1_000_000;
+  return sum + cost;
 }
 
-export function formatCost(cost: number | undefined): string {
-  if (cost === undefined) {
+export function formatCost(cost: number | null): string {
+  if (cost === null) {
     return "—";
   }
   if (cost > 0 && cost < 0.01) {
@@ -37,9 +20,9 @@ export function formatCost(cost: number | undefined): string {
   return usd.format(cost);
 }
 
-export function formatEstimate(cost: number): string {
+export function formatEstimate(cost: number | null): string {
   const formatted = formatCost(cost);
-  if (formatted.startsWith("<")) {
+  if (cost === null || formatted.startsWith("<")) {
     return formatted;
   }
   return `≈ ${formatted}`;

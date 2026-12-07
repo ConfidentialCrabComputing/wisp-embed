@@ -82,4 +82,90 @@ describe("usage", () => {
     expect((await report("?month=2026-13")).status).toBe(400);
     expect((await call(stack.service.url, "GET", "/v1/operator/usage", { key: stack.key })).status).toBe(401);
   });
+
+  it("reports usage per day, Assistant and model over a UTC period, each row priced at its own model's price", async () => {
+    const organizationID = stack.organization.organizationID;
+    const first = stack.assistant.assistantID;
+    const second = (await createTestAssistant(stack.service.url, stack.key)).assistantID;
+    const elsewhere = await createTestOrganization(stack.service.url, "Elsewhere");
+    const at = (instant: string) => `'${instant}'::timestamptz`;
+    const million: [number, number, number] = [1_000_000, 400_000, 100_000];
+    await seed(organizationID, first, "fake-model", million, false, at("2026-03-02T10:15:00Z"));
+    await seed(organizationID, first, "fake-other", million, true, at("2026-03-03T23:59:59Z"));
+    await seed(organizationID, first, "retired-model", [10, 0, 1], false, at("2026-03-03T08:00:00Z"));
+    await seed(organizationID, second, "fake-other", [100_000, 0, 10_000], false, at("2026-03-02T00:00:00Z"));
+    await seed(organizationID, first, "fake-model", [7, 0, 7], false, at("2026-03-01T23:59:59Z"));
+    await seed(organizationID, first, "fake-model", [7, 0, 7], false, at("2026-03-04T00:00:00Z"));
+    await seed(elsewhere.organizationID, (await createTestAssistant(stack.service.url, elsewhere.apiKey.key)).assistantID, "fake-model", [9, 0, 9], false, at("2026-03-02T12:00:00Z"));
+    await database.query(
+      `INSERT INTO usage_records (turn_id, kind, attempt, organization_id, assistant_id, end_user_hash, model_id, input_tokens, cached_input_tokens, output_tokens, estimated, seconds, created_at)
+       VALUES ($1, 'dictation', 0, $2, $3, $4, 'fake-transcriber', 0, 0, 0, false, 12.5, '2026-03-02T11:00:00Z')`,
+      [randomUUID(), organizationID, first, Buffer.alloc(32, 7)],
+    );
+    const priced = (cost: number | null): unknown => {
+      if (cost === null) {
+        return null;
+      }
+      return expect.closeTo(cost, 10);
+    };
+    const row = (bucket: string, assistantID: string, modelID: string, tokens: [number, number, number], extra: { dictatedSeconds?: number; estimatedRecords?: number; costUSD: number | null }) => ({
+      bucket,
+      assistantID,
+      modelID,
+      inputTokens: tokens[0],
+      cachedInputTokens: tokens[1],
+      outputTokens: tokens[2],
+      dictatedSeconds: extra.dictatedSeconds ?? 0,
+      records: 1,
+      estimatedRecords: extra.estimatedRecords ?? 0,
+      costUSD: priced(extra.costUSD),
+    });
+    const ordered = <T extends { bucket: string; assistantID: string; modelID: string }>(rows: T[]) =>
+      [...rows].sort((a, b) => a.bucket.localeCompare(b.bucket) || a.assistantID.localeCompare(b.assistantID) || a.modelID.localeCompare(b.modelID));
+    const firstRows = [
+      row("2026-03-02", first, "fake-model", million, { costUSD: 0.2 + 0.1 * 2 }),
+      row("2026-03-02", first, "fake-transcriber", [0, 0, 0], { dictatedSeconds: 12.5, costUSD: 0 }),
+      row("2026-03-03", first, "fake-other", million, { estimatedRecords: 1, costUSD: 0.6 * 0.5 + 0.4 * 0.25 + 0.1 * 3 }),
+      row("2026-03-03", first, "retired-model", [10, 0, 1], { costUSD: null }),
+    ];
+    const secondRow = row("2026-03-02", second, "fake-other", [100_000, 0, 10_000], { costUSD: 0.1 * 0.5 + 0.01 * 3 });
+    const organization = {
+      inputTokens: 2_100_010,
+      cachedInputTokens: 800_000,
+      outputTokens: 210_001,
+      dictatedSeconds: 12.5,
+      records: 5,
+      estimatedRecords: 1,
+      costUSD: null,
+    };
+    const report = (query: string, key: string | undefined = stack.key) => call(stack.service.url, "GET", `/v1/usage/report${query}`, { key });
+    const full = await report("?from=2026-03-02&to=2026-03-03");
+    expect([full.status, full.body]).toEqual([200, { from: "2026-03-02", to: "2026-03-03", granularity: "day", organization, rows: ordered([...firstRows, secondRow]) }]);
+    const restricted = await createTestKey(stack.service.url, stack.key, { name: "first only", assistantIDs: [first] });
+    expect((await report("?from=2026-03-02&to=2026-03-03", restricted.key)).body).toEqual({ from: "2026-03-02", to: "2026-03-03", granularity: "day", organization, rows: ordered(firstRows) });
+    const buckets = async (granularity: string) => ((await report(`?from=2026-03-02&to=2026-03-03&granularity=${granularity}`)).body as { rows: { bucket: string }[] }).rows.map((entry) => entry.bucket);
+    expect(new Set(await buckets("week"))).toEqual(new Set(["2026-03-02"]));
+    const sunday = ((await report("?from=2026-03-01&to=2026-03-02&granularity=week")).body as { rows: { bucket: string; inputTokens: number }[] }).rows;
+    expect(sunday.filter((entry) => entry.bucket === "2026-02-23").map((entry) => entry.inputTokens)).toEqual([7]);
+    expect(new Set(await buckets("month"))).toEqual(new Set(["2026-03-01"]));
+    expect(new Set(await buckets("hour"))).toEqual(new Set(["2026-03-02T00:00:00Z", "2026-03-02T10:00:00Z", "2026-03-02T11:00:00Z", "2026-03-03T08:00:00Z", "2026-03-03T23:00:00Z"]));
+    const serialized = JSON.stringify(full.body);
+    expect([Buffer.alloc(32, 7).toString("hex"), Buffer.alloc(32, 7).toString("base64"), "endUser", "end_user"].filter((secret) => serialized.includes(secret))).toEqual([]);
+    expect((await report("?from=2026-03-02&to=2026-03-02&granularity=hour")).body).toMatchObject({ organization: { costUSD: expect.closeTo(0.4 + 0.08, 10) } });
+    expect((await report("?from=2025-03-02&to=2025-03-03")).body).toEqual({ from: "2025-03-02", to: "2025-03-03", granularity: "day", organization: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, dictatedSeconds: 0, records: 0, estimatedRecords: 0, costUSD: 0 }, rows: [] });
+  });
+
+  it("refuses an invalid or too long period with the field that is wrong, and a request without a credential", async () => {
+    const refused = async (query: string) => {
+      const answer = await call<{ error: string; issues: { path: string }[] }>(stack.service.url, "GET", `/v1/usage/report${query}`, { key: stack.key });
+      return [answer.status, answer.body.error, answer.body.issues.map((issue) => issue.path)];
+    };
+    expect(await refused("?to=2026-03-03")).toEqual([400, "invalidRequest", ["from"]]);
+    expect(await refused("?from=2026-02-30&to=2026-03-03")).toEqual([400, "invalidRequest", ["from"]]);
+    expect(await refused("?from=2026-03-04&to=2026-03-03")).toEqual([400, "invalidRequest", ["to"]]);
+    expect(await refused("?from=2026-01-01&to=2027-01-02")).toEqual([400, "invalidRequest", ["to"]]);
+    expect(await refused("?from=2026-03-01&to=2026-04-01&granularity=hour")).toEqual([400, "invalidRequest", ["to"]]);
+    expect(await refused("?from=2026-03-01&to=2026-03-02&granularity=year")).toEqual([400, "invalidRequest", ["granularity"]]);
+    expect((await call(stack.service.url, "GET", "/v1/usage/report?from=2026-03-01&to=2026-03-02")).status).toBe(401);
+  });
 });

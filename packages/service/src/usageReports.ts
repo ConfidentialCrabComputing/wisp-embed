@@ -1,7 +1,49 @@
+import { z } from "zod";
 import type { Principal } from "./apiKeys.js";
+import { publicModel } from "./catalogue.js";
+import type { Catalogue, CatalogueModel } from "./catalogue.js";
 import { insertedRow } from "./database.js";
 import type { Queryable } from "./database.js";
 import { organizationHeld, utcBounds } from "./usageLedger.js";
+
+const dayMilliseconds = 86_400_000;
+const maxReportDays = { hour: 31, day: 366, week: 366, month: 366 };
+const dateSchema = z.iso.date({ message: "The date is written YYYY-MM-DD" });
+
+function periodDays(period: { from: string; to: string }): number {
+  return (Date.parse(period.to) - Date.parse(period.from)) / dayMilliseconds + 1;
+}
+
+const fieldsValid = { when: (payload: { issues: unknown[] }) => payload.issues.length === 0 };
+
+export const reportPeriodSchema = z
+  .object({ from: dateSchema, to: dateSchema, granularity: z.enum(["hour", "day", "week", "month"]).default("day") })
+  .refine((period) => periodDays(period) >= 1, { path: ["to"], message: "The end is before the start", ...fieldsValid })
+  .refine((period) => periodDays(period) <= maxReportDays[period.granularity], {
+    path: ["to"],
+    error: (issue) => {
+      const granularity = (issue.input as { granularity: keyof typeof maxReportDays }).granularity;
+      return `A report by ${granularity} covers at most ${maxReportDays[granularity]} days`;
+    },
+    ...fieldsValid,
+  });
+
+export type ReportPeriod = z.output<typeof reportPeriodSchema>;
+
+type TokenCounts = Pick<UsageTotals, "inputTokens" | "cachedInputTokens" | "outputTokens">;
+
+export function tokenCost(tokens: TokenCounts, model: CatalogueModel | undefined): number | null {
+  if (tokens.inputTokens + tokens.outputTokens === 0) {
+    return 0;
+  }
+  if (!model) {
+    return null;
+  }
+  const { price } = publicModel(model);
+  const freshInput = tokens.inputTokens - tokens.cachedInputTokens;
+  const perMillion = freshInput * price.usdPerMillionInputTokens + tokens.cachedInputTokens * price.usdPerMillionCachedInputTokens + tokens.outputTokens * price.usdPerMillionOutputTokens;
+  return perMillion / 1_000_000;
+}
 
 interface UsageTotals {
   inputTokens: number;
@@ -87,4 +129,53 @@ export async function monthlyReport(db: Queryable, month: string | undefined): P
       estimatedRecords: Number(row.estimated_records),
     })),
   };
+}
+
+type PricedTotals = UsageTotals & { records: number; estimatedRecords: number; costUSD: number | null };
+
+export type UsageReport = ReportPeriod & {
+  organization: PricedTotals;
+  rows: (PricedTotals & { bucket: string; assistantID: string; modelID: string })[];
+};
+
+type ReportRow = TotalsRow & { bucket: string; assistant_id: string; model_id: string; records: string; estimated_records: string };
+
+const bucketFormats = { hour: 'YYYY-MM-DD"T"HH24":00:00Z"', day: "YYYY-MM-DD", week: "YYYY-MM-DD", month: "YYYY-MM-DD" };
+
+function pricedTotals(row: ReportRow, catalogue: Catalogue): PricedTotals {
+  const totals = usageTotals(row);
+  return { ...totals, records: Number(row.records), estimatedRecords: Number(row.estimated_records), costUSD: tokenCost(totals, catalogue.find(row.model_id)) };
+}
+
+function addTotals(sum: PricedTotals, row: PricedTotals): PricedTotals {
+  let costUSD = null;
+  if (sum.costUSD !== null && row.costUSD !== null) {
+    costUSD = sum.costUSD + row.costUSD;
+  }
+  return {
+    inputTokens: sum.inputTokens + row.inputTokens,
+    cachedInputTokens: sum.cachedInputTokens + row.cachedInputTokens,
+    outputTokens: sum.outputTokens + row.outputTokens,
+    dictatedSeconds: sum.dictatedSeconds + row.dictatedSeconds,
+    records: sum.records + row.records,
+    estimatedRecords: sum.estimatedRecords + row.estimatedRecords,
+    costUSD,
+  };
+}
+
+const noUsage: PricedTotals = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, dictatedSeconds: 0, records: 0, estimatedRecords: 0, costUSD: 0 };
+
+export async function usageReport(db: Queryable, catalogue: Catalogue, principal: Principal, period: ReportPeriod): Promise<UsageReport> {
+  const { rows } = await db.query<ReportRow>(
+    `SELECT to_char(date_trunc($4, created_at AT TIME ZONE 'UTC'), $5) AS bucket, assistant_id, model_id, ${totals},
+            count(*)::text AS records, count(*) FILTER (WHERE estimated)::text AS estimated_records
+       FROM usage_records
+      WHERE organization_id = $1 AND created_at >= $2::date::timestamp AT TIME ZONE 'UTC' AND created_at < ($3::date + 1)::timestamp AT TIME ZONE 'UTC'
+      GROUP BY 1, assistant_id, model_id
+      ORDER BY 1, assistant_id, model_id`,
+    [principal.organizationID, period.from, period.to, period.granularity, bucketFormats[period.granularity]],
+  );
+  const priced = rows.map((row) => ({ bucket: row.bucket, assistantID: row.assistant_id, modelID: row.model_id, ...pricedTotals(row, catalogue) }));
+  const visible = priced.filter((row) => principal.assistantIDs === null || principal.assistantIDs.includes(row.assistantID));
+  return { ...period, organization: priced.reduce<PricedTotals>(addTotals, noUsage), rows: visible };
 }

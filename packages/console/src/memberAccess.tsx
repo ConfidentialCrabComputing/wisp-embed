@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useRefreshEpoch } from "./refresh.js";
 import type { Decision } from "./memberDecisionModal.js";
 import { Modal } from "./modal.js";
 import { SignerFields } from "./signerFields.js";
@@ -26,6 +27,7 @@ export function useApprovedMembers(
   const [listed, setListed] = useState<Set<string>>();
   const [decided, setDecided] = useState<Map<string, boolean>>(new Map());
   const list = connection?.listApprovedMembers;
+  const epoch = useRefreshEpoch();
   useEffect(() => {
     if (!list) {
       return;
@@ -35,7 +37,7 @@ export function useApprovedMembers(
         setListed(new Set(outcome.value));
       }
     });
-  }, [list]);
+  }, [list, epoch]);
   return {
     approved: (userID) => {
       if (!userID) {

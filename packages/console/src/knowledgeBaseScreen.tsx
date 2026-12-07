@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useOnRefresh } from "./refresh.js";
 import { KnowledgeFileTable } from "./knowledgeFileTable.js";
 import { KnowledgeUploadForm } from "./knowledgeUploadForm.js";
 import type { KnowledgeTarget, ListRead } from "./knowledgeUploadForm.js";
@@ -164,6 +165,8 @@ export function KnowledgeBaseScreen({
       unresolved.current = file;
     }
   }
+
+  useOnRefresh(() => void readAgain());
 
   async function readAgain(): Promise<void> {
     const target = live.current;

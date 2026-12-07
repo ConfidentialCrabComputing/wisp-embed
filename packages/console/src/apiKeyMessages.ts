@@ -28,7 +28,7 @@ export function removed(key: APIKey): string {
 
 function uncertainCancel(key: APIKey, listed: Outcome<APIKey[]>): string {
   if (listed.kind !== "ok") {
-    return `We could not confirm whether the request for ${key.name} was cancelled, and the list could not be reloaded. Select Reload list to check.`;
+    return `We could not confirm whether the request for ${key.name} was cancelled, and the list could not be reloaded. Select Refresh to check.`;
   }
   if (listed.value.some((entry) => entry.keyID === key.keyID)) {
     return `We could not confirm the cancellation of the request for ${key.name}. The request is still in the list: cancel it again if you want to remove it.`;
@@ -44,7 +44,7 @@ export function afterUncertainRemoval(
     return uncertainCancel(key, listed);
   }
   if (listed.kind !== "ok") {
-    return `We could not confirm whether ${key.name} was revoked, and the list could not be reloaded. Select Reload list to check.`;
+    return `We could not confirm whether ${key.name} was revoked, and the list could not be reloaded. Select Refresh to check.`;
   }
   if (listed.value.some((entry) => entry.keyID === key.keyID)) {
     return `We could not confirm the revocation of ${key.name}. The key is still in the list: revoke it again if you want to remove it.`;

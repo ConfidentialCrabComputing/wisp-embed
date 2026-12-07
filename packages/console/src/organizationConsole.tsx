@@ -19,6 +19,7 @@ export interface OrganizationConsoleProps {
   memberName?: (userID: string) => string;
   onBlocked?: (refusal: AccessRefusal) => void;
   onChecked?: () => void;
+  onReady?: () => void;
   connection?: SignedConnection;
   assistantSlot?: HTMLElement | null;
 }
@@ -30,6 +31,7 @@ export function OrganizationConsole({
   memberName,
   onBlocked,
   onChecked,
+  onReady,
   connection,
   assistantSlot,
 }: OrganizationConsoleProps) {
@@ -79,6 +81,7 @@ export function OrganizationConsole({
           route={route}
           navigate={navigate}
           listSlot={assistantSlot}
+          onReady={onReady}
         />
       </div>
     </>

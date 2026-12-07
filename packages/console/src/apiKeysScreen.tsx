@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { RefreshButton, useOnRefresh } from "./refresh.js";
 import { useAssistantLookup } from "./assistantLookup.js";
 import { RequestKeyModal } from "./apiKeyCreateForm.js";
 import { ApproveKeyDialog } from "./approveKeyDialog.js";
@@ -55,6 +56,8 @@ export function APIKeysScreen({
       live.current = undefined;
     };
   }, [api]);
+
+  useOnRefresh(() => void read(api));
 
   async function read(target: ManagementAPI): Promise<KeyRead> {
     reads.current += 1;
@@ -218,9 +221,7 @@ export function APIKeysScreen({
       <div className="screen-heading">
         <h1>API keys</h1>
         <div className="actions">
-          <button className="quiet" onClick={() => void read(api)}>
-            Reload list
-          </button>
+          <RefreshButton />
           <button
             className="cta-button"
             disabled={requesting}

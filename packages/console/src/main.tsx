@@ -9,6 +9,7 @@ import "@fontsource/noto-sans/500.css";
 import "@fontsource/noto-sans/600.css";
 import "@fontsource/roboto-mono/400.css";
 import "./shell.css";
+import "./splash.css";
 import "./popovers.css";
 import "./assistants.css";
 import "./screens.css";

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { RefreshButton, useRefreshEpoch } from "./refresh.js";
 import { PasskeysPanel } from "./passkeysPanel.js";
 import { RecoveryKeyForm } from "./recoveryKeyForm.js";
 import { Modal } from "./modal.js";
@@ -15,6 +16,7 @@ export function EnrollmentKeyScreen({
 }) {
   const [recovery, setRecovery] = useState<RecoveryState>("reading");
   const [open, setOpen] = useState<"replace" | "recovery">();
+  const epoch = useRefreshEpoch();
 
   useEffect(() => {
     let live = true;
@@ -35,7 +37,7 @@ export function EnrollmentKeyScreen({
     return () => {
       live = false;
     };
-  }, [connection]);
+  }, [connection, epoch]);
 
   const recoveryValues: Record<RecoveryState, string> = {
     reading: "Reading…",
@@ -52,6 +54,7 @@ export function EnrollmentKeyScreen({
     <section className="single-screen" aria-label="Enrollment key">
       <div className="screen-heading">
         <h1>Enrollment key</h1>
+        <RefreshButton />
       </div>
       <p className="helper-text">
         The enrollment key approves API keys and Members. Its private key stays

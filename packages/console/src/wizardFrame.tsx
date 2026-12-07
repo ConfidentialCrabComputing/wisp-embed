@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import type { ReactNode } from "react";
 
-function stateOf(index: number, step: number): string {
+export function stateOf(index: number, step: number): string {
   if (index < step) {
     return "done";
   }

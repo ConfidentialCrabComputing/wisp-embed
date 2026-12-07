@@ -69,7 +69,18 @@ function open(path: string): void {
   );
 }
 
-function find(text: string | RegExp): Promise<HTMLElement> {
+async function loaded(): Promise<void> {
+  await waitFor(
+    () =>
+      expect(
+        screen.queryByRole("status", { name: "Loading the Console" }),
+      ).toBeNull(),
+    { timeout: 10_000 },
+  );
+}
+
+async function find(text: string | RegExp): Promise<HTMLElement> {
+  await loaded();
   return screen.findByText(text, undefined, { timeout: 10_000 });
 }
 
@@ -137,7 +148,7 @@ describe("the Console's API keys against the service", () => {
         })
       ).status,
     ).toBe(404);
-    fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() =>
       expect(within(row("widget-key")).queryByText("Never")).toBeNull(),
     );
@@ -198,7 +209,7 @@ describe("the Console's API keys against the service", () => {
     const secret = String(approval.getByText(/^wek_/).textContent);
     expect((await call(url, "GET", "/v1/assistants", { key: secret })).status).toBe(200);
     fireEvent.click(approval.getByRole("button", { name: "Done" }));
-    fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(within(row("console-made")).getByText("Active")).toBeTruthy());
     expect(document.body.textContent).not.toContain(secret);
     expect((await call(url, "DELETE", `/v1/api-keys/${keyID}`, { key: service.stack.key })).status).toBe(204);

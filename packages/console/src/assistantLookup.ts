@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react";
 import type { ManagementAPI } from "./managementAPI.js";
+import { useRefreshEpoch } from "./refresh.js";
 
 export type AssistantLookup =
   | { kind: "loading" }
   | { kind: "failed" }
-  | { kind: "loaded"; names: Map<string, string> };
+  | {
+      kind: "loaded";
+      names: Map<string, string>;
+      modelIDs: Map<string, string>;
+    };
 
 export function useAssistantLookup(api: ManagementAPI): AssistantLookup {
   const [lookup, setLookup] = useState<AssistantLookup>({ kind: "loading" });
+  const epoch = useRefreshEpoch();
   useEffect(() => {
     let live = true;
     void api.listAssistants().then((listed) => {
@@ -24,12 +30,18 @@ export function useAssistantLookup(api: ManagementAPI): AssistantLookup {
           assistant.document.name,
         ]),
       );
-      setLookup({ kind: "loaded", names });
+      const modelIDs = new Map(
+        listed.value.map((assistant) => [
+          assistant.assistantID,
+          assistant.document.model,
+        ]),
+      );
+      setLookup({ kind: "loaded", names, modelIDs });
     });
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, epoch]);
   return lookup;
 }
 

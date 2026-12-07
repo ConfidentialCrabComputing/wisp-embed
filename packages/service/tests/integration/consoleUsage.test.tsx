@@ -102,7 +102,12 @@ describe("the Console's usage against the service", () => {
     const rows = within(table)
       .getAllByRole("row")
       .slice(1)
-      .map((entry) => entry.textContent);
+      .map((entry) =>
+        Array.from(entry.querySelectorAll("td"))
+          .slice(0, 4)
+          .map((cell) => cell.textContent)
+          .join(""),
+      );
     expect(rows.sort()).toEqual(
       ["Deleted Assistant50050550", "dashboard-staging2,0004002,400"].sort(),
     );

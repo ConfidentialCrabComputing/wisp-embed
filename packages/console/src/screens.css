@@ -72,6 +72,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .stat-card {
+  align-content: start;
   display: grid;
   gap: 8px;
   padding: 16px;
@@ -104,8 +105,10 @@
 }
 .usage-table th:not(:first-child),
 .usage-table td:not(:first-child) {
+  padding-left: 32px;
   text-align: right;
-  width: 216px;
+  white-space: nowrap;
+  width: 1%;
 }
 .key-state span,
 .key-state small {
@@ -228,4 +231,8 @@
 .editor-heading h1,
 .screen-heading h1 {
   line-height: 36px;
+}
+.stat-card dd.stat-cost {
+  color: #6b6965;
+  font-size: 13px;
 }

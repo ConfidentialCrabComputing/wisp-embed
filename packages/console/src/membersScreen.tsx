@@ -1,5 +1,6 @@
 import { useOrganization, useUser } from "@clerk/react";
 import { useState } from "react";
+import { RefreshButton, useOnRefresh } from "./refresh.js";
 import seatsIcon from "./icons/619c4.svg";
 import { formatCount } from "./formatting.js";
 import { InvitePanel } from "./invitePanel.js";
@@ -45,6 +46,10 @@ export function MembersScreen({ connection }: MembersScreenProps) {
   const memberCount = organization?.membersCount || memberRows.length;
   const invitedCount =
     organization?.pendingInvitationsCount || invitationRows.length;
+  useOnRefresh(() => {
+    void memberships?.revalidate?.();
+    void invitations?.revalidate?.();
+  });
   let countText = plural(memberCount, "Member", "Members");
   if (invitedCount > 0) {
     countText += ` · ${formatCount(invitedCount)} invited`;
@@ -73,11 +78,14 @@ export function MembersScreen({ connection }: MembersScreenProps) {
           <h1>Members</h1>
           <span className="members-count">{countText}</span>
         </div>
-        {canManage && (
-          <button className="dark-button" onClick={() => setInviteOpen(true)}>
-            Invite
-          </button>
-        )}
+        <div className="actions">
+          <RefreshButton />
+          {canManage && (
+            <button className="dark-button" onClick={() => setInviteOpen(true)}>
+              Invite
+            </button>
+          )}
+        </div>
       </div>
       {connection && (
         <p className="helper-text">

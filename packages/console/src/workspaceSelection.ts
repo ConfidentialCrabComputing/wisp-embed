@@ -37,3 +37,24 @@ export function mayReplace(selection: Selection | undefined): boolean {
   }
   return window.confirm(discardQuestion(selection));
 }
+
+/*
+ * The newer version of the open Assistant in a list read again, when the
+ * open Assistant has no unsaved change. Otherwise nothing replaces it.
+ */
+export function freshAssistant(
+  selection: Selection | undefined,
+  assistants: Assistant[],
+): Assistant | undefined {
+  const shown = selection?.assistant;
+  if (!shown || !isUnchanged(selection)) {
+    return undefined;
+  }
+  const fresh = assistants.find(
+    (assistant) => assistant.assistantID === shown.assistantID,
+  );
+  if (fresh?.updatedAt === shown.updatedAt) {
+    return undefined;
+  }
+  return fresh;
+}

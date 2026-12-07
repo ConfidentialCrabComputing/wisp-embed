@@ -11,7 +11,12 @@ import type { Usage, UsageReport } from "../src/managementAPI.js";
 import { createManagementAPI } from "../src/managementAPI.js";
 import { currentMonth } from "../src/operatorUsageScreen.js";
 import { RefreshProvider } from "../src/refresh.js";
-import { monthDates, monthPeriod, UsageScreen } from "../src/usageScreen.js";
+import {
+  monthDates,
+  monthPeriod,
+  recentMonths,
+  UsageScreen,
+} from "../src/usageScreen.js";
 import { assistant, deferred, fakeClient, json, models } from "./fixtures.js";
 import type { Answer, FakeClient } from "./fixtures.js";
 
@@ -187,30 +192,38 @@ describe("the usage screen", () => {
       return undefined;
     });
     renderScreen(client);
-    fireEvent.change(screen.getByLabelText("Month (UTC)"), {
-      target: { value: "2028-02" },
-    });
+    const [, previous] = recentMonths();
+    const { from, to } = monthPeriod(previous?.value ?? "");
+    const choose = (label: string) => {
+      fireEvent.click(screen.getByRole("combobox", { name: "Month (UTC)" }));
+      fireEvent.click(screen.getByRole("option", { name: label }));
+    };
+    choose(previous?.label ?? "");
     expect(await tableRows("Usage per day")).toContain(
       "Mon 2 February1,0001001,100$1.00",
     );
     expect(client.requests.filter(isReport).at(-1)?.path).toBe(
-      "/v1/usage/report?from=2028-02-01&to=2028-02-29&granularity=day",
+      `/v1/usage/report?from=${from}&to=${to}&granularity=day`,
     );
     late.resolve(json(200, { ...report, rows: [] }));
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(screen.queryByText("No usage in this month.")).toBeNull();
-    expect(screen.getByLabelText("Month").textContent).toBe(
-      "From 1 February 2028 to 29 February 2028 (UTC)",
-    );
-    const picker = screen.getByLabelText<HTMLInputElement>("Month (UTC)");
-    for (const value of ["", "2026-ab", "2026-1", "0050-03", "2026-13"]) {
-      fireEvent.change(picker, { target: { value } });
-    }
-    fireEvent.change(picker, { target: { value: "2028-02" } });
+    const period = `From ${monthDates(previous?.value ?? "").start} to ${monthDates(previous?.value ?? "").end} (UTC)`;
+    expect(screen.getByLabelText("Month").textContent).toBe(period);
+    choose(previous?.label ?? "");
     expect(client.requests.filter(isReport)).toHaveLength(2);
-    expect(screen.getByLabelText("Month").textContent).toBe(
-      "From 1 February 2028 to 29 February 2028 (UTC)",
-    );
+    expect(screen.getByLabelText("Month").textContent).toBe(period);
+  });
+
+  it("offers this UTC month and the eleven before it, across a year change", () => {
+    const months = recentMonths(new Date("2026-02-28T23:30:00-05:00"));
+    expect(months).toHaveLength(12);
+    expect(months.slice(0, 3)).toEqual([
+      { value: "2026-03", label: "March 2026" },
+      { value: "2026-02", label: "February 2026" },
+      { value: "2026-01", label: "January 2026" },
+    ]);
+    expect(months.at(-1)).toEqual({ value: "2025-04", label: "April 2025" });
   });
 
   it("keeps the report on screen while Refresh reads it again", async () => {

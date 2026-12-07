@@ -12,6 +12,8 @@ import type {
 } from "./managementAPI.js";
 import { modelLabel } from "./modelLabels.js";
 import { currentMonth } from "./operatorUsageScreen.js";
+import { Select } from "./select.js";
+import type { SelectOption } from "./select.js";
 import { addCost, formatCost, formatEstimate } from "./usageCost.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
@@ -27,11 +29,17 @@ interface TokenSum {
 
 const count = new Intl.NumberFormat("en");
 
-const monthPattern = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/;
+const pickableMonths = 12;
 
 const utcDate = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
   day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+const utcMonth = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
   month: "long",
   year: "numeric",
 });
@@ -64,6 +72,20 @@ export function monthPeriod(month: string): { from: string; to: string } {
     from: `${month}-01`,
     to: new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10),
   };
+}
+
+export function recentMonths(now = new Date()): SelectOption[] {
+  const months: SelectOption[] = [];
+  for (let back = 0; back < pickableMonths; back += 1) {
+    const start = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1),
+    );
+    months.push({
+      value: start.toISOString().slice(0, 7),
+      label: utcMonth.format(start),
+    });
+  }
+  return months;
 }
 
 function sumBy(
@@ -269,7 +291,7 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
   const lookup = useAssistantLookup(api);
   const [models, setModels] = useState<Model[]>([]);
   const [month, setMonth] = useState(currentMonth);
-  const [monthInput, setMonthInput] = useState(month);
+  const [months] = useState(recentMonths);
   const [usage, setUsage] = useState<Outcome<Usage>>();
   const [report, setReport] = useState<Outcome<UsageReport>>();
   const epoch = useRefreshEpoch();
@@ -323,21 +345,18 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
       ))}
       <div className="screen-heading">
         <h2>Usage per day</h2>
-        <label className="month-picker">
+        <div className="month-picker">
           <span>Month (UTC)</span>
-          <input
-            type="month"
-            value={monthInput}
-            onChange={(event) => {
-              const { value } = event.target;
-              setMonthInput(value);
-              if (monthPattern.test(value) && value !== month) {
-                setReport(undefined);
-                setMonth(value);
-              }
+          <Select
+            label="Month (UTC)"
+            value={month}
+            options={months}
+            onChange={(value) => {
+              setReport(undefined);
+              setMonth(value);
             }}
           />
-        </label>
+        </div>
       </div>
       <p className="helper-text">
         Costs are estimates in USD, computed by the service at today&apos;s

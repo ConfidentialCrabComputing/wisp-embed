@@ -37,7 +37,7 @@ Tell the End User when to come back, and disable Send until `retryAt`. For `orga
 
 ## Read your usage
 
-**In the Console.** The **Usage** screen shows the monthly limit with the used and the remaining tokens of this month. For the month you choose, it shows the input, output and total tokens and the estimated cost per Assistant and model, and per day.
+**In the Console.** The **Usage** screen shows the monthly limit with the used and the remaining tokens of this month. For the month you choose (this UTC month or one of the 11 months before it), it shows the input, output and total tokens and the estimated cost per Assistant and model, and per day.
 
 **Over the API**, with any key:
 

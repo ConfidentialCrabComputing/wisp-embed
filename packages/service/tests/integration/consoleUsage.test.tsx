@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import pg from "pg";
 import {
   afterAll,
@@ -130,10 +130,10 @@ describe("the Console's usage against the service", () => {
     expect(days).toHaveLength(1);
     expect(days[0]).toMatch(/\|1,002,500\|100,450\|1,102,950\|12\.5 sec\|\$0\.80$/);
     expect(
-      within(screen.getByLabelText("Month total")).getByText("≈ $0.80"),
+      within(screen.getByLabelText("Period total")).getByText("≈ $0.80"),
     ).toBeTruthy();
     expect(
-      within(screen.getByLabelText("Month total")).getByText("12.5 sec"),
+      within(screen.getByLabelText("Period total")).getByText("12.5 sec"),
     ).toBeTruthy();
     const used = 1_102_950;
     const limit = within(
@@ -157,8 +157,24 @@ describe("the Console's usage against the service", () => {
       month: "long",
       year: "numeric",
     });
-    expect(screen.getByLabelText("Month").textContent).toContain(
+    expect(screen.getByLabelText("Period").textContent).toContain(
       `From ${first}`,
     );
+    const choose = (picker: string, option: string) => {
+      fireEvent.click(screen.getByRole("combobox", { name: picker }));
+      fireEvent.click(screen.getByRole("option", { name: option }));
+    };
+    const totalRow = /\|1,002,500\|100,450\|1,102,950\|12\.5 sec\|\$0\.80$/;
+    choose("Group by", "Hour");
+    await screen.findByRole("table", { name: "Usage per hour" }, { timeout: 10_000 });
+    const hours = cells("Usage per hour");
+    expect(hours).toHaveLength(1);
+    expect(hours[0]).toMatch(/ at 00:00\|/);
+    expect(hours[0]).toMatch(totalRow);
+    choose("Group by", "Month");
+    await screen.findByRole("table", { name: "Usage per month" }, { timeout: 10_000 });
+    const month = now.toLocaleDateString("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
+    expect(cells("Usage per month").find((entry) => entry.startsWith(`${month}|`))).toMatch(totalRow);
+    expect(screen.getByLabelText("Period").textContent).toBe(`From 1 January ${now.getUTCFullYear()} to 31 December ${now.getUTCFullYear()} (UTC)`);
   }, 60_000);
 });

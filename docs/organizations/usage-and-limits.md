@@ -37,7 +37,7 @@ Tell the End User when to come back, and disable Send until `retryAt`. For `orga
 
 ## Read your usage
 
-**In the Console.** The **Usage** screen shows the monthly limit with the used and the remaining tokens of this month. It opens on the service's UTC month and follows it on **Refresh** until you choose a month. For the month you choose (the service's month or one of the 11 months before it), it shows the input, output and total tokens, the dictated seconds and the estimated cost per Assistant and model, and per day. A cost shows `≥ $X` when some calls used a model that is no longer offered, and `—` when none of its cost is known. A dictation row shows _Not priced_, and a deleted Assistant shows with the start of its ID.
+**In the Console.** The **Usage** screen shows the monthly limit with the used and the remaining tokens of this month. It opens on the service's UTC month and follows it on **Refresh** until you choose a month. **Group by** sets the time bucket: _Hour_, _Day_ (the default) or _Week_ cover the month you choose (the service's month or one of the 11 months before it), and _Month_ covers a UTC year (the service's year or one of the 2 years before it). For this period, it shows the input, output and total tokens, the dictated seconds and the estimated cost per Assistant and model, and per bucket. Only the buckets with usage show, and a week starts on Monday. A cost shows `≥ $X` when some calls used a model that is no longer offered, and `—` when none of its cost is known. A dictation row shows _Not priced_, and a deleted Assistant shows with the start of its ID.
 
 **Over the API**, with any key:
 

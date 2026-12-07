@@ -13,11 +13,14 @@ import { createManagementAPI } from "../src/managementAPI.js";
 import { currentMonth } from "../src/operatorUsageScreen.js";
 import { RefreshProvider } from "../src/refresh.js";
 import {
-  monthDates,
+  bucketLabel,
   monthOptions,
   monthPeriod,
+  periodDates,
   recentMonths,
+  reportPeriod,
   UsageScreen,
+  yearOptions,
 } from "../src/usageScreen.js";
 import { assistant, deferred, fakeClient, json, models } from "./fixtures.js";
 import type { Answer, FakeClient } from "./fixtures.js";
@@ -122,6 +125,7 @@ function usageService(
         ...reportBody,
         from: query.get("from"),
         to: query.get("to"),
+        granularity: query.get("granularity"),
       });
     }
     return json(200, usage);
@@ -160,7 +164,7 @@ describe("the usage screen", () => {
     expect(within(limit).getByText("1,000,000 tokens")).toBeTruthy();
     expect(within(limit).getByText("1,365 tokens")).toBeTruthy();
     expect(within(limit).getByText("990,000 tokens")).toBeTruthy();
-    const total = screen.getByLabelText("Month total");
+    const total = screen.getByLabelText("Period total");
     expect(within(total).getByText("3,400")).toBeTruthy();
     expect(within(total).getByText("12 sec")).toBeTruthy();
     expect(within(total).getByText("≥ $2.50")).toBeTruthy();
@@ -170,9 +174,90 @@ describe("the usage screen", () => {
     ).toEqual([
       "/v1/usage/report?from=2026-02-01&to=2026-02-28&granularity=day",
     ]);
-    expect(screen.getByLabelText("Month").textContent).toBe(
+    expect(screen.getByLabelText("Period").textContent).toBe(
       "From 1 February 2026 to 28 February 2026 (UTC)",
     );
+  });
+
+  it("groups the month by hour and week, and a year by month, and hides the report of another grouping while the new one loads", async () => {
+    const hours = deferred<Response>();
+    const client = usageService(report, (request) => {
+      const query = new URLSearchParams(request.path.split("?")[1]);
+      const granularity = query.get("granularity");
+      const base = { ...report, from: query.get("from"), to: query.get("to") };
+      if (!isReport(request) || granularity === "day") {
+        return undefined;
+      }
+      if (granularity === "hour") {
+        return hours.promise;
+      }
+      if (granularity === "week") {
+        return json(200, {
+          ...base,
+          granularity,
+          rows: [row("2026-01-26", "a1", "fake-model", 1_000, 100, 1)],
+        });
+      }
+      return json(200, {
+        ...base,
+        granularity,
+        rows: [row("2025-02-01", "a1", "fake-model", 20, 2, 0.5)],
+      });
+    });
+    renderScreen(client);
+    await tableRows("Usage per day");
+    const choose = (picker: string, option: string) => {
+      fireEvent.click(screen.getByRole("combobox", { name: picker }));
+      fireEvent.click(screen.getByRole("option", { name: option }));
+    };
+    choose("Group by", "Hour");
+    expect(
+      screen.getByRole("heading", { name: "Usage per hour" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("table", { name: "Usage per day" })).toBeNull();
+    expect(screen.getByText("Loading usage report…")).toBeTruthy();
+    hours.resolve(
+      json(200, {
+        ...report,
+        granularity: "hour",
+        rows: [
+          row("2026-02-02T09:00:00Z", "a1", "fake-model", 300, 30, 0.25),
+          row("2026-02-02T14:00:00Z", "a1", "fake-model", 700, 70, 0.75),
+        ],
+      }),
+    );
+    expect(await tableRows("Usage per hour")).toEqual([
+      "HourInput tokensOutput tokensTotal tokensDictationEst. cost",
+      "Mon 2 February at 09:00300303300 sec$0.25",
+      "Mon 2 February at 14:00700707700 sec$0.75",
+    ]);
+    choose("Group by", "Week");
+    expect(await tableRows("Usage per week")).toEqual([
+      "WeekInput tokensOutput tokensTotal tokensDictationEst. cost",
+      "Week of Mon 26 January1,0001001,1000 sec$1.00",
+    ]);
+    choose("Group by", "Month");
+    expect(screen.queryByRole("combobox", { name: "Month (UTC)" })).toBeNull();
+    expect(
+      screen.getByRole("combobox", { name: "Year (UTC)" }).textContent,
+    ).toContain("2026");
+    choose("Year (UTC)", "2025");
+    expect(await tableRows("Usage per month")).toEqual([
+      "MonthInput tokensOutput tokensTotal tokensDictationEst. cost",
+      "February 2025202220 sec$0.50",
+    ]);
+    expect(screen.getByLabelText("Period").textContent).toBe(
+      "From 1 January 2025 to 31 December 2025 (UTC)",
+    );
+    expect(
+      client.requests.filter(isReport).map((request) => request.path),
+    ).toEqual([
+      "/v1/usage/report?from=2026-02-01&to=2026-02-28&granularity=day",
+      "/v1/usage/report?from=2026-02-01&to=2026-02-28&granularity=hour",
+      "/v1/usage/report?from=2026-02-01&to=2026-02-28&granularity=week",
+      "/v1/usage/report?from=2026-01-01&to=2026-12-31&granularity=month",
+      "/v1/usage/report?from=2025-01-01&to=2025-12-31&granularity=month",
+    ]);
   });
 
   it("shows a month whose priced calls all used a retired model as a dash, even with dictation, and a tiny cost as under a cent", async () => {
@@ -190,7 +275,7 @@ describe("the usage screen", () => {
       "Mon 2 February1011130 sec—",
     ]);
     expect(
-      within(screen.getByLabelText("Month total")).getByText("—"),
+      within(screen.getByLabelText("Period total")).getByText("—"),
     ).toBeTruthy();
     cleanup();
     renderScreen(
@@ -203,7 +288,7 @@ describe("the usage screen", () => {
       "SupportFake Model101110 sec< $0.01",
     );
     expect(
-      within(screen.getByLabelText("Month total")).getByText("< $0.01"),
+      within(screen.getByLabelText("Period total")).getByText("< $0.01"),
     ).toBeTruthy();
   });
 
@@ -259,12 +344,13 @@ describe("the usage screen", () => {
     );
     late.resolve(json(200, { ...report, rows: [] }));
     await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(screen.queryByText("No usage in this month.")).toBeNull();
-    const period = `From ${monthDates(previous?.value ?? "").start} to ${monthDates(previous?.value ?? "").end} (UTC)`;
-    expect(screen.getByLabelText("Month").textContent).toBe(period);
+    expect(screen.queryByText("No usage in this period.")).toBeNull();
+    const dates = periodDates(monthPeriod(previous?.value ?? ""));
+    const period = `From ${dates.start} to ${dates.end} (UTC)`;
+    expect(screen.getByLabelText("Period").textContent).toBe(period);
     choose(previous?.label ?? "");
     expect(client.requests.filter(isReport)).toHaveLength(2);
-    expect(screen.getByLabelText("Month").textContent).toBe(period);
+    expect(screen.getByLabelText("Period").textContent).toBe(period);
   });
 
   it("keeps a chosen month in the options when it leaves the twelve months", () => {
@@ -318,7 +404,7 @@ describe("the usage screen", () => {
     ).not.toContain(
       "/v1/usage/report?from=2026-04-01&to=2026-04-30&granularity=day",
     );
-    expect(screen.getByLabelText("Month").textContent).toContain(
+    expect(screen.getByLabelText("Period").textContent).toContain(
       "1 January 2026",
     );
   });
@@ -346,7 +432,7 @@ describe("the usage screen", () => {
     expect(
       await screen.findByText("The usage could not be loaded."),
     ).toBeTruthy();
-    expect(screen.getByLabelText("Month").textContent).toBe(
+    expect(screen.getByLabelText("Period").textContent).toBe(
       "From 1 February 2026 to 28 February 2026 (UTC)",
     );
     expect(
@@ -388,7 +474,7 @@ describe("the usage screen", () => {
     expect(screen.queryByText("Loading usage report…")).toBeNull();
     expect(screen.getByRole("table", { name: "Usage per day" })).toBeTruthy();
     again.resolve(json(200, { ...report, rows: [] }));
-    expect(await screen.findAllByText("No usage in this month.")).toHaveLength(
+    expect(await screen.findAllByText("No usage in this period.")).toHaveLength(
       2,
     );
   });
@@ -400,15 +486,15 @@ describe("the usage screen", () => {
       "UTC",
     ]) {
       process.env.TZ = timeZone;
-      expect(monthDates("2026-01")).toEqual({
+      expect(periodDates(monthPeriod("2026-01"))).toEqual({
         start: "1 January 2026",
         end: "31 January 2026",
       });
-      expect(monthDates("2028-02")).toEqual({
+      expect(periodDates(monthPeriod("2028-02"))).toEqual({
         start: "1 February 2028",
         end: "29 February 2028",
       });
-      expect(monthDates("2026-12")).toEqual({
+      expect(periodDates(monthPeriod("2026-12"))).toEqual({
         start: "1 December 2026",
         end: "31 December 2026",
       });
@@ -420,7 +506,50 @@ describe("the usage screen", () => {
         from: "2026-12-01",
         to: "2026-12-31",
       });
+      expect(bucketLabel("2026-02-02T14:00:00Z", "hour")).toBe(
+        "Mon 2 February at 14:00",
+      );
+      expect(bucketLabel("2026-02-02T00:00:00Z", "hour")).toBe(
+        "Mon 2 February at 00:00",
+      );
+      expect(bucketLabel("2026-01-26", "week")).toBe("Week of Mon 26 January");
+      expect(bucketLabel("2026-01-01", "month")).toBe("January 2026");
+      expect(bucketLabel("2026-02-02", "day")).toBe("Mon 2 February");
     }
+  });
+
+  it("covers a month by hour, day and week, and a whole UTC year by month", () => {
+    expect(reportPeriod("hour", "2028-02", "2028")).toEqual({
+      from: "2028-02-01",
+      to: "2028-02-29",
+      granularity: "hour",
+    });
+    expect(reportPeriod("week", "2026-12", "2026")).toEqual({
+      from: "2026-12-01",
+      to: "2026-12-31",
+      granularity: "week",
+    });
+    expect(reportPeriod("month", "2026-12", "2028")).toEqual({
+      from: "2028-01-01",
+      to: "2028-12-31",
+      granularity: "month",
+    });
+    expect(reportPeriod("day", undefined, "2026")).toBeUndefined();
+    expect(reportPeriod("month", "2026-12", undefined)).toBeUndefined();
+  });
+
+  it("offers the service's year and the two before it, and keeps a chosen year", () => {
+    expect(yearOptions("2026", "2026").map((option) => option.value)).toEqual([
+      "2026",
+      "2025",
+      "2024",
+    ]);
+    expect(yearOptions("2027", "2024").map((option) => option.label)).toEqual([
+      "2027",
+      "2026",
+      "2025",
+      "2024",
+    ]);
   });
 
   it("shows a lookup state, not Deleted Assistant, while names load or when they fail", async () => {
@@ -446,7 +575,7 @@ describe("the usage screen", () => {
 
   it("says when there is no usage in the month", async () => {
     renderScreen(usageService({ ...report, rows: [] }));
-    expect(await screen.findAllByText("No usage in this month.")).toHaveLength(
+    expect(await screen.findAllByText("No usage in this period.")).toHaveLength(
       2,
     );
   });
@@ -462,7 +591,7 @@ describe("the usage screen", () => {
     expect(
       await screen.findByText(/Your sign-in could not be verified/),
     ).toBeTruthy();
-    await screen.findByLabelText("Month");
+    await screen.findByLabelText("Period");
     const { from, to } = monthPeriod(currentMonth());
     expect(
       refused.requests.filter(isReport).map((request) => request.path),

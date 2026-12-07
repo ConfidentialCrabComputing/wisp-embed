@@ -69,7 +69,18 @@ function open(path: string): void {
   );
 }
 
-function find(text: string | RegExp): Promise<HTMLElement> {
+async function loaded(): Promise<void> {
+  await waitFor(
+    () =>
+      expect(
+        screen.queryByRole("status", { name: "Loading the Console" }),
+      ).toBeNull(),
+    { timeout: 10_000 },
+  );
+}
+
+async function find(text: string | RegExp): Promise<HTMLElement> {
+  await loaded();
   return screen.findByText(text, undefined, { timeout: 10_000 });
 }
 

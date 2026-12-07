@@ -109,7 +109,7 @@ Use `server.mintSessionToken(...)` instead of this route: see [Session Tokens](s
 | Route | Key | Answer |
 |---|---|---|
 | `GET /v1/usage` | Any | `{ month, organization: { monthlyTokenLimit, usedTokens, remainingTokens }, assistants: [{ assistantID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds }] }` |
-| `GET /v1/usage/report?from=&to=&granularity=` | Any | `{ from, to, granularity, organization: totals, rows: [{ bucket, assistantID, modelID, ...totals }] }`, with totals `{ inputTokens, cachedInputTokens, outputTokens, dictatedSeconds, records, estimatedRecords, costUSD }`. See [Read a usage report](usage-and-limits.md#read-a-usage-report) |
+| `GET /v1/usage/report?from=YYYY-MM-DD&to=YYYY-MM-DD&granularity=day` | Any | `{ from, to, granularity, organization: totals, rows: [{ bucket, assistantID, modelID, ...totals }] }`, with totals `{ inputTokens, cachedInputTokens, outputTokens, dictatedSeconds, records, estimatedRecords, costUSD }`. See [Read a usage report](usage-and-limits.md#read-a-usage-report) |
 
 ## End User Conversations
 

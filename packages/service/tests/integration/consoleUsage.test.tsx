@@ -58,12 +58,13 @@ describe("the Console's usage against the service", () => {
     const { organizationID } = service.stack.organization;
     const assistantID = service.stack.assistant.assistantID;
     const deletedID = randomUUID();
+    const today = `'${new Date().toISOString().slice(0, 10)}T00:00:00Z'::timestamptz`;
     const seed = (
       target: string,
       input: number,
       cached: number,
       output: number,
-      createdAt = "now()",
+      createdAt = today,
       modelID = "fake-model",
     ) =>
       database.query(
@@ -83,7 +84,7 @@ describe("the Console's usage against the service", () => {
     await seed(assistantID, 1_200, 200, 300);
     await seed(assistantID, 800, 0, 100);
     await seed(deletedID, 500, 0, 50);
-    await seed(assistantID, 1_000_000, 0, 100_000, "now()", "fake-other");
+    await seed(assistantID, 1_000_000, 0, 100_000, today, "fake-other");
     await seed(
       assistantID,
       70_000,

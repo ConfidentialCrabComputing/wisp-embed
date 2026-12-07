@@ -64,4 +64,32 @@ describe("the Console select", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it("fits a long list in a short window, scrolls inside it, and closes when the page scrolls", () => {
+    const height = window.innerHeight;
+    window.innerHeight = 300;
+    const months = Array.from({ length: 12 }, (_, index) => ({
+      value: `m${index}`,
+      label: `Month ${index}`,
+    }));
+    render(
+      <Select label="Month" value="m0" options={months} onChange={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Month" }));
+    const list = screen.getByRole("listbox", { name: "Month" });
+    expect(list.style.maxHeight).toBe("288px");
+    expect(list.style.top).toBe("4px");
+    fireEvent.scroll(list);
+    expect(screen.queryByRole("listbox")).toBeTruthy();
+    fireEvent.scroll(document);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    const trigger = screen.getByRole("combobox", { name: "Month" });
+    trigger.getBoundingClientRect = () =>
+      DOMRect.fromRect({ x: 0, y: 250, width: 100, height: 30 });
+    fireEvent.click(trigger);
+    const above = screen.getByRole("listbox", { name: "Month" });
+    expect(above.style.maxHeight).toBe("238px");
+    expect(above.style.bottom).toBe("54px");
+    window.innerHeight = height;
+  });
 });

@@ -10,25 +10,34 @@ export interface SelectOption {
 interface Placement {
   left: number;
   width: number;
+  maxHeight: number;
   top?: number;
   bottom?: number;
 }
 
 const gap = 4;
+const edge = 8;
 const rowHeight = 36;
 
 function placementOf(trigger: HTMLElement, count: number): Placement {
   const box = trigger.getBoundingClientRect();
   const height = count * rowHeight + 12;
-  const roomBelow = window.innerHeight - box.bottom;
-  if (roomBelow < height + gap && box.top > height + gap) {
+  const roomBelow = window.innerHeight - box.bottom - gap - edge;
+  const roomAbove = box.top - gap - edge;
+  if (roomBelow < height && roomAbove > roomBelow) {
     return {
       left: box.left,
       width: box.width,
+      maxHeight: roomAbove,
       bottom: window.innerHeight - box.top + gap,
     };
   }
-  return { left: box.left, width: box.width, top: box.bottom + gap };
+  return {
+    left: box.left,
+    width: box.width,
+    maxHeight: roomBelow,
+    top: box.bottom + gap,
+  };
 }
 
 /*
@@ -91,6 +100,12 @@ export function Select({
     }
   }, [open]);
 
+  useLayoutEffect(() => {
+    list.current
+      ?.querySelector("[data-active]")
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [open, active]);
+
   useEffect(() => {
     if (!open) {
       return;
@@ -102,16 +117,22 @@ export function Select({
       }
       setPlacement(undefined);
     }
-    function moved(): void {
+    function scrolled(event: Event): void {
+      if (list.current?.contains(event.target as Node)) {
+        return;
+      }
+      setPlacement(undefined);
+    }
+    function resized(): void {
       setPlacement(undefined);
     }
     document.addEventListener("pointerdown", outside);
-    window.addEventListener("scroll", moved, true);
-    window.addEventListener("resize", moved);
+    window.addEventListener("scroll", scrolled, true);
+    window.addEventListener("resize", resized);
     return () => {
       document.removeEventListener("pointerdown", outside);
-      window.removeEventListener("scroll", moved, true);
-      window.removeEventListener("resize", moved);
+      window.removeEventListener("scroll", scrolled, true);
+      window.removeEventListener("resize", resized);
     };
   }, [open]);
 
@@ -183,6 +204,7 @@ export function Select({
             style={{
               left: placement.left,
               minWidth: placement.width,
+              maxHeight: placement.maxHeight,
               top: placement.top,
               bottom: placement.bottom,
             }}

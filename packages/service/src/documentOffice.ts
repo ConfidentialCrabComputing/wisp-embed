@@ -12,13 +12,15 @@ export interface OfficeText {
 
 /*
  * The text of WordprocessingML or DrawingML content: runs joined, a tab for
- * w:tab and between table cells, a line per paragraph, break and table row.
+ * w:tab and between table cells, a line per paragraph, break and table row,
+ * so a table row stays on one line.
  * Deleted text (w:delText), field codes (w:instrText) and the fallback copy of
  * alternate content are left out, so nothing is read twice.
  */
 function paragraphText(xml: string, budget: SegmentCollector): void {
   let inText = false;
   let skipped = 0;
+  let cells = 0;
   walkXml(xml, {
     open: (name) => {
       if (skipped > 0 || name === "Fallback") {
@@ -27,6 +29,8 @@ function paragraphText(xml: string, budget: SegmentCollector): void {
       }
       if (name === "t") {
         inText = true;
+      } else if (name === "tc") {
+        cells += 1;
       } else if (name === "tab") {
         budget.add("\t");
       } else if (name === "br" || name === "cr") {
@@ -45,9 +49,12 @@ function paragraphText(xml: string, budget: SegmentCollector): void {
       }
       if (name === "t") {
         inText = false;
+      } else if (name === "p" && cells > 0) {
+        budget.add(" ");
       } else if (name === "p" || name === "tr") {
         budget.add("\n");
       } else if (name === "tc") {
+        cells -= 1;
         budget.add("\t");
       }
     },

@@ -91,3 +91,74 @@
   color: #b4432a;
   font-size: 12.5px;
 }
+
+.wisp-documents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 16px 8px;
+}
+
+.wisp-document {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  max-width: 200px;
+  padding: 8px 28px 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  font-size: 12px;
+}
+
+.wisp-document strong {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wisp-document small {
+  color: var(--color-muted-strong);
+}
+
+.wisp-document[data-unreadable] small {
+  color: #b4532a;
+}
+
+.wisp-document button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(16, 15, 13, 0.7);
+  color: #fff;
+  font-size: 12px !important;
+  line-height: 18px;
+}
+
+.wisp-message-documents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.wisp-document-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.wisp-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

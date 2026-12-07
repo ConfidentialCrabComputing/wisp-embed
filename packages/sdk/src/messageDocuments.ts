@@ -10,7 +10,7 @@ import {
   documentKindOf,
   textScanBytes,
 } from "@usewisp/embed-protocol/documentKind";
-import { expectOK, failureOf, isResponse, parsed } from "./transport.js";
+import { expectOK, failureOf, isResponse, parsed, RequestFailed } from "./transport.js";
 import type { Transport } from "./transport.js";
 import type { ConversationEvent, TurnOutcome } from "./turnStream.js";
 
@@ -88,27 +88,51 @@ export async function prepareDocument(target: DocumentTarget, capabilities: Capa
   return { conversationID: target.conversationID, file, documentID, description, sent: false };
 }
 
-export async function uploadDocument(
-  target: DocumentTarget,
-  file: Blob,
-  name: string,
-  documentID: string,
-  signal?: AbortSignal,
-): Promise<DocumentDescription> {
-  const answer = await target.transport.send(
-    documentPath(target.assistantID, target.conversationID, documentID),
-    {
+export const busyRetryMs = 1000;
+export const maxBusyAttempts = 120;
+
+function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new RequestFailed("aborted"));
+      return;
+    }
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(new RequestFailed("aborted"));
+      },
+      { once: true },
+    );
+  });
+}
+
+/*
+ * Uploads a document and answers its description once the service read it.
+ * While the service answers that its readers are busy (two documents of this
+ * End User already being read, or too many waiting in the service), the SDK
+ * waits a second and sends it again, for at most two minutes.
+ */
+export async function uploadDocument(target: DocumentTarget, file: Blob, name: string, documentID: string, signal?: AbortSignal): Promise<DocumentDescription> {
+  for (let attempt = 1; ; attempt += 1) {
+    const answer = await target.transport.send(documentPath(target.assistantID, target.conversationID, documentID), {
       method: "PUT",
       body: file,
       contentType: "application/octet-stream",
       headers: { [documentNameHeader]: encodeURIComponent(name) },
       signal,
-    },
-  );
-  if (!isResponse(answer) || (answer.status !== 200 && answer.status !== 201)) {
-    throw await failureOf(answer);
+    });
+    if (isResponse(answer) && (answer.status === 200 || answer.status === 201)) {
+      return parsed(answer, documentDescriptionSchema);
+    }
+    const failure = await failureOf(answer);
+    if (failure.code !== "documentReaderBusy" || attempt >= maxBusyAttempts) {
+      throw failure;
+    }
+    await pause(busyRetryMs, signal);
   }
-  return parsed(answer, documentDescriptionSchema);
 }
 
 export async function deleteDocument(

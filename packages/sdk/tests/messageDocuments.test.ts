@@ -4,6 +4,7 @@ import {
   checkedDocument,
   InvalidDocument,
   sendWithDocuments,
+  uploadDocument,
 } from "../src/messageDocuments.js";
 import type {
   DocumentTarget,
@@ -165,5 +166,27 @@ describe("documents in the SDK", () => {
         text: "",
       })),
     ).rejects.toEqual(new InvalidDocument("documentOfAnotherConversation"));
+  });
+
+  it("waits and sends an upload again while the service's readers are busy, and gives up on another refusal", async () => {
+    vi.useFakeTimers();
+    try {
+      const answers = [
+        new Response(JSON.stringify({ error: "documentReaderBusy" }), { status: 429 }),
+        new Response(JSON.stringify({ error: "documentReaderBusy" }), { status: 503 }),
+        new Response(JSON.stringify({ documentID: "00000000-0000-4000-8000-0000000000dd", name: "a.txt", mediaType: "text/plain", byteLength: 1, characters: 1, readable: true }), { status: 201 }),
+      ];
+      const send = vi.fn(async () => answers.shift() ?? new Response(null, { status: 500 }));
+      const target = { transport: { send } as unknown as Transport, assistantID: "a", conversationID };
+      const uploaded = uploadDocument(target, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000dd");
+      await vi.advanceTimersByTimeAsync(2_000);
+      await expect(uploaded).resolves.toMatchObject({ name: "a.txt" });
+      expect(send).toHaveBeenCalledTimes(3);
+      const refused = vi.fn(async () => new Response(JSON.stringify({ error: "tooManyUnsentDocuments" }), { status: 409 }));
+      await expect(uploadDocument({ ...target, transport: { send: refused } as unknown as Transport }, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000ee")).rejects.toMatchObject({ code: "tooManyUnsentDocuments" });
+      expect(refused).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

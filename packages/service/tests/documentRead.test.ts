@@ -59,7 +59,7 @@ describe("reading a document's text", () => {
     expect(segment?.text).toContain("choice");
     expect(segment?.text).not.toContain("gone");
     expect(segment?.text).not.toContain("fallback");
-    expect(segment?.text).toMatch(/A1\s+B1/);
+    expect(segment?.text).toContain("A1	B1");
   });
 
   it("reads Excel sheets as CSV with shared, inline and boolean cells and gaps kept", async () => {

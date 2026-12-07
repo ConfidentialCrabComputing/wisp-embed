@@ -12,6 +12,7 @@ export interface DocumentText {
 
 function tidy(text: string): string {
   return text
+    .replace(/ +\t/g, "\t")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

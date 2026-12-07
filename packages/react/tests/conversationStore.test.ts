@@ -17,7 +17,7 @@ describe("messages rebuilt from history", () => {
       entry(6, "t3", { kind: "assistantMessage", text: "Done" }),
     ]));
     expect(historyMessages(stored)).toEqual([
-      { key: "message:00000000-0000-4000-8000-000000000001", role: "user", text: "Pay", images: [], turnID: "t1", messageID: "00000000-0000-4000-8000-000000000001", createdAt: "2026-11-18T12:00:00.000Z" },
+      { key: "message:00000000-0000-4000-8000-000000000001", role: "user", text: "Pay", images: [], documents: [], turnID: "t1", messageID: "00000000-0000-4000-8000-000000000001", createdAt: "2026-11-18T12:00:00.000Z" },
       expect.objectContaining({ key: "turn:t1:calls", role: "tools", text: "Checking", outstanding: false, calls: [expect.objectContaining({ callID: "c1", outcome: ok(1) })] }),
       expect.objectContaining({ key: "turn:t2:calls", calls: [expect.objectContaining({ callID: "c1", outcome: ok(2) })] }),
       expect.objectContaining({ key: "turn:t3:answer", role: "assistant", text: "Done" }),

@@ -5,6 +5,7 @@ import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { call, testDocument } from "../helpers/api.js";
 import type { Refusal } from "../helpers/fakeProxy.js";
+import { pdfOf } from "../helpers/documentFixtures.js";
 import { databaseURL, fixtureCatalogue, modelRequests, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { clientTools, requestBodies, textReply, toolCallReply, transcript } from "../helpers/tools.js";
@@ -181,5 +182,29 @@ describe("a Conversation longer than the model's context", () => {
     expect(modelRequests(stack.fake)).toHaveLength(1);
     expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "turnFailed"]);
     expect(await storedStart()).toBeNull();
+  });
+
+  it("cuts a document that does not fit the context after a whole page, and gives it half as much on the one retry after a refusal", async () => {
+    const pages = Array.from({ length: 40 }, (_, index) => [`page${index + 1}`, ...Array.from({ length: 30 }, () => "y".repeat(70))].join("\n"));
+    const report = await stack.conversation.prepareDocument(new Blob([Uint8Array.from(pdfOf(pages))]), "report.pdf");
+    expect(report.description).toMatchObject({ pageCount: 40, readable: true });
+    let calls = 0;
+    stack.fake.set({
+      responder: () => {
+        calls += 1;
+        if (calls === 1) {
+          return overflow;
+        }
+        return textReply("read");
+      },
+    });
+    expect(await stack.conversation.sendMessage("Summarize", { documents: [report] })).toEqual({ status: "completed", text: "read" });
+    const [refused = "", retried = ""] = requestBodies(stack.fake)
+      .slice(-2)
+      .map((request) => transcript(request).find((message) => message.role === "user")?.content ?? "");
+    expect(refused).toMatch(/--- report\.pdf: the text stops after Page \d+ \(\d+ of 40\); the rest does not fit in the model's context ---/);
+    expect(refused).not.toContain("page40");
+    expect(retried.length).toBeLessThan(refused.length * 0.75);
+    expect(retried).toContain("the rest does not fit in the model's context");
   });
 });

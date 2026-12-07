@@ -108,6 +108,8 @@ describe("the operator path", () => {
       "POST /v1/assistants/:assistantID/end-user-conversations/delete",
       "POST /v1/assistants/:assistantID/conversations/:conversationID/turns",
       "GET /v1/assistants/:assistantID/capabilities",
+      "PUT /v1/assistants/:assistantID/conversations/:conversationID/documents/:documentID",
+      "DELETE /v1/assistants/:assistantID/conversations/:conversationID/documents/:documentID",
       "GET /v1/usage",
       "GET /v1/operator/usage",
       "GET /v1/organization",

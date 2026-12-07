@@ -45,7 +45,9 @@ export async function askOnce(assistantID: string, question: string, lookUpOrder
 | `createAssistantClient({ serviceURL, assistantID, getSessionToken })` | One client for one End User | `ConversationProvider` |
 | `client.startConversation({ contextualUpdates? })` | A new Conversation. It sends nothing | `startSession()` |
 | `client.openConversation(id)` | A stored Conversation | `startSession({ conversationID })` |
-| `conversation.sendMessage(text, { images?, onEvent?, signal? })` | Sends a message and resolves with the outcome. `onEvent` gets `text.delta` events while the answer streams | `sendUserMessage` |
+| `conversation.sendMessage(text, { images?, documents?, onEvent?, signal? })` | Sends a message and resolves with the outcome. `onEvent` gets `text.delta` events while the answer streams | `sendUserMessage` |
+| `conversation.prepareDocument(file, name, signal?)` | Checks one document, uploads it before the message and resolves with a prepared document. See [Documents](documents.md) | `prepareDocument` |
+| `conversation.removeDocument(document, signal?)` | Deletes a prepared document that no message took | `removeDocument` |
 | `conversation.addContextualUpdate(text)` | [Page context](page-context.md) | `sendContextualUpdate` |
 | `conversation.read()` | The stored Conversation with its entries | `messages` |
 | `conversation.readImage(sequence, position)` | One stored image | `readImage` |
@@ -55,6 +57,20 @@ export async function askOnce(assistantID: string, question: string, lookUpOrder
 | `client.dictation` | `start()`, `stop()`, `cancel()`, `getSnapshot()`, `subscribe(listener)`: [Dictation](dictation.md) | `useDictation` |
 | `client.getStatus()`, `client.subscribeStatus(listener)` | The state of the connection | `status` |
 | `client.close()` | Closes the connection | Unmounting the provider |
+
+## Documents
+
+A document goes to the service before its message:
+
+1. `conversation.prepareDocument(file, name)` reads `client.capabilities()`, checks the file and uploads it. It resolves with a prepared document: `{ conversationID, file, documentID, description, sent }`. `description.readable` is `false` when the service could not read any text.
+2. `conversation.removeDocument(document)` deletes it when the user takes it off the message.
+3. `conversation.sendMessage(text, { documents })` sends the message with the prepared documents. Once the service starts the message's Turn, which is when it takes the documents, each document's `sent` is `true`. To send the same file with another message, prepare it again.
+
+`client.capabilities()` gives `documents: { mediaTypes, maxDocumentBytes, maxDocumentsPerMessage }`. When `documents` is missing or `maxDocumentsPerMessage` is 0, the Assistant accepts no document.
+
+A file that the checks refuse throws `InvalidDocument` (from `@usewisp/embed-sdk/messageDocuments`) before anything is sent. Its `reason` is `documentsNotAccepted`, `documentTooLarge`, `documentNameNotAllowed`, `unsupportedDocument`, `legacyOffice` or `protectedOffice`. `sendMessage` throws `documentOfAnotherConversation` for a document prepared in another Conversation.
+
+The service deletes a document that no message took after 15 minutes. When the message then gets 404 `documentNotFound`, `sendMessage` uploads every document of the message again under a new ID and sends the message once more. [Documents](documents.md) has the refusal codes and what the model reads.
 
 ## What you do yourself
 

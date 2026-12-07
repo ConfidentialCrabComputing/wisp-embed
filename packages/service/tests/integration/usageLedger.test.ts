@@ -131,7 +131,7 @@ describe("the usage ledger", () => {
 
   it("settles a Turn whose earlier settlement committed without an answer as stored, not expired, and counts its usage once", async () => {
     const owner = scope();
-    const input = { kind: "message" as const, text: "Twice", images: [], provisionalTitle: "Twice", messageID: randomUUID(), contextualUpdates: [], createsConversation: true };
+    const input = { kind: "message" as const, text: "Twice", images: [], documentIDs: [], provisionalTitle: "Twice", messageID: randomUUID(), contextualUpdates: [], createsConversation: true };
     const accepted = await acceptTurn(database, owner, stack.conversation.conversationID, input, { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2 }, holdSeconds: 60, liveTurns: 0, readsImages: true, prepare: () => ({ assembled: undefined, holdTokens: 50 }) });
     if (accepted.state !== "accepted") {
       throw new Error(accepted.state);

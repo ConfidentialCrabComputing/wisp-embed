@@ -74,6 +74,7 @@ describe("migration 018", () => {
     expect(await migrate(databaseURL)).toEqual([
       "018_organization_requests.sql",
       "019_passkeys.sql",
+      "020_documents.sql",
     ]);
     const { rows } = await database.query<{
       organization_id: string;

@@ -36,6 +36,7 @@ export interface SendInit {
   body?: string | Blob;
   contentType?: string;
   accept?: string;
+  headers?: Record<string, string>;
   signal?: AbortSignal;
   resendAfterRenewal?: false;
   observeStatus?: false;
@@ -119,7 +120,7 @@ export function createTransport(options: TransportOptions): Transport & { close:
   const closing = new AbortController();
   const failedForGood = () => channel.status() === "attestationFailed";
   const attempt = async (token: string, path: string, init: Parameters<Transport["send"]>[1], body: Uint8Array | string | undefined, signal: AbortSignal): Promise<Answer> => {
-    const headers: Record<string, string> = { authorization: `Bearer ${token}`, accept: init.accept ?? "application/json" };
+    const headers: Record<string, string> = { ...init.headers, authorization: `Bearer ${token}`, accept: init.accept ?? "application/json" };
     if (body !== undefined) {
       headers["content-type"] = init.contentType ?? "application/json";
     }

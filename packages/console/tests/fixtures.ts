@@ -59,6 +59,8 @@ export const document: AssistantDocument = {
     concurrentTurnsPerEndUser: 2,
     imageBytes: 1024,
     imagesPerMessage: 3,
+    documentBytes: 2048,
+    documentsPerMessage: 2,
   },
   retentionMinutes: 60,
   allowedOrigins: ["https://app.example.com"],

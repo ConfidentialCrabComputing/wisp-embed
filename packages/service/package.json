@@ -12,7 +12,7 @@
   },
   "scripts": {
     "start": "tsx --env-file-if-exists=.env src/main.ts",
-    "build": "esbuild src/main.ts src/knowledgeWorker.ts --bundle --platform=node --format=esm --target=node22 --packages=external --alias:@usewisp/embed-protocol=../protocol/src --outdir=dist",
+    "build": "esbuild src/main.ts src/knowledgeWorker.ts src/documentWorker.ts --bundle --platform=node --format=esm --target=node22 --packages=external --alias:@usewisp/embed-protocol=../protocol/src --outdir=dist",
     "typecheck": "tsc -p tsconfig.json",
     "fetch-model": "tsx scripts/fetchModel.ts",
     "seed:console-states": "tsx scripts/seedConsoleStates.ts",
@@ -34,6 +34,7 @@
     "htmlparser2": "^12.0.0",
     "jose": "^6.2.2",
     "mdast-util-from-markdown": "^2.1.0",
+    "pdfjs-dist": "6.4.299",
     "pg": "^8.23.1",
     "re2js": "^2.10.0",
     "zod": "^4.6.7"

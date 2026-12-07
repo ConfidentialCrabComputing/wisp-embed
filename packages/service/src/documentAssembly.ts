@@ -1,0 +1,170 @@
+import type { StoredDocumentRecord } from "./documentStore.js";
+import type { TextSegment } from "./documentText.js";
+import { frameThirdParty, sanitizeUntrustedText } from "./untrustedText.js";
+
+export const unreadableDocumentNote =
+  "[no text could be extracted from this document: it may be a scan, password-protected, damaged, or too slow to parse]";
+
+export const maxDocumentRequestBytes = 2 * 1024 * 1024;
+
+const encoder = new TextEncoder();
+
+function byteLength(text: string): number {
+  return encoder.encode(text).byteLength;
+}
+
+function rendered(segment: TextSegment): string {
+  if (segment.label === undefined) {
+    return segment.text;
+  }
+  return `--- ${segment.label} ---\n${segment.text}`;
+}
+
+function fullText(record: StoredDocumentRecord): string {
+  return (record.segments ?? []).map(rendered).join("\n\n");
+}
+
+function prefixWithin(text: string, bytes: number): string {
+  let end = Math.min(text.length, bytes);
+  while (end > 0 && byteLength(text.slice(0, end)) > bytes) {
+    end = Math.floor(end * 0.9);
+  }
+  return text.slice(0, end);
+}
+
+function stopMarker(
+  name: string,
+  segments: TextSegment[],
+  kept: number,
+): string {
+  const last = segments[kept - 1]?.label;
+  if (last !== undefined && kept > 0) {
+    return `--- ${name}: the text stops after ${last} (${kept} of ${segments.length}); the rest does not fit in the model's context ---`;
+  }
+  return `--- ${name}: the text stops here; the rest does not fit in the model's context ---`;
+}
+
+/*
+ * A document's text within a number of bytes, its marker included: its first
+ * whole segments, or, when even the first is longer, the start of that one. A cut ends with a
+ * marker built from the reader's segment labels, never from the file's text.
+ * A document Wisp read only in part says so when nothing else was cut.
+ */
+export function cutDocument(
+  record: StoredDocumentRecord,
+  bytes: number,
+): string {
+  const segments = record.segments ?? [];
+  const name = record.description.name;
+  let text = fullText(record);
+  if (record.cut) {
+    text = `${text}\n--- ${name}: Wisp read only the start of this document, at most 400,000 characters or 1,000 pages ---`;
+  }
+  if (byteLength(text) <= bytes) {
+    return text;
+  }
+  const room = Math.max(0, bytes - byteLength(`\n${stopMarker(name, segments, segments.length)}`));
+  let kept = 0;
+  let used = 0;
+  for (const segment of segments) {
+    const size = byteLength(rendered(segment)) + 2;
+    if (used + size > room) {
+      break;
+    }
+    used += size;
+    kept += 1;
+  }
+  if (kept === 0) {
+    return `${prefixWithin(rendered(segments[0] ?? { text: "" }), room).trimEnd()}\n${stopMarker(name, segments, 0)}`;
+  }
+  return `${segments.slice(0, kept).map(rendered).join("\n\n")}\n${stopMarker(name, segments, kept)}`;
+}
+
+function framingBytes(record: StoredDocumentRecord): number {
+  return byteLength(`[File: ${sanitizeUntrustedText(record.description.name)}]\n${frameThirdParty("")}\n\n`);
+}
+
+/*
+ * Shares the budget between a message's documents: each gets an equal part
+ * of what is left, the shortest first, so a short document is never cut for
+ * a long one and the room a short one leaves goes to the others.
+ */
+export function sharedBudgets(
+  records: StoredDocumentRecord[],
+  bytes: number,
+): number[] {
+  const order = records
+    .map((record, index) => ({ index, length: byteLength(fullText(record)) }))
+    .sort((a, b) => a.length - b.length);
+  const shares: number[] = new Array<number>(records.length).fill(0);
+  let remaining = bytes;
+  for (const [position, entry] of order.entries()) {
+    const share = Math.min(
+      entry.length,
+      Math.floor(remaining / (order.length - position)),
+    );
+    shares[entry.index] = share;
+    remaining -= share;
+  }
+  return shares;
+}
+
+/*
+ * The documents of an End User message as the model reads them: for each, a
+ * "[File: name]" line and its text, cut to its share of the budget, in one
+ * third-party frame and sanitized; an unreadable document gets the service's
+ * note instead.
+ */
+export function documentText(
+  records: StoredDocumentRecord[],
+  bytes: number,
+): string {
+  const framing = records.reduce((total, record) => total + framingBytes(record), 0);
+  const shares = sharedBudgets(records, Math.max(0, bytes - framing));
+  return records
+    .map((record, index) => {
+      const name = sanitizeUntrustedText(record.description.name);
+      if (!record.description.readable) {
+        return `[File: ${name}]\n${unreadableDocumentNote}`;
+      }
+      return `[File: ${name}]\n${frameThirdParty(cutDocument(record, shares[index] ?? 0))}`;
+    })
+    .join("\n\n");
+}
+
+/*
+ * The bytes the current message's documents may take: what the model's
+ * context leaves once everything else of the request is counted, at most
+ * 2 MB, scaled down on a retry.
+ */
+export function documentBudget(
+  windowBytes: number,
+  usedBytes: number,
+  scale: number,
+): number {
+  return Math.floor(
+    Math.min(maxDocumentRequestBytes, Math.max(0, windowBytes - usedBytes)) *
+      scale,
+  );
+}
+
+export function documentsBytes(records: StoredDocumentRecord[]): number {
+  return records.reduce((total, record) => total + byteLength(fullText(record)) + framingBytes(record), 0);
+}
+
+/*
+ * The bytes each End User message's documents may take in one request: the
+ * same per-message budget for every message, newest first, until 2 MB of
+ * documents are given out for the whole request; an older message then gets
+ * what is left, or nothing.
+ */
+export function messageBudgets(records: Map<number, StoredDocumentRecord[]>, perMessage: number): Map<number, number> {
+  const budgets = new Map<number, number>();
+  let left = maxDocumentRequestBytes;
+  for (const sequence of [...records.keys()].sort((a, b) => b - a)) {
+    const given = Math.min(perMessage, left);
+    budgets.set(sequence, given);
+    left -= Math.min(given, documentsBytes(records.get(sequence) ?? []));
+  }
+  return budgets;
+}

@@ -60,7 +60,7 @@ function turnInput(request: TurnRequest, images: CheckedImage[]): TurnInput {
     return { kind: "results", roundTurnID: request.toolResults.turnID, results, ...shared };
   }
   const text = request.message?.text ?? "";
-  return { kind: "message", text, images, provisionalTitle: provisionalTitle(text), ...shared };
+  return { kind: "message", text, images, documentIDs: request.message?.documents ?? [], provisionalTitle: provisionalTitle(text), ...shared };
 }
 
 function movedStart(snapshot: ConversationSnapshot, used: number | undefined): number | undefined {
@@ -114,7 +114,7 @@ export async function retrievedPassages(retriever: KnowledgeRetriever, admission
   }
 }
 
-const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"] } as const;
+const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"] } as const;
 
 type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance, { state: "accepted" }> & { note: RunningNote });
 
@@ -182,18 +182,22 @@ export function registerTurnRoute(
     if ("issues" in checked) {
       return http.invalid(context, checked.issues);
     }
+    const documentCount = request.message?.documents?.length ?? 0;
+    if (documentCount > document.limits.documentsPerMessage) {
+      return http.invalid(context, [{ path: "message.documents", message: `A message carries at most ${document.limits.documentsPerMessage} documents` }]);
+    }
     const budget = { contextTokens: model.contextTokens, outputTokens: catalogue.outputTokens };
     const now = new Date();
     const assembleWith =
       (snapshot: ConversationSnapshot, passages: KnowledgePassage[]): AssembleFrom =>
-      (historyStart, passageCount) =>
-        assembleRequest({ ...snapshot, historyStart }, document, admission.claims.promptVariables, now, budget, passages.slice(0, passageCount));
+      (historyStart, passageCount, documentScale) =>
+        assembleRequest({ ...snapshot, historyStart }, document, admission.claims.promptVariables, now, budget, passages.slice(0, passageCount), documentScale);
     let referenceReserve = 0;
     if (admission.assistant.knowledgeRevision > 0) {
       referenceReserve = referenceReserveTokens;
     }
     const prepare = (snapshot: ConversationSnapshot): PreparedRequest => {
-      const assembled = assembleWith(snapshot, [])(snapshot.historyStart, 0);
+      const assembled = assembleWith(snapshot, [])(snapshot.historyStart, 0, 1);
       let holdTokens = 0;
       if (assembled) {
         holdTokens = Math.min(assembled.estimatedTokens + referenceReserve, budget.contextTokens - budget.outputTokens) + budget.outputTokens;
@@ -234,7 +238,7 @@ export function registerTurnRoute(
       } else if (passages) {
         const assembleFrom = assembleWith(accepted, passages);
         const turnCall = { ...call, proxy: withDeadline(call.proxy, deadline) };
-        answer = await answerWithinContext(turnCall, assembleFrom(accepted.historyStart, passages.length), assembleFrom, modelRequest, send, signal);
+        answer = await answerWithinContext(turnCall, assembleFrom(accepted.historyStart, passages.length, 1), assembleFrom, modelRequest, send, signal);
       }
       const { result, historyStart } = answer;
       const usage = answer.usage.map((metered) => ({ turnID: accepted.turnID, kind: "turn" as const, modelID: model.modelID, ...metered }));

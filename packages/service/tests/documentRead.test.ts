@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+import { readDocument } from "../src/documentRead.js";
+import type { ReadDocument } from "../src/documentRead.js";
+import { openZip, ZipFailure } from "../src/documentZip.js";
+import {
+  docxOf,
+  pdfOf,
+  pptxOf,
+  xlsxOf,
+  zipOf,
+} from "./helpers/documentFixtures.js";
+
+const docx =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+function segmentsOf(read: ReadDocument) {
+  if (read.kind !== "read") {
+    throw new Error(`Expected text, got ${read.kind}`);
+  }
+  return read.document.segments;
+}
+
+describe("reading a document's text", () => {
+  it("reads a PDF as one segment per page, and a scan or a damaged PDF is unreadable", async () => {
+    const read = await readDocument(
+      "report.pdf",
+      pdfOf(["Revenue grew 12 percent", "Outlook for 2027"]),
+    );
+    expect(read).toMatchObject({
+      kind: "read",
+      mediaType: "application/pdf",
+      pageCount: 2,
+    });
+    expect(segmentsOf(read)).toEqual([
+      { label: "Page 1", text: "Revenue grew 12 percent" },
+      { label: "Page 2", text: "Outlook for 2027" },
+    ]);
+    expect(await readDocument("scan.pdf", pdfOf(["", ""]))).toEqual({
+      kind: "unreadable",
+      mediaType: "application/pdf",
+    });
+    expect(
+      await readDocument("broken.pdf", Buffer.from("%PDF-1.4\nnot a pdf")),
+    ).toEqual({ kind: "unreadable", mediaType: "application/pdf" });
+  });
+
+  it("reads Word paragraphs, tabs and tables, without deleted text or the fallback copy", async () => {
+    const body =
+      "<w:p><w:r><w:t>Hello</w:t><w:tab/><w:t>world</w:t></w:r></w:p>" +
+      '<w:p><w:r><w:delText>gone</w:delText><w:t xml:space="preserve">kept &amp; shown</w:t></w:r></w:p>' +
+      "<mc:AlternateContent><mc:Choice><w:p><w:r><w:t>choice</w:t></w:r></w:p></mc:Choice><mc:Fallback><w:p><w:r><w:t>fallback</w:t></w:r></w:p></mc:Fallback></mc:AlternateContent>" +
+      "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>A1</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>B1</w:t></w:r></w:p></w:tc></w:tr></w:tbl>";
+    const read = await readDocument("memo.docx", docxOf(body));
+    expect(read).toMatchObject({ kind: "read", mediaType: docx });
+    const [segment] = segmentsOf(read);
+    expect(segment?.label).toBeUndefined();
+    expect(segment?.text).toContain("Hello\tworld");
+    expect(segment?.text).toContain("kept & shown");
+    expect(segment?.text).toContain("choice");
+    expect(segment?.text).not.toContain("gone");
+    expect(segment?.text).not.toContain("fallback");
+    expect(segment?.text).toMatch(/A1\s+B1/);
+  });
+
+  it("reads Excel sheets as CSV with shared, inline and boolean cells and gaps kept", async () => {
+    const sheet =
+      '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1"><v>42</v></c></row>' +
+      '<row r="2"><c r="A2" t="inlineStr"><is><t>say "hi", ok</t></is></c><c r="B2" t="b"><v>1</v></c></row>';
+    const read = await readDocument(
+      "budget.xlsx",
+      xlsxOf([{ name: "Q1", xml: sheet }], ["Name"]),
+    );
+    expect(read).toMatchObject({ kind: "read", pageCount: 1 });
+    expect(segmentsOf(read)).toEqual([
+      { label: "Sheet Q1", text: 'Name,,42\n"say ""hi"", ok",TRUE' },
+    ]);
+  });
+
+  it("reads PowerPoint slides in deck order with their notes", async () => {
+    const read = await readDocument(
+      "deck.pptx",
+      pptxOf([{ text: "Welcome" }, { text: "Plan", notes: "Say it slowly" }]),
+    );
+    expect(read).toMatchObject({ kind: "read", pageCount: 2 });
+    expect(segmentsOf(read)).toEqual([
+      { label: "Slide 1", text: "Welcome" },
+      { label: "Slide 2", text: "Plan\nNotes:\nSay it slowly" },
+    ]);
+  });
+
+  it("reads UTF-8 text and refuses binaries, legacy and protected Office files and other archives", async () => {
+    const read = await readDocument(
+      "notes.md",
+      Buffer.from("﻿# Title\nBody é"),
+    );
+    expect(read).toMatchObject({ kind: "read", mediaType: "text/plain" });
+    expect(segmentsOf(read)).toEqual([{ text: "# Title\nBody é" }]);
+    expect(await readDocument("blob.bin", Buffer.from([1, 0, 2]))).toEqual({
+      kind: "refused",
+      reason: "unsupportedDocument",
+    });
+    expect(await readDocument("old.doc", Buffer.from("anything"))).toEqual({
+      kind: "refused",
+      reason: "legacyOffice",
+    });
+    expect(
+      await readDocument(
+        "locked.docx",
+        Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0]),
+      ),
+    ).toEqual({ kind: "refused", reason: "protectedOffice" });
+    expect(await readDocument("photos.zip", zipOf({ "a.txt": "x" }))).toEqual({
+      kind: "refused",
+      reason: "unsupportedDocument",
+    });
+    expect(await readDocument("empty.txt", Buffer.from("  \n"))).toEqual({
+      kind: "unreadable",
+      mediaType: "text/plain",
+    });
+  });
+
+  it("keeps at most 400,000 characters of a document and says it cut", async () => {
+    const read = await readDocument(
+      "long.txt",
+      Buffer.from("a".repeat(500_000)),
+    );
+    expect(read.kind === "read" && read.document.cut).toBe(true);
+    expect(segmentsOf(read)[0]?.text).toBe("a".repeat(400_000));
+  });
+
+  it("refuses a zip bomb, an encrypted entry and a damaged archive, which make the Office file unreadable", async () => {
+    const bomb = zipOf({
+      "_rels/.rels": "<Relationships/>",
+      "word/document.xml": Buffer.alloc(20 * 1024 * 1024, 0x20),
+    });
+    expect(bomb.length).toBeLessThan(100_000);
+    expect(() => openZip(bomb).read("word/document.xml")).toThrow(ZipFailure);
+    expect(await readDocument("bomb.docx", bomb)).toEqual({
+      kind: "unreadable",
+      mediaType: docx,
+    });
+    expect(() => openZip(zipOf({ "a.xml": "x" }, { flags: 1 }))).toThrow(
+      expect.objectContaining({ defect: "encrypted" }),
+    );
+    expect(() => openZip(Buffer.from("PK\u0003\u0004 damaged"))).toThrow(
+      expect.objectContaining({ defect: "malformed" }),
+    );
+    const stored = openZip(zipOf({ "a.xml": "plain" }, { stored: true }));
+    expect(stored.read("a.xml")?.toString()).toBe("plain");
+    expect(stored.read("missing.xml")).toBeUndefined();
+  });
+
+  it("refuses XML nested too deep", async () => {
+    const deep = `${"<w:p>".repeat(300)}x${"</w:p>".repeat(300)}`;
+    expect(await readDocument("deep.docx", docxOf(deep))).toMatchObject({
+      kind: "unreadable",
+    });
+  });
+});

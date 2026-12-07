@@ -1,3 +1,4 @@
+import { maxDocumentBytesCeiling, maxDocumentsPerMessageCeiling } from "@usewisp/embed-protocol/document";
 import { maxImageBytesCeiling, maxImagesPerMessageCeiling } from "@usewisp/embed-protocol/image";
 import { jsonObjectSchema } from "@usewisp/embed-protocol/toolResult";
 import { z } from "zod";
@@ -98,6 +99,12 @@ const limitsSchema = z.strictObject({
     .max(maxImageBytesCeiling)
     .default(2 * 1024 * 1024),
   imagesPerMessage: z.int().min(0).max(maxImagesPerMessageCeiling).default(5),
+  documentBytes: z
+    .int()
+    .min(1)
+    .max(maxDocumentBytesCeiling)
+    .default(10 * 1024 * 1024),
+  documentsPerMessage: z.int().min(0).max(maxDocumentsPerMessageCeiling).default(5),
 });
 
 export type AssistantLimits = z.output<typeof limitsSchema>;

@@ -2,6 +2,7 @@ import { pendingOrganizationLifetimeDays } from "@usewisp/embed-protocol/onboard
 import { minimumRetentionMinutes } from "./assistantDocument.js";
 import { retentionPolicy } from "./assistants.js";
 import type { PoolOptions, Queryable } from "./database.js";
+import { abandonedConversationBatch, abandonedConversations, expiredUnsentDocuments } from "./documentStore.js";
 import type { LogSink } from "./log.js";
 import type { Keyring } from "./rootKey.js";
 
@@ -31,12 +32,18 @@ const idleLongerThanMinutesInFirstValue = `${lastMessageOrCreation} < now() - ma
  * Enrollment request IDs older than fifteen minutes can no longer stop a
  * replay, and a pending API key past its 24 hours can no longer be approved,
  * so the sweep deletes them for every Organization first. It also deletes
- * each Organization still pending approval after its 30 days, with all it holds.
+ * each Organization still pending approval after its 30 days, with all it holds,
+ * the documents no message took within 15 minutes, and the Conversations an
+ * upload created that hold neither a message nor a document after 15 minutes.
  */
 export async function sweepRetention(db: Queryable, keyring: Keyring, report: (outcome: SweepOutcome) => void): Promise<void> {
   await db.query(expiredEnrollmentRequests);
   await db.query(expiredPendingKeys);
   await db.query(expiredOrganizationRequests);
+  await db.query(expiredUnsentDocuments);
+  while (((await db.query(abandonedConversations)).rowCount ?? 0) === abandonedConversationBatch) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
   const candidates = await db.query<{ assistant_id: string }>(
     `SELECT a.assistant_id FROM assistants a WHERE EXISTS (SELECT 1 FROM conversations c WHERE c.assistant_id = a.assistant_id AND ${idleLongerThanMinutesInFirstValue})`,
     [minimumRetentionMinutes],

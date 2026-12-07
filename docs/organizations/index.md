@@ -41,7 +41,7 @@ It works for one signed-in user in their browser, one request at a time. It is n
 - [Client Tools](client-tools.md): functions of your page that the model may call, with a confirmation step for anything that changes data.
 - [Knowledge Base](knowledge-base.md): your documents, searched for each message.
 - [Prompt Variables](assistants.md#prompt-and-prompt-variables) and [page context](page-context.md): what the assistant knows about the user and about what they are looking at.
-- [Images](images.md) and [dictation](dictation.md).
+- [Images](images.md), [documents](documents.md) and [dictation](dictation.md).
 - [Conversation history](conversations.md): list, reopen and delete, with a retention time that you set.
 - [Usage and limits](usage-and-limits.md) per user and per month.
 - [The Console](console.md): a web application where your team configures all of this.

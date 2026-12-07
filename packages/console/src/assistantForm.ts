@@ -15,6 +15,8 @@ export interface AssistantDocument {
     concurrentTurnsPerEndUser: number;
     imageBytes: number;
     imagesPerMessage: number;
+    documentBytes: number;
+    documentsPerMessage: number;
   };
   retentionMinutes: number;
   allowedOrigins: string[];
@@ -62,6 +64,8 @@ export interface Draft {
   concurrentTurnsPerEndUser: string;
   imageBytes: string;
   imagesPerMessage: string;
+  documentBytes: string;
+  documentsPerMessage: string;
   retentionMinutes: string;
   allowedOrigins: string;
   dictation: boolean;
@@ -93,6 +97,8 @@ export function emptyDraft(model: string): Draft {
     concurrentTurnsPerEndUser: "2",
     imageBytes: String(2 * 1024 * 1024),
     imagesPerMessage: "5",
+    documentBytes: String(10 * 1024 * 1024),
+    documentsPerMessage: "5",
     retentionMinutes: "60",
     allowedOrigins: "",
     dictation: false,
@@ -125,6 +131,8 @@ export function toDraft(document: AssistantDocument): Draft {
     ),
     imageBytes: String(document.limits.imageBytes),
     imagesPerMessage: String(document.limits.imagesPerMessage),
+    documentBytes: String(document.limits.documentBytes),
+    documentsPerMessage: String(document.limits.documentsPerMessage),
     retentionMinutes: String(document.retentionMinutes),
     allowedOrigins: document.allowedOrigins.join("\n"),
     dictation: document.dictation,
@@ -246,6 +254,13 @@ export function toDocument(draft: Draft): {
       imagesPerMessage: integer(
         draft.imagesPerMessage,
         "imagesPerMessage",
+        errors,
+        0,
+      ),
+      documentBytes: integer(draft.documentBytes, "documentBytes", errors, 1),
+      documentsPerMessage: integer(
+        draft.documentsPerMessage,
+        "documentsPerMessage",
         errors,
         0,
       ),

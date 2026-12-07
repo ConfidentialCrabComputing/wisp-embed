@@ -40,7 +40,7 @@ describe("the retention sweep", () => {
     const remaining = async () => (await database.query<{ conversationID: string }>('SELECT conversation_id AS "conversationID" FROM conversations WHERE assistant_id = $1', [assistantID])).rows.map((row) => row.conversationID);
     const deletes: string[] = [];
     const counting = queriesThrough(database, (text) => {
-      if (text.includes("DELETE FROM conversations")) {
+      if (text.includes("DELETE FROM conversations WHERE conversation_key IN")) {
         deletes.push(text);
       }
     });
@@ -88,7 +88,7 @@ describe("the retention sweep", () => {
     const limits: unknown[] = [];
     let heavy = 2;
     const halving = queriesThrough(database, (text, values) => {
-      if (text.includes("DELETE FROM conversations")) {
+      if (text.includes("DELETE FROM conversations WHERE conversation_key IN")) {
         limits.push(values[2]);
         if (heavy > 0) {
           heavy -= 1;
@@ -180,7 +180,7 @@ describe("the retention sweep", () => {
     await age(database, conversation.conversationID, 20);
     const unreadable = await unreadableAssistant(stack.service.url, database);
     const failingDeletes = queriesThrough(database, (text) => {
-      if (text.includes("DELETE FROM conversations")) {
+      if (text.includes("DELETE FROM conversations WHERE conversation_key IN")) {
         throw new Error("database down");
       }
     });

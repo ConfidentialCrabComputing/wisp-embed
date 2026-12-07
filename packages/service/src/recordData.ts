@@ -1,3 +1,4 @@
+import type { DocumentContext } from "./documentStore.js";
 import type { EntryContext, ImageContext, TitleContext } from "./entryCodec.js";
 import type { KnowledgeFileContext } from "./knowledgeStore.js";
 import { lengthPrefixed } from "./rootKey.js";
@@ -5,7 +6,7 @@ import { formatVersion } from "./sealedBox.js";
 
 const recordLabel = "wisp-embed/stored-record/v1";
 
-type RecordPurpose = "conversationEntry" | "conversationTitle" | "contextualUpdate" | "historyStart" | "conversationImage" | "assistantDocument" | "organizationName" | "apiKeyName" | "apiKeyCreator" | "approvedMember" | "passkeyName" | KnowledgePurpose;
+type RecordPurpose = "conversationEntry" | "conversationTitle" | "contextualUpdate" | "historyStart" | "conversationImage" | "conversationDocument" | "assistantDocument" | "organizationName" | "apiKeyName" | "apiKeyCreator" | "approvedMember" | "passkeyName" | KnowledgePurpose;
 
 type KnowledgePurpose = "knowledgeFileMetadata" | "knowledgeFileContent" | "knowledgePassages" | "knowledgeVectors";
 
@@ -27,6 +28,10 @@ export function contextualUpdateData(context: EntryContext): Buffer {
 
 export function imageData(context: ImageContext): Buffer {
   return associatedData("conversationImage", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID, String(context.sequence), String(context.position)]);
+}
+
+export function conversationDocumentData(context: DocumentContext): Buffer {
+  return associatedData("conversationDocument", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID, context.documentID]);
 }
 
 export function historyStartData(context: TitleContext): Buffer {

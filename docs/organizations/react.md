@@ -87,20 +87,22 @@ From `@usewisp/embed-react/useConversation`, inside the provider.
 | `isReplying` | `true` from a send until its answer ends |
 | `status`, `retryAt`, `message` | See [Statuses and errors](statuses-and-errors.md) |
 | `conversationID` | The open Conversation, or `undefined` |
-| `capabilities` | What this Assistant accepts: message size, [images](images.md), [dictation](dictation.md) |
+| `capabilities` | What this Assistant accepts: message size, [images](images.md), [documents](documents.md), [dictation](dictation.md) |
 
 | Action | What it does |
 |---|---|
 | `startSession()` | Starts a new Conversation and returns its ID. It sends nothing: the first message creates the Conversation |
 | `startSession({ conversationID })` | Reopens a stored Conversation and loads its messages |
-| `sendUserMessage(text, { images? })` | Sends a message. Resolves with the Turn's outcome when the answer ends |
+| `sendUserMessage(text, { images?, documents? })` | Sends a message. Resolves with the Turn's outcome when the answer ends |
+| `prepareDocument(file, name)` | Checks one document and uploads it before the message. Resolves with a prepared document. See [Documents](documents.md) |
+| `removeDocument(document)` | Deletes a prepared document that no message took |
 | `sendContextualUpdate(text)` | Tells the model what the End User is doing. See [Page context](page-context.md) |
 | `listConversations({ cursor? })`, `deleteConversation(id)` | See [Conversation history](conversations.md) |
 | `readImage(sequence, position)` | Reads one stored image |
 | `endSession()` | Closes the open Conversation in the page. It stays stored |
 | `getID()` | The open Conversation's ID, or an empty string |
 
-Start a session before the first send: `sendUserMessage` and `sendContextualUpdate` throw without one.
+Start a session before the first send: `sendUserMessage`, `sendContextualUpdate` and `prepareDocument` throw without one.
 
 ## Messages
 
@@ -108,7 +110,7 @@ Each item of `messages` has a stable `key` and a `role`:
 
 | `role` | Fields | What it is |
 |---|---|---|
-| `"user"` | `text`, `images` | A message of the End User |
+| `"user"` | `text`, `images`, `documents` | A message of the End User. `documents` holds the description of each attached document |
 | `"assistant"` | `text`, `failure?` | An answer. A failed Turn keeps the text streamed before the failure, with `failure` set to its reason |
 | `"tools"` | `text`, `calls`, `outstanding` | A round of Client Tool calls, with each call's name, arguments and outcome. See [Client Tools](client-tools.md#show-the-calls) |
 

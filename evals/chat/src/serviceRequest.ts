@@ -113,7 +113,7 @@ export function storeAnswer(store: ServiceStore, text: string, createdAt: string
 }
 
 export function assembledMessages(store: ServiceStore, document: AssistantDocument, now: string): ModelMessage[] {
-  const snapshot = { turnID: store.turnID, entries: store.entries, contextualUpdates: [], historyStart: 0, images: store.images };
+  const snapshot = { turnID: store.turnID, entries: store.entries, contextualUpdates: [], historyStart: 0, images: store.images, documents: new Map() };
   const assembled = assembleRequest(snapshot, document, {}, new Date(now), contextBudget);
   if (!assembled || assembled.historyStart !== 0) {
     throw new Error("An evaluation conversation no longer fits the context budget whole");

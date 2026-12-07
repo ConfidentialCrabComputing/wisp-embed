@@ -17,7 +17,7 @@ function entry(sequence: number, turnID: string, content: EntryContent): StoredE
 }
 
 function snapshot(entries: StoredEntry[], turnID: string, extra: Partial<ConversationSnapshot> = {}): ConversationSnapshot {
-  return { turnID, entries, contextualUpdates: [], historyStart: 0, images: new Map(), ...extra };
+  return { turnID, entries, contextualUpdates: [], historyStart: 0, images: new Map(), documents: new Map(), ...extra };
 }
 
 function update(text: string, second: number): StoredContextualUpdate {
@@ -40,6 +40,8 @@ describe("the model request", () => {
       shorterStart: 5,
       passageCount: 0,
       estimatedTokens: expect.any(Number),
+      documentScale: 1,
+      carriesDocuments: false,
       messages: [
         { role: "system", content: `${servicePrompt}\n\nYou help the user of the {{plan}} plan.` },
         { role: "user", content: "[2026-11-18T10:00:01Z] first" },

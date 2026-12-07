@@ -22,6 +22,7 @@ const readingOrder = [
   "knowledge-base",
   "page-context",
   "images",
+  "documents",
   "dictation",
   "conversations",
   "statuses-and-errors",

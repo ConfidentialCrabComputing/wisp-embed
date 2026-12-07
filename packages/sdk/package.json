@@ -18,6 +18,7 @@
     "./turnStream": "./src/turnStream.ts",
     "./toolRound": "./src/toolRound.ts",
     "./messageImages": "./src/messageImages.ts",
+    "./messageDocuments": "./src/messageDocuments.ts",
     "./channel": "./src/channel.ts",
     "./channelFailure": "./src/channelFailure.ts",
     "./channelHandshake": "./src/channelHandshake.ts",
@@ -69,6 +70,10 @@
       "./messageImages": {
         "types": "./dist/messageImages.d.ts",
         "default": "./dist/messageImages.js"
+      },
+      "./messageDocuments": {
+        "types": "./dist/messageDocuments.d.ts",
+        "default": "./dist/messageDocuments.js"
       },
       "./channel": {
         "types": "./dist/channel.d.ts",

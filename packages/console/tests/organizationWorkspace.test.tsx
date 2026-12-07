@@ -173,6 +173,8 @@ describe("the Organization workspace", () => {
     change("Concurrent Turns per End User", "3");
     change("Image bytes", "2048");
     change("Images per message", "0");
+    change("Document bytes", "4096");
+    change("Documents per message", "3");
     change("Retention (minutes)", "15");
     change(
       "Allowed origins (one per line)",
@@ -209,6 +211,8 @@ describe("the Organization workspace", () => {
           concurrentTurnsPerEndUser: 3,
           imageBytes: 2048,
           imagesPerMessage: 0,
+          documentBytes: 4096,
+          documentsPerMessage: 3,
         },
         retentionMinutes: 15,
         allowedOrigins: ["https://app.example.com", "http://localhost:5173"],

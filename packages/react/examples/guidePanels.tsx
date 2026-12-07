@@ -4,6 +4,8 @@ import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
 import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
+import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
+import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
 import { InvalidMessage } from "@usewisp/embed-sdk/messageImages";
 import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
 import type { Message, MessageImage } from "@usewisp/embed-react/conversationStore";
@@ -183,4 +185,33 @@ export async function askOnce(assistantID: string, question: string, lookUpOrder
   } finally {
     client.close();
   }
+}
+
+export function useAttachedDocuments() {
+  const { prepareDocument, removeDocument, sendUserMessage } = useConversationControls();
+  const [documents, setDocuments] = useState<PreparedDocument[]>([]);
+  const attach = async (file: File): Promise<string | undefined> => {
+    try {
+      const prepared = await prepareDocument(file, file.name);
+      setDocuments((current) => [...current, prepared]);
+      return undefined;
+    } catch (error) {
+      if (error instanceof InvalidDocument) {
+        return error.reason;
+      }
+      throw error;
+    }
+  };
+  const remove = async (document: PreparedDocument): Promise<void> => {
+    setDocuments((current) => current.filter((item) => item !== document));
+    await removeDocument(document);
+  };
+  const send = async (text: string): Promise<void> => {
+    try {
+      await sendUserMessage(text, { documents });
+    } finally {
+      setDocuments((current) => current.filter((item) => !item.sent));
+    }
+  };
+  return { documents, attach, remove, send };
 }

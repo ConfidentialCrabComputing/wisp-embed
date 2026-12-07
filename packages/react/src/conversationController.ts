@@ -202,7 +202,15 @@ export function createConversationController(): ConversationController {
     },
     sendUserMessage: async (text, options = {}) => {
       const { target, conversation } = await activeConversation();
-      return sendMessage(host, target, conversation, text, options.images ?? []);
+      return sendMessage(host, target, conversation, text, options.images ?? [], options.documents ?? []);
+    },
+    prepareDocument: async (file, name) => {
+      const { target, conversation } = await activeConversation();
+      return guarded(() => conversation.prepareDocument(file, name, target.abort.signal), target);
+    },
+    removeDocument: async (document) => {
+      const { target, conversation } = await activeConversation();
+      await guarded(() => conversation.removeDocument(document, target.abort.signal), target);
     },
     sendContextualUpdate: async (text) => {
       const { target, conversation } = await activeConversation();

@@ -55,7 +55,7 @@ The browser SDK checks steps 1 and 2 on every channel. Steps 3 to 5 are for an a
 
 ### What is stored, and what is in the clear
 
-Sealed (encrypted as above): message text, images, tool calls and results, failure details, Conversation titles, Contextual Updates, the whole Assistant document (name, prompt, Client Tool definitions, model, limits, retention, allowed origins, dictation switch), Organization and API key names, the Member who requested a key, the Clerk user IDs of the approved Members, passkey names, and Knowledge Base files, passages and embeddings.
+Sealed (encrypted as above): message text, images, the text read from attached documents with each document's description (name, type, size, page count, character count, whether it was readable), tool calls and results, failure details, Conversation titles, Contextual Updates, the whole Assistant document (name, prompt, Client Tool definitions, model, limits, retention, allowed origins, dictation switch), Organization and API key names, the Member who requested a key, the Clerk user IDs of the approved Members, passkey names, and Knowledge Base files, passages and embeddings.
 
 In the clear, because listing, limits, retention and billing need them:
 
@@ -64,9 +64,10 @@ In the clear, because listing, limits, retention and billing need them:
 | `organizations` | Organization ID, monthly token limit, creation time, approval time, linked Clerk organization ID, enrollment public key, recovery public key, the key ID of the first API key from `init`; an HMAC binding for the Clerk link, the enrollment key and the recovery key |
 | `api_keys` | Key ID, Organization ID, the Assistant IDs the key reaches, creation and last-use times, an HMAC verifier of the secret (none for a pending key), the expiry of a pending key, whether a sealed creator is present |
 | `assistants` | Assistant ID, Organization ID (so each Organization's list of Assistants), creation and update times, Knowledge Base revision |
-| `conversations` | Conversation ID, an internal key, Organization and Assistant IDs, End User hash, creation and last-message times |
+| `conversations` | Conversation ID, an internal key, Organization and Assistant IDs, End User hash, creation and last-message times, whether a document upload created it |
 | `conversation_entries`, `contextual_updates` | The Conversation's internal key, sequence number, Organization ID, creation time |
 | `conversation_images` | The Conversation's internal key, the message's sequence number, the image's position in it, Organization ID |
+| `conversation_documents` | The Conversation's internal key, document ID, Organization ID, state (`processing`, `ready` or `sent`), creation time, and once sent the message's sequence number and the document's position in it |
 | `knowledge_files` | Organization, Assistant, file and upload IDs, byte size, indexing state, passage count, times |
 | `usage_records` (the ledger) | Turn or dictation ID, kind (`turn`, `title`, `dictation`), attempt, Organization and Assistant IDs, End User hash, model ID, token counts and whether they are estimated, dictated seconds, time |
 | `usage_holds` | Turn ID, Organization and Assistant IDs, End User hash, reserved tokens, expiry |
@@ -74,15 +75,16 @@ In the clear, because listing, limits, retention and billing need them:
 | `organization_passkeys` | Organization ID, credential ID, credential public key, transports, whether the passkey can be synced and whether it is, signature counter, creation and last-use times, an HMAC binding of the RP ID, Organization, credential ID and public key |
 | `enrollment_requests` | Request nonce, Organization ID, time (pruned after 15 minutes) |
 
-The length of every sealed record is visible too, so the rough size of each message, image and file.
+The length of every sealed record is visible too, so the rough size of each message, image, document text and file.
 
-Never stored at all: End User IDs, Session Tokens, dictated audio and transcripts, and channel keys. Which Turn is running is kept in memory only, though a usage hold shows that a Turn of that End User was admitted and has not settled.
+Never stored at all: End User IDs, Session Tokens, dictated audio and transcripts, the original bytes of attached documents, and channel keys. Which Turn is running is kept in memory only, though a usage hold shows that a Turn of that End User was admitted and has not settled.
 
 **The database operator** sees this metadata and its changes over time, but cannot read or forge content. The database is a managed PostgreSQL service in the same region as the Embed service, outside the TEE and not part of the trusted chain.
 
 ## Retention and erasure
 
 - **Retention is per Assistant**, at least 15 minutes and never zero, at most about 10 years. A Conversation is deleted once that time has passed since its last message (End User message, tool result or stored answer), ended or not. Reading or listing a Conversation does not extend it. The sweep runs every minute and deletes it at the first sweep that succeeds after that time. A failure delays deletion until a later sweep succeeds: the database unreachable, a batch over its time limit, or an Assistant document that does not decrypt (reported as `storedDataIntegrity`). A shortened retention applies to existing Conversations at the next sweep. The minimum exists so a page reload loses nothing; an Organization that wants nothing kept deletes the Conversation when the End User closes the panel.
+- **Attached documents.** Only the text read from a document is stored, sealed, in `conversation_documents`, never the original file. A document that no message took is deleted by the sweep 15 minutes after its upload, and so is a Conversation that an upload created and that holds no message and no document after 15 minutes. A sent document is deleted with its message's Conversation, by every path in this section.
 - **The End User** deletes a Conversation at once through the SDK (`deleteConversation`).
 - **The Organization's backend** finds a named End User's Conversations (IDs, dates and message counts only) and deletes some or all of them at once (`POST /v1/assistants/{assistantID}/end-user-conversations/search` and `/delete`, under an API key). Deleting an Assistant deletes its Conversations and Knowledge Base files.
 - **Backups** are kept 7 days and no longer: a deleted Conversation is gone from the live database at once and from every backup within 7 days.
@@ -107,6 +109,12 @@ Nobody else reads it. Wisp holds no credential that reads stored history, Member
 - The transcript comes back to the page, not into the Conversation. It becomes Conversation content only when the End User sends it as a message. A model can invent text on silence or noise; showing the transcript before sending is the guard.
 - **Voice features served by another provider are not covered.** A voice call, voice agent or speech feature that the Organization runs on any other provider does not go through this chain and gets none of these guarantees. Do not present it as if it did.
 
+## Documents
+
+- The End User's file goes in one encrypted request to the Embed service. The service reads its text inside the enclave, in a child process of its own, and keeps only that text, sealed. The original bytes stay in the memory of the service and of that process while the text is read, and are never stored or logged.
+- The text goes to wisp-proxy and on to the model provider inside the End User's message, by the same path as the message text, with the same limits: for chat, the verified chain ends at wisp-proxy.
+- The model reads the text as third-party content, framed and sanitized like every End User text.
+
 ## What travels outside the seal
 
 Whoever terminates TLS in front of the Embed service (Cloudflare and Phala's gateway) sees: the two routes (`/v1/handshake` and `/v1/c/{channelID}`), a random channel ID, the handshake (public keys, nonce, quote), transport headers including `Origin`, which names the Organization's site, the client's IP address, padded request and event sizes, the number of events and their timing, and channel error codes. Size and timing still show the rough kind of a call. It never sees a credential, an Organization, Assistant, End User or Conversation ID, an operation name, a status inside the seal, or any content. This applies to the browser's and the backend's channel to Embed only; between Embed and wisp-proxy, Phala's gateway sees content (see [Who processes a Conversation](#who-processes-a-conversation)).
@@ -117,4 +125,5 @@ These are accepted for this version.
 
 - **Collateral freshness.** The SDK refuses Intel collateral past its signed `nextUpdate`. Within that window, a revocation or advisory Intel issued after the cached copy is not seen.
 - **Deploy pause.** A deploy stops the service for about five minutes. A new request fails `channelFailed` (the React status `unavailable`) and the next request tries again. A Turn whose answer was streaming when the service stopped ends `responseLost`; the SDK then reads the Conversation's history instead of resending, so the message is not sent twice. The new pins are published at least two minutes before the new image answers, but the pins store propagates in about a minute and that margin is not a guarantee: a browser that still reads the old pins after the new image answers stops with `attestation_failed` until the page is reloaded.
+- **Document readers.** Each document is read in a new child process with a 512 MB JavaScript heap and a 30-second deadline, at which it is stopped, and at most two documents are read at a time in the service. These limits do not bound a child's native memory, and the readers are not shared fairly between Organizations beyond the limits per End User (two documents being read, 20 not yet sent).
 - **Configuration-mediated disclosure.** Each Turn sends the Assistant's current prompt with the Conversation's stored history, so whoever can change an Assistant's configuration can make the model repeat earlier content in later Turns, into the Organization's own Client Tool calls or rendered replies. The integration requirements close the paths that would send it to a third party.

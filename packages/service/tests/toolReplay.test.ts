@@ -15,7 +15,7 @@ function entries(...contents: [string, EntryContent][]): StoredEntry[] {
 }
 
 function assembled(history: StoredEntry[], turnID: string) {
-  return assembleRequest({ turnID, entries: history, contextualUpdates: [], historyStart: 0, images: new Map() }, document, {}, now, budget)?.messages ?? [];
+  return assembleRequest({ turnID, entries: history, contextualUpdates: [], historyStart: 0, images: new Map(), documents: new Map() }, document, {}, now, budget)?.messages ?? [];
 }
 
 function lastContent(messages: ReturnType<typeof assembled>): string {

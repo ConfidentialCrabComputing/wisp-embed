@@ -18,7 +18,7 @@ function entry(sequence: number, turnID: string, content: EntryContent): StoredE
 }
 
 function snapshot(entries: StoredEntry[], turnID: string): ConversationSnapshot {
-  return { turnID, entries, contextualUpdates: [{ text: "On the billing page", createdAt: "2026-11-20T11:00:00.000Z" }], historyStart: 0, images: new Map() };
+  return { turnID, entries, contextualUpdates: [{ text: "On the billing page", createdAt: "2026-11-20T11:00:00.000Z" }], historyStart: 0, images: new Map(), documents: new Map() };
 }
 
 const passages: KnowledgePassage[] = [

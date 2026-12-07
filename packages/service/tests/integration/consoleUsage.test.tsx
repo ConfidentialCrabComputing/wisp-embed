@@ -120,10 +120,10 @@ describe("the Console's usage against the service", () => {
         );
     expect(cells("Usage per Assistant").sort()).toEqual(
       [
-        "Deleted Assistant|Fake Model|500|50|550|0 sec|< $0.01",
+        `Deleted Assistant ${deletedID.slice(0, 8)}|Fake Model|500|50|550|0 sec|< $0.01`,
         "dashboard-staging|Fake Model|2,000|400|2,400|0 sec|< $0.01",
         "dashboard-staging|Fake Other|1,000,000|100,000|1,100,000|0 sec|$0.80",
-        "dashboard-staging|fake-transcriber|0|0|0|12.5 sec|$0.00",
+        "dashboard-staging|fake-transcriber|0|0|0|12.5 sec|Not priced",
       ].sort(),
     );
     const days = cells("Usage per day");

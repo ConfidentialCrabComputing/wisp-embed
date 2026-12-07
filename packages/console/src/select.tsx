@@ -18,6 +18,7 @@ interface Placement {
 const gap = 4;
 const edge = 8;
 const rowHeight = 36;
+const minimumHeight = rowHeight + 8;
 
 function placementOf(trigger: HTMLElement, count: number): Placement {
   const box = trigger.getBoundingClientRect();
@@ -28,14 +29,14 @@ function placementOf(trigger: HTMLElement, count: number): Placement {
     return {
       left: box.left,
       width: box.width,
-      maxHeight: roomAbove,
+      maxHeight: Math.max(minimumHeight, roomAbove),
       bottom: window.innerHeight - box.top + gap,
     };
   }
   return {
     left: box.left,
     width: box.width,
-    maxHeight: roomBelow,
+    maxHeight: Math.max(minimumHeight, roomBelow),
     top: box.bottom + gap,
   };
 }

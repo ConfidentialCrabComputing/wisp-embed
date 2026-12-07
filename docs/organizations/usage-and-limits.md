@@ -37,7 +37,7 @@ Tell the End User when to come back, and disable Send until `retryAt`. For `orga
 
 ## Read your usage
 
-**In the Console.** The **Usage** screen shows the monthly limit with the used and the remaining tokens of this month. It opens on the service's UTC month and follows it on **Refresh** until you choose a month. For the month you choose (the service's month or one of the 11 months before it), it shows the input, output and total tokens, the dictated seconds and the estimated cost per Assistant and model, and per day. A cost shows `≥ $X` when some calls used a model that is no longer offered, and `—` when all of them did.
+**In the Console.** The **Usage** screen shows the monthly limit with the used and the remaining tokens of this month. It opens on the service's UTC month and follows it on **Refresh** until you choose a month. For the month you choose (the service's month or one of the 11 months before it), it shows the input, output and total tokens, the dictated seconds and the estimated cost per Assistant and model, and per day. A cost shows `≥ $X` when some calls used a model that is no longer offered, and `—` when none of its cost is known. A dictation row shows _Not priced_, and a deleted Assistant shows with the start of its ID.
 
 **Over the API**, with any key:
 
@@ -93,7 +93,7 @@ export async function readUsageReport(server: ServerClient, from: string, to: st
 - `granularity` is `hour`, `day` (the default), `week` (from Monday) or `month`. `bucket` is the start of the hour, day, week or month: `2026-03-02`, or `2026-03-02T10:00:00Z` by hour. The first and last week or month can start before `from`, but they hold only the usage of the period.
 - There is one row per bucket, Assistant and model. An Assistant that changed model in the period has one row per model.
 - A record is one model call or one dictation. An estimated record is a call that ended without a usage report, whose tokens the service estimated. Estimated tokens are counted and priced like the others.
-- `costUSD` is the cost of the tokens, at today's price of the row's model in `GET /v1/models`, with cached input at the cached rate. A model that is no longer in the catalogue has no price: its records count in `unpricedRecords` and add nothing to `costUSD`. When `unpricedRecords` is above 0, `costUSD` is a lower bound; when it equals `records`, the cost is unknown. Dictation is not priced and costs 0.
+- `costUSD` is the cost of the tokens, at today's price of the row's model in `GET /v1/models`, with cached input at the cached rate. A model that is no longer in the catalogue has no price: its records count in `unpricedRecords` and add nothing to `costUSD`. When `unpricedRecords` is above 0, `costUSD` is a lower bound. Dictation is not priced and costs 0.
 - A restricted key sees the Organization's totals and the rows of its own Assistants.
 
 ## Prices

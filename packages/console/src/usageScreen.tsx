@@ -25,9 +25,22 @@ interface TokenSum {
   inputTokens: number;
   outputTokens: number;
   dictatedSeconds: number;
-  records: number;
+  tokenRecords: number;
   unpricedRecords: number;
   costUSD: number;
+}
+
+interface MonthTotal {
+  tokens: number;
+  dictatedSeconds: number;
+  tokenRecords: number;
+  unpricedRecords: number;
+  costUSD: number;
+}
+
+interface MonthReport {
+  month: string;
+  outcome: Outcome<UsageReport>;
 }
 
 const count = new Intl.NumberFormat("en");
@@ -84,17 +97,54 @@ export function monthPeriod(month: string): { from: string; to: string } {
   };
 }
 
+function monthOption(month: string, back = 0): SelectOption {
+  const [year = 0, number = 1] = month.split("-").map(Number);
+  const start = new Date(Date.UTC(year, number - 1 - back, 1));
+  return {
+    value: start.toISOString().slice(0, 7),
+    label: utcMonth.format(start),
+  };
+}
+
 export function recentMonths(latest: string): SelectOption[] {
-  const [year = 0, number = 1] = latest.split("-").map(Number);
   const months: SelectOption[] = [];
   for (let back = 0; back < pickableMonths; back += 1) {
-    const start = new Date(Date.UTC(year, number - 1 - back, 1));
-    months.push({
-      value: start.toISOString().slice(0, 7),
-      label: utcMonth.format(start),
-    });
+    months.push(monthOption(latest, back));
   }
   return months;
+}
+
+export function monthOptions(latest: string, month: string): SelectOption[] {
+  const months = recentMonths(latest);
+  if (months.some((option) => option.value === month)) {
+    return months;
+  }
+  return [...months, monthOption(month)];
+}
+
+function tokenRecordsOf(row: ReportRow): number {
+  if (row.inputTokens + row.outputTokens === 0) {
+    return 0;
+  }
+  return row.records;
+}
+
+function monthTotal(rows: ReportRow[]): MonthTotal {
+  const total = {
+    tokens: 0,
+    dictatedSeconds: 0,
+    tokenRecords: 0,
+    unpricedRecords: 0,
+    costUSD: 0,
+  };
+  for (const row of rows) {
+    total.tokens += row.inputTokens + row.outputTokens;
+    total.dictatedSeconds += row.dictatedSeconds;
+    total.tokenRecords += tokenRecordsOf(row);
+    total.unpricedRecords += row.unpricedRecords;
+    total.costUSD += row.costUSD;
+  }
+  return total;
 }
 
 function sumBy(
@@ -112,7 +162,7 @@ function sumBy(
         inputTokens: row.inputTokens,
         outputTokens: row.outputTokens,
         dictatedSeconds: row.dictatedSeconds,
-        records: row.records,
+        tokenRecords: tokenRecordsOf(row),
         unpricedRecords: row.unpricedRecords,
         costUSD: row.costUSD,
       });
@@ -121,7 +171,7 @@ function sumBy(
     sum.inputTokens += row.inputTokens;
     sum.outputTokens += row.outputTokens;
     sum.dictatedSeconds += row.dictatedSeconds;
-    sum.records += row.records;
+    sum.tokenRecords += tokenRecordsOf(row);
     sum.unpricedRecords += row.unpricedRecords;
     sum.costUSD += row.costUSD;
   }
@@ -153,6 +203,21 @@ function loaded<T>(
   );
 }
 
+function costCell(sum: TokenSum): string {
+  if (sum.inputTokens + sum.outputTokens === 0 && sum.dictatedSeconds > 0) {
+    return "Not priced";
+  }
+  return formatCost(sum);
+}
+
+function rowName(lookup: AssistantLookup, assistantID: string): string {
+  const name = assistantName(lookup, assistantID);
+  if (lookup.kind === "loaded" && !lookup.names.has(assistantID)) {
+    return `${name} ${assistantID.slice(0, 8)}`;
+  }
+  return name;
+}
+
 function TokenCells({ sum }: { sum: TokenSum }) {
   return (
     <>
@@ -162,7 +227,7 @@ function TokenCells({ sum }: { sum: TokenSum }) {
         {count.format(sum.inputTokens + sum.outputTokens)}
       </td>
       <td className="number">{seconds.format(sum.dictatedSeconds)}</td>
-      <td className="number">{formatCost(sum)}</td>
+      <td className="number">{costCell(sum)}</td>
     </>
   );
 }
@@ -216,10 +281,10 @@ function ReportTables({
   report: UsageReport;
 }) {
   const { start, end } = monthDates(report.from.slice(0, 7));
-  const { organization } = report;
+  const total = monthTotal(report.rows);
   const byName = (left: TokenSum, right: TokenSum) =>
-    assistantName(lookup, left.row.assistantID).localeCompare(
-      assistantName(lookup, right.row.assistantID),
+    rowName(lookup, left.row.assistantID).localeCompare(
+      rowName(lookup, right.row.assistantID),
     ) ||
     modelLabel(models, left.row.modelID).localeCompare(
       modelLabel(models, right.row.modelID),
@@ -236,7 +301,7 @@ function ReportTables({
       <>
         {assistants.map((sum) => (
           <tr key={sum.key}>
-            <td>{assistantName(lookup, sum.row.assistantID)}</td>
+            <td>{rowName(lookup, sum.row.assistantID)}</td>
             <td>{modelLabel(models, sum.row.modelID)}</td>
             <TokenCells sum={sum} />
           </tr>
@@ -262,17 +327,15 @@ function ReportTables({
       <dl className="stat-grid" aria-label="Month total">
         <div className="stat-card">
           <dt>Tokens</dt>
-          <dd>
-            {count.format(organization.inputTokens + organization.outputTokens)}
-          </dd>
+          <dd>{count.format(total.tokens)}</dd>
         </div>
         <div className="stat-card">
           <dt>Dictation</dt>
-          <dd>{seconds.format(organization.dictatedSeconds)}</dd>
+          <dd>{seconds.format(total.dictatedSeconds)}</dd>
         </div>
         <div className="stat-card">
           <dt>Est. cost</dt>
-          <dd>{formatEstimate(organization)}</dd>
+          <dd>{formatEstimate(total)}</dd>
         </div>
       </dl>
       <table className="usage-table" aria-label="Usage per Assistant">
@@ -306,14 +369,27 @@ function ReportTables({
   );
 }
 
-function serviceMonth(usage: Outcome<Usage> | undefined): string | undefined {
+function latestMonth(
+  serviceMonth: string | undefined,
+  usage: Outcome<Usage> | undefined,
+): string | undefined {
+  if (serviceMonth !== undefined) {
+    return serviceMonth;
+  }
   if (usage === undefined) {
     return undefined;
   }
-  if (usage.kind === "ok") {
-    return usage.value.month;
-  }
   return currentMonth();
+}
+
+function reportOf(
+  report: MonthReport | undefined,
+  month: string | undefined,
+): Outcome<UsageReport> | undefined {
+  if (report === undefined || report.month !== month) {
+    return undefined;
+  }
+  return report.outcome;
 }
 
 export function UsageScreen({ api }: { api: ManagementAPI }) {
@@ -321,14 +397,20 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
   const [models, setModels] = useState<Model[]>([]);
   const [chosen, setChosen] = useState<string>();
   const [usage, setUsage] = useState<Outcome<Usage>>();
-  const [report, setReport] = useState<Outcome<UsageReport>>();
+  const [serviceMonth, setServiceMonth] = useState<string>();
+  const [report, setReport] = useState<MonthReport>();
   const epoch = useRefreshEpoch();
-  const month = chosen ?? serviceMonth(usage);
+  const latest = latestMonth(serviceMonth, usage);
+  const month = chosen ?? latest;
   useEffect(() => {
     let live = true;
     void api.readUsage().then((outcome) => {
-      if (live) {
-        setUsage(outcome);
+      if (!live) {
+        return;
+      }
+      setUsage(outcome);
+      if (outcome.kind === "ok") {
+        setServiceMonth(outcome.value.month);
       }
     });
     return () => {
@@ -344,7 +426,7 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
       .readUsageReport({ ...monthPeriod(month), granularity: "day" })
       .then((outcome) => {
         if (live) {
-          setReport(outcome);
+          setReport({ month, outcome });
         }
       });
     return () => {
@@ -382,21 +464,18 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
           <Select
             label="Month (UTC)"
             value={month ?? ""}
-            options={recentMonths(serviceMonth(usage) ?? currentMonth())}
-            onChange={(value) => {
-              setReport(undefined);
-              setChosen(value);
-            }}
+            options={monthOptions(latest ?? currentMonth(), month ?? "")}
+            onChange={setChosen}
           />
         </div>
       </div>
       <p className="helper-text">
         Costs are estimates in USD, computed by the service at today&apos;s
         price of the model that answered each call. A cost shows ≥ when some
-        calls used a model that is no longer offered, and — when all of them
-        did. Dictation is counted in seconds and is not priced.
+        calls used a model that is no longer offered, and — when none of its
+        cost is known. Dictation is counted in seconds and is not priced.
       </p>
-      {loaded(report, "usage report", (value) => (
+      {loaded(reportOf(report, month), "usage report", (value) => (
         <ReportTables lookup={lookup} models={models} report={value} />
       ))}
     </section>

@@ -110,5 +110,13 @@ describe("the Console select", () => {
     const above = screen.getByRole("listbox", { name: "Month" });
     expect(above.style.maxHeight).toBe("238px");
     expect(above.style.bottom).toBe("54px");
+    fireEvent.keyDown(above, { key: "Escape" });
+    window.innerHeight = 30;
+    trigger.getBoundingClientRect = () =>
+      DOMRect.fromRect({ x: 0, y: 0, width: 100, height: 30 });
+    fireEvent.click(trigger);
+    expect(screen.getByRole("listbox", { name: "Month" }).style.maxHeight).toBe(
+      "44px",
+    );
   });
 });

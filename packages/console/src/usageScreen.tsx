@@ -4,7 +4,7 @@ import { assistantName, useAssistantLookup } from "./assistantLookup.js";
 import type { AssistantLookup } from "./assistantLookup.js";
 import type { Model } from "./assistantForm.js";
 import type { ManagementAPI, Outcome, Usage } from "./managementAPI.js";
-import { costOf, formatCost } from "./usageCost.js";
+import { costOf, formatCost, formatEstimate } from "./usageCost.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
 const count = new Intl.NumberFormat("en");
@@ -95,7 +95,7 @@ function UsageTables({
         <div className="stat-card">
           <dt>Used</dt>
           <dd>{count.format(organization.usedTokens)} tokens</dd>
-          <dd className="stat-cost">≈ {formatCost(total)}</dd>
+          <dd className="stat-cost">{formatEstimate(total)}</dd>
         </div>
         <div className="stat-card">
           <dt>Remaining</dt>

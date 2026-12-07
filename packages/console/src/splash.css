@@ -26,6 +26,7 @@
 }
 .splash-steps li::before {
   border-radius: 50%;
+  box-sizing: border-box;
   content: "";
   flex: none;
   height: 14px;
@@ -43,7 +44,6 @@
 }
 .splash-steps li[data-state="next"]::before {
   border: 2px solid #d6d4cf;
-  box-sizing: border-box;
   transform: scale(0.75);
 }
 @keyframes splash-enter {

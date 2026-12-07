@@ -36,3 +36,11 @@ export function formatCost(cost: number | undefined): string {
   }
   return usd.format(cost);
 }
+
+export function formatEstimate(cost: number): string {
+  const formatted = formatCost(cost);
+  if (formatted.startsWith("<")) {
+    return formatted;
+  }
+  return `≈ ${formatted}`;
+}

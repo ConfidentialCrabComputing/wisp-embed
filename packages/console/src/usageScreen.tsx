@@ -27,6 +27,8 @@ interface TokenSum {
 
 const count = new Intl.NumberFormat("en");
 
+const monthPattern = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/;
+
 const utcDate = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
   day: "numeric",
@@ -172,15 +174,13 @@ function MonthLimit({ usage }: { usage: Usage }) {
 function ReportTables({
   lookup,
   models,
-  month,
   report,
 }: {
   lookup: AssistantLookup;
   models: Model[];
-  month: string;
   report: UsageReport;
 }) {
-  const { start, end } = monthDates(month);
+  const { start, end } = monthDates(report.from.slice(0, 7));
   const { organization } = report;
   const assistants = sumBy(
     report.rows,
@@ -322,7 +322,7 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
             type="month"
             value={month}
             onChange={(event) => {
-              if (event.target.value) {
+              if (monthPattern.test(event.target.value)) {
                 setMonth(event.target.value);
               }
             }}
@@ -335,12 +335,7 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
         is no longer offered.
       </p>
       {loaded(report, "usage report", (value) => (
-        <ReportTables
-          lookup={lookup}
-          models={models}
-          month={month}
-          report={value}
-        />
+        <ReportTables lookup={lookup} models={models} report={value} />
       ))}
     </section>
   );

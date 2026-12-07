@@ -102,7 +102,12 @@ function usageService(
       return json(200, { models });
     }
     if (isReport(request)) {
-      return json(200, reportBody);
+      const query = new URLSearchParams(request.path.split("?")[1]);
+      return json(200, {
+        ...reportBody,
+        from: query.get("from"),
+        to: query.get("to"),
+      });
     }
     return json(200, usage);
   });
@@ -196,10 +201,15 @@ describe("the usage screen", () => {
     expect(screen.getByLabelText("Month").textContent).toBe(
       "From 1 February 2028 to 29 February 2028 (UTC)",
     );
-    fireEvent.change(screen.getByLabelText("Month (UTC)"), {
-      target: { value: "" },
-    });
+    for (const value of ["", "2026-ab", "2026-1", "0050-03", "2026-13"]) {
+      fireEvent.change(screen.getByLabelText("Month (UTC)"), {
+        target: { value },
+      });
+    }
     expect(client.requests.filter(isReport)).toHaveLength(2);
+    expect(screen.getByLabelText("Month").textContent).toBe(
+      "From 1 February 2028 to 29 February 2028 (UTC)",
+    );
   });
 
   it("derives the UTC month bounds and period whatever the local time zone", () => {

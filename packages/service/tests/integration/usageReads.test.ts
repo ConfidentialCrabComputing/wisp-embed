@@ -162,6 +162,8 @@ describe("usage", () => {
     };
     expect(await refused("?to=2026-03-03")).toEqual([400, "invalidRequest", ["from"]]);
     expect(await refused("?from=2026-02-30&to=2026-03-03")).toEqual([400, "invalidRequest", ["from"]]);
+    expect(await refused("?from=0000-12-31&to=0001-01-01")).toEqual([400, "invalidRequest", ["from"]]);
+    expect((await call(stack.service.url, "GET", "/v1/usage/report?from=0001-01-01&to=0001-01-31", { key: stack.key })).status).toBe(200);
     expect(await refused("?from=2026-03-04&to=2026-03-03")).toEqual([400, "invalidRequest", ["to"]]);
     expect(await refused("?from=2026-01-01&to=2027-01-02")).toEqual([400, "invalidRequest", ["to"]]);
     expect(await refused("?from=2026-03-01&to=2026-04-01&granularity=hour")).toEqual([400, "invalidRequest", ["to"]]);

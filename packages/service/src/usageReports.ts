@@ -8,7 +8,7 @@ import { organizationHeld, utcBounds } from "./usageLedger.js";
 
 const dayMilliseconds = 86_400_000;
 const maxReportDays = { hour: 31, day: 366, week: 366, month: 366 };
-const dateSchema = z.iso.date({ message: "The date is written YYYY-MM-DD" });
+const dateSchema = z.iso.date({ message: "The date is written YYYY-MM-DD" }).refine((date) => date >= "0001-01-01", { message: "The year is 0001 or later" });
 
 function periodDays(period: { from: string; to: string }): number {
   return (Date.parse(period.to) - Date.parse(period.from)) / dayMilliseconds + 1;
@@ -138,13 +138,13 @@ export type UsageReport = ReportPeriod & {
   rows: (PricedTotals & { bucket: string; assistantID: string; modelID: string })[];
 };
 
-type ReportRow = TotalsRow & { bucket: string; assistant_id: string; model_id: string; records: string; estimated_records: string };
+type ReportRow = TotalsRow & { bucket: string; assistantID: string; modelID: string; records: string; estimatedRecords: string };
 
 const bucketFormats = { hour: 'YYYY-MM-DD"T"HH24":00:00Z"', day: "YYYY-MM-DD", week: "YYYY-MM-DD", month: "YYYY-MM-DD" };
 
 function pricedTotals(row: ReportRow, catalogue: Catalogue): PricedTotals {
   const totals = usageTotals(row);
-  return { ...totals, records: Number(row.records), estimatedRecords: Number(row.estimated_records), costUSD: tokenCost(totals, catalogue.find(row.model_id)) };
+  return { ...totals, records: Number(row.records), estimatedRecords: Number(row.estimatedRecords), costUSD: tokenCost(totals, catalogue.find(row.modelID)) };
 }
 
 function addTotals(sum: PricedTotals, row: PricedTotals): PricedTotals {
@@ -167,15 +167,15 @@ const noUsage: PricedTotals = { inputTokens: 0, cachedInputTokens: 0, outputToke
 
 export async function usageReport(db: Queryable, catalogue: Catalogue, principal: Principal, period: ReportPeriod): Promise<UsageReport> {
   const { rows } = await db.query<ReportRow>(
-    `SELECT to_char(date_trunc($4, created_at AT TIME ZONE 'UTC'), $5) AS bucket, assistant_id, model_id, ${totals},
-            count(*)::text AS records, count(*) FILTER (WHERE estimated)::text AS estimated_records
+    `SELECT to_char(date_trunc($4, created_at AT TIME ZONE 'UTC'), $5) AS bucket, assistant_id AS "assistantID", model_id AS "modelID", ${totals},
+            count(*)::text AS records, count(*) FILTER (WHERE estimated)::text AS "estimatedRecords"
        FROM usage_records
       WHERE organization_id = $1 AND created_at >= $2::date::timestamp AT TIME ZONE 'UTC' AND created_at < ($3::date + 1)::timestamp AT TIME ZONE 'UTC'
       GROUP BY 1, assistant_id, model_id
       ORDER BY 1, assistant_id, model_id`,
     [principal.organizationID, period.from, period.to, period.granularity, bucketFormats[period.granularity]],
   );
-  const priced = rows.map((row) => ({ bucket: row.bucket, assistantID: row.assistant_id, modelID: row.model_id, ...pricedTotals(row, catalogue) }));
+  const priced = rows.map((row) => ({ bucket: row.bucket, assistantID: row.assistantID, modelID: row.modelID, ...pricedTotals(row, catalogue) }));
   const visible = priced.filter((row) => principal.assistantIDs === null || principal.assistantIDs.includes(row.assistantID));
   return { ...period, organization: priced.reduce<PricedTotals>(addTotals, noUsage), rows: visible };
 }

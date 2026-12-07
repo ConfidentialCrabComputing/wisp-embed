@@ -487,6 +487,21 @@ describe("the usage screen", () => {
     ).toBeTruthy();
   });
 
+  it("offers only real months while the service's month loads", () => {
+    renderScreen(
+      usageService(report, (request) => {
+        if (request.path === "/v1/usage") {
+          return deferred<Response>().promise;
+        }
+        return undefined;
+      }),
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Month (UTC)" }));
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual(recentMonths(currentMonth()).map((option) => option.label));
+  });
+
   it("drops the usage that arrives after unmount", async () => {
     const pending = deferred<Response>();
     const view = renderScreen(

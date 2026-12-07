@@ -402,6 +402,7 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
   const epoch = useRefreshEpoch();
   const latest = latestMonth(serviceMonth, usage);
   const month = chosen ?? latest;
+  const offered = latest ?? currentMonth();
   useEffect(() => {
     let live = true;
     void api.readUsage().then((outcome) => {
@@ -464,7 +465,7 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
           <Select
             label="Month (UTC)"
             value={month ?? ""}
-            options={monthOptions(latest ?? currentMonth(), month ?? "")}
+            options={monthOptions(offered, month ?? offered)}
             onChange={setChosen}
           />
         </div>

@@ -93,6 +93,11 @@ describe("the Console's usage against the service", () => {
       "(date_trunc('month', now() AT TIME ZONE 'UTC') - interval '1 day') AT TIME ZONE 'UTC'",
     );
     await database.query(
+      `INSERT INTO usage_records (turn_id, kind, attempt, organization_id, assistant_id, end_user_hash, model_id, input_tokens, cached_input_tokens, output_tokens, estimated, seconds, created_at)
+       VALUES ($1, 'dictation', 0, $2, $3, $4, 'fake-transcriber', 0, 0, 0, false, 12.5, ${today})`,
+      [randomUUID(), organizationID, assistantID, Buffer.alloc(32, 3)],
+    );
+    await database.query(
       "INSERT INTO usage_holds (turn_id, organization_id, assistant_id, end_user_hash, tokens, expires_at) VALUES ($1, $2, $3, $4, 4000, now() + interval '1 hour')",
       [randomUUID(), organizationID, assistantID, Buffer.alloc(32, 4)],
     );
@@ -115,16 +120,20 @@ describe("the Console's usage against the service", () => {
         );
     expect(cells("Usage per Assistant").sort()).toEqual(
       [
-        "Deleted Assistant|Fake Model|500|50|550|< $0.01",
-        "dashboard-staging|Fake Model|2,000|400|2,400|< $0.01",
-        "dashboard-staging|Fake Other|1,000,000|100,000|1,100,000|$0.80",
+        "Deleted Assistant|Fake Model|500|50|550|0 sec|< $0.01",
+        "dashboard-staging|Fake Model|2,000|400|2,400|0 sec|< $0.01",
+        "dashboard-staging|Fake Other|1,000,000|100,000|1,100,000|0 sec|$0.80",
+        "dashboard-staging|fake-transcriber|0|0|0|12.5 sec|$0.00",
       ].sort(),
     );
     const days = cells("Usage per day");
     expect(days).toHaveLength(1);
-    expect(days[0]).toMatch(/\|1,002,500\|100,450\|1,102,950\|\$0\.80$/);
+    expect(days[0]).toMatch(/\|1,002,500\|100,450\|1,102,950\|12\.5 sec\|\$0\.80$/);
     expect(
       within(screen.getByLabelText("Month total")).getByText("≈ $0.80"),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByLabelText("Month total")).getByText("12.5 sec"),
     ).toBeTruthy();
     const used = 1_102_950;
     const limit = within(

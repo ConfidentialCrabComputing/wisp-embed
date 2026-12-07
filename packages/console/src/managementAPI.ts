@@ -82,7 +82,8 @@ export interface UsageReportTotals {
   dictatedSeconds: number;
   records: number;
   estimatedRecords: number;
-  costUSD: number | null;
+  unpricedRecords: number;
+  costUSD: number;
 }
 
 export interface UsagePeriod {

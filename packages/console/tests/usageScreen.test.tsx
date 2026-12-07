@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
@@ -51,19 +52,25 @@ function row(
   inputTokens: number,
   outputTokens: number,
   costUSD: number | null,
+  dictatedSeconds = 0,
 ): Row {
-  return {
+  const priced = {
     bucket,
     assistantID,
     modelID,
     inputTokens,
     cachedInputTokens: 0,
     outputTokens,
-    dictatedSeconds: 0,
+    dictatedSeconds,
     records: 1,
     estimatedRecords: 0,
-    costUSD,
+    unpricedRecords: 0,
+    costUSD: 0,
   };
+  if (costUSD === null) {
+    return { ...priced, unpricedRecords: 1 };
+  }
+  return { ...priced, costUSD };
 }
 
 const report: UsageReport = {
@@ -77,11 +84,12 @@ const report: UsageReport = {
     dictatedSeconds: 12,
     records: 5,
     estimatedRecords: 0,
+    unpricedRecords: 1,
     costUSD: 2.5,
   },
   rows: [
     row("2026-02-02", "a1", "fake-model", 1_000, 100, 1),
-    row("2026-02-02", "a1", "whisper", 0, 0, 0),
+    row("2026-02-02", "a1", "whisper", 0, 0, 0, 12),
     row("2026-02-03", "a1", "fake-model", 500, 50, 0.5),
     row("2026-02-03", "a1", "fake-other", 1_500, 150, 1),
     row("2026-02-03", "gone", "retired", 90, 10, null),
@@ -132,19 +140,20 @@ async function tableRows(name: string): Promise<(string | null)[]> {
 }
 
 describe("the usage screen", () => {
-  it("shows the month's limit, and the chosen month per Assistant and model and per day, at the service's cost", async () => {
+  it("shows the month's limit, and the service's month per Assistant and model and per day, with dictation and the service's cost", async () => {
     const client = usageService();
     renderScreen(client);
     expect(await tableRows("Usage per Assistant")).toEqual([
-      "AssistantModelInput tokensOutput tokensTotal tokensEst. cost",
-      "Deleted Assistantretired9010100—",
-      "SupportFake Model1,5001501,650$1.50",
-      "SupportFake Other1,5001501,650$1.00",
+      "AssistantModelInput tokensOutput tokensTotal tokensDictationEst. cost",
+      "Deleted Assistantretired90101000 sec—",
+      "SupportFake Model1,5001501,6500 sec$1.50",
+      "SupportFake Other1,5001501,6500 sec$1.00",
+      "Supportwhisper00012 sec$0.00",
     ]);
     expect(await tableRows("Usage per day")).toEqual([
-      "DayInput tokensOutput tokensTotal tokensEst. cost",
-      "Mon 2 February1,0001001,100$1.00",
-      "Tue 3 February2,0902102,300—",
+      "DayInput tokensOutput tokensTotal tokensDictationEst. cost",
+      "Mon 2 February1,0001001,10012 sec$1.00",
+      "Tue 3 February2,0902102,3000 sec≥ $1.50",
     ]);
     const limit = screen.getByLabelText("Organization limit");
     expect(within(limit).getByText("1,000,000 tokens")).toBeTruthy();
@@ -152,15 +161,16 @@ describe("the usage screen", () => {
     expect(within(limit).getByText("990,000 tokens")).toBeTruthy();
     const total = screen.getByLabelText("Month total");
     expect(within(total).getByText("3,400")).toBeTruthy();
-    expect(within(total).getByText("≈ $2.50")).toBeTruthy();
+    expect(within(total).getByText("12 sec")).toBeTruthy();
+    expect(within(total).getByText("≥ $2.50")).toBeTruthy();
     expect(screen.queryByText(/cached/i)).toBeNull();
-    expect(screen.queryByText(/second|dictat|whisper/i)).toBeNull();
-    const { from, to } = monthPeriod(currentMonth());
     expect(
       client.requests.filter(isReport).map((request) => request.path),
-    ).toEqual([`/v1/usage/report?from=${from}&to=${to}&granularity=day`]);
-    expect(screen.getByLabelText("Month").textContent).toContain(
-      `From ${monthDates(currentMonth()).start}`,
+    ).toEqual([
+      "/v1/usage/report?from=2026-02-01&to=2026-02-28&granularity=day",
+    ]);
+    expect(screen.getByLabelText("Month").textContent).toBe(
+      "From 1 February 2026 to 28 February 2026 (UTC)",
     );
   });
 
@@ -168,12 +178,16 @@ describe("the usage screen", () => {
     renderScreen(
       usageService({
         ...report,
-        organization: { ...report.organization, costUSD: null },
+        organization: {
+          ...report.organization,
+          costUSD: 0,
+          unpricedRecords: 5,
+        },
         rows: [row("2026-02-02", "a1", "fake-model", 10, 1, 0.000_02)],
       }),
     );
     expect(await tableRows("Usage per Assistant")).toContain(
-      "SupportFake Model10111< $0.01",
+      "SupportFake Model101110 sec< $0.01",
     );
     expect(
       within(screen.getByLabelText("Month total")).getByText("—"),
@@ -183,24 +197,24 @@ describe("the usage screen", () => {
   it("reads the month chosen in the picker, and keeps it when an earlier month answers late", async () => {
     const late = deferred<Response>();
     const client = usageService(report, (request) => {
-      if (
-        isReport(request) &&
-        request.path.includes(`from=${monthPeriod(currentMonth()).from}`)
-      ) {
+      if (isReport(request) && request.path.includes("from=2026-02-01")) {
         return late.promise;
       }
       return undefined;
     });
     renderScreen(client);
-    const [, previous] = recentMonths();
+    const [, previous] = recentMonths(usage.month);
     const { from, to } = monthPeriod(previous?.value ?? "");
     const choose = (label: string) => {
       fireEvent.click(screen.getByRole("combobox", { name: "Month (UTC)" }));
       fireEvent.click(screen.getByRole("option", { name: label }));
     };
+    await waitFor(() =>
+      expect(client.requests.filter(isReport)).toHaveLength(1),
+    );
     choose(previous?.label ?? "");
     expect(await tableRows("Usage per day")).toContain(
-      "Mon 2 February1,0001001,100$1.00",
+      "Mon 2 February1,0001001,10012 sec$1.00",
     );
     expect(client.requests.filter(isReport).at(-1)?.path).toBe(
       `/v1/usage/report?from=${from}&to=${to}&granularity=day`,
@@ -215,15 +229,50 @@ describe("the usage screen", () => {
     expect(screen.getByLabelText("Month").textContent).toBe(period);
   });
 
-  it("offers this UTC month and the eleven before it, across a year change", () => {
-    const months = recentMonths(new Date("2026-02-28T23:30:00-05:00"));
+  it("offers the service's month and the eleven before it, across a year change", () => {
+    const months = recentMonths("2026-02");
     expect(months).toHaveLength(12);
     expect(months.slice(0, 3)).toEqual([
-      { value: "2026-03", label: "March 2026" },
       { value: "2026-02", label: "February 2026" },
       { value: "2026-01", label: "January 2026" },
+      { value: "2025-12", label: "December 2025" },
     ]);
-    expect(months.at(-1)).toEqual({ value: "2025-04", label: "April 2025" });
+    expect(months.at(-1)).toEqual({ value: "2025-03", label: "March 2025" });
+  });
+
+  it("follows the service's month on Refresh until a month is chosen", async () => {
+    let month = "2026-02";
+    const client = usageService(report, (request) => {
+      if (request.path === "/v1/usage") {
+        return json(200, { ...usage, month });
+      }
+      return undefined;
+    });
+    render(
+      <RefreshProvider>
+        <UsageScreen api={createManagementAPI(client)} />
+      </RefreshProvider>,
+    );
+    await tableRows("Usage per day");
+    month = "2026-03";
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText(/From 1 March 2026/)).toBeTruthy();
+    const picker = screen.getByRole("combobox", { name: "Month (UTC)" });
+    expect(picker.textContent).toBe("March 2026");
+    fireEvent.click(picker);
+    fireEvent.click(screen.getByRole("option", { name: "January 2026" }));
+    expect(await screen.findByText(/From 1 January 2026/)).toBeTruthy();
+    month = "2026-04";
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(
+      client.requests.filter(isReport).map((request) => request.path),
+    ).not.toContain(
+      "/v1/usage/report?from=2026-04-01&to=2026-04-30&granularity=day",
+    );
+    expect(screen.getByLabelText("Month").textContent).toContain(
+      "1 January 2026",
+    );
   });
 
   it("keeps the report on screen while Refresh reads it again", async () => {
@@ -292,7 +341,7 @@ describe("the usage screen", () => {
     );
     expect(
       await screen.findAllByText("Loading the Assistant name…"),
-    ).toHaveLength(3);
+    ).toHaveLength(4);
     expect(screen.queryByText("Deleted Assistant")).toBeNull();
     names.resolve(json(503, { error: "memberAuthUnavailable" }));
     expect(
@@ -308,18 +357,22 @@ describe("the usage screen", () => {
     );
   });
 
-  it("explains a refusal and an unknown outcome of the limit and of the report", async () => {
-    renderScreen(
-      usageService(report, (request) => {
-        if (request.path === "/v1/usage") {
-          return json(401, { error: "unauthenticated" });
-        }
-        return undefined;
-      }),
-    );
+  it("explains a refusal and an unknown outcome of the limit and of the report, and reads this month when the limit fails", async () => {
+    const refused = usageService(report, (request) => {
+      if (request.path === "/v1/usage") {
+        return json(401, { error: "unauthenticated" });
+      }
+      return undefined;
+    });
+    renderScreen(refused);
     expect(
       await screen.findByText(/Your sign-in could not be verified/),
     ).toBeTruthy();
+    await screen.findByLabelText("Month");
+    const { from, to } = monthPeriod(currentMonth());
+    expect(
+      refused.requests.filter(isReport).map((request) => request.path),
+    ).toEqual([`/v1/usage/report?from=${from}&to=${to}&granularity=day`]);
     cleanup();
     renderScreen(
       usageService(report, (request) => {

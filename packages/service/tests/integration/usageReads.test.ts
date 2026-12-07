@@ -102,13 +102,7 @@ describe("usage", () => {
        VALUES ($1, 'dictation', 0, $2, $3, $4, 'fake-transcriber', 0, 0, 0, false, 12.5, '2026-03-02T11:00:00Z')`,
       [randomUUID(), organizationID, first, Buffer.alloc(32, 7)],
     );
-    const priced = (cost: number | null): unknown => {
-      if (cost === null) {
-        return null;
-      }
-      return expect.closeTo(cost, 10);
-    };
-    const row = (bucket: string, assistantID: string, modelID: string, tokens: [number, number, number], extra: { dictatedSeconds?: number; estimatedRecords?: number; costUSD: number | null }) => ({
+    const row = (bucket: string, assistantID: string, modelID: string, tokens: [number, number, number], extra: { dictatedSeconds?: number; estimatedRecords?: number; unpricedRecords?: number; costUSD: number }) => ({
       bucket,
       assistantID,
       modelID,
@@ -118,7 +112,8 @@ describe("usage", () => {
       dictatedSeconds: extra.dictatedSeconds ?? 0,
       records: 1,
       estimatedRecords: extra.estimatedRecords ?? 0,
-      costUSD: priced(extra.costUSD),
+      unpricedRecords: extra.unpricedRecords ?? 0,
+      costUSD: expect.closeTo(extra.costUSD, 10),
     });
     const ordered = <T extends { bucket: string; assistantID: string; modelID: string }>(rows: T[]) =>
       [...rows].sort((a, b) => a.bucket.localeCompare(b.bucket) || a.assistantID.localeCompare(b.assistantID) || a.modelID.localeCompare(b.modelID));
@@ -126,7 +121,7 @@ describe("usage", () => {
       row("2026-03-02", first, "fake-model", million, { costUSD: 0.2 + 0.1 * 2 }),
       row("2026-03-02", first, "fake-transcriber", [0, 0, 0], { dictatedSeconds: 12.5, costUSD: 0 }),
       row("2026-03-03", first, "fake-other", million, { estimatedRecords: 1, costUSD: 0.6 * 0.5 + 0.4 * 0.25 + 0.1 * 3 }),
-      row("2026-03-03", first, "retired-model", [10, 0, 1], { costUSD: null }),
+      row("2026-03-03", first, "retired-model", [10, 0, 1], { unpricedRecords: 1, costUSD: 0 }),
     ];
     const secondRow = row("2026-03-02", second, "fake-other", [100_000, 0, 10_000], { costUSD: 0.1 * 0.5 + 0.01 * 3 });
     const organization = {
@@ -136,7 +131,8 @@ describe("usage", () => {
       dictatedSeconds: 12.5,
       records: 5,
       estimatedRecords: 1,
-      costUSD: null,
+      unpricedRecords: 1,
+      costUSD: expect.closeTo(0.4 + 0.7 + 0.08, 10),
     };
     const report = (query: string, key: string | undefined = stack.key) => call(stack.service.url, "GET", `/v1/usage/report${query}`, { key });
     const full = await report("?from=2026-03-02&to=2026-03-03");
@@ -152,7 +148,7 @@ describe("usage", () => {
     const serialized = JSON.stringify(full.body);
     expect([Buffer.alloc(32, 7).toString("hex"), Buffer.alloc(32, 7).toString("base64"), "endUser", "end_user"].filter((secret) => serialized.includes(secret))).toEqual([]);
     expect((await report("?from=2026-03-02&to=2026-03-02&granularity=hour")).body).toMatchObject({ organization: { costUSD: expect.closeTo(0.4 + 0.08, 10) } });
-    expect((await report("?from=2025-03-02&to=2025-03-03")).body).toEqual({ from: "2025-03-02", to: "2025-03-03", granularity: "day", organization: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, dictatedSeconds: 0, records: 0, estimatedRecords: 0, costUSD: 0 }, rows: [] });
+    expect((await report("?from=2025-03-02&to=2025-03-03")).body).toEqual({ from: "2025-03-02", to: "2025-03-03", granularity: "day", organization: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, dictatedSeconds: 0, records: 0, estimatedRecords: 0, unpricedRecords: 0, costUSD: 0 }, rows: [] });
   });
 
   it("refuses an invalid or too long period with the field that is wrong, and a request without a credential", async () => {

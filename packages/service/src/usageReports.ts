@@ -131,7 +131,7 @@ export async function monthlyReport(db: Queryable, month: string | undefined): P
   };
 }
 
-type PricedTotals = UsageTotals & { records: number; estimatedRecords: number; costUSD: number | null };
+type PricedTotals = UsageTotals & { records: number; estimatedRecords: number; unpricedRecords: number; costUSD: number };
 
 export type UsageReport = ReportPeriod & {
   organization: PricedTotals;
@@ -144,14 +144,16 @@ const bucketFormats = { hour: 'YYYY-MM-DD"T"HH24":00:00Z"', day: "YYYY-MM-DD", w
 
 function pricedTotals(row: ReportRow, catalogue: Catalogue): PricedTotals {
   const totals = usageTotals(row);
-  return { ...totals, records: Number(row.records), estimatedRecords: Number(row.estimatedRecords), costUSD: tokenCost(totals, catalogue.find(row.modelID)) };
+  const records = Number(row.records);
+  const priced = { ...totals, records, estimatedRecords: Number(row.estimatedRecords), unpricedRecords: 0, costUSD: 0 };
+  const cost = tokenCost(totals, catalogue.find(row.modelID));
+  if (cost === null) {
+    return { ...priced, unpricedRecords: records };
+  }
+  return { ...priced, costUSD: cost };
 }
 
 function addTotals(sum: PricedTotals, row: PricedTotals): PricedTotals {
-  let costUSD = null;
-  if (sum.costUSD !== null && row.costUSD !== null) {
-    costUSD = sum.costUSD + row.costUSD;
-  }
   return {
     inputTokens: sum.inputTokens + row.inputTokens,
     cachedInputTokens: sum.cachedInputTokens + row.cachedInputTokens,
@@ -159,11 +161,12 @@ function addTotals(sum: PricedTotals, row: PricedTotals): PricedTotals {
     dictatedSeconds: sum.dictatedSeconds + row.dictatedSeconds,
     records: sum.records + row.records,
     estimatedRecords: sum.estimatedRecords + row.estimatedRecords,
-    costUSD,
+    unpricedRecords: sum.unpricedRecords + row.unpricedRecords,
+    costUSD: sum.costUSD + row.costUSD,
   };
 }
 
-const noUsage: PricedTotals = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, dictatedSeconds: 0, records: 0, estimatedRecords: 0, costUSD: 0 };
+const noUsage: PricedTotals = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, dictatedSeconds: 0, records: 0, estimatedRecords: 0, unpricedRecords: 0, costUSD: 0 };
 
 export async function usageReport(db: Queryable, catalogue: Catalogue, principal: Principal, period: ReportPeriod): Promise<UsageReport> {
   const { rows } = await db.query<ReportRow>(

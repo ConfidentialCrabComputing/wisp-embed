@@ -14,7 +14,7 @@ import { modelLabel } from "./modelLabels.js";
 import { currentMonth } from "./operatorUsageScreen.js";
 import { Select } from "./select.js";
 import type { SelectOption } from "./select.js";
-import { addCost, formatCost, formatEstimate } from "./usageCost.js";
+import { formatCost, formatEstimate } from "./usageCost.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
 type ReportRow = UsageReport["rows"][number];
@@ -24,10 +24,20 @@ interface TokenSum {
   row: ReportRow;
   inputTokens: number;
   outputTokens: number;
-  costUSD: number | null;
+  dictatedSeconds: number;
+  records: number;
+  unpricedRecords: number;
+  costUSD: number;
 }
 
 const count = new Intl.NumberFormat("en");
+
+const seconds = new Intl.NumberFormat("en", {
+  style: "unit",
+  unit: "second",
+  unitDisplay: "short",
+  maximumFractionDigits: 1,
+});
 
 const pickableMonths = 12;
 
@@ -74,12 +84,11 @@ export function monthPeriod(month: string): { from: string; to: string } {
   };
 }
 
-export function recentMonths(now = new Date()): SelectOption[] {
+export function recentMonths(latest: string): SelectOption[] {
+  const [year = 0, number = 1] = latest.split("-").map(Number);
   const months: SelectOption[] = [];
   for (let back = 0; back < pickableMonths; back += 1) {
-    const start = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1),
-    );
+    const start = new Date(Date.UTC(year, number - 1 - back, 1));
     months.push({
       value: start.toISOString().slice(0, 7),
       label: utcMonth.format(start),
@@ -94,9 +103,6 @@ function sumBy(
 ): TokenSum[] {
   const sums = new Map<string, TokenSum>();
   for (const row of rows) {
-    if (row.inputTokens + row.outputTokens === 0) {
-      continue;
-    }
     const key = keyOf(row);
     const sum = sums.get(key);
     if (!sum) {
@@ -105,13 +111,19 @@ function sumBy(
         row,
         inputTokens: row.inputTokens,
         outputTokens: row.outputTokens,
+        dictatedSeconds: row.dictatedSeconds,
+        records: row.records,
+        unpricedRecords: row.unpricedRecords,
         costUSD: row.costUSD,
       });
       continue;
     }
     sum.inputTokens += row.inputTokens;
     sum.outputTokens += row.outputTokens;
-    sum.costUSD = addCost(sum.costUSD, row.costUSD);
+    sum.dictatedSeconds += row.dictatedSeconds;
+    sum.records += row.records;
+    sum.unpricedRecords += row.unpricedRecords;
+    sum.costUSD += row.costUSD;
   }
   return [...sums.values()];
 }
@@ -149,7 +161,8 @@ function TokenCells({ sum }: { sum: TokenSum }) {
       <td className="number">
         {count.format(sum.inputTokens + sum.outputTokens)}
       </td>
-      <td className="number">{formatCost(sum.costUSD)}</td>
+      <td className="number">{seconds.format(sum.dictatedSeconds)}</td>
+      <td className="number">{formatCost(sum)}</td>
     </>
   );
 }
@@ -216,8 +229,8 @@ function ReportTables({
     (row) => `${row.assistantID}/${row.modelID}`,
   ).sort(byName);
   const days = sumBy(report.rows, (row) => row.bucket);
-  let assistantRows = <EmptyRow columns={6} />;
-  let dayRows = <EmptyRow columns={5} />;
+  let assistantRows = <EmptyRow columns={7} />;
+  let dayRows = <EmptyRow columns={6} />;
   if (assistants.length > 0) {
     assistantRows = (
       <>
@@ -254,8 +267,12 @@ function ReportTables({
           </dd>
         </div>
         <div className="stat-card">
+          <dt>Dictation</dt>
+          <dd>{seconds.format(organization.dictatedSeconds)}</dd>
+        </div>
+        <div className="stat-card">
           <dt>Est. cost</dt>
-          <dd>{formatEstimate(organization.costUSD)}</dd>
+          <dd>{formatEstimate(organization)}</dd>
         </div>
       </dl>
       <table className="usage-table" aria-label="Usage per Assistant">
@@ -266,6 +283,7 @@ function ReportTables({
             <th className="number">Input tokens</th>
             <th className="number">Output tokens</th>
             <th className="number">Total tokens</th>
+            <th className="number">Dictation</th>
             <th className="number">Est. cost</th>
           </tr>
         </thead>
@@ -278,6 +296,7 @@ function ReportTables({
             <th className="number">Input tokens</th>
             <th className="number">Output tokens</th>
             <th className="number">Total tokens</th>
+            <th className="number">Dictation</th>
             <th className="number">Est. cost</th>
           </tr>
         </thead>
@@ -287,14 +306,24 @@ function ReportTables({
   );
 }
 
+function serviceMonth(usage: Outcome<Usage> | undefined): string | undefined {
+  if (usage === undefined) {
+    return undefined;
+  }
+  if (usage.kind === "ok") {
+    return usage.value.month;
+  }
+  return currentMonth();
+}
+
 export function UsageScreen({ api }: { api: ManagementAPI }) {
   const lookup = useAssistantLookup(api);
   const [models, setModels] = useState<Model[]>([]);
-  const [month, setMonth] = useState(currentMonth);
-  const [months] = useState(recentMonths);
+  const [chosen, setChosen] = useState<string>();
   const [usage, setUsage] = useState<Outcome<Usage>>();
   const [report, setReport] = useState<Outcome<UsageReport>>();
   const epoch = useRefreshEpoch();
+  const month = chosen ?? serviceMonth(usage);
   useEffect(() => {
     let live = true;
     void api.readUsage().then((outcome) => {
@@ -307,6 +336,9 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
     };
   }, [api, epoch]);
   useEffect(() => {
+    if (month === undefined) {
+      return;
+    }
     let live = true;
     void api
       .readUsageReport({ ...monthPeriod(month), granularity: "day" })
@@ -349,19 +381,20 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
           <span>Month (UTC)</span>
           <Select
             label="Month (UTC)"
-            value={month}
-            options={months}
+            value={month ?? ""}
+            options={recentMonths(serviceMonth(usage) ?? currentMonth())}
             onChange={(value) => {
               setReport(undefined);
-              setMonth(value);
+              setChosen(value);
             }}
           />
         </div>
       </div>
       <p className="helper-text">
         Costs are estimates in USD, computed by the service at today&apos;s
-        price of the model that answered each call. A cost shows — when a model
-        is no longer offered.
+        price of the model that answered each call. A cost shows ≥ when some
+        calls used a model that is no longer offered, and — when all of them
+        did. Dictation is counted in seconds and is not priced.
       </p>
       {loaded(report, "usage report", (value) => (
         <ReportTables lookup={lookup} models={models} report={value} />

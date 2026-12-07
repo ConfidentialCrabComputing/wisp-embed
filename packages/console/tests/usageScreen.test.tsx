@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Usage, UsageReport } from "../src/managementAPI.js";
 import { createManagementAPI } from "../src/managementAPI.js";
 import { currentMonth } from "../src/operatorUsageScreen.js";
+import { RefreshProvider } from "../src/refresh.js";
 import { monthDates, monthPeriod, UsageScreen } from "../src/usageScreen.js";
 import { assistant, deferred, fakeClient, json, models } from "./fixtures.js";
 import type { Answer, FakeClient } from "./fixtures.js";
@@ -131,9 +132,9 @@ describe("the usage screen", () => {
     renderScreen(client);
     expect(await tableRows("Usage per Assistant")).toEqual([
       "AssistantModelInput tokensOutput tokensTotal tokensEst. cost",
+      "Deleted Assistantretired9010100—",
       "SupportFake Model1,5001501,650$1.50",
       "SupportFake Other1,5001501,650$1.00",
-      "Deleted Assistantretired9010100—",
     ]);
     expect(await tableRows("Usage per day")).toEqual([
       "DayInput tokensOutput tokensTotal tokensEst. cost",
@@ -201,14 +202,38 @@ describe("the usage screen", () => {
     expect(screen.getByLabelText("Month").textContent).toBe(
       "From 1 February 2028 to 29 February 2028 (UTC)",
     );
+    const picker = screen.getByLabelText<HTMLInputElement>("Month (UTC)");
     for (const value of ["", "2026-ab", "2026-1", "0050-03", "2026-13"]) {
-      fireEvent.change(screen.getByLabelText("Month (UTC)"), {
-        target: { value },
-      });
+      fireEvent.change(picker, { target: { value } });
     }
+    fireEvent.change(picker, { target: { value: "2028-02" } });
     expect(client.requests.filter(isReport)).toHaveLength(2);
     expect(screen.getByLabelText("Month").textContent).toBe(
       "From 1 February 2028 to 29 February 2028 (UTC)",
+    );
+  });
+
+  it("keeps the report on screen while Refresh reads it again", async () => {
+    const again = deferred<Response>();
+    const client = usageService(report, (request) => {
+      if (isReport(request) && client.requests.filter(isReport).length > 1) {
+        return again.promise;
+      }
+      return undefined;
+    });
+    render(
+      <RefreshProvider>
+        <UsageScreen api={createManagementAPI(client)} />
+      </RefreshProvider>,
+    );
+    await tableRows("Usage per day");
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(client.requests.filter(isReport)).toHaveLength(2);
+    expect(screen.queryByText("Loading usage report…")).toBeNull();
+    expect(screen.getByRole("table", { name: "Usage per day" })).toBeTruthy();
+    again.resolve(json(200, { ...report, rows: [] }));
+    expect(await screen.findAllByText("No usage in this month.")).toHaveLength(
+      2,
     );
   });
 

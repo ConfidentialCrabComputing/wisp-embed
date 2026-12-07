@@ -182,10 +182,17 @@ function ReportTables({
 }) {
   const { start, end } = monthDates(report.from.slice(0, 7));
   const { organization } = report;
+  const byName = (left: TokenSum, right: TokenSum) =>
+    assistantName(lookup, left.row.assistantID).localeCompare(
+      assistantName(lookup, right.row.assistantID),
+    ) ||
+    modelLabel(models, left.row.modelID).localeCompare(
+      modelLabel(models, right.row.modelID),
+    );
   const assistants = sumBy(
     report.rows,
     (row) => `${row.assistantID}/${row.modelID}`,
-  ).sort((left, right) => left.key.localeCompare(right.key));
+  ).sort(byName);
   const days = sumBy(report.rows, (row) => row.bucket);
   let assistantRows = <EmptyRow columns={6} />;
   let dayRows = <EmptyRow columns={5} />;
@@ -262,6 +269,7 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
   const lookup = useAssistantLookup(api);
   const [models, setModels] = useState<Model[]>([]);
   const [month, setMonth] = useState(currentMonth);
+  const [monthInput, setMonthInput] = useState(month);
   const [usage, setUsage] = useState<Outcome<Usage>>();
   const [report, setReport] = useState<Outcome<UsageReport>>();
   const epoch = useRefreshEpoch();
@@ -278,7 +286,6 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
   }, [api, epoch]);
   useEffect(() => {
     let live = true;
-    setReport(undefined);
     void api
       .readUsageReport({ ...monthPeriod(month), granularity: "day" })
       .then((outcome) => {
@@ -320,10 +327,13 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
           <span>Month (UTC)</span>
           <input
             type="month"
-            value={month}
+            value={monthInput}
             onChange={(event) => {
-              if (monthPattern.test(event.target.value)) {
-                setMonth(event.target.value);
+              const { value } = event.target;
+              setMonthInput(value);
+              if (monthPattern.test(value) && value !== month) {
+                setReport(undefined);
+                setMonth(value);
               }
             }}
           />

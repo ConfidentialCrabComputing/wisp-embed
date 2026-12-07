@@ -94,17 +94,19 @@ export function Select({
     close();
   }
 
+  function highlight(index: number): void {
+    setActive(index);
+    list.current?.children[index]?.scrollIntoView?.({ block: "nearest" });
+  }
+
   useLayoutEffect(() => {
     if (open) {
       list.current?.focus();
+      list.current
+        ?.querySelector("[data-active]")
+        ?.scrollIntoView?.({ block: "nearest" });
     }
   }, [open]);
-
-  useLayoutEffect(() => {
-    list.current
-      ?.querySelector("[data-active]")
-      ?.scrollIntoView?.({ block: "nearest" });
-  }, [open, active]);
 
   useEffect(() => {
     if (!open) {
@@ -139,19 +141,19 @@ export function Select({
   function onListKey(event: KeyboardEvent): void {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActive(Math.min(options.length - 1, active + 1));
+      highlight(Math.min(options.length - 1, active + 1));
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActive(Math.max(0, active - 1));
+      highlight(Math.max(0, active - 1));
     }
     if (event.key === "Home") {
       event.preventDefault();
-      setActive(0);
+      highlight(0);
     }
     if (event.key === "End") {
       event.preventDefault();
-      setActive(options.length - 1);
+      highlight(options.length - 1);
     }
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();

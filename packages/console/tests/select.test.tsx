@@ -2,8 +2,12 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Select } from "../src/select.js";
 
+const windowHeight = window.innerHeight;
+
 afterEach(() => {
   cleanup();
+  window.innerHeight = windowHeight;
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
 });
 
 const options = [
@@ -65,8 +69,24 @@ describe("the Console select", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it("scrolls the option into view on a key, not on a pointer", () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    const { trigger } = renderSelect();
+    fireEvent.click(trigger);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    fireEvent.pointerEnter(screen.getByRole("option", { name: "Admin" }));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Home" });
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "End" });
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowUp" });
+    expect(scrolled).toHaveBeenCalledTimes(4);
+    expect(scrolled.mock.contexts.at(-1)).toBe(
+      screen.getByRole("option", { name: "Member" }),
+    );
+  });
+
   it("fits a long list in a short window, scrolls inside it, and closes when the page scrolls", () => {
-    const height = window.innerHeight;
     window.innerHeight = 300;
     const months = Array.from({ length: 12 }, (_, index) => ({
       value: `m${index}`,
@@ -90,6 +110,5 @@ describe("the Console select", () => {
     const above = screen.getByRole("listbox", { name: "Month" });
     expect(above.style.maxHeight).toBe("238px");
     expect(above.style.bottom).toBe("54px");
-    window.innerHeight = height;
   });
 });

@@ -100,8 +100,16 @@ describe("the Console select", () => {
     expect(list.scrollTop).toBe(0);
     fireEvent.keyDown(list, { key: "ArrowDown" });
     expect(list.scrollTop).toBe(3 * rowHeight - 100);
-    fireEvent.pointerEnter(screen.getByRole("option", { name: "Month 9" }));
+    const ninth = screen.getByRole("option", { name: "Month 9" });
+    fireEvent.pointerMove(ninth, { clientX: 20, clientY: 30 });
     expect(list.scrollTop).toBe(3 * rowHeight - 100);
+    expect(ninth.hasAttribute("data-active")).toBe(true);
+    fireEvent.keyDown(list, { key: "ArrowUp" });
+    const eighth = screen.getByRole("option", { name: "Month 8" });
+    fireEvent.pointerMove(ninth, { clientX: 20, clientY: 30 });
+    expect(eighth.hasAttribute("data-active")).toBe(true);
+    fireEvent.pointerMove(ninth, { clientX: 20, clientY: 34 });
+    expect(ninth.hasAttribute("data-active")).toBe(true);
     fireEvent.keyDown(list, { key: "End" });
     expect(list.scrollTop).toBe(12 * rowHeight - 100);
     expect(pageScroll).not.toHaveBeenCalled();

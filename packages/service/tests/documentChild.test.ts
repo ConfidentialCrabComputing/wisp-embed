@@ -13,4 +13,9 @@ describe("reading a document in its own child process", () => {
     const read = await isolatedDocumentReader(1)("report.pdf", pdfOf(["late"]), "application/pdf");
     expect(read).toEqual({ kind: "unreadable", mediaType: "application/pdf" });
   });
+
+  it.runIf(process.platform === "linux")("kills a child whose resident memory passes the cap and answers unreadable", async () => {
+    const read = await isolatedDocumentReader(30_000, 1)("report.pdf", pdfOf(["heavy"]), "application/pdf");
+    expect(read).toEqual({ kind: "unreadable", mediaType: "application/pdf" });
+  }, 30_000);
 });

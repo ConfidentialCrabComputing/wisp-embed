@@ -2,7 +2,6 @@ import {
   cleanDocumentName,
   documentNameHeader,
 } from "@usewisp/embed-protocol/document";
-import type { DocumentDescription } from "@usewisp/embed-protocol/document";
 import {
   documentKindOf,
   mediaTypeOf,
@@ -11,11 +10,12 @@ import type { Hono, MiddlewareHandler } from "hono";
 import type pg from "pg";
 import { requireSessionToken } from "./browserAccess.js";
 import type { DocumentReader } from "./documentChild.js";
-import { ReadingQueueFull } from "./documentQueue.js";
+import { ReadingQueueFull, TooManyReadsOfEndUser } from "./documentQueue.js";
 import type { ReadingQueue } from "./documentQueue.js";
 import type { ReadDocument } from "./documentRead.js";
-import { completeDocument, deleteUnsentDocument, dropReservation, reserveDocument } from "./documentStore.js";
+import { completeDocument, deleteUnsentDocument, dropReservation, endUserKey, reserveDocument } from "./documentStore.js";
 import type { DocumentContext, StoredDocumentRecord } from "./documentStore.js";
+import { withinLimits } from "./documentText.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
@@ -34,7 +34,6 @@ export interface DocumentDependencies {
 const reservationRefusals = {
   documentProcessing: 409,
   tooManyUnsentDocuments: 409,
-  documentReaderBusy: 429,
 } as const;
 
 function nameOf(context: AppContext): string | undefined {
@@ -53,17 +52,18 @@ function recordOf(
   byteLength: number,
   read: Exclude<ReadDocument, { kind: "refused" }>,
 ): StoredDocumentRecord {
-  const description: DocumentDescription = {
+  const description: StoredDocumentRecord["description"] = {
     documentID: context.documentID,
     name,
     mediaType: read.mediaType,
     byteLength,
     characters: 0,
-    readable: read.kind === "read",
+    readable: false,
   };
-  if (read.kind === "unreadable") {
+  if (read.kind === "unreadable" || !withinLimits(read.document)) {
     return { description, cut: false };
   }
+  description.readable = true;
   description.characters = read.document.segments.reduce(
     (total, segment) => total + segment.text.length,
     0,
@@ -83,7 +83,8 @@ function recordOf(
  * its raw bytes as the body, its name in the x-document-name header. The
  * kind is checked from the bytes first, so a refused file reserves nothing.
  * The document ID is reserved in the Conversation, then the text is read in
- * a child process, at most two at a time in the service, and stored sealed;
+ * a child process, at most two at a time in the service and two per End
+ * User, and stored sealed;
  * the bytes are never stored. The same ID answers the stored description
  * again.
  */
@@ -157,7 +158,7 @@ export function registerDocumentRoutes(
       const { conversationKey } = reservation;
       let completed = false;
       try {
-        const read = await dependencies.readingQueue.run(() => dependencies.readDocument(name, bytes, mediaTypeOf(kind)));
+        const read = await dependencies.readingQueue.run(endUserKey(documentContext), () => dependencies.readDocument(name, bytes, mediaTypeOf(kind)));
         if (read.kind === "refused") {
           return http.fail(context, 415, read.reason);
         }
@@ -168,6 +169,9 @@ export function registerDocumentRoutes(
         }
         return http.reply(context, 201, record.description);
       } catch (error) {
+        if (error instanceof TooManyReadsOfEndUser) {
+          return http.fail(context, 429, "documentReaderBusy");
+        }
         if (error instanceof ReadingQueueFull) {
           return http.fail(context, 503, "documentReaderBusy");
         }

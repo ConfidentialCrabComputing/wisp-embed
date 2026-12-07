@@ -10,7 +10,7 @@ export const maxDocumentRequestBytes = 2 * 1024 * 1024;
 const encoder = new TextEncoder();
 
 function byteLength(text: string): number {
-  return encoder.encode(text).byteLength;
+  return encoder.encode(JSON.stringify(text)).byteLength - 2;
 }
 
 function rendered(segment: TextSegment): string {
@@ -20,8 +20,16 @@ function rendered(segment: TextSegment): string {
   return `--- ${segment.label} ---\n${segment.text}`;
 }
 
-function fullText(record: StoredDocumentRecord): string {
-  return (record.segments ?? []).map(rendered).join("\n\n");
+function partialNote(record: StoredDocumentRecord): string {
+  return `--- ${record.description.name}: Wisp read only the start of this document, at most 400,000 characters or 1,000 pages ---`;
+}
+
+function recordText(record: StoredDocumentRecord): string {
+  const text = (record.segments ?? []).map(rendered).join("\n\n");
+  if (record.cut) {
+    return `${text}\n${partialNote(record)}`;
+  }
+  return text;
 }
 
 function prefixWithin(text: string, bytes: number): string {
@@ -36,10 +44,11 @@ function stopMarker(
   name: string,
   segments: TextSegment[],
   kept: number,
+  total: number,
 ): string {
   const last = segments[kept - 1]?.label;
   if (last !== undefined && kept > 0) {
-    return `--- ${name}: the text stops after ${last} (${kept} of ${segments.length}); the rest does not fit in the model's context ---`;
+    return `--- ${name}: the text stops after ${last} (${kept} of ${total}); the rest does not fit in the model's context ---`;
   }
   return `--- ${name}: the text stops here; the rest does not fit in the model's context ---`;
 }
@@ -56,14 +65,13 @@ export function cutDocument(
 ): string {
   const segments = record.segments ?? [];
   const name = record.description.name;
-  let text = fullText(record);
-  if (record.cut) {
-    text = `${text}\n--- ${name}: Wisp read only the start of this document, at most 400,000 characters or 1,000 pages ---`;
-  }
+  const text = recordText(record);
   if (byteLength(text) <= bytes) {
     return text;
   }
-  const room = Math.max(0, bytes - byteLength(`\n${stopMarker(name, segments, segments.length)}`));
+  const total = record.description.pageCount ?? segments.length;
+  const marker = (kept: number) => stopMarker(name, segments, kept, total);
+  const room = Math.max(0, bytes - byteLength(`\n${marker(segments.length)}`));
   let kept = 0;
   let used = 0;
   for (const segment of segments) {
@@ -75,13 +83,17 @@ export function cutDocument(
     kept += 1;
   }
   if (kept === 0) {
-    return `${prefixWithin(rendered(segments[0] ?? { text: "" }), room).trimEnd()}\n${stopMarker(name, segments, 0)}`;
+    return `${prefixWithin(rendered(segments[0] ?? { text: "" }), room).trimEnd()}\n${marker(0)}`;
   }
-  return `${segments.slice(0, kept).map(rendered).join("\n\n")}\n${stopMarker(name, segments, kept)}`;
+  return `${segments.slice(0, kept).map(rendered).join("\n\n")}\n${marker(kept)}`;
 }
 
 function framingBytes(record: StoredDocumentRecord): number {
-  return byteLength(`[File: ${sanitizeUntrustedText(record.description.name)}]\n${frameThirdParty("")}\n\n`);
+  const header = `[File: ${sanitizeUntrustedText(record.description.name)}]\n`;
+  if (!record.description.readable) {
+    return byteLength(`${header}${unreadableDocumentNote}\n\n`);
+  }
+  return byteLength(`${header}${frameThirdParty("")}\n\n`);
 }
 
 /*
@@ -94,7 +106,7 @@ export function sharedBudgets(
   bytes: number,
 ): number[] {
   const order = records
-    .map((record, index) => ({ index, length: byteLength(fullText(record)) }))
+    .map((record, index) => ({ index, length: byteLength(recordText(record)) }))
     .sort((a, b) => a.length - b.length);
   const shares: number[] = new Array<number>(records.length).fill(0);
   let remaining = bytes;
@@ -149,7 +161,7 @@ export function documentBudget(
 }
 
 export function documentsBytes(records: StoredDocumentRecord[]): number {
-  return records.reduce((total, record) => total + byteLength(fullText(record)) + framingBytes(record), 0);
+  return records.reduce((total, record) => total + byteLength(recordText(record)) + framingBytes(record), 0);
 }
 
 /*

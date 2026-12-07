@@ -150,6 +150,27 @@ describe("reading a document's text", () => {
     expect(stored.read("missing.xml")).toBeUndefined();
   });
 
+  it("keeps a sheet's name to one line of 100 characters, counts it in the limit, and keeps at most 1,000 segments", async () => {
+    const named = await readDocument(
+      "names.xlsx",
+      xlsxOf([{ name: `Q1\n${"n".repeat(500_000)}`, xml: '<row r="1"><c r="A1"><v>1</v></c></row>' }], []),
+    );
+    expect(segmentsOf(named)).toEqual([{ label: `Sheet Q1 ${"n".repeat(91)}`, text: "1" }]);
+    const deck = await readDocument(
+      "deck.pptx",
+      pptxOf(Array.from({ length: 1_200 }, () => ({ text: "s" }))),
+    );
+    expect(segmentsOf(deck)).toHaveLength(1_000);
+    expect(deck.kind === "read" && deck.document.cut).toBe(true);
+  });
+
+  it("tidies a long run of spaces in linear time", async () => {
+    const started = performance.now();
+    const read = await readDocument("pad.txt", Buffer.from(`${" ".repeat(300_000)}x\t y \n`));
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(segmentsOf(read)).toEqual([{ text: "x\t y" }]);
+  });
+
   it("refuses XML nested too deep", async () => {
     const deep = `${"<w:p>".repeat(300)}x${"</w:p>".repeat(300)}`;
     expect(await readDocument("deep.docx", docxOf(deep))).toMatchObject({

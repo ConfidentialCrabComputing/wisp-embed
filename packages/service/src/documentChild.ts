@@ -1,4 +1,5 @@
 import { fork } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { DocumentMediaType } from "@usewisp/embed-protocol/documentKind";
 import type { ReadDocument } from "./documentRead.js";
@@ -11,6 +12,8 @@ export type DocumentReader = (
 
 export const documentDeadlineMs = 30_000;
 const heapMegabytes = 512;
+export const maxResidentBytes = 768 * 1024 * 1024;
+const memoryCheckMs = 200;
 
 const fromSource = import.meta.url.endsWith(".ts");
 const workerPath = fileURLToPath(
@@ -26,17 +29,38 @@ function workerArguments(): string[] {
   return execArgv;
 }
 
+function markFirstToKill(pid: number): void {
+  try {
+    writeFileSync(`/proc/${pid}/oom_score_adj`, "1000");
+  } catch {
+    return;
+  }
+}
+
+function residentBytes(pid: number): number {
+  try {
+    const kilobytes = /^VmRSS:\s+(\d+) kB$/m.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1];
+    return Number(kilobytes ?? 0) * 1024;
+  } catch {
+    return 0;
+  }
+}
+
 /*
- * Reads one document in its own child process, with a 512 MB heap and a
- * deadline, so a hostile file can neither hold up the service's event loop
- * nor exhaust its memory. A child that passes the deadline, runs out of
- * memory or ends without an answer is killed, and the document is
+ * Reads one document in its own child process, with a 512 MB heap, a cap on
+ * its resident memory and a deadline, so a hostile file can neither hold up
+ * the service's event loop nor exhaust its memory. pdf.js keeps decoded
+ * streams outside the heap, so on Linux the child's resident memory is read
+ * every 200 ms, and the kernel is told to kill the child before the service
+ * when memory runs out. A child that passes the deadline or the memory cap,
+ * runs out of heap or ends without an answer is killed, and the document is
  * unreadable. The answer comes once the child has exited, so a reading slot
  * is never freed while its child still holds memory. Each document gets a
  * new child, so nothing of one file is left in memory for the next.
  */
 export function isolatedDocumentReader(
   deadlineMs = documentDeadlineMs,
+  residentLimit = maxResidentBytes,
 ): DocumentReader {
   return (name, bytes, mediaType) =>
     new Promise<ReadDocument>((resolve) => {
@@ -61,6 +85,7 @@ export function isolatedDocumentReader(
         settled = true;
         answer = read;
         clearTimeout(timer);
+        clearInterval(memory);
         child.kill("SIGKILL");
         finish();
       };
@@ -71,6 +96,15 @@ export function isolatedDocumentReader(
       });
       const unreadable = () => settle({ kind: "unreadable", mediaType });
       const timer = setTimeout(unreadable, deadlineMs);
+      const pid = child.pid;
+      if (pid !== undefined) {
+        markFirstToKill(pid);
+      }
+      const memory = setInterval(() => {
+        if (pid !== undefined && residentBytes(pid) > residentLimit) {
+          unreadable();
+        }
+      }, memoryCheckMs);
       child.on("message", (read: ReadDocument) => settle(read));
       child.on("error", () => {
         exited = true;

@@ -1,4 +1,3 @@
-import { documentDescriptionSchema } from "@usewisp/embed-protocol/document";
 import type { DocumentDescription } from "@usewisp/embed-protocol/document";
 import { isDeepStrictEqual } from "node:util";
 import type pg from "pg";
@@ -13,6 +12,7 @@ import {
 import type { StoredEntry } from "./conversations.js";
 import { inTransaction } from "./database.js";
 import type { Queryable } from "./database.js";
+import { storedDocumentDescriptionSchema } from "./entryCodec.js";
 import type { ConversationScope } from "./entryCodec.js";
 import { conversationDocumentData } from "./recordData.js";
 import { openJSON, sealJSON, StoredDataIntegrityError } from "./sealedBox.js";
@@ -23,7 +23,7 @@ export interface DocumentContext extends ConversationScope {
 }
 
 const storedDocumentSchema = z.strictObject({
-  description: z.strictObject(documentDescriptionSchema.shape),
+  description: storedDocumentDescriptionSchema,
   segments: z
     .array(z.strictObject({ label: z.string().optional(), text: z.string() }))
     .optional(),
@@ -34,7 +34,9 @@ export type StoredDocumentRecord = z.output<typeof storedDocumentSchema>;
 
 export const maxUnsentDocuments = 20;
 
-export const maxReadingDocuments = 2;
+export function endUserKey(context: ConversationScope): string {
+  return `${context.organizationID}:${context.assistantID}:${context.endUserHash.toString("hex")}`;
+}
 
 export const unsentDocumentLifetimeMinutes = minimumRetentionMinutes;
 
@@ -99,20 +101,20 @@ export type Reservation =
   | { kind: "existing"; record: StoredDocumentRecord }
   | {
       kind:
-        "documentProcessing" | "tooManyUnsentDocuments" | "documentReaderBusy";
+        "documentProcessing" | "tooManyUnsentDocuments";
     };
 
 /*
  * Reserves a document ID in the End User's Conversation, creating the
  * Conversation without a message when it does not exist, under its row lock
  * and the End User's lock. A known ID answers what it holds, or that it is
- * still being read. An End User has at most 20 unsent documents and at most
- * two being read for this Assistant, counted with the reservation, so
- * neither parallel uploads nor many Conversations get past the limits.
+ * still being read. An End User has at most 20 unsent documents for this
+ * Assistant, counted with the reservation, so neither parallel uploads nor
+ * many Conversations get past the limit.
  */
 export async function reserveDocument(pool: pg.Pool, context: DocumentContext): Promise<Reservation> {
   return inTransaction(pool, async (client): Promise<Reservation> => {
-    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`conversation_documents:${context.organizationID}:${context.assistantID}:${context.endUserHash.toString("hex")}`]);
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`conversation_documents:${endUserKey(context)}`]);
     const existing = await client.query<{ content: Buffer | null }>(
       `SELECT d.content FROM conversation_documents d JOIN conversations c ON ${joinDocuments} WHERE ${joinedInScope} AND d.document_id = $5`,
       [...scopeParameters(context), context.conversationID, context.documentID],
@@ -124,16 +126,12 @@ export async function reserveDocument(pool: pg.Pool, context: DocumentContext): 
     if (found) {
       return { kind: "documentProcessing" };
     }
-    const counted = await client.query<{ unsent: number; reading: number }>(
-      `SELECT count(*) FILTER (WHERE d.state <> 'sent')::int AS unsent, count(*) FILTER (WHERE d.state = 'processing')::int AS reading ${endUserDocuments}`,
+    const counted = await client.query<{ unsent: number }>(
+      `SELECT count(*) FILTER (WHERE d.state <> 'sent')::int AS unsent ${endUserDocuments}`,
       scopeParameters(context),
     );
-    const counts = counted.rows[0] ?? { unsent: 0, reading: 0 };
-    if (counts.unsent >= maxUnsentDocuments) {
+    if ((counted.rows[0]?.unsent ?? 0) >= maxUnsentDocuments) {
       return { kind: "tooManyUnsentDocuments" };
-    }
-    if (counts.reading >= maxReadingDocuments) {
-      return { kind: "documentReaderBusy" };
     }
     const opened = await insertConversation(client, context, context.conversationID);
     const locked = await lockConversation(client, context, context.conversationID);

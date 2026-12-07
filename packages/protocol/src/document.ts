@@ -14,7 +14,7 @@ export const documentMediaTypeSchema = z.enum(documentMediaTypes);
 export const documentDescriptionSchema = z.object({
   documentID: z.uuid(),
   name: z.string().min(1),
-  mediaType: documentMediaTypeSchema,
+  mediaType: z.string().min(1),
   byteLength: z.int().positive(),
   pageCount: z.int().nonnegative().optional(),
   characters: z.int().nonnegative(),

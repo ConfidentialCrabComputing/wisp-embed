@@ -67,6 +67,13 @@ async function storedImages(conversationID: string): Promise<number> {
 }
 
 describe("an image in a message", () => {
+  it("reads back a message's documents beside its images from history", async () => {
+    const notes = await stack.conversation.prepareDocument(new Blob(["Invoice notes"]), "notes.txt");
+    expect(await stack.conversation.sendMessage("Create this invoice", { images: [file(invoicePNG, "image/png")], documents: [notes] })).toMatchObject({ status: "completed" });
+    const [message] = (await stack.conversation.read()).entries;
+    expect(message).toMatchObject({ kind: "endUserMessage", images: [{ mediaType: "image/png" }], documents: [{ name: "notes.txt", readable: true }] });
+  });
+
   it("reaches the model as the identical image between frame parts, comes back as a reference, and reads back identical before and after a restart", async () => {
     expect(await stack.conversation.sendMessage("Create this invoice", { images: [file(invoicePNG, "image/png")] })).toMatchObject({ status: "completed" });
     const [question] = userContents();

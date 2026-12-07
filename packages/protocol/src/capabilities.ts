@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { documentMediaTypeSchema } from "./document.js";
 import { imageMediaTypeSchema } from "./image.js";
 
 export const capabilitiesSchema = z.object({
@@ -12,7 +11,7 @@ export const capabilitiesSchema = z.object({
   }),
   documents: z
     .object({
-      mediaTypes: z.array(documentMediaTypeSchema),
+      mediaTypes: z.array(z.string()),
       maxDocumentBytes: z.int().nonnegative(),
       maxDocumentsPerMessage: z.int().nonnegative(),
     })

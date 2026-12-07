@@ -207,4 +207,15 @@ describe("a Conversation longer than the model's context", () => {
     expect(retried.length).toBeLessThan(refused.length * 0.75);
     expect(retried).toContain("the rest does not fit in the model's context");
   });
+
+  it("cuts documents full of line breaks and quotes to the context, counted as the request's JSON, without failing as contextTooLong", async () => {
+    const lines = (word: string) => new Blob([Array.from({ length: 30_000 }, () => `"${word}"`).join("\n")]);
+    const first = await stack.conversation.prepareDocument(lines("a"), "a.txt");
+    const second = await stack.conversation.prepareDocument(lines("b"), "b.txt");
+    stack.fake.set({ responder: () => textReply("read") });
+    expect(await stack.conversation.sendMessage("Summarize", { documents: [first, second] })).toEqual({ status: "completed", text: "read" });
+    const asked = transcript(requestBodies(stack.fake).at(-1)).find((message) => message.role === "user")?.content ?? "";
+    expect(asked).toContain("--- a.txt: the text stops here; the rest does not fit in the model's context ---");
+    expect(asked).toContain("--- b.txt: the text stops here; the rest does not fit in the model's context ---");
+  });
 });

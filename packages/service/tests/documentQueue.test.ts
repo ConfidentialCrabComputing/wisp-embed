@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createReadingQueue, ReadingQueueFull } from "../src/documentQueue.js";
+import { createReadingQueue, ReadingQueueFull, TooManyReadsOfEndUser } from "../src/documentQueue.js";
 
 function gate(): { open: () => void; wait: Promise<void> } {
   const opener: { open?: () => void } = {};
@@ -21,10 +21,10 @@ describe("the document reading queue", () => {
       await gates[index]?.wait;
       running -= 1;
     };
-    const runs = [0, 1, 2].map((index) => queue.run(task(index)));
+    const runs = [0, 1, 2].map((index) => queue.run(`user${index}`, task(index)));
     gates[0]?.open();
     await Promise.resolve();
-    const late = queue.run(task(3));
+    const late = queue.run("user3", task(3));
     for (const each of gates) {
       each.open();
     }
@@ -35,10 +35,23 @@ describe("the document reading queue", () => {
   it("refuses a read when too many already wait", async () => {
     const queue = createReadingQueue(1, 1);
     const blocker = gate();
-    const first = queue.run(() => blocker.wait);
-    const second = queue.run(async () => undefined);
-    await expect(queue.run(async () => undefined)).rejects.toBeInstanceOf(ReadingQueueFull);
+    const first = queue.run("a", () => blocker.wait);
+    const second = queue.run("b", async () => undefined);
+    await expect(queue.run("c", async () => undefined)).rejects.toBeInstanceOf(ReadingQueueFull);
     blocker.open();
     await Promise.all([first, second]);
+  });
+
+  it("refuses a third read of one End User until one of its reads ends, whatever happens to the documents meanwhile", async () => {
+    const queue = createReadingQueue(3, 16, 2);
+    const blockers = [gate(), gate()];
+    const reads = blockers.map((blocker) => queue.run("alice", () => blocker.wait));
+    await expect(queue.run("alice", async () => undefined)).rejects.toBeInstanceOf(TooManyReadsOfEndUser);
+    await expect(queue.run("bob", async () => "read")).resolves.toBe("read");
+    blockers[0]?.open();
+    await reads[0];
+    await expect(queue.run("alice", async () => "read")).resolves.toBe("read");
+    blockers[1]?.open();
+    await reads[1];
   });
 });

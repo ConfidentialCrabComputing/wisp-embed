@@ -1,5 +1,9 @@
 export const maxDocumentCharacters = 400_000;
 
+export const maxDocumentSegments = 1000;
+
+export const maxLabelCharacters = 100;
+
 export interface TextSegment {
   label?: string;
   text: string;
@@ -12,18 +16,22 @@ export interface DocumentText {
 
 function tidy(text: string): string {
   return text
-    .replace(/ +\t/g, "\t")
-    .replace(/[ \t]+\n/g, "\n")
+    .replace(/(?<! ) +\t/g, "\t")
+    .replace(/(?<![ \t])[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
+function labelOf(label: string): string {
+  return [...label.replace(/\s+/g, " ").trim()].slice(0, maxLabelCharacters).join("");
+}
+
 /*
  * Collects a document's text as the segments its reader names (a page, a
- * sheet, a slide), up to a number of characters for the whole document.
- * Past the limit it keeps nothing more and remembers that it cut, so a reader
- * can stop early. The labels come from the reader, never from the file's
- * text, so a cut can trust them.
+ * sheet, a slide), up to a number of characters for the whole document,
+ * labels included, and up to 1,000 segments. Past a limit it keeps nothing
+ * more and remembers that it cut, so a reader can stop early. A label is one
+ * line of at most 100 characters; a sheet's name comes from the file.
  */
 export class SegmentCollector {
   private readonly segments: TextSegment[] = [];
@@ -38,9 +46,22 @@ export class SegmentCollector {
   }
 
   start(label?: string): void {
+    if (this.cutAt) {
+      return;
+    }
+    if (this.segments.length >= maxDocumentSegments) {
+      this.cutAt = true;
+      return;
+    }
     this.current = { text: "" };
     if (label !== undefined) {
-      this.current.label = label;
+      const line = labelOf(label);
+      if (line.length > this.limit - this.length) {
+        this.cutAt = true;
+        return;
+      }
+      this.length += line.length;
+      this.current.label = line;
     }
     this.segments.push(this.current);
   }
@@ -70,6 +91,25 @@ export class SegmentCollector {
       .filter((segment) => segment.text !== "" || segment.label !== undefined);
     return { segments, cut: this.cutAt };
   }
+}
+
+/*
+ * Whether a document a child process answered stays within the collector's
+ * limits, so a child that went wrong cannot make the service store more.
+ */
+export function withinLimits(document: DocumentText): boolean {
+  if (document.segments.length > maxDocumentSegments) {
+    return false;
+  }
+  let characters = 0;
+  for (const segment of document.segments) {
+    const label = segment.label ?? "";
+    if (labelOf(label) !== label) {
+      return false;
+    }
+    characters += label.length + segment.text.length;
+  }
+  return characters <= maxDocumentCharacters;
 }
 
 export function hasText(document: DocumentText): boolean {

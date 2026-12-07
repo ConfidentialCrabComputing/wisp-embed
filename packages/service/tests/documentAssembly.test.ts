@@ -84,10 +84,21 @@ describe("documents in the model's request", () => {
     );
   });
 
-  it("says when Wisp read only the start of a document", () => {
-    expect(
-      cutDocument(record("huge.pdf", pages(1, 10), true), 10_000),
-    ).toContain("--- huge.pdf: Wisp read only the start of this document");
+  it("says when Wisp read only the start of a document, keeps every segment when the budget allows, and counts the pages of the file", () => {
+    const partial = record("huge.pdf", pages(2, 10), true);
+    const text = documentText([partial], 10_000);
+    expect(text).toContain("--- Page 2 ---");
+    expect(text).toContain("--- huge.pdf: Wisp read only the start of this document");
+    expect(text).not.toContain("does not fit in the model's context");
+    partial.description.pageCount = 3000;
+    expect(cutDocument(partial, 150)).toContain("(1 of 3000)");
+  });
+
+  it("counts a line break or a quote as the request's JSON does, so a cut document fits its budget there", () => {
+    const records = [record("lines.txt", [{ text: '"q"\n'.repeat(5_000) }])];
+    for (const bytes of [1_000, 7_000]) {
+      expect(new TextEncoder().encode(JSON.stringify(documentText(records, bytes))).byteLength - 2).toBeLessThanOrEqual(bytes);
+    }
   });
 
   it("frames each document as third-party data under its sanitized name, and notes an unreadable one", () => {

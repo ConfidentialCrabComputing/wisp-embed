@@ -129,12 +129,13 @@ describe("documents in the model's request", () => {
     expect((budgets.get(1) ?? 0) + 2 * 900 * 1024).toBeLessThanOrEqual(2 * 1024 * 1024);
   });
 
-  it("never writes more than the bytes it was given, marker, name and frame included", () => {
+  it("never writes more than the bytes it was given as the request's JSON, marker, name and frame included", () => {
     const name = `${"n".repeat(240)}.pdf`;
-    const encoder = new TextEncoder();
-    for (const bytes of [2_000, 9_000, 40_000]) {
-      const records = [record(name, pages(30, 300)), record("short.txt", [{ text: "é".repeat(5_000) }])];
-      expect(encoder.encode(documentText(records, bytes)).byteLength).toBeLessThanOrEqual(bytes);
+    const jsonBytes = (text: string) => new TextEncoder().encode(JSON.stringify(text)).byteLength - 2;
+    const sheets = [{ label: `Sheet ${"s".repeat(94)}`, text: "1,2\n3,4" }, ...pages(999, 400)];
+    for (const bytes of [2_000, 9_000, 40_000, 300_000]) {
+      const records = [record(name, pages(1_000, 400)), record("short.txt", [{ text: "é".repeat(5_000) }]), record("book.xlsx", sheets)];
+      expect(jsonBytes(documentText(records, bytes))).toBeLessThanOrEqual(bytes);
     }
   });
 });

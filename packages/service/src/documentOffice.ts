@@ -22,6 +22,7 @@ function paragraphText(xml: string, budget: SegmentCollector): void {
   let skipped = 0;
   let cells = 0;
   walkXml(xml, {
+    done: () => budget.full,
     open: (name) => {
       if (skipped > 0 || name === "Fallback") {
         skipped += 1;
@@ -151,6 +152,7 @@ function sheetRows(xml: string, strings: string[], budget: SegmentCollector): vo
     { column: number; type: string | undefined; parts: string[] } | undefined;
   let inValue = false;
   walkXml(xml, {
+    done: () => budget.full,
     open: (name, attributes) => {
       if (name === "row") {
         row = [];
@@ -206,8 +208,11 @@ function excelText(archive: ZipArchive, budget: SegmentCollector): OfficeText {
   });
   const strings = sharedStrings(archive, workbook);
   for (const sheet of sheets) {
+    if (budget.full) {
+      break;
+    }
     const sheetXml = partText(archive, sheet.part);
-    if (sheetXml === undefined || budget.full) {
+    if (sheetXml === undefined) {
       continue;
     }
     budget.start(`Sheet ${sheet.name}`);
@@ -250,8 +255,11 @@ function slidesText(archive: ZipArchive, budget: SegmentCollector): OfficeText {
     },
   });
   for (const [index, slide] of slides.entries()) {
+    if (budget.full) {
+      break;
+    }
     const slideXml = partText(archive, slide);
-    if (slideXml === undefined || budget.full) {
+    if (slideXml === undefined) {
       continue;
     }
     budget.start(`Slide ${index + 1}`);

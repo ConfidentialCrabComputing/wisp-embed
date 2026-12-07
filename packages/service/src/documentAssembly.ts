@@ -71,11 +71,14 @@ export function cutDocument(
   }
   const total = record.description.pageCount ?? segments.length;
   const marker = (kept: number) => stopMarker(name, segments, kept, total);
-  const room = Math.max(0, bytes - byteLength(`\n${marker(segments.length)}`));
+  const markerBytes = Math.max(
+    ...Array.from({ length: segments.length + 1 }, (_, kept) => byteLength(`\n${marker(kept)}`)),
+  );
+  const room = Math.max(0, bytes - markerBytes);
   let kept = 0;
   let used = 0;
   for (const segment of segments) {
-    const size = byteLength(rendered(segment)) + 2;
+    const size = byteLength(rendered(segment)) + byteLength("\n\n");
     if (used + size > room) {
       break;
     }

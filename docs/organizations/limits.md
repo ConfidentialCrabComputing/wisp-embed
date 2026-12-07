@@ -1,5 +1,5 @@
 ---
-description: "Every number in one place: the bounds of messages, Client Tools, images, dictation, Assistants, the Knowledge Base, keys and history."
+description: "Every number in one place: the bounds of messages, Client Tools, images, documents, dictation, Assistants, the Knowledge Base, keys and history."
 sidebar_label: "Limits"
 ---
 
@@ -39,6 +39,21 @@ Every fixed bound of the service. The usage limits that you set yourself are in 
 | Image data per message | At most 16 MB once encoded: `imagesPerMessage` × `imageBytes` must fit, for example 5 × 2 MB or 1 × 10 MB |
 | Dictation clip | 0.5 seconds to 2 minutes, at most 4 MB |
 | Dictations at once per End User | 1 |
+
+## Documents
+
+| What | Bound |
+|---|---|
+| Document formats | PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), UTF-8 text |
+| One document | Up to 25 MB. 10 MB by default (`documentBytes`) |
+| Documents per message | Up to 10. 5 by default (`documentsPerMessage`) |
+| Text read from one document | 400,000 characters and 1,000 pages, sheets or slides |
+| Documents in one model request | 2 MB of text |
+| Documents not yet sent per End User | 20 |
+| Documents read at once per End User | 2 |
+| A document no message sent | Deleted after 15 minutes |
+
+See [Documents](documents.md).
 
 ## Session Tokens
 

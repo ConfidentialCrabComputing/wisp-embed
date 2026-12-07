@@ -171,6 +171,18 @@ describe("reading a document's text", () => {
     expect(segmentsOf(read)).toEqual([{ text: "x\t y" }]);
   });
 
+  it("cuts a large sheet or Word file at the limit instead of making it unreadable", async () => {
+    const row = (index: number) =>
+      `<row r="${index}">${Array.from({ length: 30 }, (_, column) => `<c><v>${index * 30 + column}</v></c>`).join("")}</row>`;
+    const sheet = Array.from({ length: 10_000 }, (_, index) => row(index + 1)).join("");
+    const book = await readDocument("big.xlsx", xlsxOf([{ name: "Data", xml: sheet }, { name: "More", xml: row(1) }], []));
+    expect(book).toMatchObject({ kind: "read", pageCount: 2 });
+    expect(book.kind === "read" && book.document.cut).toBe(true);
+    const paragraphs = Array.from({ length: 30_000 }, (_, index) => `<w:p><w:pPr><w:b/></w:pPr><w:r><w:rPr><w:i/></w:rPr><w:t>Paragraph ${index}</w:t></w:r></w:p>`).join("");
+    const memo = await readDocument("long.docx", docxOf(paragraphs));
+    expect(memo.kind === "read" && memo.document.cut).toBe(true);
+  });
+
   it("refuses XML nested too deep", async () => {
     const deep = `${"<w:p>".repeat(300)}x${"</w:p>".repeat(300)}`;
     expect(await readDocument("deep.docx", docxOf(deep))).toMatchObject({

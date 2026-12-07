@@ -12,10 +12,13 @@ export interface XmlHandlers {
   open?: (name: string, attributes: Record<string, string>) => void;
   text?: (text: string) => void;
   close?: (name: string) => void;
+  done?: () => boolean;
 }
 
+class WalkDone extends Error {}
+
 const maxDepth = 256;
-const maxElements = 500_000;
+const maxElements = 4_000_000;
 
 export function localName(name: string): string {
   return name.slice(name.lastIndexOf(":") + 1);
@@ -24,7 +27,8 @@ export function localName(name: string): string {
 /*
  * Walks an XML part element by element with local names, the namespace
  * prefix dropped. It refuses a part nested deeper than 256 elements or
- * holding more than 500,000, so a hostile file cannot make it run long.
+ * holding more than 4,000,000, so a hostile file cannot make it run long.
+ * It stops at the next element once its caller is done.
  */
 export function walkXml(xml: string, handlers: XmlHandlers): void {
   let depth = 0;
@@ -37,6 +41,9 @@ export function walkXml(xml: string, handlers: XmlHandlers): void {
         if (depth > maxDepth || elements > maxElements) {
           throw new XmlTooComplex();
         }
+        if (handlers.done?.()) {
+          throw new WalkDone();
+        }
         handlers.open?.(localName(name), attributes);
       },
       ontext: (text) => handlers.text?.(text),
@@ -47,8 +54,14 @@ export function walkXml(xml: string, handlers: XmlHandlers): void {
     },
     { xmlMode: true, decodeEntities: true },
   );
-  parser.write(xml);
-  parser.end();
+  try {
+    parser.write(xml);
+    parser.end();
+  } catch (error) {
+    if (!(error instanceof WalkDone)) {
+      throw error;
+    }
+  }
 }
 
 export function partText(

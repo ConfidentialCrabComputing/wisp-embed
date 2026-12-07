@@ -174,17 +174,22 @@ describe("documents in a message", () => {
     await conversation.removeDocument(removed);
     expect(await documentRows(conversation.conversationID)).toHaveLength(1);
     const emptied = stack.client.startConversation();
-    await emptied.removeDocument(await emptied.prepareDocument(file(Buffer.from("gone")), "gone.txt"));
+    const gone = await emptied.prepareDocument(file(Buffer.from("gone")), "gone.txt");
+    await expect(emptied.read()).rejects.toMatchObject({ code: "conversationNotFound" });
+    await emptied.removeDocument(gone);
     const abandoned = stack.client.startConversation();
     await abandoned.prepareDocument(
       file(Buffer.from("left behind")),
       "left.txt",
     );
+    const created = [conversation, emptied, abandoned].map((each) => each.conversationID);
     await database.query(
-      "UPDATE conversation_documents SET created_at = now() - interval '16 minutes' WHERE state <> 'sent'",
+      "UPDATE conversation_documents d SET created_at = now() - interval '16 minutes' FROM conversations c WHERE d.conversation_key = c.conversation_key AND c.conversation_id = ANY($1) AND d.state <> 'sent'",
+      [created],
     );
     await database.query(
-      "UPDATE conversations SET created_at = now() - interval '16 minutes' WHERE last_message_at IS NULL",
+      "UPDATE conversations SET created_at = now() - interval '16 minutes' WHERE conversation_id = ANY($1) AND last_message_at IS NULL",
+      [created],
     );
     await sweepRetention(database, createKeyring(rootKey), () => undefined);
     expect(await documentRows(abandoned.conversationID)).toHaveLength(0);
@@ -197,6 +202,7 @@ describe("documents in a message", () => {
       ).rows,
     ).toHaveLength(0);
     expect((await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [emptied.conversationID])).rows).toHaveLength(0);
+    expect(await emptied.sendMessage("Hello")).toMatchObject({ status: "completed" });
     const fresh = await conversation.prepareDocument(
       file(Buffer.from("fresh")),
       "fresh.txt",

@@ -529,7 +529,7 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
   const epoch = useRefreshEpoch();
   const latest = latestMonth(serviceMonth, usage);
   const month = chosenMonth ?? latest;
-  const year = chosenYear ?? latest?.slice(0, 4);
+  const year = chosenYear ?? month?.slice(0, 4);
   const offered = latest ?? currentMonth();
   const period = reportPeriod(granularity, month, year);
   useEffect(() => {

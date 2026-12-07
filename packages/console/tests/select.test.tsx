@@ -7,6 +7,7 @@ const windowHeight = window.innerHeight;
 afterEach(() => {
   cleanup();
   window.innerHeight = windowHeight;
+  vi.restoreAllMocks();
   Reflect.deleteProperty(Element.prototype, "scrollIntoView");
 });
 
@@ -69,21 +70,42 @@ describe("the Console select", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("scrolls the option into view on a key, not on a pointer", () => {
-    const scrolled = vi.fn();
-    Element.prototype.scrollIntoView = scrolled;
-    const { trigger } = renderSelect();
-    fireEvent.click(trigger);
-    expect(scrolled).toHaveBeenCalledTimes(1);
-    fireEvent.pointerEnter(screen.getByRole("option", { name: "Admin" }));
-    expect(scrolled).toHaveBeenCalledTimes(1);
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Home" });
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "End" });
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowUp" });
-    expect(scrolled).toHaveBeenCalledTimes(4);
-    expect(scrolled.mock.contexts.at(-1)).toBe(
-      screen.getByRole("option", { name: "Member" }),
+  it("scrolls only the list to the active option, on open and on a key, not on a pointer", () => {
+    const rowHeight = 40;
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(
+      function (this: HTMLElement) {
+        const siblings = Array.from(this.parentElement?.children ?? []);
+        return siblings.indexOf(this) * rowHeight;
+      },
     );
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
+      rowHeight,
+    );
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
+    const pageScroll = vi.fn();
+    Element.prototype.scrollIntoView = pageScroll;
+    const months = Array.from({ length: 12 }, (_, index) => ({
+      value: `m${index}`,
+      label: `Month ${index}`,
+    }));
+    render(
+      <Select label="Month" value="m11" options={months} onChange={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Month" }));
+    const list = screen.getByRole("listbox", { name: "Month" });
+    expect(list.scrollTop).toBe(12 * rowHeight - 100);
+    fireEvent.keyDown(list, { key: "Home" });
+    expect(list.scrollTop).toBe(0);
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    expect(list.scrollTop).toBe(0);
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    expect(list.scrollTop).toBe(3 * rowHeight - 100);
+    fireEvent.pointerEnter(screen.getByRole("option", { name: "Month 9" }));
+    expect(list.scrollTop).toBe(3 * rowHeight - 100);
+    fireEvent.keyDown(list, { key: "End" });
+    expect(list.scrollTop).toBe(12 * rowHeight - 100);
+    expect(pageScroll).not.toHaveBeenCalled();
+    expect(screen.getByRole("listbox", { name: "Month" })).toBeTruthy();
   });
 
   it("fits a long list in a short window, scrolls inside it, and closes when the page scrolls", () => {

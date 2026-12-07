@@ -124,6 +124,7 @@ vi.mock("@usewisp/embed-sdk/managementClient", () => ({
               dictatedSeconds: 0,
               records: 0,
               estimatedRecords: 0,
+              unpricedRecords: 0,
               costUSD: 0,
             },
             rows: [],

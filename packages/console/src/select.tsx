@@ -41,6 +41,24 @@ function placementOf(trigger: HTMLElement, count: number): Placement {
   };
 }
 
+function reveal(
+  list: HTMLElement | null,
+  option: Element | null | undefined,
+): void {
+  if (!list || !(option instanceof HTMLElement)) {
+    return;
+  }
+  const top = option.offsetTop;
+  const bottom = top + option.offsetHeight;
+  if (top < list.scrollTop) {
+    list.scrollTop = top;
+    return;
+  }
+  if (bottom > list.scrollTop + list.clientHeight) {
+    list.scrollTop = bottom - list.clientHeight;
+  }
+}
+
 /*
  * A select in the Console's style: a trigger button and a listbox that
  * renders in document.body at a fixed position, so no table clips it. Arrow
@@ -97,15 +115,13 @@ export function Select({
 
   function highlight(index: number): void {
     setActive(index);
-    list.current?.children[index]?.scrollIntoView?.({ block: "nearest" });
+    reveal(list.current, list.current?.children[index]);
   }
 
   useLayoutEffect(() => {
     if (open) {
       list.current?.focus();
-      list.current
-        ?.querySelector("[data-active]")
-        ?.scrollIntoView?.({ block: "nearest" });
+      reveal(list.current, list.current?.querySelector("[data-active]"));
     }
   }, [open]);
 

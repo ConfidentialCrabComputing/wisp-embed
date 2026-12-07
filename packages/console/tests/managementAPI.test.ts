@@ -130,7 +130,7 @@ describe("the management API", () => {
       from: "2026-11-01",
       to: "2026-11-30",
       granularity: "week",
-      organization: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, dictatedSeconds: 0, records: 0, estimatedRecords: 0, costUSD: 0 },
+      organization: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, dictatedSeconds: 0, records: 0, estimatedRecords: 0, unpricedRecords: 0, costUSD: 0 },
       rows: [],
     };
     const upload = { name: "a.md", mediaType: "text/markdown", content: "# A" };

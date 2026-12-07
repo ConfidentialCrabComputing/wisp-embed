@@ -4,7 +4,7 @@
  *
  *   tsx scripts/buildSite.ts        writes packages/demo/.vercel/output
  */
-import { cpSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { build } from "vite";
@@ -13,6 +13,7 @@ import { configRoute, sessionTokenRoute } from "../src/demoConfig.js";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const output = `${root}.vercel/output`;
 const bundle = `${output}/bundle`;
+const prerendered = `${output}/prerendered`;
 const pages = readdirSync(root).filter((name) => name.endsWith(".html"));
 
 rmSync(output, { recursive: true, force: true });
@@ -31,6 +32,25 @@ await build({
   plugins: [react()],
   build: { outDir: `${output}/static`, assetsDir: "embed/assets", rollupOptions: { input: pages.map((page) => `${root}${page}`) } },
 });
+
+// The main page's text goes into its HTML, for a reader that runs no script (a search engine, a link preview).
+// The page is built once more, as a module Node can run, with the same names for its pictures, and drawn (src/home/prerender.tsx).
+await build({
+  root,
+  configFile: false,
+  logLevel: "warn",
+  plugins: [react()],
+  build: { ssr: "src/home/prerender.tsx", outDir: prerendered, assetsDir: "embed/assets", rollupOptions: { output: { entryFileNames: "index.mjs" } } },
+});
+const { html } = (await import(`${prerendered}/index.mjs`)) as { html: string };
+const mainPage = `${output}/static/index.html`;
+const emptyRoot = '<div id="root"></div>';
+const shell = readFileSync(mainPage, "utf8");
+if (!shell.includes(emptyRoot)) {
+  throw new Error(`index.html has no ${emptyRoot} to draw the main page into`);
+}
+writeFileSync(mainPage, shell.replace(emptyRoot, () => `<div id="root">${html}</div>`));
+rmSync(prerendered, { recursive: true });
 
 // The function is one file with everything inside, so it needs no node_modules on Vercel.
 await build({

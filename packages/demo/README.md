@@ -25,7 +25,7 @@ pnpm --filter @wisp-embed/demo dev /path/to/secrets.json                        
 
 ## On Vercel
 
-The site is a Vercel project whose Root Directory is `packages/demo`. `vercel.json` installs only the demo and its workspace dependencies and runs `pnpm build` (`scripts/buildSite.ts`), which writes Vercel's Build Output into `.vercel/output`: the six pages as static files, and the pages' backend (`scripts/siteFunction.ts`, the same handler as `dev`) as one bundled function at `/embed/api/config` and `/api/session-token`.
+The site is a Vercel project whose Root Directory is `packages/demo`. `vercel.json` installs only the demo and its workspace dependencies and runs `pnpm build` (`scripts/buildSite.ts`), which writes Vercel's Build Output into `.vercel/output`: the six pages as static files, and the pages' backend (`scripts/siteFunction.ts`, the same handler as `dev`) as one bundled function at `/embed/api/config` and `/api/session-token`. The main page is drawn at build time and its HTML carries the whole page (`src/home/prerender.tsx`), so a search engine or a link preview reads it without running a script; the dev server's page is drawn in the browser.
 
 In production the site is seen from two domains:
 

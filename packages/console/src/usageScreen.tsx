@@ -151,7 +151,7 @@ export function bucketLabel(bucket: string, granularity: Granularity): string {
   }
   const start = new Date(`${bucket}T00:00:00Z`);
   if (granularity === "week") {
-    return `Week of ${utcDay.format(start)}`;
+    return `Week of ${utcDay.format(start)} ${start.getUTCFullYear()}`;
   }
   if (granularity === "month") {
     return utcMonth.format(start);

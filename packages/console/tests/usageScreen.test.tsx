@@ -234,7 +234,7 @@ describe("the usage screen", () => {
     choose("Group by", "Week");
     expect(await tableRows("Usage per week")).toEqual([
       "WeekInput tokensOutput tokensTotal tokensDictationEst. cost",
-      "Week of Mon 26 January1,0001001,1000 sec$1.00",
+      "Week of Mon 26 January 20261,0001001,1000 sec$1.00",
     ]);
     choose("Group by", "Month");
     expect(screen.queryByRole("combobox", { name: "Month (UTC)" })).toBeNull();
@@ -530,7 +530,9 @@ describe("the usage screen", () => {
       expect(bucketLabel("2026-02-02T00:00:00Z", "hour")).toBe(
         "Mon 2 February at 00:00",
       );
-      expect(bucketLabel("2026-01-26", "week")).toBe("Week of Mon 26 January");
+      expect(bucketLabel("2026-01-26", "week")).toBe(
+        "Week of Mon 26 January 2026",
+      );
       expect(bucketLabel("2026-01-01", "month")).toBe("January 2026");
       expect(bucketLabel("2026-02-02", "day")).toBe("Mon 2 February");
     }

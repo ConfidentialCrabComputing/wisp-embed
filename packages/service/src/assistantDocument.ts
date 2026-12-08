@@ -5,7 +5,7 @@ import type { Catalogue } from "./catalogue.js";
 import { isUnique, nameSchema, storedText } from "./fieldSchemas.js";
 import { compiles, isJSONSchema, patternBudget, unsupportedSchemaFeatures } from "./jsonSchema.js";
 import type { PatternBudget } from "./jsonSchema.js";
-import { imagesWithinBudget } from "./imageSelection.js";
+import { imagesWithinBudget } from "./imageCheck.js";
 
 const maxTemplateBytes = 32 * 1024;
 const variableName = "[a-z][A-Za-z0-9]{0,63}";

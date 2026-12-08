@@ -6,7 +6,7 @@ import type pg from "pg";
 import { requireSessionToken } from "./browserAccess.js";
 import type { Catalogue } from "./catalogue.js";
 import type { Environment, Http } from "./http.js";
-import { imagesWithinBudget } from "./imageSelection.js";
+import { imagesWithinBudget } from "./imageCheck.js";
 import type { Keyring } from "./rootKey.js";
 
 const capabilitiesRoute = "/v1/assistants/:assistantID/capabilities";

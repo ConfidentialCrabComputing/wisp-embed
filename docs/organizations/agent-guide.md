@@ -531,7 +531,7 @@ Service URL: `https://api.embed.usewisp.io`.
 - `name`: 1 to 100 characters. No text field may contain a NUL character; the whole document is at most 256 KB.
 - `prompt.template`: 1 character to 32 KB. `prompt.variables`: at most 50 unique camelCase names of at most 64 characters. Every `{{name}}` is declared in `variables` and every declared variable is used; `{{ name }}` with spaces or `{{{name}}}` is refused.
 - `model`: an ID from `GET /v1/models`; optional on create (the default model is stored), required when replacing.
-- `limits`: `tokensPerEndUserPerDay` 1 to 1,000,000,000 and `concurrentTurnsPerEndUser` 1 to 100 are required; `imageBytes` 1 byte to 10 MB (default 2 MB) and `imagesPerMessage` 0 to 20 (default 5, 0 for none) are optional.
+- `limits`: `tokensPerEndUserPerDay` 1 to 1,000,000,000 and `concurrentTurnsPerEndUser` 1 to 100 are required; `imageBytes` 1 byte to 10 MB (default 2 MB) and `imagesPerMessage` 0 to 20 (default 5, 0 for none) are optional; `imagesPerMessage` × `imageBytes` must stay within 16 MB once encoded, for example 5 × 2 MB or 1 × 10 MB.
 - `retentionMinutes`: 15 to 5,256,000. Never 0.
 - `allowedOrigins`: exact `https://host[:port]`, unique, at most 50; `http://` only on localhost.
 - `clientTools`: at most 128. `name` 1 to 64 of `A-Za-z0-9_-`, unique in the Assistant; `description` 1 to 1,024 characters; `timeoutSeconds` 1 to 120 (default 30), and it must cover the user's confirmation.

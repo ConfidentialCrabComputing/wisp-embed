@@ -48,6 +48,10 @@ function reveal(
   if (!list || !(option instanceof HTMLElement)) {
     return;
   }
+  if (option === list.firstElementChild) {
+    list.scrollTop = 0;
+    return;
+  }
   const top = option.offsetTop;
   const bottom = top + option.offsetHeight;
   if (top < list.scrollTop) {

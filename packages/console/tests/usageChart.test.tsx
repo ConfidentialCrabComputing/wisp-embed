@@ -107,6 +107,21 @@ describe("UsageChart", () => {
     expect(ticks.at(-1)).toMatch(/^\$0\.00\d$/);
   });
 
+  it("keeps the cost axis readable between one and ten cents", () => {
+    const { container } = render(
+      <UsageChart
+        report={{
+          ...report,
+          rows: report.rows.map((entry) => ({ ...entry, costUSD: 0.02 })),
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Est. cost" }));
+    const ticks = axisLabels(container, "yAxis");
+    expect(new Set(ticks).size).toBe(ticks.length);
+    expect(ticks).toContain("$0.015");
+  });
+
   it("keeps the cost axis readable below a hundredth of a cent", () => {
     const { container } = render(
       <UsageChart

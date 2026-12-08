@@ -438,14 +438,13 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
   const [models, setModels] = useState<Model[]>([]);
   const [granularity, setGranularity] = useState<Granularity>("day");
   const [chosenMonth, setChosenMonth] = useState<string>();
-  const [chosenYear, setChosenYear] = useState<string>();
   const [usage, setUsage] = useState<Outcome<Usage>>();
   const [serviceMonth, setServiceMonth] = useState<string>();
   const [report, setReport] = useState<PeriodReport>();
   const epoch = useRefreshEpoch();
   const latest = latestMonth(serviceMonth, usage);
   const month = chosenMonth ?? latest;
-  const year = chosenYear ?? month?.slice(0, 4);
+  const year = month?.slice(0, 4);
   const offered = latest ?? currentMonth();
   const period = reportPeriod(granularity, month, year);
   useEffect(() => {
@@ -522,7 +521,11 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
             offered={offered}
             year={year}
             onMonth={setChosenMonth}
-            onYear={setChosenYear}
+            onYear={(chosen) => {
+              if (month !== undefined) {
+                setChosenMonth(`${chosen}${month.slice(4)}`);
+              }
+            }}
           />
         </div>
       </div>

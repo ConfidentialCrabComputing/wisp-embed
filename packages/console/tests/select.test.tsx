@@ -143,6 +143,30 @@ describe("the Console select", () => {
     ).toBe(true);
   });
 
+  it("shows the list's top padding when Home goes back to the first option", () => {
+    const padding = 4;
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(
+      function (this: HTMLElement) {
+        const siblings = Array.from(this.parentElement?.children ?? []);
+        return padding + siblings.indexOf(this) * 40;
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(40);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
+    const months = Array.from({ length: 12 }, (_, index) => ({
+      value: `m${index}`,
+      label: `Month ${index}`,
+    }));
+    render(
+      <Select label="Month" value="m11" options={months} onChange={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Month" }));
+    const list = screen.getByRole("listbox", { name: "Month" });
+    expect(list.scrollTop).toBeGreaterThan(0);
+    fireEvent.keyDown(list, { key: "Home" });
+    expect(list.scrollTop).toBe(0);
+  });
+
   it("fits a long list in a short window, scrolls inside it, and closes when the page scrolls", () => {
     window.innerHeight = 300;
     const months = Array.from({ length: 12 }, (_, index) => ({

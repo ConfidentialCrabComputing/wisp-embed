@@ -73,7 +73,7 @@ Each screen has its own path. The Console changes the path with the History API,
 | `/assistants`                              | Assistants and their editor              |
 | `/assistants/{assistantID}/knowledge-base` | The Knowledge Base of one Assistant      |
 | `/api-keys`                                | API keys                                 |
-| `/usage`                                   | Usage this month                         |
+| `/usage`                                   | Usage                                    |
 | `/members`                                 | Clerk's Organization profile and members |
 | `/enrollment-key`                          | Recovery key and enrollment key rotation |
 | `/organizations`                           | Operator: every Organization             |

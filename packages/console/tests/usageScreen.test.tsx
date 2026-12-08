@@ -274,7 +274,7 @@ describe("the usage screen", () => {
     ]);
   });
 
-  it("groups by month the year of the month chosen before", async () => {
+  it("keeps the year and the month in step across the groupings", async () => {
     const client = usageService();
     renderScreen(client);
     await tableRows("Usage per day");
@@ -290,6 +290,20 @@ describe("the usage screen", () => {
         "/v1/usage/report?from=2025-01-01&to=2025-12-31&granularity=month",
       ),
     );
+    fireEvent.click(screen.getByRole("combobox", { name: "Year (UTC)" }));
+    fireEvent.click(screen.getByRole("option", { name: "2024" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Group by" }));
+    fireEvent.click(screen.getByRole("option", { name: "Day" }));
+    expect(
+      screen.getByRole("combobox", { name: "Month (UTC)" }).textContent,
+    ).toContain("December 2024");
+    fireEvent.click(screen.getByRole("combobox", { name: "Month (UTC)" }));
+    fireEvent.click(screen.getByRole("option", { name: "February 2026" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Group by" }));
+    fireEvent.click(screen.getByRole("option", { name: "Month" }));
+    expect(
+      screen.getByRole("combobox", { name: "Year (UTC)" }).textContent,
+    ).toContain("2026");
   });
 
   it("shows a month whose priced calls all used a retired model as a dash, even with dictation, and a tiny cost as under a cent", async () => {

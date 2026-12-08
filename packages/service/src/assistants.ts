@@ -156,7 +156,7 @@ export async function reconcileWithdrawnModel(pool: pg.Pool, keyring: Keyring, c
     }
     const modelWithdrawal = stored.modelWithdrawal ?? { previousModelID: stored.document.model, movedAt: new Date().toISOString() };
     const moved = { document: { ...stored.document, model: catalogue.defaultModel.modelID }, modelWithdrawal };
-    await client.query("UPDATE assistants SET document = $3 WHERE organization_id = $1 AND assistant_id = $2", [
+    await client.query("UPDATE assistants SET document = $3, updated_at = greatest(now(), date_trunc('milliseconds', updated_at) + interval '1 millisecond') WHERE organization_id = $1 AND assistant_id = $2", [
       row.organization_id,
       row.assistant_id,
       sealAssistant(keyring, row.organization_id, row.assistant_id, moved),

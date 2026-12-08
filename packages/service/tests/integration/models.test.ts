@@ -144,6 +144,21 @@ describe("an Assistant's model", () => {
     expect((await read(again, key, assistantID)).modelWithdrawal).toBeNull();
   });
 
+  it("gives a moved Assistant a new version, so a save built on the version before the move is refused", async () => {
+    const before = await startOn(fixtureCataloguePath);
+    const { key } = (await createTestOrganization(before.url)).apiKey;
+    const created = await createTestAssistant(before.url, key, testDocument({ model: "fake-other" }));
+    await stop(before);
+    const after = await startOn(catalogueOf(["fake-model"], "fake-model"));
+    const moved = await read(after, key, created.assistantID);
+    expect(moved.updatedAt > created.updatedAt).toBe(true);
+    const path = `/v1/assistants/${created.assistantID}?${new URLSearchParams({ ifUpdatedAt: created.updatedAt }).toString()}`;
+    const stale = await call(after.url, "PUT", path, { key, body: testDocument({ model: "fake-model" }) });
+    expect([stale.status, stale.body]).toEqual([409, { error: "assistantChanged" }]);
+    expect((await read(after, key, created.assistantID)).modelWithdrawal?.previousModelID).toBe("fake-other");
+    await stop(after);
+  });
+
   it("keeps the first notice when the model it was moved to is withdrawn as well", async () => {
     const first = await startOn(catalogueOf(["base", "one", "two"], "base"));
     const { key } = (await createTestOrganization(first.url)).apiKey;

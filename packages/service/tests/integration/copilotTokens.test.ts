@@ -8,6 +8,7 @@ import { call, createTestAssistant, createTestOrganization, testDocument } from 
 import type { TestAssistant, TestOrganization } from "../helpers/api.js";
 import { consoleOrigin, memberAuthConfig, startMemberIssuer } from "../helpers/memberTokens.js";
 import type { MemberIssuer } from "../helpers/memberTokens.js";
+import type { ServiceLogRecord } from "../../src/log.js";
 import { linkTestConsole } from "../helpers/onboarding.js";
 import { rootKey, serviceConfig, startStack, startTestService } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
@@ -23,6 +24,7 @@ let second: TestOrganization;
 let service: Awaited<ReturnType<typeof startTestService>>;
 let unconfigured: Awaited<ReturnType<typeof startTestService>>;
 let missing: Awaited<ReturnType<typeof startTestService>>;
+const logged: ServiceLogRecord[] = [];
 
 beforeAll(async () => {
   issuer = await startMemberIssuer(memberClerk);
@@ -30,7 +32,9 @@ beforeAll(async () => {
   wisp = await startStack({ memberAuth });
   copilot = await createTestAssistant(wisp.service.url, wisp.key, testDocument({ name: "Console Copilot", prompt: { template: "You help Members.", variables: [] }, allowedOrigins: [consoleOrigin] }));
   const settings = { organizationID: wisp.organization.organizationID, assistantID: copilot.assistantID };
-  service = await startTestService(serviceConfig(wisp.fake, { memberAuth, copilot: settings }));
+  service = await startTestService(serviceConfig(wisp.fake, { memberAuth, copilot: settings }), (record) => {
+    logged.push(record);
+  });
   unconfigured = await startTestService(serviceConfig(wisp.fake, { memberAuth }));
   missing = await startTestService(serviceConfig(wisp.fake, { memberAuth, copilot: { ...settings, assistantID: randomUUID() } }));
   member = await createTestOrganization(service.url, "Member", memberClerk);
@@ -103,6 +107,24 @@ describe("the Copilot Session Token route", () => {
     expect([anonymous.status, anonymous.body]).toEqual([401, { error: "unauthenticated" }]);
     const elsewhere = await call(service.url, "POST", copilotSessionTokenPath, { key: await issuer.sign(), origin: "https://elsewhere.example" });
     expect(elsewhere.status).toBe(401);
+  });
+
+  it("refuses a Member the Organization has not approved, and an Organization the Console does not know", async () => {
+    const stranger = await mint(service.url, "user_stranger");
+    expect([stranger.status, stranger.body]).toEqual([403, { error: "memberPendingApproval" }]);
+    const unknown = await mint(service.url, "user_member", `org_Unknown${run}`);
+    expect([unknown.status, unknown.body]).toEqual([403, { error: "clerkOrganizationNotLinked" }]);
+  });
+
+  it("never logs the Copilot End User ID nor the Member's Clerk IDs", async () => {
+    const { token } = (await mint(service.url)).body;
+    expect((await call(service.url, "GET", `/v1/assistants/${copilot.assistantID}/conversations`, { key: token, origin: consoleOrigin })).status).toBe(200);
+    const endUserID = copilotEndUserID(deriveKey(rootKey, copilotEndUserPurpose), member.organizationID, "user_member");
+    const output = JSON.stringify(logged);
+    expect(logged.length).toBeGreaterThan(0);
+    for (const identifier of [endUserID, "user_member", memberClerk]) {
+      expect(output).not.toContain(identifier);
+    }
   });
 
   it("answers copilotUnavailable when no Copilot is configured or the configured one is gone", async () => {

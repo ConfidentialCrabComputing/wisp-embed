@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { call, createTestAssistant, testDocument } from "../helpers/api.js";
+import { call, createTestAssistant, createTestKey, testDocument } from "../helpers/api.js";
 import { databaseURL, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
@@ -23,12 +23,12 @@ interface Stored {
   document: { name: string };
 }
 
-function replace(assistantID: string, name: string, ifUpdatedAt?: string) {
+function replace(assistantID: string, name: string, ifUpdatedAt?: string, key = stack.key) {
   let path = `/v1/assistants/${assistantID}`;
   if (ifUpdatedAt !== undefined) {
     path = `${path}?${new URLSearchParams({ ifUpdatedAt }).toString()}`;
   }
-  return call<Stored>(stack.service.url, "PUT", path, { key: stack.key, body: testDocument({ name }) });
+  return call<Stored>(stack.service.url, "PUT", path, { key, body: testDocument({ name }) });
 }
 
 describe("a conditional replace of an Assistant", () => {
@@ -52,6 +52,25 @@ describe("a conditional replace of an Assistant", () => {
     expect([first.status, first.body.updatedAt]).toEqual([200, "2999-01-01T00:00:00.001Z"]);
     const stale = await replace(created.assistantID, "Stale", ahead);
     expect(stale.status).toBe(409);
+  });
+
+  it("lets exactly one of two saves made at once over the same version through", async () => {
+    const created = (await createTestAssistant(stack.service.url, stack.key, testDocument({ name: "Shared" }))) as unknown as Stored;
+    const saves = await Promise.all(["Left", "Right"].map((name) => replace(created.assistantID, name, created.updatedAt)));
+    expect(saves.map((save) => save.status).sort()).toEqual([200, 409]);
+    const winner = saves.find((save) => save.status === 200);
+    const read = await call<Stored>(stack.service.url, "GET", `/v1/assistants/${created.assistantID}`, { key: stack.key });
+    expect(read.body.document.name).toBe(winner?.body.document.name);
+  });
+
+  it("answers 404, not 409, to a key that does not reach the Assistant, so a conflict reveals nothing", async () => {
+    const reached = (await createTestAssistant(stack.service.url, stack.key, testDocument())) as unknown as Stored;
+    const hidden = (await createTestAssistant(stack.service.url, stack.key, testDocument())) as unknown as Stored;
+    const scoped = await createTestKey(stack.service.url, stack.key, { name: "scoped", assistantIDs: [reached.assistantID] });
+    const stale = "2000-01-01T00:00:00.000Z";
+    const answer = await replace(hidden.assistantID, "Out of scope", stale, scoped.key);
+    expect([answer.status, answer.body]).toEqual([404, { error: "assistantNotFound" }]);
+    expect((await replace(reached.assistantID, "In scope", stale, scoped.key)).status).toBe(409);
   });
 
   it("answers 404 for an unknown Assistant and 400 for an unreadable condition", async () => {

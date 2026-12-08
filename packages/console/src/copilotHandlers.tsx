@@ -1,5 +1,5 @@
 import { useConversationClientTool } from "@usewisp/embed-react/useConversationClientTool";
-import type { Model } from "./assistantForm.js";
+import type { AssistantDocument, Model } from "./assistantForm.js";
 import type { Route } from "./consoleRoutes.js";
 import { documentIssues, toolIssues } from "./copilotProposalChecks.js";
 import {
@@ -43,6 +43,19 @@ function keyScope(assistantIDs: string[] | null): string {
     return "1 Assistant";
   }
   return `${assistantIDs.length} Assistants`;
+}
+
+function proposalFieldsOf(document: AssistantDocument) {
+  return {
+    name: document.name,
+    promptTemplate: document.prompt.template,
+    model: document.model,
+    clientTools: document.clientTools,
+    ...document.limits,
+    retentionMinutes: document.retentionMinutes,
+    allowedOrigins: document.allowedOrigins,
+    dictation: document.dictation,
+  };
 }
 
 function defaultModelOf(models: Model[]): string {
@@ -104,7 +117,10 @@ export function CopilotHandlers({
       "Assistant",
     );
     navigate({ view: "knowledgeBase", assistantID });
-    return { opened: assistant.document.name };
+    return {
+      opened: assistant.document.name,
+      assistant: { assistantID, ...proposalFieldsOf(assistant.document) },
+    };
   });
   useConversationClientTool(readUsageTool, async () => {
     const [usage, assistants] = await Promise.all([

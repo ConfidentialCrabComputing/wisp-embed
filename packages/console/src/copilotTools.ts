@@ -114,7 +114,7 @@ export const copilotToolDefinitions = [
   {
     name: openAssistantTool,
     description:
-      "Opens one Assistant in the editor of the Console. Use an assistantID exactly as listAssistants returns it.",
+      "Opens one Assistant in the editor of the Console and returns all its fields, with the names that proposeAssistantChanges takes. Use an assistantID exactly as listAssistants returns it.",
     parameters: {
       type: "object",
       properties: {

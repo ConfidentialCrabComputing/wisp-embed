@@ -92,8 +92,15 @@ describe("the Copilot's Client Tools", () => {
         },
       ],
     });
+    const { prompt, limits, ...rest } = support.document;
     expect(await tool("openAssistant")({ assistantID: "a1" })).toEqual({
       opened: support.document.name,
+      assistant: {
+        assistantID: "a1",
+        ...rest,
+        promptTemplate: prompt.template,
+        ...limits,
+      },
     });
     expect(navigate).toHaveBeenCalledWith({
       view: "knowledgeBase",

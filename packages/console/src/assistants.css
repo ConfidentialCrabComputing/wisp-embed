@@ -328,3 +328,6 @@ input[type="checkbox"]:checked {
   font-size: 14px;
   padding: 12px;
 }
+.editor > .message {
+  margin: 0 0 24px;
+}

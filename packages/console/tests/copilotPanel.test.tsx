@@ -10,6 +10,10 @@ import type { Message } from "@usewisp/embed-react/conversationStore";
 import type { ManagementAPI } from "../src/managementAPI.js";
 import { changedFields } from "../src/copilotProposals.js";
 import type { Proposal } from "../src/copilotProposals.js";
+import {
+  UnsavedEditsProvider,
+  useReportUnsavedEdits,
+} from "../src/unsavedEdits.js";
 import { assistant, document, models } from "./fixtures.js";
 
 const conversation = vi.hoisted(() => ({
@@ -293,6 +297,62 @@ describe("a proposal in the Copilot panel", () => {
     expect(conversation.sendContextualUpdate).toHaveBeenCalledWith(
       "Proposal p1 result: applied. The Member accepted it. The Assistant with assistantID a1 is saved.",
     );
+  });
+
+  it("saves nothing while the editor has unsaved changes, then saves once they are gone", async () => {
+    conversation.sendContextualUpdate.mockResolvedValue(undefined);
+    const replaceAssistant = vi.fn(() => ok(assistant()));
+    const proposal = waitingProposal();
+    conversation.messages = [proposalMessage(proposal.proposalID)];
+    const props = {
+      ...panelProps(),
+      proposals: [proposal],
+      api: () =>
+        ({
+          readAssistant: () => ok(assistant()),
+          replaceAssistant,
+        }) as unknown as ManagementAPI,
+    };
+    function Editor({ unsaved }: { unsaved: boolean }) {
+      useReportUnsavedEdits(unsaved);
+      return null;
+    }
+    function Screen({ unsaved }: { unsaved: boolean }) {
+      return (
+        <UnsavedEditsProvider>
+          <Editor unsaved={unsaved} />
+          <CopilotPanel {...props} />
+        </UnsavedEditsProvider>
+      );
+    }
+    const { rerender } = render(<Screen unsaved />);
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Accept" })),
+    );
+    expect(replaceAssistant).not.toHaveBeenCalled();
+    expect(conversation.sendContextualUpdate).not.toHaveBeenCalled();
+    expect(props.update).toHaveBeenCalledWith({
+      ...proposal,
+      problem:
+        "Nothing saved: the editor has unsaved changes. Save or discard them, then select Accept again.",
+    });
+    rerender(<Screen unsaved={false} />);
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Accept" })),
+    );
+    expect(replaceAssistant).toHaveBeenCalledTimes(1);
+    expect(props.update.mock.calls.at(-1)?.[0]).toMatchObject({
+      state: "applied",
+      problem: undefined,
+    });
+  });
+
+  it("shows why a waiting proposal saved nothing, and keeps its buttons", () => {
+    renderProposal(waitingProposal({ problem: "Nothing saved: unsaved." }));
+    expect(screen.getByRole("status").textContent).toBe(
+      "Nothing saved: unsaved.",
+    );
+    expect(screen.getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 
   it("saves nothing on Refuse and tells the Copilot", async () => {

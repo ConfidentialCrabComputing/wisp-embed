@@ -9,6 +9,7 @@ import { routePath } from "./consoleRoutes.js";
 import type { Route } from "./consoleRoutes.js";
 import { KnowledgeBaseScreen } from "./knowledgeBaseScreen.js";
 import { useOnRefresh } from "./refresh.js";
+import { useReportUnsavedEdits } from "./unsavedEdits.js";
 import {
   refusalMessage,
   uncertainCreate,
@@ -75,6 +76,8 @@ export function OrganizationWorkspace({
   }, [shownID, assistants, saving]);
 
   useOnRefresh(() => void reload(api, false));
+
+  useReportUnsavedEdits(!isUnchanged(selection));
 
   useEffect(() => {
     const fresh = freshAssistant(selection, assistants);

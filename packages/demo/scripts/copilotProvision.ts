@@ -32,7 +32,7 @@ export function copilotOrganization(
 }
 
 export function copilotAssistant(consoleOrigin: string, realModel: boolean) {
-  return copilotDocument(consoleOrigin, scriptedModel(realModel));
+  return copilotDocument([consoleOrigin], scriptedModel(realModel));
 }
 
 /*

@@ -5,6 +5,7 @@ import { applyProposal } from "./copilotProposals.js";
 import type { FieldChange, Proposal } from "./copilotProposals.js";
 import type { ManagementAPI } from "./managementAPI.js";
 import { useRefresh } from "./refresh.js";
+import { useHasUnsavedEdits } from "./unsavedEdits.js";
 
 export interface ProposalDecisions {
   api: () => ManagementAPI;
@@ -46,6 +47,9 @@ const stateLabels: Record<Proposal["state"], string> = {
   failed: "Not saved.",
 };
 
+const unsavedEditsProblem =
+  "Nothing saved: the editor has unsaved changes. Save or discard them, then select Accept again.";
+
 /*
  * Applies or refuses a proposal once, on the Member's click only, then tells
  * the Copilot the result with a Contextual Update. A second click on the
@@ -58,19 +62,28 @@ export function useProposalDecision({
 }: ProposalDecisions): Decide {
   const { sendContextualUpdate } = useConversation();
   const refresh = useRefresh();
+  const hasUnsavedEdits = useHasUnsavedEdits();
   const decided = useRef(new Set<string>());
 
   async function decide(proposal: Proposal, accepted: boolean): Promise<void> {
-    let result: Proposal = { ...proposal, state: "refused" };
+    let result: Proposal = {
+      ...proposal,
+      state: "refused",
+      problem: undefined,
+    };
     let assistantID = proposal.assistantID;
     if (accepted) {
-      update({ ...proposal, state: "applying" });
+      update({ ...proposal, state: "applying", problem: undefined });
       const decision = await applyProposal(api(), proposal).catch(() => ({
         state: "failed" as const,
         problem: "The Console could not reach the service.",
         assistantID: undefined,
       }));
-      result = { ...proposal, ...decision };
+      result = {
+        ...proposal,
+        state: decision.state,
+        problem: decision.problem,
+      };
       assistantID = decision.assistantID ?? assistantID;
     }
     update(result);
@@ -85,6 +98,10 @@ export function useProposalDecision({
 
   return (proposal, accepted) => {
     if (decided.current.has(proposal.proposalID)) {
+      return;
+    }
+    if (accepted && hasUnsavedEdits()) {
+      update({ ...proposal, problem: unsavedEditsProblem });
       return;
     }
     decided.current.add(proposal.proposalID);
@@ -143,6 +160,11 @@ export function ProposalCard({
           <summary>Client Tools after the change</summary>
           <pre>{JSON.stringify(proposal.after.clientTools, null, 2)}</pre>
         </details>
+      )}
+      {proposal.state === "waiting" && proposal.problem && (
+        <p className="copilot-proposal-state" role="status">
+          {proposal.problem}
+        </p>
       )}
       {proposal.state === "waiting" && (
         <div className="copilot-proposal-actions">

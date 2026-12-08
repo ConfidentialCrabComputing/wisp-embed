@@ -307,6 +307,22 @@ describe("the Copilot's proposals", () => {
     expect(replaceAssistant).not.toHaveBeenCalled();
   });
 
+  it("keeps a stored name the proposal does not change", async () => {
+    const { tool, propose } = renderHandlers({
+      listModels: () => ok(models),
+      readAssistant: () =>
+        ok(assistant({ document: { ...document, name: " Support " } })),
+    });
+    await tool("proposeAssistantChanges")({
+      assistantID: "a1",
+      dictation: false,
+    });
+    expect(propose.mock.calls[0]?.[0]).toMatchObject({
+      after: { name: " Support " },
+      changes: [{ label: "Dictation", before: "On", after: "Off" }],
+    });
+  });
+
   it("refuses a proposal that changes nothing", async () => {
     const { tool, propose } = renderHandlers({
       listModels: () => ok(models),

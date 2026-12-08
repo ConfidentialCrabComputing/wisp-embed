@@ -28,7 +28,7 @@ async function templateOf(assistantID: string): Promise<{ template: string; allo
 
 describe("the Console Copilot setup", () => {
   it("creates the Copilot for the Console's origin and names both IDs for the service", async () => {
-    const setup = await provisionCopilot(server, { consoleOrigin, model: "fake-model" });
+    const setup = await provisionCopilot(server, { consoleOrigins: [consoleOrigin], model: "fake-model" });
     expect(setup).toEqual({ organizationID: stack.organization.organizationID, assistantID: expect.any(String), created: true });
     const stored = await templateOf(setup.assistantID);
     expect(stored.template.startsWith(copilotMarker)).toBe(true);
@@ -36,23 +36,23 @@ describe("the Console Copilot setup", () => {
     expect(stored.tools).toEqual(["navigate", "listAssistants", "openAssistant", "readUsage", "listAPIKeys", "proposeAssistant", "proposeAssistantChanges"]);
   });
 
-  it("replaces the Copilot whose ID is given, for a new Console origin", async () => {
-    const first = await provisionCopilot(server, { consoleOrigin, model: "fake-model" });
-    const again = await provisionCopilot(server, { consoleOrigin: "https://console.usewisp.io", assistantID: first.assistantID, model: "fake-model" });
+  it("replaces the Copilot whose ID is given, for several Console origins", async () => {
+    const first = await provisionCopilot(server, { consoleOrigins: [consoleOrigin], model: "fake-model" });
+    const again = await provisionCopilot(server, { consoleOrigins: [consoleOrigin, "https://console.usewisp.io"], assistantID: first.assistantID, model: "fake-model" });
     expect(again).toEqual({ organizationID: stack.organization.organizationID, assistantID: first.assistantID, created: false });
-    expect((await templateOf(first.assistantID)).allowedOrigins).toEqual(["https://console.usewisp.io"]);
+    expect((await templateOf(first.assistantID)).allowedOrigins).toEqual([consoleOrigin, "https://console.usewisp.io"]);
   });
 
   it("keeps the Copilot's model when a replacement names none", async () => {
-    const first = await provisionCopilot(server, { consoleOrigin, model: "fake-other" });
-    await provisionCopilot(server, { consoleOrigin, assistantID: first.assistantID });
+    const first = await provisionCopilot(server, { consoleOrigins: [consoleOrigin], model: "fake-other" });
+    await provisionCopilot(server, { consoleOrigins: [consoleOrigin], assistantID: first.assistantID });
     const read = await call<{ document: { model: string } }>(stack.service.url, "GET", `/v1/assistants/${first.assistantID}`, { key: stack.key });
     expect(read.body.document.model).toBe("fake-other");
   });
 
   it("refuses to replace an Assistant that is not a Copilot", async () => {
     const other = await createTestAssistant(stack.service.url, stack.key);
-    await expect(provisionCopilot(server, { consoleOrigin, assistantID: other.assistantID, model: "fake-model" })).rejects.toThrow(`The Assistant ${other.assistantID} is not a Console Copilot`);
+    await expect(provisionCopilot(server, { consoleOrigins: [consoleOrigin], assistantID: other.assistantID, model: "fake-model" })).rejects.toThrow(`The Assistant ${other.assistantID} is not a Console Copilot`);
     expect((await templateOf(other.assistantID)).template.startsWith(copilotMarker)).toBe(false);
   });
 });

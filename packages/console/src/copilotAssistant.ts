@@ -25,7 +25,7 @@ export const copilotPrompt = `${copilotMarker}, the assistant inside the Wisp Em
 - A Contextual Update tells you which page the Member has open.`;
 
 export function copilotDocument(
-  consoleOrigin: string,
+  consoleOrigins: string[],
   model: string | undefined,
 ) {
   return {
@@ -34,7 +34,7 @@ export function copilotDocument(
     model,
     limits: { tokensPerEndUserPerDay: 2_000_000, concurrentTurnsPerEndUser: 2 },
     retentionMinutes: 60 * 24,
-    allowedOrigins: [consoleOrigin],
+    allowedOrigins: consoleOrigins,
     dictation: false,
     clientTools: copilotToolDefinitions,
   };

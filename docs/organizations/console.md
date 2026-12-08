@@ -34,6 +34,7 @@ The Copilot never saves by itself:
 - Each change comes as a card in the chat, with each field before and after it. Read the card, then select **Accept** or **Refuse**. Nothing is saved before **Accept**.
 - A card acts once. The card then says the result: saved, refused, or not saved and why.
 - If the Assistant changed after the card was made, **Accept** saves nothing and says so. Ask the Copilot again. The Console checks just before it saves, so a save by another Member in that same instant can still be lost: the last save wins, as in the editor.
+- While the editor has unsaved changes, **Accept** saves nothing and says so, so that a later save of the editor does not write over the accepted change. Save or discard your changes, then select **Accept** again.
 - The Copilot cannot delete anything, and cannot touch API keys, Members, the enrollment key or the Knowledge Base.
 
 Its tools run in your browser with your own rights, so it reads and changes only what you can. What you write and what its tools read go into a Conversation of Wisp's own Organization, and to the model through wisp-proxy, like any Conversation. See [the guarantee](guarantee.md#the-console-copilot).

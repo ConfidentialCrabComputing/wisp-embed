@@ -27,6 +27,7 @@ import { MembersScreen } from "./membersScreen.js";
 import { OperatorConsole } from "./operatorConsole.js";
 import { OrganizationConsole } from "./organizationConsole.js";
 import { RefreshProvider } from "./refresh.js";
+import { UnsavedEditsProvider } from "./unsavedEdits.js";
 import { Splash } from "./splash.js";
 
 export const memberTokenTemplate = "wisp-embed-console";
@@ -330,24 +331,26 @@ function SignedInConsole({
   }
   return (
     <RefreshProvider>
-      {splashStep !== undefined && <Splash step={splashStep} />}
-      <div
-        className="console"
-        data-bar={restricted || undefined}
-        hidden={splashStep !== undefined}
-      >
-        {!restricted && (
-          <ConsoleSidebar
-            route={route}
-            navigate={navigate}
-            operator={operator}
-            assistantSlot={setAssistantSlot}
-          />
-        )}
-        <main className="console-main">
-          <div className="console-content-card">{content}</div>
-        </main>
-      </div>
+      <UnsavedEditsProvider>
+        {splashStep !== undefined && <Splash step={splashStep} />}
+        <div
+          className="console"
+          data-bar={restricted || undefined}
+          hidden={splashStep !== undefined}
+        >
+          {!restricted && (
+            <ConsoleSidebar
+              route={route}
+              navigate={navigate}
+              operator={operator}
+              assistantSlot={setAssistantSlot}
+            />
+          )}
+          <main className="console-main">
+            <div className="console-content-card">{content}</div>
+          </main>
+        </div>
+      </UnsavedEditsProvider>
     </RefreshProvider>
   );
 }

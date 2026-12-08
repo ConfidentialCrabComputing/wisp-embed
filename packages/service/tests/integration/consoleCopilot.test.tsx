@@ -43,7 +43,7 @@ beforeAll(async () => {
   clerk.organizationID = service.clerkOrganizationID;
   clerk.getToken = () => service.memberToken(clerk.organizationID);
   const wisp = await createTestOrganization(service.stack.service.url, "Wisp");
-  copilotAssistantID = (await createTestAssistant(service.stack.service.url, wisp.apiKey.key, copilotDocument(consoleOrigin, "fake-model") as unknown as Record<string, unknown>)).assistantID;
+  copilotAssistantID = (await createTestAssistant(service.stack.service.url, wisp.apiKey.key, copilotDocument([consoleOrigin], "fake-model") as unknown as Record<string, unknown>)).assistantID;
   copilotService = await startTestService(serviceConfig(service.stack.fake, { memberAuth: memberAuthConfig(service.issuer.jwksURL), copilot: { organizationID: wisp.organizationID, assistantID: copilotAssistantID } }));
   service.stack.fake.set({
     responder: (request) => {

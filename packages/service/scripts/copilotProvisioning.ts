@@ -2,7 +2,7 @@ import { copilotDocument, copilotMarker } from "@wisp-embed/console/copilotAssis
 import type { ServerClient } from "@usewisp/embed-server/serverClient";
 
 export interface CopilotSetupOptions {
-  consoleOrigin: string;
+  consoleOrigins: string[];
   assistantID?: string;
   model?: string;
 }
@@ -34,7 +34,7 @@ async function answerOf<T>(server: ServerClient, method: string, path: string, e
 export async function provisionCopilot(server: ServerClient, options: CopilotSetupOptions): Promise<CopilotSetup> {
   const { organizationID } = await answerOf<{ organizationID: string }>(server, "GET", "/v1/organization", 200);
   if (options.assistantID === undefined) {
-    const created = await answerOf<{ assistantID: string }>(server, "POST", "/v1/assistants", 201, copilotDocument(options.consoleOrigin, options.model));
+    const created = await answerOf<{ assistantID: string }>(server, "POST", "/v1/assistants", 201, copilotDocument(options.consoleOrigins, options.model));
     return { organizationID, assistantID: created.assistantID, created: true };
   }
   const path = `/v1/assistants/${encodeURIComponent(options.assistantID)}`;
@@ -42,6 +42,6 @@ export async function provisionCopilot(server: ServerClient, options: CopilotSet
   if (!existing.document.prompt.template.startsWith(copilotMarker)) {
     throw new Error(`The Assistant ${options.assistantID} is not a Console Copilot: nothing was replaced`);
   }
-  await answerOf(server, "PUT", path, 200, copilotDocument(options.consoleOrigin, options.model ?? existing.document.model));
+  await answerOf(server, "PUT", path, 200, copilotDocument(options.consoleOrigins, options.model ?? existing.document.model));
   return { organizationID, assistantID: options.assistantID, created: false };
 }

@@ -6,7 +6,7 @@ import {
   proposedDocument,
 } from "../src/copilotProposals.js";
 import type { Proposal } from "../src/copilotProposals.js";
-import { checkedDocument } from "../src/copilotProposalChecks.js";
+import { documentIssues } from "../src/copilotProposalChecks.js";
 import { decisionUpdate } from "../src/copilotProposalCard.js";
 import type { ManagementAPI } from "../src/managementAPI.js";
 import { assistant, document, models } from "./fixtures.js";
@@ -48,10 +48,7 @@ describe("a proposed Assistant document", () => {
       dictation: false,
     });
     expect(created.limits.tokensPerEndUserPerDay).toBe(100000);
-    expect(checkedDocument(created, models)).toEqual({
-      document: created,
-      issues: [],
-    });
+    expect(documentIssues(created, models)).toEqual([]);
   });
 
   it("changes only the given fields of an Assistant", () => {
@@ -91,7 +88,7 @@ describe("a proposed Assistant document", () => {
       model: "gone-model",
       clientTools: [{ name: "", description: "x", parameters: [] }],
     });
-    const { issues } = checkedDocument(wrong, models);
+    const issues = documentIssues(wrong, models);
     const paths = issues.map((issue) => issue.path);
     expect(paths).toEqual(
       expect.arrayContaining([
@@ -113,7 +110,7 @@ describe("a proposed Assistant document", () => {
       allowedOrigins: ["example.com", "https://a.example", "https://a.example"],
       clientTools: [document.clientTools[0], document.clientTools[0]],
     });
-    expect(checkedDocument(wrong, models).issues).toEqual([
+    expect(documentIssues(wrong, models)).toEqual([
       { path: "promptTemplate", message: "Enter a prompt template." },
       {
         path: "allowedOrigins",
@@ -127,7 +124,7 @@ describe("a proposed Assistant document", () => {
       promptTemplate: "Hello {{ name }}",
       allowedOrigins: ["http://localhost:5173"],
     });
-    expect(checkedDocument(stray, models).issues).toEqual([
+    expect(documentIssues(stray, models)).toEqual([
       {
         path: "promptTemplate",
         message: "A slot is written {{variableName}}.",
@@ -135,24 +132,47 @@ describe("a proposed Assistant document", () => {
     ]);
     const many = Array.from({ length: 51 }, (_, index) => `{{v${index}}}`);
     expect(
-      checkedDocument(
+      documentIssues(
         proposedDocument(document, { promptTemplate: many.join(" ") }),
         models,
-      ).issues,
+      ),
     ).toEqual([
       { path: "promptTemplate", message: "Use 50 Prompt Variables or fewer." },
     ]);
   });
 
-  it("gives back the document as the Console saves it", () => {
-    const padded = proposedDocument(document, {
-      name: "  Support v2  ",
-      clientTools: [{ ...document.clientTools[0], name: " getBalance " }],
+  it("refuses JSON Schema keywords the service does not check, and sizes past its limits", () => {
+    const tool = (parameters: Record<string, unknown>) => ({
+      name: "findOrder",
+      description: "Finds an order",
+      parameters,
     });
-    const { document: saved, issues } = checkedDocument(padded, models);
-    expect(issues).toEqual([]);
-    expect(saved.name).toBe("Support v2");
-    expect(saved.clientTools[0]?.name).toBe("getBalance");
+    const wrong = proposedDocument(document, {
+      promptTemplate: "x".repeat(32 * 1024 + 1),
+      clientTools: [
+        tool({
+          type: "object",
+          properties: {
+            contains: { type: "string" },
+            tags: { type: "array", uniqueItems: true, items: { $ref: "#/x" } },
+          },
+        }),
+        tool({ type: "object", description: "y".repeat(16 * 1024) }),
+      ],
+    });
+    expect(documentIssues(wrong, models)).toEqual([
+      { path: "promptTemplate", message: "The template is longer than 32 KB." },
+      {
+        path: "clientTools.0.parameters",
+        message:
+          "The service does not check uniqueItems, $ref. Write the schema without it.",
+      },
+      {
+        path: "clientTools.1.parameters",
+        message: "The parameters are longer than 16 KB.",
+      },
+      { path: "clientTools", message: "A tool name is listed twice." },
+    ]);
   });
 });
 

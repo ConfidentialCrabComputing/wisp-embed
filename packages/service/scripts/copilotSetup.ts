@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createServerClient } from "@usewisp/embed-server/serverClient";
 import { provisionCopilot } from "./copilotProvisioning.js";
 
-const usage = "pnpm --filter @wisp-embed/service copilot:setup --service <url> --console-origin <origin> --api-key-file <file> [--assistant-id <id>] [--model <modelID>] [--verification off]";
+const usage = "pnpm --filter @wisp-embed/service copilot:setup --service <url> --console-origins <origin[,origin]> --api-key-file <file> [--assistant-id <id>] [--model <modelID>] [--verification off]";
 
 function argument(flag: string): string | undefined {
   const index = process.argv.indexOf(flag);
@@ -39,7 +39,7 @@ async function main(): Promise<void> {
   const apiKey = readFileSync(required("--api-key-file"), "utf8").trim();
   const server = createServerClient({ serviceURL, apiKey, verification: verificationOf(serviceURL) });
   try {
-    const setup = await provisionCopilot(server, { consoleOrigin: required("--console-origin"), assistantID: argument("--assistant-id"), model: argument("--model") });
+    const setup = await provisionCopilot(server, { consoleOrigins: required("--console-origins").split(",").map((origin) => origin.trim()), assistantID: argument("--assistant-id"), model: argument("--model") });
     let action = "Replaced";
     if (setup.created) {
       action = "Created";

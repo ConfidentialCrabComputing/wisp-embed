@@ -1,8 +1,16 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 import type { Route } from "../src/consoleRoutes.js";
+import { models } from "./fixtures.js";
 
 interface ProviderProps {
   getSessionToken: () => Promise<SessionToken>;
@@ -16,6 +24,8 @@ const conversation = vi.hoisted(() => ({
   conversationID: undefined as string | undefined,
   startSession: vi.fn(),
   sendContextualUpdate: vi.fn(async () => undefined),
+  messages: [] as unknown[],
+  tools: new Map<string, (args: Record<string, unknown>) => unknown>(),
 }));
 
 vi.mock("@usewisp/embed-react/conversationProvider", () => ({
@@ -29,7 +39,7 @@ vi.mock("@usewisp/embed-react/conversationProvider", () => ({
 vi.mock("@usewisp/embed-react/useConversation", () => ({
   useConversation: () => ({
     status: "connected",
-    messages: [],
+    messages: conversation.messages,
     reply: "",
     isReplying: false,
     conversationID: conversation.conversationID,
@@ -40,7 +50,12 @@ vi.mock("@usewisp/embed-react/useConversation", () => ({
 }));
 
 vi.mock("@usewisp/embed-react/useConversationClientTool", () => ({
-  useConversationClientTool: () => undefined,
+  useConversationClientTool: (
+    name: string,
+    handler: (args: Record<string, unknown>) => unknown,
+  ) => {
+    conversation.tools.set(name, handler);
+  },
 }));
 
 Element.prototype.scrollIntoView = () => undefined;
@@ -54,6 +69,8 @@ afterEach(() => {
   conversation.conversationID = undefined;
   conversation.startSession.mockReset();
   conversation.sendContextualUpdate.mockClear();
+  conversation.messages = [];
+  conversation.tools.clear();
 });
 
 function managementClient(request = vi.fn()) {
@@ -199,5 +216,55 @@ describe("the Console Copilot", () => {
     renderCopilot();
     openCopilot();
     expect(conversation.sendContextualUpdate).not.toHaveBeenCalled();
+  });
+
+  it("keeps each proposal of the Copilot's tools and shows the Member's decision on its card", async () => {
+    const request = vi.fn(async () => Response.json({ models }));
+    const { showRoute } = renderCopilot(vi.fn(), request);
+    openCopilot();
+    const propose = conversation.tools.get("proposeAssistant");
+    if (!propose) {
+      throw new Error("proposeAssistant is not registered");
+    }
+    const answer = (await act(async () =>
+      propose({ name: "Orders", promptTemplate: "You answer about orders." }),
+    )) as { proposalID: string };
+    conversation.messages = [
+      {
+        key: "t1",
+        role: "tools",
+        text: "",
+        outstanding: false,
+        calls: [
+          {
+            callID: "c1",
+            name: "proposeAssistant",
+            arguments: {},
+            outcome: { status: "ok", result: answer },
+          },
+        ],
+      },
+    ];
+    showRoute({ view: "assistants" });
+    const card = screen.getByRole("region", {
+      name: 'Create the Assistant "Orders"?',
+    });
+    await act(async () =>
+      fireEvent.click(within(card).getByRole("button", { name: "Refuse" })),
+    );
+    expect(within(card).getByRole("status").textContent).toBe(
+      "Refused. Nothing changed. ",
+    );
+    expect(within(card).queryByRole("button")).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the Copilot settings", () => {
+  it("turn the Copilot on only with an Assistant ID", async () => {
+    const { copilotSettings } = await import("../src/copilot.js");
+    expect(copilotSettings(undefined)).toBeUndefined();
+    expect(copilotSettings("")).toBeUndefined();
+    expect(copilotSettings("a1")).toEqual({ assistantID: "a1" });
   });
 });

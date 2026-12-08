@@ -1,5 +1,5 @@
 ---
-description: "A tour of the Console: what each screen does, the Copilot and its confirmations, what a Member can and cannot do there, and the three waiting screens you may meet."
+description: "A tour of the Console: each screen, the Copilot and its confirmations, what a Member can and cannot do, and the three waiting screens you may meet."
 sidebar_label: "The Console"
 ---
 

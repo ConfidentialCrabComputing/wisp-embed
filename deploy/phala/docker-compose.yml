@@ -17,6 +17,7 @@ services:
   wisp-embed:
     image: __IMAGE__
     restart: always
+    pids_limit: 512
     ports:
       - "80:8787"
     environment:

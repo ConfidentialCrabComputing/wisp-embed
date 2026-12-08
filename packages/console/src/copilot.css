@@ -84,6 +84,7 @@
   border-radius: 16px;
   display: grid;
   gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
   padding: 12px 14px;
 }
 .copilot-proposal h3 {

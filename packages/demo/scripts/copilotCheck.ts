@@ -127,6 +127,46 @@ assert.deepEqual(
   [{ name: "openAssistant", args: { assistantID: "a-1" } }],
   "a partial name finds the Assistant",
 );
+const addTool = "Add a tool trackOrder to the Tallyfox assistant";
+assert.deepEqual(
+  callsFor(addTool),
+  [{ name: "listAssistants", args: {} }],
+  "adding a tool starts by listing the Assistants, not by creating one",
+);
+assert.deepEqual(
+  callsFor(addTool, [{ name: "listAssistants", result: { assistants } }]),
+  [{ name: "openAssistant", args: { assistantID: "a-1" } }],
+  "adding a tool reads the Assistant before it proposes",
+);
+const existingTool = {
+  name: "findInvoices",
+  description: "Finds invoices",
+  parameters: { type: "object" },
+  timeoutSeconds: 30,
+};
+const proposedTools = callsFor(addTool, [
+  {
+    name: "openAssistant",
+    result: {
+      opened: "Tallyfox in-app assistant",
+      assistant: { assistantID: "a-1", clientTools: [existingTool] },
+    },
+  },
+]);
+assert.equal(proposedTools[0]?.name, "proposeAssistantChanges");
+const proposedArgs = proposedTools[0]?.args as {
+  clientTools: { name: string }[];
+};
+assert.deepEqual(
+  proposedArgs.clientTools.map((tool) => tool.name),
+  ["findInvoices", "trackOrder"],
+  "adding a tool keeps the tools the Assistant has",
+);
+assert.deepEqual(
+  proposedArgs.clientTools[0],
+  existingTool,
+  "an existing tool goes back unchanged",
+);
 const unknown = copilotResponder(
   said("Open the Zebra assistant", [
     { name: "listAssistants", result: { assistants } },

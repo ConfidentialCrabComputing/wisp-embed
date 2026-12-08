@@ -42,6 +42,8 @@ const asksOpen =
 const asksAssistants = /assistants?/i;
 const asksCreate = /\b(create|new|add|cr[ée]e|ajoute)\b/i;
 const asksRename = /\b(?:rename|renomme)\b(.*?)\b(?:to|en)\s+"?([^"]+?)"?\s*$/i;
+const asksAddTool =
+  /\b(?:add|ajoute)\b.*?\btool\s+"?([A-Za-z0-9_-]{1,64})"?(.*)$/i;
 const namedCreate = /\b(?:named|called|nomm[ée])\s+"?([^"]+?)"?\s*$/i;
 const greets = /^(hi|hello|hey|bonjour|salut)\b/i;
 
@@ -123,6 +125,43 @@ function namedAssistant(
   return best;
 }
 
+interface OpenedAssistant {
+  opened: string;
+  assistant: { assistantID: string; clientTools: unknown[] };
+}
+
+function newTool(name: string) {
+  return {
+    name,
+    description: `Runs ${name} in the app for the signed-in user.`,
+    parameters: {
+      type: "object",
+      properties: { orderID: { type: "string" } },
+      required: ["orderID"],
+      additionalProperties: false,
+    },
+    timeoutSeconds: 20,
+  };
+}
+
+function openedAnswered(
+  request: ChatRequest,
+  opened: OpenedAssistant,
+): Frame[] {
+  const added = asksAddTool.exec(question(request));
+  if (!added?.[1]) {
+    return streamed(`${opened.opened} is open in the editor.`);
+  }
+  return toolCall(
+    proposeAssistantChangesTool,
+    {
+      assistantID: opened.assistant.assistantID,
+      clientTools: [...opened.assistant.clientTools, newTool(added[1])],
+    },
+    `${opened.opened} has ${counted(opened.assistant.clientTools.length, "Client Tool")}. I'll propose to keep them and add ${added[1]}. `,
+  );
+}
+
 interface ProposalAnswer {
   state: string;
   issues?: { path: string; message: string }[];
@@ -145,6 +184,18 @@ function assistantsAnswered(
   assistants: ListedAssistant[],
 ): Frame[] {
   const lines: string[] = [];
+  const added = asksAddTool.exec(question(request));
+  if (added) {
+    const found = namedAssistant(added[2] ?? "", assistants);
+    if (found) {
+      return toolCall(
+        openAssistantTool,
+        { assistantID: found.assistantID },
+        `I'll read ${found.name} first. `,
+      );
+    }
+    lines.push("No Assistant has that name.");
+  }
   const rename = asksRename.exec(question(request));
   if (rename?.[2]) {
     const found = namedAssistant(rename[1] ?? "", assistants);
@@ -157,7 +208,7 @@ function assistantsAnswered(
     }
     lines.push("No Assistant has that name.");
   }
-  if (!rename && asksOpen.test(question(request))) {
+  if (!rename && !added && asksOpen.test(question(request))) {
     const found = namedAssistant(question(request), assistants);
     if (found) {
       return toolCall(
@@ -207,9 +258,7 @@ function roundAnswered(request: ChatRequest, rounds: RoundResult[]): Frame[] {
       answers.push(keysAnswer(resultOf<{ keys: ListedKey[] }>(round).keys));
     }
     if (round.name === openAssistantTool) {
-      answers.push(
-        `${resultOf<{ opened: string }>(round).opened} is open in the editor.`,
-      );
+      return openedAnswered(request, resultOf<OpenedAssistant>(round));
     }
   }
   if (answers.length === 0) {
@@ -239,9 +288,10 @@ function withPage(name: string, page: string, request: ChatRequest): Frame[] {
 /*
  * Plays the model of the Console Copilot in the local demo, by keyword. A
  * results Turn answers from the round it closes. A message Turn picks the
- * Members page, the usage, the API keys, a new Assistant, then the
- * Assistants (to open or rename one), and otherwise says what the Copilot
- * can do.
+ * Members page, the usage, the API keys, a new Client Tool (read the
+ * Assistant, then propose its tools with the new one), a new Assistant, then
+ * the Assistants (to open or rename one), and otherwise says what the
+ * Copilot can do.
  */
 export function copilotResponder(request: ChatRequest): Frame[] {
   if (request.messages.at(-1)?.role === "tool") {
@@ -256,6 +306,9 @@ export function copilotResponder(request: ChatRequest): Frame[] {
   }
   if (asksKeys.test(text)) {
     return withPage(listAPIKeysTool, "apiKeys", request);
+  }
+  if (asksAddTool.test(text)) {
+    return toolCall(listAssistantsTool, {});
   }
   if (
     asksCreate.test(text) &&

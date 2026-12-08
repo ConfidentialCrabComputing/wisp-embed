@@ -221,6 +221,7 @@ function failureOf(outcome: Outcome<unknown>): string {
 export interface Decision {
   state: "applied" | "stale" | "uncertain" | "failed";
   assistantID?: string;
+  updatedAt?: string;
   problem?: string;
 }
 
@@ -240,7 +241,11 @@ export async function applyProposal(
     if (created.kind !== "ok") {
       return notSaved(created);
     }
-    return { state: "applied", assistantID: created.value.assistantID };
+    return {
+      state: "applied",
+      assistantID: created.value.assistantID,
+      updatedAt: created.value.updatedAt,
+    };
   }
   const saved = await api.replaceAssistant(
     proposal.assistantID,
@@ -253,5 +258,9 @@ export async function applyProposal(
   if (saved.kind !== "ok") {
     return notSaved(saved);
   }
-  return { state: "applied", assistantID: proposal.assistantID };
+  return {
+    state: "applied",
+    assistantID: proposal.assistantID,
+    updatedAt: saved.value.updatedAt,
+  };
 }

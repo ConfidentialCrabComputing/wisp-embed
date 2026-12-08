@@ -23,6 +23,7 @@ import type { CopilotSettings } from "./copilot.js";
 import { routeFor, routePath, useRoute } from "./consoleRoutes.js";
 import { useMemberNames } from "./memberNames.js";
 import type { PanelSide } from "./copilotPanel.js";
+import { useMediaQuery } from "./mediaQuery.js";
 import { usePageSlide, useSlideHold } from "./pageSlide.js";
 import { createManagementAPI } from "./managementAPI.js";
 import { MembersScreen } from "./membersScreen.js";
@@ -124,6 +125,7 @@ function SignedInConsole({
   const [copilotKeptFor, setCopilotKeptFor] = useState<string>();
   const [menuChoice, setMenuChoice] = useState(false);
   const [copilotMenuNarrow, setCopilotMenuNarrow] = useState(true);
+  const floatingCopilot = useMediaQuery("(max-width: 799px)");
   if (copilotKeptFor !== undefined && copilotKeptFor !== organizationID) {
     setCopilotKeptFor(undefined);
     setCopilotOpenFor(undefined);
@@ -371,6 +373,7 @@ function SignedInConsole({
   const opened = !operator && !restricted;
   const copilotShown = (opened && copilot) || undefined;
   const copilotOpen = copilotShown !== undefined && copilotHere;
+  const copilotCovers = copilotOpen && floatingCopilot;
   let splashStep: number | undefined = undefined;
   if (opened && checked !== organizationID) {
     splashStep = 1;
@@ -397,14 +400,17 @@ function SignedInConsole({
               assistantSlot={setAssistantSlot}
               narrow={menuNarrow}
               moving={menuMotion.held === true}
+              covered={copilotCovers}
               onToggleNarrow={() => {
                 measure();
+                releaseExit();
                 holdMenu(true);
                 setMenuChoice(!menuNarrow);
                 setCopilotMenuNarrow(!menuNarrow);
               }}
               launcher={
-                copilotShown && (
+                copilotShown &&
+                splashStep === undefined && (
                   <CopilotLauncher
                     open={copilotOpen}
                     onToggle={toggleCopilot}
@@ -428,7 +434,11 @@ function SignedInConsole({
               onClose={toggleCopilot}
             />
           )}
-          <main className="console-main" data-slide="page">
+          <main
+            className="console-main"
+            data-slide="page"
+            inert={copilotCovers}
+          >
             <div className="console-content-card">{content}</div>
           </main>
         </div>

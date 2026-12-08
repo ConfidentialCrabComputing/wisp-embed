@@ -24,6 +24,7 @@ const conversation = vi.hoisted(() => ({
   isReplying: false,
   sendUserMessage: vi.fn(),
   sendContextualUpdate: vi.fn(),
+  endSession: vi.fn(),
 }));
 
 vi.mock("@usewisp/embed-react/useConversation", () => ({
@@ -34,6 +35,7 @@ vi.mock("@usewisp/embed-react/useConversation", () => ({
     isReplying: conversation.isReplying,
     conversationID: "c1",
     startSession: () => undefined,
+    endSession: conversation.endSession,
     sendUserMessage: conversation.sendUserMessage,
     sendContextualUpdate: conversation.sendContextualUpdate,
   }),
@@ -50,6 +52,7 @@ function panelProps() {
     api: () => ({}) as ManagementAPI,
     navigate: vi.fn(),
     update: vi.fn(),
+    remember: vi.fn(),
   };
 }
 
@@ -60,6 +63,7 @@ afterEach(() => {
   conversation.isReplying = false;
   conversation.sendUserMessage.mockReset();
   conversation.sendContextualUpdate.mockReset();
+  conversation.endSession.mockReset();
 });
 
 function composer(): HTMLTextAreaElement {
@@ -287,6 +291,53 @@ function offeredSuggestions() {
     .map((item) => item.textContent);
 }
 
+describe("the Copilot panel's announcements", () => {
+  it("announces the finished answer only, not the stream, the suggestions or the cards", () => {
+    conversation.messages = [
+      { key: "u1", role: "user", text: "Keys?", images: [] },
+      { key: "a1", role: "assistant", text: "You have **2** keys." },
+    ];
+    conversation.isReplying = true;
+    const { container, rerender } = render(
+      <CopilotPanel route={{ view: "apiKeys" }} {...panelProps()} />,
+    );
+    const live = container.querySelectorAll("[aria-live]");
+    expect(live).toHaveLength(1);
+    expect(live[0]?.textContent).toBe("");
+    conversation.isReplying = false;
+    rerender(<CopilotPanel route={{ view: "apiKeys" }} {...panelProps()} />);
+    expect(live[0]?.textContent).toBe(
+      "The Copilot answered: You have 2 keys.",
+    );
+    expect(
+      live[0]?.contains(screen.getByRole("list", { name: "Suggestions" })),
+    ).toBe(false);
+  });
+});
+
+describe("the Copilot panel's new conversation", () => {
+  it("offers a new Conversation once there is a message, and ends the current one", () => {
+    const { rerender } = render(
+      <CopilotPanel route={{ view: "usage" }} {...panelProps()} />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "New conversation" }),
+    ).toBeNull();
+    conversation.messages = [
+      { key: "u1", role: "user", text: "Hello", images: [] },
+      { key: "a1", role: "assistant", text: "", failure: "contextTooLong" },
+    ];
+    rerender(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    expect(
+      screen.getByText(
+        "This Conversation is too long. Select New conversation to start another one.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    expect(conversation.endSession).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the Copilot panel's follow-up questions", () => {
   it("offers the model's questions after its answer, with no tool line", () => {
     conversation.messages = [
@@ -491,7 +542,9 @@ describe("a proposal in the Copilot panel", () => {
 
   it("saves once on Accept, opens the Assistant and tells the Copilot", async () => {
     conversation.sendContextualUpdate.mockResolvedValue(undefined);
-    const replaceAssistant = vi.fn(() => ok(assistant()));
+    const replaceAssistant = vi.fn(() =>
+      ok(assistant({ updatedAt: "2026-01-05T00:00:00.000Z" })),
+    );
     const props = renderProposal(waitingProposal(), {
       readAssistant: () => ok(assistant()),
       replaceAssistant,
@@ -510,6 +563,10 @@ describe("a proposal in the Copilot panel", () => {
       view: "knowledgeBase",
       assistantID: "a1",
     });
+    expect(props.remember).toHaveBeenCalledWith(
+      "a1",
+      "2026-01-05T00:00:00.000Z",
+    );
     expect(conversation.sendContextualUpdate).toHaveBeenCalledTimes(1);
     expect(conversation.sendContextualUpdate).toHaveBeenCalledWith(
       "Proposal p1 result: applied. The Member accepted it. The Assistant with assistantID a1 is saved.",

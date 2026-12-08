@@ -223,7 +223,11 @@ describe("applying a proposal", () => {
       api,
       proposal({ assistantID: undefined, before: undefined }),
     );
-    expect(decision).toEqual({ state: "applied", assistantID: "a9" });
+    expect(decision).toEqual({
+      state: "applied",
+      assistantID: "a9",
+      updatedAt: "2026-01-02T00:00:00.000Z",
+    });
     expect(createAssistant).toHaveBeenCalledWith({
       ...document,
       name: "Support v2",
@@ -231,11 +235,14 @@ describe("applying a proposal", () => {
   });
 
   it("replaces an Assistant only over the version the proposal was made on", async () => {
-    const replaceAssistant = vi.fn(() => ok(assistant()));
+    const replaceAssistant = vi.fn(() =>
+      ok(assistant({ updatedAt: "2026-01-05T00:00:00.000Z" })),
+    );
     const api = { replaceAssistant } as unknown as ManagementAPI;
     expect(await applyProposal(api, proposal())).toEqual({
       state: "applied",
       assistantID: "a1",
+      updatedAt: "2026-01-05T00:00:00.000Z",
     });
     expect(replaceAssistant).toHaveBeenCalledWith(
       "a1",

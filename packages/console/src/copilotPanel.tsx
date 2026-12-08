@@ -51,11 +51,11 @@ const failureLabels: Record<string, string> = {
   modelFailed: "The model failed to answer. Try again.",
   turnExpired: "The answer took too long. Try again.",
   contextTooLong:
-    "This Conversation is too long. Close the Copilot to start a new one.",
+    "This Conversation is too long. Select New conversation to start another one.",
   knowledgeBaseUnavailable:
     "The Knowledge Base is unavailable right now. Try again in a moment.",
   conversationDeleted:
-    "This Conversation was deleted. Close the Copilot to start a new one.",
+    "This Conversation was deleted. Select New conversation to start another one.",
   interrupted: "This answer was interrupted.",
 };
 
@@ -157,6 +157,18 @@ function followUpsOf(messages: readonly Message[]): FollowUps | undefined {
   return undefined;
 }
 
+function lastAnswer(messages: readonly Message[]): string {
+  const asked = messages.findLastIndex((message) => message.role === "user");
+  const answers = messages
+    .slice(asked + 1)
+    .filter((message) => message.role !== "user" && message.text.trim());
+  const text = answers.at(-1)?.text;
+  if (!text) {
+    return "";
+  }
+  return `The Copilot answered: ${text.replace(/\*\*|`/g, "")}`;
+}
+
 interface SuggestionsProps {
   suggestions: string[];
   onPick: (text: string) => void;
@@ -213,6 +225,7 @@ export function CopilotPanel({
     isReplying,
     conversationID,
     startSession,
+    endSession,
     sendUserMessage,
   } = useConversation();
   const [draft, setDraft] = useState("");
@@ -251,6 +264,12 @@ export function CopilotPanel({
       suggestions = followUps.suggestions;
     }
     return suggestions.filter((suggestion) => suggestion !== asked?.text);
+  }
+
+  function startOver(): void {
+    setDraft("");
+    setProblem(undefined);
+    endSession();
   }
 
   function sendText(text: string): void {
@@ -301,16 +320,26 @@ export function CopilotPanel({
           <h2 id="copilot-title">Console Copilot</h2>
           <small>{status}</small>
         </span>
-        <button
-          type="button"
-          className="icon-button copilot-close"
-          aria-label="Close the Copilot"
-          onClick={onClose}
-        >
-          <img src={closeIcon} alt="" />
-        </button>
+        <span className="copilot-header-actions">
+          {messages.length > 0 && (
+            <button type="button" className="copilot-new" onClick={startOver}>
+              New conversation
+            </button>
+          )}
+          <button
+            type="button"
+            className="icon-button copilot-close"
+            aria-label="Close the Copilot"
+            onClick={onClose}
+          >
+            <img src={closeIcon} alt="" />
+          </button>
+        </span>
       </header>
-      <div className="copilot-messages" aria-live="polite">
+      <p className="visually-hidden" aria-live="polite">
+        {!isReplying && lastAnswer(messages)}
+      </p>
+      <div className="copilot-messages">
         {messages.length === 0 && !isReplying && (
           <Welcome route={route} onPick={sendText} />
         )}

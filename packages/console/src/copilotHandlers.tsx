@@ -1,5 +1,4 @@
 import { useConversationClientTool } from "@usewisp/embed-react/useConversationClientTool";
-import { useRef } from "react";
 import type { AssistantDocument, Model } from "./assistantForm.js";
 import type { Route } from "./consoleRoutes.js";
 import { documentIssues, toolIssues } from "./copilotProposalChecks.js";
@@ -26,6 +25,7 @@ export interface CopilotHandlersProps {
   api: () => ManagementAPI;
   navigate: (route: Route) => void;
   propose: (proposal: Proposal) => void;
+  readVersions: Map<string, string>;
 }
 
 type Offer = Omit<Proposal, "proposalID" | "state" | "changes">;
@@ -70,8 +70,8 @@ export function CopilotHandlers({
   api,
   navigate,
   propose,
+  readVersions,
 }: CopilotHandlersProps) {
-  const readVersions = useRef(new Map<string, string>());
   async function offer(proposal: Offer, models: Model[]) {
     const issues = documentIssues(proposal.after, models);
     if (issues.length > 0) {
@@ -119,7 +119,7 @@ export function CopilotHandlers({
       await api().readAssistant(assistantID),
       "Assistant",
     );
-    readVersions.current.set(assistantID, assistant.updatedAt);
+    readVersions.set(assistantID, assistant.updatedAt);
     navigate({ view: "knowledgeBase", assistantID });
     return {
       opened: assistant.document.name,
@@ -181,7 +181,7 @@ export function CopilotHandlers({
       api().listModels(),
     ]);
     const current = valueOf(assistant, "Assistant");
-    const read = readVersions.current.get(assistantID);
+    const read = readVersions.get(assistantID);
     if (read !== undefined && read !== current.updatedAt) {
       throw new Error(
         "The Assistant changed after you read it. Call openAssistant again and propose from what it returns.",

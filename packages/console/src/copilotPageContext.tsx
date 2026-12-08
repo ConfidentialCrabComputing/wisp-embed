@@ -12,8 +12,13 @@ const pageNames: Record<Exclude<Route["view"], "knowledgeBase">, string> = {
   operatorUsage: "the Operator's usage page",
 };
 
+const assistantIDPattern = /^[A-Za-z0-9_-]{1,200}$/;
+
 export function pageContext(route: Route): string {
   if (route.view === "knowledgeBase") {
+    if (!assistantIDPattern.test(route.assistantID)) {
+      return "The Member has the editor of an Assistant open, from a link that names no valid assistantID.";
+    }
     return `The Member has the editor of the Assistant with assistantID "${route.assistantID}" open.`;
   }
   return `The Member has ${pageNames[route.view]} open.`;

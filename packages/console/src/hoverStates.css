@@ -45,6 +45,10 @@ tbody tr:hover td {
 .copilot-close:hover {
   background: #2d2a27;
 }
+.copilot-new:hover {
+  background: #2d2a27;
+  color: #fdf9ef;
+}
 .copilot-proposal .quiet:hover {
   background: #3a3835;
 }

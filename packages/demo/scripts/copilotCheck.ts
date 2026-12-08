@@ -1,6 +1,7 @@
 /* Self-check of the Copilot's scripted model and provisioned documents: tsx scripts/copilotCheck.ts */
 import assert from "node:assert/strict";
 import { copilotMarker } from "../../console/src/copilotAssistant.js";
+import { pageSuggestions } from "../../console/src/copilotSuggestions.js";
 import { copilotAssistant, copilotOrganization } from "./copilotProvision.js";
 import { copilotResponder } from "./copilotResponder.js";
 import type { ChatRequest } from "../../service/tests/helpers/tools.js";
@@ -496,4 +497,21 @@ assert.equal(
   "",
   "the model writes nothing after its follow-up questions",
 );
+const pages = [
+  { view: "assistants" },
+  { view: "knowledgeBase", assistantID: "a-1" },
+  { view: "apiKeys" },
+  { view: "usage" },
+  { view: "members" },
+] as const;
+for (const page of pages) {
+  for (const suggestion of pageSuggestions(page).suggestions) {
+    const answer = copilotResponder(said(suggestion));
+    assert.ok(
+      callsOf(answer).length > 0 ||
+        !textOf(answer).startsWith("I can read your Assistants"),
+      `the scripted model answers the suggestion "${suggestion}"`,
+    );
+  }
+}
 console.log("copilot: ok");

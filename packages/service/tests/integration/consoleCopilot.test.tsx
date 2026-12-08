@@ -209,6 +209,19 @@ describe("the Console Copilot against the service", () => {
     expect(screen.queryAllByRole("region", { name: /^Change the Assistant/ }).length).toBe(cards);
   });
 
+  it("lets the Copilot propose again on an Assistant it read, after the Member accepted its first change", async () => {
+    await openConsole();
+    queuedCalls.push({ name: "openAssistant", args: { assistantID: service.stack.assistant.assistantID } });
+    await ask("Open it");
+    await settled(() => expect(copilotRequests.at(-1)).toContain("promptTemplate"), { timeout: 15_000 });
+    const first = await proposeRename("Accepted first");
+    await act(async () => fireEvent.click(within(first).getByRole("button", { name: "Accept" })));
+    await within(first).findByText(/^Saved\./, undefined, { timeout: 10_000 });
+    const second = await proposeRename("Proposed after");
+    expect(within(second).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(copilotRequests.some((request) => request.includes("changed after you read it"))).toBe(false);
+  });
+
   it("offers the model's follow-up questions after its answer, and the page's questions when the service refuses them", async () => {
     await openConsole();
     const offered = async (expected: string[]) => {

@@ -57,6 +57,13 @@ export function Copilot({
 }: CopilotProps) {
   const api = useRef<ManagementAPI>(undefined);
   const [proposals, setProposals] = useState<Proposal[]>([]);
+  const readVersions = useRef(new Map<string, string>());
+  const shown = useRef(false);
+  const isShown = leaving === undefined && !hidden;
+
+  useEffect(() => {
+    shown.current = isShown;
+  }, [isShown]);
 
   useEffect(() => {
     const client = createClient();
@@ -87,6 +94,19 @@ export function Copilot({
     return api.current;
   }
 
+  function navigateWhileShown(next: Route): void {
+    if (!shown.current) {
+      throw new Error(
+        "The Member closed the Copilot, so the page did not change.",
+      );
+    }
+    navigate(next);
+  }
+
+  function remember(assistantID: string, updatedAt: string): void {
+    readVersions.current.set(assistantID, updatedAt);
+  }
+
   function propose(proposal: Proposal): void {
     setProposals((current) => [...current, proposal]);
   }
@@ -110,7 +130,12 @@ export function Copilot({
       verification={verification}
       fetch={fetch}
     >
-      <CopilotHandlers api={currentAPI} navigate={navigate} propose={propose} />
+      <CopilotHandlers
+        api={currentAPI}
+        navigate={navigateWhileShown}
+        propose={propose}
+        readVersions={readVersions.current}
+      />
       <CopilotPageContext route={route} />
       <CopilotPanel
         route={route}
@@ -121,16 +146,25 @@ export function Copilot({
         api={currentAPI}
         navigate={navigate}
         update={update}
+        remember={remember}
       />
     </ConversationProvider>
   );
 }
 
-const shortcutKeys = (() => {
-  if (/Mac|iPhone|iPad/.test(navigator.userAgent)) {
-    return ["⌘", "J"];
+function pressedJ(event: KeyboardEvent): boolean {
+  const key = event.key.toLowerCase();
+  if (/^[a-z]$/.test(key)) {
+    return key === "j";
   }
-  return ["Ctrl", "J"];
+  return event.code === "KeyJ";
+}
+
+const shortcut = (() => {
+  if (/Mac|iPhone|iPad/.test(navigator.userAgent)) {
+    return { keys: ["⌘", "J"], aria: "Meta+J" };
+  }
+  return { keys: ["Ctrl", "J"], aria: "Control+J" };
 })();
 
 export function CopilotLauncher({ open, onToggle }: CopilotLauncherProps) {
@@ -162,7 +196,7 @@ export function CopilotLauncher({ open, onToggle }: CopilotLauncherProps) {
         (event.metaKey || event.ctrlKey) &&
         !event.shiftKey &&
         !event.altKey &&
-        event.code === "KeyJ"
+        pressedJ(event)
       ) {
         event.preventDefault();
         onToggle();
@@ -180,13 +214,14 @@ export function CopilotLauncher({ open, onToggle }: CopilotLauncherProps) {
       aria-label="Ask the Copilot"
       aria-describedby="copilot-launcher-description"
       aria-expanded={open}
+      aria-keyshortcuts={shortcut.aria}
       onClick={onToggle}
     >
       <span className="copilot-launcher-title">
         <img src={sparkleIcon} alt="" />
         <span className="copilot-launcher-label">Copilot</span>
         <kbd>
-          {shortcutKeys.map((key) => (
+          {shortcut.keys.map((key) => (
             <span key={key}>{key}</span>
           ))}
         </kbd>

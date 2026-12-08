@@ -61,6 +61,7 @@ export interface ConsoleSidebarProps {
   launcher?: ReactNode;
   narrow?: boolean;
   moving?: boolean;
+  covered?: boolean;
   onToggleNarrow?: () => void;
 }
 
@@ -86,6 +87,7 @@ export function ConsoleSidebar({
   launcher,
   narrow = false,
   moving = false,
+  covered = false,
   onToggleNarrow,
 }: ConsoleSidebarProps) {
   const { organization, membership } = useOrganization();
@@ -158,6 +160,7 @@ export function ConsoleSidebar({
       data-slide="menu"
       data-narrow={(narrow && !moving) || undefined}
       data-moving={moving || undefined}
+      inert={covered}
     >
       <div className="brand-block">
         <img className="brand-wordmark" src={wordmark} alt="Wisp" />

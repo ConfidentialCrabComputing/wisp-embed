@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { useConversation } from "@usewisp/embed-react/useConversation";
 import type { Route } from "./consoleRoutes.js";
 import { applyProposal } from "./copilotProposals.js";
-import type { FieldChange, Proposal } from "./copilotProposals.js";
+import type { Decision, FieldChange, Proposal } from "./copilotProposals.js";
 import type { ManagementAPI } from "./managementAPI.js";
 import { useRefresh } from "./refresh.js";
 import { useHasUnsavedEdits } from "./unsavedEdits.js";
@@ -11,6 +11,7 @@ export interface ProposalDecisions {
   api: () => ManagementAPI;
   navigate: (route: Route) => void;
   update: (proposal: Proposal) => void;
+  remember: (assistantID: string, updatedAt: string) => void;
 }
 
 export type Decide = (proposal: Proposal, accepted: boolean) => void;
@@ -59,6 +60,7 @@ export function useProposalDecision({
   api,
   navigate,
   update,
+  remember,
 }: ProposalDecisions): Decide {
   const { sendContextualUpdate } = useConversation();
   const refresh = useRefresh();
@@ -74,13 +76,15 @@ export function useProposalDecision({
     let assistantID = proposal.assistantID;
     if (accepted) {
       update({ ...proposal, state: "applying", problem: undefined });
-      const decision = await Promise.resolve()
+      const decision: Decision = await Promise.resolve()
         .then(() => applyProposal(api(), proposal))
         .catch(() => ({
-          state: "failed" as const,
+          state: "failed",
           problem: "The Console could not reach the service.",
-          assistantID: undefined,
         }));
+      if (decision.assistantID && decision.updatedAt) {
+        remember(decision.assistantID, decision.updatedAt);
+      }
       result = {
         ...proposal,
         state: decision.state,

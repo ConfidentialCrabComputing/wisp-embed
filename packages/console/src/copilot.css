@@ -94,6 +94,20 @@
   font-size: 12px;
   font-weight: 500;
 }
+.copilot-header .copilot-header-actions {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+}
+.copilot-new {
+  background: transparent;
+  border: 1px solid #2d2a27;
+  border-radius: 9999px;
+  color: #c0baab;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 12px;
+}
 .copilot-close {
   align-items: center;
   background: transparent;
@@ -299,6 +313,9 @@
   opacity: 1;
 }
 @media (max-width: 799px) {
+  body:has(.console[data-copilot]) {
+    overflow: hidden;
+  }
   .copilot-panel {
     bottom: 8px;
     box-shadow: 0 12px 32px rgba(28, 27, 25, 0.24);

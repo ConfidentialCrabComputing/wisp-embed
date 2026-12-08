@@ -27,7 +27,10 @@ function ok<T>(value: T) {
   return Promise.resolve({ kind: "ok" as const, value });
 }
 
-function renderHandlers(api: Partial<ManagementAPI>) {
+function renderHandlers(
+  api: Partial<ManagementAPI>,
+  readVersions = new Map<string, string>(),
+) {
   const navigate = vi.fn();
   const propose = vi.fn();
   render(
@@ -40,6 +43,7 @@ function renderHandlers(api: Partial<ManagementAPI>) {
       }
       navigate={navigate}
       propose={propose}
+      readVersions={readVersions}
     />,
   );
   return {

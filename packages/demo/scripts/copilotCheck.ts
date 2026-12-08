@@ -366,4 +366,65 @@ assert.match(
   ]),
   /^The proposal has issues:\n- model: The model is not offered\.$/,
 );
+const tallyfox = {
+  opened: "Tallyfox in-app assistant",
+  assistant: {
+    assistantID: "a-1",
+    model: "scripted-demo",
+    promptTemplate: "You are Tallyfox Assistant. All amounts are in euros (€).",
+    clientTools: [{ name: "findInvoices" }],
+  },
+};
+const dollars = "Update the assistant we need to use dollar and not euro.";
+assert.deepEqual(callsFor(dollars), [{ name: "listAssistants", args: {} }]);
+assert.deepEqual(
+  callsFor("How much usage this month in dollars?"),
+  [{ name: "readUsage", args: {} }],
+  "a usage question that names dollars stays a usage question",
+);
+assert.deepEqual(
+  callsFor(dollars, [{ name: "listAssistants", result: { assistants } }]),
+  [{ name: "openAssistant", args: { assistantID: "a-1" } }],
+  "an editor request reads the first Assistant when none is named",
+);
+assert.deepEqual(
+  callsFor(dollars, [{ name: "openAssistant", result: tallyfox }]),
+  [
+    {
+      name: "proposeAssistantChanges",
+      args: {
+        assistantID: "a-1",
+        promptTemplate:
+          "You are Tallyfox Assistant. All amounts are in US dollars ($).",
+      },
+    },
+  ],
+  "amounts in dollars propose only the changed prompt",
+);
+assert.match(
+  answerFor(dollars, [
+    {
+      name: "openAssistant",
+      result: {
+        ...tallyfox,
+        assistant: { ...tallyfox.assistant, promptTemplate: "Hello." },
+      },
+    },
+  ]),
+  /does not mention euros/,
+);
+assert.equal(
+  answerFor("Summarize this Assistant", [
+    { name: "openAssistant", result: tallyfox },
+  ]),
+  "**Tallyfox in-app assistant** runs on `scripted-demo`.\n\n- Prompt: You are Tallyfox Assistant.\n- 1 Client Tool: `findInvoices`",
+);
+const clearer = callsFor("Suggest a clearer prompt for this Assistant", [
+  { name: "openAssistant", result: tallyfox },
+]);
+assert.equal(clearer[0]?.name, "proposeAssistantChanges");
+assert.match(
+  (clearer[0]?.args as { promptTemplate: string }).promptTemplate,
+  /^You are Tallyfox Assistant\. All amounts are in euros \(€\)\.\n\nAnswer in short sentences/,
+);
 console.log("copilot: ok");

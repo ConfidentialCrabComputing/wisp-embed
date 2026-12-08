@@ -29,6 +29,7 @@ import "./hoverStates.css";
 import "./operator.css";
 import "./responsive.css";
 import "./copilot.css";
+import "./sidebarNarrow.css";
 import { copilotSettings } from "./copilot.js";
 
 const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as

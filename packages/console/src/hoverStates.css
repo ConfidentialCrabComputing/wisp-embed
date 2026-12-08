@@ -34,3 +34,20 @@ tbody tr:hover td {
   background: rgba(28, 27, 25, 0.05);
   color: #1c1b19;
 }
+.copilot-launcher:hover {
+  border-color: #3a3835;
+}
+.copilot-welcome li button:hover {
+  background: #2d2a27;
+  border-color: #2d2a27;
+  color: #fdf9ef;
+}
+.copilot-close:hover {
+  background: #2d2a27;
+}
+.copilot-proposal .quiet:hover {
+  background: #3a3835;
+}
+.copilot-launcher[aria-expanded="true"]:hover {
+  border-color: #6f6c69;
+}

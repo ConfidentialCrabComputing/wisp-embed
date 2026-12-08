@@ -6,7 +6,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 import type { Route } from "../src/consoleRoutes.js";
@@ -60,7 +60,7 @@ vi.mock("@usewisp/embed-react/useConversationClientTool", () => ({
 
 Element.prototype.scrollIntoView = () => undefined;
 
-const { Copilot } = await import("../src/copilot.js");
+const { Copilot, CopilotLauncher } = await import("../src/copilot.js");
 
 afterEach(() => {
   cleanup();
@@ -79,21 +79,31 @@ function managementClient(request = vi.fn()) {
 
 function renderCopilot(fetch = vi.fn(), request = vi.fn()) {
   const clients: ReturnType<typeof managementClient>[] = [];
-  const copilot = (route: Route) => (
-    <Copilot
-      settings={{ assistantID: "copilot" }}
-      serviceURL="http://127.0.0.1:8787"
-      verification="off"
-      fetch={fetch}
-      createClient={() => {
-        const client = managementClient(request);
-        clients.push(client);
-        return client;
-      }}
-      route={route}
-      navigate={vi.fn()}
-    />
-  );
+  function Harness({ route }: { route: Route }) {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <CopilotLauncher open={open} onToggle={() => setOpen(!open)} />
+        {open && (
+          <Copilot
+            settings={{ assistantID: "copilot" }}
+            serviceURL="http://127.0.0.1:8787"
+            verification="off"
+            fetch={fetch}
+            createClient={() => {
+              const client = managementClient(request);
+              clients.push(client);
+              return client;
+            }}
+            route={route}
+            navigate={vi.fn()}
+            onClose={() => setOpen(false)}
+          />
+        )}
+      </>
+    );
+  }
+  const copilot = (route: Route) => <Harness route={route} />;
   const { rerender } = render(copilot({ view: "usage" }));
   return {
     clients,
@@ -126,10 +136,10 @@ describe("the Console Copilot", () => {
     expect(fetch).not.toHaveBeenCalled();
     openCopilot();
     expect(
-      screen.getByRole("dialog", { name: "Console Copilot" }),
+      screen.getByRole("complementary", { name: "Console Copilot" }),
     ).toBeTruthy();
     closeCopilot();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("complementary")).toBeNull();
     expect(clients[0]?.close).toHaveBeenCalled();
   });
 
@@ -141,7 +151,7 @@ describe("the Console Copilot", () => {
     });
     expect(document.activeElement).toBe(composer);
     fireEvent.keyDown(composer, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("complementary")).toBeNull();
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Ask the Copilot" }),
     );
@@ -158,6 +168,85 @@ describe("the Console Copilot", () => {
     expect(clients).toHaveLength(2);
     expect(clients[0]?.close).toHaveBeenCalled();
     expect(clients[1]?.close).not.toHaveBeenCalled();
+  });
+
+  it("opens and closes with the keyboard shortcut and shows its state on the launcher", () => {
+    renderCopilot();
+    const launcher = screen.getByRole("button", { name: "Ask the Copilot" });
+    expect(launcher.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true });
+    expect(
+      screen.getByRole("complementary", { name: "Console Copilot" }),
+    ).toBeTruthy();
+    expect(launcher.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(window, { key: "J", code: "KeyJ", ctrlKey: true });
+    expect(screen.queryByRole("complementary")).toBeNull();
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ" });
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  it("reads the J key where it is on any layout, and leaves Shift and Alt shortcuts to others", () => {
+    renderCopilot();
+    fireEvent.keyDown(window, {
+      key: "J",
+      code: "KeyJ",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    fireEvent.keyDown(window, {
+      key: "∆",
+      code: "KeyJ",
+      metaKey: true,
+      altKey: true,
+    });
+    fireEvent.keyDown(window, { key: "j", code: "KeyK", metaKey: true });
+    expect(screen.queryByRole("complementary")).toBeNull();
+    fireEvent.keyDown(window, { key: "о", code: "KeyJ", metaKey: true });
+    expect(
+      screen.getByRole("complementary", { name: "Console Copilot" }),
+    ).toBeTruthy();
+  });
+
+  it("leaves focus in the page when the shortcut closes the Copilot from there", () => {
+    renderCopilot();
+    openCopilot();
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    fireEvent.keyDown(field, { key: "j", code: "KeyJ", metaKey: true });
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(document.activeElement).toBe(field);
+    field.remove();
+  });
+
+  it("ignores the shortcut while a key is held, another handler took it, or a modal is open", () => {
+    renderCopilot();
+    fireEvent.keyDown(window, {
+      key: "j",
+      code: "KeyJ",
+      metaKey: true,
+      repeat: true,
+    });
+    expect(screen.queryByRole("complementary")).toBeNull();
+    const handled = new KeyboardEvent("keydown", {
+      key: "j",
+      code: "KeyJ",
+      metaKey: true,
+      cancelable: true,
+    });
+    handled.preventDefault();
+    window.dispatchEvent(handled);
+    expect(screen.queryByRole("complementary")).toBeNull();
+    const modal = document.createElement("div");
+    modal.setAttribute("aria-modal", "true");
+    document.body.append(modal);
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true });
+    expect(screen.queryByRole("complementary")).toBeNull();
+    modal.remove();
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true });
+    expect(
+      screen.getByRole("complementary", { name: "Console Copilot" }),
+    ).toBeTruthy();
   });
 
   it("does not start a second Conversation when one is open", () => {

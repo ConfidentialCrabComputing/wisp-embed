@@ -46,6 +46,19 @@ const asksAddTool =
   /\b(?:add|ajoute)\b.*?\btool\s+"?([A-Za-z0-9_-]{1,64})"?(.*)$/i;
 const namedCreate = /\b(?:named|called|nomm[ée])\s+"?([^"]+?)"?\s*$/i;
 const greets = /^(hi|hello|hey|bonjour|salut)\b/i;
+const asksDollars = /dollars?|\busd\b/i;
+const asksSummary = /\b(summari[sz]e|r[ée]sume)\b/i;
+const asksClearerPrompt = /\b(clearer|improve|am[ée]liore)\b.*\bprompt\b/i;
+const clearerRule =
+  "\n\nAnswer in short sentences, in the language of the customer. When you are not sure, say so and offer to contact the team.";
+
+function asksEditor(text: string): boolean {
+  return (
+    asksDollars.test(text) ||
+    asksSummary.test(text) ||
+    asksClearerPrompt.test(text)
+  );
+}
 
 const capabilities =
   'I can read your Assistants, API keys and this month\'s usage, open a page or one Assistant, and propose a new Assistant or a change for you to accept. Try "Show me this month\'s usage" or "Create an assistant named Orders helper".';
@@ -127,7 +140,65 @@ function namedAssistant(
 
 interface OpenedAssistant {
   opened: string;
-  assistant: { assistantID: string; clientTools: unknown[] };
+  assistant: {
+    assistantID: string;
+    model: string;
+    promptTemplate: string;
+    clientTools: { name: string }[];
+  };
+}
+
+function inDollars(prompt: string): string {
+  return prompt
+    .replace(/\beuros\b/g, "US dollars")
+    .replace(/\beuro\b/g, "US dollar")
+    .replace(/€/g, "$")
+    .replace(/\bEUR\b/g, "USD");
+}
+
+function summaryOf(opened: OpenedAssistant): string {
+  const { model, promptTemplate, clientTools } = opened.assistant;
+  const firstSentence = promptTemplate.split(/(?<=\.)\s/)[0] ?? "";
+  let tools = counted(clientTools.length, "Client Tool");
+  if (clientTools.length > 0) {
+    tools += `: ${clientTools.map((tool) => `\`${tool.name}\``).join(", ")}`;
+  }
+  return [
+    `**${opened.opened}** runs on \`${model}\`.`,
+    "",
+    `- Prompt: ${firstSentence}`,
+    `- ${tools}`,
+  ].join("\n");
+}
+
+function editorAnswered(
+  request: ChatRequest,
+  opened: OpenedAssistant,
+): Frame[] {
+  const text = question(request);
+  const { assistantID, promptTemplate } = opened.assistant;
+  if (asksSummary.test(text)) {
+    return streamed(summaryOf(opened));
+  }
+  if (asksClearerPrompt.test(text)) {
+    return toolCall(
+      proposeAssistantChangesTool,
+      {
+        assistantID,
+        promptTemplate: `${promptTemplate.trimEnd()}${clearerRule}`,
+      },
+      `${opened.opened} does not say how long its answers are. I'll propose a rule for that. `,
+    );
+  }
+  const changed = inDollars(promptTemplate);
+  if (changed === promptTemplate) {
+    return streamed(`The prompt of ${opened.opened} does not mention euros.`);
+  }
+  return toolCall(
+    proposeAssistantChangesTool,
+    { assistantID, promptTemplate: changed },
+    `The prompt of ${opened.opened} gives amounts in euros. I'll propose to give them in US dollars. `,
+  );
 }
 
 function newTool(name: string) {
@@ -148,6 +219,9 @@ function openedAnswered(
   request: ChatRequest,
   opened: OpenedAssistant,
 ): Frame[] {
+  if (asksEditor(question(request))) {
+    return editorAnswered(request, opened);
+  }
   const added = asksAddTool.exec(question(request));
   if (!added?.[1]) {
     return streamed(`${opened.opened} is open in the editor.`);
@@ -184,6 +258,17 @@ function assistantsAnswered(
   assistants: ListedAssistant[],
 ): Frame[] {
   const lines: string[] = [];
+  if (asksEditor(question(request))) {
+    const found =
+      namedAssistant(question(request), assistants) ?? assistants[0];
+    if (found) {
+      return toolCall(
+        openAssistantTool,
+        { assistantID: found.assistantID },
+        `I'll read ${found.name} first. `,
+      );
+    }
+  }
   const added = asksAddTool.exec(question(request));
   if (added) {
     const found = namedAssistant(added[2] ?? "", assistants);
@@ -291,7 +376,8 @@ function withPage(name: string, page: string, request: ChatRequest): Frame[] {
  * Members page, the usage, the API keys, a new Client Tool (read the
  * Assistant, then propose its tools with the new one), a new Assistant, then
  * the Assistants (to open or rename one), and otherwise says what the
- * Copilot can do.
+ * Copilot can do. A summary, a clearer prompt or amounts in dollars read the
+ * named Assistant (or the first one) before they answer or propose.
  */
 export function copilotResponder(request: ChatRequest): Frame[] {
   if (request.messages.at(-1)?.role === "tool") {
@@ -306,6 +392,9 @@ export function copilotResponder(request: ChatRequest): Frame[] {
   }
   if (asksKeys.test(text)) {
     return withPage(listAPIKeysTool, "apiKeys", request);
+  }
+  if (asksEditor(text)) {
+    return toolCall(listAssistantsTool, {});
   }
   if (asksAddTool.test(text)) {
     return toolCall(listAssistantsTool, {});

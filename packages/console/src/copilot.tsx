@@ -6,7 +6,9 @@ import type { Route } from "./consoleRoutes.js";
 import { CopilotHandlers } from "./copilotHandlers.js";
 import { CopilotPageContext } from "./copilotPageContext.js";
 import { CopilotPanel } from "./copilotPanel.js";
+import type { PanelSide } from "./copilotPanel.js";
 import type { Proposal } from "./copilotProposals.js";
+import sparkleIcon from "./icons/sparkle.svg";
 import { createManagementAPI } from "./managementAPI.js";
 import type { ManagementAPI } from "./managementAPI.js";
 
@@ -22,10 +24,14 @@ export interface CopilotProps {
   createClient: () => ManagementClient;
   route: Route;
   navigate: (route: Route) => void;
+  onClose: () => void;
+  leaving?: PanelSide;
+  hidden?: boolean;
 }
 
-interface CopilotRuntimeProps extends CopilotProps {
-  onClose: () => void;
+export interface CopilotLauncherProps {
+  open: boolean;
+  onToggle: () => void;
 }
 
 export function copilotSettings(
@@ -37,7 +43,7 @@ export function copilotSettings(
   return { assistantID };
 }
 
-function CopilotRuntime({
+export function Copilot({
   settings,
   serviceURL,
   verification,
@@ -46,7 +52,9 @@ function CopilotRuntime({
   route,
   navigate,
   onClose,
-}: CopilotRuntimeProps) {
+  leaving,
+  hidden,
+}: CopilotProps) {
   const api = useRef<ManagementAPI>(undefined);
   const [proposals, setProposals] = useState<Proposal[]>([]);
 
@@ -105,7 +113,10 @@ function CopilotRuntime({
       <CopilotHandlers api={currentAPI} navigate={navigate} propose={propose} />
       <CopilotPageContext route={route} />
       <CopilotPanel
+        route={route}
         onClose={onClose}
+        leaving={leaving}
+        hidden={hidden}
         proposals={proposals}
         api={currentAPI}
         navigate={navigate}
@@ -115,39 +126,74 @@ function CopilotRuntime({
   );
 }
 
-export function Copilot(props: CopilotProps) {
-  const [open, setOpen] = useState(false);
-  const [closed, setClosed] = useState(false);
+const shortcutKeys = (() => {
+  if (/Mac|iPhone|iPad/.test(navigator.userAgent)) {
+    return ["⌘", "J"];
+  }
+  return ["Ctrl", "J"];
+})();
+
+export function CopilotLauncher({ open, onToggle }: CopilotLauncherProps) {
   const launcher = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(open);
 
   useEffect(() => {
-    if (closed) {
+    const focused = document.activeElement;
+    const focusWasInPanel =
+      !focused ||
+      focused === document.body ||
+      focused.closest(".copilot-panel") !== null;
+    if (wasOpen.current && !open && focusWasInPanel) {
       launcher.current?.focus();
     }
-  }, [closed]);
+    wasOpen.current = open;
+  }, [open]);
 
-  if (open) {
-    return (
-      <CopilotRuntime
-        {...props}
-        onClose={() => {
-          setOpen(false);
-          setClosed(true);
-        }}
-      />
-    );
-  }
+  useEffect(() => {
+    function toggleOnShortcut(event: KeyboardEvent): void {
+      if (
+        event.repeat ||
+        event.defaultPrevented ||
+        document.querySelector('[aria-modal="true"]')
+      ) {
+        return;
+      }
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        event.code === "KeyJ"
+      ) {
+        event.preventDefault();
+        onToggle();
+      }
+    }
+    window.addEventListener("keydown", toggleOnShortcut);
+    return () => window.removeEventListener("keydown", toggleOnShortcut);
+  }, [onToggle]);
+
   return (
     <button
       ref={launcher}
       type="button"
-      className="copilot-launcher cta-button"
-      onClick={() => {
-        setClosed(false);
-        setOpen(true);
-      }}
+      className="copilot-launcher"
+      aria-label="Ask the Copilot"
+      aria-describedby="copilot-launcher-description"
+      aria-expanded={open}
+      onClick={onToggle}
     >
-      Ask the Copilot
+      <span className="copilot-launcher-title">
+        <img src={sparkleIcon} alt="" />
+        <span className="copilot-launcher-label">Copilot</span>
+        <kbd>
+          {shortcutKeys.map((key) => (
+            <span key={key}>{key}</span>
+          ))}
+        </kbd>
+      </span>
+      <small id="copilot-launcher-description">
+        Read your usage and keys, open a page, change an Assistant.
+      </small>
     </button>
   );
 }

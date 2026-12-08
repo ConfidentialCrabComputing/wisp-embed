@@ -5,14 +5,23 @@ import type {
   ToolsMessage,
 } from "@usewisp/embed-react/conversationStore";
 import { useConversation } from "@usewisp/embed-react/useConversation";
+import type { Route } from "./consoleRoutes.js";
 import { ProposalCard, useProposalDecision } from "./copilotProposalCard.js";
 import type { Decide, ProposalDecisions } from "./copilotProposalCard.js";
 import type { Proposal } from "./copilotProposals.js";
 import { CopilotRichText } from "./copilotRichText.js";
+import { pageSuggestions } from "./copilotSuggestions.js";
+import arrowIcon from "./icons/arrowRight.svg";
+import closeIcon from "./icons/close.svg";
+
+export type PanelSide = "narrow" | "wide";
 
 export interface CopilotPanelProps extends ProposalDecisions {
+  route: Route;
   onClose: () => void;
   proposals: Proposal[];
+  leaving?: PanelSide;
+  hidden?: boolean;
 }
 
 function toolLine(message: ToolsMessage): string {
@@ -112,9 +121,39 @@ function MessageRow({
   );
 }
 
+function Suggestions({
+  route,
+  onPick,
+}: {
+  route: Route;
+  onPick: (text: string) => void;
+}) {
+  const { intro, suggestions } = pageSuggestions(route);
+  return (
+    <div className="copilot-welcome">
+      <p>{intro}</p>
+      <p className="helper-text">You accept each change before it is saved.</p>
+      <h3 id="copilot-suggestions">Suggestions</h3>
+      <ul aria-labelledby="copilot-suggestions">
+        {suggestions.map((suggestion) => (
+          <li key={suggestion}>
+            <button type="button" onClick={() => onPick(suggestion)}>
+              {suggestion}
+              <img src={arrowIcon} alt="" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function CopilotPanel({
+  route,
   onClose,
   proposals,
+  leaving,
+  hidden,
   ...decisions
 }: CopilotPanelProps) {
   const decide = useProposalDecision(decisions);
@@ -130,11 +169,13 @@ export function CopilotPanel({
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState<string>();
   const end = useRef<HTMLDivElement>(null);
-  const composer = useRef<HTMLInputElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    composer.current?.focus();
-  }, []);
+    if (leaving === undefined && !hidden) {
+      composer.current?.focus();
+    }
+  }, [leaving, hidden]);
 
   useEffect(() => {
     if (!conversationID) {
@@ -146,9 +187,7 @@ export function CopilotPanel({
     end.current?.scrollIntoView({ block: "end" });
   }, [messages, reply]);
 
-  function send(event: FormEvent): void {
-    event.preventDefault();
-    const text = draft.trim();
+  function sendText(text: string): void {
     if (!text || isReplying) {
       return;
     }
@@ -160,6 +199,21 @@ export function CopilotPanel({
     });
   }
 
+  function send(event: FormEvent): void {
+    event.preventDefault();
+    sendText(draft.trim());
+  }
+
+  function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (event.nativeEvent.isComposing) {
+      return;
+    }
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      event.currentTarget.form?.requestSubmit();
+    }
+  }
+
   function closeOnEscape(event: KeyboardEvent<HTMLElement>): void {
     if (event.key === "Escape") {
       onClose();
@@ -167,9 +221,12 @@ export function CopilotPanel({
   }
 
   return (
-    <section
+    <aside
       className="copilot-panel"
-      role="dialog"
+      data-slide="copilot"
+      data-leaving={leaving}
+      inert={leaving !== undefined}
+      hidden={hidden}
       aria-labelledby="copilot-title"
       onKeyDown={closeOnEscape}
     >
@@ -180,20 +237,16 @@ export function CopilotPanel({
         </span>
         <button
           type="button"
-          className="quiet"
+          className="icon-button copilot-close"
           aria-label="Close the Copilot"
           onClick={onClose}
         >
-          Close
+          <img src={closeIcon} alt="" />
         </button>
       </header>
       <div className="copilot-messages" aria-live="polite">
         {messages.length === 0 && !isReplying && (
-          <p className="helper-text">
-            Ask about your Assistants, API keys or usage, ask me to open a page,
-            or ask me to create or change an Assistant. You accept each change
-            before it is saved.
-          </p>
+          <Suggestions route={route} onPick={sendText} />
         )}
         {messages.map((message) => (
           <MessageRow
@@ -212,12 +265,14 @@ export function CopilotPanel({
         </p>
       )}
       <form className="copilot-composer" onSubmit={send}>
-        <input
+        <textarea
           ref={composer}
           aria-label="Message to the Copilot"
-          placeholder="Show me this month's usage"
+          placeholder="Ask the Copilot"
+          rows={2}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={sendOnEnter}
         />
         <button
           type="submit"
@@ -227,6 +282,6 @@ export function CopilotPanel({
           Send
         </button>
       </form>
-    </section>
+    </aside>
   );
 }

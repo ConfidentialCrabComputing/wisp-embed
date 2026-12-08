@@ -134,6 +134,21 @@ describe("the Console Copilot against the service", () => {
     expect(await assistantName()).toBe("Renamed by the Copilot");
   });
 
+  it("keeps the Conversation and a waiting card when the Member closes the Copilot and opens it again", async () => {
+    await openConsole();
+    const card = await proposeRename("Kept across a close");
+    await screen.findByText("Accept or refuse it on the card.", undefined, { timeout: 10_000 });
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true });
+    await settled(() => expect(document.querySelector<HTMLElement>(".copilot-panel")?.hidden).toBe(true));
+    expect(screen.queryByRole("complementary", { name: "Console Copilot" })).toBeNull();
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true });
+    const panel = await screen.findByRole("complementary", { name: "Console Copilot" });
+    expect(within(panel).getByText("Rename it to Kept across a close")).toBeTruthy();
+    await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Accept" })));
+    await within(card).findByText(/^Saved\./, undefined, { timeout: 10_000 });
+    expect(await assistantName()).toBe("Kept across a close");
+  });
+
   it("saves nothing from a card when someone saved the Assistant after the proposal, and tells the Copilot", async () => {
     await openConsole();
     const card = await proposeRename("Stale proposal");
@@ -192,5 +207,31 @@ describe("the Console Copilot against the service", () => {
     await ask("Add a findOrder tool");
     await settled(() => expect(copilotRequests.some((request) => request.includes("invalid") && request.includes("clientTools.0.parameters"))).toBe(true), { timeout: 15_000 });
     expect(screen.queryAllByRole("region", { name: /^Change the Assistant/ }).length).toBe(cards);
+  });
+
+  it("docks the Copilot next to the page, narrows the menu while it is open, lets the Member widen it, and gives the menu back as the Member left it", async () => {
+    await openConsole();
+    const layout = document.querySelector(".console") as HTMLElement;
+    const menu = document.querySelector(".console-sidebar") as HTMLElement;
+    expect(await screen.findByRole("complementary", { name: "Console Copilot" })).toBeTruthy();
+    expect(layout.dataset.copilot).toBe("true");
+    expect(layout.dataset.narrow).toBe("true");
+    expect(menu.dataset.moving).toBe("true");
+    await settled(() => expect(menu.dataset.narrow).toBe("true"));
+    fireEvent.click(screen.getByRole("button", { name: "Widen the menu" }));
+    expect(layout.dataset.narrow).toBeUndefined();
+    expect(screen.getByRole("complementary", { name: "Console Copilot" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close the Copilot" }));
+    expect(document.querySelector(".copilot-panel")?.hasAttribute("inert")).toBe(true);
+    await settled(() => expect(document.querySelector<HTMLElement>(".copilot-panel")?.hidden).toBe(true));
+    expect(layout.dataset.copilot).toBeUndefined();
+    expect(layout.dataset.narrow).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Narrow the menu" }));
+    expect(layout.dataset.narrow).toBe("true");
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true });
+    expect(await screen.findByRole("complementary", { name: "Console Copilot" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true });
+    expect(layout.dataset.copilot).toBeUndefined();
+    expect(layout.dataset.narrow).toBe("true");
   });
 });

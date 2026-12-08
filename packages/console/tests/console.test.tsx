@@ -201,8 +201,9 @@ vi.mock("@usewisp/embed-sdk/managementClient", () => ({
   },
 }));
 
-const { Console, memberTokenTemplate, verificationFor } =
-  await import("../src/console.js");
+const { Console, memberTokenTemplate, verificationFor } = await import(
+  "../src/console.js"
+);
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
@@ -401,25 +402,19 @@ describe("the Console locations", () => {
     ).toBeTruthy();
     fireEvent.click(consoleNav().getByRole("button", { name: "Usage" }));
     expect(window.location.pathname).toBe("/usage");
-    expect(
-      await screen.findByRole("heading", { name: "Usage" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Usage" })).toBeTruthy();
     fireEvent.click(consoleNav().getByRole("button", { name: "Members" }));
     expect(window.location.pathname).toBe("/members");
     expect(currentPage("Members")).toBe("page");
     act(() => window.history.back());
-    expect(
-      await screen.findByRole("heading", { name: "Usage" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Usage" })).toBeTruthy();
     expect(currentPage("Usage")).toBe("page");
     act(() => window.history.back());
     expect(
       await screen.findByRole("heading", { name: "API keys" }),
     ).toBeTruthy();
     act(() => window.history.forward());
-    expect(
-      await screen.findByRole("heading", { name: "Usage" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Usage" })).toBeTruthy();
     expect(management.created).toHaveLength(1);
   });
 
@@ -432,9 +427,7 @@ describe("the Console locations", () => {
     ).toBeTruthy();
     clerk.signedIn = true;
     view.rerender(<Console serviceURL="https://service.example" />);
-    expect(
-      await screen.findByRole("heading", { name: "Usage" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Usage" })).toBeTruthy();
     expect(window.location.pathname).toBe("/usage");
   });
 
@@ -590,6 +583,34 @@ describe("the Operator mode", () => {
     ).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Ask the Copilot" }),
+    ).toBeNull();
+  });
+
+  it("does not open the Copilot again by itself when the Member comes back to an Organization", async () => {
+    Element.prototype.scrollIntoView = () => undefined;
+    const copilot = { assistantID: "a1" };
+    const page = () => (
+      <Console
+        serviceURL="https://service.example"
+        operatorOrganizationID="org_Operators"
+        copilot={copilot}
+      />
+    );
+    const view = render(page());
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ask the Copilot" }),
+    );
+    expect(
+      screen.getByRole("complementary", { name: "Console Copilot" }),
+    ).toBeTruthy();
+    clerk.organizationID = "org_Operators";
+    view.rerender(page());
+    await screen.findByRole("table", { name: "Organizations" });
+    clerk.organizationID = "org_A";
+    view.rerender(page());
+    await screen.findByRole("button", { name: "Ask the Copilot" });
+    expect(
+      screen.queryByRole("complementary", { name: "Console Copilot" }),
     ).toBeNull();
   });
 

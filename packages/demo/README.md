@@ -128,7 +128,7 @@ Run from the repo root. It does everything `pnpm demo` does, and it also embeds 
 2. The service restarts with `COPILOT_ORGANIZATION_ID` and `COPILOT_ASSISTANT_ID`, the same database and the same root key. It then mints the Copilot's Session Tokens for signed-in Members on `POST /v1/copilot/session-tokens`, as in production (see the service README, Console Copilot). No separate token backend runs.
 3. The Console starts with `VITE_COPILOT_ASSISTANT_ID`. Without it, the Console shows no Copilot.
 
-The Member opens the Copilot with "Ask the Copilot". Nothing connects before that, and "Close" stops the Conversation. The Client Tools run in the Member's browser with the Member's own Console token, so the Copilot can only read and change what the Member can:
+The Member opens the Copilot with "Ask the Copilot". Nothing connects before that. "Close" hides the Copilot: its Conversation and the cards that wait for a decision stay until the page reloads or the Member changes Organization. The Client Tools run in the Member's browser with the Member's own Console token, so the Copilot can only read and change what the Member can:
 
 | Client Tool | What it does |
 | --- | --- |
@@ -140,7 +140,7 @@ The Member opens the Copilot with "Ask the Copilot". Nothing connects before tha
 | `proposeAssistant` | Shows a new Assistant as a card in the chat, saved only when the Member selects **Accept** |
 | `proposeAssistantChanges` | Shows changes to one Assistant as a card, field by field, saved only on **Accept** |
 
-In scripted mode, `scripts/copilotResponder.ts` plays the model by keyword, in English and French ("Show me this month's usage", "Open the Tallyfox assistant", "List my API keys", "Go to the members page", "Create an assistant named Orders helper", "Rename the Tallyfox assistant to Tallyfox helper"). Ctrl-C stops the service with the rest of the stack. `tsx scripts/copilotCheck.ts` checks the scripted model and the provisioned Copilot.
+In scripted mode, `scripts/copilotResponder.ts` plays the model by keyword, in English and French ("Show me this month's usage", "Open the Tallyfox assistant", "List my API keys", "Go to the members page", "Create an assistant named Orders helper", "Rename the Tallyfox assistant to Tallyfox helper", "Summarize this Assistant", "Suggest a clearer prompt for this Assistant", "Use dollars and not euros in the Tallyfox assistant"). The Console's suggestions all get an answer. Ctrl-C stops the service with the rest of the stack. `tsx scripts/copilotCheck.ts` checks the scripted model and the provisioned Copilot.
 
 ## The robot and its functions
 

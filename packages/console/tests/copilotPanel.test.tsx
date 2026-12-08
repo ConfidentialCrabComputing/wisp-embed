@@ -61,7 +61,7 @@ afterEach(() => {
   conversation.sendContextualUpdate.mockReset();
 });
 
-function composer(): HTMLInputElement {
+function composer(): HTMLTextAreaElement {
   return screen.getByRole("textbox", { name: "Message to the Copilot" });
 }
 
@@ -83,7 +83,7 @@ function tools(key: string, names: string[], outstanding: boolean): Message {
 describe("the Copilot panel's composer", () => {
   it("sends the trimmed message once and ignores a blank one", () => {
     conversation.sendUserMessage.mockResolvedValue(undefined);
-    render(<CopilotPanel {...panelProps()} />);
+    render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
     send("   ");
     expect(conversation.sendUserMessage).not.toHaveBeenCalled();
     send("  Show me the usage  ");
@@ -94,9 +94,33 @@ describe("the Copilot panel's composer", () => {
     expect(composer().value).toBe("");
   });
 
+  it("sends on Enter and keeps a new line on Shift+Enter", () => {
+    conversation.sendUserMessage.mockResolvedValue(undefined);
+    render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    fireEvent.change(composer(), { target: { value: "First line" } });
+    fireEvent.keyDown(composer(), { key: "Enter", shiftKey: true });
+    fireEvent.keyDown(composer(), { key: "Enter", isComposing: true });
+    expect(conversation.sendUserMessage).not.toHaveBeenCalled();
+    fireEvent.keyDown(composer(), { key: "Enter" });
+    expect(conversation.sendUserMessage).toHaveBeenCalledWith("First line");
+  });
+
+  it("puts the caret back in the composer when it opens again before it has left", () => {
+    const view = render(
+      <CopilotPanel
+        route={{ view: "usage" }}
+        {...panelProps()}
+        leaving="wide"
+      />,
+    );
+    expect(window.document.activeElement).not.toBe(composer());
+    view.rerender(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    expect(window.document.activeElement).toBe(composer());
+  });
+
   it("sends nothing while the Copilot is replying", () => {
     conversation.isReplying = true;
-    render(<CopilotPanel {...panelProps()} />);
+    render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
     send("Another question");
     expect(conversation.sendUserMessage).not.toHaveBeenCalled();
     expect(
@@ -107,7 +131,7 @@ describe("the Copilot panel's composer", () => {
 
   it("gives the draft back and says so when the message is refused", async () => {
     conversation.sendUserMessage.mockRejectedValue(new Error("offline"));
-    render(<CopilotPanel {...panelProps()} />);
+    render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
     await act(async () => send("List my keys"));
     expect(composer().value).toBe("List my keys");
     expect(screen.getByRole("alert").textContent).toBe(
@@ -132,7 +156,7 @@ describe("the Copilot panel's transcript", () => {
     ];
     conversation.isReplying = true;
     conversation.reply = "Still typing";
-    render(<CopilotPanel {...panelProps()} />);
+    render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
     expect(screen.getByText("Open my usage")).toBeTruthy();
     expect(screen.getByText("Ran readUsage, navigate")).toBeTruthy();
     expect(screen.getByText("You used 4 tokens.")).toBeTruthy();
@@ -150,13 +174,60 @@ describe("the Copilot panel's transcript", () => {
       { ...tools("t1", ["listAPIKeys"], false), text: "  " },
       { key: "a1", role: "assistant", text: "\n" },
     ];
-    const { container } = render(<CopilotPanel {...panelProps()} />);
+    const { container } = render(
+      <CopilotPanel route={{ view: "usage" }} {...panelProps()} />,
+    );
     expect(container.querySelectorAll(".copilot-message")).toHaveLength(0);
   });
 
-  it("invites a first question when the Conversation is empty", () => {
-    render(<CopilotPanel {...panelProps()} />);
-    expect(screen.getByText(/Ask about your Assistants/)).toBeTruthy();
+  it("suggests first questions for the page the Member has open", () => {
+    const { rerender } = render(
+      <CopilotPanel route={{ view: "usage" }} {...panelProps()} />,
+    );
+    expect(
+      screen.getByText("Read the token usage of your Organization."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("You accept each change before it is saved."),
+    ).toBeTruthy();
+    const suggestions = () =>
+      screen.getAllByRole("listitem").map((item) => item.textContent);
+    expect(suggestions()).toEqual([
+      "Show this month's usage",
+      "Which Assistant uses the most tokens?",
+    ]);
+    rerender(
+      <CopilotPanel
+        route={{ view: "knowledgeBase", assistantID: "a1" }}
+        {...panelProps()}
+      />,
+    );
+    expect(suggestions()).toEqual([
+      "Summarize this Assistant",
+      "Suggest a clearer prompt for this Assistant",
+    ]);
+    rerender(<CopilotPanel route={{ view: "members" }} {...panelProps()} />);
+    expect(suggestions()).toEqual([
+      "Show this month's usage",
+      "List my Assistants",
+    ]);
+  });
+
+  it("sends a suggestion as the Member's message", () => {
+    conversation.sendUserMessage.mockResolvedValue(undefined);
+    render(<CopilotPanel route={{ view: "apiKeys" }} {...panelProps()} />);
+    fireEvent.click(screen.getByRole("button", { name: "List my API keys" }));
+    expect(conversation.sendUserMessage).toHaveBeenCalledWith(
+      "List my API keys",
+    );
+  });
+
+  it("hides the suggestions once the Conversation has a message", () => {
+    conversation.messages = [
+      { key: "u1", role: "user", text: "Hello", images: [] },
+    ];
+    render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    expect(screen.queryByRole("list", { name: "Suggestions" })).toBeNull();
   });
 });
 
@@ -170,7 +241,9 @@ describe("the Copilot panel's rich text", () => {
         text: "You have **2** keys:\n- `backend`\n- support\n\n1. first\n2. second",
       },
     ];
-    const { container } = render(<CopilotPanel {...panelProps()} />);
+    const { container } = render(
+      <CopilotPanel route={{ view: "usage" }} {...panelProps()} />,
+    );
     expect(screen.getByText("**not bold**")).toBeTruthy();
     expect(container.querySelector("strong")?.textContent).toBe("2");
     expect(container.querySelector("code")?.textContent).toBe("backend");
@@ -231,7 +304,7 @@ function renderProposal(proposal: Proposal, api: Partial<ManagementAPI> = {}) {
     proposals: [proposal],
     api: () => api as ManagementAPI,
   };
-  render(<CopilotPanel {...props} />);
+  render(<CopilotPanel route={{ view: "usage" }} {...props} />);
   return props;
 }
 
@@ -344,7 +417,7 @@ describe("a proposal in the Copilot panel", () => {
       return (
         <UnsavedEditsProvider>
           <Editor unsaved={unsaved} />
-          <CopilotPanel {...props} />
+          <CopilotPanel route={{ view: "usage" }} {...props} />
         </UnsavedEditsProvider>
       );
     }
@@ -439,7 +512,7 @@ describe("a proposal in the Copilot panel", () => {
         throw new Error("The Console is not connected yet.");
       },
     };
-    render(<CopilotPanel {...props} />);
+    render(<CopilotPanel route={{ view: "usage" }} {...props} />);
     await act(async () =>
       fireEvent.click(screen.getByRole("button", { name: "Accept" })),
     );
@@ -470,7 +543,13 @@ describe("a proposal in the Copilot panel", () => {
 
   it("shows no card for a call that made no proposal", () => {
     conversation.messages = [proposalMessage("unknown")];
-    render(<CopilotPanel {...panelProps()} proposals={[waitingProposal()]} />);
+    render(
+      <CopilotPanel
+        route={{ view: "usage" }}
+        {...panelProps()}
+        proposals={[waitingProposal()]}
+      />,
+    );
     expect(screen.queryByRole("region")).toBeNull();
   });
 });

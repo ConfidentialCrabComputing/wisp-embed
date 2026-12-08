@@ -12,15 +12,23 @@ import {
 import { textReply } from "../../service/tests/helpers/tools.js";
 import type { ChatRequest } from "../../service/tests/helpers/tools.js";
 import type { DemoEnv } from "./demoEnv.js";
-import { copilotMarker } from "./copilotProvision.js";
+import { copilotMarker } from "../../console/src/copilotAssistant.js";
 import { copilotResponder } from "./copilotResponder.js";
 import { demoResponder, demoTitle } from "./demoResponder.js";
+
+export interface CopilotIDs {
+  organizationID: string;
+  assistantID: string;
+}
 
 export interface DemoService {
   url: string;
   operatorToken: string;
+  withCopilot: (copilot: CopilotIDs) => Promise<void>;
   close: () => Promise<void>;
 }
+
+type RunningService = Awaited<ReturnType<typeof startTestService>>;
 
 interface LoggedRecord {
   route: string;
@@ -100,7 +108,7 @@ export async function startScriptedService(
     memberAuth: memberAuthOf(env),
     passkeys: passkeysOf(env),
   });
-  const service = await startTestService(config, reportFailures).catch(
+  let service = await startTestService(config, reportFailures).catch(
     async (error: unknown) => {
       await fake.close();
       throw error;
@@ -109,6 +117,10 @@ export async function startScriptedService(
   return {
     url: service.url,
     operatorToken,
+    withCopilot: async (copilot) => {
+      await service.close();
+      service = await startTestService({ ...config, copilot }, reportFailures);
+    },
     close: async () => {
       await service.close();
       await fake.close();
@@ -145,6 +157,21 @@ export async function startRealService(
     PASSKEY_ORIGINS: passkeys.origins.join(","),
     OPERATOR_CLERK_ORGANIZATION_ID: env.OPERATOR_CLERK_ORG || undefined,
   });
+  let service = await startAttested(config);
+  return {
+    url: service.url,
+    operatorToken,
+    withCopilot: async (copilot) => {
+      await service.close();
+      service = await startAttested({ ...config, copilot });
+    },
+    close: () => service.close(),
+  };
+}
+
+async function startAttested(
+  config: ReturnType<typeof parseConfig>,
+): Promise<RunningService> {
   let attestation: LoggedRecord | undefined;
   const service = await startTestService(config, (record) => {
     if (record.route === attestationRoute) {
@@ -166,5 +193,5 @@ export async function startRealService(
       `wisp-proxy's attestation did not verify (${outcome}): every Turn would fail modelUnavailable, so the demo stops.`,
     );
   }
-  return { url: service.url, operatorToken, close: () => service.close() };
+  return service;
 }

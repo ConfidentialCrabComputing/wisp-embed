@@ -1,7 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { APIKey, ManagementAPI } from "../src/managementAPI.js";
-import { assistant } from "./fixtures.js";
+import { assistant, document, models } from "./fixtures.js";
 
 const tools = vi.hoisted(
   () => new Map<string, (args: Record<string, unknown>) => unknown>(),
@@ -29,11 +29,17 @@ function ok<T>(value: T) {
 
 function renderHandlers(api: Partial<ManagementAPI>) {
   const navigate = vi.fn();
+  const propose = vi.fn();
   render(
-    <CopilotHandlers api={() => api as ManagementAPI} navigate={navigate} />,
+    <CopilotHandlers
+      api={() => api as ManagementAPI}
+      navigate={navigate}
+      propose={propose}
+    />,
   );
   return {
     navigate,
+    propose,
     tool: (name: string) => {
       const handler = tools.get(name);
       if (!handler) {
@@ -224,5 +230,108 @@ describe("the Copilot's Client Tools", () => {
     await expect(Promise.resolve(tool("listAPIKeys")({}))).rejects.toThrow(
       /API keys could not be read/,
     );
+  });
+});
+
+describe("the Copilot's proposals", () => {
+  it("shows a valid new Assistant to the Member and saves nothing", async () => {
+    const createAssistant = vi.fn();
+    const { tool, propose } = renderHandlers({
+      listModels: () => ok(models),
+      createAssistant,
+    });
+    const answer = await tool("proposeAssistant")({
+      name: "Orders",
+      promptTemplate: "You answer about orders.",
+    });
+    expect(answer).toEqual({
+      state: "waitingForMember",
+      proposalID: expect.any(String),
+    });
+    expect(propose).toHaveBeenCalledTimes(1);
+    expect(propose.mock.calls[0]?.[0]).toMatchObject({
+      proposalID: (answer as { proposalID: string }).proposalID,
+      assistantID: undefined,
+      state: "waiting",
+      after: { name: "Orders", model: "fake-model" },
+    });
+    expect(createAssistant).not.toHaveBeenCalled();
+  });
+
+  it("returns the issues of an invalid proposal and shows no card", async () => {
+    const { tool, propose } = renderHandlers({ listModels: () => ok(models) });
+    const answer = await tool("proposeAssistant")({
+      name: "Orders",
+      promptTemplate: "You answer about orders.",
+      model: "gone-model",
+      retentionMinutes: 5,
+    });
+    expect(answer).toMatchObject({
+      state: "invalid",
+      issues: [
+        { path: "retentionMinutes" },
+        { path: "model", message: expect.stringContaining("fake-model") },
+      ],
+    });
+    expect(propose).not.toHaveBeenCalled();
+  });
+
+  it("proposes changes on the Assistant as it is now", async () => {
+    const replaceAssistant = vi.fn();
+    const { tool, propose } = renderHandlers({
+      listModels: () => ok(models),
+      readAssistant: () => ok(assistant()),
+      replaceAssistant,
+    });
+    const answer = await tool("proposeAssistantChanges")({
+      assistantID: "a1",
+      promptTemplate: "You help every customer.",
+    });
+    expect(answer).toMatchObject({ state: "waitingForMember" });
+    expect(propose.mock.calls[0]?.[0]).toMatchObject({
+      assistantID: "a1",
+      baseUpdatedAt: "2026-01-02T00:00:00.000Z",
+      before: document,
+      after: {
+        ...document,
+        prompt: { template: "You help every customer.", variables: [] },
+      },
+      changes: [
+        {
+          label: "Prompt",
+          before: "You help on the {{plan}} plan.",
+          after: "You help every customer.",
+        },
+      ],
+    });
+    expect(replaceAssistant).not.toHaveBeenCalled();
+  });
+
+  it("refuses a proposal that changes nothing", async () => {
+    const { tool, propose } = renderHandlers({
+      listModels: () => ok(models),
+      readAssistant: () => ok(assistant()),
+    });
+    expect(
+      await tool("proposeAssistantChanges")({
+        assistantID: "a1",
+        name: "Support",
+      }),
+    ).toEqual({
+      state: "invalid",
+      issues: [{ path: "", message: "The proposal changes nothing." }],
+    });
+    expect(propose).not.toHaveBeenCalled();
+  });
+
+  it("fails the call when the Assistant cannot be read", async () => {
+    const { tool } = renderHandlers({
+      listModels: () => ok(models),
+      readAssistant: () =>
+        Promise.resolve({ kind: "refused", status: 404, error: "notFound" }),
+    });
+    await expect(
+      tool("proposeAssistantChanges")({ assistantID: "a9", name: "X" }),
+    ).rejects.toThrow();
   });
 });

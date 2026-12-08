@@ -1,10 +1,7 @@
 /* Self-check of the Copilot's scripted model and provisioned documents: tsx scripts/copilotCheck.ts */
 import assert from "node:assert/strict";
-import {
-  copilotAssistant,
-  copilotMarker,
-  copilotOrganization,
-} from "./copilotProvision.js";
+import { copilotMarker } from "../../console/src/copilotAssistant.js";
+import { copilotAssistant, copilotOrganization } from "./copilotProvision.js";
 import { copilotResponder } from "./copilotResponder.js";
 import type { ChatRequest } from "../../service/tests/helpers/tools.js";
 
@@ -176,12 +173,27 @@ assert.equal(
   "Wisp's own Organization has no Clerk link",
 );
 const copilot = copilotAssistant(origin, false);
+interface Parameters {
+  required?: string[];
+  additionalProperties: boolean;
+}
+
+function parametersOf(name: string): Parameters {
+  const tool = copilot.clientTools.find((entry) => entry.name === name);
+  assert.ok(tool, `${name} is a tool of the Copilot`);
+  return tool.parameters;
+}
+const proposalTools = {
+  proposeAssistant: parametersOf("proposeAssistant"),
+  proposeAssistantChanges: parametersOf("proposeAssistantChanges"),
+};
 assert.deepEqual(copilot.allowedOrigins, [origin]);
 assert.equal(copilot.dictation, false);
 assert.equal(copilot.model, "scripted-demo");
 assert.equal(copilotAssistant(origin, true).model, undefined);
 assert.ok(copilot.prompt.template.startsWith(copilotMarker));
-assert.match(copilot.prompt.template, /never change, create or delete/);
+assert.match(copilot.prompt.template, /You change nothing yourself/);
+assert.match(copilot.prompt.template, /Never say that a change is saved/);
 assert.match(copilot.prompt.template, /Never write tables or headings/);
 assert.deepEqual(copilot.prompt.variables, []);
 assert.deepEqual(copilot.limits, {
@@ -230,8 +242,69 @@ assert.deepEqual(
     },
     readUsage: { parameters: noArguments, timeoutSeconds: 15 },
     listAPIKeys: { parameters: noArguments, timeoutSeconds: 15 },
+    proposeAssistant: {
+      parameters: proposalTools.proposeAssistant,
+      timeoutSeconds: 15,
+    },
+    proposeAssistantChanges: {
+      parameters: proposalTools.proposeAssistantChanges,
+      timeoutSeconds: 15,
+    },
   },
-  "the Copilot gets only its five read and navigate tools, with strict arguments",
+  "the Copilot gets its read and navigate tools and two proposal tools, with strict arguments",
 );
+assert.deepEqual(proposalTools.proposeAssistant.required, [
+  "name",
+  "promptTemplate",
+]);
+assert.deepEqual(proposalTools.proposeAssistantChanges.required, [
+  "assistantID",
+]);
+for (const parameters of Object.values(proposalTools)) {
+  assert.equal(parameters.additionalProperties, false);
+}
 assert.ok(copilot.clientTools.every((tool) => tool.description.length > 0));
+const created = callsFor("Create an assistant named Orders helper");
+assert.equal(created[0]?.name, "proposeAssistant");
+assert.deepEqual(Object.keys(created[0]?.args as Record<string, unknown>), [
+  "name",
+  "promptTemplate",
+]);
+assert.equal((created[0]?.args as { name: string }).name, "Orders helper");
+assert.deepEqual(callsFor("Rename the Support assistant to Help desk"), [
+  { name: "listAssistants", args: {} },
+]);
+assert.deepEqual(
+  callsFor("Rename the Support assistant to Help desk", [
+    { name: "listAssistants", result: { assistants } },
+  ]),
+  [
+    {
+      name: "proposeAssistantChanges",
+      args: { assistantID: "a-2", name: "Help desk" },
+    },
+  ],
+  "a rename proposes only the new name",
+);
+assert.match(
+  answerFor("Create an assistant", [
+    {
+      name: "proposeAssistant",
+      result: { state: "waitingForMember", proposalID: "p1" },
+    },
+  ]),
+  /Nothing is saved until you select \*\*Accept\*\*/,
+);
+assert.match(
+  answerFor("Create an assistant", [
+    {
+      name: "proposeAssistant",
+      result: {
+        state: "invalid",
+        issues: [{ path: "model", message: "The model is not offered." }],
+      },
+    },
+  ]),
+  /^The proposal has issues:\n- model: The model is not offered\.$/,
+);
 console.log("copilot: ok");

@@ -99,6 +99,7 @@ describe("the operator path", () => {
       "POST /v1/passkeys/read",
       "GET /v1/models",
       "POST /v1/assistants/:assistantID/session-tokens",
+      "POST /v1/copilot/session-tokens",
       "GET /v1/assistants/:assistantID/conversations",
       "GET /v1/assistants/:assistantID/conversations/:conversationID",
       "DELETE /v1/assistants/:assistantID/conversations/:conversationID",

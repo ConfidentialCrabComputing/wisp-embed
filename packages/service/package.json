@@ -16,6 +16,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "fetch-model": "tsx scripts/fetchModel.ts",
     "seed:console-states": "tsx scripts/seedConsoleStates.ts",
+    "copilot:setup": "tsx scripts/copilotSetup.ts",
     "test": "pnpm fetch-model && vitest run",
     "test:coverage": "pnpm fetch-model && vitest run --coverage",
     "test:browser": "vitest run --config vitest.browser.config.ts"

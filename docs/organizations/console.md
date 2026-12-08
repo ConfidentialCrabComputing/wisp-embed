@@ -1,5 +1,5 @@
 ---
-description: "A tour of the Console: what each screen does, what a Member can and cannot do there, and the three waiting screens you may meet."
+description: "A tour of the Console: what each screen does, the Copilot and its confirmations, what a Member can and cannot do there, and the three waiting screens you may meet."
 sidebar_label: "The Console"
 ---
 
@@ -25,11 +25,24 @@ The Console at `https://embed.usewisp.io` is where your team configures the Orga
 - **It does not delete an Assistant.** Use the API: `DELETE /v1/assistants/{assistantID}`.
 - **Every approved Member has the same rights.** Only the right to invite and remove people differs: it belongs to the Admins of the Organization.
 
+## The Console Copilot
+
+**Ask the Copilot** opens a chat with an assistant of Wisp. It reads your Assistants, your API keys (never a secret) and this month's usage, and opens pages for you. Ask it to create an Assistant, or to change one: describe your product or paste a schema, and it writes the prompt and the Client Tools.
+
+The Copilot never saves by itself:
+
+- Each change comes as a card in the chat, with each field before and after it. Read the card, then select **Accept** or **Refuse**. Nothing is saved before **Accept**.
+- A card acts once. The card then says the result: saved, refused, or not saved and why.
+- If the Assistant changed after the card was made, **Accept** saves nothing and says so. Ask the Copilot again. The Console checks just before it saves, so a save by another Member in that same instant can still be lost: the last save wins, as in the editor.
+- The Copilot cannot delete anything, and cannot touch API keys, Members, the enrollment key or the Knowledge Base.
+
+Its tools run in your browser with your own rights, so it reads and changes only what you can. What you write and what its tools read go into a Conversation of Wisp's own Organization, and to the model through wisp-proxy, like any Conversation. See [the guarantee](guarantee.md#the-console-copilot).
+
 ## What a Member cannot do
 
 A Member configures. A Member cannot:
 
-- mint Session Tokens, or list or delete an End User's Conversations: only an API key does that;
+- mint Session Tokens for the Organization's Assistants, or list or delete an End User's Conversations: only an API key does that;
 - activate an API key or approve a Member alone: that takes the enrollment key or a passkey of the Organization.
 
 ## Waiting screens

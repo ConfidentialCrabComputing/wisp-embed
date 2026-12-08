@@ -1,4 +1,9 @@
 import type { Passkey } from "@usewisp/embed-protocol/passkeys";
+import {
+  copilotSessionTokenPath,
+  sessionTokenSchema,
+} from "@usewisp/embed-protocol/sessionToken";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 import type {
   ManagementClient,
   ManagementRequest,
@@ -125,15 +130,14 @@ export interface ManagementAPI {
   ) => Promise<Outcome<KnowledgeFile>>;
   deleteFile: (assistantID: string, fileID: string) => Promise<Outcome<void>>;
   listAPIKeys: () => Promise<Outcome<APIKey[]>>;
-  requestAPIKey: (
-    request: APIKeyRequest,
-  ) => Promise<Outcome<RequestedAPIKey>>;
+  requestAPIKey: (request: APIKeyRequest) => Promise<Outcome<RequestedAPIKey>>;
   revokeAPIKey: (keyID: string) => Promise<Outcome<void>>;
   readUsage: () => Promise<Outcome<Usage>>;
   readUsageReport: (period: UsagePeriod) => Promise<Outcome<UsageReport>>;
   readOrganization: () => Promise<Outcome<WispOrganization>>;
   listApprovedMembers: () => Promise<Outcome<string[]>>;
   listPasskeys: () => Promise<Outcome<Passkey[]>>;
+  mintCopilotSessionToken: () => Promise<Outcome<SessionToken>>;
 }
 
 function knowledgeBasePath(assistantID: string): string {
@@ -289,10 +293,7 @@ export function createManagementAPI(
         false,
       ),
     readUsage: () =>
-      call(
-        { method: "GET", path: "/v1/usage" },
-        (body) => body as Usage,
-      ),
+      call({ method: "GET", path: "/v1/usage" }, (body) => body as Usage),
     readUsageReport: (period) =>
       call(
         {
@@ -315,6 +316,11 @@ export function createManagementAPI(
       call(
         { method: "GET", path: "/v1/passkeys" },
         (body) => (body as { passkeys: Passkey[] }).passkeys,
+      ),
+    mintCopilotSessionToken: () =>
+      call(
+        { method: "POST", path: copilotSessionTokenPath, body: {} },
+        (body) => sessionTokenSchema.parse(body),
       ),
   };
 }

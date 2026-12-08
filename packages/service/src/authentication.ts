@@ -71,7 +71,7 @@ export function requireOperator(http: Http, auth: OperatorAuth, action: Operator
 }
 
 export type KeyAccess = "anyKey" | "fullAccess";
-export type CredentialAcceptance = "apiKeyOrMember" | "apiKeyOnly";
+export type CredentialAcceptance = "apiKeyOrMember" | "apiKeyOnly" | "memberOnly";
 
 export function requireCredential(
   http: Http,
@@ -104,7 +104,7 @@ export function requireCredential(
     if (!principal) {
       return http.fail(context, 401, "unauthenticated");
     }
-    if ((accepts === "apiKeyOnly" && principal.credential !== "apiKey") || (access === "fullAccess" && principal.credential === "apiKey" && principal.assistantIDs !== null)) {
+    if ((accepts === "apiKeyOnly" && principal.credential !== "apiKey") || (accepts === "memberOnly" && principal.credential !== "member") || (access === "fullAccess" && principal.credential === "apiKey" && principal.assistantIDs !== null)) {
       return http.fail(context, 403, "forbidden");
     }
     if (principal.credential === "apiKey" && !(await recordUse(db, principal))) {

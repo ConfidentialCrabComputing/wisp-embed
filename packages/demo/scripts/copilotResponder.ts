@@ -7,6 +7,8 @@ import {
   listAssistantsTool,
   navigateTool,
   openAssistantTool,
+  proposeAssistantChangesTool,
+  proposeAssistantTool,
   readUsageTool,
 } from "../../console/src/copilotTools.js";
 import { lastMessage, lastRound, streamed, toolCall } from "./demoResponder.js";
@@ -38,10 +40,13 @@ const asksMembers = /members?|membres?/i;
 const asksOpen =
   /\b(open|ouvre|ouvrir|show|montre|affiche|edit|go to|va sur)\b/i;
 const asksAssistants = /assistants?/i;
+const asksCreate = /\b(create|new|add|cr[ée]e|ajoute)\b/i;
+const asksRename = /\b(?:rename|renomme)\b.*\b(?:to|en)\s+"?([^"]+?)"?\s*$/i;
+const namedCreate = /\b(?:named|called|nomm[ée])\s+"?([^"]+?)"?\s*$/i;
 const greets = /^(hi|hello|hey|bonjour|salut)\b/i;
 
 const capabilities =
-  'I can read your Assistants, API keys and this month\'s usage, open a page, or open one Assistant. Try "Show me this month\'s usage" or "Open the Support assistant".';
+  'I can read your Assistants, API keys and this month\'s usage, open a page or one Assistant, and propose a new Assistant or a change for you to accept. Try "Show me this month\'s usage" or "Create an assistant named Orders helper".';
 
 function counted(value: number, noun: string): string {
   if (value === 1) {
@@ -107,7 +112,9 @@ function namedAssistant(
   let best: ListedAssistant | undefined;
   let bestScore = 0;
   for (const assistant of assistants) {
-    const score = nameWords(assistant.name).filter((word) => asked.has(word)).length;
+    const score = nameWords(assistant.name).filter((word) =>
+      asked.has(word),
+    ).length;
     if (score > bestScore) {
       best = assistant;
       bestScore = score;
@@ -116,12 +123,41 @@ function namedAssistant(
   return best;
 }
 
+interface ProposalAnswer {
+  state: string;
+  issues?: { path: string; message: string }[];
+}
+
+function proposalAnswered(answer: ProposalAnswer): Frame[] {
+  if (answer.state === "waitingForMember") {
+    return streamed(
+      "I proposed it in the card above. Nothing is saved until you select **Accept**; select **Refuse** to keep things as they are.",
+    );
+  }
+  const issues = (answer.issues ?? []).map(
+    (issue) => `- ${issue.path || "proposal"}: ${issue.message}`,
+  );
+  return streamed(["The proposal has issues:", ...issues].join("\n"));
+}
+
 function assistantsAnswered(
   request: ChatRequest,
   assistants: ListedAssistant[],
 ): Frame[] {
   const lines: string[] = [];
-  if (asksOpen.test(question(request))) {
+  const rename = asksRename.exec(question(request));
+  if (rename?.[1]) {
+    const found = namedAssistant(question(request), assistants);
+    if (found) {
+      return toolCall(
+        proposeAssistantChangesTool,
+        { assistantID: found.assistantID, name: rename[1] },
+        `I'll propose to rename ${found.name}. `,
+      );
+    }
+    lines.push("No Assistant has that name.");
+  }
+  if (!rename && asksOpen.test(question(request))) {
     const found = namedAssistant(question(request), assistants);
     if (found) {
       return toolCall(
@@ -152,6 +188,12 @@ function roundAnswered(request: ChatRequest, rounds: RoundResult[]): Frame[] {
   }
   const answers: string[] = [];
   for (const round of rounds) {
+    if (
+      round.name === proposeAssistantTool ||
+      round.name === proposeAssistantChangesTool
+    ) {
+      return proposalAnswered(resultOf<ProposalAnswer>(round));
+    }
     if (round.name === listAssistantsTool) {
       return assistantsAnswered(
         request,
@@ -197,8 +239,9 @@ function withPage(name: string, page: string, request: ChatRequest): Frame[] {
 /*
  * Plays the model of the Console Copilot in the local demo, by keyword. A
  * results Turn answers from the round it closes. A message Turn picks the
- * Members page, the usage, the API keys, then the Assistants, and otherwise
- * says what the Copilot can do.
+ * Members page, the usage, the API keys, a new Assistant, then the
+ * Assistants (to open or rename one), and otherwise says what the Copilot
+ * can do.
  */
 export function copilotResponder(request: ChatRequest): Frame[] {
   if (request.messages.at(-1)?.role === "tool") {
@@ -214,7 +257,22 @@ export function copilotResponder(request: ChatRequest): Frame[] {
   if (asksKeys.test(text)) {
     return withPage(listAPIKeysTool, "apiKeys", request);
   }
-  if (asksAssistants.test(text) || asksOpen.test(text)) {
+  if (asksCreate.test(text) && asksAssistants.test(text)) {
+    const name = namedCreate.exec(text)?.[1] ?? "Orders helper";
+    return toolCall(
+      proposeAssistantTool,
+      {
+        name,
+        promptTemplate: `You are ${name}. You answer the customer's questions about their orders, in their language, in short sentences.`,
+      },
+      `I'll propose a new Assistant named ${name}. `,
+    );
+  }
+  if (
+    asksAssistants.test(text) ||
+    asksOpen.test(text) ||
+    asksRename.test(text)
+  ) {
     return toolCall(listAssistantsTool, {});
   }
   if (greets.test(text)) {

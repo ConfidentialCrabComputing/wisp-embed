@@ -99,7 +99,15 @@ Each log line holds only a route class, an HTTP status, a duration and an outcom
 - **The End User**, through the SDK under a Session Token for their End User ID.
 - **The Organization's backend.** It issues the Session Tokens, so it can mint one for any End User ID and read that history through the SDK. An End User's privacy from their own company rests on the Organization's backend. An API key by itself lists Conversations as metadata only: no API key route returns content.
 
-Nobody else reads it. Wisp holds no credential that reads stored history, Members in the Console cannot mint Session Tokens or list Conversations, and the database holds ciphertext.
+Nobody else reads it. Wisp holds no credential that reads stored history, Members in the Console cannot mint Session Tokens for the Organization's Assistants or list Conversations, and the database holds ciphertext.
+
+## The Console Copilot
+
+The Copilot in the Console is an Assistant of Wisp's own Organization. When a Member uses it, data of the Member's Organization moves into a Conversation of Wisp's Organization: what the Member writes, and what the Copilot's tools read in the Member's browser (Assistant names, prompts and settings, API key names and dates, usage). That Conversation goes to the model through wisp-proxy and is stored sealed, like any Conversation, for the Copilot's retention (one day).
+
+- Wisp's Organization gets no credential to the Member's Organization. The tools run in the Member's browser with the Member's own rights, and each change waits for the Member's **Accept**.
+- The service files each Member's Copilot Conversation under an End User ID that it computes from the Member's Organization and user, with a key derived from its root key. No Clerk ID reaches the Session Token, and no other Member reads that Conversation.
+- A Member who does not open the Copilot sends nothing to it.
 
 ## Dictation
 

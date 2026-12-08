@@ -56,21 +56,20 @@ afterEach(() => {
   conversation.sendContextualUpdate.mockClear();
 });
 
-function managementClient() {
-  return { request: vi.fn(), status: "active" as const, close: vi.fn() };
+function managementClient(request = vi.fn()) {
+  return { request, status: "active" as const, close: vi.fn() };
 }
 
-function renderCopilot(fetch = vi.fn()) {
+function renderCopilot(fetch = vi.fn(), request = vi.fn()) {
   const clients: ReturnType<typeof managementClient>[] = [];
   const copilot = (route: Route) => (
     <Copilot
-      settings={{ assistantID: "copilot", tokenURL: "http://backend/token" }}
+      settings={{ assistantID: "copilot" }}
       serviceURL="http://127.0.0.1:8787"
       verification="off"
       fetch={fetch}
-      getCredential={async () => "member-token"}
       createClient={() => {
-        const client = managementClient();
+        const client = managementClient(request);
         clients.push(client);
         return client;
       }}
@@ -151,25 +150,33 @@ describe("the Console Copilot", () => {
     expect(conversation.startSession).not.toHaveBeenCalled();
   });
 
-  it("asks the backend for a Session Token with the Member's credential", async () => {
+  it("asks the service for a Copilot Session Token through the Console's channel", async () => {
     const token = { token: "wst_abc", expiresIn: 600 };
-    const { fetch } = renderCopilot(vi.fn(async () => Response.json(token)));
+    const request = vi.fn(async () => Response.json(token, { status: 201 }));
+    const { fetch } = renderCopilot(vi.fn(), request);
     openCopilot();
     await expect(sessionToken()()).resolves.toEqual(token);
-    expect(fetch).toHaveBeenCalledWith("http://backend/token", {
+    expect(request).toHaveBeenCalledWith({
       method: "POST",
-      headers: { authorization: "Bearer member-token" },
+      path: "/v1/copilot/session-tokens",
+      body: {},
     });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("refuses a failed or malformed Session Token answer", async () => {
+  it("refuses a refused or malformed Session Token answer", async () => {
     const answers = [
-      new Response(null, { status: 401 }),
+      Response.json({ error: "copilotUnavailable" }, { status: 404 }),
       Response.json({ token: "not-a-session-token", expiresIn: 600 }),
     ];
-    renderCopilot(vi.fn(async () => answers.shift() as Response));
+    renderCopilot(
+      vi.fn(),
+      vi.fn(async () => answers.shift() as Response),
+    );
     openCopilot();
-    await expect(sessionToken()()).rejects.toThrow(/HTTP 401/);
+    await expect(sessionToken()()).rejects.toThrow(
+      "The service gave no Copilot Session Token",
+    );
     await expect(sessionToken()()).rejects.toThrow();
   });
 

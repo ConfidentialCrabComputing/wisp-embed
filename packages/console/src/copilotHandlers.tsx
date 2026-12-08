@@ -1,11 +1,21 @@
 import { useConversationClientTool } from "@usewisp/embed-react/useConversationClientTool";
+import type { Model } from "./assistantForm.js";
 import type { Route } from "./consoleRoutes.js";
+import {
+  changedFields,
+  documentIssues,
+  newDocument,
+  proposedDocument,
+} from "./copilotProposals.js";
+import type { Proposal } from "./copilotProposals.js";
 import {
   copilotPages,
   listAPIKeysTool,
   listAssistantsTool,
   navigateTool,
   openAssistantTool,
+  proposeAssistantChangesTool,
+  proposeAssistantTool,
   readUsageTool,
 } from "./copilotTools.js";
 import type { ManagementAPI, Outcome } from "./managementAPI.js";
@@ -13,7 +23,10 @@ import type { ManagementAPI, Outcome } from "./managementAPI.js";
 export interface CopilotHandlersProps {
   api: () => ManagementAPI;
   navigate: (route: Route) => void;
+  propose: (proposal: Proposal) => void;
 }
+
+type Offer = Omit<Proposal, "proposalID" | "state" | "changes">;
 
 function valueOf<T>(outcome: Outcome<T>, what: string): T {
   if (outcome.kind !== "ok") {
@@ -32,7 +45,33 @@ function keyScope(assistantIDs: string[] | null): string {
   return `${assistantIDs.length} Assistants`;
 }
 
-export function CopilotHandlers({ api, navigate }: CopilotHandlersProps) {
+function defaultModelOf(models: Model[]): string {
+  return (
+    models.find((model) => model.default)?.modelID ?? models[0]?.modelID ?? ""
+  );
+}
+
+export function CopilotHandlers({
+  api,
+  navigate,
+  propose,
+}: CopilotHandlersProps) {
+  function offer(proposal: Offer, models: Model[]) {
+    const issues = documentIssues(proposal.after, models);
+    if (issues.length > 0) {
+      return { state: "invalid", issues };
+    }
+    const changes = changedFields(proposal.before, proposal.after, models);
+    if (changes.length === 0) {
+      return {
+        state: "invalid",
+        issues: [{ path: "", message: "The proposal changes nothing." }],
+      };
+    }
+    const proposalID = crypto.randomUUID();
+    propose({ ...proposal, changes, proposalID, state: "waiting" });
+    return { state: "waitingForMember", proposalID };
+  }
   useConversationClientTool(navigateTool, (args) => {
     const page = copilotPages.find((candidate) => candidate === args.page);
     if (!page) {
@@ -94,6 +133,35 @@ export function CopilotHandlers({ api, navigate }: CopilotHandlersProps) {
         pendingUntil: key.pendingUntil,
       })),
     };
+  });
+  useConversationClientTool(proposeAssistantTool, async (args) => {
+    const models = valueOf(await api().listModels(), "models");
+    return offer(
+      {
+        assistantID: undefined,
+        baseUpdatedAt: undefined,
+        before: undefined,
+        after: proposedDocument(newDocument(defaultModelOf(models)), args),
+      },
+      models,
+    );
+  });
+  useConversationClientTool(proposeAssistantChangesTool, async (args) => {
+    const assistantID = String(args.assistantID);
+    const [assistant, models] = await Promise.all([
+      api().readAssistant(assistantID),
+      api().listModels(),
+    ]);
+    const current = valueOf(assistant, "Assistant");
+    return offer(
+      {
+        assistantID,
+        baseUpdatedAt: current.updatedAt,
+        before: current.document,
+        after: proposedDocument(current.document, args),
+      },
+      valueOf(models, "models"),
+    );
   });
   return null;
 }

@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./console": "./src/console.tsx"
+    "./console": "./src/console.tsx",
+    "./copilotAssistant": "./src/copilotAssistant.ts"
   },
   "scripts": {
     "dev": "vite",

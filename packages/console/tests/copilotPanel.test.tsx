@@ -7,12 +7,17 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@usewisp/embed-react/conversationStore";
+import type { ManagementAPI } from "../src/managementAPI.js";
+import { changedFields } from "../src/copilotProposals.js";
+import type { Proposal } from "../src/copilotProposals.js";
+import { assistant, document, models } from "./fixtures.js";
 
 const conversation = vi.hoisted(() => ({
   messages: [] as unknown[],
   reply: "",
   isReplying: false,
   sendUserMessage: vi.fn(),
+  sendContextualUpdate: vi.fn(),
 }));
 
 vi.mock("@usewisp/embed-react/useConversation", () => ({
@@ -24,6 +29,7 @@ vi.mock("@usewisp/embed-react/useConversation", () => ({
     conversationID: "c1",
     startSession: () => undefined,
     sendUserMessage: conversation.sendUserMessage,
+    sendContextualUpdate: conversation.sendContextualUpdate,
   }),
 }));
 
@@ -31,12 +37,23 @@ Element.prototype.scrollIntoView = () => undefined;
 
 const { CopilotPanel } = await import("../src/copilotPanel.js");
 
+function panelProps() {
+  return {
+    onClose: vi.fn(),
+    proposals: [],
+    api: () => ({}) as ManagementAPI,
+    navigate: vi.fn(),
+    update: vi.fn(),
+  };
+}
+
 afterEach(() => {
   cleanup();
   conversation.messages = [];
   conversation.reply = "";
   conversation.isReplying = false;
   conversation.sendUserMessage.mockReset();
+  conversation.sendContextualUpdate.mockReset();
 });
 
 function composer(): HTMLInputElement {
@@ -61,7 +78,7 @@ function tools(key: string, names: string[], outstanding: boolean): Message {
 describe("the Copilot panel's composer", () => {
   it("sends the trimmed message once and ignores a blank one", () => {
     conversation.sendUserMessage.mockResolvedValue(undefined);
-    render(<CopilotPanel onClose={vi.fn()} />);
+    render(<CopilotPanel {...panelProps()} />);
     send("   ");
     expect(conversation.sendUserMessage).not.toHaveBeenCalled();
     send("  Show me the usage  ");
@@ -74,7 +91,7 @@ describe("the Copilot panel's composer", () => {
 
   it("sends nothing while the Copilot is replying", () => {
     conversation.isReplying = true;
-    render(<CopilotPanel onClose={vi.fn()} />);
+    render(<CopilotPanel {...panelProps()} />);
     send("Another question");
     expect(conversation.sendUserMessage).not.toHaveBeenCalled();
     expect(
@@ -85,7 +102,7 @@ describe("the Copilot panel's composer", () => {
 
   it("gives the draft back and says so when the message is refused", async () => {
     conversation.sendUserMessage.mockRejectedValue(new Error("offline"));
-    render(<CopilotPanel onClose={vi.fn()} />);
+    render(<CopilotPanel {...panelProps()} />);
     await act(async () => send("List my keys"));
     expect(composer().value).toBe("List my keys");
     expect(screen.getByRole("alert").textContent).toBe(
@@ -110,7 +127,7 @@ describe("the Copilot panel's transcript", () => {
     ];
     conversation.isReplying = true;
     conversation.reply = "Still typing";
-    render(<CopilotPanel onClose={vi.fn()} />);
+    render(<CopilotPanel {...panelProps()} />);
     expect(screen.getByText("Open my usage")).toBeTruthy();
     expect(screen.getByText("Ran readUsage, navigate")).toBeTruthy();
     expect(screen.getByText("You used 4 tokens.")).toBeTruthy();
@@ -128,12 +145,12 @@ describe("the Copilot panel's transcript", () => {
       { ...tools("t1", ["listAPIKeys"], false), text: "  " },
       { key: "a1", role: "assistant", text: "\n" },
     ];
-    const { container } = render(<CopilotPanel onClose={vi.fn()} />);
+    const { container } = render(<CopilotPanel {...panelProps()} />);
     expect(container.querySelectorAll(".copilot-message")).toHaveLength(0);
   });
 
   it("invites a first question when the Conversation is empty", () => {
-    render(<CopilotPanel onClose={vi.fn()} />);
+    render(<CopilotPanel {...panelProps()} />);
     expect(screen.getByText(/Ask about your Assistants/)).toBeTruthy();
   });
 });
@@ -148,7 +165,7 @@ describe("the Copilot panel's rich text", () => {
         text: "You have **2** keys:\n- `backend`\n- support\n\n1. first\n2. second",
       },
     ];
-    const { container } = render(<CopilotPanel onClose={vi.fn()} />);
+    const { container } = render(<CopilotPanel {...panelProps()} />);
     expect(screen.getByText("**not bold**")).toBeTruthy();
     expect(container.querySelector("strong")?.textContent).toBe("2");
     expect(container.querySelector("code")?.textContent).toBe("backend");
@@ -165,5 +182,180 @@ describe("the Copilot panel's rich text", () => {
     expect(failureLabel("somethingNew")).toBe(
       "This answer failed (somethingNew).",
     );
+  });
+});
+
+function waitingProposal(overrides: Partial<Proposal> = {}): Proposal {
+  const after = { ...document, name: "Support v2", dictation: false };
+  return {
+    proposalID: "p1",
+    assistantID: "a1",
+    baseUpdatedAt: "2026-01-02T00:00:00.000Z",
+    before: document,
+    after,
+    changes: changedFields(document, after, models),
+    state: "waiting",
+    ...overrides,
+  };
+}
+
+function proposalMessage(proposalID: string): Message {
+  return {
+    key: "t1",
+    role: "tools",
+    text: "",
+    outstanding: false,
+    calls: [
+      {
+        callID: "c1",
+        name: "proposeAssistantChanges",
+        arguments: {},
+        outcome: {
+          status: "ok",
+          result: { state: "waitingForMember", proposalID },
+        },
+      },
+    ],
+  };
+}
+
+function renderProposal(proposal: Proposal, api: Partial<ManagementAPI> = {}) {
+  conversation.messages = [proposalMessage(proposal.proposalID)];
+  const props = {
+    ...panelProps(),
+    proposals: [proposal],
+    api: () => api as ManagementAPI,
+  };
+  render(<CopilotPanel {...props} />);
+  return props;
+}
+
+function ok<T>(value: T) {
+  return Promise.resolve({ kind: "ok" as const, value });
+}
+
+describe("a proposal in the Copilot panel", () => {
+  it("shows each change under the call that made it, with Accept and Refuse", () => {
+    renderProposal(waitingProposal());
+    const card = screen.getByRole("region", {
+      name: 'Change the Assistant "Support"?',
+    });
+    const rows = [...card.querySelectorAll(".copilot-change")].map((row) =>
+      [...row.children].map((cell) => cell.textContent),
+    );
+    expect(rows).toEqual([
+      ["Name", "Before: SupportAfter: Support v2"],
+      ["Dictation", "Before: OnAfter: Off"],
+    ]);
+    expect(screen.getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Refuse" })).toBeTruthy();
+  });
+
+  it("names a new Assistant and lets the Member read its Client Tools in full", () => {
+    const after = document;
+    renderProposal(
+      waitingProposal({
+        assistantID: undefined,
+        before: undefined,
+        after,
+        changes: changedFields(undefined, after, models),
+      }),
+    );
+    expect(
+      screen.getByRole("region", { name: 'Create the Assistant "Support"?' }),
+    ).toBeTruthy();
+    expect(screen.getByText("Client Tools after the change")).toBeTruthy();
+    expect(screen.getByText(/"name": "getBalance"/)).toBeTruthy();
+  });
+
+  it("saves once on Accept, opens the Assistant and tells the Copilot", async () => {
+    conversation.sendContextualUpdate.mockResolvedValue(undefined);
+    const replaceAssistant = vi.fn(() => ok(assistant()));
+    const props = renderProposal(waitingProposal(), {
+      readAssistant: () => ok(assistant()),
+      replaceAssistant,
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+      fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+      fireEvent.click(screen.getByRole("button", { name: "Refuse" }));
+    });
+    expect(replaceAssistant).toHaveBeenCalledTimes(1);
+    expect(props.update.mock.calls.map(([entry]) => entry.state)).toEqual([
+      "applying",
+      "applied",
+    ]);
+    expect(props.navigate).toHaveBeenCalledWith({
+      view: "knowledgeBase",
+      assistantID: "a1",
+    });
+    expect(conversation.sendContextualUpdate).toHaveBeenCalledTimes(1);
+    expect(conversation.sendContextualUpdate).toHaveBeenCalledWith(
+      "Proposal p1 result: applied. The Member accepted it. The Assistant with assistantID a1 is saved.",
+    );
+  });
+
+  it("saves nothing on Refuse and tells the Copilot", async () => {
+    conversation.sendContextualUpdate.mockResolvedValue(undefined);
+    const replaceAssistant = vi.fn();
+    const readAssistant = vi.fn();
+    const props = renderProposal(waitingProposal(), {
+      readAssistant,
+      replaceAssistant,
+    });
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Refuse" })),
+    );
+    expect(readAssistant).not.toHaveBeenCalled();
+    expect(replaceAssistant).not.toHaveBeenCalled();
+    expect(props.update).toHaveBeenCalledWith(
+      expect.objectContaining({ state: "refused" }),
+    );
+    expect(props.navigate).not.toHaveBeenCalled();
+    expect(conversation.sendContextualUpdate).toHaveBeenCalledWith(
+      "Proposal p1 result: refused. The Member refused it. Nothing changed.",
+    );
+  });
+
+  it("says so on the card when the Copilot could not be told", async () => {
+    conversation.sendContextualUpdate.mockRejectedValue(new Error("offline"));
+    const props = renderProposal(waitingProposal());
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Refuse" })),
+    );
+    expect(props.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ state: "refused", copilotNotTold: true }),
+    );
+  });
+
+  it("reports a failure when the Console cannot reach the service", async () => {
+    conversation.sendContextualUpdate.mockResolvedValue(undefined);
+    const props = renderProposal(waitingProposal(), {
+      readAssistant: () => Promise.reject(new Error("closed")),
+    });
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Accept" })),
+    );
+    expect(props.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        state: "failed",
+        problem: "The Console could not reach the service.",
+      }),
+    );
+    expect(props.navigate).not.toHaveBeenCalled();
+  });
+
+  it("shows a decided proposal without buttons", () => {
+    renderProposal(waitingProposal({ state: "stale", copilotNotTold: true }));
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe(
+      "Not saved: the Assistant changed after this proposal. Nothing changed.  The Copilot was not told: tell it in the chat.",
+    );
+  });
+
+  it("shows no card for a call that made no proposal", () => {
+    conversation.messages = [proposalMessage("unknown")];
+    render(<CopilotPanel {...panelProps()} proposals={[waitingProposal()]} />);
+    expect(screen.queryByRole("region")).toBeNull();
   });
 });

@@ -138,6 +138,7 @@ const memberRoutes = [
   "GET /v1/api-keys",
   "GET /v1/passkeys",
   "GET /v1/models",
+  "POST /v1/copilot/session-tokens",
   "GET /v1/usage",
   "GET /v1/usage/report",
   "GET /v1/organization",

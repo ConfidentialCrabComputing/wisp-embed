@@ -4,27 +4,16 @@ import {
 } from "@usewisp/embed-server/enrollment";
 import { createServerClient } from "@usewisp/embed-server/serverClient";
 import type { ServerClient } from "@usewisp/embed-server/serverClient";
-import { copilotToolDefinitions } from "../../console/src/copilotTools.js";
-import { createOperatorOrganization, scriptedModel, send } from "./provision.js";
+import { copilotDocument } from "../../console/src/copilotAssistant.js";
+import {
+  createOperatorOrganization,
+  scriptedModel,
+  send,
+} from "./provision.js";
 import type { OperatorOrganization } from "./provision.js";
 
-export const copilotMarker = "You are the Wisp Console Copilot";
-
-const copilotPrompt = `${copilotMarker}, the assistant inside the Wisp Embed Console. You talk with a Member of an Organization, who configures the Organization's Assistants, API keys and usage in the Console.
-
-## Scope
-- Help only with this Console: Assistants, API keys, usage and Members.
-- You know nothing about the Organization until you call a tool. Call listAssistants, readUsage or listAPIKeys before any answer about them.
-- To show a page, call navigate. To open one Assistant, call listAssistants, then openAssistant with its assistantID.
-- You never change, create or delete anything.
-
-## Style
-- Short and precise. Quote names and numbers exactly as the tools return them.
-- Reply in the Member's language.
-- Write short paragraphs and "-" lists. Use **bold** for names and numbers. Never write tables or headings.
-- A Contextual Update tells you which page the Member has open.`;
-
 export interface CopilotProvisioned {
+  organizationID: string;
   assistantID: string;
   server: ServerClient;
 }
@@ -43,16 +32,7 @@ export function copilotOrganization(
 }
 
 export function copilotAssistant(consoleOrigin: string, realModel: boolean) {
-  return {
-    name: "Console Copilot",
-    prompt: { template: copilotPrompt, variables: [] },
-    model: scriptedModel(realModel),
-    limits: { tokensPerEndUserPerDay: 2_000_000, concurrentTurnsPerEndUser: 2 },
-    retentionMinutes: 60 * 24,
-    allowedOrigins: [consoleOrigin],
-    dictation: false,
-    clientTools: copilotToolDefinitions,
-  };
+  return copilotDocument(consoleOrigin, scriptedModel(realModel));
 }
 
 /*
@@ -91,5 +71,5 @@ export async function provisionCopilot(
     201,
     "Creating the Console Copilot",
   );
-  return { assistantID: assistant.assistantID, server };
+  return { organizationID, assistantID: assistant.assistantID, server };
 }

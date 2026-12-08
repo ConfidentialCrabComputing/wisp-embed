@@ -32,11 +32,11 @@ import "./copilot.css";
 import { copilotSettings } from "./copilot.js";
 
 const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as
-  string | undefined;
+  | string
+  | undefined;
 const serviceURL = import.meta.env.VITE_SERVICE_URL as string | undefined;
 const copilot = copilotSettings(
   import.meta.env.VITE_COPILOT_ASSISTANT_ID as string | undefined,
-  import.meta.env.VITE_COPILOT_TOKEN_URL as string | undefined,
 );
 const operatorOrganizationID = import.meta.env
   .VITE_OPERATOR_CLERK_ORGANIZATION_ID as string | undefined;

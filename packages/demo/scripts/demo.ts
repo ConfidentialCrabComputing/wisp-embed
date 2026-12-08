@@ -1,9 +1,7 @@
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
-import { createRemoteJWKSet } from "jose";
 import { createServer } from "vite";
 import { recreateDemoDatabase } from "./demoDatabase.js";
 import { readDemoOptions } from "./demoEnv.js";
@@ -12,13 +10,11 @@ import { startRealService, startScriptedService } from "./demoServices.js";
 import type { DemoService } from "./demoServices.js";
 import { provision } from "./provision.js";
 import { demoBackend } from "./demoBackend.js";
-import { copilotTokenPath, startCopilotBackend } from "./copilotBackend.js";
 import { provisionCopilot } from "./copilotProvision.js";
 
 const servicePort = 8787;
 const consolePort = 5173;
 const sitePort = 5174;
-const copilotPort = 8788;
 const serviceURL = `http://127.0.0.1:${servicePort}`;
 const siteOrigin = `http://localhost:${sitePort}`;
 const consoleURL = `http://localhost:${consolePort}`;
@@ -68,60 +64,44 @@ async function startService(
   return startRealService(env, databaseURL, servicePort);
 }
 
-interface CopilotConsole {
-  assistantID: string;
-  tokenURL: string;
-}
-
-function copilotEnv(copilot: CopilotConsole | undefined): Record<string, string> {
-  if (!copilot) {
+function copilotEnv(assistantID: string | undefined): Record<string, string> {
+  if (!assistantID) {
     return {};
   }
-  return {
-    VITE_COPILOT_ASSISTANT_ID: copilot.assistantID,
-    VITE_COPILOT_TOKEN_URL: copilot.tokenURL,
-  };
+  return { VITE_COPILOT_ASSISTANT_ID: assistantID };
 }
 
+/*
+ * Provisions Wisp's own Organization and its Console Copilot, then restarts
+ * the service with their IDs, as production does: the service mints the
+ * Copilot's Session Tokens for signed-in Members.
+ */
 async function startCopilot(
   options: DemoOptions,
-  operatorToken: string,
-): Promise<CopilotConsole | undefined> {
+  service: DemoService,
+): Promise<string | undefined> {
   if (!options.copilot) {
     return undefined;
   }
   const provisioned = await provisionCopilot({
     serviceURL,
-    operatorToken,
+    operatorToken: service.operatorToken,
     consoleOrigin: consoleURL,
     realModel: options.realModel,
   });
-  cleanups.push(() => provisioned.server.close());
-  const backend = await startCopilotBackend(
-    {
-      server: provisioned.server,
-      assistantID: provisioned.assistantID,
-      consoleOrigin: consoleURL,
-      issuer: options.env.MEMBER_JWT_ISSUER,
-      audience: options.env.MEMBER_JWT_AUDIENCE,
-      keys: createRemoteJWKSet(new URL(options.env.MEMBER_JWKS_URL)),
-      clerkOrganizationID: options.env.CLERK_LINKED_ORG,
-      endUserKey: randomBytes(32),
-    },
-    copilotPort,
-  );
-  cleanups.push(() => backend.close());
-  say(`Organization Wisp enrolled, Console Copilot ${provisioned.assistantID} ready.`);
-  return {
+  provisioned.server.close();
+  await service.withCopilot({
+    organizationID: provisioned.organizationID,
     assistantID: provisioned.assistantID,
-    tokenURL: `http://127.0.0.1:${copilotPort}${copilotTokenPath}`,
-  };
+  });
+  say(`Organization Wisp enrolled, Console Copilot ${provisioned.assistantID} ready.`);
+  return provisioned.assistantID;
 }
 
 function startConsole(
   publishableKey: string,
   operatorOrganizationID: string,
-  copilot: CopilotConsole | undefined,
+  copilotAssistantID: string | undefined,
 ): void {
   const consoleProcess = spawn(
     "pnpm",
@@ -142,7 +122,7 @@ function startConsole(
         VITE_CLERK_PUBLISHABLE_KEY: publishableKey,
         VITE_SERVICE_URL: serviceURL,
         VITE_OPERATOR_CLERK_ORGANIZATION_ID: operatorOrganizationID,
-        ...copilotEnv(copilot),
+        ...copilotEnv(copilotAssistantID),
       },
     },
   );
@@ -166,6 +146,7 @@ async function start(): Promise<void> {
 
   const service = await startService(options, databaseURL);
   cleanups.push(() => service.close());
+  const copilot = await startCopilot(options, service);
   say(`Service listening on ${service.url}, provisioning Tallyfox…`);
 
   const provisioned = await provision({
@@ -194,7 +175,6 @@ async function start(): Promise<void> {
   cleanups.push(() => site.close());
   await site.listen();
 
-  const copilot = await startCopilot(options, service.operatorToken);
   startConsole(options.env.VITE_CLERK_PUBLISHABLE_KEY, options.env.OPERATOR_CLERK_ORG, copilot);
   await waitForConsole();
 

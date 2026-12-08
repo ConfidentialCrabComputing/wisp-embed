@@ -3,6 +3,8 @@ export const listAssistantsTool = "listAssistants";
 export const openAssistantTool = "openAssistant";
 export const readUsageTool = "readUsage";
 export const listAPIKeysTool = "listAPIKeys";
+export const proposeAssistantTool = "proposeAssistant";
+export const proposeAssistantChangesTool = "proposeAssistantChanges";
 
 export const copilotPages = [
   "assistants",
@@ -18,6 +20,59 @@ const noArguments = {
   properties: {},
   additionalProperties: false,
 };
+
+const count = (minimum: number) => ({ type: "integer", minimum });
+
+const assistantFields = {
+  name: { type: "string", minLength: 1, maxLength: 100 },
+  promptTemplate: {
+    type: "string",
+    minLength: 1,
+    description:
+      "The whole prompt. {{variableName}} marks a Prompt Variable that the Organization's backend fills.",
+  },
+  model: {
+    type: "string",
+    minLength: 1,
+    description: "A modelID of the catalogue.",
+  },
+  clientTools: {
+    type: "array",
+    description:
+      "The whole list of Client Tools: it replaces the list the Assistant has.",
+    items: {
+      type: "object",
+      properties: {
+        name: { type: "string", pattern: "^[A-Za-z0-9_-]{1,64}$" },
+        description: { type: "string", minLength: 1, maxLength: 1024 },
+        parameters: {
+          type: "object",
+          description: 'A JSON Schema whose "type" is "object".',
+        },
+        timeoutSeconds: { type: "integer", minimum: 1, maximum: 120 },
+      },
+      required: ["name", "description", "parameters"],
+      additionalProperties: false,
+    },
+  },
+  tokensPerEndUserPerDay: count(1),
+  concurrentTurnsPerEndUser: { type: "integer", minimum: 1, maximum: 100 },
+  imageBytes: count(1),
+  imagesPerMessage: count(0),
+  documentBytes: count(1),
+  documentsPerMessage: count(0),
+  retentionMinutes: count(15),
+  allowedOrigins: {
+    type: "array",
+    items: { type: "string" },
+    description:
+      "The whole list of origins, each written https://host[:port], or http on localhost.",
+  },
+  dictation: { type: "boolean" },
+};
+
+const proposalResult =
+  'Saves nothing: the Console shows the proposal to the Member, who accepts or refuses it. Returns {"state": "waitingForMember", "proposalID"}, or {"state": "invalid", "issues"} to fix first. A Contextual Update tells you the Member\'s answer.';
 
 export const copilotToolDefinitions = [
   {
@@ -67,6 +122,32 @@ export const copilotToolDefinitions = [
     description:
       'Reads the API keys of the Organization, never their secret. Returns {"keys": [{"name", "scope", "createdAt", "lastUsedAt", "state", "pendingUntil"}]}. "scope" is "all Assistants" or the number of Assistants the key reaches. "state" is "active", or "pending" for a key that waits for approval and authenticates nothing; "pendingUntil" is the expiry of a pending key, and null for an active key.',
     parameters: noArguments,
+    timeoutSeconds: 15,
+  },
+  {
+    name: proposeAssistantTool,
+    description: `Proposes a new Assistant. Fields you leave out take the Console's defaults. ${proposalResult}`,
+    parameters: {
+      type: "object",
+      properties: assistantFields,
+      required: ["name", "promptTemplate"],
+      additionalProperties: false,
+    },
+    timeoutSeconds: 15,
+  },
+  {
+    name: proposeAssistantChangesTool,
+    description: `Proposes changes to one Assistant. Give its assistantID exactly as listAssistants returns it, and only the fields to change. ${proposalResult}`,
+    parameters: {
+      type: "object",
+      properties: {
+        assistantID: { type: "string", minLength: 1, maxLength: 200 },
+        ...assistantFields,
+      },
+      required: ["assistantID"],
+      minProperties: 2,
+      additionalProperties: false,
+    },
     timeoutSeconds: 15,
   },
 ];

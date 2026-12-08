@@ -296,7 +296,6 @@ function SignedInConsole({
             serviceURL={serviceURL}
             verification={verificationFor(serviceURL)}
             fetch={fetch}
-            getCredential={getCredential}
             createClient={createClient}
             route={route}
             navigate={navigate}
@@ -346,9 +345,7 @@ function SignedInConsole({
           />
         )}
         <main className="console-main">
-          <div className="console-content-card">
-            {content}
-          </div>
+          <div className="console-content-card">{content}</div>
         </main>
       </div>
     </RefreshProvider>

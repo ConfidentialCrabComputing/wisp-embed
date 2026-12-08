@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import type { Message } from "@usewisp/embed-react/conversationStore";
+import type {
+  Message,
+  ToolsMessage,
+} from "@usewisp/embed-react/conversationStore";
 import { useConversation } from "@usewisp/embed-react/useConversation";
+import { ProposalCard, useProposalDecision } from "./copilotProposalCard.js";
+import type { Decide, ProposalDecisions } from "./copilotProposalCard.js";
+import type { Proposal } from "./copilotProposals.js";
 import { CopilotRichText } from "./copilotRichText.js";
 
-export interface CopilotPanelProps {
+export interface CopilotPanelProps extends ProposalDecisions {
   onClose: () => void;
+  proposals: Proposal[];
 }
 
-function toolLine(message: Extract<Message, { role: "tools" }>): string {
+function toolLine(message: ToolsMessage): string {
   const names = message.calls.map((call) => call.name).join(", ");
   if (message.outstanding) {
     return `Running ${names}…`;
@@ -46,7 +53,33 @@ function ModelText({ text }: { text: string }) {
   );
 }
 
-function MessageRow({ message }: { message: Message }) {
+function proposalIDOf(outcome: ToolsMessage["calls"][number]["outcome"]) {
+  if (outcome?.status !== "ok") {
+    return undefined;
+  }
+  const { result } = outcome;
+  if (typeof result !== "object" || result === null || Array.isArray(result)) {
+    return undefined;
+  }
+  return result.proposalID;
+}
+
+function proposalsOf(message: ToolsMessage, proposals: Proposal[]) {
+  const proposalIDs = message.calls.map((call) => proposalIDOf(call.outcome));
+  return proposals.filter((proposal) =>
+    proposalIDs.includes(proposal.proposalID),
+  );
+}
+
+function MessageRow({
+  message,
+  proposals,
+  decide,
+}: {
+  message: Message;
+  proposals: Proposal[];
+  decide: Decide;
+}) {
   if (message.role === "user") {
     return (
       <p className="copilot-message copilot-message-user">{message.text}</p>
@@ -57,6 +90,13 @@ function MessageRow({ message }: { message: Message }) {
       <>
         <ModelText text={message.text} />
         <p className="copilot-tools">{toolLine(message)}</p>
+        {proposalsOf(message, proposals).map((proposal) => (
+          <ProposalCard
+            key={proposal.proposalID}
+            proposal={proposal}
+            decide={decide}
+          />
+        ))}
       </>
     );
   }
@@ -72,7 +112,12 @@ function MessageRow({ message }: { message: Message }) {
   );
 }
 
-export function CopilotPanel({ onClose }: CopilotPanelProps) {
+export function CopilotPanel({
+  onClose,
+  proposals,
+  ...decisions
+}: CopilotPanelProps) {
+  const decide = useProposalDecision(decisions);
   const {
     status,
     messages,
@@ -131,7 +176,7 @@ export function CopilotPanel({ onClose }: CopilotPanelProps) {
       <header className="copilot-header">
         <span>
           <h2 id="copilot-title">Console Copilot</h2>
-          <small>Local MVP · {status}</small>
+          <small>{status}</small>
         </span>
         <button
           type="button"
@@ -145,12 +190,18 @@ export function CopilotPanel({ onClose }: CopilotPanelProps) {
       <div className="copilot-messages" aria-live="polite">
         {messages.length === 0 && !isReplying && (
           <p className="helper-text">
-            Ask about your Assistants, API keys or usage, or ask me to open a
-            page.
+            Ask about your Assistants, API keys or usage, ask me to open a page,
+            or ask me to create or change an Assistant. You accept each change
+            before it is saved.
           </p>
         )}
         {messages.map((message) => (
-          <MessageRow key={message.key} message={message} />
+          <MessageRow
+            key={message.key}
+            message={message}
+            proposals={proposals}
+            decide={decide}
+          />
         ))}
         {isReplying && <ModelText text={reply} />}
         <div ref={end} />

@@ -18,3 +18,5 @@ export const tokenExpired = "tokenExpired";
 export function sessionTokenPath(assistantID: string): string {
   return `/v1/assistants/${encodeURIComponent(assistantID)}/session-tokens`;
 }
+
+export const copilotSessionTokenPath = "/v1/copilot/session-tokens";

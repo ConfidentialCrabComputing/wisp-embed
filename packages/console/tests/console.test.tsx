@@ -566,7 +566,7 @@ describe("verificationFor", () => {
 
 describe("the Operator mode", () => {
   it("shows the Copilot to a customer Organization only, never in the Operator views", async () => {
-    const copilot = { assistantID: "a1", tokenURL: "http://127.0.0.1:9/token" };
+    const copilot = { assistantID: "a1" };
     const view = render(
       <Console
         serviceURL="https://service.example"

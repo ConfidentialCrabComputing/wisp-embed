@@ -79,6 +79,62 @@
   font-size: 12px;
   font-weight: 500;
 }
+.copilot-proposal {
+  border: 1px solid #e4e3df;
+  border-radius: 16px;
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+}
+.copilot-proposal h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.copilot-proposal dl {
+  display: grid;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.copilot-change dt {
+  color: #6b6965;
+  font-size: 12px;
+  font-weight: 500;
+}
+.copilot-change dd {
+  display: grid;
+  font-size: 13px;
+  gap: 2px;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.copilot-change del {
+  color: #6b6965;
+}
+.copilot-change ins {
+  text-decoration: none;
+}
+.copilot-proposal details {
+  font-size: 12px;
+}
+.copilot-proposal pre {
+  background: #f8f7f5;
+  border-radius: 8px;
+  font-size: 12px;
+  max-height: 200px;
+  overflow: auto;
+  padding: 8px;
+}
+.copilot-proposal-actions {
+  display: flex;
+  gap: 8px;
+}
+.copilot-proposal-state {
+  color: #6b6965;
+  font-size: 12px;
+  font-weight: 500;
+}
 .copilot-failure {
   color: #d6332f;
   font-size: 12px;

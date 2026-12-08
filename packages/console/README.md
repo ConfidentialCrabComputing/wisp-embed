@@ -14,6 +14,7 @@ pnpm --filter @wisp-embed/console build
 | `VITE_CLERK_PUBLISHABLE_KEY` | The Clerk instance's publishable key. The Console holds no Clerk secret key.                                  |
 | `VITE_SERVICE_URL`           | The Embed service. Attestation verification is off only when its host is `localhost`, `127.0.0.1` or `[::1]`. |
 | `VITE_OPERATOR_CLERK_ORGANIZATION_ID` | Optional. The Operators' Clerk Organization, the same value as the service's `OPERATOR_CLERK_ORGANIZATION_ID`. Its Members see the Operator views. |
+| `VITE_COPILOT_ASSISTANT_ID` | Optional. The Console Copilot's Assistant ID, the same value as the service's `COPILOT_ASSISTANT_ID`. Unset, the Console shows no Copilot. |
 
 The service must list the Console's origin in `CONSOLE_ORIGINS` and set `MEMBER_JWT_ISSUER`, `MEMBER_JWKS_URL` and `MEMBER_JWT_AUDIENCE` (see the service README).
 

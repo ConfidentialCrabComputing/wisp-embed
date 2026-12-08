@@ -8,7 +8,7 @@ import { readCapabilities } from "./capabilities.js";
 import { checkedContextualUpdates, keptContextualUpdates } from "./contextualUpdates.js";
 import { confirmStored, creationSettled, storedState } from "./conversationState.js";
 import type { Chain, ConversationState, TurnDraft } from "./conversationState.js";
-import { acceptedOn, deleteDocument, prepareDocument, sendWithDocuments, uploadSlots } from "./messageDocuments.js";
+import { deleteDocument, prepareDocument, sendWithDocuments, uploadSlots } from "./messageDocuments.js";
 import type { PreparedDocument, UploadSlots } from "./messageDocuments.js";
 import { checkedText, imageMessage, readImageFile } from "./messageImages.js";
 import { inConversationOrder } from "./sendQueue.js";
@@ -209,8 +209,8 @@ export function createConversationHandle(context: ConversationContext, conversat
   };
   const target: Target = { context, transport, state, path: turnPath(assistantID, conversationID), fetchRecord };
   const documentTarget = { transport, assistantID, conversationID, uploads: context.uploads };
-  const sendText = async (request: TurnDraft, options: DeliveryOptions, chain: Chain): Promise<TurnOutcome> => {
-    const outcome = await converse(target, request, options, chain, "run");
+  const sendText = async (request: TurnDraft, options: DeliveryOptions, chain: Chain, onStored: () => void): Promise<TurnOutcome> => {
+    const outcome = await converse(target, request, options, chain, "run", onStored);
     if (!isRefused(outcome, "toolResultsRequired")) {
       return outcome;
     }
@@ -229,7 +229,7 @@ export function createConversationHandle(context: ConversationContext, conversat
     if (!closure.closed || isRefused(closure.outcome)) {
       return closure.outcome;
     }
-    return converse(target, request, options, chain, "run");
+    return converse(target, request, options, chain, "run", onStored);
   };
   return {
     conversationID,
@@ -286,12 +286,12 @@ export function createConversationHandle(context: ConversationContext, conversat
       sendWithDocuments(
         documentTarget,
         options.documents ?? [],
-        (documentIDs, accepted) => sendOnce(text, { ...options, onEvent: (event) => acceptedOn(event, accepted, options.onEvent) }, documentIDs),
+        (documentIDs, accepted) => sendOnce(text, options, documentIDs, accepted),
         anySignal(transport.closing, options.signal),
       ),
   };
 
-  function sendOnce(text: string, options: MessageOptions, documentIDs: string[]): Promise<TurnOutcome> {
+  function sendOnce(text: string, options: MessageOptions, documentIDs: string[], onStored: () => void): Promise<TurnOutcome> {
     let request: TurnDraft;
     try {
       request = { message: { text: checkedText(text) }, contextualUpdates: checkedContextualUpdates(options.contextualUpdates) };
@@ -322,7 +322,7 @@ export function createConversationHandle(context: ConversationContext, conversat
       if (!ready || stopped.aborted) {
         return aborted;
       }
-      return inChain(state, ticket, (chain) => sendText(ready, options, chain));
+      return inChain(state, ticket, (chain) => sendText(ready, options, chain, onStored));
     });
     if (!admitted) {
       supersede(active);

@@ -13,7 +13,7 @@ import {
 import { expectOK, failureOf, isResponse, parsed, RequestFailed } from "./transport.js";
 import type { Transport } from "./transport.js";
 import { failedSendOutcome } from "./turnStream.js";
-import type { ConversationEvent, TurnOutcome } from "./turnStream.js";
+import type { TurnOutcome } from "./turnStream.js";
 
 export type InvalidDocumentReason =
   | "documentsNotAccepted"
@@ -248,21 +248,15 @@ function refusedAsMissing(outcome: TurnOutcome): boolean {
   return outcome.status === "failed" && outcome.code === "documentNotFound";
 }
 
-export function acceptedOn(event: ConversationEvent, accepted: () => void, onEvent: ((event: ConversationEvent) => void) | undefined): void {
-  if (event.kind === "turn.started") {
-    accepted();
-  }
-  onEvent?.(event);
-}
-
 /*
  * Sends a message with its prepared documents. When the service no longer
  * holds one of them (it expired after 15 minutes, or an earlier message sent
  * it), each document is uploaded again under a new ID, with the send's
  * signal, and the message is sent once more. The handles take their new IDs
  * only once every upload succeeded; a failed upload ends the send as a failed
- * outcome. The documents count as sent once the service starts the message's
- * Turn, which is when it took them.
+ * outcome. The documents count as sent once the service stores the message,
+ * which is when it took them, even when a lost response leaves the Turn to
+ * be recovered from a read.
  */
 export async function sendWithDocuments(
   target: DocumentTarget,

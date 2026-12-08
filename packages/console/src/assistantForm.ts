@@ -15,8 +15,8 @@ export interface AssistantDocument {
     concurrentTurnsPerEndUser: number;
     imageBytes: number;
     imagesPerMessage: number;
-    documentBytes: number;
-    documentsPerMessage: number;
+    documentBytes?: number;
+    documentsPerMessage?: number;
   };
   retentionMinutes: number;
   allowedOrigins: string[];
@@ -76,6 +76,8 @@ export type FieldErrors = Record<string, string>;
 export const minimumRetentionMinutes = 15;
 export const minimumToolTimeoutSeconds = 1;
 export const maximumToolTimeoutSeconds = 120;
+const defaultDocumentBytes = 10 * 1024 * 1024;
+const defaultDocumentsPerMessage = 5;
 
 const slotPattern = /(?<!\{)\{\{([a-z][A-Za-z0-9]{0,63})\}\}(?!\})/g;
 
@@ -97,8 +99,8 @@ export function emptyDraft(model: string): Draft {
     concurrentTurnsPerEndUser: "2",
     imageBytes: String(2 * 1024 * 1024),
     imagesPerMessage: "5",
-    documentBytes: String(10 * 1024 * 1024),
-    documentsPerMessage: "5",
+    documentBytes: String(defaultDocumentBytes),
+    documentsPerMessage: String(defaultDocumentsPerMessage),
     retentionMinutes: "60",
     allowedOrigins: "",
     dictation: false,
@@ -131,8 +133,10 @@ export function toDraft(document: AssistantDocument): Draft {
     ),
     imageBytes: String(document.limits.imageBytes),
     imagesPerMessage: String(document.limits.imagesPerMessage),
-    documentBytes: String(document.limits.documentBytes),
-    documentsPerMessage: String(document.limits.documentsPerMessage),
+    documentBytes: String(document.limits.documentBytes ?? defaultDocumentBytes),
+    documentsPerMessage: String(
+      document.limits.documentsPerMessage ?? defaultDocumentsPerMessage,
+    ),
     retentionMinutes: String(document.retentionMinutes),
     allowedOrigins: document.allowedOrigins.join("\n"),
     dictation: document.dictation,
@@ -277,5 +281,11 @@ export function toDocument(draft: Draft): {
       .filter(Boolean),
     dictation: draft.dictation,
   };
+  if (document.limits.documentBytes === defaultDocumentBytes) {
+    delete document.limits.documentBytes;
+  }
+  if (document.limits.documentsPerMessage === defaultDocumentsPerMessage) {
+    delete document.limits.documentsPerMessage;
+  }
   return { document, errors };
 }

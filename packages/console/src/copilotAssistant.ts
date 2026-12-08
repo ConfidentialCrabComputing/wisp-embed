@@ -33,7 +33,12 @@ export function copilotDocument(
     name: "Console Copilot",
     prompt: { template: copilotPrompt, variables: [] },
     model,
-    limits: { tokensPerEndUserPerDay: 2_000_000, concurrentTurnsPerEndUser: 2 },
+    limits: {
+      tokensPerEndUserPerDay: 2_000_000,
+      concurrentTurnsPerEndUser: 2,
+      imagesPerMessage: 0,
+      documentsPerMessage: 0,
+    },
     retentionMinutes: 60 * 24,
     allowedOrigins: consoleOrigins,
     dictation: false,

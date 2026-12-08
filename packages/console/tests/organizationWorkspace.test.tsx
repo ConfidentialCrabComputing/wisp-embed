@@ -242,6 +242,27 @@ describe("the Organization workspace", () => {
     ]);
   });
 
+  it("still says why nothing was saved when the newer version cannot be read", async () => {
+    const client = service([assistant()], (request) => {
+      if (request.method === "PUT") {
+        return json(409, { error: "assistantChanged" });
+      }
+      if (request.method === "GET" && request.path === "/v1/assistants/a1") {
+        return json(503, { error: "serviceUnavailable" });
+      }
+      return undefined;
+    });
+    renderWith(client);
+    fireEvent.click(await screen.findByText("Support"));
+    change("Name", "Support v2");
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    expect(
+      await screen.findByText(
+        "Not saved: Support changed after you opened it. The Console could not read the newer version. Your changes are still in the editor; select Refresh, then save again.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("saves nothing over a newer version, keeps the draft, and replaces it only on a second Save", async () => {
     const newer = assistant({
       updatedAt: "2026-01-03T00:00:00.000Z",

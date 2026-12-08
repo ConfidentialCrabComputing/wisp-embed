@@ -12,6 +12,7 @@ import { changedFields } from "../src/copilotProposals.js";
 import type { Proposal } from "../src/copilotProposals.js";
 import {
   UnsavedEditsProvider,
+  useHasUnsavedEdits,
   useReportUnsavedEdits,
 } from "../src/unsavedEdits.js";
 import { assistant, document, models } from "./fixtures.js";
@@ -272,6 +273,28 @@ describe("a proposal in the Copilot panel", () => {
     expect(screen.getByText(/"name": "getBalance"/)).toBeTruthy();
   });
 
+  it("shows the Client Tools before and after a change to their definitions", () => {
+    const after = {
+      ...document,
+      clientTools: document.clientTools.map((tool) => ({
+        ...tool,
+        description: "Reads the balance now",
+      })),
+    };
+    renderProposal(
+      waitingProposal({
+        after,
+        changes: changedFields(document, after, models),
+      }),
+    );
+    const before = screen.getByText("Client Tools before the change");
+    const later = screen.getByText("Client Tools after the change");
+    expect(before.parentElement?.textContent).toContain(
+      document.clientTools[0]?.description,
+    );
+    expect(later.parentElement?.textContent).toContain("Reads the balance now");
+  });
+
   it("saves once on Accept, opens the Assistant and tells the Copilot", async () => {
     conversation.sendContextualUpdate.mockResolvedValue(undefined);
     const replaceAssistant = vi.fn(() => ok(assistant()));
@@ -391,7 +414,7 @@ describe("a proposal in the Copilot panel", () => {
   it("reports a failure when the Console cannot reach the service", async () => {
     conversation.sendContextualUpdate.mockResolvedValue(undefined);
     const props = renderProposal(waitingProposal(), {
-      readAssistant: () => Promise.reject(new Error("closed")),
+      replaceAssistant: () => Promise.reject(new Error("closed")),
     });
     await act(async () =>
       fireEvent.click(screen.getByRole("button", { name: "Accept" })),
@@ -403,6 +426,38 @@ describe("a proposal in the Copilot panel", () => {
       }),
     );
     expect(props.navigate).not.toHaveBeenCalled();
+  });
+
+  it("reports a failure and tells the Copilot when the Console is not connected", async () => {
+    conversation.sendContextualUpdate.mockResolvedValue(undefined);
+    const proposal = waitingProposal();
+    conversation.messages = [proposalMessage(proposal.proposalID)];
+    const props = {
+      ...panelProps(),
+      proposals: [proposal],
+      api: (): ManagementAPI => {
+        throw new Error("The Console is not connected yet.");
+      },
+    };
+    render(<CopilotPanel {...props} />);
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Accept" })),
+    );
+    expect(props.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ state: "failed" }),
+    );
+    expect(conversation.sendContextualUpdate).toHaveBeenCalledWith(
+      "Proposal p1 result: failed. Nothing changed: The Console could not reach the service.",
+    );
+  });
+
+  it("reads no unsaved changes when no provider shares them", () => {
+    function Probe() {
+      useReportUnsavedEdits(true);
+      return <output>{String(useHasUnsavedEdits()())}</output>;
+    }
+    render(<Probe />);
+    expect(screen.getByRole("status").textContent).toBe("false");
   });
 
   it("shows a decided proposal without buttons", () => {

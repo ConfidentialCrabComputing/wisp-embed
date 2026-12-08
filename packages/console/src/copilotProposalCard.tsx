@@ -74,11 +74,13 @@ export function useProposalDecision({
     let assistantID = proposal.assistantID;
     if (accepted) {
       update({ ...proposal, state: "applying", problem: undefined });
-      const decision = await applyProposal(api(), proposal).catch(() => ({
-        state: "failed" as const,
-        problem: "The Console could not reach the service.",
-        assistantID: undefined,
-      }));
+      const decision = await Promise.resolve()
+        .then(() => applyProposal(api(), proposal))
+        .catch(() => ({
+          state: "failed" as const,
+          problem: "The Console could not reach the service.",
+          assistantID: undefined,
+        }));
       result = {
         ...proposal,
         state: decision.state,
@@ -155,6 +157,14 @@ export function ProposalCard({
           <ChangeRow key={change.label} change={change} />
         ))}
       </dl>
+      {toolsChanged &&
+        proposal.before &&
+        proposal.before.clientTools.length > 0 && (
+          <details>
+            <summary>Client Tools before the change</summary>
+            <pre>{JSON.stringify(proposal.before.clientTools, null, 2)}</pre>
+          </details>
+        )}
       {toolsChanged && proposal.after.clientTools.length > 0 && (
         <details>
           <summary>Client Tools after the change</summary>

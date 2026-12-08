@@ -41,7 +41,7 @@ const asksOpen =
   /\b(open|ouvre|ouvrir|show|montre|affiche|edit|go to|va sur)\b/i;
 const asksAssistants = /assistants?/i;
 const asksCreate = /\b(create|new|add|cr[ée]e|ajoute)\b/i;
-const asksRename = /\b(?:rename|renomme)\b.*\b(?:to|en)\s+"?([^"]+?)"?\s*$/i;
+const asksRename = /\b(?:rename|renomme)\b(.*?)\b(?:to|en)\s+"?([^"]+?)"?\s*$/i;
 const namedCreate = /\b(?:named|called|nomm[ée])\s+"?([^"]+?)"?\s*$/i;
 const greets = /^(hi|hello|hey|bonjour|salut)\b/i;
 
@@ -146,12 +146,12 @@ function assistantsAnswered(
 ): Frame[] {
   const lines: string[] = [];
   const rename = asksRename.exec(question(request));
-  if (rename?.[1]) {
-    const found = namedAssistant(question(request), assistants);
+  if (rename?.[2]) {
+    const found = namedAssistant(rename[1] ?? "", assistants);
     if (found) {
       return toolCall(
         proposeAssistantChangesTool,
-        { assistantID: found.assistantID, name: rename[1] },
+        { assistantID: found.assistantID, name: rename[2] },
         `I'll propose to rename ${found.name}. `,
       );
     }

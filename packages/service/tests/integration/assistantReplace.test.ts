@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
+import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call, createTestAssistant, testDocument } from "../helpers/api.js";
-import { startStack } from "../helpers/stack.js";
+import { databaseURL, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
+const database = new pg.Pool({ connectionString: databaseURL, max: 1 });
 let stack: Stack;
 
 beforeAll(async () => {
@@ -11,6 +13,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await database.end();
   await stack.close();
 });
 
@@ -39,6 +42,16 @@ describe("a conditional replace of an Assistant", () => {
     expect(read.body.document.name).toBe("Second");
     expect((await replace(created.assistantID, "Third", first.body.updatedAt)).status).toBe(200);
     expect((await replace(created.assistantID, "Unconditional")).status).toBe(200);
+  });
+
+  it("gives each write a later updatedAt, even when the clock has not moved past the last one", async () => {
+    const created = (await createTestAssistant(stack.service.url, stack.key, testDocument())) as unknown as Stored;
+    const ahead = "2999-01-01T00:00:00.000Z";
+    await database.query("UPDATE assistants SET updated_at = $2 WHERE assistant_id = $1", [created.assistantID, ahead]);
+    const first = await replace(created.assistantID, "Ahead one", ahead);
+    expect([first.status, first.body.updatedAt]).toEqual([200, "2999-01-01T00:00:00.001Z"]);
+    const stale = await replace(created.assistantID, "Stale", ahead);
+    expect(stale.status).toBe(409);
   });
 
   it("answers 404 for an unknown Assistant and 400 for an unreadable condition", async () => {

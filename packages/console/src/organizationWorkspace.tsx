@@ -214,8 +214,11 @@ export function OrganizationWorkspace({
     if (current.current !== target) {
       return;
     }
+    const conflict = `Not saved: ${existing.document.name} changed after you opened it.`;
     if (reread.kind !== "ok") {
-      report(reread);
+      setNotice(
+        `${conflict} The Console could not read the newer version. Your changes are still in the editor; select Refresh, then save again.`,
+      );
       return;
     }
     const newer = reread.value;
@@ -228,7 +231,7 @@ export function OrganizationWorkspace({
         },
     );
     setNotice(
-      `Not saved: ${existing.document.name} changed after you opened it. Your changes are still in the editor. Save again to replace the newer version, or open another Assistant to discard them.`,
+      `${conflict} Your changes are still in the editor. Save again to replace the newer version, or open another Assistant to discard them.`,
     );
     await reload(target, false);
   }

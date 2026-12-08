@@ -79,7 +79,7 @@ export const maximumToolTimeoutSeconds = 120;
 const defaultDocumentBytes = 10 * 1024 * 1024;
 const defaultDocumentsPerMessage = 5;
 
-export const slotPattern = /(?<!\{)\{\{([a-z][A-Za-z0-9]{0,63})\}\}(?!\})/g;
+const slotPattern = /(?<!\{)\{\{([a-z][A-Za-z0-9]{0,63})\}\}(?!\})/g;
 
 export function promptVariables(template: string): string[] {
   return [

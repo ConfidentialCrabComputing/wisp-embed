@@ -82,9 +82,11 @@ export async function readAssistant(db: Queryable, keyring: Keyring, scope: Scop
  * written only while the stored updatedAt, to the millisecond as the API
  * gives it, is that value; otherwise the result is "changed" and nothing is
  * written, so a save never silently replaces a version its writer never saw.
+ * Each write moves updatedAt at least one millisecond on, so two versions
+ * never share an updatedAt even when the clock repeats a millisecond.
  */
 export async function replaceAssistant(db: Queryable, keyring: Keyring, scope: Scope, assistantID: string, document: AssistantDocument, ifUpdatedAt?: string): Promise<StoredAssistant | "changed" | undefined> {
-  const { rows } = await db.query<AssistantRow>(`UPDATE assistants SET document = $4, updated_at = now() WHERE ${inScope} AND assistant_id = $3 AND ($5::timestamptz IS NULL OR date_trunc('milliseconds', updated_at) = $5::timestamptz) RETURNING ${columns}`, [
+  const { rows } = await db.query<AssistantRow>(`UPDATE assistants SET document = $4, updated_at = greatest(now(), date_trunc('milliseconds', updated_at) + interval '1 millisecond') WHERE ${inScope} AND assistant_id = $3 AND ($5::timestamptz IS NULL OR date_trunc('milliseconds', updated_at) = $5::timestamptz) RETURNING ${columns}`, [
     scope.organizationID,
     scope.assistantIDs,
     assistantID,

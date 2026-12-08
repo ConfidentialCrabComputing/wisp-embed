@@ -199,6 +199,8 @@ assert.deepEqual(copilot.prompt.variables, []);
 assert.deepEqual(copilot.limits, {
   tokensPerEndUserPerDay: 2_000_000,
   concurrentTurnsPerEndUser: 2,
+  imagesPerMessage: 0,
+  documentsPerMessage: 0,
 });
 assert.equal(copilot.retentionMinutes, 1440);
 const noArguments = {
@@ -290,6 +292,18 @@ assert.deepEqual(
     },
   ],
   "a rename proposes only the new name",
+);
+assert.deepEqual(
+  callsFor("Rename the Support assistant to Tallyfox back to school", [
+    { name: "listAssistants", result: { assistants } },
+  ]),
+  [
+    {
+      name: "proposeAssistantChanges",
+      args: { assistantID: "a-2", name: "Tallyfox back to school" },
+    },
+  ],
+  "a rename finds the Assistant before the first 'to' and keeps the whole new name",
 );
 assert.match(
   answerFor("Create an assistant", [

@@ -1,6 +1,7 @@
 import {
   cleanDocumentName,
   documentNameHeader,
+  maxDocumentNameBytes,
 } from "@usewisp/embed-protocol/document";
 import {
   documentKindOf,
@@ -37,10 +38,12 @@ const reservationRefusals = {
 } as const;
 
 function nameOf(context: AppContext): string | undefined {
+  const encoded = context.req.header(documentNameHeader) ?? "";
+  if (encoded.length > 3 * maxDocumentNameBytes) {
+    return undefined;
+  }
   try {
-    return cleanDocumentName(
-      decodeURIComponent(context.req.header(documentNameHeader) ?? ""),
-    );
+    return cleanDocumentName(decodeURIComponent(encoded));
   } catch {
     return undefined;
   }

@@ -44,7 +44,13 @@ describe("document uploads", () => {
     expect(
       (await put(crypto.randomUUID(), "\u0000.txt", Buffer.from("x"))).status,
     ).toBe(400);
-    for (let index = 0; index < 20; index += 1) {
+    expect(
+      (await put(crypto.randomUUID(), `${" ".repeat(300)}padded.txt`, Buffer.from("x"))).status,
+    ).toBe(400);
+    expect(
+      (await put(crypto.randomUUID(), `${"€".repeat(83)}ab.txt`, Buffer.from("x"))).status,
+    ).toBe(201);
+    for (let index = 1; index < 20; index += 1) {
       expect(
         (
           await put(

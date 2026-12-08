@@ -3,6 +3,7 @@ import { readImageHeader } from "@usewisp/embed-protocol/imageHeader";
 import type { ImageMediaType } from "@usewisp/embed-protocol/imageHeader";
 import type { AssistantLimits } from "./assistantDocument.js";
 import type { Issue } from "./http.js";
+import { dataURLBytes, imageDataBudget } from "./imageSelection.js";
 
 export interface CheckedImage {
   mediaType: ImageMediaType;
@@ -70,6 +71,10 @@ export function checkedImages(images: MessageImage[], limits: AssistantLimits, r
       return { issues: [{ path: `message.images.${index}`, message: result }] };
     }
     checked.push(result);
+  }
+  const encodedBytes = checked.reduce((sum, image) => sum + dataURLBytes({ mediaType: image.mediaType, byteLength: image.bytes.length }), 0);
+  if (encodedBytes > imageDataBudget) {
+    return { issues: [{ path: "message.images", message: "The images of a message add up to more than 16 MB once encoded" }] };
   }
   return { images: checked };
 }

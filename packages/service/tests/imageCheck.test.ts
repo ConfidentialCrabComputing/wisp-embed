@@ -41,6 +41,17 @@ describe("checking a message's images", () => {
     expect(check([], false)).toEqual({ images: [] });
   });
 
+  it("refuses a message whose images add up to more than 16 MB once encoded", () => {
+    const { png } = imageFixtures;
+    const chunk = new Uint8Array(12 + 9_000_000);
+    new DataView(chunk.buffer).setUint32(0, 9_000_000);
+    chunk.set([0x74, 0x45, 0x58, 0x74], 4);
+    const large = messageImage(Uint8Array.from([...png.subarray(0, png.length - 12), ...chunk, ...png.subarray(png.length - 12)]), "image/png");
+    const overrides = { imageBytes: 10_485_760, imagesPerMessage: 20 };
+    expect(check([large], true, overrides)).toMatchObject({ images: [{ mediaType: "image/png" }] });
+    expect(check([large, large], true, overrides)).toEqual({ issues: [{ path: "message.images", message: "The images of a message add up to more than 16 MB once encoded" }] });
+  });
+
   it("refuses a file that is not a complete image of its declared type", () => {
     const { png, gif, lossyWEBP } = imageFixtures;
     expect(check([messageImage(png, "image/png"), messageImage(png, "image/jpeg")])).toEqual({ issues: [{ path: "message.images.1", message: "The image is not of its declared type" }] });

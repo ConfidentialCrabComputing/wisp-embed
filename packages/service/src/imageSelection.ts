@@ -5,10 +5,14 @@ import { base64Length, dataURLPrefix } from "./imageCheck.js";
 import { answeredTurns, isReplayedMessage } from "./requestAssembly.js";
 
 const shownMessages = 5;
-const imageDataBudget = 16_000_000;
+export const imageDataBudget = 16_000_000;
 
 export function dataURLBytes(image: Pick<ImageDescription, "mediaType" | "byteLength">): number {
   return dataURLPrefix(image.mediaType).length + base64Length(image.byteLength);
+}
+
+export function imagesWithinBudget(imageBytes: number): number {
+  return Math.floor(imageDataBudget / dataURLBytes({ mediaType: "image/jpeg", byteLength: imageBytes }));
 }
 
 /*

@@ -319,6 +319,32 @@ describe("the Copilot's proposals", () => {
     expect(replaceAssistant).not.toHaveBeenCalled();
   });
 
+  it("refuses a change built on a version of the Assistant older than the saved one", async () => {
+    let current = assistant();
+    const { tool, propose } = renderHandlers({
+      listModels: () => ok(models),
+      readAssistant: () => ok(current),
+    });
+    await tool("openAssistant")({ assistantID: "a1" });
+    current = assistant({ updatedAt: "2026-01-03T00:00:00.000Z" });
+    await expect(
+      Promise.resolve(
+        tool("proposeAssistantChanges")({
+          assistantID: "a1",
+          promptTemplate: "You help every customer.",
+        }),
+      ),
+    ).rejects.toThrow(/changed after you read it/);
+    expect(propose).not.toHaveBeenCalled();
+    await tool("openAssistant")({ assistantID: "a1" });
+    expect(
+      await tool("proposeAssistantChanges")({
+        assistantID: "a1",
+        promptTemplate: "You help every customer.",
+      }),
+    ).toMatchObject({ state: "waitingForMember" });
+  });
+
   it("keeps a stored name the proposal does not change", async () => {
     const { tool, propose } = renderHandlers({
       listModels: () => ok(models),

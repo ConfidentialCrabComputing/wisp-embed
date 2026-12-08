@@ -137,6 +137,26 @@ describe("a proposed Assistant document", () => {
       90, 30,
     ]);
   });
+
+  it("keeps the definition of a Client Tool the Copilot sends again by name only", () => {
+    const [kept] = document.clientTools;
+    const changed = proposedDocument(document, {
+      clientTools: [
+        { name: kept?.name },
+        {
+          name: "findOrder",
+          description: "Finds an order",
+          parameters: { type: "object" },
+        },
+      ],
+    });
+    expect(changed.clientTools[0]).toEqual(kept);
+    expect(changed.clientTools[1]).toMatchObject({
+      name: "findOrder",
+      description: "Finds an order",
+      parameters: { type: "object" },
+    });
+  });
 });
 
 describe("the field changes of a proposal", () => {

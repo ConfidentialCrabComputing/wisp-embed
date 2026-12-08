@@ -87,15 +87,15 @@ function tools(
     return undefined;
   }
   return value.filter(isRecord).map((tool) => {
-    let parameters: Record<string, unknown> = {};
+    const name = text(tool, "name") ?? "";
+    const existing = base.find((entry) => entry.name === name);
+    let parameters: Record<string, unknown> = existing?.parameters ?? {};
     if (isRecord(tool.parameters)) {
       parameters = tool.parameters;
     }
-    const name = text(tool, "name") ?? "";
-    const existing = base.find((entry) => entry.name === name);
     return {
       name,
-      description: text(tool, "description") ?? "",
+      description: text(tool, "description") ?? existing?.description ?? "",
       parameters,
       timeoutSeconds:
         whole(tool, "timeoutSeconds") ?? existing?.timeoutSeconds ?? 30,

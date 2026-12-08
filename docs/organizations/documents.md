@@ -83,6 +83,7 @@ A prepared document has a `description`:
 | `unsupportedDocument` | Use a PDF, Word, Excel, PowerPoint or text file |
 | `legacyOffice` | Save the file as `.docx`, `.xlsx` or `.pptx` |
 | `protectedOffice` | Remove the password from the file |
+| `tooManyDocuments` | This message already has the most documents it can take. Remove one first. The SDK counts the documents of the Conversation that are prepared or uploading and not sent or removed |
 | `documentOfAnotherConversation` | `sendUserMessage` throws it for a document prepared in another Conversation. Prepare the file again |
 
 ### A document is sent once

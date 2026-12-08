@@ -276,9 +276,12 @@ export function createConversationHandle(context: ConversationContext, conversat
     readImage: (sequence, position, signal) => readImageFile(transport, imagePath(assistantID, conversationID, sequence, position), signal),
     prepareDocument: async (file, name, signal) => {
       const stopped = anySignal(transport.closing, signal);
-      return prepareDocument(documentTarget, await readCapabilities(transport, assistantID, stopped), file, name, stopped);
+      return prepareDocument(documentTarget, state.documents, await readCapabilities(transport, assistantID, stopped), file, name, stopped);
     },
-    removeDocument: (document, signal) => deleteDocument({ ...documentTarget, conversationID: document.conversationID }, document.documentID, signal),
+    removeDocument: (document, signal) => {
+      context.conversations.get(document.conversationID.toLowerCase())?.documents.prepared.delete(document);
+      return deleteDocument({ ...documentTarget, conversationID: document.conversationID }, document.documentID, signal);
+    },
     sendMessage: (text, options = {}) =>
       sendWithDocuments(
         documentTarget,

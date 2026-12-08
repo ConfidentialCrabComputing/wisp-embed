@@ -14,6 +14,7 @@ const reasonLabels: Record<InvalidDocumentReason, string> = {
   unsupportedDocument: "Use a PDF, Word, Excel, PowerPoint or text file.",
   legacyOffice: "Save it as .docx, .xlsx or .pptx first.",
   protectedOffice: "Remove the file's password first.",
+  tooManyDocuments: "Too many documents for one message.",
   documentOfAnotherConversation:
     "This document belongs to another conversation.",
 };

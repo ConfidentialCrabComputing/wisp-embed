@@ -20,5 +20,6 @@ COPY --from=builder /app/packages/service/dist ./dist
 COPY --from=builder /app/packages/service/migrations ./migrations
 COPY --from=builder /app/packages/service/catalogue.json ./
 COPY --from=builder /app/packages/service/models ./models
+RUN chmod 0700 /run
 EXPOSE 8787
 CMD ["node", "dist/main.js"]

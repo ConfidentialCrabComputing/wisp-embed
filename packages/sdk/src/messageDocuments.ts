@@ -22,6 +22,7 @@ export type InvalidDocumentReason =
   | "unsupportedDocument"
   | "legacyOffice"
   | "protectedOffice"
+  | "tooManyDocuments"
   | "documentOfAnotherConversation";
 
 export class InvalidDocument extends Error {
@@ -88,11 +89,45 @@ export async function checkedDocument(
   return cleaned;
 }
 
-export async function prepareDocument(target: DocumentTarget, capabilities: Capabilities, file: Blob, name: string, signal?: AbortSignal): Promise<PreparedDocument> {
+export interface HeldDocuments {
+  uploading: number;
+  prepared: Set<PreparedDocument>;
+}
+
+export function heldDocuments(): HeldDocuments {
+  return { uploading: 0, prepared: new Set() };
+}
+
+function heldCount(held: HeldDocuments): number {
+  for (const document of held.prepared) {
+    if (document.sent) {
+      held.prepared.delete(document);
+    }
+  }
+  return held.uploading + held.prepared.size;
+}
+
+/*
+ * Prepares a document for the next message of a Conversation. Two groups
+ * count against the Assistant's maxDocumentsPerMessage: the prepared documents
+ * not sent or removed, and the uploads that still run. A document past that
+ * count is refused before its upload.
+ */
+export async function prepareDocument(target: DocumentTarget, held: HeldDocuments, capabilities: Capabilities, file: Blob, name: string, signal?: AbortSignal): Promise<PreparedDocument> {
   const cleaned = await checkedDocument(file, name, capabilities);
-  const documentID = crypto.randomUUID();
-  const description = await uploadDocument(target, file, cleaned, documentID, signal);
-  return { conversationID: target.conversationID, file, documentID, description, sent: false };
+  if (heldCount(held) >= (capabilities.documents?.maxDocumentsPerMessage ?? 0)) {
+    throw new InvalidDocument("tooManyDocuments");
+  }
+  held.uploading += 1;
+  try {
+    const documentID = crypto.randomUUID();
+    const description = await uploadDocument(target, file, cleaned, documentID, signal);
+    const document = { conversationID: target.conversationID, file, documentID, description, sent: false };
+    held.prepared.add(document);
+    return document;
+  } finally {
+    held.uploading -= 1;
+  }
 }
 
 export const busyRetryMs = 1000;

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAssistantClient } from "../src/client.js";
 import type { AssistantClient } from "../src/client.js";
+import { InvalidDocument } from "../src/messageDocuments.js";
 import { sealedFetch } from "./helpers/sealedFetch.js";
 
 const opened: AssistantClient[] = [];
@@ -71,6 +72,29 @@ describe("a Conversation", () => {
     const [url, init] = fetcher.mock.calls[0] ?? [];
     expect(url).toBe(`https://embed.example/v1/assistants/a%20b/conversations/d/documents/${documentID}`);
     expect(init?.method).toBe("DELETE");
+  });
+
+  it("frees a document's place in the message once it is removed", async () => {
+    const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    fetcher.mockImplementation(async (url, init) => {
+      if (String(url).endsWith("/capabilities")) {
+        return Response.json({
+          maxMessageBytes: 16_384,
+          images: { readable: true, mediaTypes: ["image/png"], maxImageBytes: 1024, maxImagesPerMessage: 1 },
+          documents: { mediaTypes: ["text/plain"], maxDocumentBytes: 1024, maxDocumentsPerMessage: 1 },
+          dictation: false,
+        });
+      }
+      if (init?.method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      const documentID = String(url).split("/").at(-1) ?? "";
+      return Response.json({ documentID, name: "notes.txt", mediaType: "text/plain", byteLength: 5, characters: 5, readable: true }, { status: 201 });
+    });
+    const notes = await conversation.prepareDocument(new Blob(["notes"]), "notes.txt");
+    await expect(conversation.prepareDocument(new Blob(["notes"]), "more.txt")).rejects.toEqual(new InvalidDocument("tooManyDocuments"));
+    await conversation.removeDocument(notes);
+    await expect(conversation.prepareDocument(new Blob(["notes"]), "more.txt")).resolves.toMatchObject({ sent: false });
   });
 
   it("reports a failed Turn with its reason and skips unknown kinds", async () => {

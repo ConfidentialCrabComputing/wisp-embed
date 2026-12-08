@@ -2,7 +2,9 @@ import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
 import { describe, expect, it, vi } from "vitest";
 import {
   checkedDocument,
+  heldDocuments,
   InvalidDocument,
+  prepareDocument,
   sendWithDocuments,
   uploadDocument,
   uploadSlots,
@@ -107,6 +109,22 @@ describe("documents in the SDK", () => {
         documents: undefined,
       }),
     ).rejects.toEqual(new InvalidDocument("documentsNotAccepted"));
+  });
+
+  it("refuses a document past maxDocumentsPerMessage before its upload, counting the uploads still running, until a prepared one is sent", async () => {
+    const { target, sent } = uploads();
+    const held = heldDocuments();
+    const settled = await Promise.allSettled(
+      ["a.txt", "b.txt", "c.txt"].map((name) => prepareDocument(target, held, capabilities, new Blob(["notes"]), name)),
+    );
+    expect(settled.filter((result) => result.status === "rejected").map((result) => result.reason)).toEqual([new InvalidDocument("tooManyDocuments")]);
+    expect(sent).toHaveLength(2);
+    await expect(prepareDocument(target, held, capabilities, new Blob(["notes"]), "d.txt")).rejects.toEqual(new InvalidDocument("tooManyDocuments"));
+    for (const document of held.prepared) {
+      document.sent = true;
+    }
+    await expect(prepareDocument(target, held, capabilities, new Blob(["notes"]), "e.txt")).resolves.toMatchObject({ sent: false });
+    expect(sent).toHaveLength(3);
   });
 
   it("uploads every document again under a new ID and sends once more when the service no longer holds one, then marks them sent", async () => {

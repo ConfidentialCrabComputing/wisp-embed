@@ -1,6 +1,8 @@
 import { maxContextualUpdatesPerRequest } from "@usewisp/embed-protocol/contextualUpdate";
 import type { TurnRequest } from "@usewisp/embed-protocol/turn";
 import { keptContextualUpdates } from "./contextualUpdates.js";
+import { heldDocuments } from "./messageDocuments.js";
+import type { HeldDocuments } from "./messageDocuments.js";
 import type { Queue } from "./sendQueue.js";
 import type { Round } from "./toolRound.js";
 
@@ -14,6 +16,7 @@ export interface ConversationState extends Queue {
   ticketCount: number;
   needsCreation: boolean;
   pending: string[];
+  documents: HeldDocuments;
   creating?: Promise<void>;
   creatingTurn?: CreatingTurn;
   storeCreation?: () => void;
@@ -62,7 +65,7 @@ export function claimCreation(state: ConversationState): () => void {
 }
 
 export function storedState(): ConversationState {
-  return { sendCount: 0, ticketCount: 0, needsCreation: false, pending: [] };
+  return { sendCount: 0, ticketCount: 0, needsCreation: false, pending: [], documents: heldDocuments() };
 }
 
 export function startedState(contextualUpdates: string[]): ConversationState {

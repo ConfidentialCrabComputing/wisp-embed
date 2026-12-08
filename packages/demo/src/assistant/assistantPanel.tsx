@@ -5,6 +5,7 @@ import { useConversation } from "@usewisp/embed-react/useConversation";
 import { useDictation } from "@usewisp/embed-react/useDictation";
 import { DictationButton } from "./dictationButton.js";
 import { HistoryList } from "./historyList.js";
+import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
 import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
 import { DocumentButton, documentProblem, PendingDocuments } from "./documentAttachments.js";
 import { AttachButton, messageProblem, PendingImages } from "./imageAttachments.js";
@@ -95,8 +96,12 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
   };
 
   const addDocuments = (files: File[]) => {
+    const taken = files.slice(0, Math.max(documentLimit - pendingDocuments.length - pendingReading.length, 0));
     setProblem(undefined);
-    for (const file of files) {
+    if (taken.length < files.length) {
+      setProblem(documentProblem(new InvalidDocument("tooManyDocuments")));
+    }
+    for (const file of taken) {
       const item = { conversationID, name: file.name };
       setReading((current) => [...current, item]);
       prepareDocument(file, file.name)

@@ -14,6 +14,7 @@ export const documentDeadlineMs = 30_000;
 const heapMegabytes = 512;
 export const maxResidentBytes = 768 * 1024 * 1024;
 const memoryCheckMs = 200;
+const unprivilegedID = 65534;
 
 const fromSource = import.meta.url.endsWith(".ts");
 const workerPath = fileURLToPath(
@@ -27,6 +28,13 @@ function workerArguments(): string[] {
     execArgv.push("--import", "tsx");
   }
   return execArgv;
+}
+
+function childIdentity(): { uid?: number; gid?: number } {
+  if (process.getuid?.() !== 0) {
+    return {};
+  }
+  return { uid: unprivilegedID, gid: unprivilegedID };
 }
 
 function markFirstToKill(pid: number): void {
@@ -56,7 +64,10 @@ function residentBytes(pid: number): number {
  * runs out of heap or ends without an answer is killed, and the document is
  * unreadable. The answer comes once the child has exited, so a reading slot
  * is never freed while its child still holds memory. Each document gets a
- * new child, so nothing of one file is left in memory for the next.
+ * new child, so nothing of one file is left in memory for the next. The child
+ * gets no environment and, when the service runs as root, runs as nobody, so
+ * a hostile file that takes over a reader can neither read the service's
+ * environment in /proc nor reach dstack's socket under /run.
  */
 export function isolatedDocumentReader(
   deadlineMs = documentDeadlineMs,
@@ -66,9 +77,11 @@ export function isolatedDocumentReader(
     new Promise<ReadDocument>((resolve) => {
       const child = fork(workerPath, [], {
         cwd: servicePackage,
+        env: {},
         execArgv: workerArguments(),
         serialization: "advanced",
         stdio: ["ignore", "ignore", "ignore", "ipc"],
+        ...childIdentity(),
       });
       let settled = false;
       let exited = false;

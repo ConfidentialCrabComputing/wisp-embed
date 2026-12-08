@@ -82,6 +82,7 @@ export function Select({
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const pointer = useRef<{ x: number; y: number }>(undefined);
   const [placement, setPlacement] = useState<Placement>();
   const [active, setActive] = useState(0);
   const open = placement !== undefined;
@@ -114,7 +115,12 @@ export function Select({
   }
 
   function pointerMoved(event: ReactPointerEvent, index: number): void {
-    if (event.movementX === 0 && event.movementY === 0) {
+    const last = pointer.current;
+    pointer.current = { x: event.clientX, y: event.clientY };
+    if (last === undefined && event.movementX === 0 && event.movementY === 0) {
+      return;
+    }
+    if (last?.x === event.clientX && last.y === event.clientY) {
       return;
     }
     setActive(index);

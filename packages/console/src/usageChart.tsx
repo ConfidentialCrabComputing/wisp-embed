@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
 import type { UsageReport } from "./managementAPI.js";
-import { usd } from "./usageCost.js";
 import {
   bucketLabel,
   bucketSums,
@@ -25,11 +24,18 @@ const chartValues: { value: ChartValue; label: string }[] = [
 
 const compact = new Intl.NumberFormat("en", { notation: "compact" });
 
+const axisUSD = new Intl.NumberFormat("en", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+});
+
 const axisText = { fill: "#6b6965", fontSize: 12 };
 
 function axisValue(value: ChartValue, amount: number): string {
   if (value === "costUSD") {
-    return usd.format(amount);
+    return axisUSD.format(amount);
   }
   return compact.format(amount);
 }

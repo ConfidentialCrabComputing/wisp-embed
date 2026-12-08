@@ -454,20 +454,19 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
     };
   }, [api, epoch]);
   useEffect(() => {
-    const requested = reportPeriod(granularity, month, year);
-    if (requested === undefined) {
+    if (period === undefined) {
       return;
     }
     let live = true;
-    void api.readUsageReport(requested).then((outcome) => {
+    void api.readUsageReport(period).then((outcome) => {
       if (live) {
-        setReport({ key: periodKey(requested), outcome });
+        setReport({ key: periodKey(period), outcome });
       }
     });
     return () => {
       live = false;
     };
-  }, [api, granularity, month, year, epoch]);
+  }, [api, period?.granularity, period?.from, period?.to, epoch]);
   useEffect(() => {
     let live = true;
     void api.listModels().then((outcome) => {

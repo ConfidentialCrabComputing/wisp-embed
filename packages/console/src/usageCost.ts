@@ -1,7 +1,4 @@
-export const usd = new Intl.NumberFormat("en", {
-  style: "currency",
-  currency: "USD",
-});
+const usd = new Intl.NumberFormat("en", { style: "currency", currency: "USD" });
 
 export interface CostSum {
   costUSD: number;

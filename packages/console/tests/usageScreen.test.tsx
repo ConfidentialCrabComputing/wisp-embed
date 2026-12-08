@@ -438,6 +438,42 @@ describe("the usage screen", () => {
     );
   });
 
+  it("reads a year once per Refresh when the service's month moves inside it", async () => {
+    let month = "2026-02";
+    const client = usageService(report, (request) => {
+      if (request.path === "/v1/usage") {
+        return json(200, { ...usage, month });
+      }
+      return undefined;
+    });
+    render(
+      <RefreshProvider>
+        <UsageScreen api={createManagementAPI(client)} />
+      </RefreshProvider>,
+    );
+    await tableRows("Usage per day");
+    fireEvent.click(screen.getByRole("combobox", { name: "Group by" }));
+    fireEvent.click(screen.getByRole("option", { name: "Month" }));
+    expect(await screen.findByText(/From 1 January 2026/)).toBeTruthy();
+    month = "2026-03";
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() =>
+      expect(
+        client.requests.filter((request) => request.path === "/v1/usage"),
+      ).toHaveLength(2),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(
+      client.requests
+        .filter(isReport)
+        .map((request) => request.path)
+        .filter((path) => path.endsWith("granularity=month")),
+    ).toEqual([
+      "/v1/usage/report?from=2026-01-01&to=2026-12-31&granularity=month",
+      "/v1/usage/report?from=2026-01-01&to=2026-12-31&granularity=month",
+    ]);
+  });
+
   it("keeps the service's month when a Refresh read of the limit fails, and hides a report of another month while the new one loads", async () => {
     let usageAnswer: Answer = json(200, usage);
     const march = deferred<Response>();

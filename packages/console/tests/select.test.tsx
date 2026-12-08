@@ -70,7 +70,7 @@ describe("the Console select", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("scrolls only the list to the active option, on open and on a key, not on a pointer", () => {
+  it("scrolls only the list to the active option, on open and on a key, and moves the highlight only when the pointer moves", () => {
     const rowHeight = 40;
     vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(
       function (this: HTMLElement) {
@@ -102,11 +102,22 @@ describe("the Console select", () => {
     expect(list.scrollTop).toBe(3 * rowHeight - 100);
     const ninth = screen.getByRole("option", { name: "Month 9" });
     const keyed = screen.getByRole("option", { name: "Month 2" });
-    fireEvent.pointerMove(ninth, { movementX: 0, movementY: 0 });
+    const tenth = screen.getByRole("option", { name: "Month 10" });
+    const still = { clientX: 20, clientY: 360, movementX: 0, movementY: 0 };
+    fireEvent.pointerMove(ninth, still);
     expect(keyed.hasAttribute("data-active")).toBe(true);
-    fireEvent.pointerMove(ninth, { movementX: 0, movementY: 4 });
+    fireEvent.pointerMove(ninth, { ...still, clientY: 364, movementY: 4 });
     expect(list.scrollTop).toBe(3 * rowHeight - 100);
     expect(ninth.hasAttribute("data-active")).toBe(true);
+    fireEvent.keyDown(list, { key: "ArrowUp" });
+    fireEvent.pointerMove(tenth, { ...still, clientY: 364 });
+    expect(
+      screen
+        .getByRole("option", { name: "Month 8" })
+        .hasAttribute("data-active"),
+    ).toBe(true);
+    fireEvent.pointerMove(tenth, { ...still, clientY: 404 });
+    expect(tenth.hasAttribute("data-active")).toBe(true);
     fireEvent.keyDown(list, { key: "End" });
     expect(list.scrollTop).toBe(12 * rowHeight - 100);
     expect(pageScroll).not.toHaveBeenCalled();

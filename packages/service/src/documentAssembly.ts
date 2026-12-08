@@ -1,4 +1,5 @@
 import type { StoredDocumentRecord } from "./documentStore.js";
+import { startOf } from "./documentText.js";
 import type { TextSegment } from "./documentText.js";
 import { frameThirdParty, sanitizeUntrustedText } from "./untrustedText.js";
 
@@ -37,7 +38,7 @@ function prefixWithin(text: string, bytes: number): string {
   while (end > 0 && byteLength(text.slice(0, end)) > bytes) {
     end = Math.floor(end * 0.9);
   }
-  return text.slice(0, end);
+  return startOf(text, end);
 }
 
 function stopMarker(

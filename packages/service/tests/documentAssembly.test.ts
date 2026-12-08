@@ -87,6 +87,12 @@ describe("documents in the model's request", () => {
     );
   });
 
+  it("never cuts between the two halves of a character outside the Basic Multilingual Plane", () => {
+    const marker = "\n--- notes.txt: the text stops here; the rest does not fit in the model's context ---";
+    const cut = cutDocument(record("notes.txt", [{ text: "😀".repeat(100) }]), 23 + new TextEncoder().encode(marker).byteLength);
+    expect(cut).toBe(`${"😀".repeat(4)}${marker}`);
+  });
+
   it("says when Wisp read only the start of a document, keeps every segment when the budget allows, and counts the pages of the file", () => {
     const partial = record("huge.pdf", pages(2, 10), true);
     const text = documentText([partial], 10_000);

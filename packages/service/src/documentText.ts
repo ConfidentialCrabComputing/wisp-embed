@@ -22,6 +22,19 @@ function tidy(text: string): string {
     .trim();
 }
 
+/*
+ * The first length UTF-16 units of a text, less a high surrogate that the
+ * cut would leave without its pair.
+ */
+export function startOf(text: string, length: number): string {
+  const start = text.slice(0, length);
+  const last = start.charCodeAt(start.length - 1);
+  if (last >= 0xd800 && last <= 0xdbff) {
+    return start.slice(0, -1);
+  }
+  return start;
+}
+
 function labelOf(label: string): string {
   return [...label.replace(/\s+/g, " ").trim()].slice(0, maxLabelCharacters).join("");
 }
@@ -82,7 +95,7 @@ export class SegmentCollector {
     const segment = this.current as TextSegment;
     const room = this.limit - this.length;
     if (text.length > room) {
-      segment.text += text.slice(0, room);
+      segment.text += startOf(text, room);
       this.length = this.limit;
       this.cutAt = true;
       return;

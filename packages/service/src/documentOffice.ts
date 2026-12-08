@@ -12,6 +12,10 @@ import type { ZipArchive } from "./documentZip.js";
 
 export type OfficeKind = "docx" | "xlsx" | "pptx";
 
+const skippedElements = new Set(["Fallback", "tabs", "tabLst"]);
+
+const maxColumns = 16_384;
+
 export interface OfficeText {
   document: DocumentText;
   pageCount: number | undefined;
@@ -22,7 +26,8 @@ export interface OfficeText {
  * w:tab and between table cells, a line per paragraph, break and table row,
  * so a table row stays on one line.
  * Deleted text (w:delText), field codes (w:instrText) and the fallback copy of
- * alternate content are left out, so nothing is read twice.
+ * alternate content are left out, so nothing is read twice, and so are the
+ * tab stops a paragraph defines (w:tabs, a:tabLst), which are not tabs.
  */
 function paragraphText(xml: string, budget: SegmentCollector): void {
   let inText = false;
@@ -31,7 +36,7 @@ function paragraphText(xml: string, budget: SegmentCollector): void {
   walkXml(xml, {
     done: () => budget.full,
     open: (name) => {
-      if (skipped > 0 || name === "Fallback") {
+      if (skipped > 0 || skippedElements.has(name)) {
         skipped += 1;
         return;
       }
@@ -83,15 +88,18 @@ function wordText(archive: ZipArchive, budget: SegmentCollector): OfficeText {
 
 function columnIndex(reference: string): number | undefined {
   const letters = /^[A-Z]+/.exec(reference)?.[0];
-  if (!letters) {
+  if (!letters || letters.length > 3) {
     return undefined;
   }
-  return (
+  const index =
     [...letters].reduce(
-      (index, letter) => index * 26 + letter.charCodeAt(0) - 64,
+      (total, letter) => total * 26 + letter.charCodeAt(0) - 64,
       0,
-    ) - 1
-  );
+    ) - 1;
+  if (index >= maxColumns) {
+    return undefined;
+  }
+  return index;
 }
 
 function csvField(value: string): string {

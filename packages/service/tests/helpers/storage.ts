@@ -66,11 +66,12 @@ export async function lastMessageAt(database: pg.Pool, conversationID: string): 
   return rows[0]?.at.getTime() ?? 0;
 }
 
-export function queriesThrough(database: pg.Pool, before: (text: string, values: unknown[]) => Promise<void> | void, after: (result: pg.QueryResult) => pg.QueryResult = (result) => result): Queryable {
+export function queriesThrough(database: pg.Pool, before: (text: string, values: unknown[]) => Promise<void> | void, after: (result: pg.QueryResult) => pg.QueryResult = (result) => result): Queryable & Pick<pg.Pool, "connect"> {
   return {
     query: (async (text: string, values: unknown[]) => {
       await before(text, values);
       return after(await database.query(text, values));
     }) as Queryable["query"],
+    connect: database.connect.bind(database) as pg.Pool["connect"],
   };
 }

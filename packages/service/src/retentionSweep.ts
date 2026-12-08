@@ -1,8 +1,9 @@
 import { pendingOrganizationLifetimeDays } from "@usewisp/embed-protocol/onboarding";
 import { minimumRetentionMinutes } from "./assistantDocument.js";
 import { retentionPolicy } from "./assistants.js";
+import type pg from "pg";
 import type { PoolOptions, Queryable } from "./database.js";
-import { abandonedConversationBatch, abandonedConversations, expiredUnsentDocuments } from "./documentStore.js";
+import { abandonedConversationBatch, deleteAbandonedConversations, expiredUnsentDocuments } from "./documentStore.js";
 import type { LogSink } from "./log.js";
 import type { Keyring } from "./rootKey.js";
 
@@ -16,6 +17,8 @@ const batchSize = 500;
 const statementTimedOut = "57014";
 
 export type SweepOutcome = "internalError" | "storedDataIntegrity";
+
+export type SweepDatabase = Queryable & Pick<pg.Pool, "connect">;
 
 export interface RetentionSweeps {
   stop: () => Promise<void>;
@@ -36,12 +39,12 @@ const idleLongerThanMinutesInFirstValue = `${lastMessageOrCreation} < now() - ma
  * the documents no message took within 15 minutes, and the Conversations an
  * upload created that hold neither a message nor a document after 15 minutes.
  */
-export async function sweepRetention(db: Queryable, keyring: Keyring, report: (outcome: SweepOutcome) => void): Promise<void> {
+export async function sweepRetention(db: SweepDatabase, keyring: Keyring, report: (outcome: SweepOutcome) => void): Promise<void> {
   await db.query(expiredEnrollmentRequests);
   await db.query(expiredPendingKeys);
   await db.query(expiredOrganizationRequests);
   await db.query(expiredUnsentDocuments);
-  while (((await db.query(abandonedConversations)).rowCount ?? 0) === abandonedConversationBatch) {
+  while ((await deleteAbandonedConversations(db)) === abandonedConversationBatch) {
     await new Promise((resolve) => setImmediate(resolve));
   }
   const candidates = await db.query<{ assistant_id: string }>(
@@ -102,7 +105,7 @@ async function deleteIdleConversations(db: Queryable, assistantID: string, reten
  * the next sweep tries again. stop() ends the schedule and waits for a
  * running sweep.
  */
-export function startRetentionSweeps(db: Queryable, keyring: Keyring, intervalMs: number, log: LogSink): RetentionSweeps {
+export function startRetentionSweeps(db: SweepDatabase, keyring: Keyring, intervalMs: number, log: LogSink): RetentionSweeps {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<void> = Promise.resolve();

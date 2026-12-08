@@ -46,17 +46,29 @@ export const expiredUnsentDocuments = `DELETE FROM conversation_documents WHERE 
 
 export const abandonedConversationBatch = 500;
 
-/*
- * Deletes, 500 at a time and skipping rows another transaction holds, the
- * Conversations an upload created that hold no message and no document 15
- * minutes later.
- */
-export const abandonedConversations = `DELETE FROM conversations WHERE opened_by_upload AND conversation_key IN (
-  SELECT c.conversation_key FROM conversations c
-   WHERE c.opened_by_upload AND c.last_message_at IS NULL AND c.created_at < ${unsentCutoff}
+const abandoned = `c.opened_by_upload AND c.last_message_at IS NULL AND c.created_at < ${unsentCutoff}
      AND NOT EXISTS (SELECT 1 FROM conversation_entries e WHERE e.conversation_key = c.conversation_key)
-     AND NOT EXISTS (SELECT 1 FROM conversation_documents d WHERE d.conversation_key = c.conversation_key)
-   LIMIT ${abandonedConversationBatch} FOR UPDATE SKIP LOCKED)`;
+     AND NOT EXISTS (SELECT 1 FROM conversation_documents d WHERE d.conversation_key = c.conversation_key)`;
+
+/*
+ * Deletes up to 500 of the Conversations an upload created that hold no
+ * message and no document 15 minutes later, skipping rows another
+ * transaction holds, and answers how many it locked. It locks them first,
+ * then checks them again in a second statement, which sees what committed
+ * meanwhile: a document reserved after the first statement started keeps
+ * its Conversation.
+ */
+export async function deleteAbandonedConversations(pool: Pick<pg.Pool, "connect">): Promise<number> {
+  return inTransaction(pool, async (client) => {
+    const { rows } = await client.query<{ conversation_key: string }>(
+      `SELECT c.conversation_key FROM conversations c WHERE ${abandoned} LIMIT ${abandonedConversationBatch} FOR UPDATE SKIP LOCKED`,
+    );
+    if (rows.length > 0) {
+      await client.query(`DELETE FROM conversations c WHERE c.conversation_key = ANY($1::bigint[]) AND ${abandoned}`, [rows.map((row) => row.conversation_key)]);
+    }
+    return rows.length;
+  });
+}
 
 const joinDocuments = "d.conversation_key = c.conversation_key";
 
@@ -107,7 +119,8 @@ export type Reservation =
 /*
  * Reserves a document ID in the End User's Conversation, creating the
  * Conversation without a message when it does not exist, under its row lock
- * and the End User's lock. A known ID answers what it holds, or that it is
+ * and the End User's lock. A Conversation that the sweep deletes while this
+ * waits for its lock is created again. A known ID answers what it holds, or that it is
  * still being read. An End User has at most 20 unsent documents for this
  * Assistant, counted with the reservation, so neither parallel uploads nor
  * many Conversations get past the limit.
@@ -133,8 +146,12 @@ export async function reserveDocument(pool: pg.Pool, context: DocumentContext): 
     if ((counted.rows[0]?.unsent ?? 0) >= maxUnsentDocuments) {
       return { kind: "tooManyUnsentDocuments" };
     }
-    const opened = await insertConversation(client, context, context.conversationID);
-    const locked = await lockConversation(client, context, context.conversationID);
+    let opened = await insertConversation(client, context, context.conversationID);
+    let locked = await lockConversation(client, context, context.conversationID);
+    if (!locked) {
+      opened = await insertConversation(client, context, context.conversationID);
+      locked = await lockConversation(client, context, context.conversationID);
+    }
     if (!locked) {
       throw new Error("The Conversation was inserted and locked in this transaction");
     }

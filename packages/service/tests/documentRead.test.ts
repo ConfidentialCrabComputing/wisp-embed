@@ -259,6 +259,18 @@ describe("reading a document's text", () => {
     expect(segmentsOf(read)[0]?.text.startsWith("0\n1\n2\n")).toBe(true);
   }, 30_000);
 
+  it("reads no tab stop as a tab, bounds a sheet's column to Excel's 16,384, and keeps a character whole at the 400,000 cut", async () => {
+    const memo = await readDocument(
+      "memo.docx",
+      docxOf('<w:p><w:r><w:t>A</w:t></w:r></w:p><w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs></w:pPr><w:r><w:t>B</w:t><w:tab/><w:t>C</w:t></w:r></w:p><a:p><a:pPr><a:tabLst><a:tab pos="0"/></a:tabLst></a:pPr><a:r><a:t>D</a:t></a:r></a:p>'),
+    );
+    expect(segmentsOf(memo)).toEqual([{ text: "A\nB\tC\nD" }]);
+    const wide = await readDocument("wide.xlsx", xlsxOf([{ name: "Data", xml: '<row r="1"><c r="AAAAAAAA1"><v>1</v></c><c r="XFE1"><v>2</v></c></row>' }], []));
+    expect(segmentsOf(wide)).toEqual([{ label: "Sheet Data", text: "1,2" }]);
+    const emoji = await readDocument("emoji.txt", Buffer.from(`${"a".repeat(399_999)}😀`));
+    expect(segmentsOf(emoji)[0]?.text).toBe("a".repeat(399_999));
+  });
+
   it("refuses XML nested too deep", async () => {
     const deep = `${"<w:p>".repeat(300)}x${"</w:p>".repeat(300)}`;
     expect(await readDocument("deep.docx", docxOf(deep))).toMatchObject({

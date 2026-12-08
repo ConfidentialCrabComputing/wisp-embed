@@ -33,7 +33,7 @@ export function createPool(databaseURL: string, options: PoolOptions): pg.Pool {
  * connection is destroyed instead of rolled back, and so is one whose
  * rollback failed; after any other failure the rollback returns it clean.
  */
-export async function inTransaction<T>(pool: pg.Pool, work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+export async function inTransaction<T>(pool: Pick<pg.Pool, "connect">, work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   let broken: Error | undefined;
   try {

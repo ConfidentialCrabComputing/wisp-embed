@@ -2,6 +2,7 @@ import { turnPath } from "@usewisp/embed-protocol/turn";
 import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { deleteAbandonedConversations } from "../../src/documentStore.js";
 import { sweepRetention } from "../../src/retentionSweep.js";
 import { createKeyring } from "../../src/rootKey.js";
 import { docxOf, pdfOf } from "../helpers/documentFixtures.js";
@@ -12,6 +13,7 @@ import {
   postTurn,
   rootKey,
   startStack,
+  waitFor,
 } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { recordQueries, sweep } from "../helpers/storage.js";
@@ -241,6 +243,50 @@ describe("documents in a message", () => {
     );
     expect(await documentRows(conversation.conversationID)).toHaveLength(0);
   }, 60_000);
+
+  it("creates the Conversation again when the sweep deletes it while an upload waits for its lock", async () => {
+    const conversation = stack.client.startConversation();
+    await conversation.removeDocument(await conversation.prepareDocument(file(Buffer.from("first")), "first.txt"));
+    const sweeper = await database.connect();
+    try {
+      await sweeper.query("BEGIN");
+      const pid = (await sweeper.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]?.pid;
+      await sweeper.query("SELECT 1 FROM conversations WHERE conversation_id = $1 FOR UPDATE", [conversation.conversationID]);
+      const upload = conversation.prepareDocument(file(Buffer.from("second")), "second.txt");
+      await waitFor(async () => (await database.query("SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid])).rows.length > 0);
+      await sweeper.query("DELETE FROM conversations WHERE conversation_id = $1", [conversation.conversationID]);
+      await sweeper.query("COMMIT");
+      expect((await upload).description).toMatchObject({ name: "second.txt", readable: true });
+    } finally {
+      sweeper.release();
+    }
+  });
+
+  it("checks an abandoned Conversation again once it holds its lock, and keeps it when it holds a document", async () => {
+    const conversation = stack.client.startConversation();
+    await conversation.prepareDocument(file(Buffer.from("kept")), "kept.txt");
+    const { rows } = await database.query<{ conversation_key: string }>(
+      "UPDATE conversations SET created_at = now() - interval '16 minutes' WHERE conversation_id = $1 RETURNING conversation_key",
+      [conversation.conversationID],
+    );
+    const chosenBefore = {
+      connect: async () => {
+        const client = await database.connect();
+        return {
+          query: async (text: string, values?: unknown[]) => {
+            const result = await client.query(text, values);
+            if (text.startsWith("SELECT c.conversation_key")) {
+              result.rows.push(...rows);
+            }
+            return result;
+          },
+          release: () => client.release(),
+        };
+      },
+    } as Pick<pg.Pool, "connect">;
+    await deleteAbandonedConversations(chosenBefore);
+    expect(await documentRows(conversation.conversationID)).toHaveLength(1);
+  });
 
   it("sends the documents of the latest five messages that have any again, and a note for an older one", async () => {
     const { conversation } = stack;

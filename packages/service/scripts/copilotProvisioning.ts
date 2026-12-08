@@ -27,20 +27,21 @@ async function answerOf<T>(server: ServerClient, method: string, path: string, e
 /*
  * Creates the Console Copilot in the Organization of the API key, or replaces
  * the Copilot whose ID is given. It refuses to replace an Assistant that is
- * not a Copilot, so a wrong ID never overwrites a real Assistant.
+ * not a Copilot, so a wrong ID never overwrites a real Assistant. Without a
+ * model, a new Copilot takes the service's default and a replaced one keeps
+ * its own.
  */
 export async function provisionCopilot(server: ServerClient, options: CopilotSetupOptions): Promise<CopilotSetup> {
   const { organizationID } = await answerOf<{ organizationID: string }>(server, "GET", "/v1/organization", 200);
-  const document = copilotDocument(options.consoleOrigin, options.model);
   if (options.assistantID === undefined) {
-    const created = await answerOf<{ assistantID: string }>(server, "POST", "/v1/assistants", 201, document);
+    const created = await answerOf<{ assistantID: string }>(server, "POST", "/v1/assistants", 201, copilotDocument(options.consoleOrigin, options.model));
     return { organizationID, assistantID: created.assistantID, created: true };
   }
   const path = `/v1/assistants/${encodeURIComponent(options.assistantID)}`;
-  const existing = await answerOf<{ document: { prompt: { template: string } } }>(server, "GET", path, 200);
+  const existing = await answerOf<{ document: { model: string; prompt: { template: string } } }>(server, "GET", path, 200);
   if (!existing.document.prompt.template.startsWith(copilotMarker)) {
     throw new Error(`The Assistant ${options.assistantID} is not a Console Copilot: nothing was replaced`);
   }
-  await answerOf(server, "PUT", path, 200, document);
+  await answerOf(server, "PUT", path, 200, copilotDocument(options.consoleOrigin, options.model ?? existing.document.model));
   return { organizationID, assistantID: options.assistantID, created: false };
 }

@@ -192,7 +192,7 @@ describe("the Console Copilot", () => {
     );
     openCopilot();
     await expect(sessionToken()()).rejects.toThrow(
-      "The service gave no Copilot Session Token",
+      "The service gave no Copilot Session Token (copilotUnavailable)",
     );
     await expect(sessionToken()()).rejects.toThrow();
   });

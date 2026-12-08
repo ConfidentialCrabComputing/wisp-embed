@@ -61,6 +61,11 @@ function CopilotRuntime({
 
   async function getSessionToken(): Promise<SessionToken> {
     const minted = await currentAPI().mintCopilotSessionToken();
+    if (minted.kind === "refused") {
+      throw new Error(
+        `The service gave no Copilot Session Token (${minted.error})`,
+      );
+    }
     if (minted.kind !== "ok") {
       throw new Error("The service gave no Copilot Session Token");
     }

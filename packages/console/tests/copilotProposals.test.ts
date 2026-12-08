@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
   applyProposal,
   changedFields,
-  documentIssues,
   newDocument,
   proposedDocument,
 } from "../src/copilotProposals.js";
 import type { Proposal } from "../src/copilotProposals.js";
+import { checkedDocument } from "../src/copilotProposalChecks.js";
 import { decisionUpdate } from "../src/copilotProposalCard.js";
 import type { ManagementAPI } from "../src/managementAPI.js";
 import { assistant, document, models } from "./fixtures.js";
@@ -48,7 +48,10 @@ describe("a proposed Assistant document", () => {
       dictation: false,
     });
     expect(created.limits.tokensPerEndUserPerDay).toBe(100000);
-    expect(documentIssues(created, models)).toEqual([]);
+    expect(checkedDocument(created, models)).toEqual({
+      document: created,
+      issues: [],
+    });
   });
 
   it("changes only the given fields of an Assistant", () => {
@@ -88,7 +91,8 @@ describe("a proposed Assistant document", () => {
       model: "gone-model",
       clientTools: [{ name: "", description: "x", parameters: [] }],
     });
-    const paths = documentIssues(wrong, models).map((issue) => issue.path);
+    const { issues } = checkedDocument(wrong, models);
+    const paths = issues.map((issue) => issue.path);
     expect(paths).toEqual(
       expect.arrayContaining([
         "name",
@@ -98,10 +102,57 @@ describe("a proposed Assistant document", () => {
         "clientTools.0.parameters",
       ]),
     );
+    expect(issues.find((issue) => issue.path === "model")?.message).toBe(
+      "The model is not offered. Use one of: fake-model, fake-other.",
+    );
+  });
+
+  it("names the tool's own fields and checks what the service refuses beyond the editor", () => {
+    const wrong = proposedDocument(document, {
+      promptTemplate: "   ",
+      allowedOrigins: ["example.com", "https://a.example", "https://a.example"],
+      clientTools: [document.clientTools[0], document.clientTools[0]],
+    });
+    expect(checkedDocument(wrong, models).issues).toEqual([
+      { path: "promptTemplate", message: "Enter a prompt template." },
+      {
+        path: "allowedOrigins",
+        message:
+          "An origin is written exactly as https://host[:port], or http on localhost.",
+      },
+      { path: "allowedOrigins", message: "An origin is listed twice." },
+      { path: "clientTools", message: "A tool name is listed twice." },
+    ]);
+    const stray = proposedDocument(document, {
+      promptTemplate: "Hello {{ name }}",
+      allowedOrigins: ["http://localhost:5173"],
+    });
+    expect(checkedDocument(stray, models).issues).toEqual([
+      {
+        path: "promptTemplate",
+        message: "A slot is written {{variableName}}.",
+      },
+    ]);
+    const many = Array.from({ length: 51 }, (_, index) => `{{v${index}}}`);
     expect(
-      documentIssues(wrong, models).find((issue) => issue.path === "model")
-        ?.message,
-    ).toBe("The model is not offered. Use one of: fake-model, fake-other.");
+      checkedDocument(
+        proposedDocument(document, { promptTemplate: many.join(" ") }),
+        models,
+      ).issues,
+    ).toEqual([
+      { path: "promptTemplate", message: "Use 50 Prompt Variables or fewer." },
+    ]);
+  });
+
+  it("gives back the document as the Console saves it", () => {
+    const padded = proposedDocument(document, {
+      name: "  Support v2  ",
+      clientTools: [{ ...document.clientTools[0], name: " getBalance " }],
+    });
+    const { document: saved, issues } = checkedDocument(padded, models);
+    expect(issues).toEqual([]);
+    expect(saved.name).toBe("Support v2");
+    expect(saved.clientTools[0]?.name).toBe("getBalance");
   });
 });
 

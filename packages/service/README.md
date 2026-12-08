@@ -141,7 +141,7 @@ The token reaches only the Copilot Assistant, under that Assistant's `allowedOri
 To set it up or rotate it:
 
 1. Create Wisp's own Organization with the operator, without a Clerk link, and enroll its backend for an API key (see Backend enrollment).
-2. Write the key to a file, and run `pnpm --filter @wisp-embed/service copilot:setup --service <url> --console-origin <origin> --api-key-file <file>`. Add `--assistant-id <id>` to replace an existing Copilot: the script refuses an Assistant that is not a Copilot. `--model <modelID>` picks the model; without it the service picks its default. The script never prints the key.
+2. Write the key to a file, and run `pnpm --filter @wisp-embed/service copilot:setup --service <url> --console-origin <origin> --api-key-file <file>`. Add `--assistant-id <id>` to replace an existing Copilot: the script refuses an Assistant that is not a Copilot. `--model <modelID>` picks the model. Without it, a new Copilot gets the service's default model and a replaced one keeps its model. The script never prints the key.
 3. Set the two IDs that it prints in the service environment and restart the service. Set `VITE_COPILOT_ASSISTANT_ID` in the Console build and deploy the Console.
 
 To turn the Copilot off, unset the three variables. Tokens already minted stay valid until they expire.

@@ -257,7 +257,11 @@ export function copilotResponder(request: ChatRequest): Frame[] {
   if (asksKeys.test(text)) {
     return withPage(listAPIKeysTool, "apiKeys", request);
   }
-  if (asksCreate.test(text) && asksAssistants.test(text)) {
+  if (
+    asksCreate.test(text) &&
+    asksAssistants.test(text) &&
+    !asksRename.test(text)
+  ) {
     const name = namedCreate.exec(text)?.[1] ?? "Orders helper";
     return toolCall(
       proposeAssistantTool,

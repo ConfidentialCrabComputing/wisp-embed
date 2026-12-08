@@ -43,6 +43,13 @@ describe("the Console Copilot setup", () => {
     expect((await templateOf(first.assistantID)).allowedOrigins).toEqual(["https://console.usewisp.io"]);
   });
 
+  it("keeps the Copilot's model when a replacement names none", async () => {
+    const first = await provisionCopilot(server, { consoleOrigin, model: "fake-other" });
+    await provisionCopilot(server, { consoleOrigin, assistantID: first.assistantID });
+    const read = await call<{ document: { model: string } }>(stack.service.url, "GET", `/v1/assistants/${first.assistantID}`, { key: stack.key });
+    expect(read.body.document.model).toBe("fake-other");
+  });
+
   it("refuses to replace an Assistant that is not a Copilot", async () => {
     const other = await createTestAssistant(stack.service.url, stack.key);
     await expect(provisionCopilot(server, { consoleOrigin, assistantID: other.assistantID, model: "fake-model" })).rejects.toThrow(`The Assistant ${other.assistantID} is not a Console Copilot`);

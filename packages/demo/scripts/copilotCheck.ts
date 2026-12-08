@@ -275,6 +275,11 @@ assert.deepEqual(callsFor("Rename the Support assistant to Help desk"), [
   { name: "listAssistants", args: {} },
 ]);
 assert.deepEqual(
+  callsFor("Rename the Support assistant to New desk"),
+  [{ name: "listAssistants", args: {} }],
+  "a rename to a name with a create word stays a rename",
+);
+assert.deepEqual(
   callsFor("Rename the Support assistant to Help desk", [
     { name: "listAssistants", result: { assistants } },
   ]),

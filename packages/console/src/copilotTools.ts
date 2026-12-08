@@ -1,3 +1,12 @@
+import {
+  maxDocumentBytesCeiling,
+  maxDocumentsPerMessageCeiling,
+} from "@usewisp/embed-protocol/document";
+import {
+  maxImageBytesCeiling,
+  maxImagesPerMessageCeiling,
+} from "@usewisp/embed-protocol/image";
+
 export const navigateTool = "navigate";
 export const listAssistantsTool = "listAssistants";
 export const openAssistantTool = "openAssistant";
@@ -21,7 +30,11 @@ const noArguments = {
   additionalProperties: false,
 };
 
-const count = (minimum: number) => ({ type: "integer", minimum });
+const count = (minimum: number, maximum: number) => ({
+  type: "integer",
+  minimum,
+  maximum,
+});
 
 const assistantFields = {
   name: { type: "string", minLength: 1, maxLength: 100 },
@@ -38,6 +51,7 @@ const assistantFields = {
   },
   clientTools: {
     type: "array",
+    maxItems: 128,
     description:
       "The whole list of Client Tools: it replaces the list the Assistant has.",
     items: {
@@ -55,15 +69,16 @@ const assistantFields = {
       additionalProperties: false,
     },
   },
-  tokensPerEndUserPerDay: count(1),
-  concurrentTurnsPerEndUser: { type: "integer", minimum: 1, maximum: 100 },
-  imageBytes: count(1),
-  imagesPerMessage: count(0),
-  documentBytes: count(1),
-  documentsPerMessage: count(0),
-  retentionMinutes: count(15),
+  tokensPerEndUserPerDay: count(1, 1_000_000_000),
+  concurrentTurnsPerEndUser: count(1, 100),
+  imageBytes: count(1, maxImageBytesCeiling),
+  imagesPerMessage: count(0, maxImagesPerMessageCeiling),
+  documentBytes: count(1, maxDocumentBytesCeiling),
+  documentsPerMessage: count(0, maxDocumentsPerMessageCeiling),
+  retentionMinutes: count(15, 5_256_000),
   allowedOrigins: {
     type: "array",
+    maxItems: 50,
     items: { type: "string" },
     description:
       "The whole list of origins, each written https://host[:port], or http on localhost.",

@@ -1,15 +1,5 @@
-import {
-  emptyDraft,
-  promptVariables,
-  toDocument,
-  toDraft,
-} from "./assistantForm.js";
-import type {
-  AssistantDocument,
-  ClientTool,
-  Issue,
-  Model,
-} from "./assistantForm.js";
+import { emptyDraft, promptVariables, toDocument } from "./assistantForm.js";
+import type { AssistantDocument, ClientTool, Model } from "./assistantForm.js";
 import type { ManagementAPI, Outcome } from "./managementAPI.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
@@ -134,24 +124,6 @@ export function proposedDocument(
     allowedOrigins: texts(args, "allowedOrigins") ?? base.allowedOrigins,
     dictation,
   };
-}
-
-export function documentIssues(
-  document: AssistantDocument,
-  models: Model[],
-): Issue[] {
-  const { errors } = toDocument(toDraft(document));
-  const issues = Object.entries(errors).map(([path, message]) => ({
-    path,
-    message,
-  }));
-  if (!models.some((model) => model.modelID === document.model)) {
-    issues.push({
-      path: "model",
-      message: `The model is not offered. Use one of: ${models.map((model) => model.modelID).join(", ")}.`,
-    });
-  }
-  return issues;
 }
 
 function toolsSummary(clientTools: ClientTool[]): string {

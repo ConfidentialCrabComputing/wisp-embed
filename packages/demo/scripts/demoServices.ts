@@ -73,9 +73,16 @@ function memberAuthOf(env: DemoEnv) {
 }
 
 function passkeysOf(env: DemoEnv): { rpID: string; origins: string[] } {
-  const consoleOrigins = env.CONSOLE_ORIGINS.split(",").map((origin) => origin.trim());
+  const consoleOrigins = env.CONSOLE_ORIGINS.split(",").map((origin) =>
+    origin.trim(),
+  );
   const rpID = new URL(consoleOrigins[0] ?? "").hostname;
-  return { rpID, origins: consoleOrigins.filter((origin) => new URL(origin).hostname === rpID) };
+  return {
+    rpID,
+    origins: consoleOrigins.filter(
+      (origin) => new URL(origin).hostname === rpID,
+    ),
+  };
 }
 
 export async function startScriptedService(
@@ -108,21 +115,24 @@ export async function startScriptedService(
     memberAuth: memberAuthOf(env),
     passkeys: passkeysOf(env),
   });
-  let service = await startTestService(config, reportFailures).catch(
-    async (error: unknown) => {
-      await fake.close();
-      throw error;
-    },
-  );
+  let service: RunningService | undefined = await startTestService(
+    config,
+    reportFailures,
+  ).catch(async (error: unknown) => {
+    await fake.close();
+    throw error;
+  });
   return {
     url: service.url,
     operatorToken,
     withCopilot: async (copilot) => {
-      await service.close();
+      const previous = service;
+      service = undefined;
+      await previous?.close();
       service = await startTestService({ ...config, copilot }, reportFailures);
     },
     close: async () => {
-      await service.close();
+      await service?.close();
       await fake.close();
     },
   };
@@ -157,15 +167,19 @@ export async function startRealService(
     PASSKEY_ORIGINS: passkeys.origins.join(","),
     OPERATOR_CLERK_ORGANIZATION_ID: env.OPERATOR_CLERK_ORG || undefined,
   });
-  let service = await startAttested(config);
+  let service: RunningService | undefined = await startAttested(config);
   return {
     url: service.url,
     operatorToken,
     withCopilot: async (copilot) => {
-      await service.close();
+      const previous = service;
+      service = undefined;
+      await previous?.close();
       service = await startAttested({ ...config, copilot });
     },
-    close: () => service.close(),
+    close: async () => {
+      await service?.close();
+    },
   };
 }
 

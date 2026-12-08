@@ -43,7 +43,9 @@ const pages = (count: number, size: number) =>
 describe("documents in the model's request", () => {
   it("gives the current documents what the context leaves, at most 2 MB, scaled on a retry", () => {
     expect(documentBudget(100_000, 30_000, 1)).toBe(70_000);
-    expect(documentBudget(100_000, 30_000, 0.5)).toBe(35_000);
+    expect(documentBudget(100_000, 30_000, 1 / 3)).toBe(23_333);
+    expect(documentBudget(3 * 10_000, 3 * 4_000, 1 / 3)).toBeLessThanOrEqual(10_000 - 4_000);
+    expect(documentBudget(3 * 10_000_000, 0, 1 / 3)).toBe(Math.floor((2 * 1024 * 1024) / 3));
     expect(documentBudget(100_000, 120_000, 1)).toBe(0);
     expect(documentBudget(10_000_000, 0, 1)).toBe(2 * 1024 * 1024);
   });

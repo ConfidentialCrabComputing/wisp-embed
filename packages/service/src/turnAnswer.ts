@@ -28,7 +28,7 @@ const contextTooLong: ModelResult = { content: { kind: "turnFailed", reason: "co
 function overflowRetry(first: AssembledRequest): { historyStart: number; passageCount: number; documentScale: number } | undefined {
   let documentScale = first.documentScale;
   if (first.carriesDocuments) {
-    documentScale /= 2;
+    documentScale /= 3;
   }
   if (first.shorterStart !== undefined) {
     return { historyStart: first.shorterStart, passageCount: first.passageCount, documentScale };
@@ -83,10 +83,11 @@ async function meteredRun(call: ModelCall, assembled: AssembledRequest, request:
 /*
  * Answers the Turn from its first request. When the provider refuses it as
  * longer than its context, the history start moves one step further, or,
- * with no step left, half of the retrieved passages are dropped, the current
- * message's documents get half as much in either case, and the model is
- * called once more; a second refusal, or nothing left to drop,
- * fails the Turn as contextTooLong. Both calls share the Turn's deadline,
+ * with no step left, half of the retrieved passages are dropped; when the
+ * current message carries documents, the documents of every replayed
+ * message get a third as much in either case. The model is then called once
+ * more; a second refusal, or nothing left to drop, fails the Turn as
+ * contextTooLong. Both calls share the Turn's deadline,
  * and each one that started streaming answers its usage. Answers the history
  * start the last request used.
  */

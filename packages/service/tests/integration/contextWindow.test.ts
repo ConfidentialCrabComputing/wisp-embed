@@ -184,7 +184,7 @@ describe("a Conversation longer than the model's context", () => {
     expect(await storedStart()).toBeNull();
   });
 
-  it("cuts a document that does not fit the context after a whole page, and gives it half as much on the one retry after a refusal", async () => {
+  it("cuts a document that does not fit the context after a whole page, and gives it a third as much on the one retry after a refusal", async () => {
     const pages = Array.from({ length: 40 }, (_, index) => [`page${index + 1}`, ...Array.from({ length: 30 }, () => "y".repeat(70))].join("\n"));
     const report = await stack.conversation.prepareDocument(new Blob([Uint8Array.from(pdfOf(pages))]), "report.pdf");
     expect(report.description).toMatchObject({ pageCount: 40, readable: true });
@@ -204,8 +204,30 @@ describe("a Conversation longer than the model's context", () => {
       .map((request) => transcript(request).find((message) => message.role === "user")?.content ?? "");
     expect(refused).toMatch(/--- report\.pdf: the text stops after Page \d+ \(\d+ of 40\); the rest does not fit in the model's context ---/);
     expect(refused).not.toContain("page40");
-    expect(retried.length).toBeLessThan(refused.length * 0.75);
+    expect(retried.length).toBeLessThan(refused.length * 0.5);
     expect(retried).toContain("the rest does not fit in the model's context");
+  });
+
+  it("cuts on the retry a document that took under half the room, so the retry does not send the refused request again", async () => {
+    const notes = await stack.conversation.prepareDocument(new Blob(["word ".repeat(2_400)]), "notes.txt");
+    let calls = 0;
+    stack.fake.set({
+      responder: () => {
+        calls += 1;
+        if (calls === 1) {
+          return overflow;
+        }
+        return textReply("read");
+      },
+    });
+    expect(await stack.conversation.sendMessage("Summarize", { documents: [notes] })).toEqual({ status: "completed", text: "read" });
+    const [refused = "", retried = ""] = requestBodies(stack.fake)
+      .slice(-2)
+      .map((request) => transcript(request).find((message) => message.role === "user")?.content ?? "");
+    expect(refused).not.toContain("the rest does not fit");
+    expect(refused).toContain("word word");
+    expect(retried.length).toBeLessThan(refused.length);
+    expect(retried).toContain("--- notes.txt: the text stops here; the rest does not fit in the model's context ---");
   });
 
   it("cuts documents full of line breaks and quotes to the context, counted as the request's JSON, without failing as contextTooLong", async () => {

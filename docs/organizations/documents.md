@@ -118,7 +118,7 @@ A message with more documents than **Documents per message** is refused with 400
 - The service reads at most 400,000 characters and 1,000 pages of a document. The text of a longer document ends with a note that Wisp read only its start. A sheet's name is kept to one line of 100 characters.
 - The documents of a message share what is left of the model's context. One request carries at most 2 MB of documents in all, the newest messages first. Each document gets an equal part, the shortest first, so a short document is never cut for a long one.
 - A document longer than its part keeps its first whole pages, sheets or slides, and ends with a marker: `--- report.pdf: the text stops after Page 12 (12 of 40); the rest does not fit in the model's context ---`.
-- When the provider refuses the request as too long, the service tries once more with half as much room for the documents of the message. When even the names and markers do not fit, the Turn fails `contextTooLong`.
+- When the provider refuses the request as too long, the service tries once more with a third as much room for the documents of the message. When even the names and markers do not fit, the Turn fails `contextTooLong`.
 - A message whose documents fill the context can leave the history at the next message, and its documents with it. To ask more about such a document later, attach it again.
 - The documents of earlier messages go to the model again with their messages while the history fits, and leave with it. Each Turn loads them for the latest five messages that have documents, newest first, up to 2 MB of text in all. An older message then keeps its text, with a note that its documents are no longer shown. The documents of a message whose Turn failed do not go to the model again.
 

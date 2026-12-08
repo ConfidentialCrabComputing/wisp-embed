@@ -167,18 +167,24 @@ export function documentsBytes(records: StoredDocumentRecord[]): number {
 }
 
 /*
- * The bytes each End User message's documents may take in one request: the
- * same per-message budget for every message, newest first, until 2 MB of
- * documents are given out for the whole request; an older message then gets
- * what is left, or nothing.
+ * The bytes each End User message's documents may take in one request. The
+ * current message gets its own budget; older messages share, newest first,
+ * the room the request leaves once the history and the newer documents are
+ * counted. The whole request gives out at most 2 MB of documents.
  */
-export function messageBudgets(records: Map<number, StoredDocumentRecord[]>, perMessage: number): Map<number, number> {
+export function messageBudgets(records: Map<number, StoredDocumentRecord[]>, current: { sequence: number | undefined; bytes: number }, olderRoom: number): Map<number, number> {
   const budgets = new Map<number, number>();
   let left = maxDocumentRequestBytes;
+  let room = olderRoom;
   for (const sequence of [...records.keys()].sort((a, b) => b - a)) {
-    const given = Math.min(perMessage, left);
+    let given = Math.min(Math.max(0, room), left);
+    if (sequence === current.sequence) {
+      given = Math.min(current.bytes, left);
+    }
     budgets.set(sequence, given);
-    left -= Math.min(given, documentsBytes(records.get(sequence) ?? []));
+    const spent = Math.min(given, documentsBytes(records.get(sequence) ?? []));
+    left -= spent;
+    room -= spent;
   }
   return budgets;
 }

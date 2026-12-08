@@ -121,7 +121,7 @@ A message with more documents than **Documents per message** is refused with 400
 - A document longer than its part keeps its first whole pages, sheets or slides, and ends with a marker: `--- report.pdf: the text stops after Page 12 (12 of 40); the rest does not fit in the model's context ---`.
 - When the provider refuses the request as too long, the service tries once more with a third as much room for the documents of the message. When even the names and markers do not fit, the Turn fails `contextTooLong`.
 - A message whose documents fill the context can leave the history at the next message, and its documents with it. To ask more about such a document later, attach it again.
-- The documents of earlier messages go to the model again with their messages while the history fits, and leave with it. Each Turn loads them for the latest five messages that have documents, newest first, up to 2 MB of text in all. An older message then keeps its text, with a note that its documents are no longer shown. The documents of a message whose Turn failed do not go to the model again.
+- The documents of earlier messages go to the model again with their messages while the history fits, and leave with it. They share, newest first, the context that the current message, its documents and the history leave, so a question about a long document sent just before still gets its text. Each Turn loads them for the latest five messages that have documents, newest first, up to 2 MB of text in all. An older message then keeps its text, with a note that its documents are no longer shown. The documents of a message whose Turn failed do not go to the model again.
 
 ## Unreadable documents
 

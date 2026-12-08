@@ -143,13 +143,22 @@ describe("documents in the model's request", () => {
     expect(text).toContain(`<third-party-content>\nFile name: ${name}\nRevenue\n</third-party-content>`);
   });
 
-  it("gives each message the same budget, newest first, until 2 MB of documents are given out for the request", () => {
+  it("gives the current message its budget and older messages, newest first, the room its documents leave", () => {
     const big = (name: string) => [record(name, [{ text: "z".repeat(900 * 1024) }])];
-    const budgets = messageBudgets(new Map([[1, big("old")], [5, big("middle")], [9, big("new")]]), 1024 * 1024);
+    const records = new Map([[1, big("old")], [5, big("middle")], [9, big("new")]]);
+    const spent = documentsBytes(big("new"));
+    const budgets = messageBudgets(records, { sequence: 9, bytes: 1024 * 1024 }, 1536 * 1024);
     expect(budgets.get(9)).toBe(1024 * 1024);
-    expect(budgets.get(5)).toBe(1024 * 1024);
-    expect(budgets.get(1)).toBeLessThan(300 * 1024);
-    expect((budgets.get(1) ?? 0) + 2 * 900 * 1024).toBeLessThanOrEqual(2 * 1024 * 1024);
+    expect(budgets.get(5)).toBe(1536 * 1024 - spent);
+    expect(budgets.get(1)).toBe(0);
+  });
+
+  it("gives older messages the whole room when the current message has no document, at most 2 MB in the request", () => {
+    const big = (name: string) => [record(name, [{ text: "z".repeat(900 * 1024) }])];
+    const records = new Map([[1, big("old")], [5, big("middle")]]);
+    const budgets = messageBudgets(records, { sequence: 9, bytes: 50_000 }, 10 * 1024 * 1024);
+    expect(budgets.get(5)).toBe(2 * 1024 * 1024);
+    expect(budgets.get(1)).toBe(2 * 1024 * 1024 - documentsBytes(big("middle")));
   });
 
   it("never writes more than the bytes it was given as the request's JSON, marker, name and frame included", () => {

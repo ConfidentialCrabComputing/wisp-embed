@@ -261,9 +261,10 @@ function replay(entries: StoredEntry[], currentTurnID: string, images: Map<numbe
  * User message, before the tool rounds that answer it. Retrieved passages
  * count in the tail; when even the current exchange does not fit with them,
  * the lowest-ranked ones are dropped one by one before the request is given
- * up. Every End User message's documents get the bytes the current
- * exchange leaves once the prefix, the tail with all passages and the
- * current messages are counted, times documentScale, newest first and at
+ * up. The current message's documents get the bytes left once the prefix,
+ * the tail with all passages and the current messages are counted; older
+ * messages' documents share, newest first, what the history from the stored
+ * start and the newer documents leave. Both are times documentScale, with at
  * most 2 MB of documents in the whole request. Answers
  * undefined when the current exchange does not fit without any passage;
  * shorterStart is the next step a recognized context overflow moves to.
@@ -280,14 +281,20 @@ export function assembleRequest(
   const system: ModelMessage = { role: "system", content: `${servicePrompt}\n\n${document.prompt.template}` };
   const prefixBytes = serializedBytes(system) + serializedBytes(wireTools(document.clientTools)) + requestFramingBytes;
   const bare = replay(snapshot.entries, snapshot.turnID, snapshot.images, { records: new Map(), bytes: new Map() });
-  const current = bare.slice(Math.max(0, bare.findLastIndex((replayed) => replayed.fromEndUser)));
+  const currentIndex = Math.max(0, bare.findLastIndex((replayed) => replayed.fromEndUser));
+  const current = bare.slice(currentIndex);
   const fullTail = tailBlock(snapshot.contextualUpdates, document, promptVariables, now, passages);
   const usedBytes = prefixBytes + serializedBytes(fullTail) + current.reduce((total, replayed) => total + replayed.weight, 0);
+  const historyBytes = bare
+    .slice(0, currentIndex)
+    .filter((replayed) => replayed.sequence >= snapshot.historyStart)
+    .reduce((total, replayed) => total + replayed.weight, 0);
   const windowBytes = (budget.contextTokens - budget.outputTokens) * bytesPerToken;
-  const documents = { records: snapshot.documents, bytes: messageBudgets(snapshot.documents, documentBudget(windowBytes, usedBytes, documentScale)) };
+  const currentSequence = current[0]?.sequence;
+  const currentBudget = { sequence: currentSequence, bytes: documentBudget(windowBytes, usedBytes, documentScale) };
+  const documents = { records: snapshot.documents, bytes: messageBudgets(snapshot.documents, currentBudget, documentBudget(windowBytes, usedBytes + historyBytes, documentScale)) };
   const transcript = replay(snapshot.entries, snapshot.turnID, snapshot.images, documents);
   const units = transcript.map((replayed) => ({ sequence: replayed.sequence, bytes: replayed.weight, boundary: replayed.fromEndUser }));
-  const currentSequence = current[0]?.sequence;
   const carriesDocuments = currentSequence !== undefined && (snapshot.documents.get(currentSequence)?.length ?? 0) > 0;
   for (let passageCount = passages.length; passageCount >= 0; passageCount -= 1) {
     const tail = tailBlock(snapshot.contextualUpdates, document, promptVariables, now, passages.slice(0, passageCount));

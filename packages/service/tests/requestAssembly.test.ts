@@ -132,4 +132,19 @@ describe("the model request", () => {
     expect(messages[1]?.content).toBe("[2026-11-18T10:00:01Z] two files\n[2 documents attached at 2026-11-18T10:00:01Z are no longer shown.]");
     expect(messages[3]?.content).toBe("[2026-11-18T10:00:03Z] one file\n[A document attached at 2026-11-18T10:00:03Z is no longer shown.]");
   });
+
+  it("keeps a cut document's text in the request for the next question about it", () => {
+    const segments = Array.from({ length: 130 }, (_, index) => ({ label: `Page ${index + 1}`, text: `Page ${index + 1} says ${"x".repeat(3_000)}` }));
+    const description = { documentID: crypto.randomUUID(), name: "report.pdf", mediaType: "application/pdf" as const, byteLength: 400_000, characters: 390_000, readable: true };
+    const entries = [
+      entry(1, "t1", { kind: "endUserMessage", text: "Summarize", documents: [description] }),
+      entry(2, "t1", { kind: "assistantMessage", text: "y".repeat(4_000) }),
+      entry(3, "t2", { kind: "endUserMessage", text: "What is on page 3?" }),
+    ];
+    const documents = new Map([[1, [{ description, segments, cut: false }]]]);
+    const assembled = assembleRequest(snapshot(entries, "t2", { documents }), document, {}, now, budget);
+    expect(assembled?.historyStart).toBe(0);
+    expect(JSON.stringify(assembled?.messages)).toContain("Page 3 says");
+    expect(assembled?.estimatedTokens).toBeGreaterThan(100_000);
+  });
 });

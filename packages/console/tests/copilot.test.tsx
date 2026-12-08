@@ -219,7 +219,12 @@ describe("the Console Copilot", () => {
   });
 
   it("keeps each proposal of the Copilot's tools and shows the Member's decision on its card", async () => {
-    const request = vi.fn(async () => Response.json({ models }));
+    const request = vi.fn(async ({ path }: { path: string }) => {
+      if (path === "/v1/assistants/check") {
+        return new Response(null, { status: 204 });
+      }
+      return Response.json({ models });
+    });
     const { showRoute } = renderCopilot(vi.fn(), request);
     openCopilot();
     const propose = conversation.tools.get("proposeAssistant");
@@ -256,7 +261,10 @@ describe("the Console Copilot", () => {
       "Refused. Nothing changed. ",
     );
     expect(within(card).queryByRole("button")).toBeNull();
-    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls.map(([sent]) => sent.path)).toEqual([
+      "/v1/models",
+      "/v1/assistants/check",
+    ]);
   });
 });
 

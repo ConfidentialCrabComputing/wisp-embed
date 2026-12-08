@@ -121,7 +121,9 @@ export interface ManagementAPI {
   replaceAssistant: (
     assistantID: string,
     document: AssistantDocument,
+    ifUpdatedAt?: string,
   ) => Promise<Outcome<Assistant>>;
+  checkAssistant: (document: AssistantDocument) => Promise<Outcome<void>>;
   listFiles: (assistantID: string) => Promise<Outcome<KnowledgeBase>>;
   uploadFile: (
     assistantID: string,
@@ -142,6 +144,14 @@ export interface ManagementAPI {
 
 function knowledgeBasePath(assistantID: string): string {
   return `/v1/assistants/${encodeURIComponent(assistantID)}/knowledge-base`;
+}
+
+function replacePath(assistantID: string, ifUpdatedAt: string | undefined) {
+  const path = `/v1/assistants/${encodeURIComponent(assistantID)}`;
+  if (ifUpdatedAt === undefined) {
+    return path;
+  }
+  return `${path}?${new URLSearchParams({ ifUpdatedAt }).toString()}`;
 }
 
 function filePath(assistantID: string, fileID: string): string {
@@ -248,14 +258,20 @@ export function createManagementAPI(
         { method: "POST", path: "/v1/assistants", body: document },
         (body) => body as Assistant,
       ),
-    replaceAssistant: (assistantID, document) =>
+    replaceAssistant: (assistantID, document, ifUpdatedAt) =>
       call(
         {
           method: "PUT",
-          path: `/v1/assistants/${encodeURIComponent(assistantID)}`,
+          path: replacePath(assistantID, ifUpdatedAt),
           body: document,
         },
         (body) => body as Assistant,
+      ),
+    checkAssistant: (document) =>
+      call(
+        { method: "POST", path: "/v1/assistants/check", body: document },
+        nothing,
+        false,
       ),
     listFiles: (assistantID) =>
       call(

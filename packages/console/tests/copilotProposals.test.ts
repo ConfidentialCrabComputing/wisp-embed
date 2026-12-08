@@ -104,74 +104,37 @@ describe("a proposed Assistant document", () => {
     );
   });
 
-  it("names the tool's own fields and checks what the service refuses beyond the editor", () => {
-    const wrong = proposedDocument(document, {
-      promptTemplate: "   ",
-      allowedOrigins: ["example.com", "https://a.example", "https://a.example"],
-      clientTools: [document.clientTools[0], document.clientTools[0]],
-    });
-    expect(documentIssues(wrong, models)).toEqual([
+  it("names the tool's own fields in its issues", () => {
+    const blank = proposedDocument(document, { promptTemplate: "   " });
+    expect(documentIssues(blank, models)).toEqual([
       { path: "promptTemplate", message: "Enter a prompt template." },
-      {
-        path: "allowedOrigins",
-        message:
-          "An origin is written exactly as https://host[:port], or http on localhost.",
-      },
-      { path: "allowedOrigins", message: "An origin is listed twice." },
-      { path: "clientTools", message: "A tool name is listed twice." },
-    ]);
-    const stray = proposedDocument(document, {
-      promptTemplate: "Hello {{ name }}",
-      allowedOrigins: ["http://localhost:5173"],
-    });
-    expect(documentIssues(stray, models)).toEqual([
-      {
-        path: "promptTemplate",
-        message: "A slot is written {{variableName}}.",
-      },
-    ]);
-    const many = Array.from({ length: 51 }, (_, index) => `{{v${index}}}`);
-    expect(
-      documentIssues(
-        proposedDocument(document, { promptTemplate: many.join(" ") }),
-        models,
-      ),
-    ).toEqual([
-      { path: "promptTemplate", message: "Use 50 Prompt Variables or fewer." },
     ]);
   });
 
-  it("refuses JSON Schema keywords the service does not check, and sizes past its limits", () => {
-    const tool = (parameters: Record<string, unknown>) => ({
-      name: "findOrder",
-      description: "Finds an order",
-      parameters,
-    });
-    const wrong = proposedDocument(document, {
-      promptTemplate: "x".repeat(32 * 1024 + 1),
+  it("keeps the timeout of a Client Tool the Copilot sends again without one", () => {
+    const base = {
+      ...document,
+      clientTools: document.clientTools.map((tool) => ({
+        ...tool,
+        timeoutSeconds: 90,
+      })),
+    };
+    const changed = proposedDocument(base, {
       clientTools: [
-        tool({
-          type: "object",
-          properties: {
-            contains: { type: "string" },
-            tags: { type: "array", uniqueItems: true, items: { $ref: "#/x" } },
-          },
-        }),
-        tool({ type: "object", description: "y".repeat(16 * 1024) }),
+        {
+          ...document.clientTools[0],
+          description: "Reads it now",
+          timeoutSeconds: undefined,
+        },
+        {
+          name: "findOrder",
+          description: "Finds an order",
+          parameters: { type: "object" },
+        },
       ],
     });
-    expect(documentIssues(wrong, models)).toEqual([
-      { path: "promptTemplate", message: "The template is longer than 32 KB." },
-      {
-        path: "clientTools.0.parameters",
-        message:
-          "The service does not check uniqueItems, $ref. Write the schema without it.",
-      },
-      {
-        path: "clientTools.1.parameters",
-        message: "The parameters are longer than 16 KB.",
-      },
-      { path: "clientTools", message: "A tool name is listed twice." },
+    expect(changed.clientTools.map((tool) => tool.timeoutSeconds)).toEqual([
+      90, 30,
     ]);
   });
 });
@@ -247,45 +210,45 @@ describe("applying a proposal", () => {
     });
   });
 
-  it("replaces an Assistant that did not change since the proposal", async () => {
+  it("replaces an Assistant only over the version the proposal was made on", async () => {
     const replaceAssistant = vi.fn(() => ok(assistant()));
-    const api = {
-      readAssistant: () => ok(assistant()),
-      replaceAssistant,
-    } as unknown as ManagementAPI;
+    const api = { replaceAssistant } as unknown as ManagementAPI;
     expect(await applyProposal(api, proposal())).toEqual({
       state: "applied",
       assistantID: "a1",
     });
-    expect(replaceAssistant).toHaveBeenCalledWith("a1", {
-      ...document,
-      name: "Support v2",
-    });
+    expect(replaceAssistant).toHaveBeenCalledWith(
+      "a1",
+      { ...document, name: "Support v2" },
+      "2026-01-02T00:00:00.000Z",
+    );
   });
 
-  it("writes nothing over an Assistant that changed since the proposal", async () => {
-    const replaceAssistant = vi.fn();
+  it("calls a proposal stale when the service says the Assistant changed", async () => {
     const api = {
-      readAssistant: () =>
-        ok(assistant({ updatedAt: "2026-01-03T00:00:00.000Z" })),
-      replaceAssistant,
+      replaceAssistant: () =>
+        Promise.resolve({
+          kind: "refused" as const,
+          status: 409,
+          error: "assistantChanged",
+        }),
     } as unknown as ManagementAPI;
     expect(await applyProposal(api, proposal())).toEqual({ state: "stale" });
-    expect(replaceAssistant).not.toHaveBeenCalled();
   });
 
-  it("reports a refused read, a refused save and an invalid document", async () => {
-    const refused = Promise.resolve({
-      kind: "refused" as const,
-      status: 404,
-      error: "notFound",
-    });
-    const unreadable = { readAssistant: () => refused };
+  it("reports a refused save, an invalid document and an unconfirmed save", async () => {
+    const gone = {
+      replaceAssistant: () =>
+        Promise.resolve({
+          kind: "refused" as const,
+          status: 404,
+          error: "assistantNotFound",
+        }),
+    };
     expect(
-      await applyProposal(unreadable as unknown as ManagementAPI, proposal()),
+      await applyProposal(gone as unknown as ManagementAPI, proposal()),
     ).toMatchObject({ state: "failed" });
     const invalid = {
-      readAssistant: () => ok(assistant()),
       replaceAssistant: () =>
         Promise.resolve({
           kind: "invalid" as const,

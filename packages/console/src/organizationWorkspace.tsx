@@ -206,6 +206,33 @@ export function OrganizationWorkspace({
     setNotice(unreadableAfterUncertainSave);
   }
 
+  async function keepDraftOverNewerVersion(
+    target: ManagementAPI,
+    existing: Assistant,
+  ): Promise<void> {
+    const reread = await target.readAssistant(existing.assistantID);
+    if (current.current !== target) {
+      return;
+    }
+    if (reread.kind !== "ok") {
+      report(reread);
+      return;
+    }
+    const newer = reread.value;
+    setSelection(
+      (latest) =>
+        latest && {
+          ...latest,
+          assistant: newer,
+          pristine: toDraft(newer.document),
+        },
+    );
+    setNotice(
+      `Not saved: ${existing.document.name} changed after you opened it. Your changes are still in the editor. Save again to replace the newer version, or open another Assistant to discard them.`,
+    );
+    await reload(target, false);
+  }
+
   async function reconcile(
     target: ManagementAPI,
     existing: Assistant | undefined,
@@ -222,6 +249,14 @@ export function OrganizationWorkspace({
     if (outcome.kind === "invalid") {
       const issues = issueErrors(outcome.issues);
       setSelection((latest) => latest && { ...latest, errors: issues });
+      return;
+    }
+    if (
+      outcome.kind === "refused" &&
+      outcome.error === "assistantChanged" &&
+      existing
+    ) {
+      await keepDraftOverNewerVersion(target, existing);
       return;
     }
     if (outcome.kind === "unknown" && existing) {
@@ -254,7 +289,11 @@ export function OrganizationWorkspace({
     const existing = selection.assistant;
     let outcome: Outcome<Assistant>;
     if (existing) {
-      outcome = await api.replaceAssistant(existing.assistantID, document);
+      outcome = await api.replaceAssistant(
+        existing.assistantID,
+        document,
+        existing.updatedAt,
+      );
     } else {
       outcome = await api.createAssistant(document);
     }

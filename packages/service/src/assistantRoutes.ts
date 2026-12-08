@@ -1,4 +1,5 @@
 import type { Hono } from "hono";
+import { z } from "zod";
 import type pg from "pg";
 import { documentSchemaFor } from "./assistantDocument.js";
 import { createAssistant, deleteAssistant, listAssistants, readAssistant, replaceAssistant } from "./assistants.js";
@@ -11,6 +12,8 @@ import type { AppContext, Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
 
 const collectionRoute = "/v1/assistants";
+const checkRoute = "/v1/assistants/check";
+const ifUpdatedAtSchema = z.iso.datetime().optional();
 const itemRoute = "/v1/assistants/:assistantID";
 const maxDocumentBytes = 256 * 1024;
 
@@ -34,6 +37,13 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     }
     return http.reply(context, 201, await createAssistant(pool, keyring, context.get("principal").organizationID, document));
   });
+  app.post(checkRoute, requireAccess("fullAccess"), http.limitBody(maxDocumentBytes), async (context) => {
+    const document = await http.readBody(context, replaceSchema);
+    if (document instanceof Response) {
+      return document;
+    }
+    return http.noContent(context);
+  });
   app.get(collectionRoute, requireAccess("anyKey"), async (context) => {
     return http.reply(context, 200, { assistants: await listAssistants(pool, keyring, context.get("principal")) });
   });
@@ -45,11 +55,18 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     return http.reply(context, 200, assistant);
   });
   app.put(itemRoute, requireAccess("anyKey"), http.limitBody(maxDocumentBytes), async (context) => {
+    const ifUpdatedAt = ifUpdatedAtSchema.safeParse(context.req.query("ifUpdatedAt"));
+    if (!ifUpdatedAt.success) {
+      return http.invalid(context, [{ path: "ifUpdatedAt", message: "ifUpdatedAt is an ISO 8601 date and time, as updatedAt gives it" }]);
+    }
     const document = await http.readBody(context, replaceSchema);
     if (document instanceof Response) {
       return document;
     }
-    const assistant = await withAssistantID(context, (assistantID) => replaceAssistant(pool, keyring, context.get("principal"), assistantID, document));
+    const assistant = await withAssistantID(context, (assistantID) => replaceAssistant(pool, keyring, context.get("principal"), assistantID, document, ifUpdatedAt.data));
+    if (assistant === "changed") {
+      return http.fail(context, 409, "assistantChanged");
+    }
     if (!assistant) {
       return http.fail(context, 404, "assistantNotFound");
     }

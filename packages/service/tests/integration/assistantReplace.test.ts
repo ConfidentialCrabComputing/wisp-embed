@@ -1,0 +1,66 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { call, createTestAssistant, testDocument } from "../helpers/api.js";
+import { startStack } from "../helpers/stack.js";
+import type { Stack } from "../helpers/stack.js";
+
+let stack: Stack;
+
+beforeAll(async () => {
+  stack = await startStack();
+});
+
+afterAll(async () => {
+  await stack.close();
+});
+
+interface Stored {
+  assistantID: string;
+  updatedAt: string;
+  document: { name: string };
+}
+
+function replace(assistantID: string, name: string, ifUpdatedAt?: string) {
+  let path = `/v1/assistants/${assistantID}`;
+  if (ifUpdatedAt !== undefined) {
+    path = `${path}?${new URLSearchParams({ ifUpdatedAt }).toString()}`;
+  }
+  return call<Stored>(stack.service.url, "PUT", path, { key: stack.key, body: testDocument({ name }) });
+}
+
+describe("a conditional replace of an Assistant", () => {
+  it("writes only over the version its writer read, and says when another save came first", async () => {
+    const created = (await createTestAssistant(stack.service.url, stack.key, testDocument({ name: "First" }))) as unknown as Stored;
+    const first = await replace(created.assistantID, "Second", created.updatedAt);
+    expect([first.status, first.body.document.name]).toEqual([200, "Second"]);
+    const late = await replace(created.assistantID, "Late", created.updatedAt);
+    expect([late.status, late.body]).toEqual([409, { error: "assistantChanged" }]);
+    const read = await call<Stored>(stack.service.url, "GET", `/v1/assistants/${created.assistantID}`, { key: stack.key });
+    expect(read.body.document.name).toBe("Second");
+    expect((await replace(created.assistantID, "Third", first.body.updatedAt)).status).toBe(200);
+    expect((await replace(created.assistantID, "Unconditional")).status).toBe(200);
+  });
+
+  it("answers 404 for an unknown Assistant and 400 for an unreadable condition", async () => {
+    const missing = await replace(randomUUID(), "Nobody", new Date().toISOString());
+    expect([missing.status, missing.body]).toEqual([404, { error: "assistantNotFound" }]);
+    const created = (await createTestAssistant(stack.service.url, stack.key, testDocument())) as unknown as Stored;
+    const unreadable = await replace(created.assistantID, "x", "yesterday");
+    expect(unreadable.status).toBe(400);
+  });
+});
+
+describe("the Assistant document check", () => {
+  it("answers 204 for a document the service would save and its issues otherwise, and saves nothing", async () => {
+    const before = await call<{ assistants: unknown[] }>(stack.service.url, "GET", "/v1/assistants", { key: stack.key });
+    const valid = await call(stack.service.url, "POST", "/v1/assistants/check", { key: stack.key, body: testDocument() });
+    expect(valid.status).toBe(204);
+    const lookahead = testDocument({
+      clientTools: [{ name: "findOrder", description: "Finds an order", parameters: { type: "object", properties: { code: { type: "string", pattern: "^(?!test).*$" } } } }],
+    });
+    const refused = await call<{ error: string; issues: { path: string }[] }>(stack.service.url, "POST", "/v1/assistants/check", { key: stack.key, body: lookahead });
+    expect([refused.status, refused.body.error, refused.body.issues.map((issue) => issue.path)]).toEqual([400, "invalidRequest", ["clientTools.0.parameters"]]);
+    const after = await call<{ assistants: unknown[] }>(stack.service.url, "GET", "/v1/assistants", { key: stack.key });
+    expect(after.body.assistants.length).toBe(before.body.assistants.length);
+  });
+});

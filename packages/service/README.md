@@ -157,7 +157,8 @@ These routes carry prompts, so ADR 0001 puts them behind the encrypted channel: 
 | `POST /v1/assistants` | 201 `{assistantID, knowledgeRevision, createdAt, updatedAt, document, modelWithdrawal}`; `knowledgeRevision` goes up with every change to the Assistant's Knowledge Base |
 | `GET /v1/assistants` | `{assistants: [...]}`, only those the key reaches |
 | `GET /v1/assistants/{assistantID}` | the Assistant |
-| `PUT /v1/assistants/{assistantID}` | the whole document replaced |
+| `POST /v1/assistants/check` | 204 when the service would save the document, 400 `invalidRequest` with its issues otherwise; nothing is saved. The Console Copilot checks each proposal here before the Member sees it |
+| `PUT /v1/assistants/{assistantID}` | the whole document replaced. With `?ifUpdatedAt=<updatedAt>`, replaced only while `updatedAt` is that value, to the millisecond; otherwise 409 `assistantChanged` and nothing is written. The Console's editor and the Copilot's cards always send it |
 | `DELETE /v1/assistants/{assistantID}` | 204 |
 | `POST /v1/api-keys` `{name, assistantIDs?}` | 201: the key's metadata and its `key`, shown only here. For a Member, 202: a pending key with `state: "pending"` and `pendingUntil`, and no `key`; 409 `tooManyPendingKeys` at 20 pending keys |
 | `GET /v1/api-keys` | `{apiKeys: [{keyID, name, assistantIDs, createdByMember, createdAt, lastUsedAt, state, pendingUntil}]}`; `state` is `active` or `pending`, and an expired pending key is not listed. `createdByMember` is the Clerk user ID of the Member who requested the key, or who requested the key it was created with, or `null` |

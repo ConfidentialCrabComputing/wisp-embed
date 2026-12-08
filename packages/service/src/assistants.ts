@@ -77,14 +77,28 @@ export async function readAssistant(db: Queryable, keyring: Keyring, scope: Scop
   return rows.map((row) => toAssistant(keyring, row))[0];
 }
 
-export async function replaceAssistant(db: Queryable, keyring: Keyring, scope: Scope, assistantID: string, document: AssistantDocument): Promise<StoredAssistant | undefined> {
-  const { rows } = await db.query<AssistantRow>(`UPDATE assistants SET document = $4, updated_at = now() WHERE ${inScope} AND assistant_id = $3 RETURNING ${columns}`, [
+/*
+ * Replaces an Assistant's document. With ifUpdatedAt, the replacement is
+ * written only while the stored updatedAt, to the millisecond as the API
+ * gives it, is that value; otherwise the result is "changed" and nothing is
+ * written, so a save never silently replaces a version its writer never saw.
+ */
+export async function replaceAssistant(db: Queryable, keyring: Keyring, scope: Scope, assistantID: string, document: AssistantDocument, ifUpdatedAt?: string): Promise<StoredAssistant | "changed" | undefined> {
+  const { rows } = await db.query<AssistantRow>(`UPDATE assistants SET document = $4, updated_at = now() WHERE ${inScope} AND assistant_id = $3 AND ($5::timestamptz IS NULL OR date_trunc('milliseconds', updated_at) = $5::timestamptz) RETURNING ${columns}`, [
     scope.organizationID,
     scope.assistantIDs,
     assistantID,
     sealAssistant(keyring, scope.organizationID, assistantID, { document, modelWithdrawal: null }),
+    ifUpdatedAt ?? null,
   ]);
-  return rows.map((row) => toAssistant(keyring, row))[0];
+  const replaced = rows.map((row) => toAssistant(keyring, row))[0];
+  if (replaced || ifUpdatedAt === undefined) {
+    return replaced;
+  }
+  if (await readAssistant(db, keyring, scope, assistantID)) {
+    return "changed";
+  }
+  return undefined;
 }
 
 export async function deleteAssistant(db: Queryable, scope: Scope, assistantID: string): Promise<boolean> {

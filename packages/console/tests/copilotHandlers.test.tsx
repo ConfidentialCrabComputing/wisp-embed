@@ -32,7 +32,12 @@ function renderHandlers(api: Partial<ManagementAPI>) {
   const propose = vi.fn();
   render(
     <CopilotHandlers
-      api={() => api as ManagementAPI}
+      api={() =>
+        ({
+          checkAssistant: () => ok(undefined),
+          ...api,
+        }) as ManagementAPI
+      }
       navigate={navigate}
       propose={propose}
     />,
@@ -321,6 +326,53 @@ describe("the Copilot's proposals", () => {
       after: { name: " Support " },
       changes: [{ label: "Dictation", before: "On", after: "Off" }],
     });
+  });
+
+  it("gives the service's issues with the tool's own field names, and shows no card", async () => {
+    const checkAssistant = vi.fn(() =>
+      Promise.resolve({
+        kind: "invalid" as const,
+        issues: [
+          { path: "clientTools.0.parameters", message: "Not RE2" },
+          { path: "prompt.template", message: "A slot is written {{x}}" },
+          { path: "limits.imageBytes", message: "Too big" },
+        ],
+      }),
+    );
+    const { tool, propose } = renderHandlers({
+      listModels: () => ok(models),
+      checkAssistant,
+    });
+    const answer = await tool("proposeAssistant")({
+      name: "Orders",
+      promptTemplate: "You answer about orders.",
+    });
+    expect(answer).toEqual({
+      state: "invalid",
+      issues: [
+        { path: "clientTools.0.parameters", message: "Not RE2" },
+        { path: "promptTemplate", message: "A slot is written {{x}}" },
+        { path: "imageBytes", message: "Too big" },
+      ],
+    });
+    expect(checkAssistant).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Orders" }),
+    );
+    expect(propose).not.toHaveBeenCalled();
+  });
+
+  it("fails the call when the service cannot check the proposal", async () => {
+    const { tool, propose } = renderHandlers({
+      listModels: () => ok(models),
+      checkAssistant: () => Promise.resolve({ kind: "unknown" as const }),
+    });
+    await expect(
+      tool("proposeAssistant")({
+        name: "Orders",
+        promptTemplate: "You answer about orders.",
+      }),
+    ).rejects.toThrow("The service could not check the proposal.");
+    expect(propose).not.toHaveBeenCalled();
   });
 
   it("refuses a proposal that changes nothing", async () => {

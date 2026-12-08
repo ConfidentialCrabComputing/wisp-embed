@@ -19,7 +19,7 @@ The Console at `https://embed.usewisp.io` is where your team configures the Orga
 
 ## Good to know
 
-- **A saved change applies at once.** The next Turn uses the saved Assistant, in running Conversations too. There are no versions and no undo: the last save wins.
+- **A saved change applies at once.** The next Turn uses the saved Assistant, in running Conversations too. There are no versions and no undo. The editor saves only over the version it opened: if someone saved the Assistant since, it says so, keeps your changes, and a second **Save** replaces the newer version.
 - **The Console never shows Conversations.** No Member can read what End Users write.
 - **It does not show an Assistant's ID.** Read it over the API: `GET /v1/assistants`, as in the [quick start](quick-start.md#2-create-an-assistant).
 - **It does not delete an Assistant.** Use the API: `DELETE /v1/assistants/{assistantID}`.
@@ -33,8 +33,8 @@ The Copilot never saves by itself:
 
 - Each change comes as a card in the chat, with each field before and after it. Read the card, then select **Accept** or **Refuse**. Nothing is saved before **Accept**.
 - A card acts once. The card then says the result: saved, refused, or not saved and why.
-- If the Assistant changed after the card was made, **Accept** saves nothing and says so. Ask the Copilot again. The Console checks just before it saves, so a save by another Member in that same instant can still be lost: the last save wins, as in the editor.
-- While the editor has unsaved changes, **Accept** saves nothing and says so, so that a later save of the editor does not write over the accepted change. Save or discard your changes, then select **Accept** again.
+- If the Assistant changed after the card was made, **Accept** saves nothing and says so. Ask the Copilot again.
+- While the editor has unsaved changes, **Accept** saves nothing and says so. Save or discard your changes, then select **Accept** again.
 - The Copilot cannot delete anything, and cannot touch API keys, Members, the enrollment key or the Knowledge Base.
 
 Its tools run in your browser with your own rights, so it reads and changes only what you can. What you write and what its tools read go into a Conversation of Wisp's own Organization, and to the model through wisp-proxy, like any Conversation. See [the guarantee](guarantee.md#the-console-copilot).

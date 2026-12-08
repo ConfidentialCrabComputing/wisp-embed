@@ -78,7 +78,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function tools(args: Record<string, unknown>): ClientTool[] | undefined {
+function tools(
+  args: Record<string, unknown>,
+  base: ClientTool[],
+): ClientTool[] | undefined {
   const value = args.clientTools;
   if (!Array.isArray(value)) {
     return undefined;
@@ -88,11 +91,14 @@ function tools(args: Record<string, unknown>): ClientTool[] | undefined {
     if (isRecord(tool.parameters)) {
       parameters = tool.parameters;
     }
+    const name = text(tool, "name") ?? "";
+    const existing = base.find((entry) => entry.name === name);
     return {
-      name: text(tool, "name") ?? "",
+      name,
       description: text(tool, "description") ?? "",
       parameters,
-      timeoutSeconds: whole(tool, "timeoutSeconds") ?? 30,
+      timeoutSeconds:
+        whole(tool, "timeoutSeconds") ?? existing?.timeoutSeconds ?? 30,
     };
   });
 }
@@ -118,7 +124,7 @@ export function proposedDocument(
     name: text(args, "name") ?? base.name,
     prompt: { template, variables: promptVariables(template) },
     model: text(args, "model") ?? base.model,
-    clientTools: tools(args) ?? base.clientTools,
+    clientTools: tools(args, base.clientTools) ?? base.clientTools,
     limits,
     retentionMinutes: whole(args, "retentionMinutes") ?? base.retentionMinutes,
     allowedOrigins: texts(args, "allowedOrigins") ?? base.allowedOrigins,
@@ -236,17 +242,14 @@ export async function applyProposal(
     }
     return { state: "applied", assistantID: created.value.assistantID };
   }
-  const current = await api.readAssistant(proposal.assistantID);
-  if (current.kind !== "ok") {
-    return { state: "failed", problem: failureOf(current) };
-  }
-  if (current.value.updatedAt !== proposal.baseUpdatedAt) {
-    return { state: "stale" };
-  }
   const saved = await api.replaceAssistant(
     proposal.assistantID,
     proposal.after,
+    proposal.baseUpdatedAt,
   );
+  if (saved.kind === "refused" && saved.error === "assistantChanged") {
+    return { state: "stale" };
+  }
   if (saved.kind !== "ok") {
     return notSaved(saved);
   }

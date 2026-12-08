@@ -1,7 +1,7 @@
 import { useConversationClientTool } from "@usewisp/embed-react/useConversationClientTool";
 import type { Model } from "./assistantForm.js";
 import type { Route } from "./consoleRoutes.js";
-import { documentIssues } from "./copilotProposalChecks.js";
+import { documentIssues, toolIssues } from "./copilotProposalChecks.js";
 import {
   changedFields,
   newDocument,
@@ -56,10 +56,17 @@ export function CopilotHandlers({
   navigate,
   propose,
 }: CopilotHandlersProps) {
-  function offer(proposal: Offer, models: Model[]) {
+  async function offer(proposal: Offer, models: Model[]) {
     const issues = documentIssues(proposal.after, models);
     if (issues.length > 0) {
       return { state: "invalid", issues };
+    }
+    const checked = await api().checkAssistant(proposal.after);
+    if (checked.kind === "invalid") {
+      return { state: "invalid", issues: toolIssues(checked.issues) };
+    }
+    if (checked.kind !== "ok") {
+      throw new Error("The service could not check the proposal.");
     }
     const changes = changedFields(proposal.before, proposal.after, models);
     if (changes.length === 0) {

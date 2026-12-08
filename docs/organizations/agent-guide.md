@@ -552,7 +552,8 @@ Service URL: `https://api.embed.usewisp.io`.
 | `GET /v1/models` | `{ models: [{ modelID, label, default, images, price, regions }] }` |
 | `POST /v1/assistants` | 201 `{ assistantID, … }` |
 | `GET /v1/assistants`, `GET /v1/assistants/{assistantID}` | The Assistants and their documents |
-| `PUT /v1/assistants/{assistantID}` | 200; replaces the whole document |
+| `POST /v1/assistants/check` | 204 when the document would be saved, 400 with its issues otherwise; saves nothing |
+| `PUT /v1/assistants/{assistantID}` | 200; replaces the whole document. `?ifUpdatedAt=<updatedAt>` replaces it only over that version, else 409 `assistantChanged` |
 | `DELETE /v1/assistants/{assistantID}` | 204; deletes its Conversations too |
 | `GET /v1/api-keys` | `{ apiKeys: [{ keyID, name, assistantIDs, createdByMember, createdAt, lastUsedAt, state, pendingUntil }] }`; `state` is `active` or `pending`, and an expired pending key is not listed. `createdByMember` is the Clerk user ID of the Member who requested the key, or who requested the key it was created with, or `null`. A key from `init` or from enrollment is always `null` |
 | `POST /v1/api-keys` `{ name, assistantIDs? }` | 201 with `key`, shown once. From a Member in the Console: 202 with `state: "pending"` and `pendingUntil`, and no `key`; 409 `tooManyPendingKeys` at 20 pending keys |

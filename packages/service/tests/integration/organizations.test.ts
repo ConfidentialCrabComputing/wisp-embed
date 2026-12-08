@@ -79,6 +79,7 @@ describe("the operator path", () => {
       "POST /v1/operator/organizations/:organizationID/approval",
       "DELETE /v1/operator/organizations/:organizationID/request",
       "POST /v1/assistants",
+      "POST /v1/assistants/check",
       "GET /v1/assistants",
       "GET /v1/assistants/:assistantID",
       "PUT /v1/assistants/:assistantID",

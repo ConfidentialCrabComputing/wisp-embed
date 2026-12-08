@@ -65,7 +65,8 @@ The document is described in the [Assistant document reference](assistant-docume
 | `POST /v1/assistants` | Full access | 201 `{ assistantID, document, createdAt, updatedAt, knowledgeRevision, modelWithdrawal }` |
 | `GET /v1/assistants` | Any | `{ assistants: [...] }`, those the key reaches |
 | `GET /v1/assistants/{assistantID}` | Any | The Assistant |
-| `PUT /v1/assistants/{assistantID}` | Any | 200. The whole document is replaced |
+| `POST /v1/assistants/check` | Full access | 204 when the service would save the document; 400 `invalidRequest` with its issues otherwise. Nothing is saved |
+| `PUT /v1/assistants/{assistantID}` | Any | 200. The whole document is replaced. With `?ifUpdatedAt=<updatedAt>`, it is replaced only while the Assistant's `updatedAt` is that value; otherwise 409 `assistantChanged` and nothing is saved |
 | `DELETE /v1/assistants/{assistantID}` | Any | 204. Its Conversations and Knowledge Base files are deleted too |
 
 ## Session Tokens

@@ -3,6 +3,7 @@ import type { DictationRefusal } from "@usewisp/embed-protocol/dictation";
 
 export type Outcome =
   | "assistantNotFound"
+  | "assistantChanged"
   | "copilotUnavailable"
   | "organizationNotFound"
   | "clerkOrganizationAlreadyLinked"

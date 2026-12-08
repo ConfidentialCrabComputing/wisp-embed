@@ -336,20 +336,23 @@ function ReportTables({
         </thead>
         <tbody>{bucketRows}</tbody>
       </table>
-      <table className="usage-table" aria-label="Usage per Assistant">
-        <thead>
-          <tr>
-            <th>Assistant</th>
-            <th>Model</th>
-            <th className="number">Input tokens</th>
-            <th className="number">Output tokens</th>
-            <th className="number">Total tokens</th>
-            <th className="number">Dictation</th>
-            <th className="number">Est. cost</th>
-          </tr>
-        </thead>
-        <tbody>{assistantRows}</tbody>
-      </table>
+      <section className="usage-assistants">
+        <h3>Per Assistant and model</h3>
+        <table className="usage-table" aria-label="Usage per Assistant">
+          <thead>
+            <tr>
+              <th>Assistant</th>
+              <th>Model</th>
+              <th className="number">Input tokens</th>
+              <th className="number">Output tokens</th>
+              <th className="number">Total tokens</th>
+              <th className="number">Dictation</th>
+              <th className="number">Est. cost</th>
+            </tr>
+          </thead>
+          <tbody>{assistantRows}</tbody>
+        </table>
+      </section>
     </>
   );
 }

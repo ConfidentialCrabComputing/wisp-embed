@@ -237,9 +237,18 @@
   font-size: 13px;
 }
 .usage-chart {
+  background: #f8f7f5;
+  border: 1px solid #e4e3df;
+  border-radius: 16px;
   display: grid;
   gap: 16px;
   margin: 0;
+  padding: 16px 20px 12px;
+}
+.usage-assistants {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
 }
 .chart-switch {
   background: #edece8;

@@ -105,7 +105,7 @@ export function UsageChart({ report }: { report: UsageReport }) {
         style={{ width: "100%", height: 240 }}
         margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
       >
-        <CartesianGrid vertical={false} stroke="#edece8" />
+        <CartesianGrid vertical={false} stroke="#e4e3df" />
         <XAxis
           dataKey="key"
           ticks={ticks}
@@ -114,7 +114,7 @@ export function UsageChart({ report }: { report: UsageReport }) {
           }
           tick={axisText}
           tickLine={false}
-          axisLine={{ stroke: "#e4e3df" }}
+          axisLine={{ stroke: "#d6d4cf" }}
           minTickGap={24}
         />
         <YAxis
@@ -126,7 +126,7 @@ export function UsageChart({ report }: { report: UsageReport }) {
           axisLine={false}
         />
         <Tooltip
-          cursor={{ fill: "#f3f2ef" }}
+          cursor={{ fill: "#edece8" }}
           isAnimationActive={false}
           content={({ active, label }) => {
             if (!active) {

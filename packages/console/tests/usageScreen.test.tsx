@@ -160,6 +160,9 @@ describe("the usage screen", () => {
       "Mon 2 February1,0001001,10012 sec$1.00",
       "Tue 3 February2,0902102,3000 sec≥ $1.50",
     ]);
+    expect(
+      screen.getByRole("heading", { name: "Per Assistant and model" }),
+    ).toBeTruthy();
     const chart = screen.getByRole("group", { name: "Chart value" });
     const perAssistant = screen.getByRole("table", {
       name: "Usage per Assistant",

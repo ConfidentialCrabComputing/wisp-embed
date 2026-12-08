@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Reviewers approve the publish, and only from a v* tag.
     environment: npm
     timeout-minutes: 30

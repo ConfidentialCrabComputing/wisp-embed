@@ -68,7 +68,7 @@ jobs:
       - run: pnpm --filter @wisp-embed/service exec vitest run --shard=${{ matrix.shard }}/2
 
   browser-tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       postgres:

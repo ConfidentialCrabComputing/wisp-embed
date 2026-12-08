@@ -1,8 +1,9 @@
 import { utf8 } from "@usewisp/embed-protocol/channelBytes";
 import type { Bytes } from "@usewisp/embed-protocol/channelBytes";
-import { idempotentMethods, maxCounter, refreshMs } from "@usewisp/embed-protocol/channelConstants";
+import { idempotentMethods, maxCounter, maxRequestPlaintext, refreshMs } from "@usewisp/embed-protocol/channelConstants";
 import { encodeRequestPayload } from "@usewisp/embed-protocol/channelFrames";
 import type { ChannelKeys } from "@usewisp/embed-protocol/channelKeys";
+import { requestPaddedLength } from "@usewisp/embed-protocol/channelSeal";
 import { closedError } from "./channelFailure.js";
 import type { ChannelFailure, HandshakeFailure } from "./channelFailure.js";
 import { handshake } from "./channelHandshake.js";
@@ -163,6 +164,9 @@ export function createChannel(options: ChannelOptions): Channel {
       const stop = AbortSignal.any([closing.signal, request.signal].filter((signal) => signal !== undefined));
       stop.throwIfAborted();
       const payload = payloadOf(request);
+      if (requestPaddedLength(payload.length) > maxRequestPlaintext) {
+        return { failure: "tooLarge" };
+      }
       const resendable = idempotentMethods.includes(request.method.toUpperCase());
       let sends = 0;
       for (;;) {

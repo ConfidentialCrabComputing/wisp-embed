@@ -114,6 +114,7 @@ Nobody else reads it. Wisp holds no credential that reads stored history, Member
 - The End User's file goes in one encrypted request to the Embed service. The service reads its text inside the enclave, in a child process of its own, and keeps only that text, sealed. The original bytes stay in the memory of the service and of that process while the text is read, and are never stored or logged.
 - The text goes to wisp-proxy and on to the model provider inside the End User's message, by the same path as the message text, with the same limits: for chat, the verified chain ends at wisp-proxy.
 - The model reads the text as third-party content, framed and sanitized like every End User text.
+- Hidden sheets, hidden slides and hidden text in the body of a Word file are read and sent like visible text.
 
 ## What travels outside the seal
 

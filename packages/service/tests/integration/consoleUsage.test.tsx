@@ -129,6 +129,7 @@ describe("the Console's usage against the service", () => {
     const days = cells("Usage per day");
     expect(days).toHaveLength(1);
     expect(days[0]).toMatch(/\|1,002,500\|100,450\|1,102,950\|12\.5 sec\|\$0\.80$/);
+    expect(screen.getByRole("button", { name: "Tokens" }).getAttribute("aria-pressed")).toBe("true");
     expect(
       within(screen.getByLabelText("Period total")).getByText("≈ $0.80"),
     ).toBeTruthy();

@@ -15,23 +15,19 @@ import { modelLabel } from "./modelLabels.js";
 import { currentMonth } from "./operatorUsageScreen.js";
 import { Select } from "./select.js";
 import type { SelectOption } from "./select.js";
-import { formatCost, formatEstimate } from "./usageCost.js";
+import { UsageChart } from "./usageChart.js";
+import { formatEstimate } from "./usageCost.js";
+import {
+  bucketLabel,
+  costCell,
+  count,
+  seconds,
+  sumBy,
+  tokenRecordsOf,
+  utcMonth,
+} from "./usageSums.js";
+import type { Granularity, ReportRow, TokenSum } from "./usageSums.js";
 import { refusalMessage } from "./workspaceMessages.js";
-
-type ReportRow = UsageReport["rows"][number];
-
-type Granularity = UsagePeriod["granularity"];
-
-interface TokenSum {
-  key: string;
-  row: ReportRow;
-  inputTokens: number;
-  outputTokens: number;
-  dictatedSeconds: number;
-  tokenRecords: number;
-  unpricedRecords: number;
-  costUSD: number;
-}
 
 interface PeriodTotal {
   tokens: number;
@@ -45,15 +41,6 @@ interface PeriodReport {
   key: string;
   outcome: Outcome<UsageReport>;
 }
-
-const count = new Intl.NumberFormat("en");
-
-const seconds = new Intl.NumberFormat("en", {
-  style: "unit",
-  unit: "second",
-  unitDisplay: "short",
-  maximumFractionDigits: 1,
-});
 
 const pickableMonths = 12;
 
@@ -78,29 +65,6 @@ const utcDate = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "long",
   year: "numeric",
-});
-
-const utcMonth = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "UTC",
-  month: "long",
-  year: "numeric",
-});
-
-const utcDay = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "UTC",
-  weekday: "short",
-  day: "numeric",
-  month: "long",
-});
-
-const utcHour = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "UTC",
-  weekday: "short",
-  day: "numeric",
-  month: "long",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
 });
 
 function usedPercent(used: number, limit: number): number {
@@ -145,20 +109,6 @@ export function reportPeriod(
   return { ...monthPeriod(month), granularity };
 }
 
-export function bucketLabel(bucket: string, granularity: Granularity): string {
-  if (granularity === "hour") {
-    return utcHour.format(new Date(bucket));
-  }
-  const start = new Date(`${bucket}T00:00:00Z`);
-  if (granularity === "week") {
-    return `Week of ${utcDay.format(start)} ${start.getUTCFullYear()}`;
-  }
-  if (granularity === "month") {
-    return utcMonth.format(start);
-  }
-  return utcDay.format(start);
-}
-
 function granularityName(granularity: Granularity): string {
   return granularityLabels[granularity].toLowerCase();
 }
@@ -200,13 +150,6 @@ export function yearOptions(latest: string, year: string): SelectOption[] {
   return [...years, { value: year, label: year }];
 }
 
-function tokenRecordsOf(row: ReportRow): number {
-  if (row.inputTokens + row.outputTokens === 0) {
-    return 0;
-  }
-  return row.records;
-}
-
 function periodTotal(rows: ReportRow[]): PeriodTotal {
   const total = {
     tokens: 0,
@@ -223,37 +166,6 @@ function periodTotal(rows: ReportRow[]): PeriodTotal {
     total.costUSD += row.costUSD;
   }
   return total;
-}
-
-function sumBy(
-  rows: ReportRow[],
-  keyOf: (row: ReportRow) => string,
-): TokenSum[] {
-  const sums = new Map<string, TokenSum>();
-  for (const row of rows) {
-    const key = keyOf(row);
-    const sum = sums.get(key);
-    if (!sum) {
-      sums.set(key, {
-        key,
-        row,
-        inputTokens: row.inputTokens,
-        outputTokens: row.outputTokens,
-        dictatedSeconds: row.dictatedSeconds,
-        tokenRecords: tokenRecordsOf(row),
-        unpricedRecords: row.unpricedRecords,
-        costUSD: row.costUSD,
-      });
-      continue;
-    }
-    sum.inputTokens += row.inputTokens;
-    sum.outputTokens += row.outputTokens;
-    sum.dictatedSeconds += row.dictatedSeconds;
-    sum.tokenRecords += tokenRecordsOf(row);
-    sum.unpricedRecords += row.unpricedRecords;
-    sum.costUSD += row.costUSD;
-  }
-  return [...sums.values()];
 }
 
 function loaded<T>(
@@ -279,13 +191,6 @@ function loaded<T>(
       The {subject} could not be loaded.
     </p>
   );
-}
-
-function costCell(sum: TokenSum): string {
-  if (sum.inputTokens + sum.outputTokens === 0 && sum.dictatedSeconds > 0) {
-    return "Not priced";
-  }
-  return formatCost(sum);
 }
 
 function rowName(lookup: AssistantLookup, assistantID: string): string {
@@ -417,6 +322,20 @@ function ReportTables({
           <dd>{formatEstimate(total)}</dd>
         </div>
       </dl>
+      <UsageChart report={report} />
+      <table className="visually-hidden" aria-label={`Usage per ${unit}`}>
+        <thead>
+          <tr>
+            <th>{granularityLabels[report.granularity]}</th>
+            <th>Input tokens</th>
+            <th>Output tokens</th>
+            <th>Total tokens</th>
+            <th>Dictation</th>
+            <th>Est. cost</th>
+          </tr>
+        </thead>
+        <tbody>{bucketRows}</tbody>
+      </table>
       <table className="usage-table" aria-label="Usage per Assistant">
         <thead>
           <tr>
@@ -430,19 +349,6 @@ function ReportTables({
           </tr>
         </thead>
         <tbody>{assistantRows}</tbody>
-      </table>
-      <table className="usage-table" aria-label={`Usage per ${unit}`}>
-        <thead>
-          <tr>
-            <th>{granularityLabels[report.granularity]}</th>
-            <th className="number">Input tokens</th>
-            <th className="number">Output tokens</th>
-            <th className="number">Total tokens</th>
-            <th className="number">Dictation</th>
-            <th className="number">Est. cost</th>
-          </tr>
-        </thead>
-        <tbody>{bucketRows}</tbody>
       </table>
     </>
   );

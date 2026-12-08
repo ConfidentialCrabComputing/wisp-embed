@@ -13,7 +13,6 @@ import { createManagementAPI } from "../src/managementAPI.js";
 import { currentMonth } from "../src/operatorUsageScreen.js";
 import { RefreshProvider } from "../src/refresh.js";
 import {
-  bucketLabel,
   monthOptions,
   monthPeriod,
   periodDates,
@@ -22,6 +21,7 @@ import {
   UsageScreen,
   yearOptions,
 } from "../src/usageScreen.js";
+import { bucketLabel } from "../src/usageSums.js";
 import { assistant, deferred, fakeClient, json, models } from "./fixtures.js";
 import type { Answer, FakeClient } from "./fixtures.js";
 
@@ -160,6 +160,17 @@ describe("the usage screen", () => {
       "Mon 2 February1,0001001,10012 sec$1.00",
       "Tue 3 February2,0902102,3000 sec≥ $1.50",
     ]);
+    const chart = screen.getByRole("group", { name: "Chart value" });
+    const perAssistant = screen.getByRole("table", {
+      name: "Usage per Assistant",
+    });
+    expect(
+      chart.compareDocumentPosition(perAssistant) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByRole("table", { name: "Usage per day" }).className).toBe(
+      "visually-hidden",
+    );
     const limit = screen.getByLabelText("Organization limit");
     expect(within(limit).getByText("1,000,000 tokens")).toBeTruthy();
     expect(within(limit).getByText("1,365 tokens")).toBeTruthy();

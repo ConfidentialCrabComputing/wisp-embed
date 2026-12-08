@@ -3,6 +3,7 @@ import { readDocument } from "../src/documentRead.js";
 import type { ReadDocument } from "../src/documentRead.js";
 import { openZip, ZipFailure } from "../src/documentZip.js";
 import {
+  cjkPdfOf,
   docxOf,
   pdfOf,
   pptxOf,
@@ -42,6 +43,14 @@ describe("reading a document's text", () => {
     expect(
       await readDocument("broken.pdf", Buffer.from("%PDF-1.4\nnot a pdf")),
     ).toEqual({ kind: "unreadable", mediaType: "application/pdf" });
+  });
+
+  it("reads Japanese text whose font is not embedded and maps through a predefined CMap", async () => {
+    const mixed = await readDocument("invoice.pdf", cjkPdfOf("Invoice", "こんにちは"));
+    expect(segmentsOf(mixed)).toEqual([{ label: "Page 1", text: "Invoice\nこんにちは" }]);
+    const japanese = await readDocument("memo.pdf", cjkPdfOf("", "請求書"));
+    expect(japanese).toMatchObject({ kind: "read", mediaType: "application/pdf" });
+    expect(segmentsOf(japanese)).toEqual([{ label: "Page 1", text: "請求書" }]);
   });
 
   it("reads Word paragraphs, tabs and tables, without deleted text or the fallback copy", async () => {
@@ -117,6 +126,14 @@ describe("reading a document's text", () => {
       kind: "unreadable",
       mediaType: "text/plain",
     });
+  });
+
+  it("makes a text file that is not UTF-8 unreadable, and keeps a UTF-8 file with a stray byte", async () => {
+    const windows1251 = Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2, 0x2c, 0x31, 0x0a, 0xcc, 0xe8, 0xf0, 0x2c, 0x32, 0x0a]);
+    expect(await readDocument("export.csv", windows1251)).toMatchObject({ kind: "unreadable" });
+    const stray = await readDocument("notes.txt", Buffer.concat([Buffer.from("a".repeat(1_000)), Buffer.from([0xff]), Buffer.from("b")]));
+    expect(stray).toMatchObject({ kind: "read", mediaType: "text/plain" });
+    expect(segmentsOf(stray)).toEqual([{ text: `${"a".repeat(1_000)}\uFFFDb` }]);
   });
 
   it("keeps at most 400,000 characters of a document and says it cut", async () => {

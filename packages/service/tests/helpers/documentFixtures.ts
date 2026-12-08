@@ -138,6 +138,30 @@ export function pdfOf(pages: string[]): Buffer {
     objects[pageID + 1] =
       `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
   }
+  return pdfFile(objects);
+}
+
+/*
+ * A one-page PDF with a Latin line in Helvetica and a Japanese line in a
+ * font that is not embedded and maps its codes through the predefined
+ * UniJIS-UCS2-H CMap, as many Japanese office PDFs do.
+ */
+export function cjkPdfOf(latin: string, japanese: string): Buffer {
+  const codes = [...japanese].map((character) => (character.codePointAt(0) ?? 0).toString(16).padStart(4, "0")).join("");
+  const stream = `BT /F1 12 Tf 72 720 Td (${latin}) Tj 0 -14 Td /F2 12 Tf <${codes}> Tj ET`;
+  const objects: string[] = [];
+  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[2] = "<< /Type /Pages /Kids [7 0 R] /Count 1 >>";
+  objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+  objects[4] = "<< /Type /Font /Subtype /Type0 /BaseFont /KozMinPr6N-Regular /Encoding /UniJIS-UCS2-H /DescendantFonts [5 0 R] >>";
+  objects[5] = "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /KozMinPr6N-Regular /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 6 >> /FontDescriptor 6 0 R >>";
+  objects[6] = "<< /Type /FontDescriptor /FontName /KozMinPr6N-Regular /Flags 4 /FontBBox [0 -120 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >>";
+  objects[7] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>";
+  objects[8] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
+  return pdfFile(objects);
+}
+
+function pdfFile(objects: string[]): Buffer {
   let body = "%PDF-1.4\n";
   const offsets: number[] = [];
   for (let id = 1; id < objects.length; id += 1) {

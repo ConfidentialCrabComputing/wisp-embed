@@ -91,12 +91,17 @@ export function cutDocument(
   return `${segments.slice(0, kept).map(rendered).join("\n\n")}\n${marker(kept)}`;
 }
 
-function framingBytes(record: StoredDocumentRecord): number {
-  const header = `[File: ${sanitizeUntrustedText(record.description.name)}]\n`;
+function framedDocument(record: StoredDocumentRecord, position: number, text: string): string {
+  const header = `[File ${position + 1}]\n`;
+  const name = `File name: ${sanitizeUntrustedText(record.description.name)}`;
   if (!record.description.readable) {
-    return byteLength(`${header}${unreadableDocumentNote}\n\n`);
+    return `${header}${frameThirdParty(name)}\n${unreadableDocumentNote}`;
   }
-  return byteLength(`${header}${frameThirdParty("")}\n\n`);
+  return `${header}${frameThirdParty(`${name}\n${text}`)}`;
+}
+
+function framingBytes(record: StoredDocumentRecord, position: number): number {
+  return byteLength(`${framedDocument(record, position, "")}\n\n`);
 }
 
 /*
@@ -126,25 +131,18 @@ export function sharedBudgets(
 
 /*
  * The documents of an End User message as the model reads them: for each, a
- * "[File: name]" line and its text, cut to its share of the budget, in one
- * third-party frame and sanitized; an unreadable document gets the service's
- * note instead.
+ * fixed "[File N]" line, then its name and its text, cut to its share of the
+ * budget, in one third-party frame and sanitized, so the file's name never
+ * reads as the End User's words; an unreadable document gets its name in the
+ * frame and the service's note after it.
  */
 export function documentText(
   records: StoredDocumentRecord[],
   bytes: number,
 ): string {
-  const framing = records.reduce((total, record) => total + framingBytes(record), 0);
+  const framing = records.reduce((total, record, index) => total + framingBytes(record, index), 0);
   const shares = sharedBudgets(records, Math.max(0, bytes - framing));
-  return records
-    .map((record, index) => {
-      const name = sanitizeUntrustedText(record.description.name);
-      if (!record.description.readable) {
-        return `[File: ${name}]\n${unreadableDocumentNote}`;
-      }
-      return `[File: ${name}]\n${frameThirdParty(cutDocument(record, shares[index] ?? 0))}`;
-    })
-    .join("\n\n");
+  return records.map((record, index) => framedDocument(record, index, cutDocument(record, shares[index] ?? 0))).join("\n\n");
 }
 
 /*
@@ -164,7 +162,7 @@ export function documentBudget(
 }
 
 export function documentsBytes(records: StoredDocumentRecord[]): number {
-  return records.reduce((total, record) => total + byteLength(recordText(record)) + framingBytes(record), 0);
+  return records.reduce((total, record, index) => total + byteLength(recordText(record)) + framingBytes(record, index), 0);
 }
 
 /*

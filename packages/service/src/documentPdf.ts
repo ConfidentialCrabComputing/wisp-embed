@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { SegmentCollector } from "./documentText.js";
 import type { DocumentText } from "./documentText.js";
 
@@ -15,6 +16,7 @@ export class PdfUnreadable extends Error {
 
 const maxPages = 1000;
 const workerModule = "pdfjs-dist/legacy/build/pdf.worker.mjs";
+const cMapDirectory = fileURLToPath(new URL("cmaps/", import.meta.resolve("pdfjs-dist/package.json")));
 
 class DOMMatrixStub {
   a = 1;
@@ -65,6 +67,8 @@ export async function pdfText(
     verbosity: 0,
     disableFontFace: true,
     useSystemFonts: false,
+    cMapUrl: cMapDirectory,
+    cMapPacked: true,
   });
   let pdf: Awaited<typeof task.promise>;
   try {

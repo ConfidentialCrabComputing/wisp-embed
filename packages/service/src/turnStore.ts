@@ -92,7 +92,9 @@ function openingOf(input: TurnInput, entries: StoredEntry[]): EntryContent | Ref
 /*
  * Locks the End User's Conversation, first inserting it when a creating
  * message Turn finds none. A Conversation deleted between a conflicting
- * insert and the lock is inserted again, a few times at most.
+ * insert and the lock is inserted again, a few times at most. A Conversation
+ * a document upload opened and no message was stored in yet is not found for
+ * a non-creating Turn, so an upload never brings a deleted one back.
  */
 async function lockOrInsert(client: Queryable, scope: ConversationScope, conversationID: string, input: TurnInput): Promise<(LockedConversation & { inserted: boolean }) | undefined> {
   const creates = input.createsConversation && input.kind === "message";
@@ -102,7 +104,7 @@ async function lockOrInsert(client: Queryable, scope: ConversationScope, convers
       inserted = await insertConversation(client, scope, conversationID);
     }
     const locked = await lockConversation(client, scope, conversationID);
-    if (locked) {
+    if (locked && (creates || !locked.awaitsFirstMessage)) {
       return { ...locked, inserted };
     }
     if (!creates) {

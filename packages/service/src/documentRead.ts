@@ -23,10 +23,34 @@ export type ReadDocument =
   | { kind: "refused"; reason: DocumentRefusal };
 
 const decoder = new TextDecoder("utf-8", { fatal: false, ignoreBOM: false });
+const strictDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
+const maxReplacedShare = 0.01;
+
+/*
+ * Decodes a text file as UTF-8. A file with a few bytes that are not UTF-8
+ * keeps its text with U+FFFD in their place; one where more than 1% of the
+ * characters would be U+FFFD is in another encoding, and throws, so it is
+ * stored as unreadable instead of as garbage.
+ */
+function utf8Text(bytes: Uint8Array): string {
+  try {
+    return strictDecoder.decode(bytes);
+  } catch {
+    const text = decoder.decode(bytes);
+    let replaced = 0;
+    for (let at = text.indexOf("\uFFFD"); at !== -1; at = text.indexOf("\uFFFD", at + 1)) {
+      replaced += 1;
+    }
+    if (replaced > text.length * maxReplacedShare) {
+      throw new Error("The text is not UTF-8");
+    }
+    return text;
+  }
+}
 
 function plainText(bytes: Uint8Array): DocumentText {
   const collector = new SegmentCollector();
-  collector.add(decoder.decode(bytes));
+  collector.add(utf8Text(bytes));
   return collector.result();
 }
 

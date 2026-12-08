@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
+import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
 import { describe, expect, it, vi } from "vitest";
 import { channelError } from "../../sdk/tests/helpers/fakeEnclave.js";
 import { outer } from "../../sdk/tests/helpers/sealedFetch.js";
@@ -187,6 +188,39 @@ describe("useConversation", () => {
     });
     expect(result.current.status).toEqual({ status: "connected" });
     expect(onError.mock.calls.map(([message]) => message)).toEqual(["conversationNotFound", "limit", "busy"]);
+  });
+
+  it("sets no error status and calls no onError for a document its checks refuse before the upload", async () => {
+    const service = fakeService();
+    const onError = vi.fn();
+    const { result } = renderHook(() => ({ status: useConversationStatus(), controls: useConversationControls() }), { wrapper: providerFor(service, { onError }) });
+    act(() => {
+      result.current.controls.startSession();
+    });
+    await act(async () => {
+      await expect(result.current.controls.prepareDocument(new Blob(["Notes"]), "notes.txt")).rejects.toBeInstanceOf(InvalidDocument);
+    });
+    expect(result.current.status).toEqual({ status: "connected" });
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("counts a document the service no longer holds as removed, with no error status and no onError", async () => {
+    const service = fakeService();
+    const onError = vi.fn();
+    service.others.push(() => Response.json({ error: "documentNotFound" }, { status: 404 }));
+    const { result } = renderHook(() => ({ status: useConversationStatus(), controls: useConversationControls() }), { wrapper: providerFor(service, { onError }) });
+    let conversationID = "";
+    act(() => {
+      conversationID = result.current.controls.startSession();
+    });
+    const documentID = crypto.randomUUID();
+    const description = { documentID, name: "notes.txt", mediaType: "text/plain", byteLength: 5, characters: 5, readable: true };
+    await act(async () => {
+      await result.current.controls.removeDocument({ conversationID, file: new Blob(["Notes"]), documentID, description, sent: false });
+    });
+    expect(service.requests.filter((request) => request.method === "DELETE")).toHaveLength(1);
+    expect(result.current.status).toEqual({ status: "connected" });
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it("calls onStatusChange only when the status changes, not when only its retry time or message does", async () => {

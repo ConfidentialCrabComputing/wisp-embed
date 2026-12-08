@@ -8,8 +8,8 @@ import { readCapabilities } from "./capabilities.js";
 import { checkedContextualUpdates, keptContextualUpdates } from "./contextualUpdates.js";
 import { confirmStored, creationSettled, storedState } from "./conversationState.js";
 import type { Chain, ConversationState, TurnDraft } from "./conversationState.js";
-import { acceptedOn, deleteDocument, prepareDocument, sendWithDocuments } from "./messageDocuments.js";
-import type { PreparedDocument } from "./messageDocuments.js";
+import { acceptedOn, deleteDocument, prepareDocument, sendWithDocuments, uploadSlots } from "./messageDocuments.js";
+import type { PreparedDocument, UploadSlots } from "./messageDocuments.js";
 import { checkedText, imageMessage, readImageFile } from "./messageImages.js";
 import { inConversationOrder } from "./sendQueue.js";
 import { interruptedResults, notRunWhileClosing } from "./toolOutcomes.js";
@@ -48,6 +48,7 @@ export interface ConversationContext {
   handlers: ReadonlyMap<string, ToolHandler>;
   conversations: Map<string, ConversationState>;
   activeTurnIDs: Set<string>;
+  uploads: UploadSlots;
 }
 
 interface Target extends DeliveryTarget {
@@ -59,7 +60,7 @@ type ToolCallsEntry = Extract<Entry, { kind: "toolCalls" }>;
 type Handling = "run" | "decline";
 
 export function createConversationContext(transport: Transport, assistantID: string, handlers: ReadonlyMap<string, ToolHandler>): ConversationContext {
-  return { transport, assistantID, handlers, conversations: new Map<string, ConversationState>(), activeTurnIDs: new Set<string>() };
+  return { transport, assistantID, handlers, conversations: new Map<string, ConversationState>(), activeTurnIDs: new Set<string>(), uploads: uploadSlots() };
 }
 
 async function resultsFor(target: Target, calls: ToolCall[], options: DeliveryOptions, chain: Chain, handling: Handling): Promise<ToolResult[] | undefined> {
@@ -207,7 +208,7 @@ export function createConversationHandle(context: ConversationContext, conversat
     return record;
   };
   const target: Target = { context, transport, state, path: turnPath(assistantID, conversationID), fetchRecord };
-  const documentTarget = { transport, assistantID, conversationID };
+  const documentTarget = { transport, assistantID, conversationID, uploads: context.uploads };
   const sendText = async (request: TurnDraft, options: DeliveryOptions, chain: Chain): Promise<TurnOutcome> => {
     const outcome = await converse(target, request, options, chain, "run");
     if (!isRefused(outcome, "toolResultsRequired")) {
@@ -273,11 +274,17 @@ export function createConversationHandle(context: ConversationContext, conversat
       });
     },
     readImage: (sequence, position, signal) => readImageFile(transport, imagePath(assistantID, conversationID, sequence, position), signal),
-    prepareDocument: async (file, name, signal) => prepareDocument(documentTarget, await readCapabilities(transport, assistantID, anySignal(transport.closing, signal)), file, name, signal),
-    removeDocument: (document, signal) => deleteDocument(documentTarget, document.documentID, signal),
+    prepareDocument: async (file, name, signal) => {
+      const stopped = anySignal(transport.closing, signal);
+      return prepareDocument(documentTarget, await readCapabilities(transport, assistantID, stopped), file, name, stopped);
+    },
+    removeDocument: (document, signal) => deleteDocument({ ...documentTarget, conversationID: document.conversationID }, document.documentID, signal),
     sendMessage: (text, options = {}) =>
-      sendWithDocuments(documentTarget, options.documents ?? [], (documentIDs, accepted) =>
-        sendOnce(text, { ...options, onEvent: (event) => acceptedOn(event, accepted, options.onEvent) }, documentIDs),
+      sendWithDocuments(
+        documentTarget,
+        options.documents ?? [],
+        (documentIDs, accepted) => sendOnce(text, { ...options, onEvent: (event) => acceptedOn(event, accepted, options.onEvent) }, documentIDs),
+        anySignal(transport.closing, options.signal),
       ),
   };
 

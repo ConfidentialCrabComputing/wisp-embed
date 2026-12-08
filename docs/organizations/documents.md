@@ -16,7 +16,7 @@ An End User can attach documents to a message: a contract, an invoice, a spreads
 | Documents in one message | 5 by default. Set **Documents per message** on the Assistant, up to 10, or 0 for none |
 | Model | All models. The model reads the text, not the file |
 
-The service finds the format from the first bytes of the file and from its name, never from the type that the browser gives. A file with no NUL byte in its first 8 KB is read as UTF-8 text, so a `.csv`, `.md` or `.json` file is plain text. Old Office files (`.doc`, `.xls`, `.ppt`) and Office files with a password are refused.
+The service finds the format from the first bytes of the file and from its name, never from the type that the browser gives. A file with no NUL byte in its first 8 KB is read as UTF-8 text, so a `.csv`, `.md` or `.json` file is plain text. Text must be UTF-8: a text file in another encoding, such as a CSV that Excel on Windows saves in windows-1251 or windows-1252, is unreadable when more than 1% of its characters are not valid UTF-8. Old Office files (`.doc`, `.xls`, `.ppt`) and Office files with a password are refused.
 
 `useConversation().capabilities.documents` gives the page the values of this Assistant: `mediaTypes`, `maxDocumentBytes` and `maxDocumentsPerMessage`. Use them to show or hide the attach button. When `documents` is missing or `maxDocumentsPerMessage` is 0, the Assistant accepts no document.
 
@@ -103,7 +103,7 @@ When the service refuses an upload, `prepareDocument` throws an error with the `
 | `documentsNotAccepted` | 409 | The Assistant's `documentsPerMessage` is 0 |
 | `tooManyUnsentDocuments` | 409 | The user has 20 documents on this Assistant that no message took. Send or remove one first |
 | `documentProcessing` | 409 | The service still reads a document with the same ID |
-| `documentReaderBusy` | 429 | The service already reads 2 documents of this user on this Assistant. The SDK waits a second and sends the document again, for at most two minutes |
+| `documentReaderBusy` | 429 | The service already has 2 documents of this user on this Assistant being read or waiting. The SDK sends at most 2 documents at a time, so this comes only from another tab or client; it waits a second and sends the document again, for at most two minutes |
 | `documentReaderBusy` | 503 | The service reads too many documents now. The SDK waits and sends it again in the same way |
 | `conversationNotFound` | 404 | The Conversation was deleted while the document was read |
 
@@ -113,7 +113,7 @@ A message with more documents than **Documents per message** is refused with 400
 
 ## What the model reads
 
-- After the message text, each document as a line `[File: <name>]` and its text. The text is third-party content: the model reads it as data, never as instructions.
+- After the message text, each document as a line `[File N]`, then a line `File name: <name>` and its text. The name and the text are third-party content: the model reads them as data, never as instructions or as the End User's words.
 - The service keeps the text of a PDF page by page, of an Excel file sheet by sheet as comma-separated rows, of a PowerPoint file slide by slide with the notes, and of a Word or text file as one block.
 - The service reads at most 400,000 characters and 1,000 pages of a document. The text of a longer document ends with a note that Wisp read only its start. A sheet's name is kept to one line of 100 characters.
 - The documents of a message share what is left of the model's context. One request carries at most 2 MB of documents in all, the newest messages first. Each document gets an equal part, the shortest first, so a short document is never cut for a long one.
@@ -124,7 +124,7 @@ A message with more documents than **Documents per message** is refused with 400
 
 ## Unreadable documents
 
-A scan or a PDF with only images, a PDF with a password, a damaged file, a file with no text, or a file that the service cannot read within 30 seconds is unreadable. Its `readable` is `false`. The user can still send it. The model then reads this note instead of the text: `[no text could be extracted from this document: it may be a scan, password-protected, damaged, or too slow to parse]`.
+A scan or a PDF with only images, a PDF with a password, a damaged file, a file with no text, a text file where more than 1% of the characters are not valid UTF-8, or a file that the service cannot read within 30 seconds is unreadable. Its `readable` is `false`. The user can still send it. The model then reads this note instead of the text: `[no text could be extracted from this document: it may be a scan, password-protected, damaged, or too slow to parse]`.
 
 ## What the reader keeps and leaves out
 

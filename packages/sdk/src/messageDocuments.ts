@@ -12,6 +12,7 @@ import {
 } from "@usewisp/embed-protocol/documentKind";
 import { expectOK, failureOf, isResponse, parsed, RequestFailed } from "./transport.js";
 import type { Transport } from "./transport.js";
+import { failedSendOutcome } from "./turnStream.js";
 import type { ConversationEvent, TurnOutcome } from "./turnStream.js";
 
 export type InvalidDocumentReason =
@@ -44,10 +45,16 @@ export interface PreparedDocument {
   sent: boolean;
 }
 
+export interface UploadSlots {
+  running: number;
+  waiting: (() => void)[];
+}
+
 export interface DocumentTarget {
   transport: Transport;
   assistantID: string;
   conversationID: string;
+  uploads: UploadSlots;
 }
 
 /*
@@ -89,7 +96,56 @@ export async function prepareDocument(target: DocumentTarget, capabilities: Capa
 }
 
 export const busyRetryMs = 1000;
-export const maxBusyAttempts = 120;
+export const maxBusyMs = 120_000;
+export const maxUploadsAtOnce = 2;
+
+export function uploadSlots(): UploadSlots {
+  return { running: 0, waiting: [] };
+}
+
+function waitForSlot(slots: UploadSlots, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new RequestFailed("aborted"));
+      return;
+    }
+    const leave = () => {
+      slots.waiting.splice(slots.waiting.indexOf(start), 1);
+      reject(new RequestFailed("aborted"));
+    };
+    const start = () => {
+      signal?.removeEventListener("abort", leave);
+      resolve();
+    };
+    slots.waiting.push(start);
+    signal?.addEventListener("abort", leave, { once: true });
+  });
+}
+
+/*
+ * Runs at most two uploads of a client at a time, as many as the service
+ * reads or keeps waiting for one End User, so documents picked together wait
+ * here instead of being sent whole and refused as busy. A finished upload
+ * hands its slot straight to the next waiting one; a waiting upload whose
+ * signal aborts leaves the queue at once.
+ */
+async function inUploadSlot<T>(slots: UploadSlots, signal: AbortSignal | undefined, work: () => Promise<T>): Promise<T> {
+  if (slots.running < maxUploadsAtOnce) {
+    slots.running += 1;
+  } else {
+    await waitForSlot(slots, signal);
+  }
+  try {
+    return await work();
+  } finally {
+    const next = slots.waiting.shift();
+    if (next) {
+      next();
+    } else {
+      slots.running -= 1;
+    }
+  }
+}
 
 function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -110,29 +166,33 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
 }
 
 /*
- * Uploads a document and answers its description once the service read it.
- * While the service answers that its readers are busy (two documents of this
- * End User already being read, or too many waiting in the service), the SDK
- * waits a second and sends it again, for at most two minutes.
+ * Uploads a document, in one of the client's upload slots, and answers its
+ * description once the service read it. While the service still answers that
+ * its readers are busy (this End User's places taken from another tab, or too
+ * many documents waiting in the service), the SDK waits a second and sends it
+ * again, for at most two minutes from the first attempt.
  */
 export async function uploadDocument(target: DocumentTarget, file: Blob, name: string, documentID: string, signal?: AbortSignal): Promise<DocumentDescription> {
-  for (let attempt = 1; ; attempt += 1) {
-    const answer = await target.transport.send(documentPath(target.assistantID, target.conversationID, documentID), {
-      method: "PUT",
-      body: file,
-      contentType: "application/octet-stream",
-      headers: { [documentNameHeader]: encodeURIComponent(name) },
-      signal,
-    });
-    if (isResponse(answer) && (answer.status === 200 || answer.status === 201)) {
-      return parsed(answer, documentDescriptionSchema);
+  return inUploadSlot(target.uploads, signal, async () => {
+    const giveUpAt = Date.now() + maxBusyMs;
+    for (;;) {
+      const answer = await target.transport.send(documentPath(target.assistantID, target.conversationID, documentID), {
+        method: "PUT",
+        body: file,
+        contentType: "application/octet-stream",
+        headers: { [documentNameHeader]: encodeURIComponent(name) },
+        signal,
+      });
+      if (isResponse(answer) && (answer.status === 200 || answer.status === 201)) {
+        return parsed(answer, documentDescriptionSchema);
+      }
+      const failure = await failureOf(answer);
+      if (failure.code !== "documentReaderBusy" || Date.now() + busyRetryMs >= giveUpAt) {
+        throw failure;
+      }
+      await pause(busyRetryMs, signal);
     }
-    const failure = await failureOf(answer);
-    if (failure.code !== "documentReaderBusy" || attempt >= maxBusyAttempts) {
-      throw failure;
-    }
-    await pause(busyRetryMs, signal);
-  }
+  });
 }
 
 export async function deleteDocument(
@@ -163,14 +223,17 @@ export function acceptedOn(event: ConversationEvent, accepted: () => void, onEve
 /*
  * Sends a message with its prepared documents. When the service no longer
  * holds one of them (it expired after 15 minutes, or an earlier message sent
- * it), each document is uploaded again under a new ID and the message is
- * sent once more. The documents count as sent once the service starts the
- * message's Turn, which is when it took them.
+ * it), each document is uploaded again under a new ID, with the send's
+ * signal, and the message is sent once more. The handles take their new IDs
+ * only once every upload succeeded; a failed upload ends the send as a failed
+ * outcome. The documents count as sent once the service starts the message's
+ * Turn, which is when it took them.
  */
 export async function sendWithDocuments(
   target: DocumentTarget,
   documents: PreparedDocument[],
   send: (documentIDs: string[], accepted: () => void) => Promise<TurnOutcome>,
+  signal?: AbortSignal,
 ): Promise<TurnOutcome> {
   if (documents.some((document) => document.conversationID !== target.conversationID)) {
     throw new InvalidDocument("documentOfAnotherConversation");
@@ -187,10 +250,19 @@ export async function sendWithDocuments(
   if (documents.length === 0 || !refusedAsMissing(outcome)) {
     return outcome;
   }
-  for (const document of documents) {
-    document.documentID = crypto.randomUUID();
+  const uploaded: { document: PreparedDocument; documentID: string; description: DocumentDescription }[] = [];
+  try {
+    for (const document of documents) {
+      const documentID = crypto.randomUUID();
+      uploaded.push({ document, documentID, description: await uploadDocument(target, document.file, document.description.name, documentID, signal) });
+    }
+  } catch (error) {
+    return failedSendOutcome(error);
+  }
+  for (const { document, documentID, description } of uploaded) {
+    document.documentID = documentID;
+    document.description = description;
     document.sent = false;
-    document.description = await uploadDocument(target, document.file, document.description.name, document.documentID);
   }
   return send(
     documents.map((document) => document.documentID),

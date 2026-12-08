@@ -70,7 +70,7 @@ A document goes to the service before its message:
 
 A file that the checks refuse throws `InvalidDocument` (from `@usewisp/embed-sdk/messageDocuments`) before anything is sent. Its `reason` is `documentsNotAccepted`, `documentTooLarge`, `documentNameNotAllowed`, `unsupportedDocument`, `legacyOffice` or `protectedOffice`. `sendMessage` throws `documentOfAnotherConversation` for a document prepared in another Conversation.
 
-The service deletes a document that no message took after 15 minutes. When the message then gets 404 `documentNotFound`, `sendMessage` uploads every document of the message again under a new ID and sends the message once more. [Documents](documents.md) has the refusal codes and what the model reads.
+The service deletes a document that no message took after 15 minutes. When the message then gets 404 `documentNotFound`, `sendMessage` uploads every document of the message again under a new ID and sends the message once more. When an upload again fails, `sendMessage` resolves a `failed` outcome with that upload's reason and any code, and the documents keep their IDs. [Documents](documents.md) has the refusal codes and what the model reads.
 
 ## What you do yourself
 

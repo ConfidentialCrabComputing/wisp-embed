@@ -50,7 +50,7 @@ Every fixed bound of the service. The usage limits that you set yourself are in 
 | Text read from one document | 400,000 characters and 1,000 pages, sheets or slides |
 | Documents in one model request | 2 MB of text |
 | Documents not yet sent per End User | 20 |
-| Documents read at once per End User | 2 |
+| Documents per End User being read, and being read or waiting | 1, and 2 |
 | A document no message sent | Deleted after 15 minutes |
 
 See [Documents](documents.md).

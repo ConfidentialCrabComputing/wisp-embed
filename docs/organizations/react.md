@@ -94,8 +94,8 @@ From `@usewisp/embed-react/useConversation`, inside the provider.
 | `startSession()` | Starts a new Conversation and returns its ID. It sends nothing: the first message creates the Conversation |
 | `startSession({ conversationID })` | Reopens a stored Conversation and loads its messages |
 | `sendUserMessage(text, { images?, documents? })` | Sends a message. Resolves with the Turn's outcome when the answer ends |
-| `prepareDocument(file, name)` | Checks one document and uploads it before the message. Resolves with a prepared document. See [Documents](documents.md) |
-| `removeDocument(document)` | Deletes a prepared document that no message took |
+| `prepareDocument(file, name)` | Checks one document and uploads it before the message. Resolves with a prepared document. A file the checks refuse throws `InvalidDocument`, sets no `error` status and does not call `onError`. See [Documents](documents.md) |
+| `removeDocument(document)` | Deletes a prepared document that no message took. A document the service no longer holds (sent or expired) counts as removed |
 | `sendContextualUpdate(text)` | Tells the model what the End User is doing. See [Page context](page-context.md) |
 | `listConversations({ cursor? })`, `deleteConversation(id)` | See [Conversation history](conversations.md) |
 | `readImage(sequence, position)` | Reads one stored image |

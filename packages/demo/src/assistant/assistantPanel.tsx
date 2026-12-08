@@ -56,7 +56,9 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
   const [draft, setDraft] = useState("");
   const [images, setImages] = useState<File[]>([]);
   const [documents, setDocuments] = useState<PreparedDocument[]>([]);
-  const [reading, setReading] = useState<string[]>([]);
+  const pendingDocuments = documents.filter((document) => document.conversationID === conversationID);
+  const [reading, setReading] = useState<{ conversationID: string | undefined; name: string }[]>([]);
+  const pendingReading = reading.filter((item) => item.conversationID === conversationID).map((item) => item.name);
   const [problem, setProblem] = useState<string>();
   const widgetCase = useWidgetCase();
   const transcribing = useDictation().status === "transcribing";
@@ -78,7 +80,7 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
       return;
     }
     const attached = images;
-    const attachedDocuments = documents;
+    const attachedDocuments = pendingDocuments;
     setDraft("");
     setImages([]);
     setDocuments([]);
@@ -95,16 +97,12 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
   const addDocuments = (files: File[]) => {
     setProblem(undefined);
     for (const file of files) {
-      setReading((current) => [...current, file.name]);
+      const item = { conversationID, name: file.name };
+      setReading((current) => [...current, item]);
       prepareDocument(file, file.name)
         .then((prepared) => setDocuments((current) => [...current, prepared]))
         .catch((error: unknown) => setProblem(documentProblem(error)))
-        .finally(() =>
-          setReading((current) => {
-            const at = current.indexOf(file.name);
-            return current.filter((_, index) => index !== at);
-          }),
-        );
+        .finally(() => setReading((current) => current.filter((each) => each !== item)));
     }
   };
 
@@ -216,10 +214,10 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
       )}
       {problem && <div className="wisp-composer-problem">{problem}</div>}
       <PendingImages files={images} onChange={attach} />
-      <PendingDocuments documents={documents} reading={reading} onRemove={dropDocument} />
+      <PendingDocuments documents={pendingDocuments} reading={pendingReading} onRemove={dropDocument} />
       <form className="wisp-composer" onSubmit={submit}>
         {capabilities?.images.readable && <AttachButton limits={capabilities.images} files={images} onChange={attach} />}
-        {documentLimit > 0 && <DocumentButton disabled={documents.length + reading.length >= documentLimit} onFiles={addDocuments} />}
+        {documentLimit > 0 && <DocumentButton disabled={pendingDocuments.length + pendingReading.length >= documentLimit} onFiles={addDocuments} />}
         <textarea
           value={draft}
           rows={1}
@@ -234,7 +232,7 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
         <button
           type="submit"
           className="wisp-send"
-          disabled={!draft.trim() || isReplying || reading.length > 0}
+          disabled={!draft.trim() || isReplying || pendingReading.length > 0}
           aria-label="Send"
         >
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

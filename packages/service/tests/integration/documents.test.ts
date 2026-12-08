@@ -14,6 +14,7 @@ import {
   startStack,
 } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
+import { recordQueries, sweep } from "../helpers/storage.js";
 
 let stack: Stack;
 const database = new pg.Pool({ connectionString: databaseURL });
@@ -82,10 +83,10 @@ describe("documents in a message", () => {
     expect(report.sent && memo.sent).toBe(true);
     const text = lastUserText();
     expect(text).toMatch(
-      /\] Summarize both\n\n\[File: report\.pdf\]\n<third-party-content>\n--- Page 1 ---\nRevenue grew 12 percent\n\n--- Page 2 ---\nOutlook for 2027\n<\/third-party-content>/,
+      /\] Summarize both\n\n\[File 1\]\n<third-party-content>\nFile name: report\.pdf\n--- Page 1 ---\nRevenue grew 12 percent\n\n--- Page 2 ---\nOutlook for 2027\n<\/third-party-content>/,
     );
     expect(text).toContain(
-      "[File: memo.docx]\n<third-party-content>\nShip on Friday\n</third-party-content>",
+      "[File 2]\n<third-party-content>\nFile name: memo.docx\nShip on Friday\n</third-party-content>",
     );
     const [message] = (await conversation.read()).entries;
     expect(message).toMatchObject({
@@ -103,6 +104,26 @@ describe("documents in a message", () => {
     }
   }, 60_000);
 
+  it("keeps a document's name and text sealed in PostgreSQL, in its statements and out of the logs, with only the listed columns in the clear", async () => {
+    const markers = { name: "MARKER-NAME-3f7a.txt", text: "MARKER-TEXT-c41e" };
+    const { conversation } = stack;
+    const queries = recordQueries();
+    try {
+      const notes = await conversation.prepareDocument(file(Buffer.from(`Notes ${markers.text}`)), markers.name);
+      expect(await sweep(database, Object.values(markers))).toEqual([]);
+      expect(await conversation.sendMessage("Read it", { documents: [notes] })).toMatchObject({ status: "completed" });
+      expect(queries.hits(Object.values(markers))).toEqual([]);
+    } finally {
+      queries.restore();
+    }
+    expect(await sweep(database, Object.values(markers))).toEqual([]);
+    expect(JSON.stringify(stack.logs)).not.toMatch(/MARKER/);
+    const { rows } = await database.query<{ column_name: string }>(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'conversation_documents' ORDER BY column_name",
+    );
+    expect(rows.map((row) => row.column_name)).toEqual(["content", "conversation_key", "created_at", "document_id", "organization_id", "position", "sequence", "state"]);
+  }, 60_000);
+
   it("sends a scan with a note, uploads a sent document again under a new ID, and refuses an old Word file before sending it", async () => {
     const { conversation } = stack;
     const scan = await conversation.prepareDocument(
@@ -114,7 +135,7 @@ describe("documents in a message", () => {
       await conversation.sendMessage("What is in it?", { documents: [scan] }),
     ).toMatchObject({ status: "completed" });
     expect(lastUserText()).toContain(
-      "[File: scan.pdf]\n[no text could be extracted from this document",
+      "[File 1]\n<third-party-content>\nFile name: scan.pdf\n</third-party-content>\n[no text could be extracted from this document",
     );
     const firstID = scan.documentID;
     expect(
@@ -242,7 +263,7 @@ describe("documents in a message", () => {
     expect(text).not.toContain("Note number 1");
     expect(text).toMatch(/\] Read 1\n\[A document attached at \S+ is no longer shown\.\]/);
     for (let index = 2; index <= 6; index += 1) {
-      expect(text).toContain(`[File: note${index}.txt]\n<third-party-content>\nNote number ${index}\n</third-party-content>`);
+      expect(text).toContain(`[File 1]\n<third-party-content>\nFile name: note${index}.txt\nNote number ${index}\n</third-party-content>`);
     }
   }, 60_000);
 });

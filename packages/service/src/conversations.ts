@@ -127,6 +127,13 @@ export interface LockedConversation {
   conversationKey: string;
   title: Buffer;
   historyStart: Buffer | null;
+  awaitsFirstMessage: boolean;
+}
+
+const awaitsFirstMessageCondition = "opened_by_upload AND last_message_at IS NULL";
+
+function awaitsFirstMessageOf(row: KeyedRow): boolean {
+  return row.opened_by_upload && row.last_message_at === null;
 }
 
 export async function lockConversation(db: Queryable, scope: ConversationScope, conversationID: string): Promise<LockedConversation | undefined> {
@@ -135,7 +142,7 @@ export async function lockConversation(db: Queryable, scope: ConversationScope, 
   if (!row) {
     return undefined;
   }
-  return { conversationKey: row.conversation_key, title: row.title, historyStart: row.history_start };
+  return { conversationKey: row.conversation_key, title: row.title, historyStart: row.history_start, awaitsFirstMessage: awaitsFirstMessageOf(row) };
 }
 
 export async function setHistoryStart(db: Queryable, scope: ConversationScope, conversationID: string, sealed: Buffer): Promise<void> {
@@ -189,11 +196,13 @@ export async function insertConversation(db: Queryable, scope: ConversationScope
 /*
  * Stores Contextual Updates on one of the End User's Conversations, under
  * its row lock so their sequence follows the order they were stored in.
- * Answers false when the Conversation is not theirs or no longer exists.
+ * Answers false when the Conversation is not theirs, no longer exists, or
+ * was opened by a document upload and holds no message yet.
  */
 export async function storeContextualUpdates(pool: pg.Pool, scope: ConversationScope, conversationID: string, texts: string[]): Promise<boolean> {
   return inTransaction(pool, async (client) => {
-    if (!(await lockConversation(client, scope, conversationID))) {
+    const locked = await lockConversation(client, scope, conversationID);
+    if (!locked || locked.awaitsFirstMessage) {
       return false;
     }
     await appendContextualUpdates(client, scope, conversationID, texts);
@@ -234,7 +243,7 @@ export async function readConversation(pool: pg.Pool, scope: ConversationScope, 
     await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
     const { rows } = await client.query<KeyedRow>(selectInScope, [...scopeParameters(scope), conversationID]);
     const [row] = rows;
-    if (!row || (row.opened_by_upload && row.last_message_at === null)) {
+    if (!row || awaitsFirstMessageOf(row)) {
       return undefined;
     }
     return {
@@ -248,7 +257,7 @@ export async function readConversation(pool: pg.Pool, scope: ConversationScope, 
 }
 
 export async function conversationExists(db: Queryable, scope: ConversationScope, conversationID: string): Promise<boolean> {
-  return ((await db.query(`SELECT 1 FROM conversations WHERE ${conversationInScope}`, [...scopeParameters(scope), conversationID])).rowCount ?? 0) > 0;
+  return ((await db.query(`SELECT 1 FROM conversations WHERE ${conversationInScope} AND NOT (${awaitsFirstMessageCondition})`, [...scopeParameters(scope), conversationID])).rowCount ?? 0) > 0;
 }
 
 export async function deleteConversation(db: Queryable, scope: ConversationScope, conversationID: string): Promise<boolean> {

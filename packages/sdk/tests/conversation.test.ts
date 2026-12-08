@@ -63,6 +63,16 @@ describe("a Conversation", () => {
     expect(init?.headers).toEqual({ authorization: "Bearer wst_test", "content-type": "application/json", accept: "text/event-stream" });
   });
 
+  it("removes a prepared document from the Conversation it was uploaded to, even through another Conversation's handle", async () => {
+    const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    const documentID = "00000000-0000-4000-8000-000000000002";
+    const description = { documentID, name: "notes.txt", mediaType: "text/plain", byteLength: 5, characters: 5, readable: true };
+    await conversation.removeDocument({ conversationID: "d", file: new Blob(["notes"]), documentID, description, sent: false });
+    const [url, init] = fetcher.mock.calls[0] ?? [];
+    expect(url).toBe(`https://embed.example/v1/assistants/a%20b/conversations/d/documents/${documentID}`);
+    expect(init?.method).toBe("DELETE");
+  });
+
   it("reports a failed Turn with its reason and skips unknown kinds", async () => {
     const { conversation } = conversationAnswering(() =>
       sse([started, event(2, { kind: "tool.progress", name: "x" }), event(3, { kind: "turn.failed", failure: { reason: "modelFailed" } })]),

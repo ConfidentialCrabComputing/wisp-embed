@@ -2,7 +2,14 @@ import type pg from "pg";
 import { inScope } from "./conversations.js";
 import { inTransaction } from "./database.js";
 import type { Queryable } from "./database.js";
+import { conversationScope } from "./entryCodec.js";
 import type { ConversationScope } from "./entryCodec.js";
+import type { Keyring } from "./rootKey.js";
+import type { SessionTokenClaims } from "./sessionTokens.js";
+
+export interface UsageScope extends ConversationScope {
+  usageGroupHash: Buffer | null;
+}
 
 export interface UsageRecord {
   turnID: string;
@@ -41,12 +48,20 @@ export const utcBounds = `SELECT date_trunc('month', now() AT TIME ZONE 'UTC') A
          date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS day_start,
          (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '1 day') AT TIME ZONE 'UTC' AS day_end`;
 
-export async function recordUsage(db: Queryable, scope: ConversationScope, records: UsageRecord[]): Promise<void> {
+export function usageScope(keyring: Keyring, claims: Pick<SessionTokenClaims, "organizationID" | "assistantID" | "endUserID" | "usageGroupID">): UsageScope {
+  let usageGroupHash: Buffer | null = null;
+  if (claims.usageGroupID !== undefined) {
+    usageGroupHash = keyring.usageGroupHash(claims.organizationID, claims.usageGroupID);
+  }
+  return { ...conversationScope(keyring, claims), usageGroupHash };
+}
+
+export async function recordUsage(db: Queryable, scope: UsageScope, records: UsageRecord[]): Promise<void> {
   for (const record of records) {
     await db.query(
-      `INSERT INTO usage_records (turn_id, kind, attempt, organization_id, assistant_id, end_user_hash, model_id, input_tokens, cached_input_tokens, output_tokens, estimated)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING`,
-      [record.turnID, record.kind, record.attempt, scope.organizationID, scope.assistantID, scope.endUserHash, record.modelID, record.inputTokens, record.cachedInputTokens, record.outputTokens, record.estimated],
+      `INSERT INTO usage_records (turn_id, kind, attempt, organization_id, assistant_id, end_user_hash, usage_group_hash, model_id, input_tokens, cached_input_tokens, output_tokens, estimated)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT DO NOTHING`,
+      [record.turnID, record.kind, record.attempt, scope.organizationID, scope.assistantID, scope.endUserHash, scope.usageGroupHash, record.modelID, record.inputTokens, record.cachedInputTokens, record.outputTokens, record.estimated],
     );
   }
 }
@@ -54,7 +69,7 @@ export async function recordUsage(db: Queryable, scope: ConversationScope, recor
 export const usageAttempts = 10;
 export const usageRetryMs = 1_000;
 
-export async function recordInPlaceOfHold(pool: pg.Pool, scope: ConversationScope, turnID: string, records: UsageRecord[]): Promise<true> {
+export async function recordInPlaceOfHold(pool: pg.Pool, scope: UsageScope, turnID: string, records: UsageRecord[]): Promise<true> {
   await inTransaction(pool, async (client) => {
     await recordUsage(client, scope, records);
     await releaseHold(client, turnID);
@@ -62,11 +77,11 @@ export async function recordInPlaceOfHold(pool: pg.Pool, scope: ConversationScop
   return true;
 }
 
-export async function recordDictation(db: Queryable, scope: ConversationScope, dictationID: string, modelID: string, seconds: number): Promise<void> {
+export async function recordDictation(db: Queryable, scope: UsageScope, dictationID: string, modelID: string, seconds: number): Promise<void> {
   await db.query(
-    `INSERT INTO usage_records (turn_id, kind, attempt, organization_id, assistant_id, end_user_hash, model_id, input_tokens, cached_input_tokens, output_tokens, estimated, seconds)
-     VALUES ($1, 'dictation', 0, $2, $3, $4, $5, 0, 0, 0, false, $6) ON CONFLICT DO NOTHING`,
-    [dictationID, scope.organizationID, scope.assistantID, scope.endUserHash, modelID, seconds],
+    `INSERT INTO usage_records (turn_id, kind, attempt, organization_id, assistant_id, end_user_hash, usage_group_hash, model_id, input_tokens, cached_input_tokens, output_tokens, estimated, seconds)
+     VALUES ($1, 'dictation', 0, $2, $3, $4, $5, $6, 0, 0, 0, false, $7) ON CONFLICT DO NOTHING`,
+    [dictationID, scope.organizationID, scope.assistantID, scope.endUserHash, scope.usageGroupHash, modelID, seconds],
   );
 }
 

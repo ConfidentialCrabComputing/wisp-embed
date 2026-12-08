@@ -5,7 +5,7 @@ import { variableNamePattern } from "./assistantDocument.js";
 import { readAssistant } from "./assistants.js";
 import type { StoredAssistant } from "./assistants.js";
 import { requireCredential } from "./authentication.js";
-import { endUserIDSchema, parseUUID } from "./fieldSchemas.js";
+import { endUserIDSchema, parseUUID, usageGroupIDSchema } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
 import type { Keyring } from "./rootKey.js";
@@ -23,6 +23,7 @@ function isVariableMap(value: unknown): value is Record<string, string> {
 
 const mintSchema = z.strictObject({
   endUserID: endUserIDSchema,
+  usageGroupID: usageGroupIDSchema.optional(),
   promptVariables: z
     .custom<Record<string, string>>(isVariableMap, { message: "Prompt Variables map camelCase names to strings" })
     .default({})
@@ -53,11 +54,8 @@ export function registerSessionTokenRoutes(
     if (Object.keys(request.promptVariables).some((name) => !declared.has(name))) {
       return http.invalid(context, [{ path: "promptVariables", message: "A variable is not declared by the Assistant's template" }]);
     }
-    const minted = sealSessionToken(
-      sessionTokenKey,
-      { organizationID: principal.organizationID, assistantID: assistant.assistantID, endUserID: request.endUserID, promptVariables: request.promptVariables },
-      Math.floor(Date.now() / 1000),
-    );
+    const subject = { organizationID: principal.organizationID, assistantID: assistant.assistantID, endUserID: request.endUserID, usageGroupID: request.usageGroupID, promptVariables: request.promptVariables };
+    const minted = sealSessionToken(sessionTokenKey, subject, Math.floor(Date.now() / 1000));
     return http.reply(context, 201, { token: minted.token, expiresAt: minted.expiresAt.toISOString(), expiresIn: minted.expiresIn });
   });
 }

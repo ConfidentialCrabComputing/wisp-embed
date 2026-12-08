@@ -3,13 +3,12 @@ import { estimatedTokens } from "./contextWindow.js";
 import { setGeneratedTitle } from "./conversations.js";
 import type { StoredConversation } from "./conversations.js";
 import { withRetries } from "./database.js";
-import type { ConversationScope } from "./entryCodec.js";
 import { streamModel } from "./modelStream.js";
 import type { ModelMessage } from "./modelRequest.js";
 import type { ModelCall } from "./modelStream.js";
 import type { LogSink } from "./log.js";
 import { recordInPlaceOfHold, usageAttempts, usageRetryMs } from "./usageLedger.js";
-import type { UsageRecord } from "./usageLedger.js";
+import type { UsageRecord, UsageScope } from "./usageLedger.js";
 import { createMeter, meteredUsage } from "./usageMeter.js";
 
 export const titlePrompt = `Name the conversation that starts with the exchange below.
@@ -65,7 +64,7 @@ export function titleHoldTokens(exchange: { question: string; answer: string }):
  */
 export async function titleConversation(
   pool: pg.Pool,
-  scope: ConversationScope,
+  scope: UsageScope,
   source: StoredConversation & { turnID: string },
   call: ModelCall,
   exchange: { question: string; answer: string },

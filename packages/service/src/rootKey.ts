@@ -3,6 +3,7 @@ import { DstackClient } from "@phala/dstack-sdk";
 
 const storageSalt = Buffer.from("wisp-embed/storage-keys/v1", "utf8");
 const endUserHashLabel = "wisp-embed/end-user-hash/v1";
+const usageGroupHashLabel = "wisp-embed/usage-group-hash/v1";
 const endUserContentLabel = "wisp-embed/end-user-content/v1";
 const organizationContentLabel = "wisp-embed/organization-content/v1";
 
@@ -30,6 +31,7 @@ export async function resolveRootKey(source: Buffer | "dstack"): Promise<Buffer>
 
 export interface Keyring {
   endUserHash: (organizationID: string, endUserID: string) => Buffer;
+  usageGroupHash: (organizationID: string, usageGroupID: string) => Buffer;
   endUserKey: (organizationID: string, endUserHash: Buffer) => Buffer;
   organizationKey: (organizationID: string) => Buffer;
 }
@@ -55,8 +57,10 @@ function storageKey(rootKey: Buffer, fields: (string | Buffer)[]): Buffer {
 
 export function createKeyring(rootKey: Buffer): Keyring {
   const hashKey = storageKey(rootKey, [endUserHashLabel]);
+  const groupHashKey = storageKey(rootKey, [usageGroupHashLabel]);
   return {
     endUserHash: (organizationID, endUserID) => createHmac("sha256", hashKey).update(lengthPrefixed([organizationID, endUserID])).digest(),
+    usageGroupHash: (organizationID, usageGroupID) => createHmac("sha256", groupHashKey).update(lengthPrefixed([organizationID, usageGroupID])).digest(),
     endUserKey: (organizationID, endUserHash) => storageKey(rootKey, [endUserContentLabel, organizationID, endUserHash]),
     organizationKey: (organizationID) => storageKey(rootKey, [organizationContentLabel, organizationID]),
   };

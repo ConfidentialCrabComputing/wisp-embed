@@ -51,7 +51,7 @@ The browser SDK checks steps 1 and 2 on every channel. Steps 3 to 5 are for an a
 - **Root key.** Derived inside the enclave from the application key that dstack's KMS releases to an allowed image (`ROOT_KEY_SOURCE=dstack`). In this mode the service refuses to start with a root key from the environment, a dstack endpoint or simulator from the environment, proxy verification turned off, or a database URL without `sslmode=verify-full`. Every allowed image gets the same root key, so a new image reads old Conversations.
 - **Content keys.** Derived per request with HKDF-SHA-256, never stored: one key per End User (from the Organization ID and a keyed hash of the End User ID) for their Conversations, and one per Organization for its Assistants, API key names and creators, and Knowledge Bases. There is no key table.
 - **Cipher.** AES-256-GCM with a random 12-byte nonce. Each record's associated data binds its purpose and owners: Organization, Assistant, End User hash, Conversation, and the record's position. A row moved to another End User, Organization or position does not decrypt, and the service answers `storedDataIntegrity` instead of falling back to anything.
-- **End User IDs** are never stored. The database holds an HMAC of (Organization ID, End User ID) under a key derived from the root key, so the same End User ID in two Organizations gives unrelated values.
+- **End User IDs** are never stored. The database holds an HMAC of (Organization ID, End User ID) under a key derived from the root key, so the same End User ID in two Organizations gives unrelated values. **Usage group IDs** are stored the same way, under a key of their own, so a group hash never equals an End User hash.
 
 ### What is stored, and what is in the clear
 
@@ -69,7 +69,7 @@ In the clear, because listing, limits, retention and billing need them:
 | `conversation_images` | The Conversation's internal key, the message's sequence number, the image's position in it, Organization ID |
 | `conversation_documents` | The Conversation's internal key, document ID, Organization ID, state (`processing`, `ready` or `sent`), creation time, and once sent the message's sequence number and the document's position in it |
 | `knowledge_files` | Organization, Assistant, file and upload IDs, byte size, indexing state, passage count, times |
-| `usage_records` (the ledger) | Turn or dictation ID, kind (`turn`, `title`, `dictation`), attempt, Organization and Assistant IDs, End User hash, model ID, token counts and whether they are estimated, dictated seconds, time |
+| `usage_records` (the ledger) | Turn or dictation ID, kind (`turn`, `title`, `dictation`), attempt, Organization and Assistant IDs, End User hash, usage group hash, model ID, token counts and whether they are estimated, dictated seconds, time |
 | `usage_holds` | Turn ID, Organization and Assistant IDs, End User hash, reserved tokens, expiry |
 | `approved_members` | Organization ID, an HMAC of the approved Member's Clerk user ID, creation time |
 | `organization_passkeys` | Organization ID, credential ID, credential public key, transports, whether the passkey can be synced and whether it is, signature counter, creation and last-use times, an HMAC binding of the RP ID, Organization, credential ID and public key |
@@ -77,7 +77,7 @@ In the clear, because listing, limits, retention and billing need them:
 
 The length of every sealed record is visible too, so the rough size of each message, image, document text and file.
 
-Never stored at all: End User IDs, Session Tokens, dictated audio and transcripts, the original bytes of attached documents, and channel keys. Which Turn is running is kept in memory only, though a usage hold shows that a Turn of that End User was admitted and has not settled.
+Never stored at all: End User IDs, usage group IDs, Session Tokens, dictated audio and transcripts, the original bytes of attached documents, and channel keys. Which Turn is running is kept in memory only, though a usage hold shows that a Turn of that End User was admitted and has not settled.
 
 **The database operator** sees this metadata and its changes over time, but cannot read or forge content. The database is a managed PostgreSQL service in the same region as the Embed service, outside the TEE and not part of the trusted chain.
 

@@ -38,11 +38,25 @@ Mount `answerSessionTokenRequest` behind your own authentication, at any path, a
 - **Return the whole minted object**: `{ token, expiresIn, expiresAt }`, not just the token string.
 - **Reject a request without a signed-in user.** A token for nobody is a token for anybody.
 
+## Usage groups
+
+To count the usage of several End Users together, for example the members of one customer account, add a `usageGroupID` when you mint:
+
+```ts
+server.mintSessionToken({ assistantID, endUserID: user.userID, usageGroupID: user.accountID, promptVariables: { firstName: user.firstName } });
+```
+
+- Every Turn, title and dictation of that token counts under the group. A token without `usageGroupID` counts under no group.
+- Take the group from your session, like the End User ID.
+- The service stores only a keyed hash of the group, never the ID itself. The same ID in two Organizations gives unrelated hashes.
+- A new group applies from the next token on. Usage that is already counted stays under the group it had.
+- Read the usage of a group with [`POST /v1/usage/end-users`](usage-and-limits.md#read-the-usage-of-end-users-and-usage-groups).
+
 ## Good to know
 
 - **One client per process.** Create `createServerClient({ serviceURL, apiKey })` once and reuse it. It holds the connection and reopens it when needed.
 - **The SDK renews the token itself.** It calls your route again two minutes before the token expires, also while the panel is idle.
-- **Bounds.** An End User ID is 1 to 256 characters. The Prompt Variables are strings, every name is a slot of the template, and together they are at most 8 KB.
+- **Bounds.** An End User ID and a usage group ID are 1 to 256 characters each. The Prompt Variables are strings, every name is a slot of the template, and together they are at most 8 KB.
 - **A restricted key** mints only for the Assistants it reaches.
 
 ## When minting fails

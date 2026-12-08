@@ -125,9 +125,9 @@ describe("the largest valid token", () => {
   it("passes sealed through the channel, the outer request carrying none of it", async () => {
     const mint = await call<{ token: string }>(stack.service.url, "POST", sessionTokenPath(stack.assistant.assistantID), {
       key: stack.key,
-      body: { endUserID: "\u0001".repeat(256), promptVariables: { plan: "\u0001".repeat(1363) } },
+      body: { endUserID: "\u0001".repeat(256), usageGroupID: "\u0001".repeat(256), promptVariables: { plan: "\u0001".repeat(1363) } },
     });
-    expect([mint.status, mint.body.token.length > 13_000]).toEqual([201, true]);
+    expect([mint.status, mint.body.token.length > 15_000]).toEqual([201, true]);
     const conversationID = randomUUID();
     const response = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, conversationID), JSON.stringify({ message: { text: "Hi" }, createsConversation: true }), mint.body.token, { origin: allowed });
     expect(response.status).toBe(200);

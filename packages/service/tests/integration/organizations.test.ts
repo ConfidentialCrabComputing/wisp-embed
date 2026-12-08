@@ -114,6 +114,7 @@ describe("the operator path", () => {
       "DELETE /v1/assistants/:assistantID/conversations/:conversationID/documents/:documentID",
       "GET /v1/usage",
       "GET /v1/usage/report",
+      "POST /v1/usage/end-users",
       "GET /v1/operator/usage",
       "GET /v1/organization",
       "GET /v1/approved-members",

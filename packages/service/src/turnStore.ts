@@ -17,7 +17,7 @@ import type { AssembledRequest } from "./requestAssembly.js";
 import { reachedLimit } from "./turnLimits.js";
 import type { LimitHit, TurnLimits } from "./turnLimits.js";
 import { placeHold, recordUsage, releaseHold } from "./usageLedger.js";
-import type { UsageRecord } from "./usageLedger.js";
+import type { UsageRecord, UsageScope } from "./usageLedger.js";
 
 export type TurnInput = ({ kind: "message"; text: string; images: CheckedImage[]; documentIDs: string[]; provisionalTitle: string } | { kind: "results"; roundTurnID: string; results: ToolResult[] }) & { messageID: string; contextualUpdates: string[]; createsConversation: boolean };
 
@@ -218,7 +218,7 @@ function settledBefore(entries: StoredEntry[], turnID: string): boolean {
  * deleted Conversation stores nothing more; a Turn whose outcome is already
  * stored, by an attempt whose commit went unacknowledged, is stored.
  */
-export async function settleTurn(pool: pg.Pool, scope: ConversationScope, conversation: StoredConversation, turn: EntryTurn, settlement: { outcome: EntryContent; usage: UsageRecord[]; movedStart?: number; titleHold?: number }): Promise<Settlement> {
+export async function settleTurn(pool: pg.Pool, scope: UsageScope, conversation: StoredConversation, turn: EntryTurn, settlement: { outcome: EntryContent; usage: UsageRecord[]; movedStart?: number; titleHold?: number }): Promise<Settlement> {
   const { conversationID } = conversation;
   return inTransaction(pool, async (client) => {
     let locked = await lockConversation(client, scope, conversationID);

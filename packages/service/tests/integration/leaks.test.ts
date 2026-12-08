@@ -139,8 +139,9 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     }
   });
 
-  it("keeps Session Tokens, End User ids and Prompt Variables out of outputs, URLs and headers", async () => {
+  it("keeps Session Tokens, End User and usage group ids and Prompt Variables out of outputs, URLs and headers", async () => {
     const endUserMarker = "MARKER-END-USER-31ab";
+    const groupMarker = "MARKER-USAGE-GROUP-8c4d";
     const variableName = "markerVariable7f2c";
     const variableMarker = "MARKER-VARIABLE-5d0e";
     const prompt = { template: `You help on {{${variableName}}}.`, variables: [variableName] };
@@ -154,7 +155,7 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     };
     const server = createServerClient({ serviceURL: stack.service.url, apiKey: stack.key, verification: "off", fetch: recording });
     const getSessionToken = async () => {
-      const minted = await server.mintSessionToken({ assistantID: assistant.body.assistantID, endUserID: endUserMarker, promptVariables: { [variableName]: variableMarker } });
+      const minted = await server.mintSessionToken({ assistantID: assistant.body.assistantID, endUserID: endUserMarker, usageGroupID: groupMarker, promptVariables: { [variableName]: variableMarker } });
       presented.push(minted.token);
       return minted;
     };
@@ -170,11 +171,13 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     const expiredAnswer = await postTurn(stack.service.url, turnPath(assistant.body.assistantID, conversation.conversationID), "{}", [...new Set(presented)][1] ?? "", { origin: "https://app.example.com" });
     expect(expiredAnswer.status).toBe(401);
     seen.push(`${JSON.stringify([...expiredAnswer.headers])} ${await expiredAnswer.text()}`);
+    const usage = await server.request({ method: "POST", path: "/v1/usage/end-users", body: { from: "2026-03-01", to: "2026-03-02", endUserIDs: [endUserMarker], usageGroupIDs: [groupMarker] } });
+    expect(usage instanceof Response && usage.status).toBe(200);
     client.close();
     server.close();
     expect(new Set(presented).size).toBe(2);
     const output = captured.join("\n");
-    for (const secret of [...presented, endUserMarker, variableName, variableMarker]) {
+    for (const secret of [...presented, endUserMarker, groupMarker, variableName, variableMarker]) {
       expect(output).not.toContain(secret);
       expect(seen.join("\n")).not.toContain(secret);
       expect(JSON.stringify(stack.fake.requests.map((request) => [request.path, request.headers]))).not.toContain(secret);
@@ -182,6 +185,7 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     const proxyBodies = JSON.stringify(stack.fake.requests.map((request) => request.body));
     expect(proxyBodies).toContain(variableMarker);
     expect(proxyBodies).not.toContain(endUserMarker);
+    expect(proxyBodies).not.toContain(groupMarker);
     for (const token of presented) {
       expect(proxyBodies).not.toContain(token);
     }

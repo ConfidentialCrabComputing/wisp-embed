@@ -96,6 +96,33 @@ export async function readUsageReport(server: ServerClient, from: string, to: st
 - `costUSD` is the cost of the tokens, at today's price of the row's model in `GET /v1/models`, with cached input at the cached rate. A model that is no longer in the catalogue has no price: its records count in `unpricedRecords` and add nothing to `costUSD`. When `unpricedRecords` is above 0, `costUSD` is a lower bound. Dictation is not priced and costs 0.
 - A restricted key sees the Organization's totals and the rows of its own Assistants.
 
+## Read the usage of End Users and usage groups
+
+`POST /v1/usage/end-users` gives the usage of the End Users and [usage groups](session-tokens.md#usage-groups) that you name. It takes an API key only:
+
+```ts
+export type EndUserUsageRow = UsageReportTotals & ({ endUserID: string } | { usageGroupID: string }) & { bucket: string; assistantID: string; modelID: string };
+
+export interface EndUserUsageReport {
+  from: string;
+  to: string;
+  granularity: "hour" | "day" | "week" | "month";
+  rows: EndUserUsageRow[];
+}
+
+export async function readGroupUsage(server: ServerClient, usageGroupIDs: string[], from: string, to: string): Promise<EndUserUsageReport> {
+  return call<EndUserUsageReport>(server, { method: "POST", path: "/v1/usage/end-users", body: { from, to, granularity: "month", usageGroupIDs } }, 200);
+}
+```
+
+- The body is `{ from, to, granularity?, endUserIDs?, usageGroupIDs? }`. Name 1 to 100 IDs in all, and each ID once per list. The period has the rules of the usage report.
+- There is one row per ID, bucket, Assistant and model that has usage, in the order of your IDs: the End Users first, then the groups. An ID without usage in the period has no row.
+- The totals and `costUSD` are those of the usage report.
+- When you name an End User and their group, a Turn of that End User counts in both rows.
+- Usage counted before its tokens had a group is in no group.
+- The service hashes your IDs as it does when it mints a token, and compares the hashes. No hash, and no ID that you did not name, leaves the service.
+- A restricted key sees the rows of its own Assistants. A Member cannot use this route, because the Console never handles End User IDs.
+
 ## Prices
 
 `GET /v1/models` gives each model's price per million tokens, for input, cached input and output. The Console shows it in the **Model** field. The usage report uses these prices for its costs.

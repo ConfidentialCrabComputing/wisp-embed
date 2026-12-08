@@ -184,7 +184,7 @@ describe("a Conversation created by its first Turn", () => {
     await turn(conversationID, { ...message("New question"), createsConversation: true });
     const replacement = await keyOf();
     expect(replacement?.conversation_key).not.toBe(old?.conversation_key);
-    const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: old?.end_user_hash ?? Buffer.alloc(32), endUserKey: randomBytes(32) };
+    const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: old?.end_user_hash ?? Buffer.alloc(32), endUserKey: randomBytes(32), usageGroupHash: null };
     const stale = { conversationID, conversationKey: old?.conversation_key ?? "" };
     await setGeneratedTitle(database, scope, stale, "Stale title");
     expect(await settleTurn(database, scope, stale, { turnID: randomUUID(), messageID: randomUUID() }, { outcome: { kind: "assistantMessage", text: "Late" }, usage: [] })).toBe("deleted");

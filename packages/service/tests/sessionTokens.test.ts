@@ -36,6 +36,14 @@ describe("Session Tokens", () => {
     expect(sealSessionToken(key, subject, now).token).not.toBe(minted.token);
   });
 
+  it("carries a usage group sealed when one is given, and leaves it out otherwise", () => {
+    const grouped = sealSessionToken(key, { ...subject, usageGroupID: "cabinet-7" }, now);
+    expect(Buffer.from(grouped.token.slice(4), "base64url").toString("latin1")).not.toContain("cabinet-7");
+    expect(verifySessionToken(key, grouped.token, now)).toEqual({ state: "valid", claims: { ...subject, usageGroupID: "cabinet-7", issuedAt: now, expiresAt: now + 900 } });
+    const ungrouped = verifySessionToken(key, sealSessionToken(key, subject, now).token, now);
+    expect(ungrouped.state === "valid" && "usageGroupID" in ungrouped.claims).toBe(false);
+  });
+
   it("tells an expired token apart for five minutes, then calls it stale", () => {
     const { token } = sealSessionToken(key, subject, now);
     expect(verifySessionToken(key, token, now + 900).state).toBe("expired");
@@ -74,6 +82,8 @@ describe("Session Tokens", () => {
       seal(key, JSON.stringify({ ...claims, expiresAt: now + 3600 })),
       seal(key, JSON.stringify({ ...claims, issuedAt: now + 0.5, expiresAt: now + 900.5 })),
       seal(key, JSON.stringify({ ...claims, endUserID: "" })),
+      seal(key, JSON.stringify({ ...claims, usageGroupID: "" })),
+      seal(key, JSON.stringify({ ...claims, usageGroupID: 7 })),
       seal(key, JSON.stringify({ ...claims, extra: true })),
       seal(key, JSON.stringify({ ...claims, assistantID: "not-a-uuid" })),
     ];

@@ -73,7 +73,7 @@ The document is described in the [Assistant document reference](assistant-docume
 
 | Route | Key | Answer |
 |---|---|---|
-| `POST /v1/assistants/{assistantID}/session-tokens` with `{ endUserID, promptVariables? }` | Any | 201 `{ token, expiresAt, expiresIn }` |
+| `POST /v1/assistants/{assistantID}/session-tokens` with `{ endUserID, usageGroupID?, promptVariables? }` | Any | 201 `{ token, expiresAt, expiresIn }` |
 
 Use `server.mintSessionToken(...)` instead of this route: see [Session Tokens](session-tokens.md).
 
@@ -111,6 +111,7 @@ Use `server.mintSessionToken(...)` instead of this route: see [Session Tokens](s
 |---|---|---|
 | `GET /v1/usage` | Any | `{ month, organization: { monthlyTokenLimit, usedTokens, remainingTokens }, assistants: [{ assistantID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds }] }` |
 | `GET /v1/usage/report?from=YYYY-MM-DD&to=YYYY-MM-DD&granularity=day` | Any | `{ from, to, granularity, organization: totals, rows: [{ bucket, assistantID, modelID, ...totals }] }`, with totals `{ inputTokens, cachedInputTokens, outputTokens, dictatedSeconds, records, estimatedRecords, unpricedRecords, costUSD }`. See [Read a usage report](usage-and-limits.md#read-a-usage-report) |
+| `POST /v1/usage/end-users` with `{ from, to, granularity?, endUserIDs?, usageGroupIDs? }` | Any, not a Member | `{ from, to, granularity, rows: [{ endUserID or usageGroupID, bucket, assistantID, modelID, ...totals }] }`, 1 to 100 IDs in all. See [Read the usage of End Users and usage groups](usage-and-limits.md#read-the-usage-of-end-users-and-usage-groups) |
 
 ## End User Conversations
 

@@ -3,18 +3,18 @@ import type { MiddlewareHandler } from "hono";
 import { readAssistant } from "./assistants.js";
 import type { StoredAssistant } from "./assistants.js";
 import type { Queryable } from "./database.js";
-import { conversationScope } from "./entryCodec.js";
-import type { ConversationScope } from "./entryCodec.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
 import { verifySessionToken } from "./sessionTokens.js";
 import type { SessionTokenClaims } from "./sessionTokens.js";
+import { usageScope } from "./usageLedger.js";
+import type { UsageScope } from "./usageLedger.js";
 
 export interface Admission {
   claims: SessionTokenClaims;
   assistant: StoredAssistant;
-  scope: ConversationScope;
+  scope: UsageScope;
 }
 
 function presentedToken(context: AppContext): string {
@@ -52,7 +52,7 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
     if (verification.state === "expired") {
       return http.fail(context, 401, tokenExpired);
     }
-    context.set("admission", { claims, assistant, scope: conversationScope(dependencies.keyring, claims) });
+    context.set("admission", { claims, assistant, scope: usageScope(dependencies.keyring, claims) });
     await next();
   };
 }

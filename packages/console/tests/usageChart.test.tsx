@@ -107,6 +107,22 @@ describe("UsageChart", () => {
     expect(ticks.at(-1)).toMatch(/^\$0\.00\d$/);
   });
 
+  it("keeps the cost axis readable below a hundredth of a cent", () => {
+    const { container } = render(
+      <UsageChart
+        report={{
+          ...report,
+          rows: report.rows.map((entry) => ({ ...entry, costUSD: 0.00002 })),
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Est. cost" }));
+    const ticks = axisLabels(container, "yAxis");
+    expect(ticks[0]).toBe("$0.00");
+    expect(new Set(ticks).size).toBe(ticks.length);
+    expect(ticks.at(-1)).toMatch(/^\$0\.0000\d+$/);
+  });
+
   it("shows the figures of a bucket in the tooltip from the keyboard", () => {
     const { container } = render(<UsageChart report={report} />);
     const surface = container.querySelector(".recharts-surface");

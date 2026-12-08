@@ -650,6 +650,18 @@ describe("the usage screen", () => {
     );
   });
 
+  it("shows a period with only dictation as not priced", async () => {
+    renderScreen(
+      usageService({
+        ...report,
+        rows: report.rows.filter((entry) => entry.modelID === "whisper"),
+      }),
+    );
+    const total = await screen.findByLabelText("Period total");
+    expect(await within(total).findByText("Not priced")).toBeTruthy();
+    expect(within(total).getByText("12 sec")).toBeTruthy();
+  });
+
   it("explains a refusal and an unknown outcome of the limit and of the report, and reads this month when the limit fails", async () => {
     const refused = usageService(report, (request) => {
       if (request.path === "/v1/usage") {

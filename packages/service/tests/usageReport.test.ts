@@ -28,7 +28,7 @@ describe("the usage report period", () => {
 
   it("refuses a missing, malformed or impossible date with only the field that is wrong", () => {
     expect(issuesOf({ to: "2026-02-01" }).map((issue) => issue.path)).toEqual(["from"]);
-    expect(issuesOf({ from: "2026-02-30", to: "2026-03-01" })).toEqual([{ path: "from", message: "The date is written YYYY-MM-DD" }]);
+    expect(issuesOf({ from: "2026-02-30", to: "2026-03-01" })).toEqual([{ path: "from", message: "The date is a real date written YYYY-MM-DD" }]);
     expect(issuesOf({ from: "2026-02-01", to: "2026-2-3" }).map((issue) => issue.path)).toEqual(["to"]);
     expect(issuesOf({ from: "0000-12-31", to: "0001-01-01" })).toEqual([{ path: "from", message: "The year is 0001 or later" }]);
     expect(issuesOf({ from: "2026-02-01", to: "2026-02-03", granularity: "year" }).map((issue) => issue.path)).toEqual(["granularity"]);

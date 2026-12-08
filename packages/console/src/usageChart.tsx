@@ -24,20 +24,24 @@ const chartValues: { value: ChartValue; label: string }[] = [
 
 const compact = new Intl.NumberFormat("en", { notation: "compact" });
 
-const axisUSD = new Intl.NumberFormat("en", {
+const usd = new Intl.NumberFormat("en", { style: "currency", currency: "USD" });
+
+const subCentUSD = new Intl.NumberFormat("en", {
   style: "currency",
   currency: "USD",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 4,
+  maximumSignificantDigits: 2,
 });
 
 const axisText = { fill: "#6b6965", fontSize: 12 };
 
 function axisValue(value: ChartValue, amount: number): string {
-  if (value === "costUSD") {
-    return axisUSD.format(amount);
+  if (value === "tokens") {
+    return compact.format(amount);
   }
-  return compact.format(amount);
+  if (amount > 0 && amount < 0.01) {
+    return subCentUSD.format(amount);
+  }
+  return usd.format(amount);
 }
 
 function BucketTooltip({

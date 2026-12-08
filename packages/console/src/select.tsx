@@ -103,6 +103,7 @@ export function Select({
         options.findIndex((option) => option.value === value),
       ),
     );
+    pointer.current = undefined;
     setPlacement(placementOf(trigger.current, options.length));
   }
 

@@ -56,6 +56,30 @@ export async function readUsage(server: ServerClient): Promise<Usage> {
   return call<Usage>(server, { method: "GET", path: "/v1/usage" }, 200);
 }
 
+export interface UsageReportTotals {
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  dictatedSeconds: number;
+  records: number;
+  estimatedRecords: number;
+  unpricedRecords: number;
+  costUSD: number;
+}
+
+export interface UsageReport {
+  from: string;
+  to: string;
+  granularity: "hour" | "day" | "week" | "month";
+  organization: UsageReportTotals;
+  rows: (UsageReportTotals & { bucket: string; assistantID: string; modelID: string })[];
+}
+
+export async function readUsageReport(server: ServerClient, from: string, to: string): Promise<UsageReport> {
+  const query = new URLSearchParams({ from, to, granularity: "day" });
+  return call<UsageReport>(server, { method: "GET", path: `/v1/usage/report?${query}` }, 200);
+}
+
 export async function createRestrictedKey(server: ServerClient, name: string, assistantIDs: string[]): Promise<{ keyID: string; key: string }> {
   return call<{ keyID: string; key: string }>(server, { method: "POST", path: "/v1/api-keys", body: { name, assistantIDs } }, 201);
 }

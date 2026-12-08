@@ -168,6 +168,13 @@ function periodTotal(rows: ReportRow[]): PeriodTotal {
   return total;
 }
 
+function totalCost(total: PeriodTotal): string {
+  if (total.tokens === 0 && total.dictatedSeconds > 0) {
+    return "Not priced";
+  }
+  return formatEstimate(total);
+}
+
 function loaded<T>(
   outcome: Outcome<T> | undefined,
   subject: string,
@@ -319,7 +326,7 @@ function ReportTables({
         </div>
         <div className="stat-card">
           <dt>Est. cost</dt>
-          <dd>{formatEstimate(total)}</dd>
+          <dd>{totalCost(total)}</dd>
         </div>
       </dl>
       <UsageChart report={report} />

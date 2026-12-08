@@ -8,7 +8,7 @@ import { organizationHeld, utcBounds } from "./usageLedger.js";
 
 const dayMilliseconds = 86_400_000;
 const maxReportDays = { hour: 31, day: 366, week: 366, month: 366 };
-const dateSchema = z.iso.date({ message: "The date is written YYYY-MM-DD" }).refine((date) => date >= "0001-01-01", { message: "The year is 0001 or later" });
+const dateSchema = z.iso.date({ message: "The date is a real date written YYYY-MM-DD" }).refine((date) => date >= "0001-01-01", { message: "The year is 0001 or later" });
 
 function periodDays(period: { from: string; to: string }): number {
   return (Date.parse(period.to) - Date.parse(period.from)) / dayMilliseconds + 1;

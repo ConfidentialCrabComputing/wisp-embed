@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Select } from "../src/select.js";
 
@@ -122,6 +128,19 @@ describe("the Console select", () => {
     expect(list.scrollTop).toBe(12 * rowHeight - 100);
     expect(pageScroll).not.toHaveBeenCalled();
     expect(screen.getByRole("listbox", { name: "Month" })).toBeTruthy();
+    fireEvent.keyDown(list, { key: "Escape" });
+    const trigger = screen.getByRole("combobox", { name: "Month" });
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    const reopened = screen.getByRole("listbox", { name: "Month" });
+    fireEvent.pointerMove(screen.getByRole("option", { name: "Month 3" }), {
+      ...still,
+      clientY: 500,
+    });
+    expect(
+      within(reopened)
+        .getByRole("option", { name: "Month 11" })
+        .hasAttribute("data-active"),
+    ).toBe(true);
   });
 
   it("fits a long list in a short window, scrolls inside it, and closes when the page scrolls", () => {

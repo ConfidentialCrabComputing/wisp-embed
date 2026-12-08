@@ -126,6 +126,7 @@ describe("usage groups", () => {
     const restricted = await createTestKey(stack.service.url, stack.key, { name: "first only", assistantIDs: [first] });
     const scoped = await report({ from: "2026-03-02", to: "2026-03-03", granularity: "month", usageGroupIDs: ["cabinet-1"] }, restricted.key);
     expect(scoped.body.rows).toEqual([{ usageGroupID: "cabinet-1", bucket: "2026-03-01", assistantID: first, modelID: "fake-model", ...totals([150, 40, 15], 2) }]);
+    await expect(database.query("UPDATE usage_records SET usage_group_hash = $1 WHERE organization_id = $2", [Buffer.alloc(31), organizationID])).rejects.toThrow("usage_records_usage_group_hash_length");
     const foreign = await call<{ rows: unknown[] }>(stack.service.url, "POST", route, { key: elsewhere.apiKey.key, body: { from: "2026-03-02", to: "2026-03-03", endUserIDs: ["bob"], usageGroupIDs: ["cabinet-2"] } });
     expect([foreign.status, foreign.body.rows]).toEqual([200, []]);
   });

@@ -80,6 +80,19 @@ export async function readUsageReport(server: ServerClient, from: string, to: st
   return call<UsageReport>(server, { method: "GET", path: `/v1/usage/report?${query}` }, 200);
 }
 
+export type EndUserUsageRow = UsageReportTotals & ({ endUserID: string } | { usageGroupID: string }) & { bucket: string; assistantID: string; modelID: string };
+
+export interface EndUserUsageReport {
+  from: string;
+  to: string;
+  granularity: "hour" | "day" | "week" | "month";
+  rows: EndUserUsageRow[];
+}
+
+export async function readGroupUsage(server: ServerClient, usageGroupIDs: string[], from: string, to: string): Promise<EndUserUsageReport> {
+  return call<EndUserUsageReport>(server, { method: "POST", path: "/v1/usage/end-users", body: { from, to, granularity: "month", usageGroupIDs } }, 200);
+}
+
 export async function createRestrictedKey(server: ServerClient, name: string, assistantIDs: string[]): Promise<{ keyID: string; key: string }> {
   return call<{ keyID: string; key: string }>(server, { method: "POST", path: "/v1/api-keys", body: { name, assistantIDs } }, 201);
 }

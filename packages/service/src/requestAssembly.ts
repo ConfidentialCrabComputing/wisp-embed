@@ -5,6 +5,7 @@ import { estimatedTokens, fittingHistoryStart, imageWeight, nextHistoryStart } f
 import type { ContextBudget } from "./contextWindow.js";
 import type { StoredContextualUpdate, StoredEntry } from "./conversations.js";
 import { documentBudget, documentText, messageBudgets } from "./documentAssembly.js";
+import { describedDocuments } from "./documentStore.js";
 import type { StoredDocumentRecord } from "./documentStore.js";
 import { describedImages } from "./entryCodec.js";
 import type { StoredImage } from "./entryCodec.js";
@@ -136,6 +137,13 @@ function imageNote(count: number, time: string): string {
   return `[${count} images attached at ${utcSecond(time)} are no longer shown.]`;
 }
 
+function documentNote(count: number, time: string): string {
+  if (count === 1) {
+    return `[A document attached at ${utcSecond(time)} is no longer shown.]`;
+  }
+  return `[${count} documents attached at ${utcSecond(time)} are no longer shown.]`;
+}
+
 function framedImage(url: string): UserContentPart[] {
   return [
     { type: "text", text: thirdPartyOpening },
@@ -146,14 +154,19 @@ function framedImage(url: string): UserContentPart[] {
 
 /*
  * An End User message as the model reads it: its time and sanitized text,
- * then each shown image as a data URL between the parts of a third-party
- * frame, or, for images not shown, one service note with their time. Its
- * weight counts an image by its pixel size, not by its encoded bytes.
+ * its documents, or, for documents not loaded, one service note with their
+ * time, then each shown image as a data URL between the parts of a
+ * third-party frame, or, for images not shown, one service note with their
+ * time. Its weight counts an image by its pixel size, not by its encoded
+ * bytes.
  */
 function endUserMessage(entry: StoredEntry, text: string, shown: StoredImage[] | undefined, documents: StoredDocumentRecord[] | undefined, documentBytes: number): { message: ModelMessage; weight: number } {
   let opening = `${timeMarker(entry.createdAt)} ${sanitizeUntrustedText(text)}`;
+  const attached = describedDocuments(entry).length;
   if (documents && documents.length > 0) {
     opening = `${opening}\n\n${documentText(documents, documentBytes)}`;
+  } else if (attached > 0) {
+    opening = `${opening}\n${documentNote(attached, entry.createdAt)}`;
   }
   const described = describedImages(entry.content);
   if (described.length > 0 && shown) {

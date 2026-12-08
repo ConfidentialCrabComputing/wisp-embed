@@ -11,6 +11,7 @@ import type { Queryable } from "./database.js";
 import { openHistoryStart, openTitle, sealHistoryStart, sealTitle } from "./entryCodec.js";
 import type { ConversationScope, EntryContent, StoredImage } from "./entryCodec.js";
 import type { CheckedImage } from "./imageCheck.js";
+import { loadedDocumentMessages } from "./documentSelection.js";
 import { shownImageMessages } from "./imageSelection.js";
 import type { AssembledRequest } from "./requestAssembly.js";
 import { reachedLimit } from "./turnLimits.js";
@@ -186,7 +187,7 @@ async function openLocked(client: Queryable, scope: ConversationScope, conversat
   if (settings.readsImages) {
     images = await imagesOf(client, scope, conversationID, shownImageMessages(entries, turnID));
   }
-  const documents = await documentsOf(client, scope, conversationID, entries.filter((entry) => entry.sequence >= historyStart));
+  const documents = await documentsOf(client, scope, conversationID, loadedDocumentMessages(entries, turnID, historyStart));
   const snapshot = { turnID, entries, contextualUpdates: await latestContextualUpdates(client, scope, conversationID), historyStart, images, documents };
   const prepared = settings.prepare(snapshot);
   const hit = await reachedLimit(client, scope, settings.limits, settings.liveTurns);

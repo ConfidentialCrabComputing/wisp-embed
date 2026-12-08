@@ -221,4 +221,28 @@ describe("documents in a message", () => {
     expect(await documentRows(conversation.conversationID)).toHaveLength(0);
   }, 60_000);
 
+  it("sends the documents of the latest five messages that have any again, and a note for an older one", async () => {
+    const { conversation } = stack;
+    for (let index = 1; index <= 6; index += 1) {
+      const note = await conversation.prepareDocument(
+        file(Buffer.from(`Note number ${index}`)),
+        `note${index}.txt`,
+      );
+      expect(
+        await conversation.sendMessage(`Read ${index}`, { documents: [note] }),
+      ).toMatchObject({ status: "completed" });
+    }
+    expect(await conversation.sendMessage("Hello")).toMatchObject({
+      status: "completed",
+    });
+    const body = JSON.parse(modelRequests(stack.fake).at(-1)?.body ?? "{}") as {
+      messages: { role: string; content: string }[];
+    };
+    const text = body.messages.map((message) => message.content).join("\n");
+    expect(text).not.toContain("Note number 1");
+    expect(text).toMatch(/\] Read 1\n\[A document attached at \S+ is no longer shown\.\]/);
+    for (let index = 2; index <= 6; index += 1) {
+      expect(text).toContain(`[File: note${index}.txt]\n<third-party-content>\nNote number ${index}\n</third-party-content>`);
+    }
+  }, 60_000);
 });

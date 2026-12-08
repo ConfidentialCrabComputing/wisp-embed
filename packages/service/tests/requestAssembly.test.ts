@@ -118,4 +118,18 @@ describe("the model request", () => {
     expect(assembleRequest(snapshot(current, "t20"), document, {}, now, { contextTokens: 6_500, outputTokens: 4_096 })?.historyStart).toBe(41);
     expect(assembleRequest(snapshot(current, "t20"), document, {}, now, { contextTokens: 5_000, outputTokens: 4_096 })).toBeUndefined();
   });
+
+  it("gives a message whose documents the Turn did not load one note with their time instead of their text", () => {
+    const described = (name: string) => ({ documentID: crypto.randomUUID(), name, mediaType: "text/plain" as const, byteLength: 10, characters: 10, readable: true });
+    const entries = [
+      entry(1, "t1", { kind: "endUserMessage", text: "two files", documents: [described("a.txt"), described("b.txt")] }),
+      entry(2, "t1", { kind: "assistantMessage", text: "ok" }),
+      entry(3, "t2", { kind: "endUserMessage", text: "one file", documents: [described("c.txt")] }),
+      entry(4, "t2", { kind: "assistantMessage", text: "ok" }),
+      entry(5, "t3", { kind: "endUserMessage", text: "Hello" }),
+    ];
+    const messages = assembleRequest(snapshot(entries, "t3"), document, {}, now, budget)?.messages ?? [];
+    expect(messages[1]?.content).toBe("[2026-11-18T10:00:01Z] two files\n[2 documents attached at 2026-11-18T10:00:01Z are no longer shown.]");
+    expect(messages[3]?.content).toBe("[2026-11-18T10:00:03Z] one file\n[A document attached at 2026-11-18T10:00:03Z is no longer shown.]");
+  });
 });

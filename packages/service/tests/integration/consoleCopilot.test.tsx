@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor as settled, within } from "@testing-library/react";
 import { copilotDocument, copilotMarker } from "@wisp-embed/console/copilotAssistant";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { call, createTestAssistant, createTestOrganization } from "../helpers/api.js";
@@ -22,7 +22,7 @@ Element.prototype.scrollIntoView = () => undefined;
 let service: ConsoleService;
 let copilotService: Awaited<ReturnType<typeof startTestService>>;
 let copilotAssistantID: string;
-const proposedNames: string[] = [];
+const queuedCalls: { name: string; args: Record<string, unknown> }[] = [];
 const copilotRequests: string[] = [];
 
 function isCopilot(request: ChatRequest): boolean {
@@ -34,8 +34,8 @@ function copilotModel(request: ChatRequest) {
   if (request.messages.at(-1)?.role === "tool") {
     return textReply("Accept or refuse it on the card.");
   }
-  const name = proposedNames.shift() ?? "Unused";
-  return toolCallReply([{ callID: `call_${name.replaceAll(" ", "")}`, name: "proposeAssistantChanges", parts: [JSON.stringify({ assistantID: service.stack.assistant.assistantID, name })] }]);
+  const next = queuedCalls.shift() ?? { name: "proposeAssistantChanges", args: { assistantID: service.stack.assistant.assistantID, name: "Unused" } };
+  return toolCallReply([{ callID: `call_${copilotRequests.length}`, name: next.name, parts: [JSON.stringify(next.args)] }]);
 }
 
 beforeAll(async () => {
@@ -64,27 +64,61 @@ afterAll(async () => {
   await service.close();
 });
 
+async function stored(): Promise<{ name: string; document: Record<string, unknown> }> {
+  const read = await call<{ document: Record<string, unknown> & { name: string } }>(service.stack.service.url, "GET", `/v1/assistants/${service.stack.assistant.assistantID}`, { key: service.stack.key });
+  return { name: read.body.document.name, document: read.body.document };
+}
+
 async function assistantName(): Promise<string> {
-  const read = await call<{ document: { name: string } }>(service.stack.service.url, "GET", `/v1/assistants/${service.stack.assistant.assistantID}`, { key: service.stack.key });
-  return read.body.document.name;
+  return (await stored()).name;
+}
+
+async function saveElsewhere(name: string): Promise<void> {
+  const { document } = await stored();
+  const saved = await call(service.stack.service.url, "PUT", `/v1/assistants/${service.stack.assistant.assistantID}`, { key: service.stack.key, body: { ...document, name } });
+  expect(saved.status).toBe(200);
+}
+
+async function ask(text: string): Promise<void> {
+  const composer = (await screen.findByRole("textbox", { name: "Message to the Copilot" })) as HTMLInputElement;
+  fireEvent.change(composer, { target: { value: text } });
+  await settled(
+    async () => {
+      await act(async () => fireEvent.submit(composer.closest("form") as HTMLFormElement));
+      expect(composer.value).toBe("");
+    },
+    { timeout: 15_000 },
+  );
 }
 
 async function proposeRename(name: string): Promise<HTMLElement> {
-  proposedNames.push(name);
+  queuedCalls.push({ name: "proposeAssistantChanges", args: { assistantID: service.stack.assistant.assistantID, name } });
   const shown = screen.queryAllByRole("region", { name: /^Change the Assistant/ }).length;
-  const composer = await screen.findByRole("textbox", { name: "Message to the Copilot" });
-  fireEvent.change(composer, { target: { value: `Rename it to ${name}` } });
-  await act(async () => fireEvent.submit(composer.closest("form") as HTMLFormElement));
+  await ask(`Rename it to ${name}`);
   await waitFor(() => screen.queryAllByRole("region", { name: /^Change the Assistant/ }).length > shown, 750);
   return screen.getAllByRole("region", { name: /^Change the Assistant/ }).at(-1) as HTMLElement;
 }
 
+async function openConsole(): Promise<void> {
+  window.history.replaceState(null, "", "/assistants");
+  render(<Console serviceURL={copilotService.url} fetch={service.browserFetch} copilot={{ assistantID: copilotAssistantID }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Ask the Copilot" }, { timeout: 10_000 }));
+}
+
+async function openInEditor(): Promise<void> {
+  const name = await assistantName();
+  const list = await screen.findByRole("list", { name: "Assistants" }, { timeout: 10_000 });
+  fireEvent.click(await within(list).findByRole("button", { name: new RegExp(name) }, { timeout: 10_000 }));
+  await waitFor(() => (screen.queryAllByLabelText("Name")[0] as HTMLInputElement | undefined)?.value === name, 750);
+}
+
+function editName(value: string): void {
+  fireEvent.change(screen.getAllByLabelText("Name")[0] as HTMLElement, { target: { value } });
+}
+
 describe("the Console Copilot against the service", () => {
   it("saves a proposed change only after the Member accepts it, and nothing after a refusal", async () => {
-    window.history.replaceState(null, "", "/assistants");
-    render(<Console serviceURL={copilotService.url} fetch={service.browserFetch} copilot={{ assistantID: copilotAssistantID }} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Ask the Copilot" }, { timeout: 10_000 }));
-
+    await openConsole();
     const accepted = await proposeRename("Renamed by the Copilot");
     expect(within(accepted).getByRole("button", { name: "Accept" })).toBeTruthy();
     await screen.findByText("Accept or refuse it on the card.", undefined, { timeout: 10_000 });
@@ -98,5 +132,65 @@ describe("the Console Copilot against the service", () => {
     await act(async () => fireEvent.click(within(refused).getByRole("button", { name: "Refuse" })));
     await within(refused).findByText(/^Refused\. Nothing changed\./, undefined, { timeout: 10_000 });
     expect(await assistantName()).toBe("Renamed by the Copilot");
+  });
+
+  it("saves nothing from a card when someone saved the Assistant after the proposal, and tells the Copilot", async () => {
+    await openConsole();
+    const card = await proposeRename("Stale proposal");
+    await saveElsewhere("Saved elsewhere");
+    await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Accept" })));
+    await within(card).findByText(/^Not saved: the Assistant changed after this proposal\./, undefined, { timeout: 10_000 });
+    expect(await assistantName()).toBe("Saved elsewhere");
+    queuedCalls.push({ name: "listAssistants", args: {} });
+    await ask("And now?");
+    await settled(() => expect(copilotRequests.some((request) => /result: stale\./.test(request))).toBe(true), { timeout: 15_000 });
+  });
+
+  it("keeps the editor's draft over a newer version and replaces it only on a second Save", async () => {
+    await openConsole();
+    await openInEditor();
+    editName("Draft of the Member");
+    await saveElsewhere("Saved while editing");
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await screen.findByText(/^Not saved: .* changed after you opened it\. Your changes are still in the editor\./, undefined, { timeout: 10_000 });
+    expect(await assistantName()).toBe("Saved while editing");
+    expect((screen.getAllByLabelText("Name")[0] as HTMLInputElement).value).toBe("Draft of the Member");
+    fireEvent.click(await screen.findByRole("button", { name: "Save Assistant" }, { timeout: 10_000 }));
+    await screen.findByText("Saved Draft of the Member. The next Turn uses this configuration.", undefined, { timeout: 10_000 });
+    expect(await assistantName()).toBe("Draft of the Member");
+  });
+
+  it("saves nothing from a card while the editor has unsaved changes, then saves once they are saved", async () => {
+    await openConsole();
+    await openInEditor();
+    editName("Unsaved edit");
+    const card = await proposeRename("Accepted after the edit");
+    await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Accept" })));
+    await within(card).findByText(/^Nothing saved: the editor has unsaved changes\./, undefined, { timeout: 10_000 });
+    expect(await assistantName()).not.toBe("Accepted after the edit");
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await screen.findByText("Saved Unsaved edit. The next Turn uses this configuration.", undefined, { timeout: 10_000 });
+    await screen.findByRole("button", { name: "Save Assistant" }, { timeout: 10_000 });
+    await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Accept" })));
+    await within(card).findByText(/^Not saved: the Assistant changed after this proposal\./, undefined, { timeout: 10_000 });
+    expect(await assistantName()).toBe("Unsaved edit");
+  });
+
+  it("gives the Copilot every field of an Assistant, and shows no card for a proposal the service refuses", async () => {
+    await openConsole();
+    const { document } = await stored();
+    queuedCalls.push({ name: "openAssistant", args: { assistantID: service.stack.assistant.assistantID } });
+    await ask("Open it");
+    await settled(() => expect(copilotRequests.some((request) => request.includes('\\"promptTemplate\\"'))).toBe(true), { timeout: 15_000 });
+    const opened = copilotRequests.find((request) => request.includes('\\"promptTemplate\\"')) ?? "";
+    expect(opened).toContain(JSON.stringify(JSON.stringify((document.prompt as { template: string }).template)).slice(1, -1));
+    const cards = screen.queryAllByRole("region", { name: /^Change the Assistant/ }).length;
+    queuedCalls.push({
+      name: "proposeAssistantChanges",
+      args: { assistantID: service.stack.assistant.assistantID, clientTools: [{ name: "findOrder", description: "Finds an order", parameters: { type: "object", properties: { code: { type: "string", pattern: "^(?!test).*$" } } } }] },
+    });
+    await ask("Add a findOrder tool");
+    await settled(() => expect(copilotRequests.some((request) => request.includes("invalid") && request.includes("clientTools.0.parameters"))).toBe(true), { timeout: 15_000 });
+    expect(screen.queryAllByRole("region", { name: /^Change the Assistant/ }).length).toBe(cards);
   });
 });

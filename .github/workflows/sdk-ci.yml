@@ -100,3 +100,11 @@ jobs:
           key: playwright-${{ runner.os }}-1.60.0
       - run: pnpm --filter @usewisp/embed-sdk exec playwright install --with-deps chromium
       - run: pnpm test:browser
+
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @usewisp/embed-protocol --filter @usewisp/embed-sdk --filter @usewisp/embed-react --filter @usewisp/embed-server run test:coverage

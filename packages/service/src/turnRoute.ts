@@ -26,6 +26,7 @@ import type { ProxySettings } from "./modelStream.js";
 import { assembleRequest } from "./requestAssembly.js";
 import type { Keyring } from "./rootKey.js";
 import { withRetries } from "./database.js";
+import type { LogSink, Outcome } from "./log.js";
 import { provisionalTitle, titleConversation, titleHoldTokens } from "./titles.js";
 import { answerWithinContext, turnEnding } from "./turnAnswer.js";
 import type { Answer, AssembleFrom } from "./turnAnswer.js";
@@ -35,9 +36,11 @@ import { TurnFailure } from "./turnFailure.js";
 import { runningKey } from "./runningTurns.js";
 import type { RunningNote, RunningTurns } from "./runningTurns.js";
 import { acceptTurn, settleAttempts, settleRetryMs, settleTurn } from "./turnStore.js";
+import { recordInPlaceOfHold, usageAttempts, usageRetryMs } from "./usageLedger.js";
 import type { Acceptance, ConversationSnapshot, PreparedRequest, TurnInput, TurnSettings } from "./turnStore.js";
 
 const turnRoute = "/v1/assistants/:assistantID/conversations/:conversationID/turns";
+const settlementRoute = "turn settlement";
 const settlementMarginSeconds = 60;
 const resultFramingBytes = 1024;
 const maxTurnBodyBytes = maxCallsPerRound * (maxToolResultBytes + resultFramingBytes) + maxContextualUpdatesJSONBytes;
@@ -150,7 +153,7 @@ async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: Conversat
 export function registerTurnRoute(
   app: Hono<Environment>,
   http: Http,
-  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; catalogue: Catalogue; proxy: ProxySettings; turnMaxMs: number; knowledgeRetriever: KnowledgeRetriever; runningTurns: RunningTurns; memberAuth: MemberAuthSettings | undefined },
+  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; catalogue: Catalogue; proxy: ProxySettings; turnMaxMs: number; knowledgeRetriever: KnowledgeRetriever; runningTurns: RunningTurns; memberAuth: MemberAuthSettings | undefined; log: LogSink },
 ): void {
   const { pool, catalogue, runningTurns } = dependencies;
   const holdSeconds = Math.ceil(dependencies.turnMaxMs / 1000) + settlementMarginSeconds;
@@ -248,13 +251,19 @@ export function registerTurnRoute(
         return stored;
       });
       if (!settlement) {
+        const recorded = await withRetries(() => recordInPlaceOfHold(pool, scope, accepted.turnID, usage), usageAttempts, usageRetryMs);
+        let outcome: Outcome = "usageLost";
+        if (recorded) {
+          outcome = "settlementFailed";
+        }
+        dependencies.log({ route: settlementRoute, status: 500, durationMs: Math.round(performance.now() - note.reservedAt), outcome });
         return;
       }
       for (const event of turnEnding(settlement, result)) {
         send(event);
       }
       if (settlement === "stored" && titleHold !== undefined) {
-        void titleConversation(pool, scope, { ...conversation, turnID: accepted.turnID }, call, exchange);
+        void titleConversation(pool, scope, { ...conversation, turnID: accepted.turnID }, call, exchange, dependencies.log);
       }
     };
     return sseResponse(async (send) => {

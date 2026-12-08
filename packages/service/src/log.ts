@@ -44,6 +44,8 @@ export type Outcome =
   | "unsupportedMediaType"
   | "routeNotFound"
   | "internalError"
+  | "settlementFailed"
+  | "usageLost"
   | "storedDataIntegrity"
   | "proxyUnreachable"
   | "proxyRejected"

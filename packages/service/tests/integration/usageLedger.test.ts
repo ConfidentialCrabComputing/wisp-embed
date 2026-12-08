@@ -167,6 +167,26 @@ describe("the usage ledger", () => {
     expect((await ledger()).find((row) => row.kind === "turn")).toMatchObject({ input_tokens: 10, output_tokens: 2, estimated: false });
   });
 
+  it("keeps a Turn's usage, and logs it, when its outcome cannot be stored", async () => {
+    stack.fake.set({ frameDelayMs: 150 });
+    const response = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), JSON.stringify({ message: { text: "Blocked" }, createsConversation: true }), await stack.token(), {});
+    const reader = response.body?.getReader();
+    await reader?.read();
+    const blocker = await database.connect();
+    await blocker.query("BEGIN");
+    await blocker.query("SELECT 1 FROM conversations WHERE conversation_id = $1 FOR UPDATE", [stack.conversation.conversationID]);
+    try {
+      await vi.waitFor(async () => expect((await ledger()).some((row) => row.kind === "turn")).toBe(true), { timeout: 15_000, interval: 200 });
+      expect(stack.logs).toContainEqual(expect.objectContaining({ route: "turn settlement", outcome: "settlementFailed", status: 500 }));
+      const holds = await database.query("SELECT 1 FROM usage_holds WHERE organization_id = $1", [stack.organization.organizationID]);
+      expect(holds.rowCount).toBe(0);
+    } finally {
+      await blocker.query("ROLLBACK");
+      blocker.release();
+      await reader?.cancel();
+    }
+  }, 30_000);
+
   it("numbers the call that follows a context refusal as attempt 1, the refused one using nothing", async () => {
     expect(await stack.conversation.sendMessage("First")).toMatchObject({ status: "completed" });
     await waitFor(async () => (await ledger()).length === 2);

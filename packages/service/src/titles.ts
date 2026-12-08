@@ -2,18 +2,19 @@ import type pg from "pg";
 import { estimatedTokens } from "./contextWindow.js";
 import { setGeneratedTitle } from "./conversations.js";
 import type { StoredConversation } from "./conversations.js";
-import { inTransaction, withRetries } from "./database.js";
+import { withRetries } from "./database.js";
 import type { ConversationScope } from "./entryCodec.js";
 import { streamModel } from "./modelStream.js";
 import type { ModelMessage } from "./modelRequest.js";
 import type { ModelCall } from "./modelStream.js";
-import { settleAttempts, settleRetryMs } from "./turnStore.js";
-import { recordUsage, releaseHold } from "./usageLedger.js";
+import type { LogSink } from "./log.js";
+import { recordInPlaceOfHold, usageAttempts, usageRetryMs } from "./usageLedger.js";
 import type { UsageRecord } from "./usageLedger.js";
 import { createMeter, meteredUsage } from "./usageMeter.js";
 
 export const titlePrompt = `Name the conversation that starts with the exchange below.
 Reply with the name only: 3 to 6 words, in the language of the exchange, no quotes, no trailing punctuation.`;
+const titleSettlementRoute = "title settlement";
 const titleTimeoutMs = 30_000;
 const maxOpeningCharacters = 2_000;
 const maxReplyCharacters = 400;
@@ -68,6 +69,7 @@ export async function titleConversation(
   source: StoredConversation & { turnID: string },
   call: ModelCall,
   exchange: { question: string; answer: string },
+  log: LogSink,
 ): Promise<void> {
   const meter = createMeter();
   const messages = titleMessages(exchange);
@@ -89,15 +91,13 @@ export async function titleConversation(
   if (metered) {
     records.push({ turnID: source.turnID, kind: "title", attempt: 0, modelID: call.model.modelID, ...metered });
   }
-  const settled = async () => {
-    await inTransaction(pool, async (client) => {
-      await recordUsage(client, scope, records);
-      await releaseHold(client, source.turnID);
-    });
-    return true;
-  };
+  const recorded = await withRetries(() => recordInPlaceOfHold(pool, scope, source.turnID, records), usageAttempts, usageRetryMs);
+  if (!recorded) {
+    log({ route: titleSettlementRoute, status: 500, durationMs: 0, outcome: "usageLost" });
+    return;
+  }
   const title = bareTitle(reply);
-  if ((await withRetries(settled, settleAttempts, settleRetryMs)) && !failed && title) {
+  if (!failed && title) {
     await setGeneratedTitle(pool, scope, source, title).catch(() => undefined);
   }
 }

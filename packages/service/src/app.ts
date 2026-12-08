@@ -13,7 +13,7 @@ import { registerDictationRoute } from "./dictationRoute.js";
 import { registerEnrollmentRoutes } from "./enrollmentRoutes.js";
 import type { TranscriptionSettings } from "./config.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
-import type { OperatorLogSink } from "./log.js";
+import type { ServiceLogSink } from "./log.js";
 import { registerKnowledgeRoutes } from "./knowledgeRoutes.js";
 import type { Keyring } from "./rootKey.js";
 import { StoredDataIntegrityError } from "./sealedBox.js";
@@ -47,7 +47,7 @@ export interface AppDependencies {
   memberAuth: MemberAuthSettings | undefined;
   passkeys: PasskeySettings | undefined;
   organizationRequestAttempts: OrganizationRequestAttempts;
-  log: OperatorLogSink;
+  log: ServiceLogSink;
 }
 
 export function createApp(dependencies: AppDependencies): Hono<Environment> {

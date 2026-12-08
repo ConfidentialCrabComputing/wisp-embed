@@ -1,4 +1,6 @@
+import type pg from "pg";
 import { inScope } from "./conversations.js";
+import { inTransaction } from "./database.js";
 import type { Queryable } from "./database.js";
 import type { ConversationScope } from "./entryCodec.js";
 
@@ -47,6 +49,17 @@ export async function recordUsage(db: Queryable, scope: ConversationScope, recor
       [record.turnID, record.kind, record.attempt, scope.organizationID, scope.assistantID, scope.endUserHash, record.modelID, record.inputTokens, record.cachedInputTokens, record.outputTokens, record.estimated],
     );
   }
+}
+
+export const usageAttempts = 10;
+export const usageRetryMs = 1_000;
+
+export async function recordInPlaceOfHold(pool: pg.Pool, scope: ConversationScope, turnID: string, records: UsageRecord[]): Promise<true> {
+  await inTransaction(pool, async (client) => {
+    await recordUsage(client, scope, records);
+    await releaseHold(client, turnID);
+  });
+  return true;
 }
 
 export async function recordDictation(db: Queryable, scope: ConversationScope, dictationID: string, modelID: string, seconds: number): Promise<void> {

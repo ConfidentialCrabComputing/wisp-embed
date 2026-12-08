@@ -27,7 +27,7 @@ The Console at `https://embed.usewisp.io` is where your team configures the Orga
 
 ## The Console Copilot
 
-The **Copilot** card at the bottom of the sidebar, or `⌘J` (`Ctrl J` on Windows and Linux), opens a chat with an assistant of Wisp in a column next to the page. It suggests questions for the page you have open. While it is open, the sidebar shows icons only; the button next to the logo widens or narrows the sidebar at any time. It reads your Assistants, your API keys (never a secret) and this month's usage, and opens pages for you. Ask it to create an Assistant, or to change one: describe your product or paste a schema, and it writes the prompt and the Client Tools.
+The **Copilot** card at the bottom of the sidebar, or `⌘J` (`Ctrl J` on Windows and Linux), opens a chat with an assistant of Wisp in a column next to the page. Under each answer, it suggests what to ask next; when you open another page, it suggests questions for that page. While it is open, the sidebar shows icons only; the button next to the logo widens or narrows the sidebar at any time. It reads your Assistants, your API keys (never a secret) and this month's usage, and opens pages for you. Ask it to create an Assistant, or to change one: describe your product or paste a schema, and it writes the prompt and the Client Tools.
 
 The Copilot never saves by itself:
 

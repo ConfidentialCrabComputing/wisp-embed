@@ -10,6 +10,7 @@ import {
   proposeAssistantChangesTool,
   proposeAssistantTool,
   readUsageTool,
+  suggestFollowUpsTool,
 } from "../../console/src/copilotTools.js";
 import { lastMessage, lastRound, streamed, toolCall } from "./demoResponder.js";
 import type { RoundResult } from "./demoResponder.js";
@@ -62,6 +63,10 @@ function asksEditor(text: string): boolean {
 
 const capabilities =
   'I can read your Assistants, API keys and this month\'s usage, open a page or one Assistant, and propose a new Assistant or a change for you to accept. Try "Show me this month\'s usage" or "Create an assistant named Orders helper".';
+
+function answered(text: string, suggestions: string[]): Frame[] {
+  return toolCall(suggestFollowUpsTool, { suggestions }, text);
+}
 
 function counted(value: number, noun: string): string {
   if (value === 1) {
@@ -178,7 +183,10 @@ function editorAnswered(
   const text = question(request);
   const { assistantID, promptTemplate } = opened.assistant;
   if (asksSummary.test(text)) {
-    return streamed(summaryOf(opened));
+    return answered(summaryOf(opened), [
+      `Suggest a clearer prompt for ${opened.opened}`,
+      "List my Assistants",
+    ]);
   }
   if (asksClearerPrompt.test(text)) {
     return toolCall(
@@ -314,7 +322,11 @@ function assistantsAnswered(
   for (const assistant of assistants) {
     lines.push(`- ${assistant.name} (${assistant.model})`);
   }
-  return streamed(lines.join("\n"));
+  const first = assistants[0]?.name ?? "";
+  return answered(lines.join("\n"), [
+    `Summarize ${first}`,
+    `Suggest a clearer prompt for ${first}`,
+  ]);
 }
 
 function roundAnswered(request: ChatRequest, rounds: RoundResult[]): Frame[] {
@@ -323,7 +335,11 @@ function roundAnswered(request: ChatRequest, rounds: RoundResult[]): Frame[] {
     return streamed(`I could not run ${failed.name}. Nothing was changed.`);
   }
   const answers: string[] = [];
+  const suggestions: string[] = [];
   for (const round of rounds) {
+    if (round.name === suggestFollowUpsTool) {
+      return streamed("");
+    }
     if (
       round.name === proposeAssistantTool ||
       round.name === proposeAssistantChangesTool
@@ -338,9 +354,11 @@ function roundAnswered(request: ChatRequest, rounds: RoundResult[]): Frame[] {
     }
     if (round.name === readUsageTool) {
       answers.push(usageAnswer(resultOf<ReadUsage>(round)));
+      suggestions.push("Which Assistant uses the most tokens?");
     }
     if (round.name === listAPIKeysTool) {
       answers.push(keysAnswer(resultOf<{ keys: ListedKey[] }>(round).keys));
+      suggestions.push("Which API keys were never used?");
     }
     if (round.name === openAssistantTool) {
       return openedAnswered(request, resultOf<OpenedAssistant>(round));
@@ -349,7 +367,7 @@ function roundAnswered(request: ChatRequest, rounds: RoundResult[]): Frame[] {
   if (answers.length === 0) {
     return streamed("The page is open.");
   }
-  return streamed(answers.join("\n\n"));
+  return answered(answers.join("\n\n"), [...suggestions, "List my Assistants"]);
 }
 
 function withPage(name: string, page: string, request: ChatRequest): Frame[] {

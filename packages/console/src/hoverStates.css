@@ -37,7 +37,7 @@ tbody tr:hover td {
 .copilot-launcher:hover {
   border-color: #3a3835;
 }
-.copilot-welcome li button:hover {
+.copilot-suggestions li button:hover {
   background: #2d2a27;
   border-color: #2d2a27;
   color: #fdf9ef;

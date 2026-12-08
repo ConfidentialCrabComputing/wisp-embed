@@ -35,7 +35,7 @@ describe("the Console Copilot setup", () => {
     expect(stored.allowedOrigins).toEqual([consoleOrigin]);
     const limits = await call<{ document: { limits: { imagesPerMessage: number; documentsPerMessage: number } } }>(stack.service.url, "GET", `/v1/assistants/${setup.assistantID}`, { key: stack.key });
     expect(limits.body.document.limits).toMatchObject({ imagesPerMessage: 0, documentsPerMessage: 0 });
-    expect(stored.tools).toEqual(["navigate", "listAssistants", "openAssistant", "readUsage", "listAPIKeys", "proposeAssistant", "proposeAssistantChanges"]);
+    expect(stored.tools).toEqual(["navigate", "listAssistants", "openAssistant", "readUsage", "listAPIKeys", "proposeAssistant", "proposeAssistantChanges", "suggestFollowUps"]);
   });
 
   it("replaces the Copilot whose ID is given, for several Console origins", async () => {

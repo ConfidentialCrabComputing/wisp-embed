@@ -172,7 +172,11 @@ const unknown = copilotResponder(
     { name: "listAssistants", result: { assistants } },
   ]),
 );
-assert.deepEqual(callsOf(unknown), [], "an unknown name opens nothing");
+assert.deepEqual(
+  callsOf(unknown).map((call) => call.name),
+  ["suggestFollowUps"],
+  "an unknown name opens nothing",
+);
 assert.match(
   textOf(unknown),
   /^No Assistant has that name\.\nThe Organization has 2 Assistants:/,
@@ -292,8 +296,24 @@ assert.deepEqual(
       parameters: proposalTools.proposeAssistantChanges,
       timeoutSeconds: 15,
     },
+    suggestFollowUps: {
+      parameters: {
+        type: "object",
+        properties: {
+          suggestions: {
+            type: "array",
+            minItems: 1,
+            maxItems: 3,
+            items: { type: "string", minLength: 1, maxLength: 80 },
+          },
+        },
+        required: ["suggestions"],
+        additionalProperties: false,
+      },
+      timeoutSeconds: 15,
+    },
   },
-  "the Copilot gets its read and navigate tools and two proposal tools, with strict arguments",
+  "the Copilot gets its read and navigate tools, two proposal tools and its follow-up questions, with strict arguments",
 );
 assert.deepEqual(proposalTools.proposeAssistant.required, [
   "name",
@@ -426,5 +446,54 @@ assert.equal(clearer[0]?.name, "proposeAssistantChanges");
 assert.match(
   (clearer[0]?.args as { promptTemplate: string }).promptTemplate,
   /^You are Tallyfox Assistant\. All amounts are in euros \(€\)\.\n\nAnswer in short sentences/,
+);
+assert.deepEqual(
+  callsFor("List my assistants", [
+    { name: "listAssistants", result: { assistants } },
+  ]),
+  [
+    {
+      name: "suggestFollowUps",
+      args: {
+        suggestions: [
+          "Summarize Tallyfox in-app assistant",
+          "Suggest a clearer prompt for Tallyfox in-app assistant",
+        ],
+      },
+    },
+  ],
+  "an answer ends with follow-up questions",
+);
+const usage = {
+  month: "2026-12",
+  monthlyTokenLimit: 100,
+  usedTokens: 0,
+  remainingTokens: 100,
+  assistants: [],
+};
+assert.deepEqual(
+  callsFor("Show me this month's usage", [
+    { name: "readUsage", result: usage },
+  ]),
+  [
+    {
+      name: "suggestFollowUps",
+      args: {
+        suggestions: [
+          "Which Assistant uses the most tokens?",
+          "List my Assistants",
+        ],
+      },
+    },
+  ],
+);
+const afterFollowUps = said("List my assistants", [
+  { name: "suggestFollowUps", result: { shown: true } },
+]);
+assert.deepEqual(callsOf(copilotResponder(afterFollowUps)), []);
+assert.equal(
+  textOf(copilotResponder(afterFollowUps)),
+  "",
+  "the model writes nothing after its follow-up questions",
 );
 console.log("copilot: ok");

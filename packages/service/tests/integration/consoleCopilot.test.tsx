@@ -209,6 +209,27 @@ describe("the Console Copilot against the service", () => {
     expect(screen.queryAllByRole("region", { name: /^Change the Assistant/ }).length).toBe(cards);
   });
 
+  it("offers the model's follow-up questions after its answer, and the page's questions when the service refuses them", async () => {
+    await openConsole();
+    const offered = async (expected: string[]) => {
+      await settled(
+        () => {
+          const list = screen.getByRole("list", { name: "Suggestions" });
+          expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual(expected);
+        },
+        { timeout: 15_000 },
+      );
+    };
+    queuedCalls.push({ name: "suggestFollowUps", args: { suggestions: ["List my API keys", "Summarize dashboard-staging"] } });
+    await ask("What can I ask?");
+    await offered(["List my API keys", "Summarize dashboard-staging"]);
+    expect(screen.queryByText(/suggestFollowUps/)).toBeNull();
+    queuedCalls.push({ name: "suggestFollowUps", args: { suggestions: ["One", "Two", "Three", "Four"] } });
+    await ask("And now?");
+    await offered(["List my Assistants", "Create an Assistant that answers questions about orders"]);
+    expect(copilotRequests.at(-1)).toContain("must NOT have more than 3 items");
+  });
+
   it("docks the Copilot next to the page, narrows the menu while it is open, lets the Member widen it, and gives the menu back as the Member left it", async () => {
     await openConsole();
     const layout = document.querySelector(".console") as HTMLElement;

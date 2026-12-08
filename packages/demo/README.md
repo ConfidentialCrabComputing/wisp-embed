@@ -140,7 +140,7 @@ The Member opens the Copilot with "Ask the Copilot". Nothing connects before tha
 | `proposeAssistant` | Shows a new Assistant as a card in the chat, saved only when the Member selects **Accept** |
 | `proposeAssistantChanges` | Shows changes to one Assistant as a card, field by field, saved only on **Accept** |
 
-In scripted mode, `scripts/copilotResponder.ts` plays the model by keyword, in English and French ("Show me this month's usage", "Open the Tallyfox assistant", "List my API keys", "Go to the members page", "Create an assistant named Orders helper", "Rename the Tallyfox assistant to Tallyfox helper", "Summarize this Assistant", "Suggest a clearer prompt for this Assistant", "Use dollars and not euros in the Tallyfox assistant"). The Console's suggestions all get an answer. Ctrl-C stops the service with the rest of the stack. `tsx scripts/copilotCheck.ts` checks the scripted model and the provisioned Copilot.
+In scripted mode, `scripts/copilotResponder.ts` plays the model by keyword, in English and French ("Show me this month's usage", "Open the Tallyfox assistant", "List my API keys", "Go to the members page", "Create an assistant named Orders helper", "Rename the Tallyfox assistant to Tallyfox helper", "Summarize this Assistant", "Suggest a clearer prompt for this Assistant", "Use dollars and not euros in the Tallyfox assistant"). The Console's suggestions all get an answer, and the answers about usage, API keys and Assistants end with follow-up questions (`suggestFollowUps`). Ctrl-C stops the service with the rest of the stack. `tsx scripts/copilotCheck.ts` checks the scripted model and the provisioned Copilot.
 
 ## The robot and its functions
 

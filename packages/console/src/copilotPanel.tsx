@@ -11,6 +11,7 @@ import type { Decide, ProposalDecisions } from "./copilotProposalCard.js";
 import type { Proposal } from "./copilotProposals.js";
 import { CopilotRichText } from "./copilotRichText.js";
 import { pageSuggestions } from "./copilotSuggestions.js";
+import { suggestFollowUpsTool } from "./copilotTools.js";
 import arrowIcon from "./icons/arrowRight.svg";
 import closeIcon from "./icons/close.svg";
 
@@ -24,8 +25,19 @@ export interface CopilotPanelProps extends ProposalDecisions {
   hidden?: boolean;
 }
 
+interface FollowUps {
+  callID: string;
+  suggestions: string[];
+}
+
+function shownCalls(message: ToolsMessage) {
+  return message.calls.filter((call) => call.name !== suggestFollowUpsTool);
+}
+
 function toolLine(message: ToolsMessage): string {
-  const names = message.calls.map((call) => call.name).join(", ");
+  const names = shownCalls(message)
+    .map((call) => call.name)
+    .join(", ");
   if (message.outstanding) {
     return `Running ${names}…`;
   }
@@ -98,7 +110,9 @@ function MessageRow({
     return (
       <>
         <ModelText text={message.text} />
-        <p className="copilot-tools">{toolLine(message)}</p>
+        {shownCalls(message).length > 0 && (
+          <p className="copilot-tools">{toolLine(message)}</p>
+        )}
         {proposalsOf(message, proposals).map((proposal) => (
           <ProposalCard
             key={proposal.proposalID}
@@ -121,18 +135,53 @@ function MessageRow({
   );
 }
 
-function Suggestions({
+function followUpsOf(messages: readonly Message[]): FollowUps | undefined {
+  const asked = messages.findLastIndex((message) => message.role === "user");
+  for (const message of messages.slice(asked + 1).reverse()) {
+    if (message.role !== "tools") {
+      continue;
+    }
+    const call = message.calls.findLast(
+      (candidate) =>
+        candidate.name === suggestFollowUpsTool &&
+        candidate.outcome?.status === "ok",
+    );
+    const listed = call?.arguments.suggestions;
+    if (call && Array.isArray(listed)) {
+      return {
+        callID: call.callID,
+        suggestions: listed.filter((entry) => typeof entry === "string"),
+      };
+    }
+  }
+  return undefined;
+}
+
+interface SuggestionsProps {
+  suggestions: string[];
+  onPick: (text: string) => void;
+}
+
+function Welcome({
   route,
   onPick,
 }: {
   route: Route;
-  onPick: (text: string) => void;
+  onPick: SuggestionsProps["onPick"];
 }) {
   const { intro, suggestions } = pageSuggestions(route);
   return (
     <div className="copilot-welcome">
       <p>{intro}</p>
       <p className="helper-text">You accept each change before it is saved.</p>
+      <Suggestions suggestions={suggestions} onPick={onPick} />
+    </div>
+  );
+}
+
+function Suggestions({ suggestions, onPick }: SuggestionsProps) {
+  return (
+    <div className="copilot-suggestions">
       <h3 id="copilot-suggestions">Suggestions</h3>
       <ul aria-labelledby="copilot-suggestions">
         {suggestions.map((suggestion) => (
@@ -170,6 +219,14 @@ export function CopilotPanel({
   const [problem, setProblem] = useState<string>();
   const end = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const followUps = followUpsOf(messages);
+  const [followUpsPage, setFollowUpsPage] = useState<{
+    callID: string;
+    view: Route["view"];
+  }>();
+  if (followUps && followUps.callID !== followUpsPage?.callID) {
+    setFollowUpsPage({ callID: followUps.callID, view: route.view });
+  }
 
   useEffect(() => {
     if (leaving === undefined && !hidden) {
@@ -186,6 +243,15 @@ export function CopilotPanel({
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [messages, reply]);
+
+  function offered(): string[] {
+    const asked = messages.findLast((message) => message.role === "user");
+    let suggestions = pageSuggestions(route).suggestions;
+    if (followUps && followUpsPage?.view === route.view) {
+      suggestions = followUps.suggestions;
+    }
+    return suggestions.filter((suggestion) => suggestion !== asked?.text);
+  }
 
   function sendText(text: string): void {
     if (!text || isReplying) {
@@ -246,7 +312,7 @@ export function CopilotPanel({
       </header>
       <div className="copilot-messages" aria-live="polite">
         {messages.length === 0 && !isReplying && (
-          <Suggestions route={route} onPick={sendText} />
+          <Welcome route={route} onPick={sendText} />
         )}
         {messages.map((message) => (
           <MessageRow
@@ -257,6 +323,9 @@ export function CopilotPanel({
           />
         ))}
         {isReplying && <ModelText text={reply} />}
+        {messages.length > 0 && !isReplying && (
+          <Suggestions suggestions={offered()} onPick={sendText} />
+        )}
         <div ref={end} />
       </div>
       {problem && (

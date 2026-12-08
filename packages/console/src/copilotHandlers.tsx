@@ -18,6 +18,7 @@ import {
   proposeAssistantChangesTool,
   proposeAssistantTool,
   readUsageTool,
+  suggestFollowUpsTool,
 } from "./copilotTools.js";
 import type { ManagementAPI, Outcome } from "./managementAPI.js";
 
@@ -160,6 +161,7 @@ export function CopilotHandlers({
       })),
     };
   });
+  useConversationClientTool(suggestFollowUpsTool, () => ({ shown: true }));
   useConversationClientTool(proposeAssistantTool, async (args) => {
     const models = valueOf(await api().listModels(), "models");
     return offer(

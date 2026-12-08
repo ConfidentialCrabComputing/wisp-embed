@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@usewisp/embed-react/conversationStore";
@@ -222,12 +223,128 @@ describe("the Copilot panel's transcript", () => {
     );
   });
 
-  it("hides the suggestions once the Conversation has a message", () => {
+  it("offers the open page's suggestions after every answer, without the question the Member just asked", () => {
+    conversation.messages = [
+      { key: "u1", role: "user", text: "Show this month's usage", images: [] },
+      { key: "a1", role: "assistant", text: "You used 0 tokens." },
+    ];
+    const { rerender } = render(
+      <CopilotPanel route={{ view: "usage" }} {...panelProps()} />,
+    );
+    const offered = () =>
+      within(screen.getByRole("list", { name: "Suggestions" }))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
+    expect(offered()).toEqual(["Which Assistant uses the most tokens?"]);
+    expect(
+      screen.queryByText("Read the token usage of your Organization."),
+    ).toBeNull();
+    rerender(<CopilotPanel route={{ view: "apiKeys" }} {...panelProps()} />);
+    expect(offered()).toEqual([
+      "List my API keys",
+      "Which API keys were never used?",
+    ]);
+  });
+
+  it("offers nothing while the Copilot answers", () => {
     conversation.messages = [
       { key: "u1", role: "user", text: "Hello", images: [] },
     ];
+    conversation.isReplying = true;
     render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
     expect(screen.queryByRole("list", { name: "Suggestions" })).toBeNull();
+  });
+});
+
+type Outcome = Extract<Message, { role: "tools" }>["calls"][number]["outcome"];
+
+const shown: Outcome = { status: "ok", result: { shown: true } };
+
+function followUps(
+  key: string,
+  suggestions: string[] | string,
+  outcome = shown,
+): Message {
+  return {
+    key,
+    role: "tools",
+    text: "Your Organization has 2 Assistants.",
+    outstanding: false,
+    calls: [
+      {
+        callID: key,
+        name: "suggestFollowUps",
+        arguments: { suggestions },
+        outcome,
+      },
+    ],
+  };
+}
+
+function offeredSuggestions() {
+  return within(screen.getByRole("list", { name: "Suggestions" }))
+    .getAllByRole("listitem")
+    .map((item) => item.textContent);
+}
+
+describe("the Copilot panel's follow-up questions", () => {
+  it("offers the model's questions after its answer, with no tool line", () => {
+    conversation.messages = [
+      { key: "u1", role: "user", text: "List my Assistants", images: [] },
+      followUps("f1", ["Summarize Orders helper", "List my API keys"]),
+      { key: "a1", role: "assistant", text: "" },
+    ];
+    render(<CopilotPanel route={{ view: "assistants" }} {...panelProps()} />);
+    expect(
+      screen.getByText("Your Organization has 2 Assistants."),
+    ).toBeTruthy();
+    expect(offeredSuggestions()).toEqual([
+      "Summarize Orders helper",
+      "List my API keys",
+    ]);
+    expect(screen.queryByText(/suggestFollowUps/)).toBeNull();
+  });
+
+  it("offers the page's questions once the Member opens another page", () => {
+    conversation.messages = [
+      { key: "u1", role: "user", text: "List my Assistants", images: [] },
+      followUps("f1", ["Summarize Orders helper"]),
+    ];
+    const { rerender } = render(
+      <CopilotPanel route={{ view: "assistants" }} {...panelProps()} />,
+    );
+    rerender(<CopilotPanel route={{ view: "apiKeys" }} {...panelProps()} />);
+    expect(offeredSuggestions()).toEqual([
+      "List my API keys",
+      "Which API keys were never used?",
+    ]);
+    rerender(<CopilotPanel route={{ view: "assistants" }} {...panelProps()} />);
+    expect(offeredSuggestions()).toEqual(["Summarize Orders helper"]);
+  });
+
+  it("offers the page's questions when the model gave none for the last message", () => {
+    conversation.messages = [
+      { key: "u1", role: "user", text: "Hello", images: [] },
+      followUps("f1", ["Summarize Orders helper"]),
+      { key: "u2", role: "user", text: "Thanks", images: [] },
+      followUps("f2", ["Ignored"], { status: "error", message: "No." }),
+      followUps("f3", "not a list"),
+      { key: "a2", role: "assistant", text: "You are welcome." },
+    ];
+    render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    expect(offeredSuggestions()).toEqual([
+      "Show this month's usage",
+      "Which Assistant uses the most tokens?",
+    ]);
+  });
+
+  it("keeps the line of the other tools called with it", () => {
+    conversation.messages = [
+      { key: "u1", role: "user", text: "Usage", images: [] },
+      tools("t1", ["readUsage", "suggestFollowUps"], false),
+    ];
+    render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    expect(screen.getByText("Ran readUsage")).toBeTruthy();
   });
 });
 
@@ -248,10 +365,14 @@ describe("the Copilot panel's rich text", () => {
     expect(container.querySelector("strong")?.textContent).toBe("2");
     expect(container.querySelector("code")?.textContent).toBe("backend");
     expect(
-      [...container.querySelectorAll("ul li")].map((item) => item.textContent),
+      [...container.querySelectorAll(".copilot-message ul li")].map(
+        (item) => item.textContent,
+      ),
     ).toEqual(["backend", "support"]);
     expect(
-      [...container.querySelectorAll("ol li")].map((item) => item.textContent),
+      [...container.querySelectorAll(".copilot-message ol li")].map(
+        (item) => item.textContent,
+      ),
     ).toEqual(["first", "second"]);
   });
 

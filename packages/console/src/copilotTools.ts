@@ -14,6 +14,7 @@ export const readUsageTool = "readUsage";
 export const listAPIKeysTool = "listAPIKeys";
 export const proposeAssistantTool = "proposeAssistant";
 export const proposeAssistantChangesTool = "proposeAssistantChanges";
+export const suggestFollowUpsTool = "suggestFollowUps";
 
 export const copilotPages = [
   "assistants",
@@ -161,6 +162,25 @@ export const copilotToolDefinitions = [
       },
       required: ["assistantID"],
       minProperties: 2,
+      additionalProperties: false,
+    },
+    timeoutSeconds: 15,
+  },
+  {
+    name: suggestFollowUpsTool,
+    description:
+      'Shows the Member buttons with the next questions they can ask you. Each button sends its text as the Member\'s message. Returns {"shown"}. Write nothing after it.',
+    parameters: {
+      type: "object",
+      properties: {
+        suggestions: {
+          type: "array",
+          minItems: 1,
+          maxItems: 3,
+          items: { type: "string", minLength: 1, maxLength: 80 },
+        },
+      },
+      required: ["suggestions"],
       additionalProperties: false,
     },
     timeoutSeconds: 15,

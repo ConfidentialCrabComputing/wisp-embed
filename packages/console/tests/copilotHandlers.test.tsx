@@ -77,6 +77,15 @@ describe("the Copilot's Client Tools", () => {
     expect(navigate).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the follow-up questions without a call to the Console", () => {
+    const { navigate, propose, tool } = renderHandlers({});
+    expect(
+      tool("suggestFollowUps")({ suggestions: ["List my API keys"] }),
+    ).toEqual({ shown: true });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(propose).not.toHaveBeenCalled();
+  });
+
   it("returns Assistant names and models, and opens one by id", async () => {
     const support = assistant({ assistantID: "a1" });
     const { navigate, tool } = renderHandlers({

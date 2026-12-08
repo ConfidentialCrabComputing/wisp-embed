@@ -30,8 +30,10 @@ function labelOf(label: string): string {
  * Collects a document's text as the segments its reader names (a page, a
  * sheet, a slide), up to a number of characters for the whole document,
  * labels included, and up to 1,000 segments. Past a limit it keeps nothing
- * more and remembers that it cut, so a reader can stop early. A label is one
- * line of at most 100 characters; a sheet's name comes from the file.
+ * more and remembers that it cut, so a reader can stop early. A reader that
+ * keeps only the start of a part stops the collector, so the document is cut
+ * there. A label is one line of at most 100 characters; a sheet's name comes
+ * from the file.
  */
 export class SegmentCollector {
   private readonly segments: TextSegment[] = [];
@@ -43,6 +45,10 @@ export class SegmentCollector {
 
   get full(): boolean {
     return this.cutAt;
+  }
+
+  stop(): void {
+    this.cutAt = true;
   }
 
   start(label?: string): void {

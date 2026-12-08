@@ -1,6 +1,13 @@
 import { SegmentCollector } from "./documentText.js";
 import type { DocumentText } from "./documentText.js";
-import { mainPart, partText, relationshipsOf, walkXml } from "./documentXml.js";
+import {
+  contentText,
+  mainPart,
+  partText,
+  relationshipsOf,
+  walkXml,
+} from "./documentXml.js";
+import type { ContentText } from "./documentXml.js";
 import type { ZipArchive } from "./documentZip.js";
 
 export type OfficeKind = "docx" | "xlsx" | "pptx";
@@ -63,11 +70,14 @@ function paragraphText(xml: string, budget: SegmentCollector): void {
 }
 
 function wordText(archive: ZipArchive, budget: SegmentCollector): OfficeText {
-  const xml = partText(archive, mainPart(archive, "word/document.xml"));
-  if (xml === undefined) {
+  const body = contentText(archive, mainPart(archive, "word/document.xml"));
+  if (body === undefined) {
     throw new Error("The document has no main part");
   }
-  paragraphText(xml, budget);
+  paragraphText(body.text, budget);
+  if (body.cut) {
+    budget.stop();
+  }
   return { document: budget.result(), pageCount: undefined };
 }
 
@@ -146,12 +156,12 @@ function cellValue(
   return raw;
 }
 
-function sheetRows(xml: string, strings: string[], budget: SegmentCollector): void {
+function sheetRows(sheet: ContentText, strings: string[], budget: SegmentCollector): void {
   let row: string[] = [];
   let cell:
     { column: number; type: string | undefined; parts: string[] } | undefined;
   let inValue = false;
-  walkXml(xml, {
+  walkXml(sheet.text, {
     done: () => budget.full,
     open: (name, attributes) => {
       if (name === "row") {
@@ -186,7 +196,7 @@ function sheetRows(xml: string, strings: string[], budget: SegmentCollector): vo
         budget.add(`${row.join(",")}\n`);
       }
     },
-  });
+  }, { cut: sheet.cut });
 }
 
 function excelText(archive: ZipArchive, budget: SegmentCollector): OfficeText {
@@ -211,12 +221,15 @@ function excelText(archive: ZipArchive, budget: SegmentCollector): OfficeText {
     if (budget.full) {
       break;
     }
-    const sheetXml = partText(archive, sheet.part);
+    const sheetXml = contentText(archive, sheet.part);
     if (sheetXml === undefined) {
       continue;
     }
     budget.start(`Sheet ${sheet.name}`);
     sheetRows(sheetXml, strings, budget);
+    if (sheetXml.cut) {
+      budget.stop();
+    }
   }
   return { document: budget.result(), pageCount: sheets.length };
 }
@@ -258,12 +271,18 @@ function slidesText(archive: ZipArchive, budget: SegmentCollector): OfficeText {
     if (budget.full) {
       break;
     }
-    const slideXml = partText(archive, slide);
+    const slideXml = contentText(archive, slide);
     if (slideXml === undefined) {
       continue;
     }
     budget.start(`Slide ${index + 1}`);
-    paragraphText(slideXml, budget);
+    paragraphText(slideXml.text, budget);
+    if (slideXml.cut) {
+      budget.stop();
+    }
+    if (budget.full) {
+      break;
+    }
     const notes = slideNotes(archive, slide);
     if (notes) {
       budget.add(`Notes:\n${notes}\n`);

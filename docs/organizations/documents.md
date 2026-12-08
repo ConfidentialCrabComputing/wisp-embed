@@ -130,7 +130,8 @@ A scan or a PDF with only images, a PDF with a password, a damaged file, a file 
 ## What the reader keeps and leaves out
 
 - Hidden sheets, very hidden sheets included, hidden slides and hidden text in the body of a Word file are read and go to the model like visible text. Remove them from the file before it is uploaded when the model must not read them.
-- An Office file is unreadable, not cut, when one part the reader opens takes more than 16 MiB once unpacked (a sheet, the shared strings of a workbook, a slide or the body of a Word file), or when the parts it opens take more than 64 MiB together. A 1.3 MB `.xlsx` file with one sheet of 15,000 rows and 30 columns can take more than 16 MiB in that sheet.
+- The reader unpacks at most 16 MiB of each part of an Office file and 64 MiB of its parts together. A sheet, a slide or the body of a Word file past these limits is read from its start: the reader keeps the whole rows of a sheet and the text of a slide or a Word file up to the limit, reads no later sheet or slide, and the document ends with the marker that says it was read only in part. A 1.3 MB `.xlsx` file with one sheet of 15,000 rows and 30 columns can take more than 16 MiB in that sheet.
+- The other parts are read whole or not at all. When the shared strings of a workbook, a list of sheets or slides, or the notes of a slide take more than these limits, the file is unreadable, so that no cell gets a wrong value.
 - A date that Excel stores as a serial number reaches the model as that number, for example `46012`, not as a date.
 - The footnotes, endnotes, headers, footers and comments of a Word file are not read. The body text around them is read.
 - The values typed into the fields of a PDF form are not read. A value that is part of the page's text, as in a flattened form, is read.

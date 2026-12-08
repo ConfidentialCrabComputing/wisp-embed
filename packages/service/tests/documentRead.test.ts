@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { officeText } from "../src/documentOffice.js";
 import { readDocument } from "../src/documentRead.js";
+import { SegmentCollector } from "../src/documentText.js";
+import { walkXml } from "../src/documentXml.js";
 import type { ReadDocument } from "../src/documentRead.js";
 import { openZip, ZipFailure } from "../src/documentZip.js";
 import {
@@ -199,6 +202,62 @@ describe("reading a document's text", () => {
     const memo = await readDocument("long.docx", docxOf(paragraphs));
     expect(memo.kind === "read" && memo.document.cut).toBe(true);
   });
+
+  it("keeps the start of a part past the limits with readStart, and read still refuses it", () => {
+    const text = Array.from({ length: 2_000 }, (_, index) => `line ${index}\n`).join("");
+    for (const stored of [false, true]) {
+      const archive = openZip(zipOf({ "a.xml": text, "b.xml": "b".repeat(1_000) }, { stored }), { partBytes: 1_000, totalBytes: 1_500 });
+      const start = archive.readStart("a.xml");
+      expect(start?.cut).toBe(true);
+      expect(start?.bytes.length).toBeLessThanOrEqual(1_000);
+      expect(start?.bytes.length).toBeGreaterThan(900);
+      expect(text.startsWith(start?.bytes.toString() ?? "-")).toBe(true);
+      const next = archive.readStart("b.xml");
+      expect(next?.cut).toBe(true);
+      expect((start?.bytes.length ?? 0) + (next?.bytes.length ?? 0)).toBeLessThanOrEqual(1_500);
+      expect(() => openZip(zipOf({ "a.xml": text }, { stored }), { partBytes: 1_000, totalBytes: 2_000 }).read("a.xml")).toThrow(
+        expect.objectContaining({ defect: "tooLarge" }),
+      );
+    }
+  });
+
+  it("ends a cut sheet at its last whole row and reads no later sheet", () => {
+    const rows = Array.from({ length: 200 }, (_, index) => `<row r="${index + 1}"><c r="A${index + 1}"><v>${123_456_789 + index}</v></c><c r="B${index + 1}"><v>${index}</v></c></row>`).join("");
+    const book = officeText(
+      "xlsx",
+      openZip(xlsxOf([{ name: "Data", xml: rows }, { name: "More", xml: '<row r="1"><c r="A1"><v>7</v></c></row>' }], []), { partBytes: 3_000, totalBytes: 64 * 1024 * 1024 }),
+    );
+    expect(book.document.cut).toBe(true);
+    expect(book.document.segments.map((segment) => segment.label)).toEqual(["Sheet Data"]);
+    const lines = book.document.segments[0]?.text.split("\n") ?? [];
+    expect(lines.length).toBeGreaterThan(10);
+    expect(lines).toEqual(lines.map((_, index) => `${123_456_789 + index},${index}`));
+  });
+
+  it("closes the elements still open at the end of a part that is not cut, and stops a presentation before the notes of a full slide", () => {
+    const closed = (cut: boolean) => {
+      const names: string[] = [];
+      walkXml("<sst><si><t>Second", { close: (name) => names.push(name) }, { cut });
+      return names;
+    };
+    expect(closed(false)).toEqual(["t", "si", "sst"]);
+    expect(closed(true)).toEqual([]);
+    const deck = officeText(
+      "pptx",
+      openZip(pptxOf([{ text: "slide", notes: "n".repeat(5_000) }]), { partBytes: 1_000, totalBytes: 64 * 1024 * 1024 }),
+      new SegmentCollector(10),
+    );
+    expect(deck.document).toEqual({ segments: [{ label: "Slide 1", text: "sli" }], cut: true });
+  });
+
+  it("reads a spreadsheet whose sheet unpacks past 16 MiB from its start instead of making it unreadable", async () => {
+    const padding = "p".repeat(5_000);
+    const rows = Array.from({ length: 4_000 }, (_, index) => `<row r="${index + 1}" x="${padding}"><c r="A${index + 1}"><v>${index}</v></c></row>`).join("");
+    const read = await readDocument("export.xlsx", xlsxOf([{ name: "Export", xml: rows }], []));
+    expect(read).toMatchObject({ kind: "read", pageCount: 1 });
+    expect(read.kind === "read" && read.document.cut).toBe(true);
+    expect(segmentsOf(read)[0]?.text.startsWith("0\n1\n2\n")).toBe(true);
+  }, 30_000);
 
   it("refuses XML nested too deep", async () => {
     const deep = `${"<w:p>".repeat(300)}x${"</w:p>".repeat(300)}`;

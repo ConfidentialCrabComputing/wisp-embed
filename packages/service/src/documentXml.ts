@@ -28,11 +28,18 @@ export function localName(name: string): string {
  * Walks an XML part element by element with local names, the namespace
  * prefix dropped. It refuses a part nested deeper than 256 elements or
  * holding more than 4,000,000, so a hostile file cannot make it run long.
- * It stops at the next element once its caller is done.
+ * It stops at the next element once its caller is done. In a cut part, the
+ * elements still open at its end are not closed, so the row or cell that the
+ * cut splits is left out instead of read with part of its value.
  */
-export function walkXml(xml: string, handlers: XmlHandlers): void {
+export function walkXml(
+  xml: string,
+  handlers: XmlHandlers,
+  options: { cut?: boolean } = {},
+): void {
   let depth = 0;
   let elements = 0;
+  let ending = false;
   const parser = new Parser(
     {
       onopentag: (name, attributes) => {
@@ -47,15 +54,18 @@ export function walkXml(xml: string, handlers: XmlHandlers): void {
         handlers.open?.(localName(name), attributes);
       },
       ontext: (text) => handlers.text?.(text),
-      onclosetag: (name) => {
+      onclosetag: (name, implied) => {
         depth -= 1;
-        handlers.close?.(localName(name));
+        if (!(options.cut && ending && implied)) {
+          handlers.close?.(localName(name));
+        }
       },
     },
     { xmlMode: true, decodeEntities: true },
   );
   try {
     parser.write(xml);
+    ending = true;
     parser.end();
   } catch (error) {
     if (!(error instanceof WalkDone)) {
@@ -69,6 +79,28 @@ export function partText(
   path: string,
 ): string | undefined {
   return archive.read(path)?.toString("utf8");
+}
+
+export interface ContentText {
+  text: string;
+  cut: boolean;
+}
+
+/*
+ * The text of a content part (a sheet, a slide, the body of a Word file),
+ * only its start when the part unpacks past the archive's limits. A
+ * character that the cut splits is left out.
+ */
+export function contentText(
+  archive: ZipArchive,
+  path: string,
+): ContentText | undefined {
+  const part = archive.readStart(path);
+  if (!part) {
+    return undefined;
+  }
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+  return { text: decoder.decode(part.bytes, { stream: part.cut }), cut: part.cut };
 }
 
 export function resolvedPath(fromPart: string, target: string): string {

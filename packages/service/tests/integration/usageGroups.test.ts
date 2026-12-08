@@ -137,9 +137,9 @@ describe("usage groups", () => {
     };
     const period = { from: "2026-03-02", to: "2026-03-03" };
     const numberedIDs = (count: number, prefix: string) => Array.from({ length: count }, (_, index) => `${prefix}-${index}`);
-    expect(await refused(period)).toEqual([400, "invalidRequest", ["endUserIDs"]]);
-    expect(await refused({ ...period, endUserIDs: [], usageGroupIDs: [] })).toEqual([400, "invalidRequest", ["endUserIDs"]]);
-    expect(await refused({ ...period, endUserIDs: numberedIDs(60, "user"), usageGroupIDs: numberedIDs(41, "group") })).toEqual([400, "invalidRequest", ["endUserIDs"]]);
+    expect(await refused(period)).toEqual([400, "invalidRequest", [""]]);
+    expect(await refused({ ...period, endUserIDs: [], usageGroupIDs: [] })).toEqual([400, "invalidRequest", [""]]);
+    expect(await refused({ ...period, endUserIDs: numberedIDs(60, "user"), usageGroupIDs: numberedIDs(41, "group") })).toEqual([400, "invalidRequest", [""]]);
     expect(await refused({ ...period, usageGroupIDs: numberedIDs(101, "group") })).toEqual([400, "invalidRequest", ["usageGroupIDs"]]);
     expect(await refused({ ...period, endUserIDs: ["alice", "alice"] })).toEqual([400, "invalidRequest", ["endUserIDs"]]);
     expect(await refused({ ...period, usageGroupIDs: ["x".repeat(257)] })).toEqual([400, "invalidRequest", ["usageGroupIDs.0"]]);

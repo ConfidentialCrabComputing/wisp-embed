@@ -45,7 +45,7 @@ Stop and ask for anything below that the project does not already answer. Do not
 Each rule is a requirement for the guarantee. None is enforced by the service.
 
 1. **MUST NOT** put the API key (`wek_…`) or the enrollment private key in frontend code, a bundle, a public environment variable (`NEXT_PUBLIC_*`, `VITE_*`, `REACT_APP_*`), logs or the repository.
-2. **MUST** derive `endUserID` and every Prompt Variable on the backend from the authenticated session. **MUST NOT** read them from the request body, query string, headers or anything else the browser sends. The service trusts whatever End User ID the backend names; taking it from the browser lets any user read anyone's history.
+2. **MUST** derive `endUserID`, the `usageGroupID` if you use one, and every Prompt Variable on the backend from the authenticated session. **MUST NOT** read them from the request body, query string, headers or anything else the browser sends. The service trusts whatever End User ID the backend names; taking it from the browser lets any user read anyone's history.
 3. **MUST** show the End User a confirmation card before any Client Tool with a side effect (create, update, delete, send, pay, invite, share) runs. The card shows the call's actual arguments, not a summary written by the model. If the user declines, throw `ToolDeclined` and do nothing.
 4. **MUST** call the Organization's own API from Client Tool handlers as the signed-in user, so that API checks permissions on every call exactly as it does for the normal UI. **MUST NOT** treat the tool list, the prompt or the model as a permission check.
 5. **MUST NOT** put secrets, internal URLs, other users' data or confidential rules in the prompt template or Prompt Variables. Assume every End User can make the model repeat its whole prompt.
@@ -503,7 +503,7 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 | Import | What |
 |---|---|
 | `@usewisp/embed-server/enrollment` | `generateEnrollmentKeyPair()`, `enroll({ serviceURL, organizationID, privateKey, name? })`, `EnrollmentFailed` |
-| `@usewisp/embed-server/serverClient` | `createServerClient({ serviceURL, apiKey })` → `{ mintSessionToken({ assistantID, endUserID, promptVariables? }), request({ method, path, body? }), close() }`; `MintFailed` |
+| `@usewisp/embed-server/serverClient` | `createServerClient({ serviceURL, apiKey })` → `{ mintSessionToken({ assistantID, endUserID, usageGroupID?, promptVariables? }), request({ method, path, body? }), close() }`; `MintFailed` |
 | `@usewisp/embed-react/conversationProvider` | `ConversationProvider` props: `serviceURL`, `assistantID`, `getSessionToken`, `onMessage?`, `onStatusChange?`, `onError?` |
 | `@usewisp/embed-react/useConversation` | `status`, `message`, `retryAt`, `messages`, `reply`, `isReplying`, `capabilities`, `conversationID`, `startSession({ conversationID? })`, `sendUserMessage(text, { images?, documents? })`, `prepareDocument(file, name)`, `removeDocument(document)`, `sendContextualUpdate(text)`, `listConversations({ cursor? })`, `deleteConversation(id)`, `readImage(sequence, position)`, `getID()`, `endSession()` |
 | `@usewisp/embed-react/useConversationStatus` | `useConversationStatus()` → `{ status, message?, retryAt? }` |
@@ -559,6 +559,7 @@ Service URL: `https://api.embed.usewisp.io`.
 | `POST /v1/api-keys` `{ name, assistantIDs? }` | 201 with `key`, shown once. From a Member in the Console: 202 with `state: "pending"` and `pendingUntil`, and no `key`; 409 `tooManyPendingKeys` at 20 pending keys |
 | `DELETE /v1/api-keys/{keyID}` | 204; also deletes a pending key |
 | `GET /v1/usage` | `{ month, organization: { monthlyTokenLimit, usedTokens, remainingTokens }, assistants: [{ assistantID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds }] }` |
+| `POST /v1/usage/end-users` `{ from, to, granularity?, endUserIDs?, usageGroupIDs? }` | The usage of the named End Users and usage groups, per bucket, Assistant and model |
 | `PUT /v1/assistants/{assistantID}/knowledge-base/files/{fileID}` `{ name, mediaType, content }` | 202 with the file in state `indexing`; 200 for a `fileID` already stored. 415 `unsupportedFormat`, 413 `fileTooLarge`, 409 `knowledgeBaseFull` |
 | `GET /v1/assistants/{assistantID}/knowledge-base` | `{ revision, files: [{ fileID, name, mediaType, bytes, state, passageCount, createdAt, updatedAt }] }` |
 | `DELETE /v1/assistants/{assistantID}/knowledge-base/files/{fileID}` | 204 |

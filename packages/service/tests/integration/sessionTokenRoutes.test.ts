@@ -34,7 +34,7 @@ describe("minting a Session Token", () => {
     expect((await turn(minted.token)).status).toBe(200);
   });
 
-  it("refuses long or ill-formed End User and usage group ids, undeclared variables and variables over 8 KB", async () => {
+  it("refuses long or ill-formed End User and usage group IDs, undeclared variables and variables over 8 KB", async () => {
     const mint = (body: unknown) => call(stack.service.url, "POST", sessionTokenPath(stack.assistant.assistantID), { key: stack.key, body });
     expect((await mint({ endUserID: "😀".repeat(256) })).status).toBe(201);
     expect((await mint({ endUserID: "user", usageGroupID: "😀".repeat(256) })).status).toBe(201);

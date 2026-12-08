@@ -250,9 +250,9 @@ So a database row cannot be forged, moved to another Organization or widened wit
 
 The Organization's backend mints a Session Token for one End User of one Assistant with `createServerClient({serviceURL, apiKey, verification}).mintSessionToken({assistantID, endUserID, promptVariables})` from `@usewisp/embed-server/serverClient` (or the route above), and hands only the token to its browser. The browser SDK takes a callback that fetches one, never an API key.
 
-- **Format:** the token is opaque, `wst_` + AES-256-GCM over the Organization, Assistant, End User id, usage group id when the backend gives one, Prompt Variables, issue and expiry times. The key is derived from `ROOT_KEY` for this purpose alone. It lives 15 minutes and is checked without the database.
+- **Format:** the token is opaque, `wst_` + AES-256-GCM over the Organization, Assistant, End User ID, usage group ID when the backend gives one, Prompt Variables, issue and expiry times. The key is derived from `ROOT_KEY` for this purpose alone. It lives 15 minutes and is checked without the database.
 - **Minting:**
-  - The End User id, and the optional usage group id, are 1 to 256 characters of well-formed Unicode, so no two ids share a hash.
+  - The End User ID, and the optional usage group ID, are 1 to 256 characters of well-formed Unicode, so no two IDs share a hash.
   - Prompt Variables are strings, every name declared by the template, at most 8 KB as serialized JSON.
   - Refusals never repeat a value.
 - **Trust assumption (MVP):** an API key mints for any End User id it names. The Organization's backend can therefore act as any of its End Users. Proving the End User's identity to Wisp needs a design the PRD does not have.

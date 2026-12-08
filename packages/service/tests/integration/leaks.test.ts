@@ -139,7 +139,7 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     }
   });
 
-  it("keeps Session Tokens, End User and usage group ids and Prompt Variables out of outputs, URLs and headers", async () => {
+  it("keeps Session Tokens, End User and usage group IDs and Prompt Variables out of outputs, URLs and headers", async () => {
     const endUserMarker = "MARKER-END-USER-31ab";
     const groupMarker = "MARKER-USAGE-GROUP-8c4d";
     const variableName = "markerVariable7f2c";

@@ -46,7 +46,6 @@ export const endUserReportSchema = withPeriodRules(
   const named = request.endUserIDs.length + request.usageGroupIDs.length;
   return named >= 1 && named <= maxRequestedIDs;
 }, {
-  path: ["endUserIDs"],
   message: `The request names 1 to ${maxRequestedIDs} End User and usage group IDs in all`,
   ...fieldsValid,
 });

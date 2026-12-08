@@ -39,7 +39,7 @@ describe("turn events", () => {
     expect(turnEventSchema.parse({ seq: 1, kind: "text.delta", text: "a", extra: true })).toEqual({ seq: 1, kind: "text.delta", text: "a" });
     expect(turnEventSchema.parse({ seq: 2, kind: "turn.completed" })).toEqual({ seq: 2, kind: "turn.completed" });
     expect(turnEventSchema.parse({ seq: 3, kind: "turn.failed", failure: { reason: "modelMismatch" } }).kind).toBe("turn.failed");
-    expect(turnEventSchema.safeParse({ seq: 3, kind: "turn.failed", failure: { reason: "other" } }).success).toBe(false);
+    expect(turnEventSchema.parse({ seq: 3, kind: "turn.failed", failure: { reason: "other" } })).toMatchObject({ failure: { reason: "modelFailed" } });
     expect(turnEventSchema.safeParse({ seq: 0, kind: "turn.completed" }).success).toBe(false);
   });
 
@@ -47,7 +47,7 @@ describe("turn events", () => {
     const call = { seq: 2, kind: "tool.call", callID: "c", name: "getBalance", arguments: { currency: "EUR" } };
     expect(turnEventSchema.parse(call)).toEqual(call);
     expect(turnEventSchema.parse({ ...call, arguments: {}, problem: "unknownTool" })).toMatchObject({ problem: "unknownTool" });
-    expect(turnEventSchema.safeParse({ ...call, problem: "other" }).success).toBe(false);
+    expect(turnEventSchema.parse({ ...call, problem: "other" })).toMatchObject({ problem: "invalidArguments" });
     expect(turnEventSchema.parse({ ...call, problem: "invalidArguments", violations: ["/currency must be string"] })).toMatchObject({ violations: ["/currency must be string"] });
     expect(turnEventSchema.safeParse({ ...call, problem: "invalidArguments", violations: Array.from({ length: 11 }, () => "x") }).success).toBe(false);
     expect(turnEventSchema.safeParse({ ...call, problem: "invalidArguments", violations: ["x".repeat(300)] }).success).toBe(true);
@@ -57,6 +57,14 @@ describe("turn events", () => {
     expect(turnEventSchema.parse({ seq: 3, kind: "turn.toolResultsRequired" })).toEqual({ seq: 3, kind: "turn.toolResultsRequired" });
     expect(turnEventSchema.parse({ ...call, timeoutSeconds: 120 })).toMatchObject({ timeoutSeconds: 120 });
     expect(turnEventSchema.safeParse({ ...call, timeoutSeconds: 121 }).success).toBe(false);
+  });
+
+  it("maps values a newer service adds to known ones", () => {
+    const call = { seq: 2, kind: "tool.call", callID: "c", name: "getBalance", arguments: {} };
+    expect(turnEventSchema.parse({ seq: 3, kind: "turn.failed", failure: { reason: "brandNew" } })).toMatchObject({ failure: { reason: "modelFailed" } });
+    expect(turnEventSchema.parse({ seq: 1, kind: "turn.limit", scope: "brandNew", retryAt: "2026-12-01T00:00:00.000Z" })).toMatchObject({ scope: "endUserDay" });
+    expect(turnEventSchema.parse({ ...call, problem: "brandNew" })).toMatchObject({ problem: "invalidArguments" });
+    expect(turnEventSchema.parse(call)).not.toHaveProperty("problem");
   });
 
   it("keeps the Assistant id a single path segment", () => {

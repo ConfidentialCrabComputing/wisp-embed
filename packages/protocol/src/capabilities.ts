@@ -5,7 +5,7 @@ export const capabilitiesSchema = z.object({
   maxMessageBytes: z.int().positive(),
   images: z.object({
     readable: z.boolean(),
-    mediaTypes: z.array(imageMediaTypeSchema),
+    mediaTypes: z.array(z.string()).transform((types) => types.flatMap((type) => imageMediaTypeSchema.safeParse(type).data ?? [])),
     maxImageBytes: z.int().nonnegative(),
     maxImagesPerMessage: z.int().nonnegative(),
   }),

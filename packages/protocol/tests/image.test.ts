@@ -132,5 +132,6 @@ describe("images in the protocol", () => {
     expect(capabilitiesPath("a/b")).toBe("/v1/assistants/a%2Fb/capabilities");
     const capabilities = { maxMessageBytes: 16_384, images: { readable: false, mediaTypes: ["image/png"], maxImageBytes: 2_097_152, maxImagesPerMessage: 0 }, dictation: false };
     expect(capabilitiesSchema.safeParse(capabilities).success).toBe(true);
+    expect(capabilitiesSchema.parse({ ...capabilities, images: { ...capabilities.images, mediaTypes: ["image/png", "image/heic"] } }).images.mediaTypes).toEqual(["image/png"]);
   });
 });

@@ -30,6 +30,10 @@ export const toolCallSchema = z.object({
 
 export type ToolCall = z.infer<typeof toolCallSchema>;
 
+export const receivedToolCallSchema = toolCallSchema.extend({
+  problem: z.enum(toolCallProblems).optional().catch("invalidArguments"),
+});
+
 export const toolResultSchema = z.strictObject({ callID: callIDSchema, outcome: toolOutcomeSchema });
 
 export type ToolResult = z.infer<typeof toolResultSchema>;
@@ -81,17 +85,17 @@ const textDeltaSchema = z.object({ ...sequenced, kind: z.literal("text.delta"), 
 
 const turnCompletedSchema = z.object({ ...sequenced, kind: z.literal("turn.completed") });
 
-const toolCallEventSchema = z.object({ ...sequenced, kind: z.literal("tool.call"), ...toolCallSchema.shape });
+const toolCallEventSchema = z.object({ ...sequenced, kind: z.literal("tool.call"), ...receivedToolCallSchema.shape });
 
 const toolResultsRequiredSchema = z.object({ ...sequenced, kind: z.literal("turn.toolResultsRequired") });
 
 const turnFailedSchema = z.object({
   ...sequenced,
   kind: z.literal("turn.failed"),
-  failure: z.object({ reason: z.enum(streamFailureReasons) }),
+  failure: z.object({ reason: z.enum(streamFailureReasons).catch("modelFailed") }),
 });
 
-const turnLimitSchema = z.object({ ...sequenced, kind: z.literal("turn.limit"), scope: z.enum(limitScopes), retryAt: z.iso.datetime() });
+const turnLimitSchema = z.object({ ...sequenced, kind: z.literal("turn.limit"), scope: z.enum(limitScopes).catch("endUserDay"), retryAt: z.iso.datetime() });
 
 export const turnEventSchema = z.discriminatedUnion("kind", [turnStartedSchema, textDeltaSchema, toolCallEventSchema, turnCompletedSchema, toolResultsRequiredSchema, turnFailedSchema, turnLimitSchema]);
 

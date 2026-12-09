@@ -51,7 +51,12 @@ if (!publishableKey || !serviceURL || !root) {
 
 createRoot(root).render(
   <StrictMode>
-    <ClerkProvider publishableKey={publishableKey} appearance={clerkAppearance}>
+    <ClerkProvider
+      publishableKey={publishableKey}
+      appearance={clerkAppearance}
+      signInUrl="/"
+      signUpUrl="/"
+    >
       <Console
         serviceURL={serviceURL}
         operatorOrganizationID={operatorOrganizationID}

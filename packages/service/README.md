@@ -463,7 +463,7 @@ The service calls wisp-proxy only while the proxy's attestation is verified, wit
   - An authentic token loads the Assistant (404 once it is deleted) only during its life and for five minutes after.
   - Older ones are refused without any database lookup.
 - **Origins:** an outer request with an `Origin` must come from one of the Assistant's `allowedOrigins`, exactly, otherwise 403 `originNotAllowed` (`null` included). A request without `Origin` comes from a script, not a browser, and is accepted.
-- **Required usage group:** while the Organization requires a usage group, a token without one gets 403 `usageGroupRequired` on every browser request, even a token minted before the rule.
+- **Required usage group:** while the Organization requires a usage group, a token without one gets 401 `tokenExpired` on every browser request, even a token minted before the rule, so the browser SDK renews it.
 - **Tokens in transit:** the largest valid token is about 13 KB; it travels sealed in the frame, so neither a gateway nor its access logs see it.
 - Each Turn reads the Assistant's current document, so a saved change applies from the next Turn.
 - **Model and provider:** the service pins the model to one evaluated provider at a time (`<provider>:fixed:<model>`), in catalogue order. It moves on to the next provider only when the proxy is unreachable or answers 5xx before the stream starts. Each attempt gets its own `STALL_TIMEOUT_MS`, and an attempt that stays silent longer ends the Turn. The proxy's `metadata` event must name exactly that provider and model, or the Turn fails, so no prompt ever reaches a pair that was not evaluated.

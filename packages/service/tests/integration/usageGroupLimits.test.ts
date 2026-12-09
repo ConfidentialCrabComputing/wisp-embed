@@ -178,10 +178,28 @@ describe("a required usage group", () => {
     expect([refusal.status, refusal.body.issues?.map((issue) => issue.path)]).toEqual([400, ["usageGroupID"]]);
     expect((await mint("cabinet-b")).status).toBe(201);
     const stale = await listed(before);
-    expect([stale.status, stale.body.error]).toEqual([403, "usageGroupRequired"]);
+    expect([stale.status, stale.body.error]).toEqual([401, "tokenExpired"]);
     expect((await listed(grouped)).status).toBe(200);
     expect((await policy({ defaultMonthlyTokenLimit: null, required: false })).status).toBe(200);
     expect((await listed(before)).status).toBe(200);
+  });
+
+  it("makes the browser SDK renew a token minted before without a group, once", async () => {
+    const assistantID = stack.assistant.assistantID;
+    const token: { usageGroupID?: string } = {};
+    let mints = 0;
+    const getSessionToken = () => {
+      mints += 1;
+      return mintSessionToken({ serviceURL: stack.service.url, apiKey: stack.key, assistantID, endUserID, usageGroupID: token.usageGroupID, promptVariables: { plan: "pro" } });
+    };
+    const client = createAssistantClient({ verification: "off", serviceURL: stack.service.url, assistantID, getSessionToken });
+    clients.push(client);
+    await client.listConversations();
+    expect((await policy({ defaultMonthlyTokenLimit: null, required: true })).status).toBe(200);
+    token.usageGroupID = "cabinet-a";
+    await client.listConversations();
+    expect(mints).toBe(2);
+    expect((await policy({ defaultMonthlyTokenLimit: null, required: false })).status).toBe(200);
   });
 });
 

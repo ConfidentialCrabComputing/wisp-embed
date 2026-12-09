@@ -98,6 +98,7 @@ describe("the database schema", () => {
       "knowledge_files",
       "organization_passkeys",
       "organizations",
+      "usage_group_limits",
       "usage_holds",
       "usage_records",
     ]);

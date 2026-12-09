@@ -92,7 +92,7 @@ describe("the Console sidebar", () => {
     const nav = within(screen.getByRole("navigation", { name: "Console" }));
     expect(
       nav.getAllByRole("button").map((button) => button.textContent),
-    ).toEqual(["Assistants", "API keys", "Usage", "Members", "Enrollment key"]);
+    ).toEqual(["Assistants", "API keys", "Usage", "Usage groups", "Members", "Enrollment key"]);
     expect(screen.getByRole("button", { name: /Northwind/ })).toBeTruthy();
   });
 

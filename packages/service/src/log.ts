@@ -33,6 +33,7 @@ export type Outcome =
   | "forbidden"
   | "tokenExpired"
   | "originNotAllowed"
+  | "usageGroupRequired"
   | "conversationNotFound"
   | "imageNotFound"
   | "turnInProgress"

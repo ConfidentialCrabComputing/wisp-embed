@@ -36,11 +36,15 @@ function withPeriodRules<Schema extends z.ZodType<{ from: string; to: string; gr
 
 export const reportPeriodSchema = withPeriodRules(z.object(periodShape));
 
+export function usageGroupIDList(minimum: number) {
+  return z.array(usageGroupIDSchema).min(minimum).max(maxRequestedIDs).refine(isUnique, { message: "A usage group ID is listed twice" });
+}
+
 export const endUserReportSchema = withPeriodRules(
   z.strictObject({
     ...periodShape,
     endUserIDs: z.array(endUserIDSchema).max(maxRequestedIDs).refine(isUnique, { message: "An End User ID is listed twice" }).default([]),
-    usageGroupIDs: z.array(usageGroupIDSchema).max(maxRequestedIDs).refine(isUnique, { message: "A usage group ID is listed twice" }).default([]),
+    usageGroupIDs: usageGroupIDList(0).default([]),
   }),
 ).refine((request) => {
   const named = request.endUserIDs.length + request.usageGroupIDs.length;
@@ -49,6 +53,8 @@ export const endUserReportSchema = withPeriodRules(
   message: `The request names 1 to ${maxRequestedIDs} End User and usage group IDs in all`,
   ...fieldsValid,
 });
+
+export const usageGroupReportSchema = withPeriodRules(z.strictObject({ ...periodShape, usageGroupIDs: usageGroupIDList(1) }));
 
 export type ReportPeriod = z.output<typeof reportPeriodSchema>;
 

@@ -132,7 +132,7 @@ async function lockOrInsert(client: Queryable, scope: ConversationScope, convers
  * back. An opening left without an outcome, by a Turn that stopped, does not
  * stop the next one.
  */
-export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
+export async function acceptTurn(pool: pg.Pool, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
   try {
     return await inTransaction(pool, (client) => openTurn(client, scope, conversationID, input, settings));
   } catch (error) {
@@ -143,7 +143,7 @@ export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conver
   }
 }
 
-async function openTurn(client: Queryable, scope: ConversationScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
+async function openTurn(client: Queryable, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
   const locked = await lockOrInsert(client, scope, conversationID, input);
   if (!locked) {
     return { state: "notFound" };
@@ -155,7 +155,7 @@ async function openTurn(client: Queryable, scope: ConversationScope, conversatio
   return acceptance;
 }
 
-async function openLocked(client: Queryable, scope: ConversationScope, conversationID: string, input: TurnInput, settings: TurnSettings, locked: LockedConversation): Promise<Acceptance> {
+async function openLocked(client: Queryable, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings, locked: LockedConversation): Promise<Acceptance> {
   const titleContext = { ...scope, conversationID };
   let title = locked.title;
   if (openTitle(titleContext, locked.title).state === "untitled" && input.kind === "message") {

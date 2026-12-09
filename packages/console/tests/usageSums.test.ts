@@ -61,16 +61,6 @@ describe("usage buckets", () => {
       from: "2026-02-01",
       to: "2026-02-03",
       granularity: "day",
-      organization: {
-        inputTokens: 157,
-        cachedInputTokens: 0,
-        outputTokens: 0,
-        dictatedSeconds: 0,
-        records: 3,
-        estimatedRecords: 0,
-        unpricedRecords: 0,
-        costUSD: 0.75,
-      },
       rows: [
         row("2026-02-02", 100, 0.5),
         row("2026-02-02", 50, 0.25),

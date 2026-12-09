@@ -13,7 +13,7 @@ import type { Admission } from "./browserAccess.js";
 import type { Catalogue } from "./catalogue.js";
 import { conversationExists } from "./conversations.js";
 import type { StoredEntry } from "./conversations.js";
-import type { ConversationScope } from "./entryCodec.js";
+import type { UsageScope } from "./usageLedger.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
 import { base64Length, checkedImages } from "./imageCheck.js";
@@ -125,7 +125,7 @@ type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance
  * noted running before anything is stored, then accepted; any refusal or
  * failure of the acceptance drops that note, and only that one.
  */
-async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: ConversationScope, conversationID: string, input: TurnInput, settings: (note: RunningNote) => TurnSettings): Promise<Admitted> {
+async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScope, conversationID: string, input: TurnInput, settings: (note: RunningNote) => TurnSettings): Promise<Admitted> {
   const key = runningKey(scope, conversationID);
   const creates = input.createsConversation && input.kind === "message";
   return runningTurns.exclusive(key, async (): Promise<Admitted> => {

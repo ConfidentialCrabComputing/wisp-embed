@@ -8,6 +8,7 @@ import type { AppContext, Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
 import { verifySessionToken } from "./sessionTokens.js";
 import type { SessionTokenClaims } from "./sessionTokens.js";
+import { readUsageGroupPolicy } from "./usageGroupLimits.js";
 import { usageScope } from "./usageLedger.js";
 import type { UsageScope } from "./usageLedger.js";
 
@@ -29,7 +30,8 @@ function presentedToken(context: AppContext): string {
  * Admits a browser request with a Session Token. The token is checked first,
  * without the database; only an authentic token for this path's Assistant
  * loads the Assistant, whose allowed origins then decide on the origin the
- * channel passed in from the outer request.
+ * channel passed in from the outer request. A token without a usage group is
+ * refused once its Organization requires one, even if it was minted before.
  */
 export function requireSessionToken(http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring }): MiddlewareHandler<Environment> {
   return async (context, next) => {
@@ -51,6 +53,9 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
     }
     if (verification.state === "expired") {
       return http.fail(context, 401, tokenExpired);
+    }
+    if (claims.usageGroupID === undefined && (await readUsageGroupPolicy(dependencies.pool, claims.organizationID)).required) {
+      return http.fail(context, 403, "usageGroupRequired");
     }
     context.set("admission", { claims, assistant, scope: usageScope(dependencies.keyring, claims) });
     await next();

@@ -15,12 +15,12 @@ import { RefreshProvider } from "../src/refresh.js";
 import {
   monthOptions,
   monthPeriod,
-  periodDates,
   recentMonths,
   reportPeriod,
-  UsageScreen,
   yearOptions,
-} from "../src/usageScreen.js";
+} from "../src/usageReportPanel.js";
+import { periodDates } from "../src/usageReportTables.js";
+import { UsageScreen } from "../src/usageScreen.js";
 import { bucketLabel } from "../src/usageSums.js";
 import { assistant, deferred, fakeClient, json, models } from "./fixtures.js";
 import type { Answer, FakeClient } from "./fixtures.js";

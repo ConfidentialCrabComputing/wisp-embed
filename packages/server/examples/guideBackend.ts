@@ -93,6 +93,29 @@ export async function readGroupUsage(server: ServerClient, usageGroupIDs: string
   return call<EndUserUsageReport>(server, { method: "POST", path: "/v1/usage/end-users", body: { from, to, granularity: "month", usageGroupIDs } }, 200);
 }
 
+export interface UsageGroupState {
+  usageGroupID: string;
+  monthlyTokenLimit: number | null;
+  limitSource: "group" | "default" | "none";
+  usedTokens: number;
+  heldTokens: number;
+  remainingTokens: number | null;
+}
+
+export async function setUsageGroupPolicy(server: ServerClient, defaultMonthlyTokenLimit: number | null, required: boolean): Promise<void> {
+  await call(server, { method: "PUT", path: "/v1/usage-groups/policy", body: { defaultMonthlyTokenLimit, required } }, 200);
+}
+
+export async function setUsageGroupLimit(server: ServerClient, usageGroupID: string, monthlyTokenLimit: number | null): Promise<UsageGroupState[]> {
+  const answer = await call<{ month: string; groups: UsageGroupState[] }>(server, { method: "PUT", path: "/v1/usage-groups/limit", body: { usageGroupID, monthlyTokenLimit } }, 200);
+  return answer.groups;
+}
+
+export async function readUsageGroups(server: ServerClient, usageGroupIDs: string[]): Promise<UsageGroupState[]> {
+  const answer = await call<{ month: string; groups: UsageGroupState[] }>(server, { method: "POST", path: "/v1/usage-groups/read", body: { usageGroupIDs } }, 200);
+  return answer.groups;
+}
+
 export async function createRestrictedKey(server: ServerClient, name: string, assistantIDs: string[]): Promise<{ keyID: string; key: string }> {
   return call<{ keyID: string; key: string }>(server, { method: "POST", path: "/v1/api-keys", body: { name, assistantIDs } }, 201);
 }

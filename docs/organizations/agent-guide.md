@@ -492,7 +492,7 @@ export async function eraseEndUser(server: ServerClient, assistantIDs: string[],
 }
 ```
 
-A send that meets a limit resolves `{ status: "limit", scope, retryAt }`, with `scope` being `endUserDay`, `organizationMonth` or `concurrentTurns`.
+A send that meets a limit resolves `{ status: "limit", scope, retryAt }`, with `scope` being `endUserDay`, `organizationMonth`, `usageGroupMonth` or `concurrentTurns`.
 
 ## Reference
 
@@ -560,6 +560,9 @@ Service URL: `https://api.embed.usewisp.io`.
 | `DELETE /v1/api-keys/{keyID}` | 204; also deletes a pending key |
 | `GET /v1/usage` | `{ month, organization: { monthlyTokenLimit, usedTokens, remainingTokens }, assistants: [{ assistantID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds }] }` |
 | `POST /v1/usage/end-users` `{ from, to, granularity?, endUserIDs?, usageGroupIDs? }` | The usage of the named End Users and usage groups, per bucket, Assistant and model |
+| `PUT /v1/usage-groups/policy` `{ defaultMonthlyTokenLimit, required }` | The default monthly token limit of every usage group (`null` for none), and whether a mint needs a `usageGroupID` |
+| `PUT /v1/usage-groups/limit` `{ usageGroupID, monthlyTokenLimit }` | The monthly token limit of one group; `null` gives it back the default |
+| `POST /v1/usage-groups/read` `{ usageGroupIDs }` | Each group's limit, `usedTokens`, `heldTokens` and `remainingTokens` this UTC month |
 | `PUT /v1/assistants/{assistantID}/knowledge-base/files/{fileID}` `{ name, mediaType, content }` | 202 with the file in state `indexing`; 200 for a `fileID` already stored. 415 `unsupportedFormat`, 413 `fileTooLarge`, 409 `knowledgeBaseFull` |
 | `GET /v1/assistants/{assistantID}/knowledge-base` | `{ revision, files: [{ fileID, name, mediaType, bytes, state, passageCount, createdAt, updatedAt }] }` |
 | `DELETE /v1/assistants/{assistantID}/knowledge-base/files/{fileID}` | 204 |

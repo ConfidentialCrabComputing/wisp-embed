@@ -14,6 +14,8 @@ import type {
   Issue,
   Model,
 } from "./assistantForm.js";
+import { usageGroupsAPI } from "./usageGroupsAPI.js";
+import type { UsageGroupsAPI } from "./usageGroupsAPI.js";
 
 export type Outcome<T> =
   | { kind: "ok"; value: T }
@@ -113,7 +115,7 @@ export interface WispOrganization {
   hasPasskeys: boolean;
 }
 
-export interface ManagementAPI {
+export interface ManagementAPI extends UsageGroupsAPI {
   listAssistants: () => Promise<Outcome<Assistant[]>>;
   readAssistant: (assistantID: string) => Promise<Outcome<Assistant>>;
   listModels: () => Promise<Outcome<Model[]>>;
@@ -338,5 +340,6 @@ export function createManagementAPI(
         { method: "POST", path: copilotSessionTokenPath, body: {} },
         (body) => sessionTokenSchema.parse(body),
       ),
+    ...usageGroupsAPI(call),
   };
 }

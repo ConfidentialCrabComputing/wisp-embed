@@ -1,15 +1,16 @@
 ---
-description: "The three usage limits, what counts as usage, what happens when a limit is reached, and how to read your usage and its cost per day."
+description: "The usage limits, what counts as usage, what happens when a limit is reached, and how to read your usage and its cost per day."
 sidebar_label: "Usage and limits"
 ---
 
 # Usage and limits
 
-Usage is counted in tokens: the text that goes to the model and the text that comes back. Three limits bound it.
+Usage is counted in tokens: the text that goes to the model and the text that comes back. These limits bound it.
 
 | Limit | Who sets it | Resets |
 |---|---|---|
 | **Monthly tokens of the Organization** | Wisp, when it approves the Organization. Ask Wisp to change it | At the start of each UTC month |
+| **Monthly tokens of a usage group** | You, for every group and for one group. See [Limit usage groups](#limit-usage-groups) | At the start of each UTC month |
 | **Tokens per End User per day** | You, on each Assistant | At UTC midnight |
 | **Concurrent Turns per End User** | You, on each Assistant | When a running Turn ends |
 
@@ -31,6 +32,7 @@ The refused message is not stored and uses no tokens. The send resolves with `{ 
 |---|---|---|
 | `endUserDay` | Tokens per End User per day | The next UTC midnight |
 | `organizationMonth` | The Organization's monthly tokens | The start of the next UTC month |
+| `usageGroupMonth` | The monthly tokens of the token's usage group | The start of the next UTC month |
 | `concurrentTurns` | Concurrent Turns per End User | Five seconds later |
 
 Tell the End User when to come back, and disable Send until `retryAt`. For `organizationMonth`, every user of every Assistant is stopped: watch your usage so that it does not happen.
@@ -121,7 +123,52 @@ export async function readGroupUsage(server: ServerClient, usageGroupIDs: string
 - When you name an End User and their group, a Turn of that End User counts in both rows.
 - Usage counted before its tokens had a group is in no group.
 - The service hashes your IDs as it does when it mints a token, and compares the hashes. No hash, and no ID that you did not name, leaves the service.
-- A restricted key sees the rows of its own Assistants. A Member cannot use this route, because the Console never handles End User IDs.
+- A restricted key sees the rows of its own Assistants. A Member cannot use this route, because the Console never handles End User IDs. `POST /v1/usage-groups/report` takes `{ from, to, granularity?, usageGroupIDs }` and gives the same rows for groups only, to API keys and Members.
+
+## Limit usage groups
+
+A [usage group](session-tokens.md#usage-groups) is often one customer of yours: an account whose members are End Users. Its limit counts the tokens of the group on every Assistant of the Organization, for the UTC month.
+
+- **The default limit** applies to each group that has no limit of its own. Without a default, such a group has no limit of its own, and only the Organization's limit applies.
+- **The limit of one group** replaces the default for that group. Set it to follow the plan of the customer.
+- **0** refuses every Turn of the group. Use it to stop a customer that does not pay.
+- **A token without a usage group** has no group limit. To refuse such tokens, require a usage group: the service then refuses to mint a token without one (400 with `issues` on `usageGroupID`), and refuses a token made before without one (403 `usageGroupRequired`).
+- The check counts the tokens used this month and the tokens held by the Turns that run now. A Turn starts when the total is under the limit, so its own tokens can take the group past the limit. The next Turn is refused.
+- A change takes effect at the next Turn.
+
+```ts
+export interface UsageGroupState {
+  usageGroupID: string;
+  monthlyTokenLimit: number | null;
+  limitSource: "group" | "default" | "none";
+  usedTokens: number;
+  heldTokens: number;
+  remainingTokens: number | null;
+}
+
+export async function setUsageGroupPolicy(server: ServerClient, defaultMonthlyTokenLimit: number | null, required: boolean): Promise<void> {
+  await call(server, { method: "PUT", path: "/v1/usage-groups/policy", body: { defaultMonthlyTokenLimit, required } }, 200);
+}
+
+export async function setUsageGroupLimit(server: ServerClient, usageGroupID: string, monthlyTokenLimit: number | null): Promise<UsageGroupState[]> {
+  const answer = await call<{ month: string; groups: UsageGroupState[] }>(server, { method: "PUT", path: "/v1/usage-groups/limit", body: { usageGroupID, monthlyTokenLimit } }, 200);
+  return answer.groups;
+}
+
+export async function readUsageGroups(server: ServerClient, usageGroupIDs: string[]): Promise<UsageGroupState[]> {
+  const answer = await call<{ month: string; groups: UsageGroupState[] }>(server, { method: "POST", path: "/v1/usage-groups/read", body: { usageGroupIDs } }, 200);
+  return answer.groups;
+}
+```
+
+- `GET /v1/usage-groups/policy` gives `{ defaultMonthlyTokenLimit, required }`. `PUT` sets both. A limit is a whole number from 0 to 1,000,000,000,000, or `null` for none.
+- `PUT /v1/usage-groups/limit` sets the limit of one group, or removes it with `null` so that the default applies again. It answers like `read` for that group.
+- `POST /v1/usage-groups/read` takes 1 to 100 IDs, each once, and gives their state in the order of your IDs, with the UTC `month`. `usedTokens` counts the settled tokens of the month and `heldTokens` the tokens of the Turns that run now. `remainingTokens` is the limit less both, or `null` without a limit.
+- The group ID always goes in the body, never in the URL. The service keeps only its keyed hash, so it cannot list your groups: keep the list on your side.
+- A restricted key cannot use these routes, except `GET /v1/usage-groups/policy`, because a group spans Assistants. Every approved Member can use them in the Console.
+- An older browser SDK does not know `usageGroupMonth` and reports a `protocolError`. Deploy your pages with the current SDK before you set a group limit.
+
+**In the Console.** The **Usage groups** screen sets the default limit and whether a usage group is required. Write the exact ID of a group to see its limit, its used and remaining tokens this month, and its usage per hour, day, week or month. You can set its own limit there, or give it back the default.
 
 ## Prices
 

@@ -3,6 +3,8 @@ import { formatCost } from "./usageCost.js";
 
 export type ReportRow = UsageReport["rows"][number];
 
+export type PeriodRows = UsagePeriod & { rows: ReportRow[] };
+
 export type Granularity = UsagePeriod["granularity"];
 
 export interface UsageSum {
@@ -169,7 +171,7 @@ export function sumBy(
   return [...sums.values()];
 }
 
-export function bucketSums(report: UsageReport): UsageSum[] {
+export function bucketSums(report: PeriodRows): UsageSum[] {
   const sums = new Map<string, UsageSum>();
   for (const key of bucketKeys(report)) {
     sums.set(key, {

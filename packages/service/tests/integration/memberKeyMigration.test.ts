@@ -123,7 +123,7 @@ describe("migration 017 on an Organization with a full-access key from its backe
     const backendKey = await insertKey(verifierKey, organizationID, null);
     const memberKey = await insertKey(verifierKey, organizationID, Buffer.from("sealed-creator"));
     expect(await keyCount(organizationID)).toBe(2);
-    expect(await migrate(databaseURL)).toEqual(["017_key_approval.sql", "018_organization_requests.sql", "019_passkeys.sql", "020_documents.sql", "021_usage_groups.sql"]);
+    expect(await migrate(databaseURL)).toEqual(["017_key_approval.sql", "018_organization_requests.sql", "019_passkeys.sql", "020_documents.sql", "021_usage_groups.sql", "022_usage_group_limits.sql"]);
     expect(await authenticate(database, verifierKey, memberKey)).toBeUndefined();
     expect(await authenticate(database, verifierKey, backendKey)).toMatchObject({ credential: "apiKey", organizationID, assistantIDs: null });
     expect(await keyCount(organizationID)).toBe(1);

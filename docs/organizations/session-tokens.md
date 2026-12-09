@@ -51,6 +51,7 @@ server.mintSessionToken({ assistantID, endUserID: user.userID, usageGroupID: use
 - The service stores only a keyed hash of the group, never the ID itself. The same ID in two Organizations gives unrelated hashes.
 - A new group applies from the next token on. Usage that is already counted stays under the group it had.
 - Read the usage of a group with [`POST /v1/usage/end-users`](usage-and-limits.md#read-the-usage-of-end-users-and-usage-groups).
+- Limit the monthly tokens of each group, and require a group on every token, with [the usage group limits](usage-and-limits.md#limit-usage-groups). While a group is required, a mint without `usageGroupID` is refused with 400.
 
 ## Good to know
 

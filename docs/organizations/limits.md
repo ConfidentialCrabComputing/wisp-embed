@@ -61,6 +61,7 @@ See [Documents](documents.md).
 |---|---|
 | Lifetime | 15 minutes. The SDK renews it 2 minutes before it expires |
 | End User ID | 1 to 256 characters |
+| Usage group ID | 1 to 256 characters |
 | Prompt Variables of one token | 8 KB together |
 
 ## Assistants

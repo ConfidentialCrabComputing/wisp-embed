@@ -14,6 +14,7 @@ The Console at `https://embed.usewisp.io` is where your team configures the Orga
 | **Assistants** | Create an Assistant and edit it: name, model, prompt template, Client Tools, limits, retention, allowed origins and dictation. The editor also holds the Assistant's Knowledge Base. See [Assistants](assistants.md) and [Knowledge Base](knowledge-base.md) |
 | **API keys** | See every key with its reach, state, creator and last use. Request a key, approve a request, and revoke a key. See [API keys](api-keys.md) |
 | **Usage** | The Organization's monthly limit, with this month's used and remaining tokens. A chart of the tokens or estimated cost per hour, day, week or month, and a table of the tokens, dictated seconds and estimated cost per Assistant and model. Hours, days and weeks cover a chosen month; months cover a chosen year. See [Usage and limits](usage-and-limits.md) |
+| **Usage groups** | The default monthly limit of every usage group and whether a Session Token needs one. Write a group's exact ID to see its limit, its used and remaining tokens this month and its usage chart, and to set its own limit. See [Limit usage groups](usage-and-limits.md#limit-usage-groups) |
 | **Members** | Invite people, approve them, and remove them. See [Members and passkeys](members.md) |
 | **Enrollment key** | Add or remove passkeys, set the recovery key, and replace the enrollment key. See [Lost or leaked keys](key-recovery.md) |
 

@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
-import type { UsageReport } from "./managementAPI.js";
 import {
   bucketLabel,
   bucketSums,
@@ -9,7 +8,7 @@ import {
   count,
   seconds,
 } from "./usageSums.js";
-import type { Granularity, UsageSum } from "./usageSums.js";
+import type { Granularity, PeriodRows, UsageSum } from "./usageSums.js";
 
 type ChartValue = "tokens" | "costUSD";
 
@@ -72,7 +71,7 @@ function BucketTooltip({
   );
 }
 
-export function UsageChart({ report }: { report: UsageReport }) {
+export function UsageChart({ report }: { report: PeriodRows }) {
   const [value, setValue] = useState<ChartValue>("tokens");
   if (report.rows.length === 0) {
     return null;

@@ -10,6 +10,7 @@ import type { Environment, Http } from "./http.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
 import type { Keyring } from "./rootKey.js";
 import { sealSessionToken } from "./sessionTokens.js";
+import { readUsageGroupPolicy } from "./usageGroupLimits.js";
 
 const mintRoute = "/v1/assistants/:assistantID/session-tokens";
 const maxPromptVariablesBytes = 8 * 1024;
@@ -53,6 +54,9 @@ export function registerSessionTokenRoutes(
     const declared = new Set(assistant.document.prompt.variables);
     if (Object.keys(request.promptVariables).some((name) => !declared.has(name))) {
       return http.invalid(context, [{ path: "promptVariables", message: "A variable is not declared by the Assistant's template" }]);
+    }
+    if (request.usageGroupID === undefined && (await readUsageGroupPolicy(pool, principal.organizationID)).required) {
+      return http.invalid(context, [{ path: "usageGroupID", message: "This Organization requires a usage group on each Session Token" }]);
     }
     const subject = { organizationID: principal.organizationID, assistantID: assistant.assistantID, endUserID: request.endUserID, usageGroupID: request.usageGroupID, promptVariables: request.promptVariables };
     const minted = sealSessionToken(sessionTokenKey, subject, Math.floor(Date.now() / 1000));

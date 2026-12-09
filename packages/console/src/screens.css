@@ -307,3 +307,26 @@
 .chart-tooltip dt {
   color: #6b6965;
 }
+.usage-group-section,
+.usage-group-detail {
+  display: grid;
+  gap: 16px;
+}
+.usage-group-detail {
+  gap: 24px;
+}
+.usage-group-section h2 {
+  margin: 0;
+}
+.usage-group-form {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.usage-group-form .field:not(:has(input[type="checkbox"])) {
+  flex: 0 1 320px;
+}
+.usage-group-form .field:has(input[type="checkbox"]) {
+  padding-bottom: 12px;
+}

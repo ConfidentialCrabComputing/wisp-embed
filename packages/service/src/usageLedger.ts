@@ -26,6 +26,8 @@ export interface UsageWindows {
   organizationLimit: number;
   organizationUsed: number;
   monthEnd: string;
+  usageGroupLimit: number | null;
+  usageGroupUsed: number;
   endUserUsed: number;
   dayEnd: string;
   liveTurns: number;
@@ -36,6 +38,8 @@ interface WindowRow {
   organization_limit: string;
   organization_used: string;
   month_end: Date;
+  usage_group_limit: string | null;
+  usage_group_used: string;
   end_user_used: string;
   day_end: Date;
   concurrency_retry_at: Date;
@@ -85,12 +89,13 @@ export async function recordDictation(db: Queryable, scope: UsageScope, dictatio
   );
 }
 
-export async function placeHold(db: Queryable, scope: ConversationScope, turnID: string, tokens: number, seconds: number): Promise<void> {
-  await db.query("INSERT INTO usage_holds (turn_id, organization_id, assistant_id, end_user_hash, tokens, expires_at) VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6))", [
+export async function placeHold(db: Queryable, scope: UsageScope, turnID: string, tokens: number, seconds: number): Promise<void> {
+  await db.query("INSERT INTO usage_holds (turn_id, organization_id, assistant_id, end_user_hash, usage_group_hash, tokens, expires_at) VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7))", [
     turnID,
     scope.organizationID,
     scope.assistantID,
     scope.endUserHash,
+    scope.usageGroupHash,
     tokens,
     seconds,
   ]);
@@ -104,23 +109,32 @@ export async function dropExpiredHolds(db: Queryable, organizationID: string): P
   await db.query("DELETE FROM usage_holds WHERE organization_id = $1 AND expires_at <= now()", [organizationID]);
 }
 
+const usageGroupHeld = "(SELECT coalesce(sum(tokens), 0) FROM usage_holds WHERE organization_id = $1 AND usage_group_hash = $4 AND expires_at > now())";
+
 /*
  * Reads, on the database clock, what limits a Turn of this End User: the
- * Organization's tokens this UTC month and the End User's tokens on this
- * Assistant this UTC day, each counting the live holds of admitted Turns
- * not yet settled, and when each window ends.
+ * Organization's tokens this UTC month, the usage group's tokens this UTC
+ * month on every Assistant with its limit (its own, else the Organization's
+ * default for groups, else none; an ungrouped Turn has none), and the End
+ * User's tokens on this Assistant this UTC day, each counting the live holds
+ * of admitted Turns not yet settled, and when each window ends.
  */
-export async function usageWindows(db: Queryable, scope: ConversationScope): Promise<Omit<UsageWindows, "liveTurns">> {
+export async function usageWindows(db: Queryable, scope: UsageScope): Promise<Omit<UsageWindows, "liveTurns">> {
   const { rows } = await db.query<WindowRow>(
     `WITH bounds AS (${utcBounds})
      SELECT o.monthly_token_limit::text AS organization_limit,
             ((SELECT coalesce(sum(input_tokens + output_tokens), 0) FROM usage_records WHERE organization_id = $1 AND created_at >= b.month_start AND created_at < b.month_end)
               + ${organizationHeld})::text AS organization_used,
+            CASE WHEN $4::bytea IS NOT NULL
+              THEN coalesce((SELECT monthly_token_limit FROM usage_group_limits WHERE organization_id = $1 AND usage_group_hash = $4), o.usage_group_monthly_token_limit)
+            END::text AS usage_group_limit,
+            ((SELECT coalesce(sum(input_tokens + output_tokens), 0) FROM usage_records WHERE organization_id = $1 AND usage_group_hash = $4 AND created_at >= b.month_start AND created_at < b.month_end)
+              + ${usageGroupHeld})::text AS usage_group_used,
             ((SELECT coalesce(sum(input_tokens + output_tokens), 0) FROM usage_records WHERE ${inScope} AND created_at >= b.day_start AND created_at < b.day_end)
               + (SELECT coalesce(sum(tokens), 0) FROM usage_holds WHERE ${inScope} AND expires_at > now()))::text AS end_user_used,
             b.month_end, b.day_end, now() + interval '5 seconds' AS concurrency_retry_at
        FROM organizations o, bounds b WHERE o.organization_id = $1`,
-    [scope.organizationID, scope.assistantID, scope.endUserHash],
+    [scope.organizationID, scope.assistantID, scope.endUserHash, scope.usageGroupHash],
   );
   const [row] = rows;
   if (!row) {
@@ -130,8 +144,17 @@ export async function usageWindows(db: Queryable, scope: ConversationScope): Pro
     organizationLimit: Number(row.organization_limit),
     organizationUsed: Number(row.organization_used),
     monthEnd: row.month_end.toISOString(),
+    usageGroupLimit: nullableNumber(row.usage_group_limit),
+    usageGroupUsed: Number(row.usage_group_used),
     endUserUsed: Number(row.end_user_used),
     dayEnd: row.day_end.toISOString(),
     concurrencyRetryAt: row.concurrency_retry_at.toISOString(),
   };
+}
+
+export function nullableNumber(value: string | null): number | null {
+  if (value === null) {
+    return null;
+  }
+  return Number(value);
 }

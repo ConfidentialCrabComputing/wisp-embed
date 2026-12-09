@@ -173,6 +173,10 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     seen.push(`${JSON.stringify([...expiredAnswer.headers])} ${await expiredAnswer.text()}`);
     const usage = await server.request({ method: "POST", path: "/v1/usage/end-users", body: { from: "2026-03-01", to: "2026-03-02", endUserIDs: [endUserMarker], usageGroupIDs: [groupMarker] } });
     expect(usage instanceof Response && usage.status).toBe(200);
+    const limit = await server.request({ method: "PUT", path: "/v1/usage-groups/limit", body: { usageGroupID: groupMarker, monthlyTokenLimit: 1_000_000 } });
+    const groups = await server.request({ method: "POST", path: "/v1/usage-groups/read", body: { usageGroupIDs: [groupMarker] } });
+    const groupReport = await server.request({ method: "POST", path: "/v1/usage-groups/report", body: { from: "2026-03-01", to: "2026-03-02", usageGroupIDs: [groupMarker] } });
+    expect([limit, groups, groupReport].map((answer) => answer instanceof Response && answer.status)).toEqual([200, 200, 200]);
     client.close();
     server.close();
     expect(new Set(presented).size).toBe(2);

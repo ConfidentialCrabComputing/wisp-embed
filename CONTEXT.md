@@ -51,7 +51,7 @@ A short-lived credential for one End User and one Assistant, minted by the Organ
 _Avoid_: session, conversation token, JWT
 
 **Usage group**:
-An opaque ID the Organization's backend puts into a Session Token, so that the usage of several End Users counts together, such as the members of one account of the Organization's product.
+An opaque ID the Organization's backend puts into a Session Token, so that the usage of several End Users counts together, such as the members of one account of the Organization's product. A monthly token limit can bound each group on every Assistant of the Organization.
 _Avoid_: tenant, team, cabinet
 
 **Conversation**:

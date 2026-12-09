@@ -35,6 +35,7 @@ import type { Catalogue } from "./catalogue.js";
 import type { ProxySettings } from "./modelStream.js";
 import { createRunningTurns } from "./runningTurns.js";
 import { registerTurnRoute } from "./turnRoute.js";
+import { registerUsageGroupRoutes } from "./usageGroupRoutes.js";
 import { registerUsageRoutes } from "./usageRoutes.js";
 
 export interface AppDependencies {
@@ -77,6 +78,7 @@ export function createApp(dependencies: AppDependencies): Hono<Environment> {
   registerCapabilitiesRoute(app, http, dependencies);
   registerDocumentRoutes(app, http, { ...dependencies, readDocument: dependencies.readDocument ?? isolatedDocumentReader(), readingQueue: createReadingQueue() });
   registerUsageRoutes(app, http, dependencies);
+  registerUsageGroupRoutes(app, http, dependencies);
   registerOrganizationRoute(app, http, dependencies);
   registerKnowledgeRoutes(app, http, dependencies);
   registerDictationRoute(app, http, dependencies);

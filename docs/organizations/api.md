@@ -112,6 +112,11 @@ Use `server.mintSessionToken(...)` instead of this route: see [Session Tokens](s
 | `GET /v1/usage` | Any | `{ month, organization: { monthlyTokenLimit, usedTokens, remainingTokens }, assistants: [{ assistantID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds }] }` |
 | `GET /v1/usage/report?from=YYYY-MM-DD&to=YYYY-MM-DD&granularity=day` | Any | `{ from, to, granularity, organization: totals, rows: [{ bucket, assistantID, modelID, ...totals }] }`, with totals `{ inputTokens, cachedInputTokens, outputTokens, dictatedSeconds, records, estimatedRecords, unpricedRecords, costUSD }`. See [Read a usage report](usage-and-limits.md#read-a-usage-report) |
 | `POST /v1/usage/end-users` with `{ from, to, granularity?, endUserIDs?, usageGroupIDs? }` | Any, not a Member | `{ from, to, granularity, rows: [{ endUserID or usageGroupID, bucket, assistantID, modelID, ...totals }] }`, 1 to 100 IDs in all. See [Read the usage of End Users and usage groups](usage-and-limits.md#read-the-usage-of-end-users-and-usage-groups) |
+| `POST /v1/usage-groups/report` with `{ from, to, granularity?, usageGroupIDs }` | Any | The same rows for 1 to 100 usage groups |
+| `GET /v1/usage-groups/policy` | Any | `{ defaultMonthlyTokenLimit, required }`. See [Limit usage groups](usage-and-limits.md#limit-usage-groups) |
+| `PUT /v1/usage-groups/policy` with `{ defaultMonthlyTokenLimit, required }` | Every Assistant | The same object |
+| `POST /v1/usage-groups/read` with `{ usageGroupIDs }` | Every Assistant | `{ month, groups: [{ usageGroupID, monthlyTokenLimit, limitSource, usedTokens, heldTokens, remainingTokens }] }`, 1 to 100 IDs |
+| `PUT /v1/usage-groups/limit` with `{ usageGroupID, monthlyTokenLimit }` | Every Assistant | The answer of `read` for this group. `null` removes the group's own limit |
 
 ## End User Conversations
 

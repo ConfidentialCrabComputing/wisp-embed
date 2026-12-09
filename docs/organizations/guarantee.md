@@ -61,7 +61,7 @@ In the clear, because listing, limits, retention and billing need them:
 
 | Table | Clear columns |
 |---|---|
-| `organizations` | Organization ID, monthly token limit, creation time, approval time, linked Clerk organization ID, enrollment public key, recovery public key, the key ID of the first API key from `init`; an HMAC binding for the Clerk link, the enrollment key and the recovery key |
+| `organizations` | Organization ID, monthly token limit, the default monthly token limit of usage groups and whether a usage group is required, creation time, approval time, linked Clerk organization ID, enrollment public key, recovery public key, the key ID of the first API key from `init`; an HMAC binding for the Clerk link, the enrollment key and the recovery key |
 | `api_keys` | Key ID, Organization ID, the Assistant IDs the key reaches, creation and last-use times, an HMAC verifier of the secret (none for a pending key), the expiry of a pending key, whether a sealed creator is present |
 | `assistants` | Assistant ID, Organization ID (so each Organization's list of Assistants), creation and update times, Knowledge Base revision |
 | `conversations` | Conversation ID, an internal key, Organization and Assistant IDs, End User hash, creation and last-message times, whether a document upload created it |
@@ -70,7 +70,8 @@ In the clear, because listing, limits, retention and billing need them:
 | `conversation_documents` | The Conversation's internal key, document ID, Organization ID, state (`processing`, `ready` or `sent`), creation time, and once sent the message's sequence number and the document's position in it |
 | `knowledge_files` | Organization, Assistant, file and upload IDs, byte size, indexing state, passage count, times |
 | `usage_records` (the ledger) | Turn or dictation ID, kind (`turn`, `title`, `dictation`), attempt, Organization and Assistant IDs, End User hash, usage group hash, model ID, token counts and whether they are estimated, dictated seconds, time |
-| `usage_holds` | Turn ID, Organization and Assistant IDs, End User hash, reserved tokens, expiry |
+| `usage_group_limits` | Organization ID, usage group hash, monthly token limit |
+| `usage_holds` | Turn ID, Organization and Assistant IDs, End User hash, usage group hash, reserved tokens, expiry |
 | `approved_members` | Organization ID, an HMAC of the approved Member's Clerk user ID, creation time |
 | `organization_passkeys` | Organization ID, credential ID, credential public key, transports, whether the passkey can be synced and whether it is, signature counter, creation and last-use times, an HMAC binding of the RP ID, Organization, credential ID and public key |
 | `enrollment_requests` | Request nonce, Organization ID, time (pruned after 15 minutes) |
@@ -92,14 +93,14 @@ Never stored at all: End User IDs, usage group IDs, Session Tokens, dictated aud
 
 ## Logs, metrics and traces
 
-Each log line holds only a route class, an HTTP status, a duration and an outcome code from a fixed list. The service writes one per request it answers, and the retention sweep, the wisp-proxy check and the Knowledge Base indexer write their own outcomes the same way; the only other lines say that the service started listening, at which address, or stayed silent during a deploy. It has no metrics or traces. No message, prompt, tool argument or result, audio, transcript, Session Token, API key or End User ID reaches any log, URL path or header outside the seal (credentials travel only in the sealed request); integration tests send marked messages, replies and prompts through successful and failed Turns, and check Session Tokens, End User IDs, Prompt Variables, API keys and dictated audio the same way; they fail if a marker appears in any output.
+Each log line holds only a route class, an HTTP status, a duration and an outcome code from a fixed list. The service writes one per request it answers, and the retention sweep, the wisp-proxy check and the Knowledge Base indexer write their own outcomes the same way; the only other lines say that the service started listening, at which address, or stayed silent during a deploy. It has no metrics or traces. No message, prompt, tool argument or result, audio, transcript, Session Token, API key, End User ID or usage group ID reaches any log, URL path or header outside the seal (credentials travel only in the sealed request); integration tests send marked messages, replies and prompts through successful and failed Turns, and check Session Tokens, End User IDs, usage group IDs, Prompt Variables, API keys and dictated audio the same way; they fail if a marker appears in any output.
 
 ## Who can read an End User's history
 
 - **The End User**, through the SDK under a Session Token for their End User ID.
 - **The Organization's backend.** It issues the Session Tokens, so it can mint one for any End User ID and read that history through the SDK. An End User's privacy from their own company rests on the Organization's backend. An API key by itself lists Conversations as metadata only: no API key route returns content.
 
-Nobody else reads it. Wisp holds no credential that reads stored history, Members in the Console cannot mint Session Tokens for the Organization's Assistants or list Conversations, and the database holds ciphertext.
+Nobody else reads it. Wisp holds no credential that reads stored history, Members in the Console cannot mint Session Tokens for the Organization's Assistants or list Conversations, and the database holds ciphertext. A Member who knows a usage group ID can read that group's token counts and change its limit, but sees no End User and no Conversation.
 
 ## The Console Copilot
 

@@ -64,6 +64,7 @@ The service answers a refused request with an HTTP status and a code. In the pag
 | Code | Status | Meaning |
 |---|---|---|
 | `originNotAllowed` | 403 | The page's origin is not in the Assistant's allowed origins |
+| `usageGroupRequired` | 403 | The Organization requires a usage group, and the Session Token has none. Mint the token with a `usageGroupID` |
 | `organizationPendingApproval` | 403 | Wisp has not approved the Organization yet |
 | `unauthenticated` | 401 | A wrong, revoked or missing credential, or a token for another Assistant |
 | `tokenExpired` | 401 | The Session Token expired. The SDK renews it and sends again by itself |

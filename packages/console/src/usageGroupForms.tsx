@@ -45,10 +45,12 @@ function limitText(limit: number | null): string {
 function PolicyForm({
   api,
   policy,
+  onSaving,
   onSaved,
 }: {
   api: ManagementAPI;
   policy: UsageGroupPolicy;
+  onSaving: () => void;
   onSaved: (policy: UsageGroupPolicy) => void;
 }) {
   const [limit, setLimit] = useState(
@@ -60,6 +62,7 @@ function PolicyForm({
 
   async function save(event: FormEvent): Promise<void> {
     event.preventDefault();
+    onSaving();
     const parsed = limitInput(limit);
     if ("error" in parsed) {
       setError(parsed.error);
@@ -150,6 +153,7 @@ export function PolicySection({
             key={`${value.defaultMonthlyTokenLimit} ${value.required}`}
             api={api}
             policy={value}
+            onSaving={() => setSaved(false)}
             onSaved={(next) => {
               setPolicy({ kind: "ok", value: next });
               setSaved(true);

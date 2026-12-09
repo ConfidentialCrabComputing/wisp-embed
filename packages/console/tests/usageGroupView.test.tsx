@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
 import { afterEach, describe, expect, it } from "vitest";
 import { createManagementAPI } from "../src/managementAPI.js";
@@ -185,6 +185,28 @@ describe("the usage group view", () => {
     const table = await screen.findByRole("table", { name: "Usage per Assistant" });
     expect(await within(table).findByText("1,200")).toBeTruthy();
     expect(screen.queryByLabelText("Usage group limit")).toBeNull();
+  });
+
+  it("drops the saved status when a later save of the rules fails", async () => {
+    let writes = 0;
+    const client = groupService((request) => {
+      if (request.path === "/v1/usage-groups/policy" && request.method === "PUT") {
+        writes += 1;
+        if (writes === 2) {
+          return json(500, { error: "internalError" });
+        }
+      }
+      return undefined;
+    });
+    renderScreen(client);
+    const limit = await screen.findByLabelText("Default monthly limit per group (tokens)");
+    fireEvent.change(limit, { target: { value: "2000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save rules" }));
+    expect(await screen.findByText("The rules are saved.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Default monthly limit per group (tokens)"), { target: { value: "3000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save rules" }));
+    await waitFor(() => expect(writes).toBe(2));
+    await waitFor(() => expect(screen.queryByText("The rules are saved.")).toBeNull());
   });
 
   it("says when the service refuses the rules", async () => {

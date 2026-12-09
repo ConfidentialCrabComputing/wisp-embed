@@ -103,11 +103,12 @@ Nobody else reads it. Wisp holds no credential that reads stored history, Member
 
 ## The Console Copilot
 
-The Copilot in the Console is an Assistant of Wisp's own Organization. When a Member uses it, data of the Member's Organization moves into a Conversation of Wisp's Organization: what the Member writes, and what the Copilot's tools read in the Member's browser (Assistant names, prompts, Client Tools and settings, API key names and dates, usage). That Conversation goes to the model through wisp-proxy and is stored sealed, like any Conversation, for the Copilot's retention (one day).
+The Copilot in the Console is an Assistant of Wisp's own Organization. When a Member uses it, data of the Member's Organization moves into a Conversation of Wisp's Organization: what the Member writes, what the Copilot's tools read in the Member's browser (Assistant names, prompts, Client Tools and settings, API key names and dates, usage), and, while the Copilot is open, which page the Member has open (the ID of an Assistant whose editor is open). That Conversation goes to the model through wisp-proxy and is stored sealed, like any Conversation, for the Copilot's retention (one day).
 
 - Wisp's Organization gets no credential to the Member's Organization. The tools run in the Member's browser with the Member's own rights, and each change waits for the Member's **Accept**.
 - The service files each Member's Copilot Conversation under an End User ID that it computes from the Member's Organization and user, with a key derived from its root key. No Clerk ID reaches the Session Token, and no other Member reads that Conversation.
-- A Member who does not open the Copilot sends nothing to it.
+- A Member who does not open the Copilot sends nothing to it. While the Copilot is closed, the Console does not tell it which page is open.
+- A Member's Copilot Conversations stay until the Copilot's retention removes them, also after the Member leaves the Organization.
 
 ## Dictation
 

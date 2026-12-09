@@ -27,11 +27,11 @@ The Console at `https://embed.usewisp.io` is where your team configures the Orga
 
 ## The Console Copilot
 
-The **Copilot** card at the bottom of the sidebar, or `⌘J` (`Ctrl J` on Windows and Linux), opens a chat with an assistant of Wisp in a column next to the page. Under each answer, it suggests what to ask next; when you open another page, it suggests questions for that page. While it is open, the sidebar shows icons only; the button next to the logo widens or narrows the sidebar at any time. On a screen narrower than 800 pixels, the Copilot opens over the page instead, and closes with the same card, `⌘J` or Esc. It reads your Assistants, your API keys (never a secret) and this month's usage, and opens pages for you. Ask it to create an Assistant, or to change one: describe your product or paste a schema, and it writes the prompt and the Client Tools.
+The **Copilot** card at the bottom of the sidebar, or `⌘J` (`Ctrl J` on Windows and Linux), opens a chat with an assistant of Wisp in a column next to the page. Under each answer, it suggests what to ask next; when you open another page, it suggests questions for that page. While it is open, the sidebar shows icons only; on a screen of 800 pixels or wider, the button next to the logo widens or narrows the sidebar at any time. On a screen narrower than 800 pixels, the Copilot opens over the page instead, and closes with its close button, `⌘J` or Esc. It reads your Assistants, your API keys (never a secret) and this month's usage, and opens pages for you. Ask it to create an Assistant, or to change one: describe your product or paste a schema, and it writes the prompt and the Client Tools.
 
 The Copilot never saves by itself:
 
-- Each change comes as a card in the chat, with each field before and after it. Read the card, then select **Accept** or **Refuse**. Nothing is saved before **Accept**.
+- Each change comes as a card in the chat. The card starts with the list of the fields that change, then shows each field before and after it. A character that you cannot see, such as a zero-width space, shows as its code, for example `[U+200B]`. Read the card, then select **Accept** or **Refuse**. Nothing is saved before **Accept**.
 - A card acts once. The card then says the result: saved, refused, or not saved and why.
 - If the Assistant changed after the card was made, **Accept** saves nothing and says so. Ask the Copilot again.
 - While the editor has unsaved changes, **Accept** saves nothing and says so. Save or discard your changes, then select **Accept** again.

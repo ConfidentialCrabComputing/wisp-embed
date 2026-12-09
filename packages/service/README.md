@@ -159,7 +159,7 @@ These routes carry prompts, so ADR 0001 puts them behind the encrypted channel: 
 | `POST /v1/assistants` | 201 `{assistantID, knowledgeRevision, createdAt, updatedAt, document, modelWithdrawal}`; `knowledgeRevision` goes up with every change to the Assistant's Knowledge Base |
 | `GET /v1/assistants` | `{assistants: [...]}`, only those the key reaches |
 | `GET /v1/assistants/{assistantID}` | the Assistant |
-| `POST /v1/assistants/check` | 204 when the service would save the document, 400 `invalidRequest` with its issues otherwise; nothing is saved. The Console Copilot checks each proposal here before the Member sees it |
+| `POST /v1/assistants/check` | 204 when the service would save the document as a replacement (`PUT`), 400 `invalidRequest` with its issues otherwise; nothing is saved. The document needs `model`, as in a replacement, and the route needs full access: a Member, or an API key that reaches every Assistant. The Console Copilot checks each proposal here before the Member sees it |
 | `PUT /v1/assistants/{assistantID}` | the whole document replaced. With `?ifUpdatedAt=<updatedAt>`, replaced only while `updatedAt` is that value, to the millisecond; otherwise 409 `assistantChanged` and nothing is written. The Console's editor and the Copilot's cards always send it |
 | `DELETE /v1/assistants/{assistantID}` | 204 |
 | `POST /v1/api-keys` `{name, assistantIDs?}` | 201: the key's metadata and its `key`, shown only here. For a Member, 202: a pending key with `state: "pending"` and `pendingUntil`, and no `key`; 409 `tooManyPendingKeys` at 20 pending keys |

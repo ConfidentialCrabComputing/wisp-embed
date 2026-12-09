@@ -16,7 +16,7 @@ import { copilotMarker } from "../../console/src/copilotAssistant.js";
 import { copilotResponder } from "./copilotResponder.js";
 import { demoResponder, demoTitle } from "./demoResponder.js";
 
-export interface CopilotIDs {
+interface CopilotIDs {
   organizationID: string;
   assistantID: string;
 }
@@ -145,6 +145,21 @@ export async function startScriptedService(
  * The service awaits its first attestation cycle before listening; any
  * outcome other than a verified one stops the demo with its failure class.
  */
+async function checkCredential(env: DemoEnv): Promise<void> {
+  const answer = await fetch(new URL("/v1/models", env.PROXY_URL), {
+    headers: { "x-wisp-proxy-auth": `Bearer ${env.PROXY_SERVICE_CREDENTIAL}` },
+    signal: AbortSignal.timeout(15_000),
+  }).catch(() => undefined);
+  if (answer === undefined) {
+    throw new Error(`wisp-proxy did not answer at ${env.PROXY_URL}`);
+  }
+  if (!answer.ok) {
+    throw new Error(
+      `wisp-proxy refused PROXY_SERVICE_CREDENTIAL (status ${answer.status}). Use the value of EMBED_SERVICE_CREDENTIAL in wisp-proxy.`,
+    );
+  }
+}
+
 export async function startRealService(
   env: DemoEnv,
   databaseURL: string,
@@ -168,6 +183,10 @@ export async function startRealService(
     OPERATOR_CLERK_ORGANIZATION_ID: env.OPERATOR_CLERK_ORG || undefined,
   });
   let service: RunningService | undefined = await startAttested(config);
+  await checkCredential(env).catch(async (error: unknown) => {
+    await service?.close();
+    throw error;
+  });
   return {
     url: service.url,
     operatorToken,

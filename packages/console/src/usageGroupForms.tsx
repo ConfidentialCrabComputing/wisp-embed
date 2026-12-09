@@ -138,15 +138,15 @@ export function PolicySection({
     };
   }, [api, epoch]);
   return (
-    <details className="usage-group-rules">
-      <summary>Rules for every group</summary>
+    <section className="usage-group-rules" aria-label="Rules for every group">
+      <h2>Rules for every group</h2>
       <div className="usage-group-section">
         <p className="helper-text">
           The default limit applies to each group without its own limit, on
           every Assistant, for the UTC month. A limit of 0 refuses every Turn of
           the group. Leave it empty for no default limit. Once a usage group is
           required, the service refuses a Session Token without one, even a
-          token made before.
+          token made before. Every approved Member can change these rules.
         </p>
         {loaded(policy, "rules", (value) => (
           <PolicyForm
@@ -167,7 +167,7 @@ export function PolicySection({
           </p>
         )}
       </div>
-    </details>
+    </section>
   );
 }
 

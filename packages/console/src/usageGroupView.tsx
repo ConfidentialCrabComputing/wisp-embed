@@ -121,12 +121,12 @@ function GroupLookup({
   const [usageGroupID, setUsageGroupID] = useState<string>();
   return (
     <section className="usage-group-section">
+      <h2>One group</h2>
       <p className="helper-text">
         A usage group gathers the End Users of one account of your product, and
         its tokens count on every Assistant of the Organization. Write the exact
         ID your backend gives the group in each Session Token. The service keeps
-        only a keyed hash of it, so it cannot list the groups. Every approved
-        Member can change these limits.
+        only a keyed hash of it, so it cannot list the groups.
       </p>
       <form
         className="usage-group-form"
@@ -172,11 +172,11 @@ export function UsageGroupView({ api }: { api: ManagementAPI }) {
   const [policyVersion, setPolicyVersion] = useState(0);
   return (
     <>
-      <GroupLookup api={api} policyVersion={policyVersion} />
       <PolicySection
         api={api}
         onSaved={() => setPolicyVersion((version) => version + 1)}
       />
+      <GroupLookup api={api} policyVersion={policyVersion} />
     </>
   );
 }

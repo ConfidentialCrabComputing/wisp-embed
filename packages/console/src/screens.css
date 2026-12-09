@@ -315,30 +315,16 @@
 .usage-group-detail {
   gap: 24px;
 }
-.usage-group-rules summary {
-  align-items: center;
-  cursor: pointer;
-  display: flex;
-  font-size: 16px;
-  font-weight: 600;
-  gap: 8px;
-  list-style: none;
+.usage-group-rules {
+  border: 1px solid #e4e3df;
+  border-radius: 16px;
+  display: grid;
+  gap: 16px;
+  padding: 24px;
 }
-.usage-group-rules summary::-webkit-details-marker {
-  display: none;
-}
-.usage-group-rules summary::before {
-  background: url("./icons/a4716.svg") center / 16px 16px no-repeat;
-  content: "";
-  flex-shrink: 0;
-  height: 16px;
-  width: 16px;
-}
-.usage-group-rules[open] summary {
-  margin-bottom: 16px;
-}
-.usage-group-rules[open] summary::before {
-  background-image: url("./icons/89028.svg");
+.usage-group-rules h2,
+.usage-group-section h2 {
+  margin: 0;
 }
 .usage-group-form {
   align-items: end;

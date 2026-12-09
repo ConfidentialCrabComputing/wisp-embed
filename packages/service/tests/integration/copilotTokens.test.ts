@@ -95,7 +95,10 @@ describe("the Copilot Session Token route", () => {
     expect(listed.status).toBe(200);
     const memberAssistant = await createTestAssistant(service.url, member.apiKey.key);
     const foreign = await call(service.url, "GET", `/v1/assistants/${memberAssistant.assistantID}/conversations`, { key: token, origin: consoleOrigin });
-    expect(foreign.status).not.toBe(200);
+    expect([foreign.status, foreign.body]).toEqual([401, { error: "unauthenticated" }]);
+    const sibling = await createTestAssistant(wisp.service.url, wisp.key, testDocument({ allowedOrigins: [consoleOrigin] }));
+    const inWisp = await call(service.url, "GET", `/v1/assistants/${sibling.assistantID}/conversations`, { key: token, origin: consoleOrigin });
+    expect([inWisp.status, inWisp.body]).toEqual([401, { error: "unauthenticated" }]);
     const management = await call(service.url, "GET", "/v1/assistants", { key: token, origin: consoleOrigin });
     expect(management.status).toBe(401);
   });

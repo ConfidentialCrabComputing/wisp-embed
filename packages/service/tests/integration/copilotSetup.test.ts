@@ -52,6 +52,27 @@ describe("the Console Copilot setup", () => {
     expect(read.body.document.model).toBe("fake-other");
   });
 
+  it("replaces nothing when the Copilot changes between its read and its replacement", async () => {
+    const first = await provisionCopilot(server, { consoleOrigins: [consoleOrigin], model: "fake-model" });
+    const hotfix = "https://hotfix.example";
+    const racing: ServerClient = {
+      mintSessionToken: (options) => server.mintSessionToken(options),
+      get status() {
+        return server.status;
+      },
+      close: () => undefined,
+      request: async (request) => {
+        if (request.method === "PUT") {
+          const read = await call<{ document: Record<string, unknown> }>(stack.service.url, "GET", `/v1/assistants/${first.assistantID}`, { key: stack.key });
+          await call(stack.service.url, "PUT", `/v1/assistants/${first.assistantID}`, { key: stack.key, body: { ...read.body.document, allowedOrigins: [hotfix] } });
+        }
+        return server.request(request);
+      },
+    };
+    await expect(provisionCopilot(racing, { consoleOrigins: [consoleOrigin], assistantID: first.assistantID })).rejects.toThrow(`The Assistant ${first.assistantID} changed during the setup: nothing was replaced. Run the setup again.`);
+    expect((await templateOf(first.assistantID)).allowedOrigins).toEqual([hotfix]);
+  });
+
   it("refuses to replace an Assistant that is not a Copilot", async () => {
     const other = await createTestAssistant(stack.service.url, stack.key);
     await expect(provisionCopilot(server, { consoleOrigins: [consoleOrigin], assistantID: other.assistantID, model: "fake-model" })).rejects.toThrow(`The Assistant ${other.assistantID} is not a Console Copilot`);

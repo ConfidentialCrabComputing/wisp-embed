@@ -101,9 +101,11 @@ async function proposeRename(name: string): Promise<HTMLElement> {
 
 async function readItFirst(): Promise<void> {
   const before = copilotRequests.length;
+  const replies = screen.queryAllByText("Accept or refuse it on the card.").length;
   queuedCalls.push({ name: "openAssistant", args: { assistantID: service.stack.assistant.assistantID } });
   await ask("Open it");
   await settled(() => expect(copilotRequests.slice(before).some((request) => request.includes("promptTemplate"))).toBe(true), { timeout: 15_000 });
+  await settled(() => expect(screen.queryAllByText("Accept or refuse it on the card.")).toHaveLength(replies + 1), { timeout: 15_000 });
 }
 
 async function openConsole(): Promise<void> {
@@ -145,8 +147,9 @@ describe("the Console Copilot against the service", () => {
   it("keeps the Conversation and a waiting card when the Member closes the Copilot and opens it again", async () => {
     await openConsole();
     await readItFirst();
+    const replies = screen.queryAllByText("Accept or refuse it on the card.").length;
     const card = await proposeRename("Kept across a close");
-    await screen.findByText("Accept or refuse it on the card.", undefined, { timeout: 10_000 });
+    await settled(() => expect(screen.queryAllByText("Accept or refuse it on the card.")).toHaveLength(replies + 1), { timeout: 10_000 });
     fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true });
     await settled(() => expect(document.querySelector<HTMLElement>(".copilot-panel")?.hidden).toBe(true));
     expect(screen.queryByRole("complementary", { name: "Console Copilot" })).toBeNull();

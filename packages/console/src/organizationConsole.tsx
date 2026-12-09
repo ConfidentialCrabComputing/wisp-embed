@@ -10,7 +10,6 @@ import { createManagementAPI } from "./managementAPI.js";
 import type { ManagementAPI } from "./managementAPI.js";
 import type { SignedConnection } from "./signedRequests.js";
 import { OrganizationWorkspace } from "./organizationWorkspace.js";
-import { UsageGroupsScreen } from "./usageGroupsScreen.js";
 import { UsageScreen } from "./usageScreen.js";
 
 export interface OrganizationConsoleProps {
@@ -72,7 +71,6 @@ export function OrganizationConsole({
         <APIKeysScreen api={api} memberName={memberName} connection={signed} />
       )}
       {route.view === "usage" && <UsageScreen api={api} />}
-      {route.view === "usageGroups" && <UsageGroupsScreen api={api} />}
       {route.view === "enrollmentKey" && signed && (
         <EnrollmentKeyScreen connection={signed} />
       )}

@@ -168,7 +168,7 @@ export async function readUsageGroups(server: ServerClient, usageGroupIDs: strin
 - A restricted key cannot use these routes, except `GET /v1/usage-groups/policy`, because a group spans Assistants. Every approved Member can use them in the Console.
 - An older browser SDK does not know `usageGroupMonth` and reports a `protocolError`. Deploy your pages with the current SDK before you set a group limit.
 
-**In the Console.** The **Usage groups** screen sets the default limit and whether a usage group is required. Write the exact ID of a group to see its limit, its used and remaining tokens this month, and its usage per hour, day, week or month. You can set its own limit there, or give it back the default.
+**In the Console.** On the **Usage** screen, set **Show** to **Usage group**. Write the exact ID of a group to see its limit, its used and remaining tokens this month, and its usage per hour, day, week or month. You can set its own limit there, or give it back the default. **Rules for every group** sets the default limit and whether a usage group is required.
 
 ## Prices
 

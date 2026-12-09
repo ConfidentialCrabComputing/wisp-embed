@@ -8,14 +8,10 @@ import type {
 } from "./managementAPI.js";
 import { currentMonth } from "./operatorUsageScreen.js";
 import { loaded, UsageReportPanel } from "./usageReportPanel.js";
-import { count } from "./usageSums.js";
-
-export function usedPercent(used: number, limit: number): number {
-  if (limit <= 0) {
-    return 0;
-  }
-  return Math.min(100, (used / limit) * 100);
-}
+import { Select } from "./select.js";
+import type { SelectOption } from "./select.js";
+import { UsageGroupView } from "./usageGroupView.js";
+import { count, usedPercent } from "./usageSums.js";
 
 function MonthLimit({ usage }: { usage: Usage }) {
   const { organization } = usage;
@@ -46,7 +42,6 @@ function MonthLimit({ usage }: { usage: Usage }) {
   );
 }
 
-
 function latestMonth(
   serviceMonth: string | undefined,
   usage: Outcome<Usage> | undefined,
@@ -60,8 +55,14 @@ function latestMonth(
   return currentMonth();
 }
 
+type UsageView = "organization" | "usageGroup";
 
-export function UsageScreen({ api }: { api: ManagementAPI }) {
+const views: SelectOption[] = [
+  { value: "organization", label: "Organization" },
+  { value: "usageGroup", label: "Usage group" },
+];
+
+function OrganizationUsage({ api }: { api: ManagementAPI }) {
   const [usage, setUsage] = useState<Outcome<Usage>>();
   const [serviceMonth, setServiceMonth] = useState<string>();
   const epoch = useRefreshEpoch();
@@ -85,11 +86,7 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
     };
   }, [api, epoch]);
   return (
-    <section className="single-screen" aria-label="Usage">
-      <div className="screen-heading">
-        <h1>Usage</h1>
-        <RefreshButton />
-      </div>
+    <>
       <p className="helper-text">
         Tokens counted by the service. The monthly limit is for this calendar
         month in UTC; remaining tokens also subtract the Turns that run now.
@@ -103,6 +100,35 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
         subject="organization"
         load={load}
       />
+    </>
+  );
+}
+
+export function UsageScreen({ api }: { api: ManagementAPI }) {
+  const [view, setView] = useState<UsageView>("organization");
+  return (
+    <section className="single-screen" aria-label="Usage">
+      <div className="screen-heading">
+        <h1>Usage</h1>
+        <div className="month-picker">
+          <span>Show</span>
+          <Select
+            label="Show"
+            value={view}
+            options={views}
+            onChange={(value) => {
+              if (value === "usageGroup") {
+                setView("usageGroup");
+              } else {
+                setView("organization");
+              }
+            }}
+          />
+          <RefreshButton />
+        </div>
+      </div>
+      {view === "organization" && <OrganizationUsage api={api} />}
+      {view === "usageGroup" && <UsageGroupView api={api} />}
     </section>
   );
 }

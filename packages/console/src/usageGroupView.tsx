@@ -2,12 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { Field } from "./formField.js";
 import type { ManagementAPI, Outcome, UsagePeriod } from "./managementAPI.js";
 import { currentMonth } from "./operatorUsageScreen.js";
-import { RefreshButton, useRefreshEpoch } from "./refresh.js";
+import { useRefreshEpoch } from "./refresh.js";
 import { LimitForm, PolicySection } from "./usageGroupForms.js";
 import type { UsageGroup, UsageGroupMonth } from "./usageGroupsAPI.js";
 import { loaded, UsageReportPanel } from "./usageReportPanel.js";
-import { usedPercent } from "./usageScreen.js";
-import { count } from "./usageSums.js";
+import { count, usedPercent } from "./usageSums.js";
 
 const sourceNotes: Record<UsageGroup["limitSource"], string> = {
   group: "This group has its own limit.",
@@ -122,11 +121,12 @@ function GroupLookup({
   const [usageGroupID, setUsageGroupID] = useState<string>();
   return (
     <section className="usage-group-section">
-      <h2>One group</h2>
       <p className="helper-text">
-        Write the exact ID your backend gives the group in each Session Token,
-        such as the ID of an account in your product. The service keeps only a
-        keyed hash of it, so it cannot list the groups.
+        A usage group gathers the End Users of one account of your product, and
+        its tokens count on every Assistant of the Organization. Write the exact
+        ID your backend gives the group in each Session Token. The service keeps
+        only a keyed hash of it, so it cannot list the groups. Every approved
+        Member can change these limits.
       </p>
       <form
         className="usage-group-form"
@@ -168,24 +168,15 @@ function GroupLookup({
   );
 }
 
-export function UsageGroupsScreen({ api }: { api: ManagementAPI }) {
+export function UsageGroupView({ api }: { api: ManagementAPI }) {
   const [policyVersion, setPolicyVersion] = useState(0);
   return (
-    <section className="single-screen" aria-label="Usage groups">
-      <div className="screen-heading">
-        <h1>Usage groups</h1>
-        <RefreshButton />
-      </div>
-      <p className="helper-text">
-        A usage group gathers the End Users of one account of your product. Its
-        tokens count on every Assistant of the Organization. Every approved
-        Member can change these limits.
-      </p>
+    <>
+      <GroupLookup api={api} policyVersion={policyVersion} />
       <PolicySection
         api={api}
         onSaved={() => setPolicyVersion((version) => version + 1)}
       />
-      <GroupLookup api={api} policyVersion={policyVersion} />
-    </section>
+    </>
   );
 }

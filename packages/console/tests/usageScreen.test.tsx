@@ -657,6 +657,20 @@ describe("the usage screen", () => {
     expect(screen.queryByText("Deleted Assistant")).toBeNull();
   });
 
+  it("shows the Organization or one usage group, as chosen in Show", async () => {
+    renderScreen(usageService());
+    await screen.findByLabelText("Organization limit");
+    fireEvent.click(screen.getByRole("combobox", { name: "Show" }));
+    fireEvent.click(screen.getByRole("option", { name: "Usage group" }));
+    expect(await screen.findByLabelText("Usage group ID")).toBeTruthy();
+    expect(screen.queryByLabelText("Organization limit")).toBeNull();
+    expect(screen.getByText("Rules for every group")).toBeTruthy();
+    fireEvent.click(screen.getByRole("combobox", { name: "Show" }));
+    fireEvent.click(screen.getByRole("option", { name: "Organization" }));
+    expect(await screen.findByLabelText("Organization limit")).toBeTruthy();
+    expect(screen.queryByLabelText("Usage group ID")).toBeNull();
+  });
+
   it("says when there is no usage in the month", async () => {
     renderScreen(usageService({ ...report, rows: [] }));
     expect(await screen.findAllByText("No usage in this period.")).toHaveLength(

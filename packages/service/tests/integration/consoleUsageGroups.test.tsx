@@ -45,8 +45,10 @@ describe("the Console's usage groups against the service", () => {
        VALUES ($1, 'turn', 0, $2, $3, $4, $5, 'fake-model', 1200, 0, 300, false)`,
       [randomUUID(), organizationID, assistantID, Buffer.alloc(32, 3), keyring.usageGroupHash(organizationID, "cabinet-dupont")],
     );
-    window.history.replaceState(null, "", "/usage-groups");
+    window.history.replaceState(null, "", "/usage");
     render(<Console serviceURL={service.stack.service.url} fetch={service.browserFetch} />);
+    fireEvent.click(await screen.findByRole("combobox", { name: "Show" }, { timeout: 10_000 }));
+    fireEvent.click(screen.getByRole("option", { name: "Usage group" }));
     await screen.findByRole("button", { name: "Save rules" }, { timeout: 10_000 });
     const limit = screen.getByLabelText("Default monthly limit per group (tokens)");
     fireEvent.change(limit, { target: { value: "10000" } });

@@ -42,7 +42,6 @@ const navItems: NavItem[] = [
   { view: "assistants", label: "Assistants", icon: assistantsIcon },
   { view: "apiKeys", label: "API keys", icon: apiKeysIcon },
   { view: "usage", label: "Usage", icon: usageIcon },
-  { view: "usageGroups", label: "Usage groups", icon: organizationIcon },
   { view: "members", label: "Members", icon: membersIcon },
   { view: "enrollmentKey", label: "Enrollment key", icon: settingsIcon },
 ];

@@ -5,7 +5,6 @@ export type Route =
   | { view: "knowledgeBase"; assistantID: string }
   | { view: "apiKeys" }
   | { view: "usage" }
-  | { view: "usageGroups" }
   | { view: "members" }
   | { view: "enrollmentKey" }
   | { view: "organizations" }
@@ -15,7 +14,6 @@ const fixedViews: Record<string, Route> = {
   "/assistants": { view: "assistants" },
   "/api-keys": { view: "apiKeys" },
   "/usage": { view: "usage" },
-  "/usage-groups": { view: "usageGroups" },
   "/members": { view: "members" },
   "/enrollment-key": { view: "enrollmentKey" },
   "/organizations": { view: "organizations" },

@@ -3,7 +3,7 @@ import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
 import { afterEach, describe, expect, it } from "vitest";
 import { createManagementAPI } from "../src/managementAPI.js";
 import type { UsageGroup, UsageGroupPolicy } from "../src/usageGroupsAPI.js";
-import { UsageGroupsScreen } from "../src/usageGroupsScreen.js";
+import { UsageGroupView } from "../src/usageGroupView.js";
 import { assistant, deferred, fakeClient, json, models } from "./fixtures.js";
 import type { Answer, FakeClient } from "./fixtures.js";
 
@@ -58,7 +58,7 @@ function groupService(override: Handler = () => undefined): FakeClient {
 }
 
 function renderScreen(client: FakeClient) {
-  return render(<UsageGroupsScreen api={createManagementAPI(client)} />);
+  return render(<UsageGroupView api={createManagementAPI(client)} />);
 }
 
 function lookUp(usageGroupID: string): void {
@@ -70,7 +70,7 @@ function sent(client: FakeClient, path: string) {
   return client.requests.filter((request) => request.path === path).map(({ method, body }) => ({ method, body }));
 }
 
-describe("the usage groups screen", () => {
+describe("the usage group view", () => {
   it("saves the rules for every group: an empty default is no limit, and a wrong number is not sent", async () => {
     const client = groupService();
     renderScreen(client);

@@ -198,3 +198,10 @@ export function costCell(sum: UsageSum): string {
   }
   return formatCost(sum);
 }
+
+export function usedPercent(used: number, limit: number): number {
+  if (limit <= 0) {
+    return 0;
+  }
+  return Math.min(100, (used / limit) * 100);
+}

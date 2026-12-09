@@ -135,33 +135,35 @@ export function PolicySection({
     };
   }, [api, epoch]);
   return (
-    <section className="usage-group-section">
-      <h2>Rules for every group</h2>
-      <p className="helper-text">
-        The default limit applies to each group without its own limit, on every
-        Assistant, for the UTC month. A limit of 0 refuses every Turn of the
-        group. Leave it empty for no default limit. Once a usage group is
-        required, the service refuses a Session Token without one, even a token
-        made before.
-      </p>
-      {loaded(policy, "rules", (value) => (
-        <PolicyForm
-          key={`${value.defaultMonthlyTokenLimit} ${value.required}`}
-          api={api}
-          policy={value}
-          onSaved={(next) => {
-            setPolicy({ kind: "ok", value: next });
-            setSaved(true);
-            onSaved();
-          }}
-        />
-      ))}
-      {saved && (
-        <p className="helper-text" role="status">
-          The rules are saved.
+    <details className="usage-group-rules">
+      <summary>Rules for every group</summary>
+      <div className="usage-group-section">
+        <p className="helper-text">
+          The default limit applies to each group without its own limit, on
+          every Assistant, for the UTC month. A limit of 0 refuses every Turn of
+          the group. Leave it empty for no default limit. Once a usage group is
+          required, the service refuses a Session Token without one, even a
+          token made before.
         </p>
-      )}
-    </section>
+        {loaded(policy, "rules", (value) => (
+          <PolicyForm
+            key={`${value.defaultMonthlyTokenLimit} ${value.required}`}
+            api={api}
+            policy={value}
+            onSaved={(next) => {
+              setPolicy({ kind: "ok", value: next });
+              setSaved(true);
+              onSaved();
+            }}
+          />
+        ))}
+        {saved && (
+          <p className="helper-text" role="status">
+            The rules are saved.
+          </p>
+        )}
+      </div>
+    </details>
   );
 }
 

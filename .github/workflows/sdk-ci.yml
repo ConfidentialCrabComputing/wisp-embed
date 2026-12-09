@@ -66,3 +66,45 @@ jobs:
           key: embedding-model-${{ hashFiles('packages/service/src/embeddingModel.json') }}
       - run: pnpm --filter @wisp-embed/service fetch-model
       - run: pnpm --filter @wisp-embed/service exec vitest run --shard=${{ matrix.shard }}/2
+
+  browser-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: wisp
+          POSTGRES_PASSWORD: wisp
+          POSTGRES_DB: wisp_embed
+        ports:
+          - 5441:5432
+        options: >-
+          --health-cmd "pg_isready -U wisp -d wisp_embed"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
+      - name: Cache the embedding model the service's tests load
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: packages/service/models
+          key: embedding-model-${{ hashFiles('packages/service/src/embeddingModel.json') }}
+      - run: pnpm --filter @wisp-embed/service fetch-model
+      - name: Cache the Playwright browsers
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.60.0
+      - run: pnpm --filter @usewisp/embed-sdk exec playwright install --with-deps chromium
+      - run: pnpm test:browser
+
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @usewisp/embed-protocol --filter @usewisp/embed-sdk --filter @usewisp/embed-react --filter @usewisp/embed-server run test:coverage

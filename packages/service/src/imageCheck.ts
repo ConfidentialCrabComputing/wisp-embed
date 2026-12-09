@@ -2,6 +2,7 @@ import type { MessageImage } from "@usewisp/embed-protocol/image";
 import { readImageHeader } from "@usewisp/embed-protocol/imageHeader";
 import type { ImageMediaType } from "@usewisp/embed-protocol/imageHeader";
 import type { AssistantLimits } from "./assistantDocument.js";
+import type { ImageDescription } from "./entryCodec.js";
 import type { Issue } from "./http.js";
 
 export interface CheckedImage {
@@ -19,6 +20,16 @@ export function base64Length(byteLength: number): number {
 
 export function dataURLPrefix(mediaType: string): string {
   return `data:${mediaType};base64,`;
+}
+
+export const imageDataBudget = 16_000_000;
+
+export function dataURLBytes(image: Pick<ImageDescription, "mediaType" | "byteLength">): number {
+  return dataURLPrefix(image.mediaType).length + base64Length(image.byteLength);
+}
+
+export function imagesWithinBudget(imageBytes: number): number {
+  return Math.floor(imageDataBudget / dataURLBytes({ mediaType: "image/jpeg", byteLength: imageBytes }));
 }
 
 const defectMessages = {
@@ -70,6 +81,10 @@ export function checkedImages(images: MessageImage[], limits: AssistantLimits, r
       return { issues: [{ path: `message.images.${index}`, message: result }] };
     }
     checked.push(result);
+  }
+  const encodedBytes = checked.reduce((sum, image) => sum + dataURLBytes({ mediaType: image.mediaType, byteLength: image.bytes.length }), 0);
+  if (encodedBytes > imageDataBudget) {
+    return { issues: [{ path: "message.images", message: "The images of a message add up to more than 16 MB once encoded" }] };
   }
   return { images: checked };
 }

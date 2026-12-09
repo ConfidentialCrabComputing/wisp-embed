@@ -36,6 +36,7 @@ Every fixed bound of the service. The usage limits that you set yourself are in 
 | Image formats | JPEG, PNG, WEBP |
 | One image | Up to 10 MB. 2 MB by default |
 | Images per message | Up to 20. 5 by default |
+| Image data per message | At most 16 MB once encoded: `imagesPerMessage` × `imageBytes` must fit, for example 5 × 2 MB or 1 × 10 MB |
 | Dictation clip | 0.5 seconds to 2 minutes, at most 4 MB |
 | Dictations at once per End User | 1 |
 

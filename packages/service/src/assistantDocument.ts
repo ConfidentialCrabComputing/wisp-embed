@@ -5,6 +5,7 @@ import type { Catalogue } from "./catalogue.js";
 import { isUnique, nameSchema, storedText } from "./fieldSchemas.js";
 import { compiles, isJSONSchema, patternBudget, unsupportedSchemaFeatures } from "./jsonSchema.js";
 import type { PatternBudget } from "./jsonSchema.js";
+import { imagesWithinBudget } from "./imageCheck.js";
 
 const maxTemplateBytes = 32 * 1024;
 const variableName = "[a-z][A-Za-z0-9]{0,63}";
@@ -131,6 +132,10 @@ export function documentSchemaFor(catalogue: Catalogue, purpose: "create" | "rep
       }
       if (document.model !== undefined && !catalogue.find(document.model)) {
         context.addIssue({ code: "custom", message: "The model is not in the catalogue", path: ["model"] });
+      }
+      const fittingImages = imagesWithinBudget(document.limits.imageBytes);
+      if (document.limits.imagesPerMessage > fittingImages) {
+        context.addIssue({ code: "custom", message: `With imageBytes ${document.limits.imageBytes}, a message carries at most ${fittingImages} images`, path: ["limits", "imagesPerMessage"] });
       }
       const budget = patternBudget();
       document.clientTools.forEach((tool, index) => {

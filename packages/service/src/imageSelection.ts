@@ -1,15 +1,9 @@
 import type { StoredEntry } from "./conversations.js";
 import { describedImages } from "./entryCodec.js";
-import type { ImageDescription } from "./entryCodec.js";
-import { base64Length, dataURLPrefix } from "./imageCheck.js";
+import { dataURLBytes, imageDataBudget } from "./imageCheck.js";
 import { answeredTurns, isReplayedMessage } from "./requestAssembly.js";
 
 const shownMessages = 5;
-const imageDataBudget = 16_000_000;
-
-export function dataURLBytes(image: Pick<ImageDescription, "mediaType" | "byteLength">): number {
-  return dataURLPrefix(image.mediaType).length + base64Length(image.byteLength);
-}
 
 /*
  * The End User messages whose images the model is shown: of the latest five

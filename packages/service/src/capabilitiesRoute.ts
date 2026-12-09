@@ -6,6 +6,7 @@ import type pg from "pg";
 import { requireSessionToken } from "./browserAccess.js";
 import type { Catalogue } from "./catalogue.js";
 import type { Environment, Http } from "./http.js";
+import { imagesWithinBudget } from "./imageCheck.js";
 import type { Keyring } from "./rootKey.js";
 
 const capabilitiesRoute = "/v1/assistants/:assistantID/capabilities";
@@ -17,7 +18,7 @@ export function registerCapabilitiesRoute(app: Hono<Environment>, http: Http, de
     const readable = (catalogue.find(model) ?? catalogue.defaultModel).images;
     let maxImagesPerMessage = 0;
     if (readable) {
-      maxImagesPerMessage = limits.imagesPerMessage;
+      maxImagesPerMessage = Math.min(limits.imagesPerMessage, imagesWithinBudget(limits.imageBytes));
     }
     const body: Capabilities = { maxMessageBytes, images: { readable, mediaTypes: [...imageMediaTypes], maxImageBytes: limits.imageBytes, maxImagesPerMessage }, dictation };
     return http.reply(context, 200, body);

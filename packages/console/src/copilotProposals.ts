@@ -1,4 +1,9 @@
-import { emptyDraft, promptVariables, toDocument } from "./assistantForm.js";
+import {
+  emptyDraft,
+  promptVariables,
+  toDocument,
+  toDraft,
+} from "./assistantForm.js";
 import type { AssistantDocument, ClientTool, Model } from "./assistantForm.js";
 import type { ManagementAPI, Outcome } from "./managementAPI.js";
 import { refusalMessage } from "./workspaceMessages.js";
@@ -113,7 +118,10 @@ export function proposedDocument(
 ): AssistantDocument {
   const limits = { ...base.limits };
   for (const name of limitNames) {
-    limits[name] = whole(args, name) ?? limits[name];
+    const value = whole(args, name);
+    if (value !== undefined) {
+      limits[name] = value;
+    }
   }
   const template = text(args, "promptTemplate") ?? base.prompt.template;
   let dictation = base.dictation;
@@ -208,8 +216,9 @@ function fieldsOf(
     "Client Tools": visibleText(toolsSummary(document.clientTools)),
     Dictation: onOff(document.dictation),
   };
+  const draft = toDraft(document);
   for (const name of limitNames) {
-    fields[limitLabels[name]] = count.format(document.limits[name]);
+    fields[limitLabels[name]] = count.format(Number(draft[name]));
   }
   fields["Retention (minutes)"] = count.format(document.retentionMinutes);
   fields.Prompt = visibleText(document.prompt.template);

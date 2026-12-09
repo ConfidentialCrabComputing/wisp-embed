@@ -8,6 +8,7 @@ import type { DictationBinding } from "./dictationBinding.js";
 import { describeFailure, isAborted, safely, sendMessage } from "./sendChain.js";
 import { closeSession, createSessionLoader, isAbsent, newSession, readyConversation, rememberUpdate } from "./sessionLoader.js";
 import { createCapabilityReader } from "./capabilityReader.js";
+import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
 import { RequestFailed } from "@usewisp/embed-sdk/transport";
 import type { SendHost } from "./sendChain.js";
 import { createToolRegistry } from "./toolRegistry.js";
@@ -164,6 +165,9 @@ export function createConversationController(): ConversationController {
       }
       return result;
     } catch (error) {
+      if (error instanceof InvalidDocument) {
+        throw error;
+      }
       if (latest() && !isAborted(error)) {
         operationFailure = describeFailure(error);
       }
@@ -202,7 +206,23 @@ export function createConversationController(): ConversationController {
     },
     sendUserMessage: async (text, options = {}) => {
       const { target, conversation } = await activeConversation();
-      return sendMessage(host, target, conversation, text, options.images ?? []);
+      return sendMessage(host, target, conversation, text, options.images ?? [], options.documents ?? []);
+    },
+    prepareDocument: async (file, name) => {
+      const { target, conversation } = await activeConversation();
+      return guarded(() => conversation.prepareDocument(file, name, target.abort.signal), target);
+    },
+    removeDocument: async (document) => {
+      const { target, conversation } = await activeConversation();
+      await guarded(async () => {
+        try {
+          await conversation.removeDocument(document, target.abort.signal);
+        } catch (error) {
+          if (!(error instanceof RequestFailed && error.code === "documentNotFound")) {
+            throw error;
+          }
+        }
+      }, target);
     },
     sendContextualUpdate: async (text) => {
       const { target, conversation } = await activeConversation();

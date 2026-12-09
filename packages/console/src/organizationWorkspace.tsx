@@ -9,6 +9,7 @@ import { routePath } from "./consoleRoutes.js";
 import type { Route } from "./consoleRoutes.js";
 import { KnowledgeBaseScreen } from "./knowledgeBaseScreen.js";
 import { useOnRefresh } from "./refresh.js";
+import { useReportUnsavedEdits } from "./unsavedEdits.js";
 import {
   refusalMessage,
   uncertainCreate,
@@ -75,6 +76,8 @@ export function OrganizationWorkspace({
   }, [shownID, assistants, saving]);
 
   useOnRefresh(() => void reload(api, false));
+
+  useReportUnsavedEdits(!isUnchanged(selection));
 
   useEffect(() => {
     const fresh = freshAssistant(selection, assistants);
@@ -203,6 +206,36 @@ export function OrganizationWorkspace({
     setNotice(unreadableAfterUncertainSave);
   }
 
+  async function keepDraftOverNewerVersion(
+    target: ManagementAPI,
+    existing: Assistant,
+  ): Promise<void> {
+    const reread = await target.readAssistant(existing.assistantID);
+    if (current.current !== target) {
+      return;
+    }
+    const conflict = `Not saved: ${existing.document.name} changed after you opened it.`;
+    if (reread.kind !== "ok") {
+      setNotice(
+        `${conflict} The Console could not read the newer version. Your changes are still in the editor; select Refresh, then save again.`,
+      );
+      return;
+    }
+    const newer = reread.value;
+    setSelection(
+      (latest) =>
+        latest && {
+          ...latest,
+          assistant: newer,
+          pristine: toDraft(newer.document),
+        },
+    );
+    setNotice(
+      `${conflict} Your changes are still in the editor. Save again to replace the newer version, or open another Assistant to discard them.`,
+    );
+    await reload(target, false);
+  }
+
   async function reconcile(
     target: ManagementAPI,
     existing: Assistant | undefined,
@@ -219,6 +252,14 @@ export function OrganizationWorkspace({
     if (outcome.kind === "invalid") {
       const issues = issueErrors(outcome.issues);
       setSelection((latest) => latest && { ...latest, errors: issues });
+      return;
+    }
+    if (
+      outcome.kind === "refused" &&
+      outcome.error === "assistantChanged" &&
+      existing
+    ) {
+      await keepDraftOverNewerVersion(target, existing);
       return;
     }
     if (outcome.kind === "unknown" && existing) {
@@ -251,7 +292,11 @@ export function OrganizationWorkspace({
     const existing = selection.assistant;
     let outcome: Outcome<Assistant>;
     if (existing) {
-      outcome = await api.replaceAssistant(existing.assistantID, document);
+      outcome = await api.replaceAssistant(
+        existing.assistantID,
+        document,
+        existing.updatedAt,
+      );
     } else {
       outcome = await api.createAssistant(document);
     }

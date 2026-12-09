@@ -37,6 +37,7 @@ Stop and ask for anything below that the project does not already answer. Do not
 | Whether dictation is wanted | It needs the microphone and a `dictation: true` Assistant | The human |
 | Which documents the assistant should answer from | They go into the Knowledge Base, and End Users can get their content through the model | The human; text, Markdown or HTML files |
 | Whether users attach images | It needs a model that reads images, and limits on the Assistant | The human |
+| Whether users attach documents to messages | Their text goes to the model with the message; limits on the Assistant | The human |
 | Which interface is wanted | The packages ship no interface | The human: a chat panel, a command bar, a button |
 
 ## Hard rules
@@ -44,7 +45,7 @@ Stop and ask for anything below that the project does not already answer. Do not
 Each rule is a requirement for the guarantee. None is enforced by the service.
 
 1. **MUST NOT** put the API key (`wek_…`) or the enrollment private key in frontend code, a bundle, a public environment variable (`NEXT_PUBLIC_*`, `VITE_*`, `REACT_APP_*`), logs or the repository.
-2. **MUST** derive `endUserID` and every Prompt Variable on the backend from the authenticated session. **MUST NOT** read them from the request body, query string, headers or anything else the browser sends. The service trusts whatever End User ID the backend names; taking it from the browser lets any user read anyone's history.
+2. **MUST** derive `endUserID`, the `usageGroupID` if you use one, and every Prompt Variable on the backend from the authenticated session. **MUST NOT** read them from the request body, query string, headers or anything else the browser sends. The service trusts whatever End User ID the backend names; taking it from the browser lets any user read anyone's history.
 3. **MUST** show the End User a confirmation card before any Client Tool with a side effect (create, update, delete, send, pay, invite, share) runs. The card shows the call's actual arguments, not a summary written by the model. If the user declines, throw `ToolDeclined` and do nothing.
 4. **MUST** call the Organization's own API from Client Tool handlers as the signed-in user, so that API checks permissions on every call exactly as it does for the normal UI. **MUST NOT** treat the tool list, the prompt or the model as a permission check.
 5. **MUST NOT** put secrets, internal URLs, other users' data or confidential rules in the prompt template or Prompt Variables. Assume every End User can make the model repeat its whole prompt.
@@ -461,13 +462,17 @@ export function usePageContext(text: string | undefined): void {
 
 `sendUserMessage(text, { images })` takes `File` or `Blob` objects: JPEG, PNG or WEBP, within the Assistant's `imageBytes` and `imagesPerMessage`, on a model that reads images. `useConversation().capabilities.images` gives the page these values. A refused message throws `InvalidMessage` (from `@usewisp/embed-sdk/messageImages`) with a `reason`: `imagesNotReadable`, `tooManyImages`, `imageTypeNotAllowed`, `imageTooLarge`, `imageTypeMismatch`, `imageTruncated`, `imageMalformed` or `textTooLong`. A stored image is read with `readImage(sequence, position)`, which gives a `Blob`.
 
+### Documents
+
+A document (PDF, `.docx`, `.xlsx`, `.pptx` or plain text) is uploaded before its message. `prepareDocument(file, name)` checks it against `useConversation().capabilities.documents` (`mediaTypes`, `maxDocumentBytes`, `maxDocumentsPerMessage`), uploads it and resolves with a `PreparedDocument`; its `description.readable` is `false` when the service could not read any text, and the page shows that before the user sends. `removeDocument(document)` deletes one that the user takes off the message. `sendUserMessage(text, { documents })` sends the prepared documents, at most the Assistant's `documentsPerMessage`. A refused file throws `InvalidDocument` (from `@usewisp/embed-sdk/messageDocuments`) with a `reason`: `documentsNotAccepted`, `documentTooLarge`, `documentNameNotAllowed`, `unsupportedDocument`, `legacyOffice`, `protectedOffice`, `tooManyDocuments` (the Conversation already holds `maxDocumentsPerMessage` documents not sent or removed) or `documentOfAnotherConversation`. A document is sent once: prepare the file again for another message. The SDK uploads again by itself a document that expired after 15 minutes. The model reads the text only; there is no route that gives a document back. See [documents.md](documents.md).
+
 ### History
 
 `listConversations({ cursor? })` gives pages of 20 Conversations with `conversationID`, `title`, `createdAt` and `lastMessageAt`. `startSession({ conversationID })` reopens one, and `deleteConversation(id)` deletes one.
 
 ### Messages and Client Tool cards
 
-Each item of `messages` has a stable `key` and a `role`: `"user"` (`text`, `images`), `"assistant"` (`text`, and `failure` when the Turn failed) or `"tools"` (`calls`, each with `name`, `arguments` and, once it ended, `outcome.status`: `ok`, `error`, `declined`, `cancelled`, `timed_out` or `interrupted`). While an answer streams, show `reply` after the messages.
+Each item of `messages` has a stable `key` and a `role`: `"user"` (`text`, `images`, `documents`), `"assistant"` (`text`, and `failure` when the Turn failed) or `"tools"` (`calls`, each with `name`, `arguments` and, once it ended, `outcome.status`: `ok`, `error`, `declined`, `cancelled`, `timed_out` or `interrupted`). While an answer streams, show `reply` after the messages.
 
 ### Usage and erasure
 
@@ -487,7 +492,7 @@ export async function eraseEndUser(server: ServerClient, assistantIDs: string[],
 }
 ```
 
-A send that meets a limit resolves `{ status: "limit", scope, retryAt }`, with `scope` being `endUserDay`, `organizationMonth` or `concurrentTurns`.
+A send that meets a limit resolves `{ status: "limit", scope, retryAt }`, with `scope` being `endUserDay`, `organizationMonth`, `usageGroupMonth` or `concurrentTurns`.
 
 ## Reference
 
@@ -498,9 +503,9 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 | Import | What |
 |---|---|
 | `@usewisp/embed-server/enrollment` | `generateEnrollmentKeyPair()`, `enroll({ serviceURL, organizationID, privateKey, name? })`, `EnrollmentFailed` |
-| `@usewisp/embed-server/serverClient` | `createServerClient({ serviceURL, apiKey })` → `{ mintSessionToken({ assistantID, endUserID, promptVariables? }), request({ method, path, body? }), close() }`; `MintFailed` |
+| `@usewisp/embed-server/serverClient` | `createServerClient({ serviceURL, apiKey })` → `{ mintSessionToken({ assistantID, endUserID, usageGroupID?, promptVariables? }), request({ method, path, body? }), close() }`; `MintFailed` |
 | `@usewisp/embed-react/conversationProvider` | `ConversationProvider` props: `serviceURL`, `assistantID`, `getSessionToken`, `onMessage?`, `onStatusChange?`, `onError?` |
-| `@usewisp/embed-react/useConversation` | `status`, `message`, `retryAt`, `messages`, `reply`, `isReplying`, `capabilities`, `conversationID`, `startSession({ conversationID? })`, `sendUserMessage(text, { images? })`, `sendContextualUpdate(text)`, `listConversations({ cursor? })`, `deleteConversation(id)`, `readImage(sequence, position)`, `getID()`, `endSession()` |
+| `@usewisp/embed-react/useConversation` | `status`, `message`, `retryAt`, `messages`, `reply`, `isReplying`, `capabilities`, `conversationID`, `startSession({ conversationID? })`, `sendUserMessage(text, { images?, documents? })`, `prepareDocument(file, name)`, `removeDocument(document)`, `sendContextualUpdate(text)`, `listConversations({ cursor? })`, `deleteConversation(id)`, `readImage(sequence, position)`, `getID()`, `endSession()` |
 | `@usewisp/embed-react/useConversationStatus` | `useConversationStatus()` → `{ status, message?, retryAt? }` |
 | `@usewisp/embed-react/useConversationControls` | `useConversationControls()` → the actions of `useConversation()` only |
 | `@usewisp/embed-react/useConversationClientTool` | `useConversationClientTool(name, async (args, { signal }) => result)` |
@@ -508,6 +513,7 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 | `@usewisp/embed-react/conversationStore` | The types `Message` and `MessageImage` |
 | `@usewisp/embed-sdk/toolRound` | `ToolDeclined` |
 | `@usewisp/embed-sdk/messageImages` | `InvalidMessage` |
+| `@usewisp/embed-sdk/messageDocuments` | `InvalidDocument`, the type `PreparedDocument` |
 | `@usewisp/embed-sdk/client` | `createAssistantClient(...)`, the framework-free client for a frontend without React |
 | `@usewisp/embed-protocol/sessionToken` | `sessionTokenSchema`, `SessionToken` (`{ token, expiresIn, expiresAt? }`) |
 
@@ -531,7 +537,7 @@ Service URL: `https://api.embed.usewisp.io`.
 - `name`: 1 to 100 characters. No text field may contain a NUL character; the whole document is at most 256 KB.
 - `prompt.template`: 1 character to 32 KB. `prompt.variables`: at most 50 unique camelCase names of at most 64 characters. Every `{{name}}` is declared in `variables` and every declared variable is used; `{{ name }}` with spaces or `{{{name}}}` is refused.
 - `model`: an ID from `GET /v1/models`; optional on create (the default model is stored), required when replacing.
-- `limits`: `tokensPerEndUserPerDay` 1 to 1,000,000,000 and `concurrentTurnsPerEndUser` 1 to 100 are required; `imageBytes` 1 byte to 10 MB (default 2 MB) and `imagesPerMessage` 0 to 20 (default 5, 0 for none) are optional; `imagesPerMessage` × `imageBytes` must stay within 16 MB once encoded, for example 5 × 2 MB or 1 × 10 MB.
+- `limits`: `tokensPerEndUserPerDay` 1 to 1,000,000,000 and `concurrentTurnsPerEndUser` 1 to 100 are required; `imageBytes` 1 byte to 10 MB (default 2 MB), `imagesPerMessage` 0 to 20 (default 5, 0 for none), `documentBytes` 1 byte to 25 MB (default 10 MB) and `documentsPerMessage` 0 to 10 (default 5, 0 for none) are optional; `imagesPerMessage` × `imageBytes` must stay within 16 MB once encoded, for example 5 × 2 MB or 1 × 10 MB.
 - `retentionMinutes`: 15 to 5,256,000. Never 0.
 - `allowedOrigins`: exact `https://host[:port]`, unique, at most 50; `http://` only on localhost.
 - `clientTools`: at most 128. `name` 1 to 64 of `A-Za-z0-9_-`, unique in the Assistant; `description` 1 to 1,024 characters; `timeoutSeconds` 1 to 120 (default 30), and it must cover the user's confirmation.
@@ -546,12 +552,17 @@ Service URL: `https://api.embed.usewisp.io`.
 | `GET /v1/models` | `{ models: [{ modelID, label, default, images, price, regions }] }` |
 | `POST /v1/assistants` | 201 `{ assistantID, … }` |
 | `GET /v1/assistants`, `GET /v1/assistants/{assistantID}` | The Assistants and their documents |
-| `PUT /v1/assistants/{assistantID}` | 200; replaces the whole document |
+| `POST /v1/assistants/check` | 204 when the document would be saved, 400 with its issues otherwise; saves nothing |
+| `PUT /v1/assistants/{assistantID}` | 200; replaces the whole document. `?ifUpdatedAt=<updatedAt>` replaces it only over that version, else 409 `assistantChanged` |
 | `DELETE /v1/assistants/{assistantID}` | 204; deletes its Conversations too |
 | `GET /v1/api-keys` | `{ apiKeys: [{ keyID, name, assistantIDs, createdByMember, createdAt, lastUsedAt, state, pendingUntil }] }`; `state` is `active` or `pending`, and an expired pending key is not listed. `createdByMember` is the Clerk user ID of the Member who requested the key, or who requested the key it was created with, or `null`. A key from `init` or from enrollment is always `null` |
 | `POST /v1/api-keys` `{ name, assistantIDs? }` | 201 with `key`, shown once. From a Member in the Console: 202 with `state: "pending"` and `pendingUntil`, and no `key`; 409 `tooManyPendingKeys` at 20 pending keys |
 | `DELETE /v1/api-keys/{keyID}` | 204; also deletes a pending key |
 | `GET /v1/usage` | `{ month, organization: { monthlyTokenLimit, usedTokens, remainingTokens }, assistants: [{ assistantID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds }] }` |
+| `POST /v1/usage/end-users` `{ from, to, granularity?, endUserIDs?, usageGroupIDs? }` | The usage of the named End Users and usage groups, per bucket, Assistant and model |
+| `PUT /v1/usage-groups/policy` `{ defaultMonthlyTokenLimit, required }` | The default monthly token limit of every usage group (`null` for none), and whether a mint needs a `usageGroupID` |
+| `PUT /v1/usage-groups/limit` `{ usageGroupID, monthlyTokenLimit }` | The monthly token limit of one group; `null` gives it back the default |
+| `POST /v1/usage-groups/read` `{ usageGroupIDs }` | Each group's limit, `usedTokens`, `heldTokens` and `remainingTokens` this UTC month |
 | `PUT /v1/assistants/{assistantID}/knowledge-base/files/{fileID}` `{ name, mediaType, content }` | 202 with the file in state `indexing`; 200 for a `fileID` already stored. 415 `unsupportedFormat`, 413 `fileTooLarge`, 409 `knowledgeBaseFull` |
 | `GET /v1/assistants/{assistantID}/knowledge-base` | `{ revision, files: [{ fileID, name, mediaType, bytes, state, passageCount, createdAt, updatedAt }] }` |
 | `DELETE /v1/assistants/{assistantID}/knowledge-base/files/{fileID}` | 204 |
@@ -586,6 +597,7 @@ Organization requests, the Console link, Member decisions, key approval and enro
 - A Turn lasts at most 5 minutes.
 - One message gets at most 8 rounds of Client Tool calls, with at most 16 calls in a round. A tool result over 32 KB is cut.
 - An image is at most 10 MB (2 MB by default), and a message holds at most 20 (5 by default).
+- A document is at most 25 MB (10 MB by default), and a message holds at most 10 (5 by default). An End User has at most 20 documents that no message took per Assistant, and each one is deleted after 15 minutes. The model reads at most 2 MB of documents in one request, the newest messages first.
 - A Contextual Update is at most 4 KB, and the model sees the latest 10.
 - A dictation clip is 0.5 seconds to 2 minutes and at most 4 MB.
 - A Session Token lives 15 minutes; the SDK renews it two minutes before expiry by calling `getSessionToken` again.

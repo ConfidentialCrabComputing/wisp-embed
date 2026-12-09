@@ -6,7 +6,7 @@
     "start": "tsx --require ../service/tests/helpers/zstdShim.cjs scripts/demo.ts",
     "provision": "tsx scripts/provisionCases.ts",
     "dev": "tsx scripts/dev.ts",
-    "test": "tsx scripts/robotWorldCheck.ts && tsx scripts/marketCheck.ts && tsx scripts/clinicCheck.ts && tsx scripts/hrCheck.ts && tsx scripts/backendCheck.ts && tsx scripts/copilotBackendCheck.ts && tsx scripts/copilotCheck.ts",
+    "test": "tsx scripts/robotWorldCheck.ts && tsx scripts/marketCheck.ts && tsx scripts/clinicCheck.ts && tsx scripts/hrCheck.ts && tsx scripts/backendCheck.ts && tsx scripts/copilotCheck.ts",
     "build": "tsx scripts/buildSite.ts",
     "typecheck": "tsc -p tsconfig.json"
   },

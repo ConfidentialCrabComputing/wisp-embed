@@ -5,6 +5,7 @@ packages:
 onlyBuiltDependencies:
   - esbuild
 overrides:
+  "@napi-rs/canvas": "-"
   "sharp@<0.35.5": "^0.35.5"
   "adm-zip@<0.6.1": "^0.6.1"
   "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0"

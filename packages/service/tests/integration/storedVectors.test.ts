@@ -73,7 +73,7 @@ describe("rows sealed by this storage format", () => {
           name: "dashboard",
           prompt: { template: "You help the user of the {{plan}} plan.", variables: ["plan"] },
           model: "fake-model",
-          limits: { tokensPerEndUserPerDay: 100000, concurrentTurnsPerEndUser: 2, imageBytes: 2097152, imagesPerMessage: 5 },
+          limits: { tokensPerEndUserPerDay: 100000, concurrentTurnsPerEndUser: 2, imageBytes: 2097152, imagesPerMessage: 5, documentBytes: 10485760, documentsPerMessage: 5 },
           retentionMinutes: 60,
           allowedOrigins: ["https://app.example.com"],
           dictation: false,

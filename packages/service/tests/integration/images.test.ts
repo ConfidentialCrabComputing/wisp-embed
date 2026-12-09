@@ -67,6 +67,13 @@ async function storedImages(conversationID: string): Promise<number> {
 }
 
 describe("an image in a message", () => {
+  it("reads back a message's documents beside its images from history", async () => {
+    const notes = await stack.conversation.prepareDocument(new Blob(["Invoice notes"]), "notes.txt");
+    expect(await stack.conversation.sendMessage("Create this invoice", { images: [file(invoicePNG, "image/png")], documents: [notes] })).toMatchObject({ status: "completed" });
+    const [message] = (await stack.conversation.read()).entries;
+    expect(message).toMatchObject({ kind: "endUserMessage", images: [{ mediaType: "image/png" }], documents: [{ name: "notes.txt", readable: true }] });
+  });
+
   it("reaches the model as the identical image between frame parts, comes back as a reference, and reads back identical before and after a restart", async () => {
     expect(await stack.conversation.sendMessage("Create this invoice", { images: [file(invoicePNG, "image/png")] })).toMatchObject({ status: "completed" });
     const [question] = userContents();
@@ -162,7 +169,7 @@ describe("images in the model request", () => {
     expect((await stack.client.capabilities()).images).toEqual({ readable: true, mediaTypes: ["image/jpeg", "image/png", "image/webp"], maxImageBytes: 2 * 1024 * 1024, maxImagesPerMessage: 5 });
     const replaced = await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ model: "fake-other" }) });
     expect(replaced.status).toBe(200);
-    expect(await stack.client.capabilities()).toEqual({ maxMessageBytes: 16_384, images: { readable: false, mediaTypes: ["image/jpeg", "image/png", "image/webp"], maxImageBytes: 2 * 1024 * 1024, maxImagesPerMessage: 0 }, dictation: false });
+    expect(await stack.client.capabilities()).toEqual({ maxMessageBytes: 16_384, images: { readable: false, mediaTypes: ["image/jpeg", "image/png", "image/webp"], maxImageBytes: 2 * 1024 * 1024, maxImagesPerMessage: 0 }, documents: { mediaTypes: ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/plain"], maxDocumentBytes: 10 * 1024 * 1024, maxDocumentsPerMessage: 5 }, dictation: false });
     stack.sdkRequests.length = 0;
     await expect(stack.conversation.sendMessage("Another", { images: [file(png, "image/png")] })).rejects.toMatchObject({ reason: "imagesNotReadable" });
     expect(stack.sdkRequests).toHaveLength(1);

@@ -31,13 +31,16 @@ describe("what a model call used", () => {
 });
 
 describe("a Turn's limits", () => {
-  const windows = { organizationLimit: 1_000, organizationUsed: 0, monthEnd: "2026-12-01T00:00:00.000Z", endUserUsed: 0, dayEnd: "2026-11-20T00:00:00.000Z", liveTurns: 0, concurrencyRetryAt: "2026-11-19T12:00:05.000Z" };
+  const windows = { organizationLimit: 1_000, organizationUsed: 0, monthEnd: "2026-12-01T00:00:00.000Z", usageGroupLimit: null, usageGroupUsed: 0, endUserUsed: 0, dayEnd: "2026-11-20T00:00:00.000Z", liveTurns: 0, concurrencyRetryAt: "2026-11-19T12:00:05.000Z" };
   const limits = { tokensPerEndUserPerDay: 100, concurrentTurnsPerEndUser: 1 };
 
-  it("close a window already at its limit, the Organization's month first, then the End User's day, then their open Turns", () => {
+  it("close a window already at its limit, the Organization's month first, then the usage group's month, then the End User's day, then their open Turns", () => {
     expect(limitHit(windows, limits)).toBeUndefined();
-    expect(limitHit({ ...windows, organizationUsed: 999, endUserUsed: 99 }, limits)).toBeUndefined();
-    expect(limitHit({ ...windows, organizationUsed: 1_000, endUserUsed: 100, liveTurns: 1 }, limits)).toEqual({ scope: "organizationMonth", retryAt: "2026-12-01T00:00:00.000Z" });
+    expect(limitHit({ ...windows, organizationUsed: 999, usageGroupLimit: 500, usageGroupUsed: 499, endUserUsed: 99 }, limits)).toBeUndefined();
+    expect(limitHit({ ...windows, organizationUsed: 1_000, usageGroupLimit: 500, usageGroupUsed: 500, endUserUsed: 100, liveTurns: 1 }, limits)).toEqual({ scope: "organizationMonth", retryAt: "2026-12-01T00:00:00.000Z" });
+    expect(limitHit({ ...windows, usageGroupLimit: 500, usageGroupUsed: 500, endUserUsed: 100, liveTurns: 1 }, limits)).toEqual({ scope: "usageGroupMonth", retryAt: "2026-12-01T00:00:00.000Z" });
+    expect(limitHit({ ...windows, usageGroupLimit: 0 }, limits)).toEqual({ scope: "usageGroupMonth", retryAt: "2026-12-01T00:00:00.000Z" });
+    expect(limitHit({ ...windows, usageGroupUsed: 10_000 }, limits)).toBeUndefined();
     expect(limitHit({ ...windows, endUserUsed: 100, liveTurns: 1 }, limits)).toEqual({ scope: "endUserDay", retryAt: "2026-11-20T00:00:00.000Z" });
     expect(limitHit({ ...windows, liveTurns: 1 }, limits)).toEqual({ scope: "concurrentTurns", retryAt: "2026-11-19T12:00:05.000Z" });
   });

@@ -7,7 +7,7 @@ import {
   useOrganizationList,
 } from "@clerk/react";
 import { createManagementClient } from "@usewisp/embed-sdk/managementClient";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { AccessBlocked } from "./accessBlocked.js";
 import { accessRefusal } from "./accessRefusal.js";
@@ -18,15 +18,19 @@ import type { CreatedOrganization } from "./createdTimeline.js";
 import { Field } from "./formField.js";
 import { SignOutButton } from "./organizationPicker.js";
 import { SetupState } from "./setupState.js";
-import { Copilot } from "./copilot.js";
+import { Copilot, CopilotLauncher } from "./copilot.js";
 import type { CopilotSettings } from "./copilot.js";
 import { routeFor, routePath, useRoute } from "./consoleRoutes.js";
 import { useMemberNames } from "./memberNames.js";
+import type { PanelSide } from "./copilotPanel.js";
+import { useMediaQuery } from "./mediaQuery.js";
+import { usePageSlide, useSlideHold } from "./pageSlide.js";
 import { createManagementAPI } from "./managementAPI.js";
 import { MembersScreen } from "./membersScreen.js";
 import { OperatorConsole } from "./operatorConsole.js";
 import { OrganizationConsole } from "./organizationConsole.js";
 import { RefreshProvider } from "./refresh.js";
+import { UnsavedEditsProvider } from "./unsavedEdits.js";
 import { Splash } from "./splash.js";
 
 export const memberTokenTemplate = "wisp-embed-console";
@@ -117,6 +121,62 @@ function SignedInConsole({
     clerkOrganizationID: string;
     created?: CreatedOrganization;
   }>();
+  const [copilotOpenFor, setCopilotOpenFor] = useState<string>();
+  const [copilotKeptFor, setCopilotKeptFor] = useState<string>();
+  const [menuChoice, setMenuChoice] = useState(false);
+  const [copilotMenuNarrow, setCopilotMenuNarrow] = useState(true);
+  const floatingCopilot = useMediaQuery("(max-width: 799px)");
+  if (copilotKeptFor !== undefined && copilotKeptFor !== organizationID) {
+    setCopilotKeptFor(undefined);
+    setCopilotOpenFor(undefined);
+  }
+  const copilotHere =
+    copilotOpenFor !== undefined && copilotOpenFor === organizationID;
+  let menuNarrow = menuChoice;
+  if (copilotHere) {
+    menuNarrow = copilotMenuNarrow;
+  }
+  const pageSlide = usePageSlide(`${menuNarrow} ${copilotHere}`);
+  const { measure } = pageSlide;
+  const menuMotion = useSlideHold<true>();
+  const copilotExit = useSlideHold<PanelSide>();
+  const { hold: holdMenu, release: releaseMenu } = menuMotion;
+  const { hold: holdExit, release: releaseExit } = copilotExit;
+  const toggleCopilot = useCallback(() => {
+    measure();
+    let nextMenuNarrow = true;
+    if (copilotHere) {
+      nextMenuNarrow = menuChoice;
+    }
+    if (nextMenuNarrow === menuNarrow) {
+      releaseMenu();
+    } else {
+      holdMenu(true);
+    }
+    if (copilotHere) {
+      let side: PanelSide = "wide";
+      if (menuNarrow) {
+        side = "narrow";
+      }
+      holdExit(side);
+      setCopilotOpenFor(undefined);
+      return;
+    }
+    releaseExit();
+    setCopilotMenuNarrow(true);
+    setCopilotOpenFor(organizationID);
+    setCopilotKeptFor(organizationID);
+  }, [
+    copilotHere,
+    menuChoice,
+    menuNarrow,
+    organizationID,
+    measure,
+    holdMenu,
+    releaseMenu,
+    holdExit,
+    releaseExit,
+  ]);
   const [shownRoute, navigate] = useRoute(organizationID);
   const operator =
     organizationID !== undefined && organizationID === operatorOrganizationID;
@@ -290,18 +350,6 @@ function SignedInConsole({
           onChecked={() => setChecked(organization.id)}
           onReady={() => setReady(organization.id)}
         />
-        {copilot && (
-          <Copilot
-            settings={copilot}
-            serviceURL={serviceURL}
-            verification={verificationFor(serviceURL)}
-            fetch={fetch}
-            getCredential={getCredential}
-            createClient={createClient}
-            route={route}
-            navigate={navigate}
-          />
-        )}
       </div>
     );
   }
@@ -323,6 +371,9 @@ function SignedInConsole({
   const restricted =
     !organization || (!operator && blocked?.organizationID === organization.id);
   const opened = !operator && !restricted;
+  const copilotShown = (opened && copilot) || undefined;
+  const copilotOpen = copilotShown !== undefined && copilotHere;
+  const copilotCovers = copilotOpen && floatingCopilot;
   let splashStep: number | undefined = undefined;
   if (opened && checked !== organizationID) {
     splashStep = 1;
@@ -331,26 +382,67 @@ function SignedInConsole({
   }
   return (
     <RefreshProvider>
-      {splashStep !== undefined && <Splash step={splashStep} />}
-      <div
-        className="console"
-        data-bar={restricted || undefined}
-        hidden={splashStep !== undefined}
-      >
-        {!restricted && (
-          <ConsoleSidebar
-            route={route}
-            navigate={navigate}
-            operator={operator}
-            assistantSlot={setAssistantSlot}
-          />
-        )}
-        <main className="console-main">
-          <div className="console-content-card">
-            {content}
-          </div>
-        </main>
-      </div>
+      <UnsavedEditsProvider>
+        {splashStep !== undefined && <Splash step={splashStep} />}
+        <div
+          ref={pageSlide.root}
+          className="console"
+          data-bar={restricted || undefined}
+          data-copilot={copilotOpen || undefined}
+          data-narrow={(!restricted && menuNarrow) || undefined}
+          hidden={splashStep !== undefined}
+        >
+          {!restricted && (
+            <ConsoleSidebar
+              route={route}
+              navigate={navigate}
+              operator={operator}
+              assistantSlot={setAssistantSlot}
+              narrow={menuNarrow}
+              moving={menuMotion.held === true}
+              covered={copilotCovers}
+              onToggleNarrow={() => {
+                measure();
+                releaseExit();
+                holdMenu(true);
+                setMenuChoice(!menuNarrow);
+                setCopilotMenuNarrow(!menuNarrow);
+              }}
+              launcher={
+                copilotShown &&
+                splashStep === undefined && (
+                  <CopilotLauncher
+                    open={copilotOpen}
+                    onToggle={toggleCopilot}
+                  />
+                )
+              }
+            />
+          )}
+          {copilotShown && copilotKeptFor === organizationID && (
+            <Copilot
+              key={organizationID}
+              leaving={copilotExit.held}
+              hidden={!copilotOpen && !copilotExit.held}
+              settings={copilotShown}
+              serviceURL={serviceURL}
+              verification={verificationFor(serviceURL)}
+              fetch={fetch}
+              createClient={createClient}
+              route={route}
+              navigate={navigate}
+              onClose={toggleCopilot}
+            />
+          )}
+          <main
+            className="console-main"
+            data-slide="page"
+            inert={copilotCovers}
+          >
+            <div className="console-content-card">{content}</div>
+          </main>
+        </div>
+      </UnsavedEditsProvider>
     </RefreshProvider>
   );
 }

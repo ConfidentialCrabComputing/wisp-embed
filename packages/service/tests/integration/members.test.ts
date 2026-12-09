@@ -113,6 +113,10 @@ describe("Member credentials", () => {
     expect((await asMember("GET", "/v1/models")).status).toBe(200);
     expect((await asMember("GET", "/v1/usage")).status).toBe(200);
     expect(
+      (await asMember("GET", "/v1/usage/report?from=2026-03-01&to=2026-03-31"))
+        .status,
+    ).toBe(200);
+    expect(
       (await asMember("GET", `/v1/assistants/${assistantID}/knowledge-base`))
         .status,
     ).toBe(200);

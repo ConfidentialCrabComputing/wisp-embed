@@ -60,7 +60,7 @@ function service(
       return json(201, created);
     }
     const index = stored.findIndex((entry) =>
-      request.path.endsWith(entry.assistantID),
+      request.path.split("?")[0]?.endsWith(entry.assistantID),
     );
     const replaced = assistant({
       ...stored[index],
@@ -173,6 +173,8 @@ describe("the Organization workspace", () => {
     change("Concurrent Turns per End User", "3");
     change("Image bytes", "2048");
     change("Images per message", "0");
+    change("Document bytes", "4096");
+    change("Documents per message", "3");
     change("Retention (minutes)", "15");
     change(
       "Allowed origins (one per line)",
@@ -209,6 +211,8 @@ describe("the Organization workspace", () => {
           concurrentTurnsPerEndUser: 3,
           imageBytes: 2048,
           imagesPerMessage: 0,
+          documentBytes: 4096,
+          documentsPerMessage: 3,
         },
         retentionMinutes: 15,
         allowedOrigins: ["https://app.example.com", "http://localhost:5173"],
@@ -232,9 +236,67 @@ describe("the Organization workspace", () => {
     expect(writes(client, "PUT")).toEqual([
       {
         method: "PUT",
-        path: "/v1/assistants/a1",
+        path: "/v1/assistants/a1?ifUpdatedAt=2026-01-02T00%3A00%3A00.000Z",
         body: { ...document, name: "Support v2" },
       },
+    ]);
+  });
+
+  it("still says why nothing was saved when the newer version cannot be read", async () => {
+    const client = service([assistant()], (request) => {
+      if (request.method === "PUT") {
+        return json(409, { error: "assistantChanged" });
+      }
+      if (request.method === "GET" && request.path === "/v1/assistants/a1") {
+        return json(503, { error: "serviceUnavailable" });
+      }
+      return undefined;
+    });
+    renderWith(client);
+    fireEvent.click(await screen.findByText("Support"));
+    change("Name", "Support v2");
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    expect(
+      await screen.findByText(
+        "Not saved: Support changed after you opened it. The Console could not read the newer version. Your changes are still in the editor; select Refresh, then save again.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("saves nothing over a newer version, keeps the draft, and replaces it only on a second Save", async () => {
+    const newer = assistant({
+      updatedAt: "2026-01-03T00:00:00.000Z",
+      document: { ...document, dictation: false },
+    });
+    const stored = [assistant()];
+    let conflicts = 0;
+    const client = service(stored, (request) => {
+      if (request.method === "PUT" && conflicts === 0) {
+        conflicts += 1;
+        stored[0] = newer;
+        return json(409, { error: "assistantChanged" });
+      }
+      return undefined;
+    });
+    renderWith(client);
+    fireEvent.click(await screen.findByText("Support"));
+    change("Name", "Support v2");
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    expect(
+      await screen.findByText(
+        "Not saved: Support changed after you opened it. Your changes are still in the editor. Save again to replace the newer version, or open another Assistant to discard them.",
+      ),
+    ).toBeTruthy();
+    expect(
+      (screen.getAllByLabelText("Name")[0] as HTMLInputElement).value,
+    ).toBe("Support v2");
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await screen.findByText(
+      "Saved Support v2. The next Turn uses this configuration.",
+    );
+    expect(writes(client, "PUT").map((write) => write.path)).toEqual([
+      "/v1/assistants/a1?ifUpdatedAt=2026-01-02T00%3A00%3A00.000Z",
+      "/v1/assistants/a1?ifUpdatedAt=2026-01-03T00%3A00%3A00.000Z",
     ]);
   });
 

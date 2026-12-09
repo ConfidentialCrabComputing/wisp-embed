@@ -22,6 +22,7 @@ import { dstackQuoteSource } from "./quoteSource.js";
 import type { QuoteSource } from "./quoteSource.js";
 import { startRetentionSweeps, sweepPoolOptions } from "./retentionSweep.js";
 import { createKeyring, deriveKey, resolveRootKey } from "./rootKey.js";
+import { copilotEndUserPurpose } from "./copilotRoutes.js";
 import { sessionTokenPurpose } from "./sessionTokens.js";
 import { organizationBindingPurpose } from "./organizations.js";
 import { enrollmentBindingPurpose } from "./enrollment.js";
@@ -89,6 +90,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     log,
     memberAuth: config.memberAuth && createMemberAuthSettings(config.memberAuth, deriveKey(rootKey, organizationBindingPurpose)),
     passkeys: config.passkeys && { ...config.passkeys, bindingKey: deriveKey(rootKey, enrollmentBindingPurpose) },
+    copilot: config.copilot && { ...config.copilot, endUserKey: deriveKey(rootKey, copilotEndUserPurpose) },
     proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, authorization: `Bearer ${config.proxyServiceCredential}`, cacheKeySecret: deriveKey(rootKey, cacheKeyPurpose), assertProxyAttested: proxyAttestation.assertProxyAttested },
     organizationRequestAttempts: config.organizationRequestAttempts,
   });

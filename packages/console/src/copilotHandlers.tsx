@@ -1,19 +1,37 @@
+import { useEffect } from "react";
+import { useConversation } from "@usewisp/embed-react/useConversation";
 import { useConversationClientTool } from "@usewisp/embed-react/useConversationClientTool";
+import type { AssistantDocument, Model } from "./assistantForm.js";
 import type { Route } from "./consoleRoutes.js";
+import { documentIssues, toolIssues } from "./copilotProposalChecks.js";
+import {
+  changedFields,
+  newDocument,
+  proposedDocument,
+} from "./copilotProposals.js";
+import type { Proposal } from "./copilotProposals.js";
 import {
   copilotPages,
   listAPIKeysTool,
   listAssistantsTool,
   navigateTool,
   openAssistantTool,
+  proposeAssistantChangesTool,
+  proposeAssistantTool,
   readUsageTool,
+  suggestFollowUpsTool,
 } from "./copilotTools.js";
 import type { ManagementAPI, Outcome } from "./managementAPI.js";
+import { useHasUnsavedEdits } from "./unsavedEdits.js";
 
 export interface CopilotHandlersProps {
   api: () => ManagementAPI;
   navigate: (route: Route) => void;
+  propose: (proposal: Proposal) => void;
+  readVersions: Map<string, string>;
 }
+
+type Offer = Omit<Proposal, "proposalID" | "state" | "changes">;
 
 function valueOf<T>(outcome: Outcome<T>, what: string): T {
   if (outcome.kind !== "ok") {
@@ -32,7 +50,59 @@ function keyScope(assistantIDs: string[] | null): string {
   return `${assistantIDs.length} Assistants`;
 }
 
-export function CopilotHandlers({ api, navigate }: CopilotHandlersProps) {
+function proposalFieldsOf(document: AssistantDocument) {
+  return {
+    name: document.name,
+    promptTemplate: document.prompt.template,
+    model: document.model,
+    clientTools: document.clientTools,
+    ...document.limits,
+    retentionMinutes: document.retentionMinutes,
+    allowedOrigins: document.allowedOrigins,
+    dictation: document.dictation,
+  };
+}
+
+function defaultModelOf(models: Model[]): string {
+  return (
+    models.find((model) => model.default)?.modelID ?? models[0]?.modelID ?? ""
+  );
+}
+
+export function CopilotHandlers({
+  api,
+  navigate,
+  propose,
+  readVersions,
+}: CopilotHandlersProps) {
+  const { conversationID } = useConversation();
+  const hasUnsavedEdits = useHasUnsavedEdits();
+  useEffect(() => {
+    readVersions.clear();
+  }, [conversationID, readVersions]);
+  async function offer(proposal: Offer, models: Model[]) {
+    const issues = documentIssues(proposal.after, models);
+    if (issues.length > 0) {
+      return { state: "invalid", issues };
+    }
+    const checked = await api().checkAssistant(proposal.after);
+    if (checked.kind === "invalid") {
+      return { state: "invalid", issues: toolIssues(checked.issues) };
+    }
+    if (checked.kind !== "ok") {
+      throw new Error("The service could not check the proposal.");
+    }
+    const changes = changedFields(proposal.before, proposal.after, models);
+    if (changes.length === 0) {
+      return {
+        state: "invalid",
+        issues: [{ path: "", message: "The proposal changes nothing." }],
+      };
+    }
+    const proposalID = crypto.randomUUID();
+    propose({ ...proposal, changes, proposalID, state: "waiting" });
+    return { state: "waitingForMember", proposalID };
+  }
   useConversationClientTool(navigateTool, (args) => {
     const page = copilotPages.find((candidate) => candidate === args.page);
     if (!page) {
@@ -57,8 +127,17 @@ export function CopilotHandlers({ api, navigate }: CopilotHandlersProps) {
       await api().readAssistant(assistantID),
       "Assistant",
     );
+    readVersions.set(assistantID, assistant.updatedAt);
+    const fields = { assistantID, ...proposalFieldsOf(assistant.document) };
+    if (hasUnsavedEdits()) {
+      return {
+        opened: false,
+        note: "The Member has unsaved changes in the editor, so the page did not change.",
+        assistant: fields,
+      };
+    }
     navigate({ view: "knowledgeBase", assistantID });
-    return { opened: assistant.document.name };
+    return { opened: assistant.document.name, assistant: fields };
   });
   useConversationClientTool(readUsageTool, async () => {
     const [usage, assistants] = await Promise.all([
@@ -94,6 +173,47 @@ export function CopilotHandlers({ api, navigate }: CopilotHandlersProps) {
         pendingUntil: key.pendingUntil,
       })),
     };
+  });
+  useConversationClientTool(suggestFollowUpsTool, () => ({ shown: true }));
+  useConversationClientTool(proposeAssistantTool, async (args) => {
+    const models = valueOf(await api().listModels(), "models");
+    return offer(
+      {
+        assistantID: undefined,
+        baseUpdatedAt: undefined,
+        before: undefined,
+        after: proposedDocument(newDocument(defaultModelOf(models)), args),
+      },
+      models,
+    );
+  });
+  useConversationClientTool(proposeAssistantChangesTool, async (args) => {
+    const assistantID = String(args.assistantID);
+    const [assistant, models] = await Promise.all([
+      api().readAssistant(assistantID),
+      api().listModels(),
+    ]);
+    const current = valueOf(assistant, "Assistant");
+    const read = readVersions.get(assistantID);
+    if (read === undefined) {
+      throw new Error(
+        "Call openAssistant first and propose from what it returns.",
+      );
+    }
+    if (read !== current.updatedAt) {
+      throw new Error(
+        "The Assistant changed after you read it. Call openAssistant again and propose from what it returns.",
+      );
+    }
+    return offer(
+      {
+        assistantID,
+        baseUpdatedAt: current.updatedAt,
+        before: current.document,
+        after: proposedDocument(current.document, args),
+      },
+      valueOf(models, "models"),
+    );
   });
   return null;
 }

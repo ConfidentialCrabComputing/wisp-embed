@@ -131,6 +131,7 @@ async function keyState(): Promise<{ keyIDs: string[]; enrollment: unknown }> {
 
 const memberRoutes = [
   "POST /v1/assistants",
+  "POST /v1/assistants/check",
   "GET /v1/assistants",
   "GET /v1/assistants/:assistantID",
   "PUT /v1/assistants/:assistantID",
@@ -138,7 +139,14 @@ const memberRoutes = [
   "GET /v1/api-keys",
   "GET /v1/passkeys",
   "GET /v1/models",
+  "POST /v1/copilot/session-tokens",
   "GET /v1/usage",
+  "GET /v1/usage/report",
+  "GET /v1/usage-groups/policy",
+  "PUT /v1/usage-groups/policy",
+  "POST /v1/usage-groups/read",
+  "PUT /v1/usage-groups/limit",
+  "POST /v1/usage-groups/report",
   "GET /v1/organization",
   "GET /v1/approved-members",
   "PUT /v1/assistants/:assistantID/knowledge-base/files/:fileID",

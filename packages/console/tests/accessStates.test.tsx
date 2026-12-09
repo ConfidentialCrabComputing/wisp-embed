@@ -119,7 +119,7 @@ vi.mock("@usewisp/embed-sdk/managementClient", () => ({
 
 const { Console } = await import("../src/console.js");
 
-const copilot = { assistantID: "a1", tokenURL: "http://127.0.0.1:9/token" };
+const copilot = { assistantID: "a1" };
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/assistants");

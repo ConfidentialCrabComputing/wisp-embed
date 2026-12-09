@@ -3,6 +3,7 @@ import type { OrganizationRequestAttempts } from "./organizationRequests.js";
 import { fileURLToPath } from "node:url";
 import { toEd25519PublicKeyPem } from "@usewisp/attestation-schema";
 import { z } from "zod";
+import { uuidSchema } from "./fieldSchemas.js";
 import { defaultChannelLimits } from "./channelRoutes.js";
 import type { ChannelLimits } from "./channelRoutes.js";
 import { embeddingModelID } from "./onnxEmbedder.js";
@@ -149,6 +150,8 @@ const environmentSchema = z.object({
   OPERATOR_CLERK_ORGANIZATION_ID: z.string().regex(/^org_[A-Za-z0-9]+$/).optional(),
   PASSKEY_RP_ID: z.string().regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/, { message: "must be a lowercase hostname" }).optional(),
   PASSKEY_ORIGINS: consoleOrigins.optional(),
+  COPILOT_ORGANIZATION_ID: uuidSchema.optional(),
+  COPILOT_ASSISTANT_ID: uuidSchema.optional(),
 }).superRefine((values, context) => {
   if (values.PROXY_ATTESTATION === "off" && isRemote(values.PROXY_URL)) {
     context.addIssue({ code: "custom", path: ["PROXY_ATTESTATION"], message: "off only when PROXY_URL is on 127.0.0.1, localhost or [::1]" });
@@ -182,7 +185,23 @@ const environmentSchema = z.object({
     }
   }
   checkPasskeySettings(values.PASSKEY_RP_ID, values.PASSKEY_ORIGINS, context);
+  checkCopilotSettings(values, context);
 });
+
+function checkCopilotSettings(values: { COPILOT_ORGANIZATION_ID?: string; COPILOT_ASSISTANT_ID?: string; MEMBER_JWT_ISSUER?: string }, context: z.RefinementCtx): void {
+  const copilot = { COPILOT_ORGANIZATION_ID: values.COPILOT_ORGANIZATION_ID, COPILOT_ASSISTANT_ID: values.COPILOT_ASSISTANT_ID };
+  if (Object.values(copilot).every((value) => value === undefined)) {
+    return;
+  }
+  for (const [name, value] of Object.entries(copilot)) {
+    if (value === undefined) {
+      context.addIssue({ code: "custom", path: [name], message: "must be configured with the other Copilot setting" });
+    }
+  }
+  if (values.MEMBER_JWT_ISSUER === undefined) {
+    context.addIssue({ code: "custom", path: ["COPILOT_ASSISTANT_ID"], message: "needs the Member settings" });
+  }
+}
 
 export interface ServiceConfig {
   host: string;
@@ -207,6 +226,7 @@ export interface ServiceConfig {
   memberAuth?: { issuer: string; jwksURL: string; audience: string; origins: ReadonlySet<string>; operatorOrganizationID?: string };
   organizationRequestAttempts: OrganizationRequestAttempts;
   passkeys?: { rpID: string; origins: string[] };
+  copilot?: { organizationID: string; assistantID: string };
 }
 
 function proxyAttestation(values: z.infer<typeof environmentSchema>): ProxyAttestationSettings | "off" {
@@ -265,6 +285,9 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
   }
   if (values.PASSKEY_RP_ID && values.PASSKEY_ORIGINS) {
     config.passkeys = { rpID: values.PASSKEY_RP_ID, origins: [...values.PASSKEY_ORIGINS] };
+  }
+  if (values.COPILOT_ORGANIZATION_ID && values.COPILOT_ASSISTANT_ID) {
+    config.copilot = { organizationID: values.COPILOT_ORGANIZATION_ID, assistantID: values.COPILOT_ASSISTANT_ID };
   }
   return config;
 }

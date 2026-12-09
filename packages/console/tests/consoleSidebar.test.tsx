@@ -66,6 +66,59 @@ describe("the Console sidebar", () => {
     expect(navigate).toHaveBeenCalledWith({ view: "members" });
   });
 
+  it("offers to narrow or widen the menu, and keeps every item named when it is narrow", () => {
+    const onToggleNarrow = vi.fn();
+    const { container, rerender } = render(
+      <ConsoleSidebar
+        route={{ view: "usage" }}
+        navigate={vi.fn()}
+        onToggleNarrow={onToggleNarrow}
+      />,
+    );
+    const menu = container.querySelector("aside") as HTMLElement;
+    expect(menu.dataset.narrow).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Narrow the menu" }));
+    expect(onToggleNarrow).toHaveBeenCalledTimes(1);
+    rerender(
+      <ConsoleSidebar
+        route={{ view: "usage" }}
+        navigate={vi.fn()}
+        narrow
+        onToggleNarrow={onToggleNarrow}
+      />,
+    );
+    expect(menu.dataset.narrow).toBe("true");
+    expect(screen.getByRole("button", { name: "Widen the menu" })).toBeTruthy();
+    const nav = within(screen.getByRole("navigation", { name: "Console" }));
+    expect(
+      nav.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Assistants", "API keys", "Usage", "Members", "Enrollment key"]);
+    expect(screen.getByRole("button", { name: /Northwind/ })).toBeTruthy();
+  });
+
+  it("keeps its wide content while it moves, and names the toggle for where it goes", () => {
+    const { container } = render(
+      <ConsoleSidebar
+        route={{ view: "usage" }}
+        navigate={vi.fn()}
+        narrow
+        moving
+        onToggleNarrow={vi.fn()}
+      />,
+    );
+    const menu = container.querySelector("aside") as HTMLElement;
+    expect(menu.dataset.narrow).toBeUndefined();
+    expect(menu.dataset.moving).toBe("true");
+    expect(screen.getByRole("button", { name: "Widen the menu" })).toBeTruthy();
+  });
+
+  it("offers no menu toggle without a handler", () => {
+    render(<ConsoleSidebar route={{ view: "usage" }} navigate={vi.fn()} />);
+    expect(
+      screen.queryByRole("button", { name: "Narrow the menu" }),
+    ).toBeNull();
+  });
+
   it("marks the Assistants item as the current page for a Knowledge Base path", () => {
     render(
       <ConsoleSidebar

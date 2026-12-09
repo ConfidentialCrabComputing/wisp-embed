@@ -1,3 +1,4 @@
+import type { DocumentDescription } from "@usewisp/embed-protocol/document";
 import type { ConversationRecord, Entry } from "@usewisp/embed-protocol/conversation";
 import type { SentChain, Session } from "./conversationTypes.js";
 import type { ToolOutcome } from "@usewisp/embed-protocol/toolResult";
@@ -26,7 +27,7 @@ interface Stamp {
 }
 
 export type Message =
-  | (Stamp & { role: "user"; text: string; images: MessageImage[] })
+  | (Stamp & { role: "user"; text: string; images: MessageImage[]; documents: DocumentDescription[] })
   | (Stamp & { role: "assistant"; text: string; failure?: string })
   | (Stamp & { role: "tools"; text: string; calls: ToolCard[]; outstanding: boolean });
 
@@ -75,7 +76,7 @@ export function withResults(message: ToolsMessage, results: ToolResult[]): Tools
 function messageOf(entry: Entry, aliases: ReadonlyMap<string, string>): Message | undefined {
   if (entry.kind === "endUserMessage") {
     const images = (entry.images ?? []).map((image, position) => ({ mediaType: image.mediaType, byteLength: image.byteLength, sequence: entry.sequence, position }));
-    return { ...stampOf(entry, messageKey(entry, aliases, `entry:${entry.sequence}`)), role: "user", text: entry.text, images };
+    return { ...stampOf(entry, messageKey(entry, aliases, `entry:${entry.sequence}`)), role: "user", text: entry.text, images, documents: entry.documents ?? [] };
   }
   if (entry.kind === "assistantMessage") {
     return { ...stampOf(entry, answerKey(messageKey(entry, aliases, `turn:${entry.turnID}`))), role: "assistant", text: entry.text };

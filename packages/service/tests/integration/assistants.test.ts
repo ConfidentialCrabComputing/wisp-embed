@@ -40,7 +40,7 @@ describe("Assistant documents", () => {
       knowledgeRevision: 0,
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
-      document: { ...testDocument({ name: "dashboard-prod" }), limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2_097_152, imagesPerMessage: 5 }, clientTools: [] },
+      document: { ...testDocument({ name: "dashboard-prod" }), limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2_097_152, imagesPerMessage: 5, documentBytes: 10_485_760, documentsPerMessage: 5 }, clientTools: [] },
       modelWithdrawal: null,
     });
     expect(await call(stack.service.url, "GET", itemPath(created.assistantID), { key: stack.key })).toMatchObject({ status: 200, body: created });
@@ -51,7 +51,7 @@ describe("Assistant documents", () => {
     expect(replaced).toMatchObject({ status: 200, body: { assistantID: created.assistantID, createdAt: created.createdAt, document: { limits, dictation: true } } });
     const withoutImageLimits = testDocument({ limits: { tokensPerEndUserPerDay: 10, concurrentTurnsPerEndUser: 1 } });
     const reset = await call<TestAssistant>(stack.service.url, "PUT", itemPath(created.assistantID), { key: stack.key, body: withoutImageLimits });
-    expect(reset.body.document.limits).toEqual({ tokensPerEndUserPerDay: 10, concurrentTurnsPerEndUser: 1, imageBytes: 2_097_152, imagesPerMessage: 5 });
+    expect(reset.body.document.limits).toEqual({ tokensPerEndUserPerDay: 10, concurrentTurnsPerEndUser: 1, imageBytes: 2_097_152, imagesPerMessage: 5, documentBytes: 10_485_760, documentsPerMessage: 5 });
     expect((await call(stack.service.url, "DELETE", itemPath(created.assistantID), { key: stack.key })).status).toBe(204);
     expect(await call(stack.service.url, "GET", itemPath(created.assistantID), { key: stack.key })).toMatchObject({ status: 404, body: { error: "assistantNotFound" } });
     expect((await call(stack.service.url, "DELETE", itemPath(created.assistantID), { key: stack.key })).status).toBe(404);

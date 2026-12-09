@@ -7,7 +7,10 @@ import {
   listAssistantsTool,
   navigateTool,
   openAssistantTool,
+  proposeAssistantChangesTool,
+  proposeAssistantTool,
   readUsageTool,
+  suggestFollowUpsTool,
 } from "../../console/src/copilotTools.js";
 import { lastMessage, lastRound, streamed, toolCall } from "./demoResponder.js";
 import type { RoundResult } from "./demoResponder.js";
@@ -38,10 +41,32 @@ const asksMembers = /members?|membres?/i;
 const asksOpen =
   /\b(open|ouvre|ouvrir|show|montre|affiche|edit|go to|va sur)\b/i;
 const asksAssistants = /assistants?/i;
+const asksCreate = /\b(create|new|add|cr[ée]e|ajoute)\b/i;
+const asksRename = /\b(?:rename|renomme)\b(.*?)\b(?:to|en)\s+"?([^"]+?)"?\s*$/i;
+const asksAddTool =
+  /\b(?:add|ajoute)\b.*?\btool\s+"?([A-Za-z0-9_-]{1,64})"?(.*)$/i;
+const namedCreate = /\b(?:named|called|nomm[ée])\s+"?([^"]+?)"?\s*$/i;
 const greets = /^(hi|hello|hey|bonjour|salut)\b/i;
+const asksDollars = /dollars?|\busd\b/i;
+const asksSummary = /\b(summari[sz]e|r[ée]sume)\b/i;
+const asksClearerPrompt = /\b(clearer|improve|am[ée]liore)\b.*\bprompt\b/i;
+const clearerRule =
+  "\n\nAnswer in short sentences, in the language of the customer. When you are not sure, say so and offer to contact the team.";
+
+function asksEditor(text: string): boolean {
+  return (
+    asksDollars.test(text) ||
+    asksSummary.test(text) ||
+    asksClearerPrompt.test(text)
+  );
+}
 
 const capabilities =
-  'I can read your Assistants, API keys and this month\'s usage, open a page, or open one Assistant. Try "Show me this month\'s usage" or "Open the Support assistant".';
+  'I can read your Assistants, API keys and this month\'s usage, open a page or one Assistant, and propose a new Assistant or a change for you to accept. Try "Show me this month\'s usage" or "Create an assistant named Orders helper".';
+
+function answered(text: string, suggestions: string[]): Frame[] {
+  return toolCall(suggestFollowUpsTool, { suggestions }, text);
+}
 
 function counted(value: number, noun: string): string {
   if (value === 1) {
@@ -107,7 +132,9 @@ function namedAssistant(
   let best: ListedAssistant | undefined;
   let bestScore = 0;
   for (const assistant of assistants) {
-    const score = nameWords(assistant.name).filter((word) => asked.has(word)).length;
+    const score = nameWords(assistant.name).filter((word) =>
+      asked.has(word),
+    ).length;
     if (score > bestScore) {
       best = assistant;
       bestScore = score;
@@ -116,12 +143,165 @@ function namedAssistant(
   return best;
 }
 
+interface OpenedAssistant {
+  opened: string;
+  assistant: {
+    assistantID: string;
+    model: string;
+    promptTemplate: string;
+    clientTools: { name: string }[];
+  };
+}
+
+function inDollars(prompt: string): string {
+  return prompt
+    .replace(/\beuros\b/g, "US dollars")
+    .replace(/\beuro\b/g, "US dollar")
+    .replace(/€/g, "$")
+    .replace(/\bEUR\b/g, "USD");
+}
+
+function summaryOf(opened: OpenedAssistant): string {
+  const { model, promptTemplate, clientTools } = opened.assistant;
+  const firstSentence = promptTemplate.split(/(?<=\.)\s/)[0] ?? "";
+  let tools = counted(clientTools.length, "Client Tool");
+  if (clientTools.length > 0) {
+    tools += `: ${clientTools.map((tool) => `\`${tool.name}\``).join(", ")}`;
+  }
+  return [
+    `**${opened.opened}** runs on \`${model}\`.`,
+    "",
+    `- Prompt: ${firstSentence}`,
+    `- ${tools}`,
+  ].join("\n");
+}
+
+function editorAnswered(
+  request: ChatRequest,
+  opened: OpenedAssistant,
+): Frame[] {
+  const text = question(request);
+  const { assistantID, promptTemplate } = opened.assistant;
+  if (asksSummary.test(text)) {
+    return answered(summaryOf(opened), [
+      `Suggest a clearer prompt for ${opened.opened}`,
+      "List my Assistants",
+    ]);
+  }
+  if (asksClearerPrompt.test(text)) {
+    return toolCall(
+      proposeAssistantChangesTool,
+      {
+        assistantID,
+        promptTemplate: `${promptTemplate.trimEnd()}${clearerRule}`,
+      },
+      `${opened.opened} does not say how long its answers are. I'll propose a rule for that. `,
+    );
+  }
+  const changed = inDollars(promptTemplate);
+  if (changed === promptTemplate) {
+    return streamed(`The prompt of ${opened.opened} does not mention euros.`);
+  }
+  return toolCall(
+    proposeAssistantChangesTool,
+    { assistantID, promptTemplate: changed },
+    `The prompt of ${opened.opened} gives amounts in euros. I'll propose to give them in US dollars. `,
+  );
+}
+
+function newTool(name: string) {
+  return {
+    name,
+    description: `Runs ${name} in the app for the signed-in user.`,
+    parameters: {
+      type: "object",
+      properties: { orderID: { type: "string" } },
+      required: ["orderID"],
+      additionalProperties: false,
+    },
+    timeoutSeconds: 20,
+  };
+}
+
+function openedAnswered(
+  request: ChatRequest,
+  opened: OpenedAssistant,
+): Frame[] {
+  if (asksEditor(question(request))) {
+    return editorAnswered(request, opened);
+  }
+  const added = asksAddTool.exec(question(request));
+  if (!added?.[1]) {
+    return streamed(`${opened.opened} is open in the editor.`);
+  }
+  return toolCall(
+    proposeAssistantChangesTool,
+    {
+      assistantID: opened.assistant.assistantID,
+      clientTools: [...opened.assistant.clientTools, newTool(added[1])],
+    },
+    `${opened.opened} has ${counted(opened.assistant.clientTools.length, "Client Tool")}. I'll propose to keep them and add ${added[1]}. `,
+  );
+}
+
+interface ProposalAnswer {
+  state: string;
+  issues?: { path: string; message: string }[];
+}
+
+function proposalAnswered(answer: ProposalAnswer): Frame[] {
+  if (answer.state === "waitingForMember") {
+    return streamed(
+      "I proposed it in the card above. Nothing is saved until you select **Accept**; select **Refuse** to keep things as they are.",
+    );
+  }
+  const issues = (answer.issues ?? []).map(
+    (issue) => `- ${issue.path || "proposal"}: ${issue.message}`,
+  );
+  return streamed(["The proposal has issues:", ...issues].join("\n"));
+}
+
 function assistantsAnswered(
   request: ChatRequest,
   assistants: ListedAssistant[],
 ): Frame[] {
   const lines: string[] = [];
-  if (asksOpen.test(question(request))) {
+  if (asksEditor(question(request))) {
+    const found =
+      namedAssistant(question(request), assistants) ?? assistants[0];
+    if (found) {
+      return toolCall(
+        openAssistantTool,
+        { assistantID: found.assistantID },
+        `I'll read ${found.name} first. `,
+      );
+    }
+  }
+  const added = asksAddTool.exec(question(request));
+  if (added) {
+    const found = namedAssistant(added[2] ?? "", assistants);
+    if (found) {
+      return toolCall(
+        openAssistantTool,
+        { assistantID: found.assistantID },
+        `I'll read ${found.name} first. `,
+      );
+    }
+    lines.push("No Assistant has that name.");
+  }
+  const rename = asksRename.exec(question(request));
+  if (rename?.[2]) {
+    const found = namedAssistant(rename[1] ?? "", assistants);
+    if (found) {
+      return toolCall(
+        proposeAssistantChangesTool,
+        { assistantID: found.assistantID, name: rename[2] },
+        `I'll propose to rename ${found.name}. `,
+      );
+    }
+    lines.push("No Assistant has that name.");
+  }
+  if (!rename && !added && asksOpen.test(question(request))) {
     const found = namedAssistant(question(request), assistants);
     if (found) {
       return toolCall(
@@ -142,7 +322,11 @@ function assistantsAnswered(
   for (const assistant of assistants) {
     lines.push(`- ${assistant.name} (${assistant.model})`);
   }
-  return streamed(lines.join("\n"));
+  const first = assistants[0]?.name ?? "";
+  return answered(lines.join("\n"), [
+    `Summarize ${first}`,
+    `Suggest a clearer prompt for ${first}`,
+  ]);
 }
 
 function roundAnswered(request: ChatRequest, rounds: RoundResult[]): Frame[] {
@@ -151,7 +335,17 @@ function roundAnswered(request: ChatRequest, rounds: RoundResult[]): Frame[] {
     return streamed(`I could not run ${failed.name}. Nothing was changed.`);
   }
   const answers: string[] = [];
+  const suggestions: string[] = [];
   for (const round of rounds) {
+    if (round.name === suggestFollowUpsTool) {
+      return streamed("");
+    }
+    if (
+      round.name === proposeAssistantTool ||
+      round.name === proposeAssistantChangesTool
+    ) {
+      return proposalAnswered(resultOf<ProposalAnswer>(round));
+    }
     if (round.name === listAssistantsTool) {
       return assistantsAnswered(
         request,
@@ -160,20 +354,20 @@ function roundAnswered(request: ChatRequest, rounds: RoundResult[]): Frame[] {
     }
     if (round.name === readUsageTool) {
       answers.push(usageAnswer(resultOf<ReadUsage>(round)));
+      suggestions.push("Which Assistant uses the most tokens?");
     }
     if (round.name === listAPIKeysTool) {
       answers.push(keysAnswer(resultOf<{ keys: ListedKey[] }>(round).keys));
+      suggestions.push("Which API keys were never used?");
     }
     if (round.name === openAssistantTool) {
-      answers.push(
-        `${resultOf<{ opened: string }>(round).opened} is open in the editor.`,
-      );
+      return openedAnswered(request, resultOf<OpenedAssistant>(round));
     }
   }
   if (answers.length === 0) {
     return streamed("The page is open.");
   }
-  return streamed(answers.join("\n\n"));
+  return answered(answers.join("\n\n"), [...suggestions, "List my Assistants"]);
 }
 
 function withPage(name: string, page: string, request: ChatRequest): Frame[] {
@@ -197,8 +391,11 @@ function withPage(name: string, page: string, request: ChatRequest): Frame[] {
 /*
  * Plays the model of the Console Copilot in the local demo, by keyword. A
  * results Turn answers from the round it closes. A message Turn picks the
- * Members page, the usage, the API keys, then the Assistants, and otherwise
- * says what the Copilot can do.
+ * Members page, the usage, the API keys, a new Client Tool (read the
+ * Assistant, then propose its tools with the new one), a new Assistant, then
+ * the Assistants (to open or rename one), and otherwise says what the
+ * Copilot can do. A summary, a clearer prompt or amounts in dollars read the
+ * named Assistant (or the first one) before they answer or propose.
  */
 export function copilotResponder(request: ChatRequest): Frame[] {
   if (request.messages.at(-1)?.role === "tool") {
@@ -214,7 +411,32 @@ export function copilotResponder(request: ChatRequest): Frame[] {
   if (asksKeys.test(text)) {
     return withPage(listAPIKeysTool, "apiKeys", request);
   }
-  if (asksAssistants.test(text) || asksOpen.test(text)) {
+  if (asksEditor(text)) {
+    return toolCall(listAssistantsTool, {});
+  }
+  if (asksAddTool.test(text)) {
+    return toolCall(listAssistantsTool, {});
+  }
+  if (
+    asksCreate.test(text) &&
+    asksAssistants.test(text) &&
+    !asksRename.test(text)
+  ) {
+    const name = namedCreate.exec(text)?.[1] ?? "Orders helper";
+    return toolCall(
+      proposeAssistantTool,
+      {
+        name,
+        promptTemplate: `You are ${name}. You answer the customer's questions about their orders, in their language, in short sentences.`,
+      },
+      `I'll propose a new Assistant named ${name}. `,
+    );
+  }
+  if (
+    asksAssistants.test(text) ||
+    asksOpen.test(text) ||
+    asksRename.test(text)
+  ) {
     return toolCall(listAssistantsTool, {});
   }
   if (greets.test(text)) {

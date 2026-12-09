@@ -34,7 +34,7 @@ function publicEntry(entry: StoredEntry, last: boolean): Entry {
   }
   if (entry.content.kind === "endUserMessage" && entry.content.images) {
     const images = entry.content.images.map((image) => ({ mediaType: image.mediaType, byteLength: image.byteLength }));
-    return { ...base, kind: "endUserMessage", text: entry.content.text, images };
+    return { ...base, ...entry.content, images };
   }
   return { ...base, ...entry.content };
 }

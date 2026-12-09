@@ -8,6 +8,8 @@ import { readCapabilities } from "./capabilities.js";
 import { checkedContextualUpdates, keptContextualUpdates } from "./contextualUpdates.js";
 import { confirmStored, creationSettled, storedState } from "./conversationState.js";
 import type { Chain, ConversationState, TurnDraft } from "./conversationState.js";
+import { deleteDocument, prepareDocument, sendWithDocuments, uploadSlots } from "./messageDocuments.js";
+import type { PreparedDocument, UploadSlots } from "./messageDocuments.js";
 import { checkedText, imageMessage, readImageFile } from "./messageImages.js";
 import { inConversationOrder } from "./sendQueue.js";
 import { interruptedResults, notRunWhileClosing } from "./toolOutcomes.js";
@@ -23,6 +25,7 @@ import type { ConversationEvent, TurnOutcome } from "./turnStream.js";
 export interface MessageOptions extends DeliveryOptions {
   contextualUpdates?: string[];
   images?: Blob[];
+  documents?: PreparedDocument[];
 }
 
 export interface Conversation {
@@ -32,6 +35,8 @@ export interface Conversation {
   read: (signal?: AbortSignal) => Promise<ConversationRecord>;
   readHistory: (signal?: AbortSignal, options?: { observeStatus?: false }) => Promise<ConversationRecord>;
   readImage: (sequence: number, position: number, signal?: AbortSignal) => Promise<Blob>;
+  prepareDocument: (file: Blob, name: string, signal?: AbortSignal) => Promise<PreparedDocument>;
+  removeDocument: (document: PreparedDocument, signal?: AbortSignal) => Promise<void>;
   creationSettled: () => Promise<void>;
   abandon: () => void;
 }
@@ -43,6 +48,7 @@ export interface ConversationContext {
   handlers: ReadonlyMap<string, ToolHandler>;
   conversations: Map<string, ConversationState>;
   activeTurnIDs: Set<string>;
+  uploads: UploadSlots;
 }
 
 interface Target extends DeliveryTarget {
@@ -54,7 +60,7 @@ type ToolCallsEntry = Extract<Entry, { kind: "toolCalls" }>;
 type Handling = "run" | "decline";
 
 export function createConversationContext(transport: Transport, assistantID: string, handlers: ReadonlyMap<string, ToolHandler>): ConversationContext {
-  return { transport, assistantID, handlers, conversations: new Map<string, ConversationState>(), activeTurnIDs: new Set<string>() };
+  return { transport, assistantID, handlers, conversations: new Map<string, ConversationState>(), activeTurnIDs: new Set<string>(), uploads: uploadSlots() };
 }
 
 async function resultsFor(target: Target, calls: ToolCall[], options: DeliveryOptions, chain: Chain, handling: Handling): Promise<ToolResult[] | undefined> {
@@ -202,8 +208,9 @@ export function createConversationHandle(context: ConversationContext, conversat
     return record;
   };
   const target: Target = { context, transport, state, path: turnPath(assistantID, conversationID), fetchRecord };
-  const sendText = async (request: TurnDraft, options: DeliveryOptions, chain: Chain): Promise<TurnOutcome> => {
-    const outcome = await converse(target, request, options, chain, "run");
+  const documentTarget = { transport, assistantID, conversationID, uploads: context.uploads };
+  const sendText = async (request: TurnDraft, options: DeliveryOptions, chain: Chain, onStored: () => void): Promise<TurnOutcome> => {
+    const outcome = await converse(target, request, options, chain, "run", onStored);
     if (!isRefused(outcome, "toolResultsRequired")) {
       return outcome;
     }
@@ -222,7 +229,7 @@ export function createConversationHandle(context: ConversationContext, conversat
     if (!closure.closed || isRefused(closure.outcome)) {
       return closure.outcome;
     }
-    return converse(target, request, options, chain, "run");
+    return converse(target, request, options, chain, "run", onStored);
   };
   return {
     conversationID,
@@ -267,41 +274,60 @@ export function createConversationHandle(context: ConversationContext, conversat
       });
     },
     readImage: (sequence, position, signal) => readImageFile(transport, imagePath(assistantID, conversationID, sequence, position), signal),
-    sendMessage: (text, options = {}) => {
-      let request: TurnDraft;
-      try {
-        request = { message: { text: checkedText(text) }, contextualUpdates: checkedContextualUpdates(options.contextualUpdates) };
-      } catch (error) {
-        return Promise.reject(error);
-      }
-      const stopped = anySignal(transport.closing, options.signal);
-      if (!stopped.aborted) {
-        state.ticketCount += 1;
-      }
-      const ticket = state.ticketCount;
-      const supersede = (running: Chain | undefined) => {
-        if (!stopped.aborted) {
-          state.sendCount = Math.max(state.sendCount, ticket);
-          running?.round?.cancel();
-        }
-      };
-      const admitted = imageMessage(request, text, [...(options.images ?? [])], () => readCapabilities(transport, assistantID, stopped), () => supersede(state.chain));
-      const active = state.chain;
-      const sent = inConversationOrder(state, stopped, async () => {
-        let ready: TurnDraft | undefined = request;
-        if (admitted) {
-          ready = await admitted.catch(() => undefined);
-        }
-        if (!ready || stopped.aborted) {
-          return aborted;
-        }
-        return inChain(state, ticket, (chain) => sendText(ready, options, chain));
-      });
-      if (!admitted) {
-        supersede(active);
-        return sent;
-      }
-      return admitted.then(() => sent, failedSendOutcome);
+    prepareDocument: async (file, name, signal) => {
+      const stopped = anySignal(transport.closing, signal);
+      return prepareDocument(documentTarget, state.documents, await readCapabilities(transport, assistantID, stopped), file, name, stopped);
     },
+    removeDocument: (document, signal) => {
+      context.conversations.get(document.conversationID.toLowerCase())?.documents.prepared.delete(document);
+      return deleteDocument({ ...documentTarget, conversationID: document.conversationID }, document.documentID, signal);
+    },
+    sendMessage: (text, options = {}) =>
+      sendWithDocuments(
+        documentTarget,
+        options.documents ?? [],
+        (documentIDs, accepted) => sendOnce(text, options, documentIDs, accepted),
+        anySignal(transport.closing, options.signal),
+      ),
   };
+
+  function sendOnce(text: string, options: MessageOptions, documentIDs: string[], onStored: () => void): Promise<TurnOutcome> {
+    let request: TurnDraft;
+    try {
+      request = { message: { text: checkedText(text) }, contextualUpdates: checkedContextualUpdates(options.contextualUpdates) };
+      if (documentIDs.length > 0) {
+        request.message = { text: request.message?.text ?? text, documents: documentIDs };
+      }
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    const stopped = anySignal(transport.closing, options.signal);
+    if (!stopped.aborted) {
+      state.ticketCount += 1;
+    }
+    const ticket = state.ticketCount;
+    const supersede = (running: Chain | undefined) => {
+      if (!stopped.aborted) {
+        state.sendCount = Math.max(state.sendCount, ticket);
+        running?.round?.cancel();
+      }
+    };
+    const admitted = imageMessage(request, text, [...(options.images ?? [])], () => readCapabilities(transport, assistantID, stopped), () => supersede(state.chain));
+    const active = state.chain;
+    const sent = inConversationOrder(state, stopped, async () => {
+      let ready: TurnDraft | undefined = request;
+      if (admitted) {
+        ready = await admitted.catch(() => undefined);
+      }
+      if (!ready || stopped.aborted) {
+        return aborted;
+      }
+      return inChain(state, ticket, (chain) => sendText(ready, options, chain, onStored));
+    });
+    if (!admitted) {
+      supersede(active);
+      return sent;
+    }
+    return admitted.then(() => sent, failedSendOutcome);
+  }
 }

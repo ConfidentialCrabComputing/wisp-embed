@@ -4,7 +4,7 @@ import { imageFixtures } from "../../protocol/tests/fixtures/images.js";
 import { checkedImages } from "../src/imageCheck.js";
 import { invoicePNG, messageImage } from "./helpers/images.js";
 
-const limits = { tokensPerEndUserPerDay: 1_000, concurrentTurnsPerEndUser: 1, imageBytes: 2 * 1024 * 1024, imagesPerMessage: 5 };
+const limits = { tokensPerEndUserPerDay: 1_000, concurrentTurnsPerEndUser: 1, imageBytes: 2 * 1024 * 1024, imagesPerMessage: 5, documentBytes: 10 * 1024 * 1024, documentsPerMessage: 5 };
 
 function check(images: { mediaType: string; data: string }[], readable = true, overrides: Partial<typeof limits> = {}) {
   return checkedImages(images as MessageImage[], { ...limits, ...overrides }, readable);

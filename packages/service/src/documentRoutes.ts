@@ -1,0 +1,199 @@
+import {
+  cleanDocumentName,
+  documentNameHeader,
+  maxDocumentNameBytes,
+} from "@usewisp/embed-protocol/document";
+import {
+  documentKindOf,
+  mediaTypeOf,
+} from "@usewisp/embed-protocol/documentKind";
+import type { Hono, MiddlewareHandler } from "hono";
+import type pg from "pg";
+import { requireSessionToken } from "./browserAccess.js";
+import type { DocumentReader } from "./documentChild.js";
+import { ReadingQueueFull, TooManyReadsOfEndUser } from "./documentQueue.js";
+import type { ReadingQueue } from "./documentQueue.js";
+import type { ReadDocument } from "./documentRead.js";
+import { completeDocument, deleteUnsentDocument, dropReservation, endUserKey, reserveDocument } from "./documentStore.js";
+import type { DocumentContext, StoredDocumentRecord } from "./documentStore.js";
+import { withinLimits } from "./documentText.js";
+import { parseUUID } from "./fieldSchemas.js";
+import type { AppContext, Environment, Http } from "./http.js";
+import type { Keyring } from "./rootKey.js";
+
+const documentRoute =
+  "/v1/assistants/:assistantID/conversations/:conversationID/documents/:documentID";
+
+export interface DocumentDependencies {
+  pool: pg.Pool;
+  sessionTokenKey: Buffer;
+  keyring: Keyring;
+  readDocument: DocumentReader;
+  readingQueue: ReadingQueue;
+}
+
+const reservationRefusals = {
+  documentProcessing: 409,
+  tooManyUnsentDocuments: 409,
+} as const;
+
+function nameOf(context: AppContext): string | undefined {
+  const encoded = context.req.header(documentNameHeader) ?? "";
+  if (encoded.length > 3 * maxDocumentNameBytes) {
+    return undefined;
+  }
+  try {
+    return cleanDocumentName(decodeURIComponent(encoded));
+  } catch {
+    return undefined;
+  }
+}
+
+function recordOf(
+  context: DocumentContext,
+  name: string,
+  byteLength: number,
+  read: Exclude<ReadDocument, { kind: "refused" }>,
+): StoredDocumentRecord {
+  const description: StoredDocumentRecord["description"] = {
+    documentID: context.documentID,
+    name,
+    mediaType: read.mediaType,
+    byteLength,
+    characters: 0,
+    readable: false,
+  };
+  if (read.kind === "unreadable" || !withinLimits(read.document)) {
+    return { description, cut: false };
+  }
+  description.readable = true;
+  description.characters = read.document.segments.reduce(
+    (total, segment) => total + segment.text.length,
+    0,
+  );
+  if (read.pageCount !== undefined) {
+    description.pageCount = read.pageCount;
+  }
+  return {
+    description,
+    segments: read.document.segments,
+    cut: read.document.cut,
+  };
+}
+
+/*
+ * Receives one document of an End User before the message that sends it:
+ * its raw bytes as the body, its name in the x-document-name header. The
+ * kind is checked from the bytes first, so a refused file reserves nothing.
+ * The document ID is reserved in the Conversation, then the text is read in
+ * a child process, at most two at a time in the service and two per End
+ * User, and stored sealed;
+ * the bytes are never stored. The same ID answers the stored description
+ * again.
+ */
+export function registerDocumentRoutes(
+  app: Hono<Environment>,
+  http: Http,
+  dependencies: DocumentDependencies,
+): void {
+  const { pool } = dependencies;
+  const limitBody: MiddlewareHandler<Environment> = (context, next) =>
+    http.limitBody(
+      context.get("admission").assistant.document.limits.documentBytes,
+    )(context, next);
+  app.put(
+    documentRoute,
+    requireSessionToken(http, dependencies),
+    limitBody,
+    async (context) => {
+      if (
+        (context.req.header("content-type") ?? "")
+          .split(";", 1)[0]
+          ?.trim()
+          .toLowerCase() !== "application/octet-stream"
+      ) {
+        return http.fail(context, 415, "unsupportedMediaType");
+      }
+      const conversationID = parseUUID(context.req.param("conversationID"));
+      const documentID = parseUUID(context.req.param("documentID"));
+      if (!conversationID || !documentID) {
+        return http.fail(context, 404, "conversationNotFound");
+      }
+      if (context.get("admission").assistant.document.limits.documentsPerMessage === 0) {
+        return http.fail(context, 409, "documentsNotAccepted");
+      }
+      const name = nameOf(context);
+      if (!name) {
+        return http.invalid(context, [
+          {
+            path: documentNameHeader,
+            message:
+              "The document's name is missing, longer than 255 bytes or holds characters a name cannot hold",
+          },
+        ]);
+      }
+      const bytes = new Uint8Array(await context.req.arrayBuffer());
+      if (bytes.length === 0) {
+        return http.invalid(context, [
+          { path: "body", message: "The document is empty" },
+        ]);
+      }
+      const kind = documentKindOf(name, bytes);
+      if (typeof kind === "string") {
+        return http.fail(context, 415, kind);
+      }
+      const documentContext = {
+        ...context.get("admission").scope,
+        conversationID,
+        documentID,
+      };
+      const reservation = await reserveDocument(pool, documentContext);
+      if (reservation.kind === "existing") {
+        return http.reply(context, 200, reservation.record.description);
+      }
+      if (reservation.kind !== "reserved") {
+        return http.fail(
+          context,
+          reservationRefusals[reservation.kind],
+          reservation.kind,
+        );
+      }
+      const { conversationKey } = reservation;
+      let completed = false;
+      try {
+        const read = await dependencies.readingQueue.run(documentContext.organizationID, endUserKey(documentContext), () => dependencies.readDocument(name, bytes, mediaTypeOf(kind)));
+        if (read.kind === "refused") {
+          return http.fail(context, 415, read.reason);
+        }
+        const record = recordOf(documentContext, name, bytes.length, read);
+        completed = await completeDocument(pool, documentContext, conversationKey, record);
+        if (!completed) {
+          return http.fail(context, 404, "conversationNotFound");
+        }
+        return http.reply(context, 201, record.description);
+      } catch (error) {
+        if (error instanceof TooManyReadsOfEndUser) {
+          return http.fail(context, 429, "documentReaderBusy");
+        }
+        if (error instanceof ReadingQueueFull) {
+          return http.fail(context, 503, "documentReaderBusy");
+        }
+        throw error;
+      } finally {
+        if (!completed) {
+          await dropReservation(pool, conversationKey, documentID);
+        }
+      }
+    },
+  );
+
+  app.delete(documentRoute, requireSessionToken(http, dependencies), async (context) => {
+    const conversationID = parseUUID(context.req.param("conversationID"));
+    const documentID = parseUUID(context.req.param("documentID"));
+    const deleted = conversationID && documentID && (await deleteUnsentDocument(pool, { ...context.get("admission").scope, conversationID, documentID }));
+    if (!deleted) {
+      return http.fail(context, 404, "documentNotFound");
+    }
+    return http.noContent(context);
+  });
+}

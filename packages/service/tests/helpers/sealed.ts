@@ -71,6 +71,7 @@ export interface MintOptions {
   apiKey: string;
   assistantID: string;
   endUserID: string;
+  usageGroupID?: string;
   promptVariables?: Record<string, string>;
 }
 
@@ -81,5 +82,5 @@ export function mintSessionToken(options: MintOptions): Promise<SessionToken> {
     server = createServerClient({ serviceURL: options.serviceURL, apiKey: options.apiKey, verification: "off" });
     servers.set(name, server);
   }
-  return server.mintSessionToken({ assistantID: options.assistantID, endUserID: options.endUserID, promptVariables: options.promptVariables });
+  return server.mintSessionToken({ assistantID: options.assistantID, endUserID: options.endUserID, usageGroupID: options.usageGroupID, promptVariables: options.promptVariables });
 }

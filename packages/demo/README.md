@@ -66,7 +66,7 @@ Run from the repo root. `DEMO_ENV_FILE=/path/to/demo.env` can replace `--env-fil
 - the production catalogue (`packages/service/catalogue.json`) and its default model;
 - the proxy attestation on: the Runtime's signed pins (`https://pins.usewisp.io/signed-pins.json`) and Phala's PCCS. The first cycle runs before the service listens; any outcome other than `proxyAttested` stops the demo with its failure class (for example `attestationUnreachable`), instead of a demo where every Turn fails `modelUnavailable`;
 - dictation on (Whisper through the proxy), with a microphone button in the composer;
-- the Embed service credential, `PROXY_SERVICE_CREDENTIAL` from the env file. The demo never prints or writes it.
+- the Embed service credential, `PROXY_SERVICE_CREDENTIAL` from the env file. The demo never prints or writes it. After the first attestation cycle, the demo checks that wisp-proxy accepts it (`GET /v1/models`) and stops if not.
 
 **Billing.** wisp-proxy does not bill calls made with the service credential yet (ticket 33). In real mode the service's own ledger and limits are the only bound on model calls and dictation.
 
@@ -124,21 +124,24 @@ pnpm copilot --real-model --env-file /path/to/demo.env    # real wisp-proxy and 
 
 Run from the repo root. It does everything `pnpm demo` does, and it also embeds Wisp Embed in the Console:
 
-1. The operator creates a second Organization, "Wisp", without a Clerk link. Its backend enrolls for an API key and creates the Assistant "Console Copilot". The allowed origin of this Assistant is the Console, `http://localhost:5173`.
-2. A token backend (`scripts/copilotBackend.ts`) listens on `http://127.0.0.1:8788`. It holds the API key of "Wisp". It mints a Session Token only for a Member of `CLERK_LINKED_ORG`, after the checks that the service applies to Console tokens: signature, issuer, audience, issue time, a maximum age of five minutes, expiry, subject, no impersonation, and the Console origin. The End User id is an HMAC of the issuer, the Clerk Organization and the subject, with a key made for each start. No Clerk id goes to the service.
-3. The Console starts with `VITE_COPILOT_ASSISTANT_ID` and `VITE_COPILOT_TOKEN_URL`. Without them, the Console shows no Copilot.
+1. The operator creates a second Organization, "Wisp", without a Clerk link. Its backend enrolls for an API key and creates the Assistant "Console Copilot", from the same document as production (`packages/console/src/copilotAssistant.ts`). The allowed origin of this Assistant is the Console, `http://localhost:5173`.
+2. The service restarts with `COPILOT_ORGANIZATION_ID` and `COPILOT_ASSISTANT_ID`, the same database and the same root key. It then mints the Copilot's Session Tokens for signed-in Members on `POST /v1/copilot/session-tokens`, as in production (see the service README, Console Copilot). No separate token backend runs.
+3. The Console starts with `VITE_COPILOT_ASSISTANT_ID`. Without it, the Console shows no Copilot.
 
-The Member opens the Copilot with "Ask the Copilot". Nothing connects before that, and "Close" stops the Conversation. The Client Tools run in the Member's browser with the Member's own Console token, so the Copilot can only read what the Member can read:
+The Member opens the Copilot with "Ask the Copilot". Nothing connects before that. "Close" hides the Copilot: its Conversation and the cards that wait for a decision stay until the page reloads or the Member changes Organization. While it is closed, the Console does not tell it which page is open. The Client Tools run in the Member's browser with the Member's own Console token, so the Copilot can only read and change what the Member can:
 
 | Client Tool | What it does |
 | --- | --- |
 | `navigate` | Opens Assistants, API keys, Usage or Members |
 | `listAssistants` | Returns the name, id and model of each Assistant |
-| `openAssistant` | Opens one Assistant in the editor |
+| `openAssistant` | Returns every field of one Assistant and opens it in the editor; while the editor has unsaved changes, it does not change the page |
 | `readUsage` | Returns this month's tokens, by Assistant name |
 | `listAPIKeys` | Returns the name, scope and dates of each key, never its secret |
+| `proposeAssistant` | Shows a new Assistant as a card in the chat, saved only when the Member selects **Accept** |
+| `proposeAssistantChanges` | Shows changes to one Assistant as a card, field by field, saved only on **Accept**. It refuses an Assistant that `openAssistant` did not read in the same Conversation |
+| `suggestFollowUps` | Shows two or three questions to ask next as buttons; it reads nothing |
 
-In scripted mode, `scripts/copilotResponder.ts` plays the model by keyword, in English and French ("Show me this month's usage", "Open the Tallyfox assistant", "List my API keys", "Go to the members page"). The Copilot only reads and navigates: it changes nothing. Ctrl-C stops the token backend with the rest of the stack. `tsx scripts/copilotBackendCheck.ts` checks the token backend, and `tsx scripts/copilotCheck.ts` checks the scripted model and the provisioned Copilot.
+In scripted mode, `scripts/copilotResponder.ts` plays the model by keyword, in English and French ("Show me this month's usage", "Open the Tallyfox assistant", "List my API keys", "Go to the members page", "Create an assistant named Orders helper", "Rename the Tallyfox assistant to Tallyfox helper", "Summarize this Assistant", "Suggest a clearer prompt for this Assistant", "Use dollars and not euros in the Tallyfox assistant"). The Console's suggestions all get an answer, and the answers about usage, API keys and Assistants end with follow-up questions (`suggestFollowUps`). Ctrl-C stops the service with the rest of the stack. `tsx scripts/copilotCheck.ts` checks the scripted model and the provisioned Copilot.
 
 ## The robot and its functions
 

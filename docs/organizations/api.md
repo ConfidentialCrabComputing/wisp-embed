@@ -45,7 +45,7 @@ A refused request has an HTTP status and a body `{ "error": "<code>" }`.
 | 403 | `organizationPendingApproval` | Wisp has not approved the Organization yet |
 | 403 | `forbidden` | A restricted key on a route that needs full access |
 | 404 | `assistantNotFound` | The Assistant does not exist, or the key does not reach it |
-| 413 | `payloadTooLarge` | The body is over 64 KB (256 KB for an Assistant document, 16 MB for a Knowledge Base file) |
+| 413 | `payloadTooLarge` | The body is over 64 KB (256 KB for an Assistant document, 512 KB for `POST /v1/usage/end-users`, `POST /v1/usage-groups/read` and `POST /v1/usage-groups/report`, 16 MB for a Knowledge Base file) |
 
 "Any key" below means a full-access key, or a restricted key that reaches the Assistant.
 
@@ -65,14 +65,15 @@ The document is described in the [Assistant document reference](assistant-docume
 | `POST /v1/assistants` | Full access | 201 `{ assistantID, document, createdAt, updatedAt, knowledgeRevision, modelWithdrawal }` |
 | `GET /v1/assistants` | Any | `{ assistants: [...] }`, those the key reaches |
 | `GET /v1/assistants/{assistantID}` | Any | The Assistant |
-| `PUT /v1/assistants/{assistantID}` | Any | 200. The whole document is replaced |
+| `POST /v1/assistants/check` | Full access | 204 when the service would save the document; 400 `invalidRequest` with its issues otherwise. Nothing is saved |
+| `PUT /v1/assistants/{assistantID}` | Any | 200. The whole document is replaced. With `?ifUpdatedAt=<updatedAt>`, it is replaced only while the Assistant's `updatedAt` is that value; otherwise 409 `assistantChanged` and nothing is saved |
 | `DELETE /v1/assistants/{assistantID}` | Any | 204. Its Conversations and Knowledge Base files are deleted too |
 
 ## Session Tokens
 
 | Route | Key | Answer |
 |---|---|---|
-| `POST /v1/assistants/{assistantID}/session-tokens` with `{ endUserID, promptVariables? }` | Any | 201 `{ token, expiresAt, expiresIn }` |
+| `POST /v1/assistants/{assistantID}/session-tokens` with `{ endUserID, usageGroupID?, promptVariables? }` | Any | 201 `{ token, expiresAt, expiresIn }` |
 
 Use `server.mintSessionToken(...)` instead of this route: see [Session Tokens](session-tokens.md).
 
@@ -109,6 +110,13 @@ Use `server.mintSessionToken(...)` instead of this route: see [Session Tokens](s
 | Route | Key | Answer |
 |---|---|---|
 | `GET /v1/usage` | Any | `{ month, organization: { monthlyTokenLimit, usedTokens, remainingTokens }, assistants: [{ assistantID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds }] }` |
+| `GET /v1/usage/report?from=YYYY-MM-DD&to=YYYY-MM-DD&granularity=day` | Any | `{ from, to, granularity, organization: totals, rows: [{ bucket, assistantID, modelID, ...totals }] }`, with totals `{ inputTokens, cachedInputTokens, outputTokens, dictatedSeconds, records, estimatedRecords, unpricedRecords, costUSD }`. See [Read a usage report](usage-and-limits.md#read-a-usage-report) |
+| `POST /v1/usage/end-users` with `{ from, to, granularity?, endUserIDs?, usageGroupIDs? }` | Any, not a Member | `{ from, to, granularity, rows: [{ endUserID or usageGroupID, bucket, assistantID, modelID, ...totals }] }`, 1 to 100 IDs in all. See [Read the usage of End Users and usage groups](usage-and-limits.md#read-the-usage-of-end-users-and-usage-groups) |
+| `POST /v1/usage-groups/report` with `{ from, to, granularity?, usageGroupIDs }` | Any | The same rows for 1 to 100 usage groups |
+| `GET /v1/usage-groups/policy` | Any | `{ defaultMonthlyTokenLimit, required }`. See [Limit usage groups](usage-and-limits.md#limit-usage-groups) |
+| `PUT /v1/usage-groups/policy` with `{ defaultMonthlyTokenLimit, required }` | Full access | The same object |
+| `POST /v1/usage-groups/read` with `{ usageGroupIDs }` | Full access | `{ month, groups: [{ usageGroupID, monthlyTokenLimit, limitSource, usedTokens, heldTokens, remainingTokens }] }`, 1 to 100 IDs |
+| `PUT /v1/usage-groups/limit` with `{ usageGroupID, monthlyTokenLimit }` | Full access | The answer of `read` for this group. `null` removes the group's own limit |
 
 ## End User Conversations
 

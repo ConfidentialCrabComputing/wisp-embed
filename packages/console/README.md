@@ -14,8 +14,56 @@ pnpm --filter @wisp-embed/console build
 | `VITE_CLERK_PUBLISHABLE_KEY` | The Clerk instance's publishable key. The Console holds no Clerk secret key.                                  |
 | `VITE_SERVICE_URL`           | The Embed service. Attestation verification is off only when its host is `localhost`, `127.0.0.1` or `[::1]`. |
 | `VITE_OPERATOR_CLERK_ORGANIZATION_ID` | Optional. The Operators' Clerk Organization, the same value as the service's `OPERATOR_CLERK_ORGANIZATION_ID`. Its Members see the Operator views. |
+| `VITE_COPILOT_ASSISTANT_ID` | Optional. The Console Copilot's Assistant ID, the same value as the service's `COPILOT_ASSISTANT_ID`. Unset, the Console shows no Copilot. |
 
 The service must list the Console's origin in `CONSOLE_ORIGINS` and set `MEMBER_JWT_ISSUER`, `MEMBER_JWKS_URL` and `MEMBER_JWT_AUDIENCE` (see the service README).
+
+## Running the whole stack locally
+
+This runs the Console against a local service, with a Clerk development instance and seeded data. It needs four parts: PostgreSQL, the dstack simulator, the service on `127.0.0.1:8787` and the Console on `http://localhost:5173`.
+
+1. **Clerk.** Use a development instance (`pk_test_…`); a production instance refuses `localhost`. Set it up as in [Clerk settings](#clerk-settings), with the `wisp-embed-console` JWT template. Note the publishable key, the Frontend API URL (`https://<instance>.clerk.accounts.dev`), the `org_…` ID of a Clerk Organization you belong to, and your `user_…` ID (in the Clerk dashboard, or `window.Clerk.user.id` in the browser console once signed in).
+2. **PostgreSQL and the dstack simulator.**
+   ```sh
+   docker compose up -d --wait postgres
+   npx phala simulator start
+   ```
+   `phala simulator start` needs `wget` (`brew install wget`). Without it, start the binary that the CLI installed, from its folder: `cd ~/.phala-cloud/simulator/dstack-simulator-<version>-<platform> && ./dstack-simulator`. Its socket is `dstack.sock` in that folder.
+3. **The service.** Create `packages/service/.env`. Git ignores this file: never commit it.
+   ```sh
+   DATABASE_URL=postgres://wisp:wisp@127.0.0.1:5441/wisp_embed
+   ROOT_KEY=<openssl rand -hex 32>
+   OPERATOR_TOKEN=<openssl rand -hex 24>
+   DSTACK_ENDPOINT=<the simulator folder>/dstack.sock
+   MEMBER_JWT_ISSUER=https://<instance>.clerk.accounts.dev
+   MEMBER_JWKS_URL=https://<instance>.clerk.accounts.dev/.well-known/jwks.json
+   MEMBER_JWT_AUDIENCE=wisp-embed-console
+   CONSOLE_ORIGINS=http://localhost:5173
+   PROXY_URL=http://127.0.0.1:9
+   PROXY_ATTESTATION=off
+   PROXY_SERVICE_CREDENTIAL=<openssl rand -hex 24>
+   ```
+   Then run `pnpm --filter @wisp-embed/service start`. It reads `.env` and applies the migrations. With this `PROXY_URL`, Turns fail with `modelUnavailable`; the Console does not need them. `PROXY_SERVICE_CREDENTIAL` has at least 32 printable characters and no dot. Keep the same `ROOT_KEY`: with another one, the stored keys and data cannot be read. The service no longer reads `OIDC_*` or `PROXY_REFRESH_TOKEN`.
+4. **An Organization linked to Clerk, with data.** The operator route no longer links a Clerk Organization. The seed script creates an Organization, links it to your Clerk Organization, approves you as its first Member, and adds Assistants, API keys, Knowledge Base files and usage:
+   ```sh
+   cd packages/service
+   set -a; . ./.env; set +a
+   npx tsx scripts/seedConsoleStates.ts --clerk-organization-id org_… --clerk-issuer "$MEMBER_JWT_ISSUER" --clerk-member-user-id user_…
+   ```
+   A Clerk Organization is linked once: a second run with the same `org_…` stops with "This Clerk organization is already linked".
+5. **The Console.**
+   ```sh
+   VITE_CLERK_PUBLISHABLE_KEY=pk_test_… VITE_SERVICE_URL=http://127.0.0.1:8787 pnpm --filter @wisp-embed/console dev --port 5173 --strictPort
+   ```
+   Open `http://localhost:5173` and sign in. Attestation verification is off because the service is on `127.0.0.1`.
+
+| Symptom | Probable cause |
+| --- | --- |
+| The service does not start, with a zod error | A variable is missing or wrong; the message names it |
+| `attestation_unavailable` at the handshake | The simulator does not run, or `DSTACK_ENDPOINT` is not its socket |
+| 401 `unauthenticated` after sign-in | The JWT template name or audience is wrong, or the origin is not in `CONSOLE_ORIGINS` |
+| 403 `clerkOrganizationNotLinked` | Step 4 did not run for the active Clerk Organization |
+| 503 `memberAuthUnavailable` | `MEMBER_JWKS_URL` is wrong or cannot be reached |
 
 ## Locations
 
@@ -26,7 +74,7 @@ Each screen has its own path. The Console changes the path with the History API,
 | `/assistants`                              | Assistants and their editor              |
 | `/assistants/{assistantID}/knowledge-base` | The Knowledge Base of one Assistant      |
 | `/api-keys`                                | API keys                                 |
-| `/usage`                                   | Usage this month                         |
+| `/usage`                                   | Usage                                    |
 | `/members`                                 | Clerk's Organization profile and members |
 | `/enrollment-key`                          | Recovery key and enrollment key rotation |
 | `/organizations`                           | Operator: every Organization             |

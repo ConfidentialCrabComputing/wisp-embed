@@ -1,4 +1,9 @@
 import type { Passkey } from "@usewisp/embed-protocol/passkeys";
+import {
+  copilotSessionTokenPath,
+  sessionTokenSchema,
+} from "@usewisp/embed-protocol/sessionToken";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 import type {
   ManagementClient,
   ManagementRequest,
@@ -9,6 +14,8 @@ import type {
   Issue,
   Model,
 } from "./assistantForm.js";
+import { usageGroupsAPI } from "./usageGroupsAPI.js";
+import type { UsageGroupsAPI } from "./usageGroupsAPI.js";
 
 export type Outcome<T> =
   | { kind: "ok"; value: T }
@@ -75,6 +82,32 @@ export interface Usage {
   }[];
 }
 
+export interface UsageReportTotals {
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  dictatedSeconds: number;
+  records: number;
+  estimatedRecords: number;
+  unpricedRecords: number;
+  costUSD: number;
+}
+
+export interface UsagePeriod {
+  from: string;
+  to: string;
+  granularity: "hour" | "day" | "week" | "month";
+}
+
+export interface UsageReport extends UsagePeriod {
+  organization: UsageReportTotals;
+  rows: (UsageReportTotals & {
+    bucket: string;
+    assistantID: string;
+    modelID: string;
+  })[];
+}
+
 export interface WispOrganization {
   organizationID: string;
   name: string;
@@ -82,7 +115,7 @@ export interface WispOrganization {
   hasPasskeys: boolean;
 }
 
-export interface ManagementAPI {
+export interface ManagementAPI extends UsageGroupsAPI {
   listAssistants: () => Promise<Outcome<Assistant[]>>;
   readAssistant: (assistantID: string) => Promise<Outcome<Assistant>>;
   listModels: () => Promise<Outcome<Model[]>>;
@@ -90,7 +123,9 @@ export interface ManagementAPI {
   replaceAssistant: (
     assistantID: string,
     document: AssistantDocument,
+    ifUpdatedAt?: string,
   ) => Promise<Outcome<Assistant>>;
+  checkAssistant: (document: AssistantDocument) => Promise<Outcome<void>>;
   listFiles: (assistantID: string) => Promise<Outcome<KnowledgeBase>>;
   uploadFile: (
     assistantID: string,
@@ -99,18 +134,26 @@ export interface ManagementAPI {
   ) => Promise<Outcome<KnowledgeFile>>;
   deleteFile: (assistantID: string, fileID: string) => Promise<Outcome<void>>;
   listAPIKeys: () => Promise<Outcome<APIKey[]>>;
-  requestAPIKey: (
-    request: APIKeyRequest,
-  ) => Promise<Outcome<RequestedAPIKey>>;
+  requestAPIKey: (request: APIKeyRequest) => Promise<Outcome<RequestedAPIKey>>;
   revokeAPIKey: (keyID: string) => Promise<Outcome<void>>;
   readUsage: () => Promise<Outcome<Usage>>;
+  readUsageReport: (period: UsagePeriod) => Promise<Outcome<UsageReport>>;
   readOrganization: () => Promise<Outcome<WispOrganization>>;
   listApprovedMembers: () => Promise<Outcome<string[]>>;
   listPasskeys: () => Promise<Outcome<Passkey[]>>;
+  mintCopilotSessionToken: () => Promise<Outcome<SessionToken>>;
 }
 
 function knowledgeBasePath(assistantID: string): string {
   return `/v1/assistants/${encodeURIComponent(assistantID)}/knowledge-base`;
+}
+
+function replacePath(assistantID: string, ifUpdatedAt: string | undefined) {
+  const path = `/v1/assistants/${encodeURIComponent(assistantID)}`;
+  if (ifUpdatedAt === undefined) {
+    return path;
+  }
+  return `${path}?${new URLSearchParams({ ifUpdatedAt }).toString()}`;
 }
 
 function filePath(assistantID: string, fileID: string): string {
@@ -217,14 +260,20 @@ export function createManagementAPI(
         { method: "POST", path: "/v1/assistants", body: document },
         (body) => body as Assistant,
       ),
-    replaceAssistant: (assistantID, document) =>
+    replaceAssistant: (assistantID, document, ifUpdatedAt) =>
       call(
         {
           method: "PUT",
-          path: `/v1/assistants/${encodeURIComponent(assistantID)}`,
+          path: replacePath(assistantID, ifUpdatedAt),
           body: document,
         },
         (body) => body as Assistant,
+      ),
+    checkAssistant: (document) =>
+      call(
+        { method: "POST", path: "/v1/assistants/check", body: document },
+        nothing,
+        false,
       ),
     listFiles: (assistantID) =>
       call(
@@ -262,9 +311,14 @@ export function createManagementAPI(
         false,
       ),
     readUsage: () =>
+      call({ method: "GET", path: "/v1/usage" }, (body) => body as Usage),
+    readUsageReport: (period) =>
       call(
-        { method: "GET", path: "/v1/usage" },
-        (body) => body as Usage,
+        {
+          method: "GET",
+          path: `/v1/usage/report?${new URLSearchParams({ ...period }).toString()}`,
+        },
+        (body) => body as UsageReport,
       ),
     readOrganization: () =>
       call(
@@ -281,5 +335,11 @@ export function createManagementAPI(
         { method: "GET", path: "/v1/passkeys" },
         (body) => (body as { passkeys: Passkey[] }).passkeys,
       ),
+    mintCopilotSessionToken: () =>
+      call(
+        { method: "POST", path: copilotSessionTokenPath, body: {} },
+        (body) => sessionTokenSchema.parse(body),
+      ),
+    ...usageGroupsAPI(call),
   };
 }

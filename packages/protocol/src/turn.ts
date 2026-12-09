@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { contextualUpdatesSchema } from "./contextualUpdate.js";
+import { maxDocumentsPerMessageCeiling } from "./document.js";
 import { maxImagesPerMessageCeiling, messageImageSchema } from "./image.js";
 import { jsonObjectSchema, toolOutcomeSchema } from "./toolResult.js";
 
@@ -48,6 +49,12 @@ export const turnRequestSchema = z
           .min(1)
           .refine((text) => encoder.encode(text).byteLength <= maxMessageBytes, { message: "The message is longer than 16 KB" }),
         images: z.array(messageImageSchema).min(1).max(maxImagesPerMessageCeiling).optional(),
+        documents: z
+          .array(z.uuid())
+          .min(1)
+          .max(maxDocumentsPerMessageCeiling)
+          .refine((ids) => new Set(ids).size === ids.length, { message: "A document is attached once" })
+          .optional(),
       })
       .optional(),
     toolResults: z
@@ -71,7 +78,7 @@ export const streamFailureReasons = [...turnFailureReasons, "conversationDeleted
 
 export type StreamFailureReason = (typeof streamFailureReasons)[number];
 
-export const limitScopes = ["organizationMonth", "endUserDay", "concurrentTurns"] as const;
+export const limitScopes = ["organizationMonth", "usageGroupMonth", "endUserDay", "concurrentTurns"] as const;
 
 export type LimitScope = (typeof limitScopes)[number];
 

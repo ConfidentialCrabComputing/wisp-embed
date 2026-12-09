@@ -1,15 +1,16 @@
 ---
-description: "The three usage limits, what counts as usage, what happens when a limit is reached, and how to read this month's usage."
+description: "The usage limits, what counts as usage, what happens when a limit is reached, and how to read your usage and its cost per day."
 sidebar_label: "Usage and limits"
 ---
 
 # Usage and limits
 
-Usage is counted in tokens: the text that goes to the model and the text that comes back. Three limits bound it.
+Usage is counted in tokens: the text that goes to the model and the text that comes back. These limits bound it.
 
 | Limit | Who sets it | Resets |
 |---|---|---|
 | **Monthly tokens of the Organization** | Wisp, when it approves the Organization. Ask Wisp to change it | At the start of each UTC month |
+| **Monthly tokens of a usage group** | You, for every group and for one group. See [Limit usage groups](#limit-usage-groups) | At the start of each UTC month |
 | **Tokens per End User per day** | You, on each Assistant | At UTC midnight |
 | **Concurrent Turns per End User** | You, on each Assistant | When a running Turn ends |
 
@@ -31,13 +32,14 @@ The refused message is not stored and uses no tokens. The send resolves with `{ 
 |---|---|---|
 | `endUserDay` | Tokens per End User per day | The next UTC midnight |
 | `organizationMonth` | The Organization's monthly tokens | The start of the next UTC month |
+| `usageGroupMonth` | The monthly tokens of the token's usage group | The start of the next UTC month |
 | `concurrentTurns` | Concurrent Turns per End User | Five seconds later |
 
 Tell the End User when to come back, and disable Send until `retryAt`. For `organizationMonth`, every user of every Assistant is stopped: watch your usage so that it does not happen.
 
 ## Read your usage
 
-**In the Console.** The **Usage** screen shows this month's input, output and total tokens per Assistant, with the monthly limit, the used and the remaining tokens.
+**In the Console.** The **Usage** screen shows the monthly limit with the used and the remaining tokens of this month. It opens on the service's UTC month and follows it on **Refresh** until you choose a month. When the service cannot give its month, the screen uses the browser's clock. **Group by** sets the time bucket: _Hour_, _Day_ (the default) or _Week_ cover the month you choose (the service's month or one of the 11 months before it), and _Month_ covers a UTC year (the service's year or one of the 2 years before it). For this period, a bar chart shows the tokens or the estimated cost of each bucket, with every bucket of the period on the axis. Hover a bar, or focus the chart and use the arrow keys, to see its input, output and total tokens, its dictated seconds and its estimated cost. A week starts on Monday. Under the chart, a table shows the same figures per Assistant and model. A cost shows `≥ $X` when some calls used a model that is no longer offered, and `—` when none of its cost is known. A dictation row shows _Not priced_, and a deleted Assistant shows with the start of its ID.
 
 **Over the API**, with any key:
 
@@ -59,6 +61,115 @@ export async function readUsage(server: ServerClient): Promise<Usage> {
 
 A simple alert: read the usage once an hour, and warn your team when `remainingTokens` is under a fifth of `monthlyTokenLimit`.
 
+## Read a usage report
+
+`GET /v1/usage/report?from=YYYY-MM-DD&to=YYYY-MM-DD&granularity=day` gives the usage of a period, with any key or as a Member:
+
+```ts
+export interface UsageReportTotals {
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  dictatedSeconds: number;
+  records: number;
+  estimatedRecords: number;
+  unpricedRecords: number;
+  costUSD: number;
+}
+
+export interface UsageReport {
+  from: string;
+  to: string;
+  granularity: "hour" | "day" | "week" | "month";
+  organization: UsageReportTotals;
+  rows: (UsageReportTotals & { bucket: string; assistantID: string; modelID: string })[];
+}
+
+export async function readUsageReport(server: ServerClient, from: string, to: string): Promise<UsageReport> {
+  const query = new URLSearchParams({ from, to, granularity: "day" });
+  return call<UsageReport>(server, { method: "GET", path: `/v1/usage/report?${query}` }, 200);
+}
+```
+
+- The period is in UTC, from the start of `from` to the end of `to`. It is at most 366 days, or 31 days by `hour`. An invalid or too long period is refused with `invalidRequest` and the field that is wrong.
+- `granularity` is `hour`, `day` (the default), `week` (from Monday) or `month`. `bucket` is the start of the hour, day, week or month: `2026-03-02`, or `2026-03-02T10:00:00Z` by hour. The first week or month can start before `from`, and the last one can end after `to`, but they hold only the usage of the period.
+- There is one row per bucket, Assistant and model. An Assistant that changed model in the period has one row per model.
+- A record is one model call or one dictation. An estimated record is a call that ended without a usage report, whose tokens the service estimated. Estimated tokens are counted and priced like the others.
+- `costUSD` is the cost of the tokens, at today's price of the row's model in `GET /v1/models`, with cached input at the cached rate. A model that is no longer in the catalogue has no price: its records count in `unpricedRecords` and add nothing to `costUSD`. When `unpricedRecords` is above 0, `costUSD` is a lower bound. Dictation is not priced and costs 0.
+- A restricted key sees the Organization's totals and the rows of its own Assistants.
+
+## Read the usage of End Users and usage groups
+
+`POST /v1/usage/end-users` gives the usage of the End Users and [usage groups](session-tokens.md#usage-groups) that you name. It takes an API key only:
+
+```ts
+export type EndUserUsageRow = UsageReportTotals & ({ endUserID: string } | { usageGroupID: string }) & { bucket: string; assistantID: string; modelID: string };
+
+export interface EndUserUsageReport {
+  from: string;
+  to: string;
+  granularity: "hour" | "day" | "week" | "month";
+  rows: EndUserUsageRow[];
+}
+
+export async function readGroupUsage(server: ServerClient, usageGroupIDs: string[], from: string, to: string): Promise<EndUserUsageReport> {
+  return call<EndUserUsageReport>(server, { method: "POST", path: "/v1/usage/end-users", body: { from, to, granularity: "month", usageGroupIDs } }, 200);
+}
+```
+
+- The body is `{ from, to, granularity?, endUserIDs?, usageGroupIDs? }`. Name 1 to 100 IDs in all, and each ID once per list. The period has the rules of the usage report.
+- There is one row per ID, bucket, Assistant and model that has usage, in the order of your IDs: the End Users first, then the groups. An ID without usage in the period has no row.
+- The totals and `costUSD` are those of the usage report.
+- When you name an End User and their group, a Turn of that End User counts in both rows.
+- Usage counted before its tokens had a group is in no group.
+- The service hashes your IDs as it does when it mints a token, and compares the hashes. No hash, and no ID that you did not name, leaves the service.
+- A restricted key sees the rows of its own Assistants. A Member cannot use this route, because the Console never handles End User IDs. `POST /v1/usage-groups/report` takes `{ from, to, granularity?, usageGroupIDs }` and gives the same rows for groups only, to API keys and Members.
+
+## Limit usage groups
+
+A [usage group](session-tokens.md#usage-groups) is often one account of your product: its members are End Users. Its limit counts the tokens of the group on every Assistant of the Organization, for the UTC month.
+
+- **The default limit** applies to each group that has no limit of its own. Without a default, such a group has no group limit, and only the Organization's limit applies.
+- **The limit of one group** replaces the default for that group. Set it to follow the plan of the account.
+- **0** refuses every Turn of the group. Use it to stop an account that does not pay.
+- **A token without a usage group** has no group limit. To refuse such tokens, require a usage group: the service then refuses to mint a token without one (400 with `issues` on `usageGroupID`), and answers a token made before without one with 401 `tokenExpired`, so the browser SDK gets a new token from your backend.
+- The check counts the tokens used this month and the tokens held by the Turns that run now. A Turn starts when the total is under the limit, so its own tokens can take the group past the limit. The next Turn is refused.
+- A change takes effect at the next Turn.
+
+```ts
+export interface UsageGroupState {
+  usageGroupID: string;
+  monthlyTokenLimit: number | null;
+  limitSource: "group" | "default" | "none";
+  usedTokens: number;
+  heldTokens: number;
+  remainingTokens: number | null;
+}
+
+export async function setUsageGroupPolicy(server: ServerClient, defaultMonthlyTokenLimit: number | null, required: boolean): Promise<void> {
+  await call(server, { method: "PUT", path: "/v1/usage-groups/policy", body: { defaultMonthlyTokenLimit, required } }, 200);
+}
+
+export async function setUsageGroupLimit(server: ServerClient, usageGroupID: string, monthlyTokenLimit: number | null): Promise<UsageGroupState[]> {
+  const answer = await call<{ month: string; groups: UsageGroupState[] }>(server, { method: "PUT", path: "/v1/usage-groups/limit", body: { usageGroupID, monthlyTokenLimit } }, 200);
+  return answer.groups;
+}
+
+export async function readUsageGroups(server: ServerClient, usageGroupIDs: string[]): Promise<UsageGroupState[]> {
+  const answer = await call<{ month: string; groups: UsageGroupState[] }>(server, { method: "POST", path: "/v1/usage-groups/read", body: { usageGroupIDs } }, 200);
+  return answer.groups;
+}
+```
+
+- `GET /v1/usage-groups/policy` gives `{ defaultMonthlyTokenLimit, required }`. `PUT` sets both. A limit is a whole number from 0 to 1,000,000,000,000, or `null` for none.
+- `PUT /v1/usage-groups/limit` sets the limit of one group, or removes it with `null` so that the default applies again. It answers like `read` for that group.
+- `POST /v1/usage-groups/read` takes 1 to 100 IDs, each once, and gives their state in the order of your IDs, with the UTC `month`. `usedTokens` counts the settled tokens of the month and `heldTokens` the tokens of the Turns that run now. `remainingTokens` is the limit less both, or `null` without a limit.
+- The group ID always goes in the body, never in the URL. The service keeps only its keyed hash, so it cannot list your groups: keep the list on your side.
+- A restricted key cannot use these routes, except `GET /v1/usage-groups/policy`, because a group spans Assistants. Every approved Member can use them in the Console.
+- An older browser SDK does not know `usageGroupMonth` and reports a `protocolError`. Deploy your pages with the current SDK before you set a group limit.
+
+**In the Console.** On the **Usage** screen, open **Show**, type the exact ID of a group and press Enter. You see its limit, its used and remaining tokens this month, and its usage per hour, day, week or month. **Change limit** sets its own limit, or gives it back the default. **Show** → **Usage group settings** sets the default limit and whether a usage group is required.
+
 ## Prices
 
-`GET /v1/models` gives each model's price per million tokens, for input, cached input and output. The Console shows it in the **Model** field.
+`GET /v1/models` gives each model's price per million tokens, for input, cached input and output. The Console shows it in the **Model** field. The usage report uses these prices for its costs.

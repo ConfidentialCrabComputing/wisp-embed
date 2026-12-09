@@ -70,6 +70,10 @@ export function useOnRefresh(read: () => void): void {
   }, [epoch]);
 }
 
+export function useRefresh(): () => void {
+  return useContext(RefreshContext).refresh;
+}
+
 export function RefreshButton() {
   const { refresh } = useContext(RefreshContext);
   return (

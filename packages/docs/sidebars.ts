@@ -11,7 +11,7 @@ const sidebars: SidebarsConfig = {
       type: "category",
       label: "Build",
       collapsed: false,
-      items: ["assistants", "session-tokens", "react", "client-tools", "knowledge-base", "page-context", "images", "dictation", "conversations", "statuses-and-errors", "usage-and-limits", "javascript-sdk"],
+      items: ["assistants", "session-tokens", "react", "client-tools", "knowledge-base", "page-context", "images", "documents", "dictation", "conversations", "statuses-and-errors", "usage-and-limits", "javascript-sdk"],
     },
     { type: "category", label: "Go live", collapsed: false, items: ["go-live", "integration-requirements"] },
     { type: "category", label: "Security", collapsed: false, items: ["security", "guarantee"] },

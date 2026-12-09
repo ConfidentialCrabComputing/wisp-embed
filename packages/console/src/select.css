@@ -49,6 +49,8 @@
   box-shadow: 0 12px 32px rgba(28, 27, 25, 0.14);
   display: grid;
   outline: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 4px;
   position: fixed;
   transform-origin: top center;
@@ -120,4 +122,95 @@
   border-width: 2px;
   height: 8px;
   width: 8px;
+}
+.subject-trigger > span:first-child {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.subject-picker {
+  gap: 2px;
+  transform-origin: top right;
+  width: 300px;
+}
+.subject-option {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: #1c1b19;
+  cursor: pointer;
+  display: flex;
+  font-size: 14px;
+  font-weight: 500;
+  gap: 16px;
+  height: 36px;
+  justify-content: space-between;
+  padding: 0 10px;
+  text-align: left;
+  width: 100%;
+}
+.subject-option:hover,
+.subject-option:focus-visible {
+  background: #f3f2ef;
+  outline: none;
+}
+.subject-option[aria-pressed="true"] {
+  font-weight: 600;
+}
+.subject-group {
+  border-top: 1px solid #edece8;
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 10px 6px 6px;
+}
+.subject-group label {
+  color: #6b6965;
+  font-size: 12px;
+  font-weight: 500;
+}
+.subject-group input {
+  font-size: 14px;
+  padding: 8px 10px;
+}
+.subject-field {
+  position: relative;
+}
+.subject-field input {
+  padding-right: 40px;
+}
+.subject-go {
+  align-items: center;
+  background: #f3f2ef;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  height: 28px;
+  justify-content: center;
+  padding: 0;
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+}
+.subject-go:not(:disabled) {
+  background: #1c1b19;
+}
+.subject-go:not(:disabled) img {
+  filter: brightness(0) invert(1);
+}
+.subject-go:hover:not(:disabled) {
+  background: #3a3835;
+}
+.subject-go:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+.subject-go img {
+  height: 14px;
+  width: 14px;
 }

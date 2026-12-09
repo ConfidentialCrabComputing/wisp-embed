@@ -7,7 +7,7 @@ import { enroll, generateEnrollmentKeyPair } from "@usewisp/embed-server/enrollm
 import { createServerClient } from "@usewisp/embed-server/serverClient";
 
 const server = createServerClient({ serviceURL, apiKey });
-const token = await server.mintSessionToken({ assistantID, endUserID, promptVariables }); // { token, expiresIn, expiresAt }
+const token = await server.mintSessionToken({ assistantID, endUserID, usageGroupID, promptVariables }); // { token, expiresIn, expiresAt }; usageGroupID is optional
 await server.request({ method: "GET", path: "/v1/assistants" });                          // a Response, or a channel failure
 ```
 

@@ -231,6 +231,27 @@ export function AssistantEditor({
               onChange={(event) => set("imagesPerMessage", event.target.value)}
             />
           </Field>
+          <Field label="Document bytes" error={errors.documentBytes}>
+            <input
+              type="number"
+              min="1"
+              value={draft.documentBytes}
+              onChange={(event) => set("documentBytes", event.target.value)}
+            />
+          </Field>
+          <Field
+            label="Documents per message"
+            error={errors.documentsPerMessage}
+          >
+            <input
+              type="number"
+              min="0"
+              value={draft.documentsPerMessage}
+              onChange={(event) =>
+                set("documentsPerMessage", event.target.value)
+              }
+            />
+          </Field>
         </fieldset>
         <Field label="Retention (minutes)" error={errors.retentionMinutes}>
           <input

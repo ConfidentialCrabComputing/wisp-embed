@@ -1,8 +1,9 @@
+import type pg from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPool } from "../src/database.js";
 import type { Queryable } from "../src/database.js";
 import { startRetentionSweeps, sweepPoolOptions } from "../src/retentionSweep.js";
-import type { RetentionSweeps } from "../src/retentionSweep.js";
+import type { RetentionSweeps, SweepDatabase } from "../src/retentionSweep.js";
 import { createKeyring } from "../src/rootKey.js";
 import { rootKey } from "./helpers/stack.js";
 
@@ -18,14 +19,16 @@ afterEach(() => {
 
 function sweepsWaiting(wait: () => Promise<unknown>, intervalMs: number): { starts: number[]; sweeps: RetentionSweeps } {
   const starts: number[] = [];
-  const emptyDatabase: Queryable = {
-    query: (async (text: string) => {
-      if (text.includes("FROM assistants a")) {
-        starts.push(performance.now());
-        await wait();
-      }
-      return { rows: [], rowCount: 0 };
-    }) as Queryable["query"],
+  const query = (async (text: string) => {
+    if (text.includes("FROM assistants a")) {
+      starts.push(performance.now());
+      await wait();
+    }
+    return { rows: [], rowCount: 0 };
+  }) as Queryable["query"];
+  const emptyDatabase: SweepDatabase = {
+    query,
+    connect: (async () => ({ query, release: () => undefined })) as unknown as pg.Pool["connect"],
   };
   return { starts, sweeps: startRetentionSweeps(emptyDatabase, keyring, intervalMs, () => undefined) };
 }

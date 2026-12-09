@@ -159,6 +159,8 @@ describe("the Console against the service", () => {
         concurrentTurnsPerEndUser: 4,
         imageBytes: 4096,
         imagesPerMessage: 2,
+        documentBytes: 10485760,
+        documentsPerMessage: 5,
       },
       retentionMinutes: 30,
       allowedOrigins: ["https://app.example.com", "https://second.example.com"],

@@ -56,6 +56,66 @@ export async function readUsage(server: ServerClient): Promise<Usage> {
   return call<Usage>(server, { method: "GET", path: "/v1/usage" }, 200);
 }
 
+export interface UsageReportTotals {
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  dictatedSeconds: number;
+  records: number;
+  estimatedRecords: number;
+  unpricedRecords: number;
+  costUSD: number;
+}
+
+export interface UsageReport {
+  from: string;
+  to: string;
+  granularity: "hour" | "day" | "week" | "month";
+  organization: UsageReportTotals;
+  rows: (UsageReportTotals & { bucket: string; assistantID: string; modelID: string })[];
+}
+
+export async function readUsageReport(server: ServerClient, from: string, to: string): Promise<UsageReport> {
+  const query = new URLSearchParams({ from, to, granularity: "day" });
+  return call<UsageReport>(server, { method: "GET", path: `/v1/usage/report?${query}` }, 200);
+}
+
+export type EndUserUsageRow = UsageReportTotals & ({ endUserID: string } | { usageGroupID: string }) & { bucket: string; assistantID: string; modelID: string };
+
+export interface EndUserUsageReport {
+  from: string;
+  to: string;
+  granularity: "hour" | "day" | "week" | "month";
+  rows: EndUserUsageRow[];
+}
+
+export async function readGroupUsage(server: ServerClient, usageGroupIDs: string[], from: string, to: string): Promise<EndUserUsageReport> {
+  return call<EndUserUsageReport>(server, { method: "POST", path: "/v1/usage/end-users", body: { from, to, granularity: "month", usageGroupIDs } }, 200);
+}
+
+export interface UsageGroupState {
+  usageGroupID: string;
+  monthlyTokenLimit: number | null;
+  limitSource: "group" | "default" | "none";
+  usedTokens: number;
+  heldTokens: number;
+  remainingTokens: number | null;
+}
+
+export async function setUsageGroupPolicy(server: ServerClient, defaultMonthlyTokenLimit: number | null, required: boolean): Promise<void> {
+  await call(server, { method: "PUT", path: "/v1/usage-groups/policy", body: { defaultMonthlyTokenLimit, required } }, 200);
+}
+
+export async function setUsageGroupLimit(server: ServerClient, usageGroupID: string, monthlyTokenLimit: number | null): Promise<UsageGroupState[]> {
+  const answer = await call<{ month: string; groups: UsageGroupState[] }>(server, { method: "PUT", path: "/v1/usage-groups/limit", body: { usageGroupID, monthlyTokenLimit } }, 200);
+  return answer.groups;
+}
+
+export async function readUsageGroups(server: ServerClient, usageGroupIDs: string[]): Promise<UsageGroupState[]> {
+  const answer = await call<{ month: string; groups: UsageGroupState[] }>(server, { method: "POST", path: "/v1/usage-groups/read", body: { usageGroupIDs } }, 200);
+  return answer.groups;
+}
+
 export async function createRestrictedKey(server: ServerClient, name: string, assistantIDs: string[]): Promise<{ keyID: string; key: string }> {
   return call<{ keyID: string; key: string }>(server, { method: "POST", path: "/v1/api-keys", body: { name, assistantIDs } }, 201);
 }

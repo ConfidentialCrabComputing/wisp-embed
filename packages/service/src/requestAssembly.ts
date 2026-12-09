@@ -4,6 +4,9 @@ import type { AssistantDocument } from "./assistantDocument.js";
 import { estimatedTokens, fittingHistoryStart, imageWeight, nextHistoryStart } from "./contextWindow.js";
 import type { ContextBudget } from "./contextWindow.js";
 import type { StoredContextualUpdate, StoredEntry } from "./conversations.js";
+import { documentBudget, documentText, messageBudgets } from "./documentAssembly.js";
+import { describedDocuments } from "./documentStore.js";
+import type { StoredDocumentRecord } from "./documentStore.js";
 import { describedImages } from "./entryCodec.js";
 import type { StoredImage } from "./entryCodec.js";
 import type { KnowledgePassage } from "./knowledgeCache.js";
@@ -27,7 +30,16 @@ export interface AssembledRequest {
   shorterStart: number | undefined;
   passageCount: number;
   estimatedTokens: number;
+  documentScale: number;
+  carriesDocuments: boolean;
 }
+
+interface MessageDocuments {
+  records: Map<number, StoredDocumentRecord[]>;
+  bytes: Map<number, number>;
+}
+
+const bytesPerToken = 3;
 
 const requestFramingBytes = 512;
 const cutSlackBytes = 16;
@@ -125,6 +137,13 @@ function imageNote(count: number, time: string): string {
   return `[${count} images attached at ${utcSecond(time)} are no longer shown.]`;
 }
 
+function documentNote(count: number, time: string): string {
+  if (count === 1) {
+    return `[A document attached at ${utcSecond(time)} is no longer shown.]`;
+  }
+  return `[${count} documents attached at ${utcSecond(time)} are no longer shown.]`;
+}
+
 function framedImage(url: string): UserContentPart[] {
   return [
     { type: "text", text: thirdPartyOpening },
@@ -135,12 +154,20 @@ function framedImage(url: string): UserContentPart[] {
 
 /*
  * An End User message as the model reads it: its time and sanitized text,
- * then each shown image as a data URL between the parts of a third-party
- * frame, or, for images not shown, one service note with their time. Its
- * weight counts an image by its pixel size, not by its encoded bytes.
+ * its documents, or, for documents not loaded, one service note with their
+ * time, then each shown image as a data URL between the parts of a
+ * third-party frame, or, for images not shown, one service note with their
+ * time. Its weight counts an image by its pixel size, not by its encoded
+ * bytes.
  */
-function endUserMessage(entry: StoredEntry, text: string, shown: StoredImage[] | undefined): { message: ModelMessage; weight: number } {
-  const opening = `${timeMarker(entry.createdAt)} ${sanitizeUntrustedText(text)}`;
+function endUserMessage(entry: StoredEntry, text: string, shown: StoredImage[] | undefined, documents: StoredDocumentRecord[] | undefined, documentBytes: number): { message: ModelMessage; weight: number } {
+  let opening = `${timeMarker(entry.createdAt)} ${sanitizeUntrustedText(text)}`;
+  const attached = describedDocuments(entry).length;
+  if (documents && documents.length > 0) {
+    opening = `${opening}\n\n${documentText(documents, documentBytes)}`;
+  } else if (attached > 0) {
+    opening = `${opening}\n${documentNote(attached, entry.createdAt)}`;
+  }
   const described = describedImages(entry.content);
   if (described.length > 0 && shown) {
     const placeholders: ModelMessage = { role: "user", content: [{ type: "text", text: opening }, ...described.flatMap(() => framedImage(""))] };
@@ -199,14 +226,14 @@ function tailBlock(contextualUpdates: StoredContextualUpdate[], document: Assist
  * cut note outside the frame, so a call and its result are never split, even
  * when the Turn after the results failed.
  */
-function replay(entries: StoredEntry[], currentTurnID: string, images: Map<number, StoredImage[]>): ReplayedMessage[] {
+function replay(entries: StoredEntry[], currentTurnID: string, images: Map<number, StoredImage[]>, documents: MessageDocuments): ReplayedMessage[] {
   const answered = answeredTurns(entries);
   const replayed: ReplayedMessage[] = [];
   const push = (sequence: number, fromEndUser: boolean, message: ModelMessage) => replayed.push({ sequence, fromEndUser, message, weight: serializedBytes(message) });
   for (const [index, entry] of entries.entries()) {
     const { content, createdAt, sequence } = entry;
     if (content.kind === "endUserMessage" && isReplayedMessage(entry, answered, currentTurnID)) {
-      replayed.push({ sequence, fromEndUser: true, ...endUserMessage(entry, content.text, images.get(sequence)) });
+      replayed.push({ sequence, fromEndUser: true, ...endUserMessage(entry, content.text, images.get(sequence), documents.records.get(sequence), documents.bytes.get(sequence) ?? 0) });
     }
     if (content.kind === "assistantMessage") {
       push(sequence, false, { role: "assistant", content: sanitizeUntrustedText(content.text) });
@@ -234,9 +261,13 @@ function replay(entries: StoredEntry[], currentTurnID: string, images: Map<numbe
  * User message, before the tool rounds that answer it. Retrieved passages
  * count in the tail; when even the current exchange does not fit with them,
  * the lowest-ranked ones are dropped one by one before the request is given
- * up. Answers undefined when the current exchange does not fit without any
- * passage; shorterStart is the next step a recognized context overflow moves
- * to.
+ * up. The current message's documents get the bytes left once the prefix,
+ * the tail with all passages and the current messages are counted; older
+ * messages' documents share, newest first, what the history from the stored
+ * start and the newer documents leave. Both are times documentScale, with at
+ * most 2 MB of documents in the whole request. Answers
+ * undefined when the current exchange does not fit without any passage;
+ * shorterStart is the next step a recognized context overflow moves to.
  */
 export function assembleRequest(
   snapshot: ConversationSnapshot,
@@ -245,11 +276,26 @@ export function assembleRequest(
   now: Date,
   budget: ContextBudget,
   passages: KnowledgePassage[] = [],
+  documentScale = 1,
 ): AssembledRequest | undefined {
   const system: ModelMessage = { role: "system", content: `${servicePrompt}\n\n${document.prompt.template}` };
-  const transcript = replay(snapshot.entries, snapshot.turnID, snapshot.images);
-  const units = transcript.map((replayed) => ({ sequence: replayed.sequence, bytes: replayed.weight, boundary: replayed.fromEndUser }));
   const prefixBytes = serializedBytes(system) + serializedBytes(wireTools(document.clientTools)) + requestFramingBytes;
+  const bare = replay(snapshot.entries, snapshot.turnID, snapshot.images, { records: new Map(), bytes: new Map() });
+  const currentIndex = Math.max(0, bare.findLastIndex((replayed) => replayed.fromEndUser));
+  const current = bare.slice(currentIndex);
+  const fullTail = tailBlock(snapshot.contextualUpdates, document, promptVariables, now, passages);
+  const usedBytes = prefixBytes + serializedBytes(fullTail) + current.reduce((total, replayed) => total + replayed.weight, 0);
+  const historyBytes = bare
+    .slice(0, currentIndex)
+    .filter((replayed) => replayed.sequence >= snapshot.historyStart)
+    .reduce((total, replayed) => total + replayed.weight, 0);
+  const windowBytes = (budget.contextTokens - budget.outputTokens) * bytesPerToken;
+  const currentSequence = current[0]?.sequence;
+  const currentBudget = { sequence: currentSequence, bytes: documentBudget(windowBytes, usedBytes, documentScale) };
+  const documents = { records: snapshot.documents, bytes: messageBudgets(snapshot.documents, currentBudget, documentBudget(windowBytes, usedBytes + historyBytes, documentScale)) };
+  const transcript = replay(snapshot.entries, snapshot.turnID, snapshot.images, documents);
+  const units = transcript.map((replayed) => ({ sequence: replayed.sequence, bytes: replayed.weight, boundary: replayed.fromEndUser }));
+  const carriesDocuments = currentSequence !== undefined && (snapshot.documents.get(currentSequence)?.length ?? 0) > 0;
   for (let passageCount = passages.length; passageCount >= 0; passageCount -= 1) {
     const tail = tailBlock(snapshot.contextualUpdates, document, promptVariables, now, passages.slice(0, passageCount));
     const fixedBytes = prefixBytes + serializedBytes(tail);
@@ -259,7 +305,7 @@ export function assembleRequest(
       const messages = kept.map((replayed) => replayed.message);
       messages.splice(kept.findLastIndex((replayed) => replayed.fromEndUser) + 1, 0, tail);
       const weight = kept.reduce((total, replayed) => total + replayed.weight, fixedBytes);
-      return { messages: [system, ...messages], historyStart, shorterStart: nextHistoryStart(units, historyStart), passageCount, estimatedTokens: estimatedTokens(weight) };
+      return { messages: [system, ...messages], historyStart, shorterStart: nextHistoryStart(units, historyStart), passageCount, estimatedTokens: estimatedTokens(weight), documentScale, carriesDocuments };
     }
   }
   return undefined;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { documentDescriptionSchema } from "./document.js";
 import { imageReferenceSchema } from "./image.js";
 import { receivedToolCallSchema, toolResultSchema, turnFailureReasons } from "./turn.js";
 
@@ -19,7 +20,7 @@ export type ConversationPage = z.infer<typeof conversationPageSchema>;
 const entryBase = { sequence: z.int().positive(), turnID: z.string().min(1), messageID: z.uuid().optional(), createdAt: z.string() };
 
 export const entrySchema = z.discriminatedUnion("kind", [
-  z.object({ ...entryBase, kind: z.literal("endUserMessage"), text: z.string(), images: z.array(imageReferenceSchema).min(1).optional() }),
+  z.object({ ...entryBase, kind: z.literal("endUserMessage"), text: z.string(), images: z.array(imageReferenceSchema).min(1).optional(), documents: z.array(documentDescriptionSchema).min(1).optional() }),
   z.object({ ...entryBase, kind: z.literal("assistantMessage"), text: z.string() }),
   z.object({ ...entryBase, kind: z.literal("turnFailed"), reason: z.enum(turnFailureReasons).catch("modelFailed"), partialText: z.string().min(1).optional() }),
   z.object({ ...entryBase, kind: z.literal("toolCalls"), text: z.string(), calls: z.array(receivedToolCallSchema).min(1), outstanding: z.boolean() }),

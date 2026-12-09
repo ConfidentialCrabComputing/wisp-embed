@@ -32,6 +32,8 @@ An Assistant is one JSON document. `POST /v1/assistants` creates it, and `PUT /v
 | `limits.concurrentTurnsPerEndUser` | Yes | 1 to 100 |
 | `limits.imageBytes` | No | 1 byte to 10 MB. Default 2 MB |
 | `limits.imagesPerMessage` | No | 0 to 20. Default 5. 0 accepts no image. `imagesPerMessage` × `imageBytes` must stay within 16 MB once encoded, for example 5 × 2 MB or 1 × 10 MB |
+| `limits.documentBytes` | No | 1 byte to 25 MB. Default 10 MB. See [Documents](documents.md) |
+| `limits.documentsPerMessage` | No | 0 to 10. Default 5. 0 accepts no document |
 | `retentionMinutes` | Yes | 15 to 5,256,000 (about 10 years). Never 0 |
 | `allowedOrigins` | Yes | At most 50 unique origins, each exactly `https://host[:port]`. `http://` only on localhost |
 | `dictation` | Yes | `true` or `false` |

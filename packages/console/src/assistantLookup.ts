@@ -8,7 +8,6 @@ export type AssistantLookup =
   | {
       kind: "loaded";
       names: Map<string, string>;
-      modelIDs: Map<string, string>;
     };
 
 export function useAssistantLookup(api: ManagementAPI): AssistantLookup {
@@ -30,13 +29,7 @@ export function useAssistantLookup(api: ManagementAPI): AssistantLookup {
           assistant.document.name,
         ]),
       );
-      const modelIDs = new Map(
-        listed.value.map((assistant) => [
-          assistant.assistantID,
-          assistant.document.model,
-        ]),
-      );
-      setLookup({ kind: "loaded", names, modelIDs });
+      setLookup({ kind: "loaded", names });
     });
     return () => {
       live = false;

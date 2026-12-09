@@ -9,6 +9,13 @@ export const capabilitiesSchema = z.object({
     maxImageBytes: z.int().nonnegative(),
     maxImagesPerMessage: z.int().nonnegative(),
   }),
+  documents: z
+    .object({
+      mediaTypes: z.array(z.string()),
+      maxDocumentBytes: z.int().nonnegative(),
+      maxDocumentsPerMessage: z.int().nonnegative(),
+    })
+    .optional(),
   dictation: z.boolean(),
 });
 

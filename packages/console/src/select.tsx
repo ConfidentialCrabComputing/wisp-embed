@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 
 export interface SelectOption {
@@ -10,25 +10,57 @@ export interface SelectOption {
 interface Placement {
   left: number;
   width: number;
+  maxHeight: number;
   top?: number;
   bottom?: number;
 }
 
 const gap = 4;
+const edge = 8;
 const rowHeight = 36;
+const minimumHeight = rowHeight + 8;
 
 function placementOf(trigger: HTMLElement, count: number): Placement {
   const box = trigger.getBoundingClientRect();
   const height = count * rowHeight + 12;
-  const roomBelow = window.innerHeight - box.bottom;
-  if (roomBelow < height + gap && box.top > height + gap) {
+  const roomBelow = window.innerHeight - box.bottom - gap - edge;
+  const roomAbove = box.top - gap - edge;
+  if (roomBelow < height && roomAbove > roomBelow) {
     return {
       left: box.left,
       width: box.width,
+      maxHeight: Math.max(minimumHeight, roomAbove),
       bottom: window.innerHeight - box.top + gap,
     };
   }
-  return { left: box.left, width: box.width, top: box.bottom + gap };
+  return {
+    left: box.left,
+    width: box.width,
+    maxHeight: Math.max(minimumHeight, roomBelow),
+    top: box.bottom + gap,
+  };
+}
+
+function reveal(
+  list: HTMLElement | null,
+  option: Element | null | undefined,
+): void {
+  if (!list || !(option instanceof HTMLElement)) {
+    return;
+  }
+  if (option === list.firstElementChild) {
+    list.scrollTop = 0;
+    return;
+  }
+  const top = option.offsetTop;
+  const bottom = top + option.offsetHeight;
+  if (top < list.scrollTop) {
+    list.scrollTop = top;
+    return;
+  }
+  if (bottom > list.scrollTop + list.clientHeight) {
+    list.scrollTop = bottom - list.clientHeight;
+  }
 }
 
 /*
@@ -54,6 +86,7 @@ export function Select({
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const pointer = useRef<{ x: number; y: number }>(undefined);
   const [placement, setPlacement] = useState<Placement>();
   const [active, setActive] = useState(0);
   const open = placement !== undefined;
@@ -74,6 +107,7 @@ export function Select({
         options.findIndex((option) => option.value === value),
       ),
     );
+    pointer.current = undefined;
     setPlacement(placementOf(trigger.current, options.length));
   }
 
@@ -85,9 +119,27 @@ export function Select({
     close();
   }
 
+  function pointerMoved(event: ReactPointerEvent, index: number): void {
+    const last = pointer.current;
+    pointer.current = { x: event.clientX, y: event.clientY };
+    if (last === undefined && event.movementX === 0 && event.movementY === 0) {
+      return;
+    }
+    if (last?.x === event.clientX && last.y === event.clientY) {
+      return;
+    }
+    setActive(index);
+  }
+
+  function highlight(index: number): void {
+    setActive(index);
+    reveal(list.current, list.current?.children[index]);
+  }
+
   useLayoutEffect(() => {
     if (open) {
       list.current?.focus();
+      reveal(list.current, list.current?.querySelector("[data-active]"));
     }
   }, [open]);
 
@@ -102,35 +154,41 @@ export function Select({
       }
       setPlacement(undefined);
     }
-    function moved(): void {
+    function scrolled(event: Event): void {
+      if (list.current?.contains(event.target as Node)) {
+        return;
+      }
+      setPlacement(undefined);
+    }
+    function resized(): void {
       setPlacement(undefined);
     }
     document.addEventListener("pointerdown", outside);
-    window.addEventListener("scroll", moved, true);
-    window.addEventListener("resize", moved);
+    window.addEventListener("scroll", scrolled, true);
+    window.addEventListener("resize", resized);
     return () => {
       document.removeEventListener("pointerdown", outside);
-      window.removeEventListener("scroll", moved, true);
-      window.removeEventListener("resize", moved);
+      window.removeEventListener("scroll", scrolled, true);
+      window.removeEventListener("resize", resized);
     };
   }, [open]);
 
   function onListKey(event: KeyboardEvent): void {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActive(Math.min(options.length - 1, active + 1));
+      highlight(Math.min(options.length - 1, active + 1));
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActive(Math.max(0, active - 1));
+      highlight(Math.max(0, active - 1));
     }
     if (event.key === "Home") {
       event.preventDefault();
-      setActive(0);
+      highlight(0);
     }
     if (event.key === "End") {
       event.preventDefault();
-      setActive(options.length - 1);
+      highlight(options.length - 1);
     }
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -183,6 +241,7 @@ export function Select({
             style={{
               left: placement.left,
               minWidth: placement.width,
+              maxHeight: placement.maxHeight,
               top: placement.top,
               bottom: placement.bottom,
             }}
@@ -194,7 +253,7 @@ export function Select({
                 role="option"
                 aria-selected={option.value === value}
                 data-active={index === active || undefined}
-                onPointerEnter={() => setActive(index)}
+                onPointerMove={(event) => pointerMoved(event, index)}
                 onClick={() => choose(index)}
               >
                 <span>{option.label}</span>

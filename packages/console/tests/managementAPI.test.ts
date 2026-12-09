@@ -126,6 +126,13 @@ describe("the management API", () => {
       organization: { monthlyTokenLimit: 10, usedTokens: 4, remainingTokens: 5 },
       assistants: [],
     };
+    const report = {
+      from: "2026-11-01",
+      to: "2026-11-30",
+      granularity: "week",
+      organization: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, dictatedSeconds: 0, records: 0, estimatedRecords: 0, unpricedRecords: 0, costUSD: 0 },
+      rows: [],
+    };
     const upload = { name: "a.md", mediaType: "text/markdown", content: "# A" };
     const client = fakeClient((request) => {
       if (request.method === "DELETE") {
@@ -136,6 +143,9 @@ describe("the management API", () => {
       }
       if (request.path === "/v1/usage") {
         return json(200, usage);
+      }
+      if (request.path.startsWith("/v1/usage/report?")) {
+        return json(200, report);
       }
       if (request.method === "PUT") {
         return json(202, knowledgeFile({ state: "indexing" }));
@@ -161,6 +171,7 @@ describe("the management API", () => {
       value: undefined,
     });
     expect(await api.readUsage()).toEqual({ kind: "ok", value: usage });
+    expect(await api.readUsageReport({ from: "2026-11-01", to: "2026-11-30", granularity: "week" })).toEqual({ kind: "ok", value: report });
     expect(
       client.requests.map(({ method, path, body }) => ({ method, path, body })),
     ).toEqual([
@@ -170,6 +181,7 @@ describe("the management API", () => {
       { method: "GET", path: "/v1/api-keys", body: undefined },
       { method: "DELETE", path: "/v1/api-keys/k%2F1", body: undefined },
       { method: "GET", path: "/v1/usage", body: undefined },
+      { method: "GET", path: "/v1/usage/report?from=2026-11-01&to=2026-11-30&granularity=week", body: undefined },
     ]);
   });
 

@@ -13,7 +13,7 @@ import type { UsageMeter } from "./usageMeter.js";
 
 export type ModelResult = { content: EntryContent };
 
-export type AssembleFrom = (historyStart: number, passageCount: number) => AssembledRequest | undefined;
+export type AssembleFrom = (historyStart: number, passageCount: number, documentScale: number) => AssembledRequest | undefined;
 
 export type CallUsage = Omit<UsageRecord, "turnID" | "kind" | "modelID">;
 
@@ -25,12 +25,19 @@ export interface Answer {
 
 const contextTooLong: ModelResult = { content: { kind: "turnFailed", reason: "contextTooLong" } };
 
-function overflowRetry(first: AssembledRequest): { historyStart: number; passageCount: number } | undefined {
+function overflowRetry(first: AssembledRequest): { historyStart: number; passageCount: number; documentScale: number } | undefined {
+  let documentScale = first.documentScale;
+  if (first.carriesDocuments) {
+    documentScale /= 3;
+  }
   if (first.shorterStart !== undefined) {
-    return { historyStart: first.shorterStart, passageCount: first.passageCount };
+    return { historyStart: first.shorterStart, passageCount: first.passageCount, documentScale };
   }
   if (first.passageCount > 0) {
-    return { historyStart: first.historyStart, passageCount: Math.floor(first.passageCount / 2) };
+    return { historyStart: first.historyStart, passageCount: Math.floor(first.passageCount / 2), documentScale };
+  }
+  if (first.carriesDocuments) {
+    return { historyStart: first.historyStart, passageCount: first.passageCount, documentScale };
   }
   return undefined;
 }
@@ -76,9 +83,11 @@ async function meteredRun(call: ModelCall, assembled: AssembledRequest, request:
 /*
  * Answers the Turn from its first request. When the provider refuses it as
  * longer than its context, the history start moves one step further, or,
- * with no step left, half of the retrieved passages are dropped, and the
- * model is called once more; a second refusal, or nothing left to drop,
- * fails the Turn as contextTooLong. Both calls share the Turn's deadline,
+ * with no step left, half of the retrieved passages are dropped; when the
+ * current message carries documents, the documents of every replayed
+ * message get a third as much in either case. The model is then called once
+ * more; a second refusal, or nothing left to drop, fails the Turn as
+ * contextTooLong. Both calls share the Turn's deadline,
  * and each one that started streaming answers its usage. Answers the history
  * start the last request used.
  */
@@ -92,7 +101,7 @@ export async function answerWithinContext(call: ModelCall, first: AssembledReque
   if (result.content.kind !== "turnFailed" || result.content.reason !== "contextTooLong" || !retry) {
     return { result, historyStart: first.historyStart, usage };
   }
-  const shorter = assembleFrom(retry.historyStart, retry.passageCount);
+  const shorter = assembleFrom(retry.historyStart, retry.passageCount, retry.documentScale);
   if (!shorter) {
     return { result: contextTooLong, historyStart: first.historyStart, usage };
   }

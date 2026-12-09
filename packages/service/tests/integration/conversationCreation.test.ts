@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { contextualUpdatesPath } from "@usewisp/embed-protocol/contextualUpdate";
 import { conversationPath, conversationsPath } from "@usewisp/embed-protocol/conversation";
+import { documentPath } from "@usewisp/embed-protocol/document";
 import { turnPath } from "@usewisp/embed-protocol/turn";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -9,7 +10,7 @@ import { sweepRetention } from "../../src/retentionSweep.js";
 import { createKeyring } from "../../src/rootKey.js";
 import { acceptTurn, settleTurn } from "../../src/turnStore.js";
 import { call, createTestAssistant, createTestOrganization, operatorToken, testDocument } from "../helpers/api.js";
-import { mintSessionToken } from "../helpers/sealed.js";
+import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
 import { databaseURL, endUserID, modelRequests, postTurn, rootKey, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
@@ -103,6 +104,22 @@ describe("a Conversation created by its first Turn", () => {
     expect(await stored(conversationID)).toEqual({ conversations: 0, entries: 0, updates: 0 });
   });
 
+  it("does not let a document upload bring a deleted Conversation back for a non-creating Turn", async () => {
+    const conversationID = randomUUID();
+    await turn(conversationID, { ...message("Hi"), createsConversation: true });
+    const key = await stack.token();
+    expect((await call(stack.service.url, "DELETE", conversationPath(stack.assistant.assistantID, conversationID), { key })).status).toBe(204);
+    const upload = await serviceFetch(`${stack.service.url}${documentPath(stack.assistant.assistantID, conversationID, randomUUID())}`, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/octet-stream", "x-document-name": "note.txt" },
+      body: Buffer.from("A note"),
+    });
+    expect(upload.status).toBe(201);
+    expect((await turn(conversationID, message("Again"))).status).toBe(404);
+    expect((await call(stack.service.url, "POST", contextualUpdatesPath(stack.assistant.assistantID, conversationID), { key, body: { contextualUpdates: ["x"] } })).status).toBe(404);
+    expect(await stored(conversationID)).toEqual({ conversations: 1, entries: 0, updates: 0 });
+  });
+
   it("runs a creating Turn on a stored Conversation as an ordinary one, keeping its row and title", async () => {
     stack.fake.set({ titleDeltas: [] });
     const conversationID = randomUUID();
@@ -167,7 +184,7 @@ describe("a Conversation created by its first Turn", () => {
     await turn(conversationID, { ...message("New question"), createsConversation: true });
     const replacement = await keyOf();
     expect(replacement?.conversation_key).not.toBe(old?.conversation_key);
-    const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: old?.end_user_hash ?? Buffer.alloc(32), endUserKey: randomBytes(32) };
+    const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: old?.end_user_hash ?? Buffer.alloc(32), endUserKey: randomBytes(32), usageGroupHash: null };
     const stale = { conversationID, conversationKey: old?.conversation_key ?? "" };
     await setGeneratedTitle(database, scope, stale, "Stale title");
     expect(await settleTurn(database, scope, stale, { turnID: randomUUID(), messageID: randomUUID() }, { outcome: { kind: "assistantMessage", text: "Late" }, usage: [] })).toBe("deleted");
@@ -218,8 +235,8 @@ describe("a Conversation created by its first Turn", () => {
     const conversationID = randomUUID();
     await turn(randomUUID(), { ...message("Hi"), createsConversation: true });
     const { rows } = await database.query<{ end_user_hash: Buffer }>("SELECT end_user_hash FROM conversations WHERE assistant_id = $1 LIMIT 1", [stack.assistant.assistantID]);
-    const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: rows[0]?.end_user_hash ?? Buffer.alloc(32), endUserKey: randomBytes(32) };
-    const input = { kind: "message" as const, text: "Hi", images: [], provisionalTitle: "Hi", messageID: randomUUID(), contextualUpdates: ["x"], createsConversation: true };
+    const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: rows[0]?.end_user_hash ?? Buffer.alloc(32), endUserKey: randomBytes(32), usageGroupHash: null };
+    const input = { kind: "message" as const, text: "Hi", images: [], documentIDs: [], provisionalTitle: "Hi", messageID: randomUUID(), contextualUpdates: ["x"], createsConversation: true };
     const failing = { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 1, imagesPerMessage: 1 }, holdSeconds: 60, liveTurns: 0, readsImages: false, prepare: () => {
       throw new Error("assembly failed");
     } };

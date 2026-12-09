@@ -66,7 +66,7 @@ The service answers a refused request with an HTTP status and a code. In the pag
 | `originNotAllowed` | 403 | The page's origin is not in the Assistant's allowed origins |
 | `organizationPendingApproval` | 403 | Wisp has not approved the Organization yet |
 | `unauthenticated` | 401 | A wrong, revoked or missing credential, or a token for another Assistant |
-| `tokenExpired` | 401 | The Session Token expired. The SDK renews it and sends again by itself |
+| `tokenExpired` | 401 | The Session Token expired, or it has no usage group and the Organization now requires one. The SDK renews it and sends again by itself |
 | `forbidden` | 403 | The credential may not do this, for example a restricted key that creates an Assistant |
 | `assistantNotFound`, `conversationNotFound` | 404 | It does not exist, was deleted, or is out of the credential's reach |
 | `turnInProgress` | 409 | This Conversation already has a Turn running, for example in another tab |

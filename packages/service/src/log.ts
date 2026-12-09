@@ -3,6 +3,8 @@ import type { DictationRefusal } from "@usewisp/embed-protocol/dictation";
 
 export type Outcome =
   | "assistantNotFound"
+  | "assistantChanged"
+  | "copilotUnavailable"
   | "organizationNotFound"
   | "clerkOrganizationAlreadyLinked"
   | "operatorOrganization"
@@ -34,6 +36,14 @@ export type Outcome =
   | "conversationNotFound"
   | "imageNotFound"
   | "turnInProgress"
+  | "documentNotFound"
+  | "documentsNotAccepted"
+  | "documentProcessing"
+  | "documentReaderBusy"
+  | "tooManyUnsentDocuments"
+  | "unsupportedDocument"
+  | "legacyOffice"
+  | "protectedOffice"
   | "toolResultsRequired"
   | "toolResultsMismatch"
   | "toolCallsInvalid"

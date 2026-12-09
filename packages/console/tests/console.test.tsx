@@ -112,6 +112,24 @@ vi.mock("@usewisp/embed-sdk/managementClient", () => ({
         if (request.path === "/v1/api-keys") {
           return Response.json({ apiKeys: [] });
         }
+        if (request.path.startsWith("/v1/usage/report?")) {
+          return Response.json({
+            from: "2026-11-01",
+            to: "2026-11-30",
+            granularity: "day",
+            organization: {
+              inputTokens: 0,
+              cachedInputTokens: 0,
+              outputTokens: 0,
+              dictatedSeconds: 0,
+              records: 0,
+              estimatedRecords: 0,
+              unpricedRecords: 0,
+              costUSD: 0,
+            },
+            rows: [],
+          });
+        }
         if (request.path === "/v1/usage") {
           return Response.json({
             month: "2026-11",
@@ -183,8 +201,9 @@ vi.mock("@usewisp/embed-sdk/managementClient", () => ({
   },
 }));
 
-const { Console, memberTokenTemplate, verificationFor } =
-  await import("../src/console.js");
+const { Console, memberTokenTemplate, verificationFor } = await import(
+  "../src/console.js"
+);
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
@@ -383,25 +402,19 @@ describe("the Console locations", () => {
     ).toBeTruthy();
     fireEvent.click(consoleNav().getByRole("button", { name: "Usage" }));
     expect(window.location.pathname).toBe("/usage");
-    expect(
-      await screen.findByRole("heading", { name: "Usage this month" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Usage" })).toBeTruthy();
     fireEvent.click(consoleNav().getByRole("button", { name: "Members" }));
     expect(window.location.pathname).toBe("/members");
     expect(currentPage("Members")).toBe("page");
     act(() => window.history.back());
-    expect(
-      await screen.findByRole("heading", { name: "Usage this month" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Usage" })).toBeTruthy();
     expect(currentPage("Usage")).toBe("page");
     act(() => window.history.back());
     expect(
       await screen.findByRole("heading", { name: "API keys" }),
     ).toBeTruthy();
     act(() => window.history.forward());
-    expect(
-      await screen.findByRole("heading", { name: "Usage this month" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Usage" })).toBeTruthy();
     expect(management.created).toHaveLength(1);
   });
 
@@ -414,9 +427,7 @@ describe("the Console locations", () => {
     ).toBeTruthy();
     clerk.signedIn = true;
     view.rerender(<Console serviceURL="https://service.example" />);
-    expect(
-      await screen.findByRole("heading", { name: "Usage this month" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Usage" })).toBeTruthy();
     expect(window.location.pathname).toBe("/usage");
   });
 
@@ -546,9 +557,31 @@ describe("verificationFor", () => {
   });
 });
 
-describe("the Operator mode", () => {
+function copilotConsole() {
+  return (
+    <Console
+      serviceURL="https://service.example"
+      copilot={{ assistantID: "a1" }}
+    />
+  );
+}
+
+function consoleRoot(): HTMLElement {
+  return document.querySelector(".console") as HTMLElement;
+}
+
+describe("the Console Copilot shell", () => {
+  const scrollIntoView = Element.prototype.scrollIntoView;
+
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = () => undefined;
+  });
+
+  afterEach(() => {
+    Element.prototype.scrollIntoView = scrollIntoView;
+  });
   it("shows the Copilot to a customer Organization only, never in the Operator views", async () => {
-    const copilot = { assistantID: "a1", tokenURL: "http://127.0.0.1:9/token" };
+    const copilot = { assistantID: "a1" };
     const view = render(
       <Console
         serviceURL="https://service.example"
@@ -575,6 +608,188 @@ describe("the Operator mode", () => {
     ).toBeNull();
   });
 
+  it("does not open the Copilot again by itself when the Member comes back to an Organization", async () => {
+    const copilot = { assistantID: "a1" };
+    const page = () => (
+      <Console
+        serviceURL="https://service.example"
+        operatorOrganizationID="org_Operators"
+        copilot={copilot}
+      />
+    );
+    const view = render(page());
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ask the Copilot" }),
+    );
+    expect(
+      screen.getByRole("complementary", { name: "Console Copilot" }),
+    ).toBeTruthy();
+    clerk.organizationID = "org_Operators";
+    view.rerender(page());
+    await screen.findByRole("table", { name: "Organizations" });
+    clerk.organizationID = "org_A";
+    view.rerender(page());
+    await screen.findByRole("button", { name: "Ask the Copilot" });
+    expect(
+      screen.queryByRole("complementary", { name: "Console Copilot" }),
+    ).toBeNull();
+  });
+
+  it("makes the page and the menu inert while the Copilot floats over them on a small screen", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(max-width: 799px)",
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      render(
+        <Console
+          serviceURL="https://service.example"
+          copilot={{ assistantID: "a1" }}
+        />,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Ask the Copilot" }),
+      );
+      const page = document.querySelector(".console-main") as HTMLElement;
+      const menu = document.querySelector(".console-sidebar") as HTMLElement;
+      expect(page.hasAttribute("inert")).toBe(true);
+      expect(menu.hasAttribute("inert")).toBe(true);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Close the Copilot" }),
+      );
+      expect(page.hasAttribute("inert")).toBe(false);
+      expect(menu.hasAttribute("inert")).toBe(false);
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it("leaves the page usable next to the docked Copilot on a wide screen", async () => {
+    render(
+      <Console
+        serviceURL="https://service.example"
+        copilot={{ assistantID: "a1" }}
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ask the Copilot" }),
+    );
+    expect(document.querySelector(".console-main")?.hasAttribute("inert")).toBe(
+      false,
+    );
+  });
+
+  it("offers neither the Copilot nor its shortcut while access is checked", () => {
+    clerk.getToken = () => new Promise(() => undefined);
+    render(
+      <Console
+        serviceURL="https://service.example"
+        copilot={{ assistantID: "a1" }}
+      />,
+    );
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true });
+    expect(
+      screen.queryByRole("button", { name: "Ask the Copilot", hidden: true }),
+    ).toBeNull();
+    expect(document.querySelector(".copilot-panel")).toBeNull();
+  });
+
+  it("hides a closing Copilot at once when the Member changes the menu during its slide", async () => {
+    render(
+      <Console
+        serviceURL="https://service.example"
+        copilot={{ assistantID: "a1" }}
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ask the Copilot" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close the Copilot" }));
+    const panel = document.querySelector(".copilot-panel") as HTMLElement;
+    expect(panel.dataset.leaving).toBeDefined();
+    expect(panel.hidden).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Narrow the menu" }));
+    expect(panel.hidden).toBe(true);
+  });
+
+  it("narrows the menu while the Copilot is open, and gives back the menu the Member chose", async () => {
+    render(copilotConsole());
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ask the Copilot" }),
+    );
+    expect(consoleRoot().dataset.narrow).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Close the Copilot" }));
+    expect(consoleRoot().dataset.narrow).toBeUndefined();
+  });
+
+  it("keeps the menu wide after the Member widened it next to the Copilot", async () => {
+    render(copilotConsole());
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ask the Copilot" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Widen the menu" }));
+    expect(consoleRoot().dataset.narrow).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Close the Copilot" }));
+    expect(consoleRoot().dataset.narrow).toBeUndefined();
+  });
+
+  it("shows the Copilot again when the Member opens it during its exit slide", async () => {
+    render(copilotConsole());
+    const launcher = await screen.findByRole("button", {
+      name: "Ask the Copilot",
+    });
+    fireEvent.click(launcher);
+    fireEvent.click(screen.getByRole("button", { name: "Close the Copilot" }));
+    const panel = document.querySelector(".copilot-panel") as HTMLElement;
+    expect(panel.dataset.leaving).toBeDefined();
+    fireEvent.click(launcher);
+    expect(panel.dataset.leaving).toBeUndefined();
+    expect(panel.hidden).toBe(false);
+  });
+
+  it("shows no Copilot after the Member switches straight to another customer Organization", async () => {
+    const view = render(copilotConsole());
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ask the Copilot" }),
+    );
+    clerk.organizationID = "org_B";
+    view.rerender(copilotConsole());
+    await screen.findByRole("button", { name: "Ask the Copilot" });
+    expect(document.querySelector(".copilot-panel")).toBeNull();
+  });
+
+  it("makes the page inert when the window narrows under the open Copilot", async () => {
+    const original = window.matchMedia;
+    const listeners = new Set<() => void>();
+    let small = false;
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return query === "(max-width: 799px)" && small;
+      },
+      addEventListener: (_type: string, listener: () => void) =>
+        listeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) =>
+        listeners.delete(listener),
+    })) as unknown as typeof window.matchMedia;
+    try {
+      render(copilotConsole());
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Ask the Copilot" }),
+      );
+      const page = document.querySelector(".console-main") as HTMLElement;
+      expect(page.hasAttribute("inert")).toBe(false);
+      small = true;
+      act(() => listeners.forEach((listener) => listener()));
+      expect(page.hasAttribute("inert")).toBe(true);
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+});
+
+describe("the Operator mode", () => {
   it("opens the Operator views in the Operators' Clerk Organization, and no customer view", async () => {
     clerk.organizationID = "org_Operators";
     window.history.replaceState(null, "", "/assistants");

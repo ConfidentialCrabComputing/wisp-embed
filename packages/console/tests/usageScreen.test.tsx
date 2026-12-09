@@ -672,7 +672,7 @@ describe("the usage screen", () => {
     await screen.findByLabelText("Organization limit");
     fireEvent.click(screen.getByRole("button", { name: "Show" }));
     expect(document.activeElement).toBe(
-      screen.getByLabelText("Usage group ID"),
+      screen.getByRole("dialog", { name: "Show" }),
     );
     fireEvent.click(
       screen.getByRole("button", { name: "Usage group settings" }),

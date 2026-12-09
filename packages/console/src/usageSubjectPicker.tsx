@@ -47,9 +47,9 @@ function SubjectOption({
 /*
  * The Usage screen's picker: a trigger in the style of the Console's select
  * that opens a popover with the Organization, the usage group settings and a
- * field for the exact ID of one usage group. The field takes the focus when
- * the popover opens, Enter opens that group, and Escape or an outside click
- * closes the popover.
+ * field for the exact ID of one usage group. The popover takes the focus
+ * when it opens, Enter in the field opens that group, and Escape or an
+ * outside click closes the popover.
  */
 export function UsageSubjectPicker({
   subject,
@@ -60,7 +60,6 @@ export function UsageSubjectPicker({
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLInputElement>(null);
   const [placement, setPlacement] = useState<Placement>();
   const [text, setText] = useState("");
   const open = placement !== undefined;
@@ -88,8 +87,7 @@ export function UsageSubjectPicker({
 
   useLayoutEffect(() => {
     if (open) {
-      field.current?.focus();
-      field.current?.select();
+      popover.current?.focus();
     }
   }, [open]);
 
@@ -145,6 +143,7 @@ export function UsageSubjectPicker({
             className="select-list subject-picker"
             role="dialog"
             aria-label="Show"
+            tabIndex={-1}
             style={{ top: placement.top, right: placement.right }}
             onKeyDown={(event) => {
               if (event.key === "Escape") {
@@ -174,7 +173,6 @@ export function UsageSubjectPicker({
             >
               <label htmlFor="usage-group-id">One usage group</label>
               <input
-                ref={field}
                 id="usage-group-id"
                 aria-label="Usage group ID"
                 autoComplete="off"

@@ -45,7 +45,7 @@ A refused request has an HTTP status and a body `{ "error": "<code>" }`.
 | 403 | `organizationPendingApproval` | Wisp has not approved the Organization yet |
 | 403 | `forbidden` | A restricted key on a route that needs full access |
 | 404 | `assistantNotFound` | The Assistant does not exist, or the key does not reach it |
-| 413 | `payloadTooLarge` | The body is over 64 KB (256 KB for an Assistant document, 16 MB for a Knowledge Base file) |
+| 413 | `payloadTooLarge` | The body is over 64 KB (256 KB for an Assistant document, 512 KB for `POST /v1/usage/end-users`, `POST /v1/usage-groups/read` and `POST /v1/usage-groups/report`, 16 MB for a Knowledge Base file) |
 
 "Any key" below means a full-access key, or a restricted key that reaches the Assistant.
 
@@ -114,9 +114,9 @@ Use `server.mintSessionToken(...)` instead of this route: see [Session Tokens](s
 | `POST /v1/usage/end-users` with `{ from, to, granularity?, endUserIDs?, usageGroupIDs? }` | Any, not a Member | `{ from, to, granularity, rows: [{ endUserID or usageGroupID, bucket, assistantID, modelID, ...totals }] }`, 1 to 100 IDs in all. See [Read the usage of End Users and usage groups](usage-and-limits.md#read-the-usage-of-end-users-and-usage-groups) |
 | `POST /v1/usage-groups/report` with `{ from, to, granularity?, usageGroupIDs }` | Any | The same rows for 1 to 100 usage groups |
 | `GET /v1/usage-groups/policy` | Any | `{ defaultMonthlyTokenLimit, required }`. See [Limit usage groups](usage-and-limits.md#limit-usage-groups) |
-| `PUT /v1/usage-groups/policy` with `{ defaultMonthlyTokenLimit, required }` | Every Assistant | The same object |
-| `POST /v1/usage-groups/read` with `{ usageGroupIDs }` | Every Assistant | `{ month, groups: [{ usageGroupID, monthlyTokenLimit, limitSource, usedTokens, heldTokens, remainingTokens }] }`, 1 to 100 IDs |
-| `PUT /v1/usage-groups/limit` with `{ usageGroupID, monthlyTokenLimit }` | Every Assistant | The answer of `read` for this group. `null` removes the group's own limit |
+| `PUT /v1/usage-groups/policy` with `{ defaultMonthlyTokenLimit, required }` | Full access | The same object |
+| `POST /v1/usage-groups/read` with `{ usageGroupIDs }` | Full access | `{ month, groups: [{ usageGroupID, monthlyTokenLimit, limitSource, usedTokens, heldTokens, remainingTokens }] }`, 1 to 100 IDs |
+| `PUT /v1/usage-groups/limit` with `{ usageGroupID, monthlyTokenLimit }` | Full access | The answer of `read` for this group. `null` removes the group's own limit |
 
 ## End User Conversations
 

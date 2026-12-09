@@ -169,7 +169,7 @@ These routes carry prompts, so ADR 0001 puts them behind the encrypted channel: 
 | `POST /v1/usage/end-users` `{from, to, granularity?, endUserIDs?, usageGroupIDs?}` | API keys only. The usage of the named End Users and usage groups, 1 to 100 IDs in all, each once per list, over a period with the rules of the report: `{from, to, granularity, rows: [{endUserID or usageGroupID, bucket, assistantID, modelID, ...totals}]}`, in the order of the IDs, End Users first, only rows with usage. The service hashes each ID as at mint time and matches the ledger, so no hash and no ID the caller did not name is answered. A row of an End User in a named group counts under both. A key limited to some Assistants sees only their rows |
 | `POST /v1/usage-groups/report` `{from, to, granularity?, usageGroupIDs}` | API keys and Members. The rows of `POST /v1/usage/end-users` for 1 to 100 usage groups only, so a Member never sends an End User ID |
 | `GET /v1/usage-groups/policy` | `{defaultMonthlyTokenLimit, required}`, for any key and for a Member |
-| `PUT /v1/usage-groups/policy` `{defaultMonthlyTokenLimit, required}` | A key that reaches every Assistant, or a Member. The default limit is 0 to 10^12 or `null`. Taken under the Organization's admission lock, so no Turn is admitted under the old rule after the answer |
+| `PUT /v1/usage-groups/policy` `{defaultMonthlyTokenLimit, required}` | A key that reaches every Assistant, or a Member. The default limit is 0 to 10^12 or `null`. Taken under the Organization's admission lock, so no Turn is admitted under the old default limit after the answer. A required usage group applies to each request that arrives after the answer |
 | `POST /v1/usage-groups/read` `{usageGroupIDs}` | A key that reaches every Assistant, or a Member. 1 to 100 IDs, each once: `{month, groups: [{usageGroupID, monthlyTokenLimit, limitSource, usedTokens, heldTokens, remainingTokens}]}` in the order of the IDs. `limitSource` is `group`, `default` or `none`; `usedTokens` counts the settled tokens of the UTC month on every Assistant and `heldTokens` the holds of Turns in flight |
 | `PUT /v1/usage-groups/limit` `{usageGroupID, monthlyTokenLimit}` | A key that reaches every Assistant, or a Member. Sets the group's own limit, 0 to 10^12, or removes it with `null`, under the admission lock; answers like `read` for this group |
 | `DELETE /v1/api-keys/{keyID}` | 204: the key is refused from its next request on; a pending key is deleted. 409 for the Organization's last active key that reaches every Assistant. |
@@ -184,7 +184,7 @@ These routes carry prompts, so ADR 0001 puts them behind the encrypted channel: 
 - Only a key that reaches all Assistants may create Assistants, and create, list or revoke keys. A limited key gets 403.
 - An Assistant of another Organization, outside the key's list, or unknown gets the same 404.
 - An invalid body gets 400 `{error: "invalidRequest", issues: [{path, message}]}`. An issue names the field at fault and never repeats its value.
-- A document body is at most 256 KB, every other body 64 KB. No text may contain a NUL character.
+- A document body is at most 256 KB, a body of `POST /v1/usage/end-users`, `POST /v1/usage-groups/read` or `POST /v1/usage-groups/report` 512 KB, every other body 64 KB. No text may contain a NUL character.
 
 The document, validated whole on every create and replace:
 

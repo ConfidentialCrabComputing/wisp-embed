@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Field } from "./formField.js";
 import type { ManagementAPI, Outcome, UsagePeriod } from "./managementAPI.js";
+import { currentMonth } from "./operatorUsageScreen.js";
 import { RefreshButton, useRefreshEpoch } from "./refresh.js";
 import { LimitForm, PolicySection } from "./usageGroupForms.js";
 import type { UsageGroup, UsageGroupMonth } from "./usageGroupsAPI.js";
@@ -58,9 +59,11 @@ function GroupLimit({ group }: { group: UsageGroup }) {
 function GroupDetail({
   api,
   usageGroupID,
+  policyVersion,
 }: {
   api: ManagementAPI;
   usageGroupID: string;
+  policyVersion: number;
 }) {
   const [state, setState] = useState<Outcome<UsageGroupMonth>>();
   const epoch = useRefreshEpoch();
@@ -78,10 +81,12 @@ function GroupDetail({
     return () => {
       live = false;
     };
-  }, [api, usageGroupID, epoch]);
+  }, [api, usageGroupID, epoch, policyVersion]);
   let latest: string | undefined;
   if (state?.kind === "ok") {
     latest = state.value.month;
+  } else if (state !== undefined) {
+    latest = currentMonth();
   }
   return (
     <div className="usage-group-detail">
@@ -106,15 +111,21 @@ function GroupDetail({
   );
 }
 
-function GroupLookup({ api }: { api: ManagementAPI }) {
+function GroupLookup({
+  api,
+  policyVersion,
+}: {
+  api: ManagementAPI;
+  policyVersion: number;
+}) {
   const [text, setText] = useState("");
   const [usageGroupID, setUsageGroupID] = useState<string>();
   return (
     <section className="usage-group-section">
       <h2>One group</h2>
       <p className="helper-text">
-        Write the exact ID your backend gives the group in each Session
-        Token, such as the ID of a customer account. The service keeps only a
+        Write the exact ID your backend gives the group in each Session Token,
+        such as the ID of an account in your product. The service keeps only a
         keyed hash of it, so it cannot list the groups.
       </p>
       <form
@@ -146,13 +157,19 @@ function GroupLookup({ api }: { api: ManagementAPI }) {
         </div>
       </form>
       {usageGroupID !== undefined && (
-        <GroupDetail key={usageGroupID} api={api} usageGroupID={usageGroupID} />
+        <GroupDetail
+          key={usageGroupID}
+          api={api}
+          usageGroupID={usageGroupID}
+          policyVersion={policyVersion}
+        />
       )}
     </section>
   );
 }
 
 export function UsageGroupsScreen({ api }: { api: ManagementAPI }) {
+  const [policyVersion, setPolicyVersion] = useState(0);
   return (
     <section className="single-screen" aria-label="Usage groups">
       <div className="screen-heading">
@@ -160,12 +177,15 @@ export function UsageGroupsScreen({ api }: { api: ManagementAPI }) {
         <RefreshButton />
       </div>
       <p className="helper-text">
-        A usage group gathers the End Users of one customer, such as the
-        members of an account. Its tokens count on every Assistant of the
-        Organization. Every approved Member can change these limits.
+        A usage group gathers the End Users of one account of your product. Its
+        tokens count on every Assistant of the Organization. Every approved
+        Member can change these limits.
       </p>
-      <PolicySection api={api} />
-      <GroupLookup api={api} />
+      <PolicySection
+        api={api}
+        onSaved={() => setPolicyVersion((version) => version + 1)}
+      />
+      <GroupLookup api={api} policyVersion={policyVersion} />
     </section>
   );
 }

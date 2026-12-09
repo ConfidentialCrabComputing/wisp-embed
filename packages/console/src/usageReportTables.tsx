@@ -4,8 +4,20 @@ import type { Model } from "./assistantForm.js";
 import { modelLabel } from "./modelLabels.js";
 import { UsageChart } from "./usageChart.js";
 import { formatEstimate } from "./usageCost.js";
-import { bucketLabel, costCell, count, seconds, sumBy, tokenRecordsOf } from "./usageSums.js";
-import type { Granularity, PeriodRows, ReportRow, TokenSum } from "./usageSums.js";
+import {
+  bucketLabel,
+  costCell,
+  count,
+  seconds,
+  sumBy,
+  tokenRecordsOf,
+} from "./usageSums.js";
+import type {
+  Granularity,
+  PeriodRows,
+  ReportRow,
+  TokenSum,
+} from "./usageSums.js";
 
 interface PeriodTotal {
   tokens: number;

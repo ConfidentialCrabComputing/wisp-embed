@@ -151,6 +151,42 @@ describe("the usage groups screen", () => {
     expect(await screen.findByText("Too big")).toBeTruthy();
   });
 
+  it("reads the group again after the rules are saved, so it shows the new default", async () => {
+    let defaultLimit = 1_000;
+    const client = groupService((request) => {
+      if (request.path === "/v1/usage-groups/policy" && request.method === "PUT") {
+        defaultLimit = (request.body as UsageGroupPolicy).defaultMonthlyTokenLimit ?? 0;
+        return undefined;
+      }
+      if (request.path === "/v1/usage-groups/read") {
+        return json(200, { month: "2026-02", groups: [group("cabinet-a", { monthlyTokenLimit: defaultLimit })] });
+      }
+      return undefined;
+    });
+    renderScreen(client);
+    lookUp("cabinet-a");
+    const limit = await screen.findByLabelText("Usage group limit");
+    expect(within(limit).getByText("1,000 tokens")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Default monthly limit per group (tokens)"), { target: { value: "4000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save rules" }));
+    expect(await within(screen.getByLabelText("Usage group limit")).findByText("4,000 tokens")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("The rules are saved.");
+  });
+
+  it("still loads the usage report of the current month when the group read fails", async () => {
+    const client = groupService((request) => {
+      if (request.path === "/v1/usage-groups/read") {
+        return json(500, { error: "internalError" });
+      }
+      return undefined;
+    });
+    renderScreen(client);
+    lookUp("cabinet-a");
+    const table = await screen.findByRole("table", { name: "Usage per Assistant" });
+    expect(await within(table).findByText("1,200")).toBeTruthy();
+    expect(screen.queryByLabelText("Usage group limit")).toBeNull();
+  });
+
   it("says when the service refuses the rules", async () => {
     renderScreen(groupService((request) => {
       if (request.path === "/v1/usage-groups/policy") {

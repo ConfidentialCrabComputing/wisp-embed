@@ -127,11 +127,11 @@ export async function readGroupUsage(server: ServerClient, usageGroupIDs: string
 
 ## Limit usage groups
 
-A [usage group](session-tokens.md#usage-groups) is often one customer of yours: an account whose members are End Users. Its limit counts the tokens of the group on every Assistant of the Organization, for the UTC month.
+A [usage group](session-tokens.md#usage-groups) is often one account of your product: its members are End Users. Its limit counts the tokens of the group on every Assistant of the Organization, for the UTC month.
 
-- **The default limit** applies to each group that has no limit of its own. Without a default, such a group has no limit of its own, and only the Organization's limit applies.
-- **The limit of one group** replaces the default for that group. Set it to follow the plan of the customer.
-- **0** refuses every Turn of the group. Use it to stop a customer that does not pay.
+- **The default limit** applies to each group that has no limit of its own. Without a default, such a group has no group limit, and only the Organization's limit applies.
+- **The limit of one group** replaces the default for that group. Set it to follow the plan of the account.
+- **0** refuses every Turn of the group. Use it to stop an account that does not pay.
 - **A token without a usage group** has no group limit. To refuse such tokens, require a usage group: the service then refuses to mint a token without one (400 with `issues` on `usageGroupID`), and refuses a token made before without one (403 `usageGroupRequired`).
 - The check counts the tokens used this month and the tokens held by the Turns that run now. A Turn starts when the total is under the limit, so its own tokens can take the group past the limit. The next Turn is refused.
 - A change takes effect at the next Turn.

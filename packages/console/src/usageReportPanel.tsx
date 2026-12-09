@@ -32,7 +32,6 @@ const granularities: SelectOption[] = granularityValues.map((value) => ({
   label: granularityLabels[value],
 }));
 
-
 export function monthPeriod(month: string): { from: string; to: string } {
   const [year = 0, number = 1] = month.split("-").map(Number);
   return {
@@ -119,7 +118,6 @@ export function loaded<T>(
     </p>
   );
 }
-
 
 function periodKey(subject: string, period: UsagePeriod): string {
   return `${subject} ${period.granularity} ${period.from} ${period.to}`;

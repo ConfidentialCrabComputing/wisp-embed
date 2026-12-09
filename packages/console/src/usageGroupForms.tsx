@@ -112,7 +112,13 @@ function PolicyForm({
   );
 }
 
-export function PolicySection({ api }: { api: ManagementAPI }) {
+export function PolicySection({
+  api,
+  onSaved,
+}: {
+  api: ManagementAPI;
+  onSaved: () => void;
+}) {
   const [policy, setPolicy] = useState<Outcome<UsageGroupPolicy>>();
   const [saved, setSaved] = useState(false);
   const epoch = useRefreshEpoch();
@@ -132,11 +138,11 @@ export function PolicySection({ api }: { api: ManagementAPI }) {
     <section className="usage-group-section">
       <h2>Rules for every group</h2>
       <p className="helper-text">
-        The default limit applies to each group without its own limit, on
-        every Assistant, for the UTC month. A limit of 0 refuses every Turn of
-        the group. Leave it empty for no default limit. Once a usage group is
-        required, the service refuses a Session Token without one, even a
-        token made before.
+        The default limit applies to each group without its own limit, on every
+        Assistant, for the UTC month. A limit of 0 refuses every Turn of the
+        group. Leave it empty for no default limit. Once a usage group is
+        required, the service refuses a Session Token without one, even a token
+        made before.
       </p>
       {loaded(policy, "rules", (value) => (
         <PolicyForm
@@ -146,6 +152,7 @@ export function PolicySection({ api }: { api: ManagementAPI }) {
           onSaved={(next) => {
             setPolicy({ kind: "ok", value: next });
             setSaved(true);
+            onSaved();
           }}
         />
       ))}

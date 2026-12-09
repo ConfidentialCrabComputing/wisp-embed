@@ -3,7 +3,7 @@ import type { AssistantDocument, ClientTool, Model } from "./assistantForm.js";
 import type { ManagementAPI, Outcome } from "./managementAPI.js";
 import { refusalMessage } from "./workspaceMessages.js";
 
-export type ProposalState =
+type ProposalState =
   | "waiting"
   | "applying"
   | "applied"
@@ -121,7 +121,7 @@ export function proposedDocument(
     dictation = args.dictation;
   }
   return {
-    name: text(args, "name") ?? base.name,
+    name: text(args, "name")?.trim() ?? base.name,
     prompt: { template, variables: promptVariables(template) },
     model: text(args, "model") ?? base.model,
     clientTools: tools(args, base.clientTools) ?? base.clientTools,
@@ -146,6 +146,50 @@ function listed(values: string[]): string {
   return values.join(", ");
 }
 
+function codePointLabel(character: string): string {
+  const hex = (character.codePointAt(0) ?? 0).toString(16).toUpperCase();
+  return `[U+${hex.padStart(4, "0")}]`;
+}
+
+export function visibleText(value: string): string {
+  return value.replace(/[\p{Cf}\u2028\u2029]/gu, codePointLabel);
+}
+
+function modelOf(modelID: string, models: Model[]): string {
+  const label = models.find((model) => model.modelID === modelID)?.label;
+  if (label === undefined || label === modelID) {
+    return modelID;
+  }
+  return `${label} (${modelID})`;
+}
+
+const toolParts = ["description", "parameters", "timeoutSeconds"] as const;
+
+function redefinedTools(
+  before: ClientTool[],
+  after: ClientTool[],
+): FieldChange[] {
+  return after.flatMap((tool) => {
+    const old = before.find((entry) => entry.name === tool.name);
+    if (old === undefined) {
+      return [];
+    }
+    const parts = toolParts.filter(
+      (part) => JSON.stringify(old[part]) !== JSON.stringify(tool[part]),
+    );
+    if (parts.length === 0) {
+      return [];
+    }
+    return [
+      {
+        label: `Client Tool ${visibleText(tool.name)}`,
+        before: undefined,
+        after: `Changed: ${parts.join(", ")}`,
+      },
+    ];
+  });
+}
+
 function onOff(value: boolean): string {
   if (value) {
     return "On";
@@ -157,21 +201,18 @@ function fieldsOf(
   document: AssistantDocument,
   models: Model[],
 ): Record<string, string> {
-  const modelLabel =
-    models.find((model) => model.modelID === document.model)?.label ??
-    document.model;
   const fields: Record<string, string> = {
-    Name: document.name,
-    Model: modelLabel,
-    Prompt: document.prompt.template,
-    "Client Tools": toolsSummary(document.clientTools),
+    Name: visibleText(document.name),
+    Model: modelOf(document.model, models),
+    "Allowed origins": listed(document.allowedOrigins),
+    "Client Tools": visibleText(toolsSummary(document.clientTools)),
+    Dictation: onOff(document.dictation),
   };
   for (const name of limitNames) {
     fields[limitLabels[name]] = count.format(document.limits[name]);
   }
   fields["Retention (minutes)"] = count.format(document.retentionMinutes);
-  fields["Allowed origins"] = listed(document.allowedOrigins);
-  fields.Dictation = onOff(document.dictation);
+  fields.Prompt = visibleText(document.prompt.template);
   return fields;
 }
 
@@ -193,15 +234,9 @@ export function changedFields(
     if (old[label] !== value) {
       changes.push({ label, before: old[label], after: value });
     }
-  }
-  const toolsEdited =
-    JSON.stringify(before.clientTools) !== JSON.stringify(after.clientTools);
-  if (toolsEdited && old["Client Tools"] === toolsSummary(after.clientTools)) {
-    changes.push({
-      label: "Client Tools",
-      before: old["Client Tools"],
-      after: `${toolsSummary(after.clientTools)} (definitions changed)`,
-    });
+    if (label === "Client Tools") {
+      changes.push(...redefinedTools(before.clientTools, after.clientTools));
+    }
   }
   return changes;
 }

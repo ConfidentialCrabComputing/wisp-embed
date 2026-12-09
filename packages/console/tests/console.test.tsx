@@ -557,7 +557,29 @@ describe("verificationFor", () => {
   });
 });
 
-describe("the Operator mode", () => {
+function copilotConsole() {
+  return (
+    <Console
+      serviceURL="https://service.example"
+      copilot={{ assistantID: "a1" }}
+    />
+  );
+}
+
+function consoleRoot(): HTMLElement {
+  return document.querySelector(".console") as HTMLElement;
+}
+
+describe("the Console Copilot shell", () => {
+  const scrollIntoView = Element.prototype.scrollIntoView;
+
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = () => undefined;
+  });
+
+  afterEach(() => {
+    Element.prototype.scrollIntoView = scrollIntoView;
+  });
   it("shows the Copilot to a customer Organization only, never in the Operator views", async () => {
     const copilot = { assistantID: "a1" };
     const view = render(
@@ -587,7 +609,6 @@ describe("the Operator mode", () => {
   });
 
   it("does not open the Copilot again by itself when the Member comes back to an Organization", async () => {
-    Element.prototype.scrollIntoView = () => undefined;
     const copilot = { assistantID: "a1" };
     const page = () => (
       <Console
@@ -615,7 +636,6 @@ describe("the Operator mode", () => {
   });
 
   it("makes the page and the menu inert while the Copilot floats over them on a small screen", async () => {
-    Element.prototype.scrollIntoView = () => undefined;
     const original = window.matchMedia;
     window.matchMedia = ((query: string) => ({
       matches: query === "(max-width: 799px)",
@@ -647,7 +667,6 @@ describe("the Operator mode", () => {
   });
 
   it("leaves the page usable next to the docked Copilot on a wide screen", async () => {
-    Element.prototype.scrollIntoView = () => undefined;
     render(
       <Console
         serviceURL="https://service.example"
@@ -678,7 +697,6 @@ describe("the Operator mode", () => {
   });
 
   it("hides a closing Copilot at once when the Member changes the menu during its slide", async () => {
-    Element.prototype.scrollIntoView = () => undefined;
     render(
       <Console
         serviceURL="https://service.example"
@@ -696,6 +714,82 @@ describe("the Operator mode", () => {
     expect(panel.hidden).toBe(true);
   });
 
+  it("narrows the menu while the Copilot is open, and gives back the menu the Member chose", async () => {
+    render(copilotConsole());
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ask the Copilot" }),
+    );
+    expect(consoleRoot().dataset.narrow).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Close the Copilot" }));
+    expect(consoleRoot().dataset.narrow).toBeUndefined();
+  });
+
+  it("keeps the menu wide after the Member widened it next to the Copilot", async () => {
+    render(copilotConsole());
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ask the Copilot" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Widen the menu" }));
+    expect(consoleRoot().dataset.narrow).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Close the Copilot" }));
+    expect(consoleRoot().dataset.narrow).toBeUndefined();
+  });
+
+  it("shows the Copilot again when the Member opens it during its exit slide", async () => {
+    render(copilotConsole());
+    const launcher = await screen.findByRole("button", {
+      name: "Ask the Copilot",
+    });
+    fireEvent.click(launcher);
+    fireEvent.click(screen.getByRole("button", { name: "Close the Copilot" }));
+    const panel = document.querySelector(".copilot-panel") as HTMLElement;
+    expect(panel.dataset.leaving).toBeDefined();
+    fireEvent.click(launcher);
+    expect(panel.dataset.leaving).toBeUndefined();
+    expect(panel.hidden).toBe(false);
+  });
+
+  it("shows no Copilot after the Member switches straight to another customer Organization", async () => {
+    const view = render(copilotConsole());
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ask the Copilot" }),
+    );
+    clerk.organizationID = "org_B";
+    view.rerender(copilotConsole());
+    await screen.findByRole("button", { name: "Ask the Copilot" });
+    expect(document.querySelector(".copilot-panel")).toBeNull();
+  });
+
+  it("makes the page inert when the window narrows under the open Copilot", async () => {
+    const original = window.matchMedia;
+    const listeners = new Set<() => void>();
+    let small = false;
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return query === "(max-width: 799px)" && small;
+      },
+      addEventListener: (_type: string, listener: () => void) =>
+        listeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) =>
+        listeners.delete(listener),
+    })) as unknown as typeof window.matchMedia;
+    try {
+      render(copilotConsole());
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Ask the Copilot" }),
+      );
+      const page = document.querySelector(".console-main") as HTMLElement;
+      expect(page.hasAttribute("inert")).toBe(false);
+      small = true;
+      act(() => listeners.forEach((listener) => listener()));
+      expect(page.hasAttribute("inert")).toBe(true);
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+});
+
+describe("the Operator mode", () => {
   it("opens the Operator views in the Operators' Clerk Organization, and no customer view", async () => {
     clerk.organizationID = "org_Operators";
     window.history.replaceState(null, "", "/assistants");

@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { useConversation } from "@usewisp/embed-react/useConversation";
 import type { Route } from "./consoleRoutes.js";
-import { applyProposal } from "./copilotProposals.js";
+import { applyProposal, visibleText } from "./copilotProposals.js";
 import type { Decision, FieldChange, Proposal } from "./copilotProposals.js";
 import type { ManagementAPI } from "./managementAPI.js";
 import { useRefresh } from "./refresh.js";
@@ -48,6 +48,8 @@ const stateLabels: Record<Proposal["state"], string> = {
   failed: "Not saved.",
 };
 
+const reloadAfter: Proposal["state"][] = ["applied", "stale", "uncertain"];
+
 const unsavedEditsProblem =
   "Nothing saved: the editor has unsaved changes. Save or discard them, then select Accept again.";
 
@@ -93,8 +95,10 @@ export function useProposalDecision({
       assistantID = decision.assistantID ?? assistantID;
     }
     update(result);
-    if (result.state === "applied" && assistantID) {
+    if (reloadAfter.includes(result.state)) {
       refresh();
+    }
+    if (result.state === "applied" && assistantID) {
       navigate({ view: "knowledgeBase", assistantID });
     }
     await sendContextualUpdate(decisionUpdate(result, assistantID)).catch(() =>
@@ -117,9 +121,21 @@ export function useProposalDecision({
 
 function title(proposal: Proposal): string {
   if (proposal.assistantID === undefined) {
-    return `Create the Assistant "${proposal.after.name}"?`;
+    return `Create the Assistant "${visibleText(proposal.after.name)}"?`;
   }
-  return `Change the Assistant "${proposal.before?.name ?? proposal.after.name}"?`;
+  return `Change the Assistant "${visibleText(proposal.before?.name ?? proposal.after.name)}"?`;
+}
+
+function summary(proposal: Proposal): string | undefined {
+  if (proposal.before === undefined) {
+    return undefined;
+  }
+  const labels = proposal.changes.map((change) => change.label);
+  let noun = "changes";
+  if (labels.length === 1) {
+    noun = "change";
+  }
+  return `${labels.length} ${noun}: ${labels.join(", ")}.`;
 }
 
 function ChangeRow({ change }: { change: FieldChange }) {
@@ -150,12 +166,14 @@ export function ProposalCard({
   decide: Decide;
 }) {
   const headingID = `proposal-${proposal.proposalID}`;
-  const toolsChanged = proposal.changes.some(
-    (change) => change.label === "Client Tools",
+  const toolsChanged = proposal.changes.some((change) =>
+    change.label.startsWith("Client Tool"),
   );
+  const changeList = summary(proposal);
   return (
     <section className="copilot-proposal" aria-labelledby={headingID}>
       <h3 id={headingID}>{title(proposal)}</h3>
+      {changeList && <p className="copilot-proposal-summary">{changeList}</p>}
       <dl>
         {proposal.changes.map((change) => (
           <ChangeRow key={change.label} change={change} />

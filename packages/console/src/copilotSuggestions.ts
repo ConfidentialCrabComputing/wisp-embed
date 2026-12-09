@@ -1,6 +1,6 @@
 import type { Route } from "./consoleRoutes.js";
 
-export interface PageSuggestions {
+interface PageSuggestions {
   intro: string;
   suggestions: string[];
 }

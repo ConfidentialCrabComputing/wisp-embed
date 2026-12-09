@@ -1,6 +1,11 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import type { APIKey, ManagementAPI } from "../src/managementAPI.js";
+import {
+  UnsavedEditsProvider,
+  useReportUnsavedEdits,
+} from "../src/unsavedEdits.js";
 import { assistant, document, models } from "./fixtures.js";
 
 const tools = vi.hoisted(
@@ -16,12 +21,24 @@ vi.mock("@usewisp/embed-react/useConversationClientTool", () => ({
   },
 }));
 
+const conversation = vi.hoisted(() => ({ conversationID: "c1" }));
+
+vi.mock("@usewisp/embed-react/useConversation", () => ({
+  useConversation: () => ({ conversationID: conversation.conversationID }),
+}));
+
 const { CopilotHandlers } = await import("../src/copilotHandlers.js");
 
 afterEach(() => {
   cleanup();
   tools.clear();
+  conversation.conversationID = "c1";
 });
+
+function EditorWithUnsavedEdits({ children }: { children: ReactNode }) {
+  useReportUnsavedEdits(true);
+  return children;
+}
 
 function ok<T>(value: T) {
   return Promise.resolve({ kind: "ok" as const, value });
@@ -30,25 +47,38 @@ function ok<T>(value: T) {
 function renderHandlers(
   api: Partial<ManagementAPI>,
   readVersions = new Map<string, string>(),
+  unsavedEdits = false,
 ) {
   const navigate = vi.fn();
   const propose = vi.fn();
-  render(
-    <CopilotHandlers
-      api={() =>
-        ({
-          checkAssistant: () => ok(undefined),
-          ...api,
-        }) as ManagementAPI
-      }
-      navigate={navigate}
-      propose={propose}
-      readVersions={readVersions}
-    />,
-  );
+  function handlers() {
+    const element = (
+      <CopilotHandlers
+        api={() =>
+          ({
+            checkAssistant: () => ok(undefined),
+            ...api,
+          }) as ManagementAPI
+        }
+        navigate={navigate}
+        propose={propose}
+        readVersions={readVersions}
+      />
+    );
+    if (!unsavedEdits) {
+      return element;
+    }
+    return (
+      <UnsavedEditsProvider>
+        <EditorWithUnsavedEdits>{element}</EditorWithUnsavedEdits>
+      </UnsavedEditsProvider>
+    );
+  }
+  const view = render(handlers());
   return {
     navigate,
     propose,
+    rerender: () => view.rerender(handlers()),
     tool: (name: string) => {
       const handler = tools.get(name);
       if (!handler) {
@@ -308,6 +338,7 @@ describe("the Copilot's proposals", () => {
       readAssistant: () => ok(assistant()),
       replaceAssistant,
     });
+    await tool("openAssistant")({ assistantID: "a1" });
     const answer = await tool("proposeAssistantChanges")({
       assistantID: "a1",
       promptTemplate: "You help every customer.",
@@ -364,6 +395,7 @@ describe("the Copilot's proposals", () => {
       readAssistant: () =>
         ok(assistant({ document: { ...document, name: " Support " } })),
     });
+    await tool("openAssistant")({ assistantID: "a1" });
     await tool("proposeAssistantChanges")({
       assistantID: "a1",
       dictation: false,
@@ -426,6 +458,7 @@ describe("the Copilot's proposals", () => {
       listModels: () => ok(models),
       readAssistant: () => ok(assistant()),
     });
+    await tool("openAssistant")({ assistantID: "a1" });
     expect(
       await tool("proposeAssistantChanges")({
         assistantID: "a1",
@@ -436,6 +469,51 @@ describe("the Copilot's proposals", () => {
       issues: [{ path: "", message: "The proposal changes nothing." }],
     });
     expect(propose).not.toHaveBeenCalled();
+  });
+
+  it("refuses a change to an Assistant it did not read", async () => {
+    const { tool, propose } = renderHandlers({
+      listModels: () => ok(models),
+      readAssistant: () => ok(assistant()),
+    });
+    await expect(
+      Promise.resolve(
+        tool("proposeAssistantChanges")({ assistantID: "a1", name: "X" }),
+      ),
+    ).rejects.toThrow(/Call openAssistant first/);
+    expect(propose).not.toHaveBeenCalled();
+  });
+
+  it("forgets what it read when a new Conversation starts", async () => {
+    const readVersions = new Map<string, string>();
+    const { tool, rerender } = renderHandlers(
+      { listModels: () => ok(models), readAssistant: () => ok(assistant()) },
+      readVersions,
+    );
+    await tool("openAssistant")({ assistantID: "a1" });
+    expect(readVersions.has("a1")).toBe(true);
+    conversation.conversationID = "c2";
+    rerender();
+    expect(readVersions.size).toBe(0);
+    await expect(
+      Promise.resolve(
+        tool("proposeAssistantChanges")({ assistantID: "a1", name: "X" }),
+      ),
+    ).rejects.toThrow(/Call openAssistant first/);
+  });
+
+  it("reads an Assistant but keeps the page while the editor has unsaved changes", async () => {
+    const { tool, navigate } = renderHandlers(
+      { readAssistant: () => ok(assistant()) },
+      new Map(),
+      true,
+    );
+    expect(await tool("openAssistant")({ assistantID: "a1" })).toMatchObject({
+      opened: false,
+      note: expect.stringContaining("unsaved changes"),
+      assistant: { assistantID: "a1", name: "Support" },
+    });
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it("fails the call when the Assistant cannot be read", async () => {

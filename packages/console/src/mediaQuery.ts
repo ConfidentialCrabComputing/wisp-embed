@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-function matches(query: string): boolean {
+export function matches(query: string): boolean {
   return (
     typeof window.matchMedia === "function" && window.matchMedia(query).matches
   );

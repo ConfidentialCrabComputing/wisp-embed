@@ -5,14 +5,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { matches } from "./mediaQuery.js";
 
 const slide = { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
 
 function lessMotion(): boolean {
-  return (
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
+  return matches("(prefers-reduced-motion: reduce)");
 }
 
 function slidingElements(root: HTMLElement | null): HTMLElement[] {

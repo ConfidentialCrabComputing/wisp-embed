@@ -29,7 +29,7 @@ export interface CopilotProps {
   hidden?: boolean;
 }
 
-export interface CopilotLauncherProps {
+interface CopilotLauncherProps {
   open: boolean;
   onToggle: () => void;
 }
@@ -136,7 +136,7 @@ export function Copilot({
         propose={propose}
         readVersions={readVersions.current}
       />
-      <CopilotPageContext route={route} />
+      <CopilotPageContext route={route} shown={isShown} />
       <CopilotPanel
         route={route}
         onClose={onClose}
@@ -187,6 +187,7 @@ export function CopilotLauncher({ open, onToggle }: CopilotLauncherProps) {
     function toggleOnShortcut(event: KeyboardEvent): void {
       if (
         event.repeat ||
+        event.isComposing ||
         event.defaultPrevented ||
         document.querySelector('[aria-modal="true"]')
       ) {

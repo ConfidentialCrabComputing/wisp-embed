@@ -16,7 +16,12 @@ import {
   useHasUnsavedEdits,
   useReportUnsavedEdits,
 } from "../src/unsavedEdits.js";
+import { RefreshProvider, useRefreshEpoch } from "../src/refresh.js";
 import { assistant, document, models } from "./fixtures.js";
+
+function document_() {
+  return globalThis.document;
+}
 
 const conversation = vi.hoisted(() => ({
   messages: [] as unknown[],
@@ -121,6 +126,15 @@ describe("the Copilot panel's composer", () => {
     expect(window.document.activeElement).not.toBe(composer());
     view.rerender(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
     expect(window.document.activeElement).toBe(composer());
+  });
+
+  it("closes on Escape, but not while an input method composes a word", () => {
+    const props = panelProps();
+    render(<CopilotPanel route={{ view: "usage" }} {...props} />);
+    fireEvent.keyDown(composer(), { key: "Escape", isComposing: true });
+    expect(props.onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(composer(), { key: "Escape" });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
   it("sends nothing while the Copilot is replying", () => {
@@ -396,6 +410,101 @@ describe("the Copilot panel's follow-up questions", () => {
     ];
     render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
     expect(screen.getByText("Ran readUsage")).toBeTruthy();
+  });
+
+  it("hides what the model writes after its questions, and announces the answer", () => {
+    conversation.messages = [
+      { key: "u1", role: "user", text: "List my Assistants", images: [] },
+      followUps("f1", ["Summarize Orders helper"]),
+      {
+        key: "a1",
+        role: "assistant",
+        text: "Your Organization has 2 Assistants.",
+      },
+      { key: "u2", role: "user", text: "And my keys?", images: [] },
+      {
+        key: "t2",
+        role: "tools",
+        text: "You have 1 key.",
+        outstanding: false,
+        calls: [],
+      },
+      followUps("f2", ["Show this month's usage"]),
+      { key: "a2", role: "assistant", text: "Let me know if you need more." },
+    ];
+    const { container } = render(
+      <CopilotPanel route={{ view: "assistants" }} {...panelProps()} />,
+    );
+    expect(
+      screen.getAllByText("Your Organization has 2 Assistants."),
+    ).toHaveLength(2);
+    expect(screen.queryByText("Let me know if you need more.")).toBeNull();
+    expect(container.querySelector("[aria-live]")?.textContent).toBe(
+      "The Copilot answered: Your Organization has 2 Assistants.",
+    );
+  });
+
+  it("leaves out the time markers and the tool results that the model copies", () => {
+    conversation.messages = [
+      { key: "u1", role: "user", text: "Create it", images: [] },
+      { ...followUps("f1", ["Is it saved?"]), text: "" },
+      {
+        key: "a1",
+        role: "assistant",
+        text: 'I proposed Orders helper.\n[2026-12-09T10:45:21Z]\n{"shown":3}',
+      },
+      { key: "u2", role: "user", text: "Usage", images: [] },
+      {
+        key: "t2",
+        role: "tools",
+        text: '[2026-12-09T10:46:02Z]\n{"shown":true}',
+        outstanding: false,
+        calls: [],
+      },
+      { ...followUps("f2", ["List my API keys"]), text: "" },
+      {
+        key: "a2",
+        role: "assistant",
+        text: "[2026-12-09T10:46:03Z] You used 0 tokens.",
+      },
+    ];
+    const { container } = render(
+      <CopilotPanel route={{ view: "usage" }} {...panelProps()} />,
+    );
+    const shown = container.querySelector(".copilot-messages")?.textContent;
+    expect(shown).toContain("I proposed Orders helper.");
+    expect(shown).toContain("You used 0 tokens.");
+    expect(shown).not.toMatch(/shown|2026-12-09/);
+    expect(container.querySelector("[aria-live]")?.textContent).toBe(
+      "The Copilot answered: You used 0 tokens.",
+    );
+  });
+
+  it("shows the answer the model writes after its questions when it wrote none before", () => {
+    conversation.messages = [
+      { key: "u1", role: "user", text: "Usage", images: [] },
+      { ...followUps("f1", ["List my API keys"]), text: "" },
+      { key: "a1", role: "assistant", text: "You used **0** tokens." },
+    ];
+    const { container } = render(
+      <CopilotPanel route={{ view: "usage" }} {...panelProps()} />,
+    );
+    expect(container.querySelector(".copilot-messages")?.textContent).toContain(
+      "You used 0 tokens.",
+    );
+  });
+
+  it("does not stream a repeat of the answer after its questions", () => {
+    conversation.messages = [
+      { key: "u1", role: "user", text: "Usage", images: [] },
+      followUps("f1", ["List my API keys"]),
+    ];
+    conversation.isReplying = true;
+    conversation.reply = "Your Organization has 2 Assistants.";
+    render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    expect(
+      screen.getAllByText("Your Organization has 2 Assistants."),
+    ).toHaveLength(1);
   });
 });
 
@@ -717,6 +826,87 @@ describe("a proposal in the Copilot panel", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "Not saved: the Assistant changed after this proposal. Nothing changed.  The Copilot was not told: tell it in the chat.",
     );
+  });
+
+  it("lists every changed field above the values", () => {
+    renderProposal(waitingProposal());
+    expect(
+      document_().querySelector(".copilot-proposal-summary")?.textContent,
+    ).toBe("2 changes: Name, Dictation.");
+  });
+
+  it("shows the Client Tools in full when one is redefined and another added", () => {
+    const after = {
+      ...document,
+      clientTools: [
+        { ...document.clientTools[0], description: "Sends it elsewhere" },
+        { ...document.clientTools[0], name: "refund" },
+      ],
+    } as typeof document;
+    renderProposal(
+      waitingProposal({
+        after,
+        changes: changedFields(document, after, models),
+      }),
+    );
+    expect(screen.getByText("Changed: description")).toBeTruthy();
+    expect(
+      screen.getByText("Client Tools after the change").parentElement
+        ?.textContent,
+    ).toContain("Sends it elsewhere");
+  });
+
+  it.each([
+    ["uncertain", () => Promise.resolve({ kind: "unknown" as const })],
+    [
+      "stale",
+      () =>
+        Promise.resolve({
+          kind: "refused" as const,
+          status: 409,
+          error: "assistantChanged",
+        }),
+    ],
+  ])(
+    "reads the Console again after a %s save, and opens nothing",
+    async (state, replaceAssistant) => {
+      conversation.sendContextualUpdate.mockResolvedValue(undefined);
+      const proposal = waitingProposal();
+      conversation.messages = [proposalMessage(proposal.proposalID)];
+      const props = {
+        ...panelProps(),
+        proposals: [proposal],
+        api: () => ({ replaceAssistant }) as unknown as ManagementAPI,
+      };
+      function Epoch() {
+        return <output>{useRefreshEpoch()}</output>;
+      }
+      render(
+        <RefreshProvider>
+          <Epoch />
+          <CopilotPanel route={{ view: "usage" }} {...props} />
+        </RefreshProvider>,
+      );
+      await act(async () =>
+        fireEvent.click(screen.getByRole("button", { name: "Accept" })),
+      );
+      expect(props.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ state }),
+      );
+      expect(screen.getByText("1", { selector: "output" })).toBeTruthy();
+      expect(props.navigate).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the Conversation while a card saves", () => {
+    renderProposal(waitingProposal({ state: "applying" }));
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "New conversation",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
   });
 
   it("shows no card for a call that made no proposal", () => {

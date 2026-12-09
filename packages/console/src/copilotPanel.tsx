@@ -17,7 +17,7 @@ import closeIcon from "./icons/close.svg";
 
 export type PanelSide = "narrow" | "wide";
 
-export interface CopilotPanelProps extends ProposalDecisions {
+interface CopilotPanelProps extends ProposalDecisions {
   route: Route;
   onClose: () => void;
   proposals: Proposal[];
@@ -63,13 +63,30 @@ export function failureLabel(reason: string): string {
   return failureLabels[reason] ?? `This answer failed (${reason}).`;
 }
 
+const timeMarker = String.raw`\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\]`;
+const leadingMarker = new RegExp(String.raw`^${timeMarker} (?=\S)`);
+const echoedMarker = new RegExp(
+  String.raw`(^|\n)[ \t]*${timeMarker}[ \t]*(\n[\s\S]*)?$`,
+);
+
+/*
+ * The service puts a time marker before each message and tool result that the
+ * model reads, and the model sometimes copies one. A marker before the answer
+ * goes. A marker alone on its line starts a copied tool result, so it goes
+ * with all the text after it.
+ */
+function modelText(text: string): string {
+  return text.replace(leadingMarker, "").replace(echoedMarker, "");
+}
+
 function ModelText({ text }: { text: string }) {
-  if (!text.trim()) {
+  const shown = modelText(text);
+  if (!shown.trim()) {
     return null;
   }
   return (
     <div className="copilot-message">
-      <CopilotRichText text={text} />
+      <CopilotRichText text={shown} />
     </div>
   );
 }
@@ -92,15 +109,52 @@ function proposalsOf(message: ToolsMessage, proposals: Proposal[]) {
   );
 }
 
+/*
+ * The model answers, then calls suggestFollowUps, then gets one more round.
+ * Text from that round repeats or pads the answer, so it stays hidden when the
+ * Turn already had text before the call.
+ */
+function repeatedText(messages: readonly Message[]) {
+  const hidden = new Set<string>();
+  let answered = false;
+  let suggested = false;
+  for (const message of messages) {
+    if (message.role === "user") {
+      answered = false;
+      suggested = false;
+      continue;
+    }
+    if (answered && suggested) {
+      hidden.add(message.key);
+    }
+    if (modelText(message.text).trim()) {
+      answered = true;
+    }
+    if (
+      message.role === "tools" &&
+      message.calls.some((call) => call.name === suggestFollowUpsTool)
+    ) {
+      suggested = true;
+    }
+  }
+  return { hidden, replyHidden: answered && suggested };
+}
+
 function MessageRow({
   message,
   proposals,
   decide,
+  textHidden,
 }: {
   message: Message;
   proposals: Proposal[];
   decide: Decide;
+  textHidden: boolean;
 }) {
+  let text = message.text;
+  if (textHidden) {
+    text = "";
+  }
   if (message.role === "user") {
     return (
       <p className="copilot-message copilot-message-user">{message.text}</p>
@@ -109,7 +163,7 @@ function MessageRow({
   if (message.role === "tools") {
     return (
       <>
-        <ModelText text={message.text} />
+        <ModelText text={text} />
         {shownCalls(message).length > 0 && (
           <p className="copilot-tools">{toolLine(message)}</p>
         )}
@@ -125,7 +179,7 @@ function MessageRow({
   }
   return (
     <>
-      <ModelText text={message.text} />
+      <ModelText text={text} />
       {message.failure && (
         <p className="copilot-failure" role="alert">
           {failureLabel(message.failure)}
@@ -157,12 +211,20 @@ function followUpsOf(messages: readonly Message[]): FollowUps | undefined {
   return undefined;
 }
 
-function lastAnswer(messages: readonly Message[]): string {
+function lastAnswer(
+  messages: readonly Message[],
+  hidden: ReadonlySet<string>,
+): string {
   const asked = messages.findLastIndex((message) => message.role === "user");
   const answers = messages
     .slice(asked + 1)
-    .filter((message) => message.role !== "user" && message.text.trim());
-  const text = answers.at(-1)?.text;
+    .filter(
+      (message) =>
+        message.role !== "user" &&
+        modelText(message.text).trim() &&
+        !hidden.has(message.key),
+    );
+  const text = modelText(answers.at(-1)?.text ?? "");
   if (!text) {
     return "";
   }
@@ -232,7 +294,9 @@ export function CopilotPanel({
   const [problem, setProblem] = useState<string>();
   const end = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const saving = proposals.some((proposal) => proposal.state === "applying");
   const followUps = followUpsOf(messages);
+  const repeated = repeatedText(messages);
   const [followUpsPage, setFollowUpsPage] = useState<{
     callID: string;
     view: Route["view"];
@@ -300,7 +364,7 @@ export function CopilotPanel({
   }
 
   function closeOnEscape(event: KeyboardEvent<HTMLElement>): void {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !event.nativeEvent.isComposing) {
       onClose();
     }
   }
@@ -322,7 +386,12 @@ export function CopilotPanel({
         </span>
         <span className="copilot-header-actions">
           {messages.length > 0 && (
-            <button type="button" className="copilot-new" onClick={startOver}>
+            <button
+              type="button"
+              className="copilot-new"
+              disabled={saving}
+              onClick={startOver}
+            >
               New conversation
             </button>
           )}
@@ -337,7 +406,7 @@ export function CopilotPanel({
         </span>
       </header>
       <p className="visually-hidden" aria-live="polite">
-        {!isReplying && lastAnswer(messages)}
+        {!isReplying && lastAnswer(messages, repeated.hidden)}
       </p>
       <div className="copilot-messages">
         {messages.length === 0 && !isReplying && (
@@ -349,9 +418,10 @@ export function CopilotPanel({
             message={message}
             proposals={proposals}
             decide={decide}
+            textHidden={repeated.hidden.has(message.key)}
           />
         ))}
-        {isReplying && <ModelText text={reply} />}
+        {isReplying && !repeated.replyHidden && <ModelText text={reply} />}
         {messages.length > 0 && !isReplying && (
           <Suggestions suggestions={offered()} onPick={sendText} />
         )}

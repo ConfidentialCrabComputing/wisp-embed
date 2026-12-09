@@ -99,6 +99,13 @@ async function proposeRename(name: string): Promise<HTMLElement> {
   return screen.getAllByRole("region", { name: /^Change the Assistant/ }).at(-1) as HTMLElement;
 }
 
+async function readItFirst(): Promise<void> {
+  const before = copilotRequests.length;
+  queuedCalls.push({ name: "openAssistant", args: { assistantID: service.stack.assistant.assistantID } });
+  await ask("Open it");
+  await settled(() => expect(copilotRequests.slice(before).some((request) => request.includes("promptTemplate"))).toBe(true), { timeout: 15_000 });
+}
+
 async function openConsole(): Promise<void> {
   window.history.replaceState(null, "", "/assistants");
   render(<Console serviceURL={copilotService.url} fetch={service.browserFetch} copilot={{ assistantID: copilotAssistantID }} />);
@@ -119,6 +126,7 @@ function editName(value: string): void {
 describe("the Console Copilot against the service", () => {
   it("saves a proposed change only after the Member accepts it, and nothing after a refusal", async () => {
     await openConsole();
+    await readItFirst();
     const accepted = await proposeRename("Renamed by the Copilot");
     expect(within(accepted).getByRole("button", { name: "Accept" })).toBeTruthy();
     await screen.findByText("Accept or refuse it on the card.", undefined, { timeout: 10_000 });
@@ -136,6 +144,7 @@ describe("the Console Copilot against the service", () => {
 
   it("keeps the Conversation and a waiting card when the Member closes the Copilot and opens it again", async () => {
     await openConsole();
+    await readItFirst();
     const card = await proposeRename("Kept across a close");
     await screen.findByText("Accept or refuse it on the card.", undefined, { timeout: 10_000 });
     fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true });
@@ -151,6 +160,7 @@ describe("the Console Copilot against the service", () => {
 
   it("saves nothing from a card when someone saved the Assistant after the proposal, and tells the Copilot", async () => {
     await openConsole();
+    await readItFirst();
     const card = await proposeRename("Stale proposal");
     await saveElsewhere("Saved elsewhere");
     await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Accept" })));
@@ -177,6 +187,7 @@ describe("the Console Copilot against the service", () => {
 
   it("saves nothing from a card while the editor has unsaved changes, then saves once they are saved", async () => {
     await openConsole();
+    await readItFirst();
     await openInEditor();
     editName("Unsaved edit");
     const card = await proposeRename("Accepted after the edit");

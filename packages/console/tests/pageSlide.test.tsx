@@ -30,6 +30,7 @@ const original = {
   rect: HTMLElement.prototype.getBoundingClientRect,
   animate: HTMLElement.prototype.animate,
   getAnimations: HTMLElement.prototype.getAnimations,
+  matchMedia: window.matchMedia,
 };
 
 beforeAll(() => {
@@ -57,6 +58,7 @@ afterAll(() => {
   HTMLElement.prototype.getBoundingClientRect = original.rect;
   HTMLElement.prototype.animate = original.animate;
   HTMLElement.prototype.getAnimations = original.getAnimations;
+  window.matchMedia = original.matchMedia;
 });
 
 afterEach(() => {

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useConversation } from "@usewisp/embed-react/useConversation";
 import type { Route } from "./consoleRoutes.js";
 
@@ -24,16 +24,25 @@ export function pageContext(route: Route): string {
   return `The Member has ${pageNames[route.view]} open.`;
 }
 
-export function CopilotPageContext({ route }: { route: Route }) {
+export function CopilotPageContext({
+  route,
+  shown,
+}: {
+  route: Route;
+  shown: boolean;
+}) {
   const { conversationID, sendContextualUpdate } = useConversation();
+  const sent = useRef("");
   const text = pageContext(route);
   useEffect(() => {
-    if (!conversationID) {
+    const update = `${conversationID}\n${text}`;
+    if (!conversationID || !shown || sent.current === update) {
       return;
     }
+    sent.current = update;
     sendContextualUpdate(text).catch((error: unknown) =>
       console.warn("The Contextual Update was not sent", error),
     );
-  }, [conversationID, text, sendContextualUpdate]);
+  }, [conversationID, text, shown, sendContextualUpdate]);
   return null;
 }

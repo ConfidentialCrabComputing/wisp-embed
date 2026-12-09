@@ -210,6 +210,17 @@ describe("the Console Copilot", () => {
     expect(screen.queryByRole("complementary")).toBeNull();
   });
 
+  it("leaves the shortcut to an input method that composes a word", () => {
+    renderCopilot();
+    fireEvent.keyDown(window, {
+      key: "j",
+      code: "KeyJ",
+      metaKey: true,
+      isComposing: true,
+    });
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
   it("reads the letter J on Latin layouts, the J key elsewhere, and leaves Shift and Alt shortcuts to others", () => {
     renderCopilot();
     fireEvent.keyDown(window, {
@@ -339,6 +350,23 @@ describe("the Console Copilot", () => {
     expect(conversation.sendContextualUpdate).toHaveBeenLastCalledWith(
       "The Member has the editor of an Assistant open, from a link that names no valid assistantID.",
     );
+  });
+
+  it("shares no page while the Copilot is closed, and the open page once it opens again", () => {
+    conversation.conversationID = "c1";
+    const { showRoute } = renderCopilot();
+    openCopilot();
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true });
+    showRoute({ view: "knowledgeBase", assistantID: "a1" });
+    showRoute({ view: "apiKeys" });
+    expect(conversation.sendContextualUpdate).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true });
+    expect(conversation.sendContextualUpdate).toHaveBeenLastCalledWith(
+      "The Member has the API keys page open.",
+    );
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true });
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true });
+    expect(conversation.sendContextualUpdate).toHaveBeenCalledTimes(2);
   });
 
   it("waits for a Conversation before it shares the page", () => {

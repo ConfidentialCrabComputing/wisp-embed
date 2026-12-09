@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { useConversation } from "@usewisp/embed-react/useConversation";
 import { useConversationClientTool } from "@usewisp/embed-react/useConversationClientTool";
 import type { AssistantDocument, Model } from "./assistantForm.js";
 import type { Route } from "./consoleRoutes.js";
@@ -20,6 +22,7 @@ import {
   suggestFollowUpsTool,
 } from "./copilotTools.js";
 import type { ManagementAPI, Outcome } from "./managementAPI.js";
+import { useHasUnsavedEdits } from "./unsavedEdits.js";
 
 export interface CopilotHandlersProps {
   api: () => ManagementAPI;
@@ -72,6 +75,11 @@ export function CopilotHandlers({
   propose,
   readVersions,
 }: CopilotHandlersProps) {
+  const { conversationID } = useConversation();
+  const hasUnsavedEdits = useHasUnsavedEdits();
+  useEffect(() => {
+    readVersions.clear();
+  }, [conversationID, readVersions]);
   async function offer(proposal: Offer, models: Model[]) {
     const issues = documentIssues(proposal.after, models);
     if (issues.length > 0) {
@@ -120,11 +128,16 @@ export function CopilotHandlers({
       "Assistant",
     );
     readVersions.set(assistantID, assistant.updatedAt);
+    const fields = { assistantID, ...proposalFieldsOf(assistant.document) };
+    if (hasUnsavedEdits()) {
+      return {
+        opened: false,
+        note: "The Member has unsaved changes in the editor, so the page did not change.",
+        assistant: fields,
+      };
+    }
     navigate({ view: "knowledgeBase", assistantID });
-    return {
-      opened: assistant.document.name,
-      assistant: { assistantID, ...proposalFieldsOf(assistant.document) },
-    };
+    return { opened: assistant.document.name, assistant: fields };
   });
   useConversationClientTool(readUsageTool, async () => {
     const [usage, assistants] = await Promise.all([
@@ -182,7 +195,12 @@ export function CopilotHandlers({
     ]);
     const current = valueOf(assistant, "Assistant");
     const read = readVersions.get(assistantID);
-    if (read !== undefined && read !== current.updatedAt) {
+    if (read === undefined) {
+      throw new Error(
+        "Call openAssistant first and propose from what it returns.",
+      );
+    }
+    if (read !== current.updatedAt) {
       throw new Error(
         "The Assistant changed after you read it. Call openAssistant again and propose from what it returns.",
       );

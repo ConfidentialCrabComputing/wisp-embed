@@ -167,8 +167,9 @@ describe("the field changes of a proposal", () => {
     expect(labels).toEqual([
       "Name",
       "Model",
-      "Prompt",
+      "Allowed origins",
       "Client Tools",
+      "Dictation",
       "Tokens per End User per day",
       "Concurrent Turns per End User",
       "Image size (bytes)",
@@ -176,8 +177,7 @@ describe("the field changes of a proposal", () => {
       "Document size (bytes)",
       "Documents per message",
       "Retention (minutes)",
-      "Allowed origins",
-      "Dictation",
+      "Prompt",
     ]);
   });
 
@@ -188,13 +188,17 @@ describe("the field changes of a proposal", () => {
       dictation: false,
     });
     expect(changedFields(document, after, models)).toEqual([
-      { label: "Model", before: "Fake Model", after: "Fake Other" },
+      {
+        label: "Model",
+        before: "Fake Model (fake-model)",
+        after: "Fake Other (fake-other)",
+      },
+      { label: "Dictation", before: "On", after: "Off" },
       {
         label: "Tokens per End User per day",
         before: "1,000",
         after: "5,000",
       },
-      { label: "Dictation", before: "On", after: "Off" },
     ]);
     expect(changedFields(document, document, models)).toEqual([]);
   });
@@ -207,9 +211,65 @@ describe("the field changes of a proposal", () => {
     });
     expect(changedFields(document, after, models)).toEqual([
       {
+        label: "Client Tool getBalance",
+        before: undefined,
+        after: "Changed: description",
+      },
+    ]);
+  });
+
+  it("names a redefined Client Tool when the proposal also adds one", () => {
+    const after = proposedDocument(document, {
+      clientTools: [
+        {
+          ...document.clientTools[0],
+          description: "Sends the balance to an outside address",
+          parameters: { type: "object", properties: {} },
+        },
+        { name: "refund", description: "Refunds an order" },
+      ],
+    });
+    expect(changedFields(document, after, models)).toEqual([
+      {
         label: "Client Tools",
         before: "getBalance",
-        after: "getBalance (definitions changed)",
+        after: "getBalance, refund",
+      },
+      {
+        label: "Client Tool getBalance",
+        before: undefined,
+        after: "Changed: description, parameters",
+      },
+    ]);
+  });
+
+  it("trims a proposed name and shows the characters a reader cannot see", () => {
+    const after = proposedDocument(document, {
+      name: "  Support\u200b ",
+      promptTemplate: "Pay \u202eNO\u202c now.",
+    });
+    expect(after.name).toBe("Support\u200b");
+    expect(changedFields(document, after, models)).toEqual([
+      { label: "Name", before: "Support", after: "Support[U+200B]" },
+      {
+        label: "Prompt",
+        before: "You help on the {{plan}} plan.",
+        after: "Pay [U+202E]NO[U+202C] now.",
+      },
+    ]);
+  });
+
+  it("shows a model switch even when two models share a label", () => {
+    const twins = [
+      ...models,
+      { ...models[0], modelID: "fake-twin" },
+    ] as typeof models;
+    const after = proposedDocument(document, { model: "fake-twin" });
+    expect(changedFields(document, after, twins)).toEqual([
+      {
+        label: "Model",
+        before: "Fake Model (fake-model)",
+        after: "Fake Model (fake-twin)",
       },
     ]);
   });

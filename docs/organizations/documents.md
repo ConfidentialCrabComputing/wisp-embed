@@ -105,7 +105,7 @@ When the service refuses an upload, `prepareDocument` throws an error with the `
 | `tooManyUnsentDocuments` | 409 | The user has 20 documents on this Assistant that no message took. Send or remove one first |
 | `documentProcessing` | 409 | The service still reads a document with the same ID |
 | `documentReaderBusy` | 429 | The service already has 2 documents of this user on this Assistant being read or waiting. The SDK sends at most 2 documents at a time, so this comes only from another tab or client; it waits a second and sends the document again, for at most two minutes |
-| `documentReaderBusy` | 503 | The service reads too many documents now. The SDK waits and sends it again in the same way |
+| `documentReaderBusy` | 503 | The service reads too many documents now, or 6 documents of your Organization are being read or waiting. The SDK waits and sends it again in the same way |
 | `conversationNotFound` | 404 | The Conversation was deleted while the document was read |
 
 `removeDocument` gets 404 `documentNotFound` when the document was already sent, expired or does not exist.

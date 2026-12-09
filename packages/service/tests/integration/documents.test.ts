@@ -184,6 +184,20 @@ describe("documents in a message", () => {
     ).toEqual(["ready"]);
   }, 60_000);
 
+  it("finds a document whose ID a Turn sends in upper case", async () => {
+    const { conversation, assistant, service } = stack;
+    const notes = await conversation.prepareDocument(file(Buffer.from("upper case notes")), "notes.txt");
+    const body = JSON.stringify({
+      messageID: crypto.randomUUID(),
+      message: { text: "Read it", documents: [notes.documentID.toUpperCase()] },
+      createsConversation: true,
+    });
+    const response = await postTurn(service.url, turnPath(assistant.assistantID, conversation.conversationID), body, await stack.token());
+    await response.text();
+    expect(response.status).toBe(200);
+    expect(lastUserText()).toContain("upper case notes");
+  }, 60_000);
+
   it("removes an unsent document, sweeps expired ones and the empty Conversation, and deletes sent ones with their Conversation", async () => {
     const { conversation } = stack;
     const kept = await conversation.prepareDocument(

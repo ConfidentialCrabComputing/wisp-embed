@@ -161,7 +161,7 @@ export function registerDocumentRoutes(
       const { conversationKey } = reservation;
       let completed = false;
       try {
-        const read = await dependencies.readingQueue.run(endUserKey(documentContext), () => dependencies.readDocument(name, bytes, mediaTypeOf(kind)));
+        const read = await dependencies.readingQueue.run(documentContext.organizationID, endUserKey(documentContext), () => dependencies.readDocument(name, bytes, mediaTypeOf(kind)));
         if (read.kind === "refused") {
           return http.fail(context, 415, read.reason);
         }

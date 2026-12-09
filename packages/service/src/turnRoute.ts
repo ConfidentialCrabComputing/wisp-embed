@@ -60,7 +60,7 @@ function turnInput(request: TurnRequest, images: CheckedImage[]): TurnInput {
     return { kind: "results", roundTurnID: request.toolResults.turnID, results, ...shared };
   }
   const text = request.message?.text ?? "";
-  return { kind: "message", text, images, documentIDs: request.message?.documents ?? [], provisionalTitle: provisionalTitle(text), ...shared };
+  return { kind: "message", text, images, documentIDs: (request.message?.documents ?? []).map((documentID) => documentID.toLowerCase()), provisionalTitle: provisionalTitle(text), ...shared };
 }
 
 function movedStart(snapshot: ConversationSnapshot, used: number | undefined): number | undefined {

@@ -77,7 +77,7 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
 
   const send = (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || isReplying) {
+    if (!trimmed || isReplying || pendingReading.length > 0) {
       return;
     }
     const attached = images;

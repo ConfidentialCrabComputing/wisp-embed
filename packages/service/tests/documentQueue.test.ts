@@ -21,10 +21,10 @@ describe("the document reading queue", () => {
       await gates[index]?.wait;
       running -= 1;
     };
-    const runs = [0, 1, 2].map((index) => queue.run(`user${index}`, task(index)));
+    const runs = [0, 1, 2].map((index) => queue.run("acme", `user${index}`, task(index)));
     gates[0]?.open();
     await Promise.resolve();
-    const late = queue.run("user3", task(3));
+    const late = queue.run("acme", "user3", task(3));
     for (const each of gates) {
       each.open();
     }
@@ -35,9 +35,9 @@ describe("the document reading queue", () => {
   it("refuses a read when too many already wait", async () => {
     const queue = createReadingQueue(1, 1);
     const blocker = gate();
-    const first = queue.run("a", () => blocker.wait);
-    const second = queue.run("b", async () => undefined);
-    await expect(queue.run("c", async () => undefined)).rejects.toBeInstanceOf(ReadingQueueFull);
+    const first = queue.run("acme", "a", () => blocker.wait);
+    const second = queue.run("acme", "b", async () => undefined);
+    await expect(queue.run("acme", "c", async () => undefined)).rejects.toBeInstanceOf(ReadingQueueFull);
     blocker.open();
     await Promise.all([first, second]);
   });
@@ -47,12 +47,12 @@ describe("the document reading queue", () => {
     const blockers = [gate(), gate()];
     const started: number[] = [];
     const reads = blockers.map((blocker, index) =>
-      queue.run("alice", async () => {
+      queue.run("acme", "alice", async () => {
         started.push(index);
         await blocker.wait;
       }),
     );
-    await expect(queue.run("bob", async () => "read")).resolves.toBe("read");
+    await expect(queue.run("acme", "bob", async () => "read")).resolves.toBe("read");
     expect(started).toEqual([0]);
     blockers[0]?.open();
     await reads[0];
@@ -71,10 +71,10 @@ describe("the document reading queue", () => {
       started.push(name);
       await blocker;
     };
-    const aliceFirst = queue.run("alice", read("alice1", aliceFirstGate.wait));
-    const carolRead = queue.run("carol", read("carol", carol.wait));
-    const aliceSecond = queue.run("alice", read("alice2", aliceSecondGate.wait));
-    const bobRead = queue.run("bob", read("bob", Promise.resolve()));
+    const aliceFirst = queue.run("acme", "alice", read("alice1", aliceFirstGate.wait));
+    const carolRead = queue.run("acme", "carol", read("carol", carol.wait));
+    const aliceSecond = queue.run("acme", "alice", read("alice2", aliceSecondGate.wait));
+    const bobRead = queue.run("acme", "bob", read("bob", Promise.resolve()));
     expect(started).toEqual(["alice1", "carol"]);
     carol.open();
     await Promise.all([carolRead, bobRead]);
@@ -89,14 +89,25 @@ describe("the document reading queue", () => {
   it("refuses a third read of one End User until one of its reads ends, whatever happens to the documents meanwhile", async () => {
     const queue = createReadingQueue(3, 16, 2);
     const blockers = [gate(), gate()];
-    const reads = blockers.map((blocker) => queue.run("alice", () => blocker.wait));
-    await expect(queue.run("alice", async () => undefined)).rejects.toBeInstanceOf(TooManyReadsOfEndUser);
-    await expect(queue.run("bob", async () => "read")).resolves.toBe("read");
+    const reads = blockers.map((blocker) => queue.run("acme", "alice", () => blocker.wait));
+    await expect(queue.run("acme", "alice", async () => undefined)).rejects.toBeInstanceOf(TooManyReadsOfEndUser);
+    await expect(queue.run("acme", "bob", async () => "read")).resolves.toBe("read");
     blockers[0]?.open();
     await reads[0];
-    const third = queue.run("alice", async () => "read");
+    const third = queue.run("acme", "alice", async () => "read");
     blockers[1]?.open();
     await reads[1];
     await expect(third).resolves.toBe("read");
+  });
+
+  it("refuses a seventh read of one Organization while a read of another Organization still queues", async () => {
+    const queue = createReadingQueue(2, 16, 2, 6);
+    const blocker = gate();
+    const reads = ["alice", "alice", "bob", "bob", "carol", "carol"].map((endUser) => queue.run("acme", endUser, () => blocker.wait));
+    await expect(queue.run("acme", "dave", async () => undefined)).rejects.toBeInstanceOf(ReadingQueueFull);
+    const other = queue.run("globex", "erin", async () => "read");
+    blocker.open();
+    await Promise.all(reads);
+    await expect(other).resolves.toBe("read");
   });
 });

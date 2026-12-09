@@ -316,6 +316,29 @@
   display: flex;
   gap: 16px;
   justify-content: space-between;
+  min-height: 36px;
+}
+.usage-view {
+  animation: usage-view-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  display: grid;
+  gap: 24px;
+}
+@keyframes usage-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .usage-view {
+    animation: none;
+  }
+}
+.usage-chart-pending {
+  height: 318px;
+}
+.stat-card dd.pending {
+  color: #c9c7c2;
 }
 .usage-group-form {
   align-items: end;

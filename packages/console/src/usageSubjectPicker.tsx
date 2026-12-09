@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import arrowIcon from "./icons/arrowRight.svg";
 
 export type UsageSubject =
   | { kind: "organization" }
@@ -172,15 +173,25 @@ export function UsageSubjectPicker({
               }}
             >
               <label htmlFor="usage-group-id">One usage group</label>
-              <input
-                id="usage-group-id"
-                aria-label="Usage group ID"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="Type its exact ID, then Enter"
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-              />
+              <div className="subject-field">
+                <input
+                  id="usage-group-id"
+                  aria-label="Usage group ID"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Type its exact ID, then Enter"
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                />
+                <button
+                  type="submit"
+                  className="subject-go"
+                  aria-label="Open this usage group"
+                  disabled={text === ""}
+                >
+                  <img src={arrowIcon} alt="" />
+                </button>
+              </div>
             </form>
           </div>,
           document.body,

@@ -685,8 +685,17 @@ describe("the usage screen", () => {
     const field = screen.getByLabelText("Usage group ID");
     fireEvent.submit(field);
     expect(screen.getByLabelText("Usage group ID")).toBeTruthy();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Open this usage group",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
     fireEvent.change(field, { target: { value: "account-7" } });
-    fireEvent.submit(field);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open this usage group" }),
+    );
     expect(screen.queryByLabelText("Usage group ID")).toBeNull();
     expect(screen.getByRole("button", { name: "Show" }).textContent).toBe(
       "Group: account-7",

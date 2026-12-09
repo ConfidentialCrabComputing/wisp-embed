@@ -7,7 +7,12 @@ import type {
   UsagePeriod,
 } from "./managementAPI.js";
 import { currentMonth } from "./operatorUsageScreen.js";
-import { loaded, UsageReportPanel } from "./usageReportPanel.js";
+import {
+  limitLabels,
+  loaded,
+  PendingStats,
+  UsageReportPanel,
+} from "./usageReportPanel.js";
 import { PolicySection } from "./usageGroupForms.js";
 import { GroupUsage } from "./usageGroupView.js";
 import { UsageSubjectPicker } from "./usageSubjectPicker.js";
@@ -85,9 +90,17 @@ function OrganizationUsage({ api }: { api: ManagementAPI }) {
         Tokens counted by the service. The monthly limit is for this calendar
         month in UTC; remaining tokens also subtract the Turns that run now.
       </p>
-      {loaded(usage, "usage", (value) => (
-        <MonthLimit usage={value} />
-      ))}
+      {loaded(
+        usage,
+        "usage",
+        (value) => (
+          <MonthLimit usage={value} />
+        ),
+        <>
+          <PendingStats subject="usage" labels={limitLabels} />
+          <div className="usage-bar" aria-hidden="true" />
+        </>,
+      )}
       <UsageReportPanel
         api={api}
         latest={latestMonth(serviceMonth, usage)}
@@ -96,6 +109,17 @@ function OrganizationUsage({ api }: { api: ManagementAPI }) {
       />
     </>
   );
+}
+
+function subjectKey(subject: UsageSubject): string {
+  switch (subject.kind) {
+    case "organization":
+      return "organization";
+    case "settings":
+      return "settings";
+    case "group":
+      return `group ${subject.usageGroupID}`;
+  }
 }
 
 export function UsageScreen({ api }: { api: ManagementAPI }) {
@@ -112,15 +136,17 @@ export function UsageScreen({ api }: { api: ManagementAPI }) {
           <RefreshButton />
         </div>
       </div>
-      {subject.kind === "organization" && <OrganizationUsage api={api} />}
-      {subject.kind === "settings" && <PolicySection api={api} />}
-      {subject.kind === "group" && (
-        <GroupUsage
-          key={subject.usageGroupID}
-          api={api}
-          usageGroupID={subject.usageGroupID}
-        />
-      )}
+      <div className="usage-view" key={subjectKey(subject)}>
+        {subject.kind === "organization" && <OrganizationUsage api={api} />}
+        {subject.kind === "settings" && <PolicySection api={api} />}
+        {subject.kind === "group" && (
+          <GroupUsage
+            key={subject.usageGroupID}
+            api={api}
+            usageGroupID={subject.usageGroupID}
+          />
+        )}
+      </div>
     </section>
   );
 }

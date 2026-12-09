@@ -4,7 +4,12 @@ import { currentMonth } from "./operatorUsageScreen.js";
 import { useRefreshEpoch } from "./refresh.js";
 import { LimitForm } from "./usageGroupForms.js";
 import type { UsageGroup, UsageGroupMonth } from "./usageGroupsAPI.js";
-import { loaded, UsageReportPanel } from "./usageReportPanel.js";
+import {
+  limitLabels,
+  loaded,
+  PendingStats,
+  UsageReportPanel,
+} from "./usageReportPanel.js";
 import { count, usedPercent } from "./usageSums.js";
 
 const sourceNotes: Record<UsageGroup["limitSource"], string> = {
@@ -130,13 +135,22 @@ export function GroupUsage({
         this calendar month in UTC.{held} The service keeps only a keyed hash of
         the ID, so an ID it never saw shows no usage.
       </p>
-      {loaded(state, "usage group", (value) => (
-        <GroupLimit
-          api={api}
-          group={value.group}
-          onSaved={(month) => setState({ kind: "ok", value: month })}
-        />
-      ))}
+      {loaded(
+        state,
+        "usage group",
+        (value) => (
+          <GroupLimit
+            api={api}
+            group={value.group}
+            onSaved={(month) => setState({ kind: "ok", value: month })}
+          />
+        ),
+        <>
+          <PendingStats subject="usage group" labels={limitLabels} />
+          <div className="usage-bar" aria-hidden="true" />
+          <div className="usage-group-limit-row" />
+        </>,
+      )}
       <UsageReportPanel
         api={api}
         latest={latest}

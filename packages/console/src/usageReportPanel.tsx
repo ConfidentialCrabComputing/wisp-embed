@@ -98,7 +98,11 @@ export function loaded<T>(
   outcome: Outcome<T> | undefined,
   subject: string,
   show: (value: T) => ReactElement,
+  pending?: ReactElement,
 ): ReactElement {
+  if (outcome === undefined && pending !== undefined) {
+    return pending;
+  }
   if (outcome === undefined) {
     return <p className="helper-text loading">Loading {subject}…</p>;
   }
@@ -116,6 +120,47 @@ export function loaded<T>(
     <p className="error" role="alert">
       The {subject} could not be loaded.
     </p>
+  );
+}
+
+export const limitLabels = ["Monthly limit", "Used this month", "Remaining"];
+
+/*
+ * Holds the place of stat cards while their values load, with the same
+ * labels and height, so the screen does not jump when the values arrive.
+ */
+export function PendingStats({
+  subject,
+  labels,
+}: {
+  subject: string;
+  labels: string[];
+}) {
+  return (
+    <>
+      <p className="visually-hidden">Loading {subject}…</p>
+      <dl className="stat-grid" aria-hidden="true">
+        {labels.map((label) => (
+          <div className="stat-card" key={label}>
+            <dt>{label}</dt>
+            <dd className="pending">—</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
+function PendingReport() {
+  return (
+    <>
+      <p className="period loading">Loading usage report…</p>
+      <PendingStats
+        subject="report totals"
+        labels={["Tokens", "Dictation", "Est. cost"]}
+      />
+      <div className="usage-chart usage-chart-pending" aria-hidden="true" />
+    </>
   );
 }
 
@@ -267,9 +312,14 @@ export function UsageReportPanel({
         model that is no longer offered, and — when none of its cost is known.
         Dictation is counted in seconds and is not priced.
       </p>
-      {loaded(reportOf(report, subject, period), "usage report", (value) => (
-        <ReportTables lookup={lookup} models={models} report={value} />
-      ))}
+      {loaded(
+        reportOf(report, subject, period),
+        "usage report",
+        (value) => (
+          <ReportTables lookup={lookup} models={models} report={value} />
+        ),
+        <PendingReport />,
+      )}
     </>
   );
 }

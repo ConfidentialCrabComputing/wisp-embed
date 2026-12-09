@@ -8,9 +8,10 @@ import type {
 } from "./managementAPI.js";
 import { currentMonth } from "./operatorUsageScreen.js";
 import { loaded, UsageReportPanel } from "./usageReportPanel.js";
-import { Select } from "./select.js";
-import type { SelectOption } from "./select.js";
-import { UsageGroupView } from "./usageGroupView.js";
+import { PolicySection } from "./usageGroupForms.js";
+import { GroupUsage } from "./usageGroupView.js";
+import { UsageSubjectPicker } from "./usageSubjectPicker.js";
+import type { UsageSubject } from "./usageSubjectPicker.js";
 import { count, usedPercent } from "./usageSums.js";
 
 function MonthLimit({ usage }: { usage: Usage }) {
@@ -55,13 +56,6 @@ function latestMonth(
   return currentMonth();
 }
 
-type UsageView = "organization" | "usageGroup";
-
-const views: SelectOption[] = [
-  { value: "organization", label: "Organization" },
-  { value: "usageGroup", label: "Usage group" },
-];
-
 function OrganizationUsage({ api }: { api: ManagementAPI }) {
   const [usage, setUsage] = useState<Outcome<Usage>>();
   const [serviceMonth, setServiceMonth] = useState<string>();
@@ -105,30 +99,28 @@ function OrganizationUsage({ api }: { api: ManagementAPI }) {
 }
 
 export function UsageScreen({ api }: { api: ManagementAPI }) {
-  const [view, setView] = useState<UsageView>("organization");
+  const [subject, setSubject] = useState<UsageSubject>({
+    kind: "organization",
+  });
   return (
     <section className="single-screen" aria-label="Usage">
       <div className="screen-heading">
         <h1>Usage</h1>
         <div className="month-picker">
           <span>Show</span>
-          <Select
-            label="Show"
-            value={view}
-            options={views}
-            onChange={(value) => {
-              if (value === "usageGroup") {
-                setView("usageGroup");
-              } else {
-                setView("organization");
-              }
-            }}
-          />
+          <UsageSubjectPicker subject={subject} onChange={setSubject} />
           <RefreshButton />
         </div>
       </div>
-      {view === "organization" && <OrganizationUsage api={api} />}
-      {view === "usageGroup" && <UsageGroupView api={api} />}
+      {subject.kind === "organization" && <OrganizationUsage api={api} />}
+      {subject.kind === "settings" && <PolicySection api={api} />}
+      {subject.kind === "group" && (
+        <GroupUsage
+          key={subject.usageGroupID}
+          api={api}
+          usageGroupID={subject.usageGroupID}
+        />
+      )}
     </section>
   );
 }

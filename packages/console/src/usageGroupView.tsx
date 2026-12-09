@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { Field } from "./formField.js";
 import type { ManagementAPI, Outcome, UsagePeriod } from "./managementAPI.js";
 import { currentMonth } from "./operatorUsageScreen.js";
 import { useRefreshEpoch } from "./refresh.js";
-import { LimitForm, PolicySection } from "./usageGroupForms.js";
+import { LimitForm } from "./usageGroupForms.js";
 import type { UsageGroup, UsageGroupMonth } from "./usageGroupsAPI.js";
 import { loaded, UsageReportPanel } from "./usageReportPanel.js";
 import { count, usedPercent } from "./usageSums.js";
 
 const sourceNotes: Record<UsageGroup["limitSource"], string> = {
   group: "This group has its own limit.",
-  default: "This group follows the Organization's default limit.",
+  default: "This group follows the default limit of the usage group settings.",
   none: "No limit applies to this group, only the Organization's.",
 };
 
@@ -21,7 +20,16 @@ function tokens(value: number | null): string {
   return `${count.format(value)} tokens`;
 }
 
-function GroupLimit({ group }: { group: UsageGroup }) {
+function GroupLimit({
+  api,
+  group,
+  onSaved,
+}: {
+  api: ManagementAPI;
+  group: UsageGroup;
+  onSaved: (month: UsageGroupMonth) => void;
+}) {
+  const [editing, setEditing] = useState(false);
   return (
     <>
       <dl className="stat-grid" aria-label="Usage group limit">
@@ -47,22 +55,46 @@ function GroupLimit({ group }: { group: UsageGroup }) {
           />
         </div>
       )}
-      <p className="helper-text">
-        {sourceNotes[group.limitSource]} Remaining tokens also subtract the{" "}
-        {count.format(group.heldTokens)} tokens held by the Turns that run now.
-      </p>
+      <div className="usage-group-limit-row">
+        <p className="helper-text">{sourceNotes[group.limitSource]}</p>
+        {!editing && (
+          <button
+            className="quiet"
+            type="button"
+            onClick={() => setEditing(true)}
+          >
+            Change limit
+          </button>
+        )}
+      </div>
+      {editing && (
+        <LimitForm
+          key={`${group.limitSource} ${group.monthlyTokenLimit}`}
+          api={api}
+          group={group}
+          onSaved={(month) => {
+            setEditing(false);
+            onSaved(month);
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      )}
     </>
   );
 }
 
-function GroupDetail({
+/*
+ * Shows one usage group like the Organization: its limit for this UTC month
+ * with the used, held and remaining tokens, a way to change its own limit,
+ * and its usage report. When the group cannot be read, the report still
+ * covers the current month.
+ */
+export function GroupUsage({
   api,
   usageGroupID,
-  policyVersion,
 }: {
   api: ManagementAPI;
   usageGroupID: string;
-  policyVersion: number;
 }) {
   const [state, setState] = useState<Outcome<UsageGroupMonth>>();
   const epoch = useRefreshEpoch();
@@ -80,25 +112,30 @@ function GroupDetail({
     return () => {
       live = false;
     };
-  }, [api, usageGroupID, epoch, policyVersion]);
+  }, [api, usageGroupID, epoch]);
   let latest: string | undefined;
   if (state?.kind === "ok") {
     latest = state.value.month;
   } else if (state !== undefined) {
     latest = currentMonth();
   }
+  let held = "";
+  if (state?.kind === "ok") {
+    held = ` Remaining tokens also subtract the ${count.format(state.value.group.heldTokens)} tokens held by the Turns that run now.`;
+  }
   return (
-    <div className="usage-group-detail">
+    <>
+      <p className="helper-text">
+        Tokens of this usage group on every Assistant of the Organization, for
+        this calendar month in UTC.{held} The service keeps only a keyed hash of
+        the ID, so an ID it never saw shows no usage.
+      </p>
       {loaded(state, "usage group", (value) => (
-        <>
-          <GroupLimit group={value.group} />
-          <LimitForm
-            key={`${value.group.limitSource} ${value.group.monthlyTokenLimit}`}
-            api={api}
-            group={value.group}
-            onSaved={(month) => setState({ kind: "ok", value: month })}
-          />
-        </>
+        <GroupLimit
+          api={api}
+          group={value.group}
+          onSaved={(month) => setState({ kind: "ok", value: month })}
+        />
       ))}
       <UsageReportPanel
         api={api}
@@ -106,77 +143,6 @@ function GroupDetail({
         subject={`group ${usageGroupID}`}
         load={load}
       />
-    </div>
-  );
-}
-
-function GroupLookup({
-  api,
-  policyVersion,
-}: {
-  api: ManagementAPI;
-  policyVersion: number;
-}) {
-  const [text, setText] = useState("");
-  const [usageGroupID, setUsageGroupID] = useState<string>();
-  return (
-    <section className="usage-group-section">
-      <h2>One group</h2>
-      <p className="helper-text">
-        A usage group gathers the End Users of one account of your product, and
-        its tokens count on every Assistant of the Organization. Write the exact
-        ID your backend gives the group in each Session Token. The service keeps
-        only a keyed hash of it, so it cannot list the groups.
-      </p>
-      <form
-        className="usage-group-form"
-        aria-label="Look up a usage group"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (text !== "") {
-            setUsageGroupID(text);
-          }
-        }}
-      >
-        <Field label="Usage group ID" error={undefined}>
-          <input
-            autoComplete="off"
-            spellCheck={false}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </Field>
-        <div className="actions">
-          <button
-            className="secondary-button"
-            type="submit"
-            disabled={text === ""}
-          >
-            Look up
-          </button>
-        </div>
-      </form>
-      {usageGroupID !== undefined && (
-        <GroupDetail
-          key={usageGroupID}
-          api={api}
-          usageGroupID={usageGroupID}
-          policyVersion={policyVersion}
-        />
-      )}
-    </section>
-  );
-}
-
-export function UsageGroupView({ api }: { api: ManagementAPI }) {
-  const [policyVersion, setPolicyVersion] = useState(0);
-  return (
-    <>
-      <PolicySection
-        api={api}
-        onSaved={() => setPolicyVersion((version) => version + 1)}
-      />
-      <GroupLookup api={api} policyVersion={policyVersion} />
     </>
   );
 }

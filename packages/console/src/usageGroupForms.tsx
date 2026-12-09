@@ -115,13 +115,7 @@ function PolicyForm({
   );
 }
 
-export function PolicySection({
-  api,
-  onSaved,
-}: {
-  api: ManagementAPI;
-  onSaved: () => void;
-}) {
+export function PolicySection({ api }: { api: ManagementAPI }) {
   const [policy, setPolicy] = useState<Outcome<UsageGroupPolicy>>();
   const [saved, setSaved] = useState(false);
   const epoch = useRefreshEpoch();
@@ -138,35 +132,31 @@ export function PolicySection({
     };
   }, [api, epoch]);
   return (
-    <section className="usage-group-rules" aria-label="Rules for every group">
-      <h2>Rules for every group</h2>
-      <div className="usage-group-section">
-        <p className="helper-text">
-          The default limit applies to each group without its own limit, on
-          every Assistant, for the UTC month. A limit of 0 refuses every Turn of
-          the group. Leave it empty for no default limit. Once a usage group is
-          required, the service refuses a Session Token without one, even a
-          token made before. Every approved Member can change these rules.
+    <section className="usage-group-section" aria-label="Usage group settings">
+      <p className="helper-text">
+        The default limit applies to each group without its own limit, on every
+        Assistant, for the UTC month. A limit of 0 refuses every Turn of the
+        group. Leave it empty for no default limit. Once a usage group is
+        required, the service refuses a Session Token without one, even a token
+        made before. Every approved Member can change these rules.
+      </p>
+      {loaded(policy, "rules", (value) => (
+        <PolicyForm
+          key={`${value.defaultMonthlyTokenLimit} ${value.required}`}
+          api={api}
+          policy={value}
+          onSaving={() => setSaved(false)}
+          onSaved={(next) => {
+            setPolicy({ kind: "ok", value: next });
+            setSaved(true);
+          }}
+        />
+      ))}
+      {saved && (
+        <p className="helper-text" role="status">
+          The rules are saved.
         </p>
-        {loaded(policy, "rules", (value) => (
-          <PolicyForm
-            key={`${value.defaultMonthlyTokenLimit} ${value.required}`}
-            api={api}
-            policy={value}
-            onSaving={() => setSaved(false)}
-            onSaved={(next) => {
-              setPolicy({ kind: "ok", value: next });
-              setSaved(true);
-              onSaved();
-            }}
-          />
-        ))}
-        {saved && (
-          <p className="helper-text" role="status">
-            The rules are saved.
-          </p>
-        )}
-      </div>
+      )}
     </section>
   );
 }
@@ -175,10 +165,12 @@ export function LimitForm({
   api,
   group,
   onSaved,
+  onCancel,
 }: {
   api: ManagementAPI;
   group: UsageGroup;
   onSaved: (month: UsageGroupMonth) => void;
+  onCancel: () => void;
 }) {
   let own: number | null = null;
   if (group.limitSource === "group") {
@@ -237,6 +229,14 @@ export function LimitForm({
             Use the default
           </button>
         )}
+        <button
+          className="quiet"
+          type="button"
+          disabled={saving}
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
       </div>
     </form>
   );

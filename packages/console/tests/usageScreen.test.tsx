@@ -657,18 +657,51 @@ describe("the usage screen", () => {
     expect(screen.queryByText("Deleted Assistant")).toBeNull();
   });
 
-  it("shows the Organization or one usage group, as chosen in Show", async () => {
-    renderScreen(usageService());
+  it("shows the Organization, the usage group settings or one usage group, as chosen in Show", async () => {
+    renderScreen(
+      usageService(report, (request) => {
+        if (request.path === "/v1/usage-groups/policy") {
+          return json(200, { defaultMonthlyTokenLimit: null, required: false });
+        }
+        if (request.path.startsWith("/v1/usage-groups/")) {
+          return json(404, { error: "routeNotFound" });
+        }
+        return undefined;
+      }),
+    );
     await screen.findByLabelText("Organization limit");
-    fireEvent.click(screen.getByRole("combobox", { name: "Show" }));
-    fireEvent.click(screen.getByRole("option", { name: "Usage group" }));
-    expect(await screen.findByLabelText("Usage group ID")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(document.activeElement).toBe(
+      screen.getByLabelText("Usage group ID"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Usage group settings" }),
+    );
+    expect(
+      await screen.findByLabelText("Default monthly limit per group (tokens)"),
+    ).toBeTruthy();
     expect(screen.queryByLabelText("Organization limit")).toBeNull();
-    expect(screen.getByText("Rules for every group")).toBeTruthy();
-    fireEvent.click(screen.getByRole("combobox", { name: "Show" }));
-    fireEvent.click(screen.getByRole("option", { name: "Organization" }));
-    expect(await screen.findByLabelText("Organization limit")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    const field = screen.getByLabelText("Usage group ID");
+    fireEvent.submit(field);
+    expect(screen.getByLabelText("Usage group ID")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "account-7" } });
+    fireEvent.submit(field);
     expect(screen.queryByLabelText("Usage group ID")).toBeNull();
+    expect(screen.getByRole("button", { name: "Show" }).textContent).toBe(
+      "Group: account-7",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(
+      (screen.getByLabelText("Usage group ID") as HTMLInputElement).value,
+    ).toBe("account-7");
+    fireEvent.keyDown(screen.getByLabelText("Usage group ID"), {
+      key: "Escape",
+    });
+    expect(screen.queryByLabelText("Usage group ID")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    fireEvent.click(screen.getByRole("button", { name: "Organization" }));
+    expect(await screen.findByLabelText("Organization limit")).toBeTruthy();
   });
 
   it("says when there is no usage in the month", async () => {

@@ -307,24 +307,15 @@
 .chart-tooltip dt {
   color: #6b6965;
 }
-.usage-group-section,
-.usage-group-detail {
+.usage-group-section {
   display: grid;
   gap: 16px;
 }
-.usage-group-detail {
-  gap: 24px;
-}
-.usage-group-rules {
-  border: 1px solid #e4e3df;
-  border-radius: 16px;
-  display: grid;
+.usage-group-limit-row {
+  align-items: center;
+  display: flex;
   gap: 16px;
-  padding: 24px;
-}
-.usage-group-rules h2,
-.usage-group-section h2 {
-  margin: 0;
+  justify-content: space-between;
 }
 .usage-group-form {
   align-items: end;

@@ -3,7 +3,7 @@ import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
 import { afterEach, describe, expect, it } from "vitest";
 import { createManagementAPI } from "../src/managementAPI.js";
 import type { UsageGroup, UsageGroupPolicy } from "../src/usageGroupsAPI.js";
-import { UsageGroupView } from "../src/usageGroupView.js";
+import { UsageScreen } from "../src/usageScreen.js";
 import { assistant, deferred, fakeClient, json, models } from "./fixtures.js";
 import type { Answer, FakeClient } from "./fixtures.js";
 
@@ -58,22 +58,35 @@ function groupService(override: Handler = () => undefined): FakeClient {
 }
 
 function renderScreen(client: FakeClient) {
-  return render(<UsageGroupView api={createManagementAPI(client)} />);
+  return render(<UsageScreen api={createManagementAPI(client)} />);
 }
 
 function lookUp(usageGroupID: string): void {
-  fireEvent.change(screen.getByLabelText("Usage group ID"), { target: { value: usageGroupID } });
-  fireEvent.click(screen.getByRole("button", { name: "Look up" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show" }));
+  const field = screen.getByLabelText("Usage group ID");
+  fireEvent.change(field, { target: { value: usageGroupID } });
+  fireEvent.submit(field);
+}
+
+function openSettings(): void {
+  fireEvent.click(screen.getByRole("button", { name: "Show" }));
+  fireEvent.click(screen.getByRole("button", { name: "Usage group settings" }));
+}
+
+async function changeLimit(): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole("button", { name: "Change limit" }));
+  return screen.getByLabelText("Own monthly limit (tokens)");
 }
 
 function sent(client: FakeClient, path: string) {
   return client.requests.filter((request) => request.path === path).map(({ method, body }) => ({ method, body }));
 }
 
-describe("the usage group view", () => {
+describe("the usage groups on the Usage screen", () => {
   it("saves the rules for every group: an empty default is no limit, and a wrong number is not sent", async () => {
     const client = groupService();
     renderScreen(client);
+    openSettings();
     const limit = await screen.findByLabelText("Default monthly limit per group (tokens)");
     expect((limit as HTMLInputElement).value).toBe("1000");
     fireEvent.change(limit, { target: { value: "-5" } });
@@ -98,7 +111,9 @@ describe("the usage group view", () => {
     expect(within(limit).getByText("1,000 tokens")).toBeTruthy();
     expect(within(limit).getByText("300 tokens")).toBeTruthy();
     expect(within(limit).getByText("650 tokens")).toBeTruthy();
-    expect(screen.getByText(/follows the Organization's default limit\. Remaining tokens also subtract the 50 tokens/)).toBeTruthy();
+    expect(screen.getByText("This group follows the default limit of the usage group settings.")).toBeTruthy();
+    expect(screen.getByText(/Remaining tokens also subtract the 50 tokens/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show" }).textContent).toBe("Group:  Cabinet Dupont ");
     const table = await screen.findByRole("table", { name: "Usage per Assistant" });
     expect(await within(table).findByText("1,200")).toBeTruthy();
     expect(sent(client, "/v1/usage-groups/read")).toEqual([{ method: "POST", body: { usageGroupIDs: [" Cabinet Dupont "] } }]);
@@ -109,7 +124,7 @@ describe("the usage group view", () => {
     const client = groupService();
     renderScreen(client);
     lookUp("cabinet-a");
-    const own = await screen.findByLabelText("Own monthly limit (tokens)");
+    const own = await changeLimit();
     expect(screen.queryByRole("button", { name: "Use the default" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save limit" }));
     expect(await screen.findByText("Write a whole number of tokens, 0 or more.")).toBeTruthy();
@@ -117,8 +132,10 @@ describe("the usage group view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save limit" }));
     await screen.findByText("This group has its own limit.", { exact: false });
     expect(within(screen.getByLabelText("Usage group limit")).getByText("5,000 tokens")).toBeTruthy();
+    expect(screen.queryByLabelText("Own monthly limit (tokens)")).toBeNull();
+    await changeLimit();
     fireEvent.click(screen.getByRole("button", { name: "Use the default" }));
-    await screen.findByText("This group follows the Organization's default limit.", { exact: false });
+    await screen.findByText("This group follows the default limit of the usage group settings.");
     expect(sent(client, "/v1/usage-groups/limit")).toEqual([
       { method: "PUT", body: { usageGroupID: "cabinet-a", monthlyTokenLimit: 5_000 } },
       { method: "PUT", body: { usageGroupID: "cabinet-a", monthlyTokenLimit: null } },
@@ -146,12 +163,12 @@ describe("the usage group view", () => {
     await new Promise((settled) => setTimeout(settled, 20));
     expect(screen.queryByText("999 tokens")).toBeNull();
     expect(within(screen.getByLabelText("Usage group limit")).getByText("300 tokens")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Own monthly limit (tokens)"), { target: { value: "7" } });
+    fireEvent.change(await changeLimit(), { target: { value: "7" } });
     fireEvent.click(screen.getByRole("button", { name: "Save limit" }));
     expect(await screen.findByText("Too big")).toBeTruthy();
   });
 
-  it("reads the group again after the rules are saved, so it shows the new default", async () => {
+  it("shows a group with the new default once the rules are saved", async () => {
     let defaultLimit = 1_000;
     const client = groupService((request) => {
       if (request.path === "/v1/usage-groups/policy" && request.method === "PUT") {
@@ -167,10 +184,12 @@ describe("the usage group view", () => {
     lookUp("cabinet-a");
     const limit = await screen.findByLabelText("Usage group limit");
     expect(within(limit).getByText("1,000 tokens")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Default monthly limit per group (tokens)"), { target: { value: "4000" } });
+    openSettings();
+    fireEvent.change(await screen.findByLabelText("Default monthly limit per group (tokens)"), { target: { value: "4000" } });
     fireEvent.click(screen.getByRole("button", { name: "Save rules" }));
-    expect(await within(screen.getByLabelText("Usage group limit")).findByText("4,000 tokens")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("The rules are saved.");
+    expect((await screen.findByRole("status")).textContent).toBe("The rules are saved.");
+    lookUp("cabinet-a");
+    expect(await within(await screen.findByLabelText("Usage group limit")).findByText("4,000 tokens")).toBeTruthy();
   });
 
   it("still loads the usage report of the current month when the group read fails", async () => {
@@ -199,6 +218,7 @@ describe("the usage group view", () => {
       return undefined;
     });
     renderScreen(client);
+    openSettings();
     const limit = await screen.findByLabelText("Default monthly limit per group (tokens)");
     fireEvent.change(limit, { target: { value: "2000" } });
     fireEvent.click(screen.getByRole("button", { name: "Save rules" }));
@@ -216,6 +236,7 @@ describe("the usage group view", () => {
       }
       return undefined;
     }));
+    openSettings();
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 });

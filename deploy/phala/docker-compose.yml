@@ -45,6 +45,9 @@ services:
       - MEMBER_JWKS_URL=https://clerk.auth.usewisp.io/.well-known/jwks.json
       - MEMBER_JWT_AUDIENCE=wisp-embed-console
       - CONSOLE_ORIGINS=https://embed.usewisp.io
+      # The Console Copilot: an Assistant of Wisp's own Organization.
+      - COPILOT_ORGANIZATION_ID=eb9b1ee0-1ce0-4685-b332-5d79e8b2a71b
+      - COPILOT_ASSISTANT_ID=6d3b6322-32a4-4be1-bfaf-b1851a9bf762
       # The Clerk Organization "Wisp Embed Operators": its Members reach the
       # operator routes from the Console.
       - OPERATOR_CLERK_ORGANIZATION_ID=org_3My95fweCfUmRWogtuaeONEbUCl

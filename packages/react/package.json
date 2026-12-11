@@ -96,8 +96,35 @@
     },
     "typesVersions": {
       "*": {
-        "*": [
-          "dist/*"
+        "conversationProvider": [
+          "dist/conversationProvider.d.ts"
+        ],
+        "conversationStatus": [
+          "dist/conversationStatus.d.ts"
+        ],
+        "useConversation": [
+          "dist/useConversation.d.ts"
+        ],
+        "useConversationStatus": [
+          "dist/useConversationStatus.d.ts"
+        ],
+        "useConversationControls": [
+          "dist/useConversationControls.d.ts"
+        ],
+        "useConversationClientTool": [
+          "dist/useConversationClientTool.d.ts"
+        ],
+        "useDictation": [
+          "dist/useDictation.d.ts"
+        ],
+        "conversationStore": [
+          "dist/conversationStore.d.ts"
+        ],
+        "conversationController": [
+          "dist/conversationController.d.ts"
+        ],
+        "conversationTypes": [
+          "dist/conversationTypes.d.ts"
         ]
       }
     }

@@ -151,8 +151,74 @@
     },
     "typesVersions": {
       "*": {
-        "*": [
-          "dist/*"
+        "turn": [
+          "dist/turn.d.ts"
+        ],
+        "sse": [
+          "dist/sse.d.ts"
+        ],
+        "sessionToken": [
+          "dist/sessionToken.d.ts"
+        ],
+        "conversation": [
+          "dist/conversation.d.ts"
+        ],
+        "toolResult": [
+          "dist/toolResult.d.ts"
+        ],
+        "contextualUpdate": [
+          "dist/contextualUpdate.d.ts"
+        ],
+        "image": [
+          "dist/image.d.ts"
+        ],
+        "document": [
+          "dist/document.d.ts"
+        ],
+        "capabilities": [
+          "dist/capabilities.d.ts"
+        ],
+        "dictation": [
+          "dist/dictation.d.ts"
+        ],
+        "imageHeader": [
+          "dist/imageHeader.d.ts"
+        ],
+        "channelConstants": [
+          "dist/channelConstants.d.ts"
+        ],
+        "channelBytes": [
+          "dist/channelBytes.d.ts"
+        ],
+        "channelKeys": [
+          "dist/channelKeys.d.ts"
+        ],
+        "channelSeal": [
+          "dist/channelSeal.d.ts"
+        ],
+        "channelFrames": [
+          "dist/channelFrames.d.ts"
+        ],
+        "channelRetryAfter": [
+          "dist/channelRetryAfter.d.ts"
+        ],
+        "tdxReportData": [
+          "dist/tdxReportData.d.ts"
+        ],
+        "enrollment": [
+          "dist/enrollment.d.ts"
+        ],
+        "keyApproval": [
+          "dist/keyApproval.d.ts"
+        ],
+        "onboarding": [
+          "dist/onboarding.d.ts"
+        ],
+        "passkeys": [
+          "dist/passkeys.d.ts"
+        ],
+        "documentKind": [
+          "dist/documentKind.d.ts"
         ]
       }
     }

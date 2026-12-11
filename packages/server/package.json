@@ -65,8 +65,23 @@
     },
     "typesVersions": {
       "*": {
-        "*": [
-          "dist/*"
+        "serverClient": [
+          "dist/serverClient.d.ts"
+        ],
+        "enrollment": [
+          "dist/enrollment.d.ts"
+        ],
+        "keyApproval": [
+          "dist/keyApproval.d.ts"
+        ],
+        "passkeys": [
+          "dist/passkeys.d.ts"
+        ],
+        "signedRequests": [
+          "dist/signedRequests.d.ts"
+        ],
+        "onboarding": [
+          "dist/onboarding.d.ts"
         ]
       }
     }

@@ -148,6 +148,13 @@
         "types": "./dist/documentKind.d.ts",
         "default": "./dist/documentKind.js"
       }
+    },
+    "typesVersions": {
+      "*": {
+        "*": [
+          "dist/*"
+        ]
+      }
     }
   }
 }

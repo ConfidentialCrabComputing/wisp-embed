@@ -99,6 +99,13 @@
         "types": "./dist/managementClient.d.ts",
         "default": "./dist/managementClient.js"
       }
+    },
+    "typesVersions": {
+      "*": {
+        "*": [
+          "dist/*"
+        ]
+      }
     }
   }
 }

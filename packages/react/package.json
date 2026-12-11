@@ -93,6 +93,13 @@
         "types": "./dist/conversationTypes.d.ts",
         "default": "./dist/conversationTypes.js"
       }
+    },
+    "typesVersions": {
+      "*": {
+        "*": [
+          "dist/*"
+        ]
+      }
     }
   }
 }

@@ -62,6 +62,13 @@
         "types": "./dist/onboarding.d.ts",
         "default": "./dist/onboarding.js"
       }
+    },
+    "typesVersions": {
+      "*": {
+        "*": [
+          "dist/*"
+        ]
+      }
     }
   },
   "bin": {

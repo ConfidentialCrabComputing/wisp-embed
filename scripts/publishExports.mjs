@@ -19,7 +19,10 @@ for (const name of packages) {
   const exportsMap = Object.fromEntries(
     Object.entries(manifest.exports).map(([key, target]) => [key, publishTarget(target)]),
   );
-  manifest.publishConfig = { access: "public", exports: exportsMap };
+  const typesMap = Object.fromEntries(
+    Object.entries(exportsMap).map(([key, target]) => [key.slice(2), [target.types.slice(2)]]),
+  );
+  manifest.publishConfig = { access: "public", exports: exportsMap, typesVersions: { "*": typesMap } };
   const next = JSON.stringify(manifest, null, 2) + "\n";
   if (next === original) continue;
   if (checkOnly) {

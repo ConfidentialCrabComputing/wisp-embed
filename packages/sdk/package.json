@@ -99,6 +99,49 @@
         "types": "./dist/managementClient.d.ts",
         "default": "./dist/managementClient.js"
       }
+    },
+    "typesVersions": {
+      "*": {
+        "client": [
+          "dist/client.d.ts"
+        ],
+        "dictation": [
+          "dist/dictation.d.ts"
+        ],
+        "conversation": [
+          "dist/conversation.d.ts"
+        ],
+        "turnStream": [
+          "dist/turnStream.d.ts"
+        ],
+        "toolRound": [
+          "dist/toolRound.d.ts"
+        ],
+        "messageImages": [
+          "dist/messageImages.d.ts"
+        ],
+        "messageDocuments": [
+          "dist/messageDocuments.d.ts"
+        ],
+        "channel": [
+          "dist/channel.d.ts"
+        ],
+        "channelFailure": [
+          "dist/channelFailure.d.ts"
+        ],
+        "channelHandshake": [
+          "dist/channelHandshake.d.ts"
+        ],
+        "clientStatus": [
+          "dist/clientStatus.d.ts"
+        ],
+        "transport": [
+          "dist/transport.d.ts"
+        ],
+        "managementClient": [
+          "dist/managementClient.d.ts"
+        ]
+      }
     }
   }
 }

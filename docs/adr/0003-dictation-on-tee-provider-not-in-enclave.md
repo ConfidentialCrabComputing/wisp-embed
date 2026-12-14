@@ -13,3 +13,5 @@ Speech to text is sent through wisp-proxy to a transcription model served in a T
 - wisp-proxy gains a transcription route, provider attestation for it (on RedPill, a per-response receipt) and per-second metering.
 - An Assistant only turns dictation on or off. The model is one setting of the service, chosen by the dictation evaluation.
 - Dictation depends on the provider being up; there is no fallback provider in v1.
+
+Amended by ADR 0005: an Assistant can also turn realtime dictation on, for measured languages only, with a fallback to clip dictation.

@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
-import { maxSessionSeconds, startDemoServer } from "../../realtime-demo/server.js";
+import { startDemoServer } from "../../realtime-demo/server.js";
 import type { DemoServer } from "../../realtime-demo/server.js";
 import { classifyTinfoilError } from "../../src/realtime/tinfoil.js";
 import { fakeConnection, fakeSocket } from "./helpers/fakeRealtime.js";
 import type { Behaviour, FakeSocket } from "./helpers/fakeRealtime.js";
 
 let demo: DemoServer | undefined;
+const maxSessionSeconds = 120;
 
 afterEach(async () => {
   await demo?.close();
@@ -15,7 +16,7 @@ afterEach(async () => {
 
 async function start(behaviour: Behaviour = "transcribe") {
   const connection = fakeConnection(() => fakeSocket("Create a payment link.", behaviour));
-  demo = await startDemoServer({ port: 0, token: "secret", model: "voxtral", connection, classifyError: classifyTinfoilError, now: () => performance.now(), sessionMarginMs: 1000 });
+  demo = await startDemoServer({ port: 0, token: "secret", model: "voxtral", connection, classifyError: classifyTinfoilError, now: () => performance.now(), sessionMarginMs: 1000, maxSessionSeconds });
   const url = new URL(demo.url);
   return { url, connection, origin: url.origin, ws: `ws://${url.host}/ws?token=secret` };
 }

@@ -129,6 +129,13 @@ describe("the Tinfoil connection", () => {
     expect(mocks.createRealtimeWebSocket.mock.calls[0]?.[1]).toEqual({ model: "voxtral-mini-4b-realtime" });
   });
 
+  it("classifies a socket that fails to open", async () => {
+    mocks.routerCreate.mockResolvedValue({ currentVerification: () => report, reverify: async () => report, close: async () => undefined });
+    mocks.createRealtimeWebSocket.mockRejectedValue(new mocks.AttestationError("certificate changed"));
+    const connection = await connectTinfoil(settings);
+    await expect(connection.open()).rejects.toMatchObject({ kind: "verification" });
+  });
+
   it("pins an enclave to a repository and closes it", async () => {
     const close = vi.fn(async () => undefined);
     mocks.enclaveCreate.mockResolvedValue({ close });

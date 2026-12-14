@@ -15,8 +15,6 @@ import { classifyTinfoilError, connectTinfoil } from "../src/realtime/tinfoil.js
 import type { TinfoilConnection } from "../src/realtime/tinfoil.js";
 import { demoPage } from "./page.js";
 
-export const maxSessionSeconds = 120;
-
 const maxChunkBytes = pcmBytesPerSecond;
 
 export interface DemoSettings {
@@ -27,6 +25,7 @@ export interface DemoSettings {
   classifyError: (error: unknown) => RealtimeErrorKind;
   now: () => number;
   sessionMarginMs: number;
+  maxSessionSeconds: number;
 }
 
 export interface DemoServer {
@@ -77,11 +76,11 @@ function allowed(request: IncomingMessage, settings: DemoSettings, origin: strin
 
 /*
  * Serves the local test page and bridges its microphone to one realtime
- * session at a time across every tab. Only 127.0.0.1 is bound; every request needs the
- * launch token and this host, and the WebSocket also this page's Origin, so
- * another site cannot drive it. A session ends at stop, at 120 seconds of
- * audio, or at its deadline; binary messages must be whole 16-bit samples of
- * at most one second. Nothing is stored.
+ * session at a time across every tab. Only 127.0.0.1 is bound; every request
+ * needs the launch token and this host, and the WebSocket also this page's
+ * Origin, so another site cannot drive it. A session ends at stop, at
+ * maxSessionSeconds of audio, or at its deadline; binary messages must be
+ * whole 16-bit samples of at most one second. Nothing is stored.
  */
 export async function startDemoServer(settings: DemoSettings): Promise<DemoServer> {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: maxChunkBytes });
@@ -137,7 +136,7 @@ function bridge(browser: WebSocket, settings: DemoSettings, state: { active: boo
       const opened = await settings.connection.open();
       const result = await runSession(opened.socket, audio, {
         model: settings.model,
-        timeoutMs: maxSessionSeconds * 1000 + settings.sessionMarginMs,
+        timeoutMs: settings.maxSessionSeconds * 1000 + settings.sessionMarginMs,
         now: settings.now,
         startedAt: opened.invokedAt,
         classifyError: settings.classifyError,
@@ -164,7 +163,7 @@ function bridge(browser: WebSocket, settings: DemoSettings, state: { active: boo
       }
       bytes += chunk.length;
       queue.push(chunk);
-      if (bytes >= maxSessionSeconds * pcmBytesPerSecond) {
+      if (bytes >= settings.maxSessionSeconds * pcmBytesPerSecond) {
         queue.end();
       }
       return;
@@ -185,6 +184,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { preregistration } = loadRealtimePreregistration(path.join(import.meta.dirname, "..", "preregistration-realtime.json"));
   const now = () => performance.now();
   const connection = await connectTinfoil({ apiKey, model: preregistration.model, routerRepo: preregistration.routerRepo, now });
-  const demo = await startDemoServer({ port: Number(process.env.DEMO_PORT ?? 4318), token: randomBytes(16).toString("hex"), model: preregistration.model, connection, classifyError: classifyTinfoilError, now, sessionMarginMs: preregistration.sessionMarginMs });
+  const demo = await startDemoServer({ port: Number(process.env.DEMO_PORT ?? 4318), token: randomBytes(16).toString("hex"), model: preregistration.model, connection, classifyError: classifyTinfoilError, now, sessionMarginMs: preregistration.sessionMarginMs, maxSessionSeconds: 120 });
   console.log(`Verified ${connection.verification.configRepo} ${connection.verification.codeTag ?? ""} on ${connection.verification.host}.\nOpen ${demo.url} in Chrome. Ctrl-C to stop.`);
 }

@@ -43,6 +43,8 @@ export const realtimeManifestSchema = z.object({
 
 const comparatorManifestSchema = z.object({ label: z.string(), model: z.string(), datasetHash: z.string(), reps: z.number().int().positive(), normalizationVersion: z.number().int(), synthetic: z.boolean() }).loose();
 
+const comparatorErrorSchema = z.object({ phase: z.string(), clipID: z.string() }).loose();
+
 const comparatorSampleSchema = z.object({ kind: z.string(), language: z.string(), rep: z.number().int(), errors: z.number().int(), referenceLength: z.number().int() }).loose();
 
 export type RealtimeManifest = z.infer<typeof realtimeManifestSchema>;
@@ -100,6 +102,10 @@ export function decideRealtime(realtimeDirectory: string, comparatorDirectory: s
   const summary = summarizeRealtime(samples, errors, manifest.reps, manifest.planned, rules.bands);
   const comparatorRate = (language: string) => spread(Array.from({ length: comparator.reps }, (_, rep) => pooledRate(comparatorSamples.filter((sample) => sample.rep === rep && sample.language === language)))).mean;
   const reasons: string[] = [];
+  const comparatorFailures = lines(path.join(comparatorDirectory, "errors.jsonl"), comparatorErrorSchema).filter((error) => error.phase === "accuracy");
+  if (comparatorFailures.length > 0) {
+    reasons.push(`the comparator run lacks ${comparatorFailures.length} accuracy samples, so its rates are not comparable`);
+  }
   if (comparator.model !== rules.comparator) {
     reasons.push(`the comparator run is ${comparator.model}, not ${rules.comparator}`);
   }

@@ -83,6 +83,7 @@ export function summarizeRealtime(samples: RealtimeSample[], errors: RealtimeRun
   const latency = samples.filter((sample) => sample.kind === "latency");
   const extra = samples.filter((sample) => sample.kind === "extra");
   const extraLanguages = [...new Set(extra.map((sample) => sample.language))].sort();
+  const decisive = errors.filter((error) => error.kind === "accuracy" || error.kind === "latency");
   return {
     languages: languageSummaries,
     overallWer: spread(byRep((sample) => sample.language !== "none" && !usesCharacters(sample.language))),
@@ -92,7 +93,13 @@ export function summarizeRealtime(samples: RealtimeSample[], errors: RealtimeRun
       connect: percentiles(latency.map((sample) => sample.connectMs)),
       firstDelta: percentiles(latency.flatMap((sample) => sample.firstDeltaMs ?? [])),
     },
-    failures: { count: errors.filter((error) => error.kind !== "warmup").length, planned, byKind: Object.fromEntries([...new Set(errors.map((error) => error.errorKind))].map((kind) => [kind, errors.filter((error) => error.errorKind === kind).length])) },
+    failures: {
+      count: decisive.length,
+      planned,
+      byKind: Object.fromEntries([...new Set(decisive.map((error) => error.errorKind))].map((kind) => [kind, decisive.filter((error) => error.errorKind === kind).length])),
+      warmups: errors.filter((error) => error.kind === "warmup").length,
+      extra: errors.filter((error) => error.kind === "extra").length,
+    },
     extra: Object.fromEntries(
       extraLanguages.map((language) => {
         const matching = extra.filter((sample) => sample.language === language);

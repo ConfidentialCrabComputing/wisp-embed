@@ -12,6 +12,7 @@ export interface RunShape {
   ruRate?: number;
   endToDoneMs?: number;
   failures?: number;
+  extraFailures?: number;
   dirty?: boolean;
   datasetHash?: string;
   latencySamples?: number;
@@ -45,17 +46,20 @@ export function realtimeRun(rules: RealtimePreregistration, preregistrationHash:
   for (let run = 0; run < (shape.latencySamples ?? 2 * rules.latencyRuns); run += 1) {
     samples.push(sample({ kind: "latency", index: run, endToDoneMs: shape.endToDoneMs ?? 500 }));
   }
-  const errors: RealtimeRunError[] = Array.from({ length: shape.failures ?? 0 }, (_, index) => ({ clipID: "c", kind: "accuracy", index, errorKind: "timeout", message: "" }));
+  const errors: RealtimeRunError[] = [
+    ...Array.from({ length: shape.failures ?? 0 }, (_, index): RealtimeRunError => ({ clipID: "c", kind: "accuracy", index, errorKind: "timeout", message: "" })),
+    ...Array.from({ length: shape.extraFailures ?? 0 }, (_, index): RealtimeRunError => ({ clipID: "vi-1", kind: "extra", index, errorKind: "timeout", message: "" })),
+  ];
   writeFileSync(path.join(directory, "manifest.json"), JSON.stringify({ ...manifest, baseDatasetHash: shape.datasetHash ?? "base" }));
   writeFileSync(path.join(directory, "samples.jsonl"), jsonl(samples));
   writeFileSync(path.join(directory, "errors.jsonl"), jsonl(errors));
   return directory;
 }
 
-export function whisperRun(rate = 0.08, model = "whisper"): string {
+export function whisperRun(rate = 0.08, model = "whisper", failures = 0): string {
   const directory = mkdtempSync(path.join(tmpdir(), "whisper-run-"));
   writeFileSync(path.join(directory, "manifest.json"), JSON.stringify({ label: "whisper-test", model, datasetHash: "base", reps: 1, normalizationVersion: 1, synthetic: true }));
   writeFileSync(path.join(directory, "samples.jsonl"), jsonl([...languages.map((language) => ({ kind: "accuracy", language, rep: 0, errors: Math.round(rate * 100), referenceLength: 100 })), { kind: "latency", language: "en", rep: 0, errors: 0, referenceLength: 0 }]));
-  writeFileSync(path.join(directory, "errors.jsonl"), "");
+  writeFileSync(path.join(directory, "errors.jsonl"), jsonl(Array.from({ length: failures }, (_, index) => ({ clipID: "ja-1-sarah.webm", phase: "accuracy", index, errorKind: "server", message: "" }))));
   return directory;
 }

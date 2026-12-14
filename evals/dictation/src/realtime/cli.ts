@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -56,6 +56,7 @@ async function probe(argv: string[], context: RealtimeContext): Promise<number> 
   const label = labelOf(values.label, "probe");
   const directory = values.out ?? path.join(context.packageRoot, "results", label);
   const speech = await context.decode(path.join(context.packageRoot, "data", "clips", probeClip));
+  reserveResults(directory, { label, createdAt: new Date().toISOString(), gitCommit: gitCommit(context.packageRoot) });
   let host = "inference.tinfoil.sh";
   const report = await runProbe(
     {
@@ -72,8 +73,7 @@ async function probe(argv: string[], context: RealtimeContext): Promise<number> 
     { model: preregistration.model, routerRepo: preregistration.routerRepo, chunkMs: preregistration.chunkMs, idleBoundMs: preregistration.missingFinalIdleMs, timeoutMs: preregistration.sessionMarginMs },
   );
   const runtime = runtimeOf(context);
-  reserveResults(directory, { label, createdAt: new Date().toISOString(), runtime, gitCommit: gitCommit(context.packageRoot) });
-  writeFileSync(path.join(directory, "probe.json"), JSON.stringify(report, null, 2) + "\n");
+  writeFileSync(path.join(directory, "probe.json"), JSON.stringify({ runtime, ...report }, null, 2) + "\n");
   const markdown = probeMarkdown(label, report, runtime);
   writeFileSync(path.join(directory, "probe.md"), markdown);
   context.print(markdown);
@@ -95,19 +95,16 @@ async function run(argv: string[], context: RealtimeContext): Promise<number> {
   }
   const label = labelOf(values.label, "voxtral-realtime");
   const directory = values.out ?? path.join(context.packageRoot, "results", label);
-  const connection = await context.connect(apiKey, preregistration.model, preregistration.routerRepo);
   const planned = plannedSessions(base, extra?.manifest, preregistration);
   let extraHash: string | null = null;
   if (extra) {
     extraHash = extraDatasetHash(extra.manifest, extra.directory);
   }
-  const manifest: RealtimeManifest = {
+  const measured: Omit<RealtimeManifest, "verification" | "verifyMs"> = {
     label,
     createdAt: new Date().toISOString(),
     model: preregistration.model,
     routerRepo: preregistration.routerRepo,
-    verification: connection.verification,
-    verifyMs: Math.round(connection.verifyMs),
     chunkMs: preregistration.chunkMs,
     reps: preregistration.reps,
     latencyRuns: preregistration.latencyRuns,
@@ -123,8 +120,13 @@ async function run(argv: string[], context: RealtimeContext): Promise<number> {
     runtime: runtimeOf(context),
     synthetic: isSynthetic(base),
   };
-  reserveResults(directory, manifest);
+  if (existsSync(directory)) {
+    throw new Error(`${directory} already exists; results are never overwritten`);
+  }
+  const connection = await context.connect(apiKey, preregistration.model, preregistration.routerRepo);
+  const manifest: RealtimeManifest = { ...measured, verification: connection.verification, verifyMs: Math.round(connection.verifyMs) };
   try {
+    reserveResults(directory, manifest);
     const result = await runRealtime({
       base,
       baseDirectory,

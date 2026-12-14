@@ -102,7 +102,11 @@ describe("the realtime summary", () => {
         sample({ kind: "latency", endToDoneMs: 900, firstDeltaMs: null }),
         sample({ kind: "extra", language: "pl", errors: 3, errorRate: 1.5, normalizedHypothesis: "x" }),
       ],
-      [{ clipID: "c", kind: "warmup", index: -1, errorKind: "timeout", message: "" }, { clipID: "c", kind: "accuracy", index: 0, errorKind: "upstreamClosed", message: "" }],
+      [
+        { clipID: "c", kind: "warmup", index: -1, errorKind: "timeout", message: "" },
+        { clipID: "c", kind: "accuracy", index: 0, errorKind: "upstreamClosed", message: "" },
+        { clipID: "pl-1", kind: "extra", index: 0, errorKind: "timeout", message: "" },
+      ],
       1,
       20,
       rules.bands,
@@ -114,7 +118,7 @@ describe("the realtime summary", () => {
     expect(summary.hallucinations).toEqual({ count: 1, samples: 1, clipIDs: ["noise"] });
     expect(summary.latency.endToDone).toEqual({ samples: 2, p50: 400, p95: 900 });
     expect(summary.latency.firstDelta.samples).toBe(1);
-    expect(summary.failures).toEqual({ count: 1, planned: 20, byKind: { timeout: 1, upstreamClosed: 1 } });
+    expect(summary.failures).toEqual({ count: 1, planned: 20, byKind: { upstreamClosed: 1 }, warmups: 1, extra: 1 });
     expect(summary.extra.pl).toEqual({ samples: 1, rate: 1.5, bands: { empty: 0, correct: 0, partial: 0, garbage: 1 } });
   });
 });

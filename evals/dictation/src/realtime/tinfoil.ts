@@ -107,7 +107,9 @@ export async function connectTinfoil(settings: TinfoilSettings): Promise<Tinfoil
     verifyMs,
     open: async () => {
       const invokedAt = settings.now();
-      const session = await createRealtimeWebSocket(client, { model: settings.model });
+      const session = await createRealtimeWebSocket(client, { model: settings.model }).catch((error: unknown) => {
+        throw new RealtimeError(classifyTinfoilError(error), `The realtime socket did not open: ${String(error)}`);
+      });
       session.on("error", () => undefined);
       const ws = session.socket;
       const openedAt = new Promise<number>((resolve, reject) => {

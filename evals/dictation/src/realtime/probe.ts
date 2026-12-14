@@ -1,7 +1,7 @@
 import { observe } from "./observedSocket.js";
 import type { CloseRecord, Observed } from "./observedSocket.js";
 import type { Clock } from "./pcm.js";
-import { pacedChunks, pcmChunks } from "./pcm.js";
+import { pacedChunks, pcmBytesPerSecond, pcmChunks } from "./pcm.js";
 import { RealtimeError, runSession } from "./protocol.js";
 import type { RouterVerification, TinfoilConnection } from "./tinfoil.js";
 
@@ -100,13 +100,17 @@ export async function runProbe(dependencies: ProbeDependencies, settings: ProbeS
   const startedAt = clock.now();
   const connection = await dependencies.connect(settings.routerRepo);
   const coldVerifyMs = Math.round(clock.now() - startedAt);
-  const speechMs = (dependencies.speech.length / 32000) * 1000;
+  const speechMs = (dependencies.speech.length / pcmBytesPerSecond) * 1000;
   const scenarios: ScenarioResult[] = [];
   try {
     scenarios.push(
-      await scenario("success", "transcription.done with text, then the server closes", async () => {
+      await scenario("success", "transcription.done with non-empty text", async () => {
         const { result, openMs } = await transcribed(connection, dependencies, settings, speechMs + settings.timeoutMs);
-        return { outcome: "expected", sessionID: result.sessionID, events: { "transcription.done": 1 }, close: null, detail: `"${result.text}", open ${openMs} ms, session.created ${Math.round(result.connectMs)} ms after invocation, end of audio to done ${Math.round(result.endToDoneMs)} ms` };
+        let outcome: ScenarioOutcome = "unexpected";
+        if (result.text !== "") {
+          outcome = "expected";
+        }
+        return { outcome, sessionID: result.sessionID, events: { "transcription.done": 1 }, close: null, detail: `"${result.text}", open ${openMs} ms, session.created ${Math.round(result.connectMs)} ms after invocation, end of audio to done ${Math.round(result.endToDoneMs)} ms` };
       }),
     );
     scenarios.push(

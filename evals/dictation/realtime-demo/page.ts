@@ -45,8 +45,15 @@ async function start() {
   text.textContent = "";
   status.textContent = "Opening the microphone…";
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-  const context = new AudioContext({ sampleRate: 16000 });
-  await context.audioWorklet.addModule(URL.createObjectURL(new Blob([worklet], { type: "text/javascript" })));
+  let context = null;
+  try {
+    context = new AudioContext({ sampleRate: 16000 });
+    await context.audioWorklet.addModule(URL.createObjectURL(new Blob([worklet], { type: "text/javascript" })));
+  } catch (error) {
+    stream.getTracks().forEach((track) => track.stop());
+    context?.close();
+    throw error;
+  }
   const source = context.createMediaStreamSource(stream);
   const node = new AudioWorkletNode(context, "capture");
   const socket = new WebSocket("ws://" + location.host + "/ws?token=" + token);
@@ -70,17 +77,29 @@ async function start() {
     source.connect(node);
     status.textContent = "Listening at " + context.sampleRate + " Hz. Speak, then stop.";
   };
+  let finished = false;
+  socket.onclose = () => {
+    if (finished) {
+      return;
+    }
+    finished = true;
+    status.textContent = "The connection closed before the final text.";
+    stopAudio();
+  };
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
     if (message.type === "delta") {
       text.textContent += message.delta;
     }
     if (message.type === "done") {
+      finished = true;
+      stopAudio();
       text.textContent = message.text;
       status.textContent = "Final text " + message.endToDoneMs + " ms after you stopped; first words " + message.firstDeltaMs + " ms after the audio started.";
       socket.close();
     }
     if (message.type === "error") {
+      finished = true;
       status.textContent = "Failed: " + message.kind + ".";
       stopAudio();
       socket.close();

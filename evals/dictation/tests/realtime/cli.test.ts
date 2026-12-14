@@ -69,6 +69,28 @@ describe("the realtime CLI", () => {
     expect(await main(["probe", "--label", "../escape"], context())).toBe(2);
   });
 
+  it("refuses an existing results directory before it opens any connection", async () => {
+    let connected = 0;
+    const counting = context({ connect: async () => {
+      connected += 1;
+      return fakeConnection(() => fakeSocket("x"));
+    } });
+    const existing = mkdtempSync(path.join(tmpdir(), "existing-"));
+    expect(await main(["probe", "--out", existing], counting)).toBe(2);
+    expect(await main(["run", "--out", existing], counting)).toBe(2);
+    expect(counting.printed.every((line) => line.includes("already exists"))).toBe(true);
+    expect(connected).toBe(0);
+  });
+
+  it("closes the connection when the results directory cannot be written", async () => {
+    const connection = fakeConnection(() => fakeSocket("x"));
+    const blocked = path.join(mkdtempSync(path.join(tmpdir(), "blocked-")), "file");
+    writeFileSync(blocked, "");
+    const cli = context({ connect: async () => connection });
+    expect(await main(["run", "--out", path.join(blocked, "result")], cli)).toBe(2);
+    expect(connection.closed).toBe(true);
+  });
+
   it("refuses a run from uncommitted code", async () => {
     const cli = context({ dirty: () => true });
     expect(await main(["run"], cli)).toBe(2);

@@ -62,7 +62,7 @@ export function runMarkdown(manifest: RealtimeManifest, summary: RealtimeSummary
     "|---|---|---|---|---|",
     ...rows,
     "",
-    `Overall WER (space-delimited languages): ${percent(summary.overallWer.mean)}. Hallucinations on silence/noise: ${summary.hallucinations.count}/${summary.hallucinations.samples}. Failed sessions: ${summary.failures.count}/${summary.failures.planned} ${JSON.stringify(summary.failures.byKind)}.`,
+    `Overall WER (space-delimited languages): ${percent(summary.overallWer.mean)}. Hallucinations on silence/noise: ${summary.hallucinations.count}/${summary.hallucinations.samples}. Failed accuracy and latency sessions: ${summary.failures.count} ${JSON.stringify(summary.failures.byKind)}; failed warm-ups: ${summary.failures.warmups}; failed out-of-coverage sessions: ${summary.failures.extra}; ${summary.failures.planned} sessions planned.`,
     "",
     "Latency clips (nearest-rank percentiles): `endToDone` from the final commit to `transcription.done`, `connect` from invoking the socket to `session.created`, `firstDelta` from the first audio chunk to the first non-empty delta.",
     "",

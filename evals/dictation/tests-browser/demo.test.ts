@@ -25,13 +25,38 @@ let demo: DemoServer;
 let browser: Browser;
 
 beforeAll(async () => {
-  demo = await startDemoServer({ port: 0, token: "browser-test", model: "voxtral", connection, classifyError: classifyTinfoilError, now: () => performance.now(), sessionMarginMs: 5000 });
+  demo = await startDemoServer({ port: 0, token: "browser-test", model: "voxtral", connection, classifyError: classifyTinfoilError, now: () => performance.now(), sessionMarginMs: 5000, maxSessionSeconds: 120 });
   browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${process.env.DEMO_AUDIO_FILE ?? tone(4)}`] });
 });
 
 afterAll(async () => {
   await browser?.close();
   await demo?.close();
+});
+
+it("stops the microphone and says so when the connection is lost", async () => {
+  const lost = await startDemoServer({ port: 0, token: "browser-test", model: "voxtral", connection: fakeConnection(() => fakeSocket("never")), classifyError: classifyTinfoilError, now: () => performance.now(), sessionMarginMs: 5000, maxSessionSeconds: 120 });
+  const page = await browser.newPage();
+  await page.goto(lost.url);
+  await page.getByRole("button", { name: "Start dictating" }).click();
+  await expect.poll(() => page.locator("#status").textContent()).toContain("Listening");
+  await lost.close();
+  await expect.poll(() => page.locator("#status").textContent(), { timeout: 10000 }).toBe("The connection closed before the final text.");
+  expect(await page.getByRole("button").getAttribute("aria-pressed")).toBe("false");
+});
+
+it("stops the microphone when the server ends the session at its limit", async () => {
+  const ending = await startDemoServer({ port: 0, token: "browser-test", model: "voxtral", connection: fakeConnection(() => fakeSocket("Stopped by the server.")), classifyError: classifyTinfoilError, now: () => performance.now(), sessionMarginMs: 5000, maxSessionSeconds: 1 });
+  try {
+    const page = await browser.newPage();
+    await page.goto(ending.url);
+    await page.getByRole("button", { name: "Start dictating" }).click();
+    await expect.poll(() => page.locator("#text").textContent(), { timeout: 10000 }).toBe("Stopped by the server.");
+    await expect.poll(() => page.getByRole("button").getAttribute("aria-pressed")).toBe("false");
+    expect(await page.getByRole("button").textContent()).toBe("Start dictating");
+  } finally {
+    await ending.close();
+  }
 });
 
 describe("the realtime demo page", () => {

@@ -61,6 +61,19 @@ describe("the connection probe", () => {
     expect(markdown).toContain("Billing was not read");
   });
 
+  it("does not pass the success scenario on an empty transcript", async () => {
+    const probe = dependencies([]);
+    const silent = { ...probe, connect: async (routerRepo: string) => {
+      if (routerRepo !== settings.routerRepo) {
+        throw new RealtimeError("verification", "rejected");
+      }
+      return fakeConnection(() => fakeSocket("", "idleClose"));
+    } };
+    const report = await runProbe(silent, settings);
+    expect(report.scenarios.find((scenario) => scenario.name === "success")?.outcome).toBe("unexpected");
+    expect(report.scenarios.find((scenario) => scenario.name === "reconnect")?.outcome).toBe("unexpected");
+  });
+
   it("records a timeout during streaming as expected, and a scenario that throws as unexpected", async () => {
     const slowClock = { now: () => performance.now(), sleep: (milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds)) };
     const probe = dependencies(["transcribe", "transcribe", "transcribe", "transcribe", "transcribe", "silent", "transcribe", "transcribe"], {

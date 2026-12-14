@@ -1,77 +1,35 @@
-import { useEffect, useState } from "react";
-import { assistantName, useAssistantLookup } from "./assistantLookup.js";
-import type { AssistantLookup } from "./assistantLookup.js";
-import type { ManagementAPI, Outcome, Usage } from "./managementAPI.js";
-import { refusalMessage } from "./workspaceMessages.js";
+import { useCallback, useEffect, useState } from "react";
+import { RefreshButton, useRefreshEpoch } from "./refresh.js";
+import type {
+  ManagementAPI,
+  Outcome,
+  Usage,
+  UsagePeriod,
+} from "./managementAPI.js";
+import { currentMonth } from "./operatorUsageScreen.js";
+import {
+  limitLabels,
+  loaded,
+  PendingStats,
+  UsageReportPanel,
+} from "./usageReportPanel.js";
+import { PolicySection } from "./usageGroupForms.js";
+import { GroupUsage } from "./usageGroupView.js";
+import { UsageSubjectPicker } from "./usageSubjectPicker.js";
+import type { UsageSubject } from "./usageSubjectPicker.js";
+import { count, usedPercent } from "./usageSums.js";
 
-const count = new Intl.NumberFormat("en");
-
-const utcDate = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "UTC",
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-});
-
-function usedPercent(used: number, limit: number): number {
-  if (limit <= 0) {
-    return 0;
-  }
-  return Math.min(100, (used / limit) * 100);
-}
-
-export function monthDates(month: string): { start: string; end: string } {
-  const [year = 0, number = 1] = month.split("-").map(Number);
-  return {
-    start: utcDate.format(new Date(Date.UTC(year, number - 1, 1))),
-    end: utcDate.format(new Date(Date.UTC(year, number, 0))),
-  };
-}
-
-function UsageTables({
-  lookup,
-  usage,
-}: {
-  lookup: AssistantLookup;
-  usage: Usage;
-}) {
-  const { start, end } = monthDates(usage.month);
+function MonthLimit({ usage }: { usage: Usage }) {
   const { organization } = usage;
-  let rows = (
-    <tr>
-      <td colSpan={4} className="empty-cell">
-        No usage this month.
-      </td>
-    </tr>
-  );
-  if (usage.assistants.length > 0) {
-    rows = (
-      <>
-        {usage.assistants.map((entry) => (
-          <tr key={entry.assistantID}>
-            <td>{assistantName(lookup, entry.assistantID)}</td>
-            <td className="number">{count.format(entry.inputTokens)}</td>
-            <td className="number">{count.format(entry.outputTokens)}</td>
-            <td className="number">
-              {count.format(entry.inputTokens + entry.outputTokens)}
-            </td>
-          </tr>
-        ))}
-      </>
-    );
-  }
   return (
     <>
-      <p className="period" aria-label="Month">
-        From {start} to {end} (UTC)
-      </p>
       <dl className="stat-grid" aria-label="Organization limit">
         <div className="stat-card">
           <dt>Monthly limit</dt>
           <dd>{count.format(organization.monthlyTokenLimit)} tokens</dd>
         </div>
         <div className="stat-card">
-          <dt>Used</dt>
+          <dt>Used this month</dt>
           <dd>{count.format(organization.usedTokens)} tokens</dd>
         </div>
         <div className="stat-card">
@@ -86,61 +44,109 @@ function UsageTables({
           }}
         />
       </div>
-      <table className="usage-table" aria-label="Usage per Assistant">
-        <thead>
-          <tr>
-            <th>Assistant</th>
-            <th className="number">Input tokens</th>
-            <th className="number">Output tokens</th>
-            <th className="number">Total tokens</th>
-          </tr>
-        </thead>
-        <tbody>{rows}</tbody>
-      </table>
     </>
   );
 }
 
-export function UsageScreen({ api }: { api: ManagementAPI }) {
-  const lookup = useAssistantLookup(api);
+function latestMonth(
+  serviceMonth: string | undefined,
+  usage: Outcome<Usage> | undefined,
+): string | undefined {
+  if (serviceMonth !== undefined) {
+    return serviceMonth;
+  }
+  if (usage === undefined) {
+    return undefined;
+  }
+  return currentMonth();
+}
+
+function OrganizationUsage({ api }: { api: ManagementAPI }) {
   const [usage, setUsage] = useState<Outcome<Usage>>();
+  const [serviceMonth, setServiceMonth] = useState<string>();
+  const epoch = useRefreshEpoch();
+  const load = useCallback(
+    (period: UsagePeriod) => api.readUsageReport(period),
+    [api],
+  );
   useEffect(() => {
     let live = true;
     void api.readUsage().then((outcome) => {
-      if (live) {
-        setUsage(outcome);
+      if (!live) {
+        return;
+      }
+      setUsage(outcome);
+      if (outcome.kind === "ok") {
+        setServiceMonth(outcome.value.month);
       }
     });
     return () => {
       live = false;
     };
-  }, [api]);
-  let content = <p className="helper-text">Loading usage…</p>;
-  if (usage?.kind === "ok") {
-    content = <UsageTables lookup={lookup} usage={usage.value} />;
-  } else if (usage?.kind === "refused") {
-    content = (
-      <p className="error" role="alert">
-        {refusalMessage(usage)}
+  }, [api, epoch]);
+  return (
+    <>
+      <p className="helper-text">
+        Tokens counted by the service. The monthly limit is for this calendar
+        month in UTC; remaining tokens also subtract the Turns that run now.
       </p>
-    );
-  } else if (usage) {
-    content = (
-      <p className="error" role="alert">
-        The usage could not be loaded.
-      </p>
-    );
+      {loaded(
+        usage,
+        "usage",
+        (value) => (
+          <MonthLimit usage={value} />
+        ),
+        <>
+          <PendingStats subject="usage" labels={limitLabels} />
+          <div className="usage-bar" aria-hidden="true" />
+        </>,
+      )}
+      <UsageReportPanel
+        api={api}
+        latest={latestMonth(serviceMonth, usage)}
+        subject="organization"
+        load={load}
+      />
+    </>
+  );
+}
+
+function subjectKey(subject: UsageSubject): string {
+  switch (subject.kind) {
+    case "organization":
+      return "organization";
+    case "settings":
+      return "settings";
+    case "group":
+      return `group ${subject.usageGroupID}`;
   }
+}
+
+export function UsageScreen({ api }: { api: ManagementAPI }) {
+  const [subject, setSubject] = useState<UsageSubject>({
+    kind: "organization",
+  });
   return (
     <section className="single-screen" aria-label="Usage">
       <div className="screen-heading">
-        <h1>Usage this month</h1>
+        <h1>Usage</h1>
+        <div className="month-picker">
+          <span>Show</span>
+          <UsageSubjectPicker subject={subject} onChange={setSubject} />
+          <RefreshButton />
+        </div>
       </div>
-      <p className="helper-text">
-        Tokens counted by the service for this calendar month in UTC. Remaining
-        tokens also subtract the Turns that run now.
-      </p>
-      {content}
+      <div className="usage-view" key={subjectKey(subject)}>
+        {subject.kind === "organization" && <OrganizationUsage api={api} />}
+        {subject.kind === "settings" && <PolicySection api={api} />}
+        {subject.kind === "group" && (
+          <GroupUsage
+            key={subject.usageGroupID}
+            api={api}
+            usageGroupID={subject.usageGroupID}
+          />
+        )}
+      </div>
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { RefreshButton } from "./refresh.js";
 import { emptyTool, promptVariables } from "./assistantForm.js";
 import type {
   Assistant,
@@ -48,6 +49,7 @@ export function NoAssistantSelected() {
   return (
     <div className="empty">
       <h2>Select an Assistant</h2>
+      <RefreshButton />
       <p>Create one to configure its model, prompt, Client Tools and limits.</p>
     </div>
   );
@@ -101,6 +103,7 @@ export function AssistantEditor({
       <div className="editor-heading">
         <h2>{heading}</h2>
         <div className="editor-actions">
+          <RefreshButton />
           <button
             type="submit"
             className="cta-button"
@@ -226,6 +229,27 @@ export function AssistantEditor({
               min="0"
               value={draft.imagesPerMessage}
               onChange={(event) => set("imagesPerMessage", event.target.value)}
+            />
+          </Field>
+          <Field label="Document bytes" error={errors.documentBytes}>
+            <input
+              type="number"
+              min="1"
+              value={draft.documentBytes}
+              onChange={(event) => set("documentBytes", event.target.value)}
+            />
+          </Field>
+          <Field
+            label="Documents per message"
+            error={errors.documentsPerMessage}
+          >
+            <input
+              type="number"
+              min="0"
+              value={draft.documentsPerMessage}
+              onChange={(event) =>
+                set("documentsPerMessage", event.target.value)
+              }
             />
           </Field>
         </fieldset>

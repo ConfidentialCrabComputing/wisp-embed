@@ -1,46 +1,44 @@
 import { useEffect, useRef, useState } from "react";
-import { assistantName, useAssistantLookup } from "./assistantLookup.js";
-import type { AssistantLookup } from "./assistantLookup.js";
-import type { APIKey, ManagementAPI, Outcome } from "./managementAPI.js";
-import { formatDateTime } from "./formatting.js";
+import { RefreshButton, useOnRefresh } from "./refresh.js";
+import { useAssistantLookup } from "./assistantLookup.js";
+import { RequestKeyModal } from "./apiKeyCreateForm.js";
+import { ApproveKeyDialog } from "./approveKeyDialog.js";
+import {
+  afterUncertainRemoval,
+  keyReach,
+  removalFailure,
+  removed,
+} from "./apiKeyMessages.js";
+import type {
+  APIKey,
+  ManagementAPI,
+  Outcome,
+  RequestedAPIKey,
+} from "./managementAPI.js";
+import { KeysTable } from "./keysTable.js";
+import type { SignedConnection } from "./signedRequests.js";
 import { refusalMessage } from "./workspaceMessages.js";
-
-export const lastFullAccessKey =
-  "This is the last key that reaches every Assistant, so the service keeps it. The Organization's backend must first create another key that reaches every Assistant. Then you can revoke this key.";
 
 type KeyRead = Outcome<APIKey[]> | { kind: "superseded" };
 
-function reach(lookup: AssistantLookup, key: APIKey): string {
-  if (key.assistantIDs === null) {
-    return "All Assistants";
-  }
-  return key.assistantIDs
-    .map((assistantID) => assistantName(lookup, assistantID))
-    .join(", ");
+function sameID(userID: string): string {
+  return userID;
 }
 
-function revocationFailure(outcome: Outcome<void>): string {
-  if (outcome.kind === "refused" && outcome.error === "lastFullAccessKey") {
-    return lastFullAccessKey;
-  }
-  if (outcome.kind === "refused") {
-    return refusalMessage(outcome);
-  }
-  return "The service did not revoke the key.";
+export interface APIKeysScreenProps {
+  api: ManagementAPI;
+  memberName?: (userID: string) => string;
+  connection?: SignedConnection;
 }
 
-function afterUncertainRevocation(key: APIKey, listed: Outcome<APIKey[]>): string {
-  if (listed.kind !== "ok") {
-    return `We could not confirm whether ${key.name} was revoked, and the list could not be reloaded. Select Reload list to check.`;
-  }
-  if (listed.value.some((entry) => entry.keyID === key.keyID)) {
-    return `We could not confirm the revocation of ${key.name}. The key is still in the list: revoke it again if you want to remove it.`;
-  }
-  return `Revoked ${key.name}.`;
-}
-
-export function APIKeysScreen({ api }: { api: ManagementAPI }) {
+export function APIKeysScreen({
+  api,
+  memberName = sameID,
+  connection,
+}: APIKeysScreenProps) {
   const lookup = useAssistantLookup(api);
+  const [requesting, setRequesting] = useState(false);
+  const [approving, setApproving] = useState<RequestedAPIKey>();
   const [keys, setKeys] = useState<APIKey[]>();
   const [listFailed, setListFailed] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -59,6 +57,8 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
     };
   }, [api]);
 
+  useOnRefresh(() => void read(api));
+
   async function read(target: ManagementAPI): Promise<KeyRead> {
     reads.current += 1;
     const request = reads.current;
@@ -73,7 +73,7 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
       const pending = unresolved.current;
       unresolved.current = undefined;
       if (pending) {
-        setMessage(afterUncertainRevocation(pending, outcome));
+        setMessage(afterUncertainRemoval(pending, outcome));
       }
     }
     if (outcome.kind === "refused") {
@@ -100,7 +100,7 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
       (outcome.kind === "refused" && outcome.error === "apiKeyNotFound");
     if (!gone && outcome.kind !== "unknown") {
       setRevoking(undefined);
-      setMessage(revocationFailure(outcome));
+      setMessage(removalFailure(key, outcome));
       return;
     }
     let listed = await read(target);
@@ -112,16 +112,65 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
     }
     setRevoking(undefined);
     if (gone) {
-      setMessage(`Revoked ${key.name}.`);
+      setMessage(removed(key));
       return;
     }
-    setMessage(afterUncertainRevocation(key, listed));
+    setMessage(afterUncertainRemoval(key, listed));
     if (listed.kind !== "ok") {
       unresolved.current = key;
     }
   }
 
+  function creator(key: APIKey): string {
+    if (key.createdByMember === null) {
+      return "Backend";
+    }
+    return memberName(key.createdByMember);
+  }
+
+  function showApproval(key: APIKey): void {
+    if (key.pendingUntil) {
+      setApproving({
+        ...key,
+        state: "pending",
+        pendingUntil: key.pendingUntil,
+      });
+    }
+  }
+
+  function settled(text: string): void {
+    setApproving(undefined);
+    setMessage(text);
+    void read(api);
+  }
+
   function actions(key: APIKey) {
+    if (key.state === "pending") {
+      let label = "Cancel request";
+      if (revoking === key.keyID) {
+        label = "Cancelling…";
+      }
+      return (
+        <div className="actions">
+          <button
+            className="quiet"
+            aria-label={`Approve ${key.name}`}
+            disabled={!connection}
+            onClick={() => showApproval(key)}
+          >
+            Approve
+          </button>
+          <button
+            className="quiet"
+            aria-label={`Cancel request ${key.name}`}
+            disabled={revoking !== undefined}
+            onClick={() => void revoke(key)}
+          >
+            {label}
+          </button>
+        </div>
+      );
+    }
     if (confirming === key.keyID) {
       return (
         <div className="actions">
@@ -144,7 +193,7 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
     }
     return (
       <button
-        className="quiet"
+        className="quiet revoke-button"
         aria-label={`Revoke ${key.name}`}
         disabled={revoking !== undefined}
         onClick={() => setConfirming(key.keyID)}
@@ -154,41 +203,15 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
     );
   }
 
-  let table = <p className="helper-text">Loading keys…</p>;
+  let table = <p className="helper-text loading">Loading keys…</p>;
   if (keys) {
     table = (
-      <div className="table-wrap">
-      <table aria-label="API keys">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Reach</th>
-            <th>Created</th>
-            <th>Last used</th>
-            <th>
-              <span className="visually-hidden">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {keys.map((key) => (
-            <tr key={key.keyID}>
-              <td>
-                <span className="key-name" title={key.name}>
-                  {key.name}
-                </span>
-              </td>
-              <td>{reach(lookup, key)}</td>
-              <td>{formatDateTime(key.createdAt)}</td>
-              <td>
-                {(key.lastUsedAt && formatDateTime(key.lastUsedAt)) || "Never"}
-              </td>
-              <td>{actions(key)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
+      <KeysTable
+        keys={keys}
+        reach={(key) => keyReach(lookup, key)}
+        creator={creator}
+        actions={actions}
+      />
     );
   } else if (listFailed) {
     table = <p className="helper-text">The keys could not be loaded.</p>;
@@ -197,15 +220,46 @@ export function APIKeysScreen({ api }: { api: ManagementAPI }) {
     <section className="single-screen" aria-label="API keys">
       <div className="screen-heading">
         <h1>API keys</h1>
-        <button className="quiet" onClick={() => void read(api)}>
-          Reload list
-        </button>
+        <div className="actions">
+          <RefreshButton />
+          <button
+            className="cta-button"
+            disabled={requesting}
+            onClick={() => {
+              setMessage(undefined);
+              setRequesting(true);
+            }}
+          >
+            Request key
+          </button>
+        </div>
       </div>
       <p className="helper-text">
-        The Organization's backend gets its first key by enrollment and creates
-        the other keys. The Console cannot create a key and never shows a
-        secret. You can revoke a key here.
+        Your backend uses a key to sign Session Tokens for your users. You
+        request a key here, and the holder of the Organization's enrollment key
+        approves it here. The secret shows once, after the approval. You can
+        revoke a key or cancel a request here.
       </p>
+      {requesting && (
+        <RequestKeyModal
+          api={api}
+          lookup={lookup}
+          onRequested={() => void read(api)}
+          onUncertain={() => void read(api)}
+          onClose={() => setRequesting(false)}
+        />
+      )}
+      {approving && connection && (
+        <ApproveKeyDialog
+          connection={connection}
+          apiKey={approving}
+          reach={keyReach(lookup, approving)}
+          requestedBy={creator(approving)}
+          onClose={() => setApproving(undefined)}
+          onReload={() => void read(api)}
+          onSettled={settled}
+        />
+      )}
       {message && (
         <p className="message" role="status">
           {message}

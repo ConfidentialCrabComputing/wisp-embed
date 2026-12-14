@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useOnRefresh } from "./refresh.js";
 import { KnowledgeFileTable } from "./knowledgeFileTable.js";
 import { KnowledgeUploadForm } from "./knowledgeUploadForm.js";
 import type { KnowledgeTarget, ListRead } from "./knowledgeUploadForm.js";
@@ -165,6 +166,8 @@ export function KnowledgeBaseScreen({
     }
   }
 
+  useOnRefresh(() => void readAgain());
+
   async function readAgain(): Promise<void> {
     const target = live.current;
     if (target) {
@@ -172,7 +175,7 @@ export function KnowledgeBaseScreen({
     }
   }
 
-  let list = <p className="helper-text">Loading files…</p>;
+  let list = <p className="helper-text loading">Loading files…</p>;
   if (files) {
     list = (
       <KnowledgeFileTable
@@ -199,8 +202,8 @@ export function KnowledgeBaseScreen({
         </button>
       </div>
       <p className="helper-text">
-        Upload text, Markdown or HTML files of at most 5 MB, one file at a time.
-        The Console never shows the content of a file.
+        Upload text, Markdown or HTML files of at most 5 MB each. The Console
+        never shows the content of a file.
       </p>
       {message && (
         <p className="message" role="status">

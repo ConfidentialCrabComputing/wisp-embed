@@ -1,3 +1,4 @@
+import type { DocumentContext } from "./documentStore.js";
 import type { EntryContext, ImageContext, TitleContext } from "./entryCodec.js";
 import type { KnowledgeFileContext } from "./knowledgeStore.js";
 import { lengthPrefixed } from "./rootKey.js";
@@ -5,7 +6,7 @@ import { formatVersion } from "./sealedBox.js";
 
 const recordLabel = "wisp-embed/stored-record/v1";
 
-type RecordPurpose = "conversationEntry" | "conversationTitle" | "contextualUpdate" | "historyStart" | "conversationImage" | "assistantDocument" | "organizationName" | "apiKeyName" | KnowledgePurpose;
+type RecordPurpose = "conversationEntry" | "conversationTitle" | "contextualUpdate" | "historyStart" | "conversationImage" | "conversationDocument" | "assistantDocument" | "organizationName" | "apiKeyName" | "apiKeyCreator" | "approvedMember" | "passkeyName" | KnowledgePurpose;
 
 type KnowledgePurpose = "knowledgeFileMetadata" | "knowledgeFileContent" | "knowledgePassages" | "knowledgeVectors";
 
@@ -29,6 +30,10 @@ export function imageData(context: ImageContext): Buffer {
   return associatedData("conversationImage", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID, String(context.sequence), String(context.position)]);
 }
 
+export function conversationDocumentData(context: DocumentContext): Buffer {
+  return associatedData("conversationDocument", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID, context.documentID]);
+}
+
 export function historyStartData(context: TitleContext): Buffer {
   return associatedData("historyStart", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID]);
 }
@@ -43,6 +48,18 @@ export function organizationNameData(organizationID: string): Buffer {
 
 export function apiKeyNameData(organizationID: string, keyID: string): Buffer {
   return associatedData("apiKeyName", [organizationID, keyID]);
+}
+
+export function apiKeyCreatorData(organizationID: string, keyID: string): Buffer {
+  return associatedData("apiKeyCreator", [organizationID, keyID]);
+}
+
+export function passkeyNameData(organizationID: string, credentialID: Buffer): Buffer {
+  return associatedData("passkeyName", [organizationID, credentialID]);
+}
+
+export function approvedMemberData(organizationID: string, memberHash: Buffer): Buffer {
+  return associatedData("approvedMember", [organizationID, memberHash]);
 }
 
 function knowledgeData(purpose: KnowledgePurpose, context: KnowledgeFileContext): Buffer {

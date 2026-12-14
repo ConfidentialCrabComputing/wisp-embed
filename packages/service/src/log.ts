@@ -3,10 +3,29 @@ import type { DictationRefusal } from "@usewisp/embed-protocol/dictation";
 
 export type Outcome =
   | "assistantNotFound"
+  | "assistantChanged"
+  | "copilotUnavailable"
   | "organizationNotFound"
   | "clerkOrganizationAlreadyLinked"
+  | "operatorOrganization"
   | "apiKeyNotFound"
   | "lastFullAccessKey"
+  | "tooManyPendingKeys"
+  | "pendingKeyChanged"
+  | "recoveryKeyLocked"
+  | "organizationPendingApproval"
+  | "memberPendingApproval"
+  | "tooManyOrganizationRequests"
+  | "organizationAlreadyApproved"
+  | "enrollmentKeyInUse"
+  | "clerkOrganizationNotLinked"
+  | "memberNotFound"
+  | "passkeysDisabled"
+  | "passkeyInvalid"
+  | "tooManyPasskeys"
+  | "passkeyInUse"
+  | "passkeyNotFound"
+  | "requestReplayed"
   | "enrollmentReplayed"
   | "unauthenticated"
   | "memberAuthUnavailable"
@@ -19,6 +38,14 @@ export type Outcome =
   | "turnInProgress"
   | "organizationNotLinked"
   | "organizationUnavailable"
+  | "documentNotFound"
+  | "documentsNotAccepted"
+  | "documentProcessing"
+  | "documentReaderBusy"
+  | "tooManyUnsentDocuments"
+  | "unsupportedDocument"
+  | "legacyOffice"
+  | "protectedOffice"
   | "toolResultsRequired"
   | "toolResultsMismatch"
   | "toolCallsInvalid"
@@ -29,6 +56,8 @@ export type Outcome =
   | "unsupportedMediaType"
   | "routeNotFound"
   | "internalError"
+  | "settlementFailed"
+  | "usageLost"
   | "storedDataIntegrity"
   | "proxyUnreachable"
   | "proxyRejected"
@@ -85,7 +114,18 @@ export interface ChannelLogRecord {
 
 export type ChannelLogSink = (record: ChannelLogRecord) => void;
 
-export type ServiceLogRecord = LogRecord | ChannelLogRecord;
+export type OperatorAction = "listOrganizations" | "createOrganization" | "setMonthlyTokenLimit" | "approveOrganization" | "rejectOrganization" | "readUsage";
+
+export interface OperatorLogRecord {
+  route: "operator";
+  action: OperatorAction;
+  actor: string;
+  status: number;
+}
+
+export type OperatorLogSink = (record: OperatorLogRecord) => void;
+
+export type ServiceLogRecord = LogRecord | ChannelLogRecord | OperatorLogRecord;
 
 export type ServiceLogSink = (record: ServiceLogRecord) => void;
 

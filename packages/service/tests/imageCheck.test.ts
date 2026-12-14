@@ -4,7 +4,7 @@ import { imageFixtures } from "../../protocol/tests/fixtures/images.js";
 import { checkedImages } from "../src/imageCheck.js";
 import { invoicePNG, messageImage } from "./helpers/images.js";
 
-const limits = { tokensPerEndUserPerDay: 1_000, concurrentTurnsPerEndUser: 1, imageBytes: 2 * 1024 * 1024, imagesPerMessage: 5 };
+const limits = { tokensPerEndUserPerDay: 1_000, concurrentTurnsPerEndUser: 1, imageBytes: 2 * 1024 * 1024, imagesPerMessage: 5, documentBytes: 10 * 1024 * 1024, documentsPerMessage: 5 };
 
 function check(images: { mediaType: string; data: string }[], readable = true, overrides: Partial<typeof limits> = {}) {
   return checkedImages(images as MessageImage[], { ...limits, ...overrides }, readable);
@@ -39,6 +39,17 @@ describe("checking a message's images", () => {
     expect(check([png, messageImage(invoicePNG, "image/png")], true, { imageBytes: 1_000 })).toEqual({ issues: [{ path: "message.images.1", message: "The image is larger than 1000 bytes" }] });
     expect(check([png], false)).toEqual({ issues: [{ path: "message.images", message: "The Assistant's model does not read images" }] });
     expect(check([], false)).toEqual({ images: [] });
+  });
+
+  it("refuses a message whose images add up to more than 16 MB once encoded", () => {
+    const { png } = imageFixtures;
+    const chunk = new Uint8Array(12 + 9_000_000);
+    new DataView(chunk.buffer).setUint32(0, 9_000_000);
+    chunk.set([0x74, 0x45, 0x58, 0x74], 4);
+    const large = messageImage(Uint8Array.from([...png.subarray(0, png.length - 12), ...chunk, ...png.subarray(png.length - 12)]), "image/png");
+    const overrides = { imageBytes: 10_485_760, imagesPerMessage: 20 };
+    expect(check([large], true, overrides)).toMatchObject({ images: [{ mediaType: "image/png" }] });
+    expect(check([large, large], true, overrides)).toEqual({ issues: [{ path: "message.images", message: "The images of a message add up to more than 16 MB once encoded" }] });
   });
 
   it("refuses a file that is not a complete image of its declared type", () => {

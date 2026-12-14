@@ -15,7 +15,7 @@ function entry(sequence: number, turnID: string, content: EntryContent): StoredE
 }
 
 function assembled(entries: StoredEntry[], turnID: string, images: Map<number, StoredImage[]>, contextTokens = 131_072) {
-  return assembleRequest({ turnID, entries, contextualUpdates: [], historyStart: 0, images }, document, {}, now, { contextTokens, outputTokens: 4_096 });
+  return assembleRequest({ turnID, entries, contextualUpdates: [], historyStart: 0, images, documents: new Map() }, document, {}, now, { contextTokens, outputTokens: 4_096 });
 }
 
 describe("images in the model request", () => {

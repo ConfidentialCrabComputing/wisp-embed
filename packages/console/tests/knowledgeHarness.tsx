@@ -1,4 +1,11 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { KnowledgeBaseScreen } from "../src/knowledgeBaseScreen.js";
@@ -13,7 +20,10 @@ export const contentMarker = "Secret-Passage-Content-41a9";
 
 export function useKnowledgeTimers(): void {
   beforeEach(() => {
-    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({
+      shouldAdvanceTime: true,
+      toFake: ["setTimeout", "clearTimeout"],
+    });
   });
   afterEach(() => {
     cleanup();
@@ -63,12 +73,15 @@ export function renderScreen(client: FakeClient, assistantID = "a1") {
   );
 }
 
-export function requests(client: FakeClient, method: string): ManagementRequest[] {
+export function requests(
+  client: FakeClient,
+  method: string,
+): ManagementRequest[] {
   return client.requests.filter((request) => request.method === method);
 }
 
 export function choose(name: string, content: string, type = ""): void {
-  fireEvent.change(screen.getByLabelText("File to upload"), {
+  fireEvent.change(screen.getByLabelText("Files to upload"), {
     target: { files: [new File([content], name, { type })] },
   });
 }
@@ -77,7 +90,10 @@ export function uploadButton(name = "Upload"): HTMLButtonElement {
   return screen.getByRole("button", { name }) as HTMLButtonElement;
 }
 
-export async function chooseAndWait(name: string, content: string): Promise<void> {
+export async function chooseAndWait(
+  name: string,
+  content: string,
+): Promise<void> {
   choose(name, content);
   await waitFor(() => expect(uploadButton().disabled).toBe(false));
 }

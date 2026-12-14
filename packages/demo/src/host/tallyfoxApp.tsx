@@ -1,4 +1,5 @@
 import { demoUser } from "../demoUser.js";
+import { homeURL } from "../site.js";
 import { daysOverdue, euros, selectInvoice, useInvoices, useSelectedInvoice } from "./invoiceStore.js";
 import type { Invoice } from "./invoiceStore.js";
 
@@ -158,7 +159,7 @@ export function TallyfoxApp() {
         </nav>
         <div className="tf-demo-note">
           <span>Fictional company for a Wisp Embed demo. Nothing here is real.</span>
-          <a href="/">← All demos</a>
+          <a href={homeURL}>← All demos</a>
         </div>
       </aside>
       <main className="tf-main">

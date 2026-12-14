@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { ToolResult } from "@usewisp/embed-protocol/turn";
 import type pg from "pg";
 import { appendImages, imagesOf } from "./conversationImages.js";
+import { documentsOf, markSent, readyDocuments } from "./documentStore.js";
+import type { StoredDocumentRecord } from "./documentStore.js";
 import { appendContextualUpdates, appendEntry, entriesOf, insertConversation, latestContextualUpdates, lockConversation, setHistoryStart, stampAccepted, stampLastMessage } from "./conversations.js";
 import type { EntryTurn, LockedConversation, StoredContextualUpdate, StoredConversation, StoredEntry } from "./conversations.js";
 import { inTransaction } from "./database.js";
@@ -9,14 +11,15 @@ import type { Queryable } from "./database.js";
 import { openHistoryStart, openTitle, sealHistoryStart, sealTitle } from "./entryCodec.js";
 import type { ConversationScope, EntryContent, StoredImage } from "./entryCodec.js";
 import type { CheckedImage } from "./imageCheck.js";
+import { loadedDocumentMessages } from "./documentSelection.js";
 import { shownImageMessages } from "./imageSelection.js";
 import type { AssembledRequest } from "./requestAssembly.js";
 import { reachedLimit } from "./turnLimits.js";
 import type { LimitHit, TurnLimits } from "./turnLimits.js";
 import { placeHold, recordUsage, releaseHold } from "./usageLedger.js";
-import type { UsageRecord } from "./usageLedger.js";
+import type { UsageRecord, UsageScope } from "./usageLedger.js";
 
-export type TurnInput = ({ kind: "message"; text: string; images: CheckedImage[]; provisionalTitle: string } | { kind: "results"; roundTurnID: string; results: ToolResult[] }) & { messageID: string; contextualUpdates: string[]; createsConversation: boolean };
+export type TurnInput = ({ kind: "message"; text: string; images: CheckedImage[]; documentIDs: string[]; provisionalTitle: string } | { kind: "results"; roundTurnID: string; results: ToolResult[] }) & { messageID: string; contextualUpdates: string[]; createsConversation: boolean };
 
 export interface ConversationSnapshot {
   turnID: string;
@@ -24,6 +27,7 @@ export interface ConversationSnapshot {
   contextualUpdates: StoredContextualUpdate[];
   historyStart: number;
   images: Map<number, StoredImage[]>;
+  documents: Map<number, StoredDocumentRecord[]>;
 }
 
 type Refusal = "toolResultsRequired" | "toolResultsMismatch";
@@ -41,7 +45,7 @@ export interface TurnSettings {
   prepare: (snapshot: ConversationSnapshot) => PreparedRequest;
 }
 
-export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "notFound" | "busy" | Refusal };
+export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "notFound" | "busy" | "documentNotFound" | Refusal };
 
 export type Settlement = "stored" | "deleted";
 const titleHoldSeconds = 120;
@@ -67,12 +71,12 @@ function openingOf(input: TurnInput, entries: StoredEntry[]): EntryContent | Ref
   if (input.kind === "message" && last?.content.kind === "toolCalls") {
     return "toolResultsRequired";
   }
-  if (input.kind === "message" && input.images.length > 0) {
-    const images = input.images.map((image) => ({ mediaType: image.mediaType, byteLength: image.bytes.length, width: image.width, height: image.height }));
-    return { kind: "endUserMessage", text: input.text, images };
-  }
   if (input.kind === "message") {
-    return { kind: "endUserMessage", text: input.text };
+    const opening: Extract<EntryContent, { kind: "endUserMessage" }> = { kind: "endUserMessage", text: input.text };
+    if (input.images.length > 0) {
+      opening.images = input.images.map((image) => ({ mediaType: image.mediaType, byteLength: image.bytes.length, width: image.width, height: image.height }));
+    }
+    return opening;
   }
   if (last?.content.kind !== "toolCalls" || last.turnID !== input.roundTurnID) {
     return "toolResultsMismatch";
@@ -88,7 +92,9 @@ function openingOf(input: TurnInput, entries: StoredEntry[]): EntryContent | Ref
 /*
  * Locks the End User's Conversation, first inserting it when a creating
  * message Turn finds none. A Conversation deleted between a conflicting
- * insert and the lock is inserted again, a few times at most.
+ * insert and the lock is inserted again, a few times at most. A Conversation
+ * a document upload opened and no message was stored in yet is not found for
+ * a non-creating Turn, so an upload never brings a deleted one back.
  */
 async function lockOrInsert(client: Queryable, scope: ConversationScope, conversationID: string, input: TurnInput): Promise<(LockedConversation & { inserted: boolean }) | undefined> {
   const creates = input.createsConversation && input.kind === "message";
@@ -98,7 +104,7 @@ async function lockOrInsert(client: Queryable, scope: ConversationScope, convers
       inserted = await insertConversation(client, scope, conversationID);
     }
     const locked = await lockConversation(client, scope, conversationID);
-    if (locked) {
+    if (locked && (creates || !locked.awaitsFirstMessage)) {
       return { ...locked, inserted };
     }
     if (!creates) {
@@ -126,7 +132,7 @@ async function lockOrInsert(client: Queryable, scope: ConversationScope, convers
  * back. An opening left without an outcome, by a Turn that stopped, does not
  * stop the next one.
  */
-export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
+export async function acceptTurn(pool: pg.Pool, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
   try {
     return await inTransaction(pool, (client) => openTurn(client, scope, conversationID, input, settings));
   } catch (error) {
@@ -137,7 +143,7 @@ export async function acceptTurn(pool: pg.Pool, scope: ConversationScope, conver
   }
 }
 
-async function openTurn(client: Queryable, scope: ConversationScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
+async function openTurn(client: Queryable, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
   const locked = await lockOrInsert(client, scope, conversationID, input);
   if (!locked) {
     return { state: "notFound" };
@@ -149,7 +155,7 @@ async function openTurn(client: Queryable, scope: ConversationScope, conversatio
   return acceptance;
 }
 
-async function openLocked(client: Queryable, scope: ConversationScope, conversationID: string, input: TurnInput, settings: TurnSettings, locked: LockedConversation): Promise<Acceptance> {
+async function openLocked(client: Queryable, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings, locked: LockedConversation): Promise<Acceptance> {
   const titleContext = { ...scope, conversationID };
   let title = locked.title;
   if (openTitle(titleContext, locked.title).state === "untitled" && input.kind === "message") {
@@ -160,11 +166,19 @@ async function openLocked(client: Queryable, scope: ConversationScope, conversat
   if (typeof opening === "string") {
     return { state: opening };
   }
+  if (input.kind === "message" && opening.kind === "endUserMessage" && input.documentIDs.length > 0) {
+    const ready = await readyDocuments(client, scope, conversationID, locked.conversationKey, input.documentIDs);
+    if (!ready) {
+      throw new Refused({ state: "documentNotFound" });
+    }
+    opening.documents = ready.map((record) => record.description);
+  }
   const turnID = randomUUID();
   const opened = await appendEntry(client, scope, conversationID, { turnID, messageID: input.messageID }, opening);
   entries.push(opened);
   if (input.kind === "message") {
     await appendImages(client, scope, conversationID, opened.sequence, input.images);
+    await markSent(client, locked.conversationKey, opened.sequence, input.documentIDs);
   }
   await appendContextualUpdates(client, scope, conversationID, input.contextualUpdates);
   let historyStart = 0;
@@ -175,7 +189,8 @@ async function openLocked(client: Queryable, scope: ConversationScope, conversat
   if (settings.readsImages) {
     images = await imagesOf(client, scope, conversationID, shownImageMessages(entries, turnID));
   }
-  const snapshot = { turnID, entries, contextualUpdates: await latestContextualUpdates(client, scope, conversationID), historyStart, images };
+  const documents = await documentsOf(client, scope, conversationID, loadedDocumentMessages(entries, turnID, historyStart));
+  const snapshot = { turnID, entries, contextualUpdates: await latestContextualUpdates(client, scope, conversationID), historyStart, images, documents };
   const prepared = settings.prepare(snapshot);
   const hit = await reachedLimit(client, scope, settings.limits, settings.liveTurns);
   if (hit && input.kind === "message") {
@@ -203,7 +218,7 @@ function settledBefore(entries: StoredEntry[], turnID: string): boolean {
  * deleted Conversation stores nothing more; a Turn whose outcome is already
  * stored, by an attempt whose commit went unacknowledged, is stored.
  */
-export async function settleTurn(pool: pg.Pool, scope: ConversationScope, conversation: StoredConversation, turn: EntryTurn, settlement: { outcome: EntryContent; usage: UsageRecord[]; movedStart?: number; titleHold?: number }): Promise<Settlement> {
+export async function settleTurn(pool: pg.Pool, scope: UsageScope, conversation: StoredConversation, turn: EntryTurn, settlement: { outcome: EntryContent; usage: UsageRecord[]; movedStart?: number; titleHold?: number }): Promise<Settlement> {
   const { conversationID } = conversation;
   return inTransaction(pool, async (client) => {
     let locked = await lockConversation(client, scope, conversationID);

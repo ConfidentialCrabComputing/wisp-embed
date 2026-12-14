@@ -41,7 +41,7 @@ import {
 } from "./demoReplies.js";
 import type { Passage } from "./demoReplies.js";
 
-interface RoundResult {
+export interface RoundResult {
   name: string;
   arguments: Record<string, unknown>;
   outcome: ToolOutcome;
@@ -77,7 +77,7 @@ function tailBlock(request: ChatRequest): string {
  * parts: its stamped text first, then each image as a data URL between the
  * text parts of a third-party frame.
  */
-function lastMessage(request: ChatRequest): UserMessage {
+export function lastMessage(request: ChatRequest): UserMessage {
   const message = request.messages.findLast(
     (candidate) => candidate.role === "user" && !isTail(candidate.content),
   );
@@ -96,11 +96,11 @@ function viewedInvoice(request: ChatRequest): string | undefined {
   return [...tailBlock(request).matchAll(browserUpdate)].at(-1)?.[1];
 }
 
-function streamed(text: string): Frame[] {
+export function streamed(text: string): Frame[] {
   return textReply(...(text.match(/\S+\s*/g) ?? [text]));
 }
 
-function toolCall(
+export function toolCall(
   name: string,
   args: Record<string, unknown>,
   text = "",
@@ -147,7 +147,7 @@ function passagesOf(request: ChatRequest): Passage[] {
     });
 }
 
-function lastRound(request: ChatRequest): RoundResult[] {
+export function lastRound(request: ChatRequest): RoundResult[] {
   const start = request.messages.findLastIndex(
     (message) =>
       message.role === "assistant" && (message.tool_calls?.length ?? 0) > 0,

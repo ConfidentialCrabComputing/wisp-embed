@@ -59,6 +59,8 @@ export const document: AssistantDocument = {
     concurrentTurnsPerEndUser: 2,
     imageBytes: 1024,
     imagesPerMessage: 3,
+    documentBytes: 2048,
+    documentsPerMessage: 2,
   },
   retentionMinutes: 60,
   allowedOrigins: ["https://app.example.com"],
@@ -97,8 +99,11 @@ export function apiKey(overrides: Partial<APIKey> = {}): APIKey {
     keyID: "k1",
     name: "Backend",
     assistantIDs: null,
+    createdByMember: null,
     createdAt: "2026-01-01T00:00:00.000Z",
     lastUsedAt: null,
+    state: "active",
+    pendingUntil: null,
     ...overrides,
   };
 }

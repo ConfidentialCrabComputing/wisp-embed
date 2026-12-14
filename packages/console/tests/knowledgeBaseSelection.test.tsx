@@ -25,7 +25,7 @@ function highlighted(name: string): string | null | undefined {
 async function editSupport(): Promise<void> {
   const list = await screen.findByRole("list", { name: "Assistants" });
   fireEvent.click(await within(list).findByText("Support"));
-  fireEvent.change(screen.getByLabelText("Name"), {
+  fireEvent.change(screen.getAllByLabelText("Name")[0] as HTMLInputElement, {
     target: { value: "Unsaved name" },
   });
 }
@@ -97,7 +97,9 @@ describe("the selection behind a Knowledge Base path", () => {
     expect(confirm).not.toHaveBeenCalled();
     expect(screen.getByDisplayValue("Unsaved name")).toBeTruthy();
     fireEvent.click(within(list).getByText("Sales"));
-    expect(confirm).toHaveBeenLastCalledWith("Discard the unsaved changes to Support?");
+    expect(confirm).toHaveBeenLastCalledWith(
+      "Discard the unsaved changes to Support?",
+    );
     expect(screen.getByDisplayValue("Unsaved name")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "New Assistant" }));
     expect(confirm).toHaveBeenCalledTimes(2);
@@ -125,7 +127,23 @@ describe("the selection behind a Knowledge Base path", () => {
     await waitFor(() => expect(modelReads).toBe(1));
     fireEvent.click(screen.getByRole("button", { name: "New Assistant" }));
     await editSupport();
-    catalogue.resolve(json(200, { models: [{ modelID: "fake-model", label: "Fake Model", default: true, price: { usdPerMillionInputTokens: 1, usdPerMillionCachedInputTokens: 1, usdPerMillionOutputTokens: 1 }, regions: [] }] }));
+    catalogue.resolve(
+      json(200, {
+        models: [
+          {
+            modelID: "fake-model",
+            label: "Fake Model",
+            default: true,
+            price: {
+              usdPerMillionInputTokens: 1,
+              usdPerMillionCachedInputTokens: 1,
+              usdPerMillionOutputTokens: 1,
+            },
+            regions: [],
+          },
+        ],
+      }),
+    );
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(confirm).not.toHaveBeenCalled();
     expect(screen.getByDisplayValue("Unsaved name")).toBeTruthy();
@@ -147,12 +165,28 @@ describe("the selection behind a Knowledge Base path", () => {
     await screen.findByText("Support");
     await waitFor(() => expect(modelReads).toBe(1));
     fireEvent.click(screen.getByRole("button", { name: "New Assistant" }));
-    go({ view: "members" });
+    go({ view: "enrollmentKey" });
     navigate.mockClear();
-    catalogue.resolve(json(200, { models: [{ modelID: "fake-model", label: "Fake Model", default: true, price: { usdPerMillionInputTokens: 1, usdPerMillionCachedInputTokens: 1, usdPerMillionOutputTokens: 1 }, regions: [] }] }));
+    catalogue.resolve(
+      json(200, {
+        models: [
+          {
+            modelID: "fake-model",
+            label: "Fake Model",
+            default: true,
+            price: {
+              usdPerMillionInputTokens: 1,
+              usdPerMillionCachedInputTokens: 1,
+              usdPerMillionOutputTokens: 1,
+            },
+            regions: [],
+          },
+        ],
+      }),
+    );
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(navigate).not.toHaveBeenCalled();
     go({ view: "assistants" });
-    expect(screen.getByRole("heading", { name: "Select an Assistant" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "New Assistant" })).toBeNull();
   });
 });

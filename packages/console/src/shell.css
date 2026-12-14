@@ -95,7 +95,7 @@ textarea {
   flex-direction: column;
   gap: 24px;
   height: 100vh;
-  padding: 16px;
+  padding: 16px 12px;
   position: sticky;
   top: 0;
 }
@@ -103,9 +103,11 @@ textarea {
   align-items: center;
   display: flex;
   gap: 8px;
-  padding-left: 8px;
+  height: 40px;
+  padding-left: 12px;
+  position: relative;
 }
-.brand-block img {
+.brand-wordmark {
   height: 19.3px;
   width: 66px;
 }
@@ -129,7 +131,7 @@ textarea {
   gap: 8px;
   grid-template-columns: 24px minmax(0, 1fr) 16px;
   min-height: 32px;
-  padding: 3px 7px 3px 3px;
+  padding: 7px;
   text-align: left;
   width: 100%;
 }
@@ -160,9 +162,10 @@ textarea {
 .sidebar-nav {
   display: grid;
   gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
 }
-.sidebar-nav button,
-.organization-nav nav button {
+.sidebar-nav button {
   align-items: center;
   background: transparent;
   border: 0;
@@ -172,22 +175,25 @@ textarea {
   font-size: 14px;
   font-weight: 500;
   gap: 8px;
-  padding: 8px 12px;
+  height: 40px;
+  padding: 0 12px;
   text-align: left;
   width: 100%;
 }
-.sidebar-nav button[aria-current="page"],
-.organization-nav nav button[aria-current="page"] {
+.sidebar-nav button:focus-visible {
+  outline-offset: -2px;
+}
+.sidebar-nav button[aria-current="page"] {
   background: rgba(28, 27, 25, 0.05);
   color: #1c1b19;
 }
-.sidebar-nav img,
-.organization-nav nav img {
+.sidebar-nav img {
   height: 16px;
   width: 16px;
 }
 .user-menu-wrap {
   margin-top: auto;
+  padding-left: 4px;
 }
 .user-avatar {
   border: 0;
@@ -221,6 +227,27 @@ textarea {
   min-height: 0;
   overflow: auto;
 }
+.loading {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+.loading::before,
+.splash-steps li[data-state="current"]::before {
+  animation: spin 0.8s linear infinite;
+  border: 2px solid #edece8;
+  border-radius: 50%;
+  border-top-color: #6b6965;
+  content: "";
+  flex: none;
+  height: 14px;
+  width: 14px;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
 .sign-in {
   display: grid;
   min-height: 100vh;
@@ -232,4 +259,27 @@ textarea {
 .console-view {
   height: 100%;
   min-height: 0;
+}
+.invitation-notices {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.invitation-link-notice,
+.invitation-row {
+  background: #fdf9ef;
+  border: 1px solid #ebe5d8;
+  border-radius: 12px;
+  display: grid;
+  font-size: 13px;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.invitation-link-notice p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.invitation-row {
+  align-items: center;
+  grid-template-columns: 1fr auto;
 }

@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AssistantWidget } from "../assistant/assistantWidget.js";
-import { loadCase } from "../demoConfig.js";
+import { loadCase } from "../loadCase.js";
 import { ExchangeApp } from "./exchangeApp.js";
 import { exchangeCase } from "./exchangeCase.js";
 import "../assistant/wispShell.css";

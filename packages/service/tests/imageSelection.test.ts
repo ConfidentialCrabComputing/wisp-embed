@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { StoredEntry } from "../src/conversations.js";
 import { imageWeight } from "../src/contextWindow.js";
-import { dataURLBytes, shownImageMessages } from "../src/imageSelection.js";
+import { dataURLBytes } from "../src/imageCheck.js";
+import { shownImageMessages } from "../src/imageSelection.js";
 
 let sequence = 0;
 

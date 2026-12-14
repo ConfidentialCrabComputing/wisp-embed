@@ -12,8 +12,18 @@ describe("conversation contract", () => {
     const base = { sequence: 1, turnID: "t", createdAt: "2026-11-17T12:00:00.000Z" };
     expect(entrySchema.parse({ ...base, kind: "endUserMessage", text: "Hi" })).toEqual({ ...base, kind: "endUserMessage", text: "Hi" });
     expect(entrySchema.parse({ ...base, kind: "turnFailed", reason: "turnExpired" }).kind).toBe("turnFailed");
-    expect(entrySchema.safeParse({ ...base, kind: "turnFailed", reason: "other" }).success).toBe(false);
+    expect(entrySchema.parse({ ...base, kind: "turnFailed", reason: "other" })).toMatchObject({ reason: "modelFailed" });
     expect(conversationRecordSchema.safeParse({ conversationID: "c", title: null, createdAt: "x", lastMessageAt: null, runningMessageID: null, entries: [] }).success).toBe(true);
+  });
+
+  it("skips entries of a kind it does not know, and still refuses a malformed known one", () => {
+    const base = { sequence: 1, turnID: "t", createdAt: "2026-11-17T12:00:00.000Z" };
+    const record = { conversationID: "c", title: null, createdAt: "x", lastMessageAt: null, runningMessageID: null };
+    const endUserMessage = { ...base, kind: "endUserMessage", text: "Hi" };
+    const assistantMessage = { ...base, sequence: 3, kind: "assistantMessage", text: "Hello" };
+    const entries = [endUserMessage, { ...base, sequence: 2, kind: "brandNew", x: 1 }, assistantMessage];
+    expect(conversationRecordSchema.parse({ ...record, entries }).entries).toHaveLength(2);
+    expect(conversationRecordSchema.safeParse({ ...record, entries: [endUserMessage, { ...base, kind: "assistantMessage" }] }).success).toBe(false);
   });
 
   it("reads a round of tool calls with its outstanding mark, and the results that answer it", () => {

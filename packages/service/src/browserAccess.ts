@@ -3,18 +3,19 @@ import type { MiddlewareHandler } from "hono";
 import { readAssistant } from "./assistants.js";
 import type { StoredAssistant } from "./assistants.js";
 import type { Queryable } from "./database.js";
-import { conversationScope } from "./entryCodec.js";
-import type { ConversationScope } from "./entryCodec.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
 import { verifySessionToken } from "./sessionTokens.js";
 import type { SessionTokenClaims } from "./sessionTokens.js";
+import { readUsageGroupPolicy } from "./usageGroupLimits.js";
+import { usageScope } from "./usageLedger.js";
+import type { UsageScope } from "./usageLedger.js";
 
 export interface Admission {
   claims: SessionTokenClaims;
   assistant: StoredAssistant;
-  scope: ConversationScope;
+  scope: UsageScope;
 }
 
 function presentedToken(context: AppContext): string {
@@ -29,7 +30,9 @@ function presentedToken(context: AppContext): string {
  * Admits a browser request with a Session Token. The token is checked first,
  * without the database; only an authentic token for this path's Assistant
  * loads the Assistant, whose allowed origins then decide on the origin the
- * channel passed in from the outer request.
+ * channel passed in from the outer request. A token without a usage group is
+ * answered tokenExpired once its Organization requires one, even if it was
+ * minted before, so that the browser SDK asks the backend for a new token.
  */
 export function requireSessionToken(http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring }): MiddlewareHandler<Environment> {
   return async (context, next) => {
@@ -52,7 +55,10 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
     if (verification.state === "expired") {
       return http.fail(context, 401, tokenExpired);
     }
-    context.set("admission", { claims, assistant, scope: conversationScope(dependencies.keyring, claims) });
+    if (claims.usageGroupID === undefined && (await readUsageGroupPolicy(dependencies.pool, claims.organizationID)).required) {
+      return http.fail(context, 401, tokenExpired);
+    }
+    context.set("admission", { claims, assistant, scope: usageScope(dependencies.keyring, claims) });
     await next();
   };
 }

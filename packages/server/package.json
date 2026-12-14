@@ -1,6 +1,6 @@
 {
   "name": "@usewisp/embed-server",
-  "version": "0.1.0",
+  "version": "0.3.1",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -13,7 +13,11 @@
   ],
   "exports": {
     "./serverClient": "./src/serverClient.ts",
-    "./enrollment": "./src/enrollment.ts"
+    "./enrollment": "./src/enrollment.ts",
+    "./keyApproval": "./src/keyApproval.ts",
+    "./passkeys": "./src/passkeys.ts",
+    "./signedRequests": "./src/signedRequests.ts",
+    "./onboarding": "./src/onboarding.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -41,7 +45,48 @@
       "./enrollment": {
         "types": "./dist/enrollment.d.ts",
         "default": "./dist/enrollment.js"
+      },
+      "./keyApproval": {
+        "types": "./dist/keyApproval.d.ts",
+        "default": "./dist/keyApproval.js"
+      },
+      "./passkeys": {
+        "types": "./dist/passkeys.d.ts",
+        "default": "./dist/passkeys.js"
+      },
+      "./signedRequests": {
+        "types": "./dist/signedRequests.d.ts",
+        "default": "./dist/signedRequests.js"
+      },
+      "./onboarding": {
+        "types": "./dist/onboarding.d.ts",
+        "default": "./dist/onboarding.js"
+      }
+    },
+    "typesVersions": {
+      "*": {
+        "serverClient": [
+          "dist/serverClient.d.ts"
+        ],
+        "enrollment": [
+          "dist/enrollment.d.ts"
+        ],
+        "keyApproval": [
+          "dist/keyApproval.d.ts"
+        ],
+        "passkeys": [
+          "dist/passkeys.d.ts"
+        ],
+        "signedRequests": [
+          "dist/signedRequests.d.ts"
+        ],
+        "onboarding": [
+          "dist/onboarding.d.ts"
+        ]
       }
     }
+  },
+  "bin": {
+    "embed-server": "./dist/cli.js"
   }
 }

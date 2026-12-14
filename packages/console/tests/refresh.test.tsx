@@ -1,0 +1,92 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Assistant } from "../src/assistantForm.js";
+import { OrganizationConsole } from "../src/organizationConsole.js";
+import { RefreshProvider } from "../src/refresh.js";
+import { assistant, document, fakeClient, json, models } from "./fixtures.js";
+
+afterEach(() => {
+  cleanup();
+});
+
+function changingService(listed: { assistants: Assistant[] }) {
+  return fakeClient((request) => {
+    if (request.path === "/v1/models") {
+      return json(200, { models });
+    }
+    if (request.path === "/v1/assistants") {
+      return json(200, { assistants: listed.assistants });
+    }
+    return json(200, { revision: 1, files: [] });
+  });
+}
+
+function renderConsole(listed: { assistants: Assistant[] }) {
+  const client = changingService(listed);
+  render(
+    <RefreshProvider>
+      <OrganizationConsole
+        createClient={() => client}
+        route={{ view: "assistants" }}
+        navigate={() => undefined}
+      />
+    </RefreshProvider>,
+  );
+  return client;
+}
+
+describe("reading the screens again", () => {
+  it("lists an Assistant created elsewhere when the person comes back to the page", async () => {
+    const listed = { assistants: [assistant()] };
+    renderConsole(listed);
+    const list = await screen.findByRole("list", { name: "Assistants" });
+    expect(await within(list).findByText("Support")).toBeTruthy();
+    listed.assistants = [
+      assistant(),
+      assistant({
+        assistantID: "a2",
+        document: { ...document, name: "Sales" },
+      }),
+    ];
+    fireEvent.focus(window);
+    expect(await within(list).findByText("Sales")).toBeTruthy();
+  });
+
+  it("reads the list again on Refresh, and shows a change made elsewhere to the open Assistant", async () => {
+    const listed = { assistants: [assistant()] };
+    renderConsole(listed);
+    expect(await screen.findByDisplayValue("Support")).toBeTruthy();
+    listed.assistants = [
+      assistant({
+        updatedAt: "2026-12-07T10:00:00.000Z",
+        document: { ...document, name: "Support desk" },
+      }),
+    ];
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByDisplayValue("Support desk")).toBeTruthy();
+  });
+
+  it("keeps an unsaved edit when the open Assistant changed elsewhere", async () => {
+    const listed = { assistants: [assistant()] };
+    renderConsole(listed);
+    fireEvent.change(await screen.findByDisplayValue("Support"), {
+      target: { value: "Support (draft)" },
+    });
+    listed.assistants = [
+      assistant({
+        updatedAt: "2026-12-07T10:00:00.000Z",
+        document: { ...document, name: "Support desk" },
+      }),
+    ];
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    const list = screen.getByRole("list", { name: "Assistants" });
+    expect(await within(list).findByText("Support desk")).toBeTruthy();
+    expect(screen.getByDisplayValue("Support (draft)")).toBeTruthy();
+  });
+});

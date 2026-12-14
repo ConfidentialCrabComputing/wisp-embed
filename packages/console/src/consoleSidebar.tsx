@@ -4,7 +4,13 @@ import {
   useOrganizationList,
   useUser,
 } from "@clerk/react";
-import { useCallback, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import type { Route } from "./consoleRoutes.js";
 import wordmark from "./icons/bc57b.svg";
 import homeIcon from "./icons/138a6.svg";
@@ -17,21 +23,46 @@ import profileIcon from "./icons/6bc28.svg";
 import darkHomeIcon from "./icons/a230a.svg";
 import settingsIcon from "./icons/744cc.svg";
 import userIcon from "./icons/19d75.svg";
+import organizationIcon from "./icons/773b2.svg";
 import signOutIcon from "./icons/3563e.svg";
+import sidebarIcon from "./icons/sidebar.svg";
+import { InvitationNotices } from "./invitations.js";
+import { OrganizationModal } from "./organizationModal.js";
 import { useOutsideDismiss } from "./outsideDismiss.js";
 
 type SidebarView = Exclude<Route["view"], "knowledgeBase">;
 
-const navItems: { view: SidebarView; label: string; icon: string }[] = [
+interface NavItem {
+  view: SidebarView;
+  label: string;
+  icon: string;
+}
+
+const navItems: NavItem[] = [
   { view: "assistants", label: "Assistants", icon: assistantsIcon },
   { view: "apiKeys", label: "API keys", icon: apiKeysIcon },
   { view: "usage", label: "Usage", icon: usageIcon },
   { view: "members", label: "Members", icon: membersIcon },
+  { view: "enrollmentKey", label: "Enrollment key", icon: settingsIcon },
+];
+
+const operatorNavItems: NavItem[] = [
+  { view: "organizations", label: "Organizations", icon: homeIcon },
+  { view: "operatorUsage", label: "Usage", icon: usageIcon },
+  { view: "members", label: "Operators", icon: membersIcon },
 ];
 
 export interface ConsoleSidebarProps {
   route: Route;
   navigate: (route: Route) => void;
+  operator?: boolean;
+  /** Receives the element under the Assistants item that the workspace fills with its list. */
+  assistantSlot?: (element: HTMLElement | null) => void;
+  launcher?: ReactNode;
+  narrow?: boolean;
+  moving?: boolean;
+  covered?: boolean;
+  onToggleNarrow?: () => void;
 }
 
 function sidebarView(route: Route): SidebarView {
@@ -48,7 +79,17 @@ function currentPage(active: boolean): "page" | undefined {
   return undefined;
 }
 
-export function ConsoleSidebar({ route, navigate }: ConsoleSidebarProps) {
+export function ConsoleSidebar({
+  route,
+  navigate,
+  operator = false,
+  assistantSlot,
+  launcher,
+  narrow = false,
+  moving = false,
+  covered = false,
+  onToggleNarrow,
+}: ConsoleSidebarProps) {
   const { organization, membership } = useOrganization();
   const { userMemberships, setActive } = useOrganizationList({
     userMemberships: { infinite: true },
@@ -57,6 +98,7 @@ export function ConsoleSidebar({ route, navigate }: ConsoleSidebarProps) {
   const clerk = useClerk();
   const [organizationMenu, setOrganizationMenu] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
+  const [organizationOpen, setOrganizationOpen] = useState(false);
   const organizationWrap = useRef<HTMLDivElement>(null);
   const userWrap = useRef<HTMLDivElement>(null);
   const closeOrganizationMenu = useCallback(
@@ -67,6 +109,10 @@ export function ConsoleSidebar({ route, navigate }: ConsoleSidebarProps) {
   useOutsideDismiss(organizationWrap, organizationMenu, closeOrganizationMenu);
   useOutsideDismiss(userWrap, userMenu, closeUserMenu);
   const active = sidebarView(route);
+  let items = navItems;
+  if (operator) {
+    items = operatorNavItems;
+  }
   function toggleOrganizationMenu(): void {
     setUserMenu(false);
     setOrganizationMenu(!organizationMenu);
@@ -101,14 +147,35 @@ export function ConsoleSidebar({ route, navigate }: ConsoleSidebarProps) {
     userName = user.fullName || user.username || "Account";
     userEmail = user.primaryEmailAddress?.emailAddress || "";
   }
+  let toggleLabel = "Narrow the menu";
+  if (narrow) {
+    toggleLabel = "Widen the menu";
+  }
   const otherOrganizations = (userMemberships.data || [])
     .map((entry) => entry.organization)
     .filter((entry) => entry.id !== organization?.id);
   return (
-    <aside className="console-sidebar">
+    <aside
+      className="console-sidebar"
+      data-slide="menu"
+      data-narrow={(narrow && !moving) || undefined}
+      data-moving={moving || undefined}
+      inert={covered}
+    >
       <div className="brand-block">
-        <img src={wordmark} alt="Wisp" />
+        <img className="brand-wordmark" src={wordmark} alt="Wisp" />
         <span>Console</span>
+        <img className="brand-mark" src="/favicon.png" alt="" />
+        {onToggleNarrow && (
+          <button
+            type="button"
+            className="icon-button sidebar-toggle"
+            aria-label={toggleLabel}
+            onClick={onToggleNarrow}
+          >
+            <img src={sidebarIcon} alt="" />
+          </button>
+        )}
       </div>
       <div
         ref={organizationWrap}
@@ -126,7 +193,7 @@ export function ConsoleSidebar({ route, navigate }: ConsoleSidebarProps) {
           <span className="organization-name" title={organizationName}>
             {organizationName}
           </span>
-          <img src={chevronIcon} alt="" />
+          <img className="organization-chevron" src={chevronIcon} alt="" />
         </button>
         {organizationMenu && (
           <div
@@ -167,18 +234,24 @@ export function ConsoleSidebar({ route, navigate }: ConsoleSidebarProps) {
           </div>
         )}
       </div>
+      <InvitationNotices />
       <nav className="sidebar-nav" aria-label="Console">
-        {navItems.map((item) => (
-          <button
-            key={item.view}
-            aria-current={currentPage(active === item.view)}
-            onClick={() => navigate({ view: item.view })}
-          >
-            <img src={item.icon} alt="" />
-            {item.label}
-          </button>
+        {items.map((item) => (
+          <div key={item.view} className="nav-group">
+            <button
+              aria-current={currentPage(active === item.view)}
+              onClick={() => navigate({ view: item.view })}
+            >
+              <img src={item.icon} alt="" />
+              <span className="nav-label">{item.label}</span>
+            </button>
+            {item.view === "assistants" && active === "assistants" && (
+              <div ref={assistantSlot} className="assistant-slot" />
+            )}
+          </div>
         ))}
       </nav>
+      {launcher}
       <div
         ref={userWrap}
         className="user-menu-wrap"
@@ -211,6 +284,17 @@ export function ConsoleSidebar({ route, navigate }: ConsoleSidebarProps) {
               <img src={settingsIcon} alt="" />
               Manage account
             </button>
+            {organization && (
+              <button
+                onClick={() => {
+                  setUserMenu(false);
+                  setOrganizationOpen(true);
+                }}
+              >
+                <img src={organizationIcon} alt="" />
+                Organization
+              </button>
+            )}
             <button onClick={() => void clerk.signOut()}>
               <img src={signOutIcon} alt="" />
               Sign out
@@ -220,6 +304,9 @@ export function ConsoleSidebar({ route, navigate }: ConsoleSidebarProps) {
           </div>
         )}
       </div>
+      {organizationOpen && (
+        <OrganizationModal onClose={() => setOrganizationOpen(false)} />
+      )}
     </aside>
   );
 }

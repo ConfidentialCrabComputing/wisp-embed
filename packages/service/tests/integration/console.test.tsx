@@ -16,7 +16,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { call, operatorToken } from "../helpers/api.js";
+import { call } from "../helpers/api.js";
+import { linkTestConsole } from "../helpers/onboarding.js";
 import {
   consoleOrigin,
   memberAuthConfig,
@@ -65,16 +66,7 @@ const browserFetch: typeof fetch = async (input, init) => {
 beforeAll(async () => {
   issuer = await startMemberIssuer(clerkOrganizationID);
   stack = await startStack({ memberAuth: memberAuthConfig(issuer.jwksURL) });
-  const linked = await call(
-    stack.service.url,
-    "PUT",
-    `/v1/operator/organizations/${stack.organization.organizationID}/clerk-organization`,
-    {
-      operator: operatorToken,
-      body: { clerkOrganizationID },
-    },
-  );
-  expect(linked.status).toBe(204);
+  await linkTestConsole(stack.service.url, stack.organization, clerkOrganizationID);
   clerk.organizationID = clerkOrganizationID;
   clerk.getToken = async (options) => {
     expect(options).toEqual({ template: memberTokenTemplate, organizationId: clerkOrganizationID });
@@ -94,7 +86,13 @@ afterAll(async () => {
 });
 
 function change(label: string, value: string): void {
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  // The first match is the Assistant's own field: a Client Tool repeats Name.
+  fireEvent.change(screen.getAllByLabelText(label)[0] as HTMLElement, { target: { value } });
+}
+
+function changeTool(tool: number, label: string, value: string): void {
+  const field = within(screen.getByLabelText("Client Tools")).getAllByLabelText(label)[tool - 1];
+  fireEvent.change(field as HTMLElement, { target: { value } });
 }
 
 describe("the Console against the service", () => {
@@ -109,13 +107,10 @@ describe("the Console against the service", () => {
     change("Model", "fake-other");
     change("Prompt template", `${promptMarker} for the {{plan}} plan.`);
     fireEvent.click(screen.getByRole("button", { name: "Add Client Tool" }));
-    change("Tool 1 name", toolMarker);
-    change("Tool 1 description", "Reads a value");
-    change(
-      "Tool 1 parameters (JSON Schema)",
-      '{"type":"object","properties":{"id":{"type":"string"}}}',
-    );
-    change("Tool 1 timeout (seconds)", "40");
+    changeTool(1, "Name", toolMarker);
+    changeTool(1, "Description", "Reads a value");
+    changeTool(1, "Parameters (JSON Schema)", '{"type":"object","properties":{"id":{"type":"string"}}}');
+    changeTool(1, "Timeout (seconds)", "40");
     change("Tokens per End User per day", "900000");
     change("Concurrent Turns per End User", "4");
     change("Image bytes", "4096");
@@ -164,6 +159,8 @@ describe("the Console against the service", () => {
         concurrentTurnsPerEndUser: 4,
         imageBytes: 4096,
         imagesPerMessage: 2,
+        documentBytes: 10485760,
+        documentsPerMessage: 5,
       },
       retentionMinutes: 30,
       allowedOrigins: ["https://app.example.com", "https://second.example.com"],

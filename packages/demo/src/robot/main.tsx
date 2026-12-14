@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
-import { loadCase } from "../demoConfig.js";
+import { loadCase } from "../loadCase.js";
 import { RobotPage } from "./robotPage.js";
 import "../wisp.css";
 import "./robot.css";

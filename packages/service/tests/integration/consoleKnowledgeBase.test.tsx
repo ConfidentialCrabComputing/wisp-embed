@@ -94,12 +94,23 @@ function openKnowledgeBase(): () => void {
   return () => view.rerender(page());
 }
 
-function find(text: string | RegExp, timeout = 10_000): Promise<HTMLElement> {
+async function loaded(): Promise<void> {
+  await waitFor(
+    () =>
+      expect(
+        screen.queryByRole("status", { name: "Loading the Console" }),
+      ).toBeNull(),
+    { timeout: 10_000 },
+  );
+}
+
+async function find(text: string | RegExp, timeout = 10_000): Promise<HTMLElement> {
+  await loaded();
   return screen.findByText(text, undefined, { timeout });
 }
 
 async function choose(name: string, content: string, type = ""): Promise<void> {
-  fireEvent.change(await screen.findByLabelText("File to upload"), {
+  fireEvent.change(await screen.findByLabelText("Files to upload"), {
     target: { files: [new File([content], name, { type })] },
   });
 }

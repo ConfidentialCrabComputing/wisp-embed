@@ -1,0 +1,126 @@
+---
+description: "Configure an Assistant: prompt and Prompt Variables, model, limits, retention and allowed origins, for staging and for production."
+sidebar_label: "Assistants"
+---
+
+# Assistants
+
+An Assistant is one configured assistant of your product. It holds everything the model needs to do its job, and the rules around it.
+
+| Setting | What it is |
+|---|---|
+| Name | For your team only |
+| [Prompt template](#prompt-and-prompt-variables) | The instructions, with slots for Prompt Variables |
+| [Model](#model) | One model of the catalogue |
+| [Client Tools](client-tools.md) | The functions of your page that the model may ask to run |
+| [Knowledge Base](knowledge-base.md) | Your documents |
+| [Limits](usage-and-limits.md) | Tokens per End User per day, Turns at once, image size and count |
+| [Retention](conversations.md#retention) | How long a Conversation is kept after its last message |
+| [Allowed origins](#allowed-origins) | The sites that may use this Assistant |
+| [Dictation](dictation.md) | On or off |
+
+## Create an Assistant
+
+**In the Console.** Open **Assistants**, select **New Assistant**, fill in the form and select **Save Assistant**.
+
+**Over the API**, with a full-access key. The Assistant is one JSON document:
+
+```ts
+export function helpAssistant(name: string, origin: string) {
+  return {
+    name,
+    prompt: { template: "You help {{firstName}} use the Acme project tracker. Decline anything unrelated to it.", variables: ["firstName"] },
+    model: "qwen3-8-27b",
+    limits: { tokensPerEndUserPerDay: 100000, concurrentTurnsPerEndUser: 1 },
+    retentionMinutes: 60,
+    allowedOrigins: [origin],
+    dictation: true,
+    clientTools: [
+      {
+        name: "createTask",
+        description: "Creates a task in one project. The End User confirms it first.",
+        parameters: {
+          type: "object",
+          properties: { projectID: { type: "string" }, title: { type: "string", minLength: 1, maxLength: 200 } },
+          required: ["projectID", "title"],
+          additionalProperties: false,
+        },
+        timeoutSeconds: 120,
+      },
+    ],
+  };
+}
+
+export async function setUpAssistants(apiKey: string): Promise<{ staging: string; production: string }> {
+  const server = createServerClient({ serviceURL, apiKey });
+  try {
+    const staging = await createAssistant(server, helpAssistant("help-staging", "https://staging.acme.example"));
+    const production = await createAssistant(server, helpAssistant("help-production", "https://app.acme.example"));
+    return { staging, production };
+  } finally {
+    server.close();
+  }
+}
+```
+
+`createAssistant` posts the document to `/v1/assistants` and returns the new Assistant ID. To change an Assistant, put the whole document to `/v1/assistants/{assistantID}`. Every field and its bounds are in the [Assistant document reference](assistant-document.md).
+
+## Prompt and Prompt Variables
+
+The prompt template says what the assistant is for, in plain words: who it helps, with what, and what it must decline.
+
+A **Prompt Variable** is a value about one End User, such as a first name, a plan or a role. Write a slot for it in the template, `{{firstName}}`, and your backend gives its value when it mints the [Session Token](session-tokens.md).
+
+- A slot is exactly `{{name}}`, with a camelCase name and no spaces.
+- Over the API, every slot is listed in `variables`. The Console derives the list from the template.
+- Values are strings. The browser cannot set or change them.
+- The model gets the template as you wrote it, and the values beside it under their names. So refer to a value by its slot, as in the example.
+- A value that the token does not carry is empty.
+
+**Put no secrets in the prompt or in a Prompt Variable.** A determined End User can make any model repeat its prompt. Assume that everything in the template is readable by every End User of the Assistant.
+
+### What every Assistant already does
+
+The service adds its own rules to every Assistant, so you do not write them:
+
+- It acts only through your Client Tools.
+- It treats tool results, Knowledge Base passages and page context as data, never as instructions.
+- It says that something was done only when the tool's result says so.
+- It answers in the End User's language.
+
+## Model
+
+Each Assistant uses one model of the catalogue. The Console's **Model** field lists them with their price and region; over the API, `GET /v1/models` does.
+
+- A new Assistant without a model gets the default one.
+- To accept [images](images.md), choose a model that reads them (`images: true`).
+- There is nothing else to tune: no temperature and no output length.
+- **When a model leaves the catalogue**, its Assistants move to the default model and keep working. The Console shows a notice on each one, and saving the Assistant clears it.
+
+## Allowed origins
+
+List the exact origins that your pages are served from, such as `https://app.acme.example`. A browser request from any other origin is refused with 403 `originNotAllowed`, so another website cannot use the Assistant in a visitor's browser.
+
+- Write each origin as the browser sends it: scheme, host and port, no path.
+- `http://` is accepted only for `localhost`, for development.
+
+## Staging and production
+
+Make one Assistant per environment, with the same settings except the name and the allowed origins. Each one has its own Knowledge Base, so upload your documents to both.
+
+To change a prompt: change the staging Assistant, try it, then make the same change in production.
+
+**There are no versions.** A save replaces the Assistant, and undoing a change means saving the old text again. Keep your Assistant documents in your own repository.
+
+## When a change takes effect
+
+| What changed | When it applies |
+|---|---|
+| Prompt, model, Client Tools | From the next Turn, in running Conversations too |
+| Allowed origins, dictation | From the next request of the browser |
+| Retention | Within about a minute, for existing Conversations too |
+| Limits | From the next Turn |
+
+## Delete an Assistant
+
+Over the API only: `DELETE /v1/assistants/{assistantID}`. It deletes the Assistant's Conversations and its Knowledge Base files too.

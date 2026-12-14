@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Message } from "@usewisp/embed-react/conversationStore";
+import { MessageDocuments } from "./documentAttachments.js";
 import { MessageImages } from "./messageImages.js";
 import { RichText } from "./richText.js";
 import { ToolCards } from "./toolCards.js";
@@ -25,6 +26,7 @@ function MessageView({ message }: { message: Message }) {
     return (
       <div className="wisp-message wisp-message-user">
         <MessageImages images={message.images} />
+        <MessageDocuments documents={message.documents} />
         {message.text}
       </div>
     );

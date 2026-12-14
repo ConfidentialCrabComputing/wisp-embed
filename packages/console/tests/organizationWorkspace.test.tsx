@@ -60,7 +60,7 @@ function service(
       return json(201, created);
     }
     const index = stored.findIndex((entry) =>
-      request.path.endsWith(entry.assistantID),
+      request.path.split("?")[0]?.endsWith(entry.assistantID),
     );
     const replaced = assistant({
       ...stored[index],
@@ -83,7 +83,19 @@ function renderWith(client: FakeClient) {
 }
 
 function change(label: string, value: string): void {
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  // The first match is the Assistant's own field: a Client Tool repeats Name.
+  fireEvent.change(screen.getAllByLabelText(label)[0] as HTMLElement, {
+    target: { value },
+  });
+}
+
+function toolField(tool: number, label: string): HTMLElement {
+  const tools = screen.getByLabelText("Client Tools");
+  return within(tools).getAllByLabelText(label)[tool - 1] as HTMLElement;
+}
+
+function changeTool(tool: number, label: string, value: string): void {
+  fireEvent.change(toolField(tool, label), { target: { value } });
 }
 
 async function openNewAssistant(): Promise<void> {
@@ -99,7 +111,7 @@ function writes(client: FakeClient, method: string): ManagementRequest[] {
 }
 
 describe("the Organization workspace", () => {
-  it("lists Assistants with their model label and update time", async () => {
+  it("lists Assistants by name and opens the first one", async () => {
     renderWith(
       service([
         assistant(),
@@ -111,9 +123,14 @@ describe("the Organization workspace", () => {
     );
     const list = await screen.findByRole("list", { name: "Assistants" });
     expect(await within(list).findByText("Support")).toBeTruthy();
-    expect(within(list).getByText("Fake Model")).toBeTruthy();
-    expect(within(list).getByText("gone-model")).toBeTruthy();
-    expect(within(list).getAllByText(/^Updated /)).toHaveLength(2);
+    expect(within(list).getByText("Sales")).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        within(list)
+          .getByRole("button", { name: "Support" })
+          .getAttribute("aria-current"),
+      ).toBe("true"),
+    );
   });
 
   it("says when there is no Assistant yet", async () => {
@@ -140,19 +157,24 @@ describe("the Organization workspace", () => {
       "Prompt Variables: plan, accountName",
     );
     fireEvent.click(screen.getByRole("button", { name: "Add Client Tool" }));
-    change("Tool 1 name", "refund");
-    change("Tool 1 description", "Refunds a payment");
-    change(
-      "Tool 1 parameters (JSON Schema)",
+    changeTool(1, "Name", "refund");
+    changeTool(1, "Description", "Refunds a payment");
+    changeTool(
+      1,
+      "Parameters (JSON Schema)",
       '{"type":"object","properties":{"amount":{"type":"number"}}}',
     );
-    change("Tool 1 timeout (seconds)", "45");
+    changeTool(1, "Timeout (seconds)", "45");
     fireEvent.click(screen.getByRole("button", { name: "Add Client Tool" }));
-    fireEvent.click(screen.getByRole("button", { name: "Remove tool 2" }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Remove tool" })[1] as HTMLElement,
+    );
     change("Tokens per End User per day", "5000");
     change("Concurrent Turns per End User", "3");
     change("Image bytes", "2048");
     change("Images per message", "0");
+    change("Document bytes", "4096");
+    change("Documents per message", "3");
     change("Retention (minutes)", "15");
     change(
       "Allowed origins (one per line)",
@@ -189,6 +211,8 @@ describe("the Organization workspace", () => {
           concurrentTurnsPerEndUser: 3,
           imageBytes: 2048,
           imagesPerMessage: 0,
+          documentBytes: 4096,
+          documentsPerMessage: 3,
         },
         retentionMinutes: 15,
         allowedOrigins: ["https://app.example.com", "http://localhost:5173"],
@@ -212,9 +236,67 @@ describe("the Organization workspace", () => {
     expect(writes(client, "PUT")).toEqual([
       {
         method: "PUT",
-        path: "/v1/assistants/a1",
+        path: "/v1/assistants/a1?ifUpdatedAt=2026-01-02T00%3A00%3A00.000Z",
         body: { ...document, name: "Support v2" },
       },
+    ]);
+  });
+
+  it("still says why nothing was saved when the newer version cannot be read", async () => {
+    const client = service([assistant()], (request) => {
+      if (request.method === "PUT") {
+        return json(409, { error: "assistantChanged" });
+      }
+      if (request.method === "GET" && request.path === "/v1/assistants/a1") {
+        return json(503, { error: "serviceUnavailable" });
+      }
+      return undefined;
+    });
+    renderWith(client);
+    fireEvent.click(await screen.findByText("Support"));
+    change("Name", "Support v2");
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    expect(
+      await screen.findByText(
+        "Not saved: Support changed after you opened it. The Console could not read the newer version. Your changes are still in the editor; select Refresh, then save again.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("saves nothing over a newer version, keeps the draft, and replaces it only on a second Save", async () => {
+    const newer = assistant({
+      updatedAt: "2026-01-03T00:00:00.000Z",
+      document: { ...document, dictation: false },
+    });
+    const stored = [assistant()];
+    let conflicts = 0;
+    const client = service(stored, (request) => {
+      if (request.method === "PUT" && conflicts === 0) {
+        conflicts += 1;
+        stored[0] = newer;
+        return json(409, { error: "assistantChanged" });
+      }
+      return undefined;
+    });
+    renderWith(client);
+    fireEvent.click(await screen.findByText("Support"));
+    change("Name", "Support v2");
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    expect(
+      await screen.findByText(
+        "Not saved: Support changed after you opened it. Your changes are still in the editor. Save again to replace the newer version, or open another Assistant to discard them.",
+      ),
+    ).toBeTruthy();
+    expect(
+      (screen.getAllByLabelText("Name")[0] as HTMLInputElement).value,
+    ).toBe("Support v2");
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await screen.findByText(
+      "Saved Support v2. The next Turn uses this configuration.",
+    );
+    expect(writes(client, "PUT").map((write) => write.path)).toEqual([
+      "/v1/assistants/a1?ifUpdatedAt=2026-01-02T00%3A00%3A00.000Z",
+      "/v1/assistants/a1?ifUpdatedAt=2026-01-03T00%3A00%3A00.000Z",
     ]);
   });
 
@@ -222,8 +304,8 @@ describe("the Organization workspace", () => {
     const client = service([assistant()]);
     renderWith(client);
     fireEvent.click(await screen.findByText("Support"));
-    change("Tool 1 parameters (JSON Schema)", "{");
-    change("Tool 1 timeout (seconds)", "121");
+    changeTool(1, "Parameters (JSON Schema)", "{");
+    changeTool(1, "Timeout (seconds)", "121");
     change("Retention (minutes)", "10");
     change("Name", "");
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
@@ -277,7 +359,10 @@ describe("the Organization workspace", () => {
         }
         saves += 1;
         if (saves === 1) {
-          return json(400, { error: "invalidRequest", issues: [{ path: "name", message: "Name refused" }] });
+          return json(400, {
+            error: "invalidRequest",
+            issues: [{ path: "name", message: "Name refused" }],
+          });
         }
         return json(503, { error: "memberAuthUnavailable" });
       }),
@@ -289,7 +374,11 @@ describe("the Organization workspace", () => {
     expect(name.value).toBe("Support");
     fireEvent.change(name, { target: { value: "Support desk" } });
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
-    expect(await screen.findByText(refusalMessage({ status: 503, error: "memberAuthUnavailable" }))).toBeTruthy();
+    expect(
+      await screen.findByText(
+        refusalMessage({ status: 503, error: "memberAuthUnavailable" }),
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText("Name refused")).toBeNull();
   });
 
@@ -346,9 +435,13 @@ describe("the Organization workspace", () => {
     change("Name", "Changed");
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     expect(await screen.findByText(uncertainSave)).toBeTruthy();
-    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(
-      "Saved anyway",
-    );
+    expect(
+      (
+        screen.getAllByLabelText(
+          "Name",
+        )[0] as HTMLInputElement as HTMLInputElement
+      ).value,
+    ).toBe("Saved anyway");
     expect(
       (
         screen.getByRole("button", {
@@ -406,7 +499,9 @@ describe("the Organization workspace", () => {
     fireEvent.click(await screen.findByText("Support"));
     const notice = await screen.findByText(/retired-model was withdrawn/);
     expect(notice.textContent).toContain("This Assistant now uses Fake Other.");
-    expect(notice.textContent).toContain(formatDateTime("2026-03-01T10:00:00.000Z"));
+    expect(notice.textContent).toContain(
+      formatDateTime("2026-03-01T10:00:00.000Z"),
+    );
     expect(notice.textContent).not.toContain("Fake Model");
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     await screen.findByText(/^Saved Support/);
@@ -556,16 +651,16 @@ describe("the Organization workspace", () => {
     });
     renderWith(service([twoTools]));
     fireEvent.click(await screen.findByText("Support"));
-    change("Tool 1 parameters (JSON Schema)", "{");
+    changeTool(1, "Parameters (JSON Schema)", "{");
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     expect(
       await screen.findByText("The parameters are not valid JSON."),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Remove tool 1" }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Remove tool" })[0] as HTMLElement,
+    );
     expect(screen.queryByText("The parameters are not valid JSON.")).toBeNull();
-    expect(
-      (screen.getByLabelText("Tool 1 name") as HTMLInputElement).value,
-    ).toBe("second");
+    expect((toolField(1, "Name") as HTMLInputElement).value).toBe("second");
   });
 
   it("loads the model catalogue again when New Assistant is chosen after it failed", async () => {
@@ -680,9 +775,11 @@ describe("the Organization workspace", () => {
     );
     fireEvent.click(await screen.findByText("Support"));
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
-    expect(screen.getByLabelText("Name").closest("fieldset")?.disabled).toBe(
-      true,
-    );
+    expect(
+      (screen.getAllByLabelText("Name")[0] as HTMLInputElement).closest(
+        "fieldset",
+      )?.disabled,
+    ).toBe(true);
     expect(
       (screen.getByText("Other").closest("button") as HTMLButtonElement)
         .disabled,
@@ -696,9 +793,11 @@ describe("the Organization workspace", () => {
     ).toBe(true);
     answer(json(200, stored[0]));
     expect(await screen.findByText(/^Saved Support/)).toBeTruthy();
-    expect(screen.getByLabelText("Name").closest("fieldset")?.disabled).toBe(
-      false,
-    );
+    expect(
+      (screen.getAllByLabelText("Name")[0] as HTMLInputElement).closest(
+        "fieldset",
+      )?.disabled,
+    ).toBe(false);
   });
 
   it("keeps the list locked until an uncertain save is reconciled", async () => {
@@ -726,9 +825,11 @@ describe("the Organization workspace", () => {
     fireEvent.click(await screen.findByText("Support"));
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     await waitFor(() =>
-      expect(screen.getByLabelText("Name").closest("fieldset")?.disabled).toBe(
-        true,
-      ),
+      expect(
+        (screen.getAllByLabelText("Name")[0] as HTMLInputElement).closest(
+          "fieldset",
+        )?.disabled,
+      ).toBe(true),
     );
     expect(
       (screen.getByText("Other").closest("button") as HTMLButtonElement)

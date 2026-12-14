@@ -241,3 +241,17 @@ describe("a Turn's other answers", () => {
     expect(sent(bodies).map((body) => body.contextualUpdates)).toEqual([["a"], undefined]);
   });
 });
+
+describe("a message with documents", () => {
+  it.each([
+    ["a dropped response", dropped],
+    ["a stream cut before its first event", cutBeforeFin],
+  ])("marks them sent when a read recovers the Turn after %s", async (_name, lost) => {
+    const { conversation, urls } = scripted([lost, stored("Stored")]);
+    const description = { documentID: "00000000-0000-4000-8000-0000000000d1", name: "notes.txt", mediaType: "text/plain" as const, byteLength: 5, characters: 5, readable: true };
+    const notes = { conversationID: "c", file: new Blob(["notes"]), documentID: description.documentID, description, sent: false };
+    expect(await conversation.sendMessage("Hi", { documents: [notes] })).toEqual({ status: "completed", text: "Stored" });
+    expect(posts(urls)).toBe(1);
+    expect(notes.sent).toBe(true);
+  });
+});

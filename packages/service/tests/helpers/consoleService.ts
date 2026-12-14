@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { call, createTestOrganization, operatorToken } from "./api.js";
+import { call, createTestOrganization } from "./api.js";
+import { linkTestConsole } from "./onboarding.js";
 import type { TestOrganization } from "./api.js";
 import {
   consoleOrigin,
@@ -63,18 +64,7 @@ export async function startConsoleService(): Promise<ConsoleService> {
   const stack = await startStack({
     memberAuth: memberAuthConfig(issuer.jwksURL),
   });
-  const linked = await call(
-    stack.service.url,
-    "PUT",
-    `/v1/operator/organizations/${stack.organization.organizationID}/clerk-organization`,
-    {
-      operator: operatorToken,
-      body: { clerkOrganizationID },
-    },
-  );
-  if (linked.status !== 204) {
-    throw new Error(`Linking the Clerk Organization answered ${linked.status}`);
-  }
+  await linkTestConsole(stack.service.url, stack.organization, clerkOrganizationID);
   const otherOrganization = await createTestOrganization(
     stack.service.url,
     "Other",

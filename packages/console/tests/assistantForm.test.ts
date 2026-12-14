@@ -26,6 +26,15 @@ describe("drafts", () => {
     expect(toDocument(toDraft(document))).toEqual({ document, errors: {} });
   });
 
+  it("read a document without document limits as the defaults, and leave a default limit out, so a service without them accepts it", () => {
+    const { documentBytes, documentsPerMessage, ...older } = document.limits;
+    expect([documentBytes, documentsPerMessage]).not.toEqual([10 * 1024 * 1024, 5]);
+    const draft = toDraft({ ...document, limits: older });
+    expect([draft.documentBytes, draft.documentsPerMessage]).toEqual([String(10 * 1024 * 1024), "5"]);
+    expect(toDocument(draft)).toEqual({ document: { ...document, limits: older }, errors: {} });
+    expect(toDocument({ ...draft, documentsPerMessage: "0" }).document.limits).toEqual({ ...older, documentsPerMessage: 0 });
+  });
+
   it("start empty with the given model and a usable tool skeleton", () => {
     const draft = {
       ...emptyDraft("fake-model"),

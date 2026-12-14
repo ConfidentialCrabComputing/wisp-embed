@@ -10,6 +10,7 @@ import { startRealService, startScriptedService } from "./demoServices.js";
 import type { DemoService } from "./demoServices.js";
 import { provision } from "./provision.js";
 import { demoBackend } from "./demoBackend.js";
+import { provisionCopilot } from "./copilotProvision.js";
 
 const servicePort = 8787;
 const consolePort = 5173;
@@ -63,7 +64,45 @@ async function startService(
   return startRealService(env, databaseURL, servicePort);
 }
 
-function startConsole(publishableKey: string): void {
+function copilotEnv(assistantID: string | undefined): Record<string, string> {
+  if (!assistantID) {
+    return {};
+  }
+  return { VITE_COPILOT_ASSISTANT_ID: assistantID };
+}
+
+/*
+ * Provisions Wisp's own Organization and its Console Copilot, then restarts
+ * the service with their IDs, as production does: the service mints the
+ * Copilot's Session Tokens for signed-in Members.
+ */
+async function startCopilot(
+  options: DemoOptions,
+  service: DemoService,
+): Promise<string | undefined> {
+  if (!options.copilot) {
+    return undefined;
+  }
+  const provisioned = await provisionCopilot({
+    serviceURL,
+    operatorToken: service.operatorToken,
+    consoleOrigin: consoleURL,
+    realModel: options.realModel,
+  });
+  provisioned.server.close();
+  await service.withCopilot({
+    organizationID: provisioned.organizationID,
+    assistantID: provisioned.assistantID,
+  });
+  say(`Organization Wisp enrolled, Console Copilot ${provisioned.assistantID} ready.`);
+  return provisioned.assistantID;
+}
+
+function startConsole(
+  publishableKey: string,
+  operatorOrganizationID: string,
+  copilotAssistantID: string | undefined,
+): void {
   const consoleProcess = spawn(
     "pnpm",
     [
@@ -82,6 +121,8 @@ function startConsole(publishableKey: string): void {
         ...process.env,
         VITE_CLERK_PUBLISHABLE_KEY: publishableKey,
         VITE_SERVICE_URL: serviceURL,
+        VITE_OPERATOR_CLERK_ORGANIZATION_ID: operatorOrganizationID,
+        ...copilotEnv(copilotAssistantID),
       },
     },
   );
@@ -105,12 +146,14 @@ async function start(): Promise<void> {
 
   const service = await startService(options, databaseURL);
   cleanups.push(() => service.close());
+  const copilot = await startCopilot(options, service);
   say(`Service listening on ${service.url}, provisioning Tallyfox…`);
 
   const provisioned = await provision({
     serviceURL,
     operatorToken: service.operatorToken,
     clerkOrganizationID: options.env.CLERK_LINKED_ORG,
+    memberUserID: options.env.DEMO_CLERK_MEMBER_USER_ID,
     siteOrigin,
     realModel: options.realModel,
   });
@@ -132,7 +175,7 @@ async function start(): Promise<void> {
   cleanups.push(() => site.close());
   await site.listen();
 
-  startConsole(options.env.VITE_CLERK_PUBLISHABLE_KEY);
+  startConsole(options.env.VITE_CLERK_PUBLISHABLE_KEY, options.env.OPERATOR_CLERK_ORG, copilot);
   await waitForConsole();
 
   let model = "scripted fake wisp-proxy";
@@ -145,6 +188,11 @@ async function start(): Promise<void> {
   say(
     `  Console    ${consoleURL}   sign in as a Member of the linked Clerk Organization`,
   );
+  if (!options.env.DEMO_CLERK_MEMBER_USER_ID) {
+    say(
+      "  DEMO_CLERK_MEMBER_USER_ID is not set: the Clerk Organization is not linked, so the Console refuses every Member until a Member is approved. Set it to your Clerk user ID and start the demo again.",
+    );
+  }
   say(
     `  Service    ${serviceURL}   fake TDX quote, ${model}, browser verification off`,
   );

@@ -5,22 +5,11 @@ sidebar_label: "The guarantee"
 
 # The Wisp Embed guarantee
 
-What Wisp Embed guarantees about an End User's Conversations, who can see what, how to check it, and where it stops. Written for an Organization's security owner. Integration requirements are in [integration-requirements.md](integration-requirements.md); the integration itself is in [quick-start.md](quick-start.md).
-
-> **Status (2026-11-27): this is the guarantee of the finished production deploy (ticket 30, issue #44), which is still open.** Until it closes, these parts are not yet true in production:
->
-> - **Wisp can still reach End User history through Member sign-in and provisioning.** Until every condition under [Who can read an End User's history](#who-can-read-an-end-users-history) holds in production, treat Member sign-in (Clerk) and provisioning as trust assumptions: Members, Wisp through its Clerk instance, the operator routes and whoever serves the Console, and Clerk itself can read any End User's history.
-> - Member sign-in uses Clerk's development instance, not the production one.
-> - The service calls wisp-proxy with a Wisp user's refresh token, not the Embed service credential (ticket 29, issue #7), and sends wisp-proxy neither the Clerk organization ID nor the Assistant's keyed hash described below.
-> - The managed PostgreSQL database in the service's region, with backups kept 7 days, is not set up; the backup promise below has nothing behind it yet.
-> - Both source repositories are private, so the release records, source and build of each allowed compose hash cannot be read from outside. The release of the running compose hash also names the Deploy run's commit as its source, not the commit the image was built from.
-> - No run of the Deploy workflow has completed.
->
-> The [release checklist](release-checklist.md) records where each claim stands against the deployment.
+What Wisp Embed guarantees about an End User's Conversations, who can see what, how to check it, and where it stops. Written for an Organization's security owner. The short version in plain words is the [security overview](security.md). Integration requirements are in [integration-requirements.md](integration-requirements.md); the integration itself is in [quick-start.md](quick-start.md).
 
 ## In one paragraph
 
-A Conversation is processed inside TEEs (machines whose code is measured and signed by the CPU): the Embed service, the gateway of its hosting provider in front of wisp-proxy, wisp-proxy, and the model and dictation providers behind it. The browser checks the Embed service's measurement before it sends anything, the Embed service makes no model call without a passed check of wisp-proxy's measurement, renewed every 15 minutes (a check is trusted for at most 16, while the next one runs), and wisp-proxy checks the dictation provider's on every clip. **For chat, the verified chain ends at wisp-proxy**: that the model providers run in a TEE is their own claim, which nobody in the chain checks yet. Everything an End User writes is encrypted inside the Embed service before it is stored, with keys that exist only inside it. Nothing in logs carries content. Two parties keep powers the code does not remove, and both are named below: the Organization's own backend can act as any of its End Users, and whoever can change an Assistant's configuration can steer later answers over earlier history.
+A Conversation is processed inside TEEs (machines whose code is measured and signed by the CPU): the Embed service, the gateway of its hosting provider in front of wisp-proxy, wisp-proxy, and the model and dictation providers behind it. The browser checks the Embed service's measurement before it sends anything, the Embed service makes no model call without a passed check of wisp-proxy's measurement, renewed every 15 minutes (a check is trusted for at most 16, while the next one runs), and wisp-proxy checks the dictation provider's on every clip. **For chat, the verified chain ends at wisp-proxy**: that the model providers run in a TEE is their own claim, which nobody in the chain checks yet. Everything an End User writes is encrypted inside the Embed service before it is stored, with keys that exist only inside it. Nothing in logs carries content. Three powers stay that the code does not remove, and all three are named below: the Organization's own backend can act as any of its End Users, whoever holds the enrollment private key or one of the Organization's passkeys can activate API keys and approve Members, and whoever can change an Assistant's configuration can steer later answers over earlier history.
 
 ## Who processes a Conversation
 
@@ -43,9 +32,6 @@ A Conversation is processed inside TEEs (machines whose code is measured and sig
 
 1. **Browser to Embed.** Every request travels in an encrypted channel set up with the Embed service itself, not with whoever terminates TLS. For each channel the service generates a fresh key and proves in a TDX quote that this key lives in an enclave running the measured image. The SDK checks the quote (Intel's signatures and revocation lists, collateral fetched from Wisp's PCCS proxy, never from the service) and the measured identity (MRTD, compose hash, application ID, image digest) against the **Embed pins**, a file signed with Wisp's Embed pins key. Only then does it send. It checks again on the first request once a channel is 15 minutes old or after a Session Token renewal. The Organization's backend uses the same channel through the server package.
 2. **Embed to wisp-proxy.** The Embed service fetches wisp-proxy's quote with a fresh nonce on start and every 15 minutes, and checks it against **wisp-proxy's pins**, signed with a separate key whose public half is part of Embed's measured configuration. Pins older than 30 days are refused, and so are pins with a lower version than the one built into the Embed release or than the highest seen since the service started; that last mark is kept in memory, so a restart forgets it. A failed check closes the gate: Turns end `modelUnavailable` and no content leaves until a check passes.
-3. **Inside Phala's gateway.** TLS from Embed to wisp-proxy terminates in Phala's gateway TEE, so content is in the clear inside that gateway. This is why the gateway is in the table above.
-4. **wisp-proxy to providers.** See the last two rows of the table: transcription is verified, chat is not.
-
 Beside the content, wisp-proxy receives two identifiers for billing and caching: the Organization's Clerk organization ID when the Organization is linked to one, and a keyed hash of the Assistant ID, which cannot be traced back to the Assistant. The Organization's identifier never reaches a model provider.
 
 ## Checking what runs
@@ -63,38 +49,43 @@ The browser SDK checks steps 1 and 2 on every channel. Steps 3 to 5 are for an a
 ## Encryption at rest
 
 - **Root key.** Derived inside the enclave from the application key that dstack's KMS releases to an allowed image (`ROOT_KEY_SOURCE=dstack`). In this mode the service refuses to start with a root key from the environment, a dstack endpoint or simulator from the environment, proxy verification turned off, or a database URL without `sslmode=verify-full`. Every allowed image gets the same root key, so a new image reads old Conversations.
-- **Content keys.** Derived per request with HKDF-SHA-256, never stored: one key per End User (from the Organization ID and a keyed hash of the End User ID) for their Conversations, and one per Organization for its Assistants, API key names and Knowledge Bases. There is no key table.
+- **Content keys.** Derived per request with HKDF-SHA-256, never stored: one key per End User (from the Organization ID and a keyed hash of the End User ID) for their Conversations, and one per Organization for its Assistants, API key names and creators, and Knowledge Bases. There is no key table.
 - **Cipher.** AES-256-GCM with a random 12-byte nonce. Each record's associated data binds its purpose and owners: Organization, Assistant, End User hash, Conversation, and the record's position. A row moved to another End User, Organization or position does not decrypt, and the service answers `storedDataIntegrity` instead of falling back to anything.
-- **End User IDs** are never stored. The database holds an HMAC of (Organization ID, End User ID) under a key derived from the root key, so the same End User ID in two Organizations gives unrelated values.
+- **End User IDs** are never stored. The database holds an HMAC of (Organization ID, End User ID) under a key derived from the root key, so the same End User ID in two Organizations gives unrelated values. **Usage group IDs** are stored the same way, under a key of their own, so a group hash never equals an End User hash.
 
 ### What is stored, and what is in the clear
 
-Sealed (encrypted as above): message text, images, tool calls and results, failure details, Conversation titles, Contextual Updates, the whole Assistant document (name, prompt, Client Tool definitions, model, limits, retention, allowed origins, dictation switch), Organization and API key names, and Knowledge Base files, passages and embeddings.
+Sealed (encrypted as above): message text, images, the text read from attached documents with each document's description (name, type, size, page count, character count, whether it was readable), tool calls and results, failure details, Conversation titles, Contextual Updates, the whole Assistant document (name, prompt, Client Tool definitions, model, limits, retention, allowed origins, dictation switch), Organization and API key names, the Member who requested a key, the Clerk user IDs of the approved Members, passkey names, and Knowledge Base files, passages and embeddings.
 
 In the clear, because listing, limits, retention and billing need them:
 
 | Table | Clear columns |
 |---|---|
-| `organizations` | Organization ID, monthly token limit, creation time, linked Clerk organization ID, enrollment public key; an HMAC binding for each of the last two |
-| `api_keys` | Key ID, Organization ID, the Assistant IDs the key reaches, creation and last-use times, an HMAC verifier of the secret |
+| `organizations` | Organization ID, monthly token limit, the default monthly token limit of usage groups and whether a usage group is required, creation time, approval time, linked Clerk organization ID, enrollment public key, recovery public key, the key ID of the first API key from `init`; an HMAC binding for the Clerk link, the enrollment key and the recovery key |
+| `api_keys` | Key ID, Organization ID, the Assistant IDs the key reaches, creation and last-use times, an HMAC verifier of the secret (none for a pending key), the expiry of a pending key, whether a sealed creator is present |
 | `assistants` | Assistant ID, Organization ID (so each Organization's list of Assistants), creation and update times, Knowledge Base revision |
-| `conversations` | Conversation ID, an internal key, Organization and Assistant IDs, End User hash, creation and last-message times |
+| `conversations` | Conversation ID, an internal key, Organization and Assistant IDs, End User hash, creation and last-message times, whether a document upload created it |
 | `conversation_entries`, `contextual_updates` | The Conversation's internal key, sequence number, Organization ID, creation time |
 | `conversation_images` | The Conversation's internal key, the message's sequence number, the image's position in it, Organization ID |
+| `conversation_documents` | The Conversation's internal key, document ID, Organization ID, state (`processing`, `ready` or `sent`), creation time, and once sent the message's sequence number and the document's position in it |
 | `knowledge_files` | Organization, Assistant, file and upload IDs, byte size, indexing state, passage count, times |
-| `usage_records` (the ledger) | Turn or dictation ID, kind (`turn`, `title`, `dictation`), attempt, Organization and Assistant IDs, End User hash, model ID, token counts and whether they are estimated, dictated seconds, time |
-| `usage_holds` | Turn ID, Organization and Assistant IDs, End User hash, reserved tokens, expiry |
+| `usage_records` (the ledger) | Turn or dictation ID, kind (`turn`, `title`, `dictation`), attempt, Organization and Assistant IDs, End User hash, usage group hash, model ID, token counts and whether they are estimated, dictated seconds, time |
+| `usage_group_limits` | Organization ID, usage group hash, monthly token limit |
+| `usage_holds` | Turn ID, Organization and Assistant IDs, End User hash, usage group hash, reserved tokens, expiry |
+| `approved_members` | Organization ID, an HMAC of the approved Member's Clerk user ID, creation time |
+| `organization_passkeys` | Organization ID, credential ID, credential public key, transports, whether the passkey can be synced and whether it is, signature counter, creation and last-use times, an HMAC binding of the RP ID, Organization, credential ID and public key |
 | `enrollment_requests` | Request nonce, Organization ID, time (pruned after 15 minutes) |
 
-The length of every sealed record is visible too, so the rough size of each message, image and file.
+The length of every sealed record is visible too, so the rough size of each message, image, document text and file.
 
-Never stored at all: End User IDs, Session Tokens, dictated audio and transcripts, and channel keys. Which Turn is running is kept in memory only, though a usage hold shows that a Turn of that End User was admitted and has not settled.
+Never stored at all: End User IDs, usage group IDs, Session Tokens, dictated audio and transcripts, the original bytes of attached documents, and channel keys. Which Turn is running is kept in memory only, though a usage hold shows that a Turn of that End User was admitted and has not settled.
 
-**The database operator** sees this metadata and its changes over time, and can delete rows or roll them back to an older state, but cannot read or forge content. What that still allows is under [Limits](#limits). The database is a managed PostgreSQL service in the same region as the Embed service, outside the TEE and not part of the trusted chain.
+**The database operator** sees this metadata and its changes over time, but cannot read or forge content. The database is a managed PostgreSQL service in the same region as the Embed service, outside the TEE and not part of the trusted chain.
 
 ## Retention and erasure
 
 - **Retention is per Assistant**, at least 15 minutes and never zero, at most about 10 years. A Conversation is deleted once that time has passed since its last message (End User message, tool result or stored answer), ended or not. Reading or listing a Conversation does not extend it. The sweep runs every minute and deletes it at the first sweep that succeeds after that time. A failure delays deletion until a later sweep succeeds: the database unreachable, a batch over its time limit, or an Assistant document that does not decrypt (reported as `storedDataIntegrity`). A shortened retention applies to existing Conversations at the next sweep. The minimum exists so a page reload loses nothing; an Organization that wants nothing kept deletes the Conversation when the End User closes the panel.
+- **Attached documents.** Only the text read from a document is stored, sealed, in `conversation_documents`, never the original file. A document that no message took is deleted by the sweep 15 minutes after its upload, and so is a Conversation that an upload created and that holds no message and no document after 15 minutes. A sent document is deleted with its message's Conversation, by every path in this section.
 - **The End User** deletes a Conversation at once through the SDK (`deleteConversation`).
 - **The Organization's backend** finds a named End User's Conversations (IDs, dates and message counts only) and deletes some or all of them at once (`POST /v1/assistants/{assistantID}/end-user-conversations/search` and `/delete`, under an API key). Deleting an Assistant deletes its Conversations and Knowledge Base files.
 - **Backups** are kept 7 days and no longer: a deleted Conversation is gone from the live database at once and from every backup within 7 days.
@@ -102,14 +93,23 @@ Never stored at all: End User IDs, Session Tokens, dictated audio and transcript
 
 ## Logs, metrics and traces
 
-Each log line holds only a route class, an HTTP status, a duration and an outcome code from a fixed list. The service writes one per request it answers, and the retention sweep, the wisp-proxy check and the Knowledge Base indexer write their own outcomes the same way; the only other lines say that the service started listening, at which address, or stayed silent during a deploy. It has no metrics or traces. No message, prompt, tool argument or result, audio, transcript, Session Token, API key or End User ID reaches any log, URL path or header outside the seal (credentials travel only in the sealed request); integration tests send marked messages, replies and prompts through successful and failed Turns, and check Session Tokens, End User IDs, Prompt Variables, API keys and dictated audio the same way; they fail if a marker appears in any output.
+Each log line holds only a route class, an HTTP status, a duration and an outcome code from a fixed list. The service writes one per request it answers, and the retention sweep, the wisp-proxy check and the Knowledge Base indexer write their own outcomes the same way; the only other lines say that the service started listening, at which address, or stayed silent during a deploy. It has no metrics or traces. No message, prompt, tool argument or result, audio, transcript, Session Token, API key, End User ID or usage group ID reaches any log, URL path or header outside the seal (credentials travel only in the sealed request); integration tests send marked messages, replies and prompts through successful and failed Turns, and check Session Tokens, End User IDs, usage group IDs, Prompt Variables, API keys and dictated audio the same way; they fail if a marker appears in any output.
 
 ## Who can read an End User's history
 
 - **The End User**, through the SDK under a Session Token for their End User ID.
-- **The Organization's backend.** An API key lists a named End User's Conversations as metadata only, and no API key route returns content. But the backend can mint a Session Token for any End User ID and read that history through the SDK routes: the service trusts the Organization to assert who its End Users are, and gives no independent End User authorization. An End User's privacy from their own company rests on the Organization's backend, not on the code.
-- **Not Wisp, directly.** Under the enclave-derived root key, the measured Member sign-in configuration (issuer, key set URL, audience and Console origins written as literals in the measured Compose file), the production refusals above and Embed's verification of wisp-proxy, Wisp has no credential that reads stored history. Organization enrollment gives the first API key straight to the Organization's backend, signed with a key pair the Organization generated; the operator only creates the Organization with its public key and never receives an API key. Members (signed in through Clerk to the Console) can configure Assistants but cannot mint Session Tokens, create keys or list End User Conversations. Reading history would need a new image allowed on chain, which is visible (see [Limits](#limits)).
-- **Through an Assistant's configuration.** Whoever can change an Assistant's configuration can steer later Turns over earlier history: Members, Wisp's Clerk administrators, Clerk itself, and whoever serves the Console. Each Turn sends the Assistant's current prompt with the Conversation's stored history, so a changed prompt can make the model repeat earlier content during an End User's later Turns, into the Organization's own Client Tool calls or rendered replies. The integration requirements close the paths that would send it to a third party. Allowed origins, retention and the choice of a catalogue model do not by themselves give anyone the history.
+- **The Organization's backend.** It issues the Session Tokens, so it can mint one for any End User ID and read that history through the SDK. An End User's privacy from their own company rests on the Organization's backend. An API key by itself lists Conversations as metadata only: no API key route returns content.
+
+Nobody else reads it. Wisp holds no credential that reads stored history, Members in the Console cannot mint Session Tokens for the Organization's Assistants or list Conversations, and the database holds ciphertext. A Member who knows a usage group ID can read that group's token counts and change its limit, but sees no End User and no Conversation.
+
+## The Console Copilot
+
+The Copilot in the Console is an Assistant of Wisp's own Organization. When a Member uses it, data of the Member's Organization moves into a Conversation of Wisp's Organization: what the Member writes, what the Copilot's tools read in the Member's browser (Assistant names, prompts, Client Tools and settings, API key names and dates, usage), and, while the Copilot is open, which page the Member has open (the ID of an Assistant whose editor is open). That Conversation goes to the model through wisp-proxy and is stored sealed, like any Conversation, for the Copilot's retention (one day).
+
+- Wisp's Organization gets no credential to the Member's Organization. The tools run in the Member's browser with the Member's own rights, and each change waits for the Member's **Accept**.
+- The service files each Member's Copilot Conversation under an End User ID that it computes from the Member's Organization and user, with a key derived from its root key. No Clerk ID reaches the Session Token, and no other Member reads that Conversation.
+- A Member who does not open the Copilot sends nothing to it. While the Copilot is closed, the Console does not tell it which page is open.
+- A Member's Copilot Conversations stay until the Copilot's retention removes them, also after the Member leaves the Organization.
 
 ## Dictation
 
@@ -119,26 +119,22 @@ Each log line holds only a route class, an HTTP status, a duration and an outcom
 - The transcript comes back to the page, not into the Conversation. It becomes Conversation content only when the End User sends it as a message. A model can invent text on silence or noise; showing the transcript before sending is the guard.
 - **Voice features served by another provider are not covered.** A voice call, voice agent or speech feature that the Organization runs on any other provider does not go through this chain and gets none of these guarantees. Do not present it as if it did.
 
+## Documents
+
+- The End User's file goes in one encrypted request to the Embed service. The service reads its text inside the enclave, in a child process of its own, and keeps only that text, sealed. The original bytes stay in the memory of the service and of that process while the text is read, and are never stored or logged.
+- The text goes to wisp-proxy and on to the model provider inside the End User's message, by the same path as the message text, with the same limits: for chat, the verified chain ends at wisp-proxy.
+- The model reads the text as third-party content, framed and sanitized like every End User text.
+- Hidden sheets, hidden slides and hidden text in the body of a Word file are read and sent like visible text.
+
 ## What travels outside the seal
 
-Whoever terminates TLS in front of the Embed service (Cloudflare and Phala's gateway) sees: the two routes (`/v1/handshake` and `/v1/c/{channelID}`), a random channel ID, the handshake (public keys, nonce, quote), transport headers including `Origin`, which names the Organization's site, the client's IP address, padded request and event sizes, the number of events and their timing, and channel error codes. Size and timing still show the rough kind of a call. It never sees a credential, an Organization, Assistant, End User or Conversation ID, an operation name, a status inside the seal, or any content. This applies to the browser's and the backend's channel to Embed only; between Embed and wisp-proxy, Phala's gateway sees content (see [Trust boundaries](#trust-boundaries)).
+Whoever terminates TLS in front of the Embed service (Cloudflare and Phala's gateway) sees: the two routes (`/v1/handshake` and `/v1/c/{channelID}`), a random channel ID, the handshake (public keys, nonce, quote), transport headers including `Origin`, which names the Organization's site, the client's IP address, padded request and event sizes, the number of events and their timing, and channel error codes. Size and timing still show the rough kind of a call. It never sees a credential, an Organization, Assistant, End User or Conversation ID, an operation name, a status inside the seal, or any content. This applies to the browser's and the backend's channel to Embed only; between Embed and wisp-proxy, Phala's gateway sees content (see [Who processes a Conversation](#who-processes-a-conversation)).
 
 ## Limits
 
 These are accepted for this version.
 
-- **Wisp can allow an image that reads stored history.** Any image whose compose hash the application contract allows gets the root key and can read every stored Conversation without serving a browser. Allowing one is a public transaction on Base by Wisp's Safe, so it is visible, but only after the fact. A timelock that would announce an image before it gets the key is planned and not built.
 - **Collateral freshness.** The SDK refuses Intel collateral past its signed `nextUpdate`. Within that window, a revocation or advisory Intel issued after the cached copy is not seen.
-- **Duplicate messages and double-counted usage.** Whoever terminates TLS can hold a request and deliver it later. A held Turn can then run twice (the SDK resends it after the channel reports it lost), and a Turn delivered while the answer said `busy` or `too_large` is resent by the End User under a new message. The cost is a duplicated message and its usage counted twice; no Client Tool handler runs twice.
-- **Late configuration writes.** A held request is still accepted while its channel is younger than 30 minutes. A held Assistant `PUT` delivered late overwrites a newer one: the last write wins, and there are no versions to compare.
-- **Client Tool results refused.** When a held copy of a Turn arrives late, its tool calls are stored and never run; the End User's next message closes them as `cancelled`. A handler the browser was already running (an End User confirming a card, for example) still finishes its work once, but the service refuses its result and the model is told `cancelled`. The handler is not run again.
-- **Database deletion and rollback.** The database operator can delete rows, change the ones in the clear, or put back an older copy of any of them, also under a running Turn. The seal proves a record came from the enclave, not that it is the latest one. So whoever runs the database can:
-  - keep Conversations past their retention, or have them deleted early, by changing their clear timestamps;
-  - bring back Conversations that retention or erasure deleted, from an older copy;
-  - bring back an older Assistant configuration, or a revoked API key or replaced enrollment key, which then works again for whoever kept its secret or private key;
-  - cause a message to be resent under a new ID, with its usage counted twice.
-
-  None of this reveals content to the database operator. Rotating the enrollment key after a theft therefore does not protect against someone who both kept the stolen private key and can restore the old row.
-- **A second instance.** Deploys keep one instance, but the hosting provider can start a second instance of an allowed image. Requests answered by the other instance do not see the running Turn, so a Turn can show as ended or be resent, and the one-Turn-at-a-time limit does not hold across instances. Same cost as above.
-- **Deploy pause.** A deploy stops the service for about two and a half minutes. A new request fails `channelFailed` (the React status `unavailable`) and the next request tries again. A Turn whose answer was streaming when the service stopped ends `responseLost`; the SDK then reads the Conversation's history instead of resending, so the message is not sent twice. The new pins are published two minutes before the new image answers, but the pins store propagates in about a minute and that margin is not a guarantee: a browser that still reads the old pins after the new image answers stops with `attestation_failed` until the page is reloaded.
-- **Configuration-mediated disclosure.** See [Who can read an End User's history](#who-can-read-an-end-users-history).
+- **Deploy pause.** A deploy stops the service for about five minutes. A new request fails `channelFailed` (the React status `unavailable`) and the next request tries again. A Turn whose answer was streaming when the service stopped ends `responseLost`; the SDK then reads the Conversation's history instead of resending, so the message is not sent twice. The new pins are published at least two minutes before the new image answers, but the pins store propagates in about a minute and that margin is not a guarantee: a browser that still reads the old pins after the new image answers stops with `attestation_failed` until the page is reloaded.
+- **Document readers.** Each document is read in a new child process with a 512 MB JavaScript heap, a 30-second deadline and, on Linux, a 768 MiB cap on its resident memory, past which it is stopped. At most two documents are read at a time in the service. The readers are not shared fairly between Organizations beyond the limits per End User (one document being read, two being read or waiting, 20 not yet sent).
+- **Configuration-mediated disclosure.** Each Turn sends the Assistant's current prompt with the Conversation's stored history, so whoever can change an Assistant's configuration can make the model repeat earlier content in later Turns, into the Organization's own Client Tool calls or rendered replies. The integration requirements close the paths that would send it to a third party.

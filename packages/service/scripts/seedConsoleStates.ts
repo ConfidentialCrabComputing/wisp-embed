@@ -2,10 +2,11 @@ import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { createAPIKey, verifierPurpose } from "../src/apiKeys.js";
 import { createAssistant } from "../src/assistants.js";
 import { storedDocumentSchema } from "../src/assistantDocument.js";
-import { createPool, requestPoolOptions } from "../src/database.js";
+import { linkConsole } from "../src/consoleLinks.js";
+import { createPool, inTransaction, requestPoolOptions } from "../src/database.js";
 import { uploadFile } from "../src/knowledgeFiles.js";
 import { enrollmentBindingPurpose } from "../src/enrollment.js";
-import { createOrganization, organizationBindingPurpose } from "../src/organizations.js";
+import { clerkOrganizationConstraint, createOrganization, isUniqueConflict, organizationBindingPurpose } from "../src/organizations.js";
 import { createKeyring, deriveKey } from "../src/rootKey.js";
 import {
   apiKeyScenarios,
@@ -144,6 +145,7 @@ async function resolveOrganization(): Promise<string> {
     return requiredArgument("--organization");
   }
   const issuer = requiredArgument("--clerk-issuer");
+  const memberUserID = requiredArgument("--clerk-member-user-id");
   const enrollmentKey = generateKeyPairSync("ed25519").publicKey.export({ format: "jwk" });
   const created = await createOrganization(
     pool,
@@ -153,14 +155,19 @@ async function resolveOrganization(): Promise<string> {
       monthlyTokenLimit: 5_000_000,
       enrollmentPublicKey: Buffer.from(enrollmentKey.x ?? "", "base64url"),
     },
-    {
-      clerkOrganizationID,
-      issuer,
-      bindingKey: deriveKey(rootKey, organizationBindingPurpose),
-    },
   );
-  if (created === "clerkOrganizationAlreadyLinked") {
-    throw new Error("This Clerk organization is already linked");
+  if (created === "enrollmentKeyInUse") {
+    throw new Error("This enrollment key is already in use");
+  }
+  try {
+    await inTransaction(pool, (client) =>
+      linkConsole(client, keys.keyring, { issuer, bindingKey: deriveKey(rootKey, organizationBindingPurpose) }, created.organizationID, { clerkOrganizationID, memberUserID }),
+    );
+  } catch (error) {
+    if (isUniqueConflict(error, clerkOrganizationConstraint)) {
+      throw new Error("This Clerk organization is already linked", { cause: error });
+    }
+    throw error;
   }
   console.log(`organization created and linked: ${created.organizationID}`);
   return created.organizationID;

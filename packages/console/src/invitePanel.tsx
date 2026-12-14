@@ -1,3 +1,5 @@
+import { Select } from "./select.js";
+
 export interface InvitePanelProps {
   emails: string;
   onEmailsChange: (emails: string) => void;
@@ -16,8 +18,7 @@ export function InvitePanel({
   onSend,
 }: InvitePanelProps) {
   return (
-    <div className="invite-panel">
-      <h2>Invite new members</h2>
+    <div className="invite-panel modal-section">
       <p>
         Enter or paste one or more email addresses, separated by spaces or
         commas.
@@ -29,13 +30,15 @@ export function InvitePanel({
         onChange={(event) => onEmailsChange(event.target.value)}
       />
       <div>
-        <label className="role-select">
-          <span className="visually-hidden">Invitation role</span>
-          <select value={role} onChange={(event) => onRoleChange(event.target.value)}>
-            <option value="org:member">Role: Member</option>
-            <option value="org:admin">Role: Admin</option>
-          </select>
-        </label>
+        <Select
+          label="Invitation role"
+          value={role}
+          options={[
+            { value: "org:member", label: "Role: Member" },
+            { value: "org:admin", label: "Role: Admin" },
+          ]}
+          onChange={onRoleChange}
+        />
         <span>
           <button className="secondary-button" onClick={onCancel}>
             Cancel

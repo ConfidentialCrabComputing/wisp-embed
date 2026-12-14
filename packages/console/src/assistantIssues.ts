@@ -10,6 +10,8 @@ const draftFields: Record<string, string> = {
   "limits.concurrentTurnsPerEndUser": "concurrentTurnsPerEndUser",
   "limits.imageBytes": "imageBytes",
   "limits.imagesPerMessage": "imagesPerMessage",
+  "limits.documentBytes": "documentBytes",
+  "limits.documentsPerMessage": "documentsPerMessage",
   retentionMinutes: "retentionMinutes",
   dictation: "dictation",
 };

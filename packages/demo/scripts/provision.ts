@@ -6,6 +6,7 @@ import {
   enroll,
   generateEnrollmentKeyPair,
 } from "@usewisp/embed-server/enrollment";
+import { linkConsole } from "@usewisp/embed-server/onboarding";
 import { createServerClient } from "@usewisp/embed-server/serverClient";
 import type {
   ServerClient,
@@ -24,13 +25,14 @@ export interface ProvisionOptions {
   serviceURL: string;
   operatorToken: string;
   clerkOrganizationID: string;
+  memberUserID: string;
   siteOrigin: string;
   realModel: boolean;
 }
 
 const knowledgeDirectory = new URL("../knowledge/", import.meta.url);
 
-function scriptedModel(realModel: boolean): string | undefined {
+export function scriptedModel(realModel: boolean): string | undefined {
   if (realModel) {
     return undefined;
   }
@@ -53,34 +55,32 @@ async function answerOf<T>(
   return (await answer.json()) as T;
 }
 
-async function createOrganization(
-  options: ProvisionOptions,
-  enrollmentPublicKey: string,
+export interface OperatorOrganization {
+  name: string;
+  monthlyTokenLimit: number;
+  enrollmentPublicKey: string;
+}
+
+export async function createOperatorOrganization(
+  serviceURL: string,
+  operatorToken: string,
+  organization: OperatorOrganization,
 ): Promise<string> {
-  const channel = createChannel({
-    serviceURL: options.serviceURL,
-    verification: "off",
-  });
+  const channel = createChannel({ serviceURL, verification: "off" });
   try {
-    const body = JSON.stringify({
-      name: "Tallyfox",
-      monthlyTokenLimit: 50_000_000,
-      enrollmentPublicKey,
-      clerkOrganizationID: options.clerkOrganizationID,
-    });
     const answer = await channel.request({
       method: "POST",
       path: "/v1/operator/organizations",
       headers: {
         "content-type": "application/json",
-        "x-wisp-operator-token": options.operatorToken,
+        "x-wisp-operator-token": operatorToken,
       },
-      body,
+      body: JSON.stringify(organization),
     });
     const created = await answerOf<{ organizationID: string }>(
       answer,
       201,
-      "Creating the Organization",
+      `Creating the Organization ${organization.name}`,
     );
     return created.organizationID;
   } finally {
@@ -142,17 +142,26 @@ export async function uploadKnowledge(
 }
 
 /*
- * Provisions the demo the way a real Organization is set up: the operator
- * creates the Organization with the backend's enrollment public key and the
- * Clerk link, the backend enrolls with its private key for its first API key,
- * then creates the Assistant and its Knowledge Base through the encrypted
+ * Provisions the demo: the operator creates the Organization with the
+ * backend's enrollment public key, the backend enrolls with its private key
+ * for its first API key, and the same key links the Clerk Organization and
+ * approves the named Member. Without a Member, no link is made. Then the
+ * backend creates the Assistant and its Knowledge Base through the encrypted
  * channel and waits until every file is indexed.
  */
 export async function provision(
   options: ProvisionOptions,
 ): Promise<Provisioned> {
   const pair = generateEnrollmentKeyPair();
-  const organizationID = await createOrganization(options, pair.publicKey);
+  const organizationID = await createOperatorOrganization(
+    options.serviceURL,
+    options.operatorToken,
+    {
+      name: "Tallyfox",
+      monthlyTokenLimit: 50_000_000,
+      enrollmentPublicKey: pair.publicKey,
+    },
+  );
   const enrolled = await enroll({
     serviceURL: options.serviceURL,
     organizationID,
@@ -160,6 +169,20 @@ export async function provision(
     name: "tallyfox-backend",
     verification: "off",
   });
+  if (options.memberUserID) {
+    await linkConsole(
+      {
+        serviceURL: options.serviceURL,
+        organizationID,
+        privateKey: pair.privateKey,
+        verification: "off",
+      },
+      {
+        clerkOrganizationID: options.clerkOrganizationID,
+        memberUserID: options.memberUserID,
+      },
+    );
+  }
   const server = createServerClient({
     serviceURL: options.serviceURL,
     apiKey: enrolled.apiKey.key,

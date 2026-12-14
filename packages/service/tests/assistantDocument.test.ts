@@ -25,9 +25,18 @@ describe("the Assistant document", () => {
   it("accepts a complete document and fills the image limits and the Client Tools with their defaults", () => {
     expect(schema.parse(testDocument())).toEqual({
       ...testDocument(),
-      limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2 * 1024 * 1024, imagesPerMessage: 5 },
+      limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2 * 1024 * 1024, imagesPerMessage: 5, documentBytes: 10 * 1024 * 1024, documentsPerMessage: 5 },
       clientTools: [],
     });
+  });
+
+  it("refuses image limits whose images cannot all fit in one request", () => {
+    const withLimits = (imageBytes: number, imagesPerMessage: number) => testDocument({ limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes, imagesPerMessage } });
+    expect(issuesOf(withLimits(10_485_760, 2))).toEqual(["limits.imagesPerMessage: With imageBytes 10485760, a message carries at most 1 images"]);
+    expect(issuesOf(withLimits(2_097_152, 6))).toEqual(["limits.imagesPerMessage: With imageBytes 2097152, a message carries at most 5 images"]);
+    expect(issuesOf(withLimits(10_485_760, 1))).toEqual([]);
+    expect(issuesOf(withLimits(2_097_152, 5))).toEqual([]);
+    expect(issuesOf(withLimits(10_485_760, 0))).toEqual([]);
   });
 
   it("refuses unknown fields, missing fields and a model other than the configured one", () => {

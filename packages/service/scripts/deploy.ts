@@ -147,18 +147,30 @@ async function waitUntilRunning(cvm: Cvm): Promise<void> {
   await waitForStatus(cvm, "running", 15 * 60_000);
 }
 
+/**
+ * One call to the Base RPC. A rate limit, which the public RPC answers to the
+ * walk of authorizations, is waited out up to five times, 75 seconds in all.
+ */
 async function rpc<T>(method: string, params: unknown[]): Promise<T> {
-  const response = await fetch(rpcURL, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    signal: AbortSignal.timeout(30_000),
-  });
-  const answer = (await response.json()) as { result?: T; error?: { message: string } };
-  if (answer.result === undefined) {
-    throw new Error(`Base ${method}: ${answer.error?.message ?? `HTTP ${response.status}`}`);
+  for (let attempt = 1; ; attempt += 1) {
+    const response = await fetch(rpcURL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    const answer = (await response.json().catch(() => ({}))) as { result?: T; error?: { message: string } };
+    if (answer.result !== undefined) {
+      return answer.result;
+    }
+    const message = answer.error?.message ?? `HTTP ${response.status}`;
+    const limited = response.status === 429 || /rate limit/i.test(message);
+    if (!limited || attempt > 5) {
+      throw new Error(`Base ${method}: ${message}`);
+    }
+    trace("rpc.rate_limited", { method, attempt });
+    await sleep(attempt * 5_000);
   }
-  return answer.result;
 }
 
 function keccak(text: string): string {

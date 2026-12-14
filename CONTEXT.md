@@ -50,6 +50,10 @@ _Avoid_: dynamic variable, client variable
 A short-lived credential for one End User and one Assistant, minted by the Organization's backend.
 _Avoid_: session, conversation token, JWT
 
+**Usage group**:
+An opaque ID the Organization's backend puts into a Session Token, so that the usage of several End Users counts together, such as the members of one account of the Organization's product. A monthly token limit can bound each group on every Assistant of the Organization.
+_Avoid_: tenant, team, cabinet
+
 **Conversation**:
 One thread of messages between one End User and one Assistant. It lasts until it is deleted.
 _Avoid_: session, chat, thread

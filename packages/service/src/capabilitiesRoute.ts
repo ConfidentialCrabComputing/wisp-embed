@@ -1,4 +1,5 @@
 import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
+import { documentMediaTypes } from "@usewisp/embed-protocol/documentKind";
 import { imageMediaTypes } from "@usewisp/embed-protocol/imageHeader";
 import { maxMessageBytes } from "@usewisp/embed-protocol/turn";
 import type { Hono } from "hono";
@@ -6,6 +7,7 @@ import type pg from "pg";
 import { requireSessionToken } from "./browserAccess.js";
 import type { Catalogue } from "./catalogue.js";
 import type { Environment, Http } from "./http.js";
+import { imagesWithinBudget } from "./imageCheck.js";
 import type { Keyring } from "./rootKey.js";
 
 const capabilitiesRoute = "/v1/assistants/:assistantID/capabilities";
@@ -17,9 +19,10 @@ export function registerCapabilitiesRoute(app: Hono<Environment>, http: Http, de
     const readable = (catalogue.find(model) ?? catalogue.defaultModel).images;
     let maxImagesPerMessage = 0;
     if (readable) {
-      maxImagesPerMessage = limits.imagesPerMessage;
+      maxImagesPerMessage = Math.min(limits.imagesPerMessage, imagesWithinBudget(limits.imageBytes));
     }
-    const body: Capabilities = { maxMessageBytes, images: { readable, mediaTypes: [...imageMediaTypes], maxImageBytes: limits.imageBytes, maxImagesPerMessage }, dictation };
+    const documents = { mediaTypes: [...documentMediaTypes], maxDocumentBytes: limits.documentBytes, maxDocumentsPerMessage: limits.documentsPerMessage };
+    const body: Capabilities = { maxMessageBytes, images: { readable, mediaTypes: [...imageMediaTypes], maxImageBytes: limits.imageBytes, maxImagesPerMessage }, documents, dictation };
     return http.reply(context, 200, body);
   });
 }

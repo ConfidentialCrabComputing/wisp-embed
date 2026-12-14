@@ -34,9 +34,10 @@ describe("minting a Session Token", () => {
     expect((await turn(minted.token)).status).toBe(200);
   });
 
-  it("refuses long or ill-formed End User ids, undeclared variables and variables over 8 KB", async () => {
+  it("refuses long or ill-formed End User and usage group IDs, undeclared variables and variables over 8 KB", async () => {
     const mint = (body: unknown) => call(stack.service.url, "POST", sessionTokenPath(stack.assistant.assistantID), { key: stack.key, body });
     expect((await mint({ endUserID: "😀".repeat(256) })).status).toBe(201);
+    expect((await mint({ endUserID: "user", usageGroupID: "😀".repeat(256) })).status).toBe(201);
     expect((await mint({ endUserID: "x".repeat(256), promptVariables: { plan: "é".repeat(4090) } })).status).toBe(201);
     const refusals = [
       await mint({ endUserID: "😀".repeat(257) }),
@@ -50,8 +51,13 @@ describe("minting a Session Token", () => {
       await call(stack.service.url, "POST", sessionTokenPath(stack.assistant.assistantID), { key: stack.key, rawBody: '{"endUserID":"user","promptVariables":{"__proto__":"x"}}' }),
       await mint({ endUserID: "user", promptVariables: ["plan"] }),
       await mint({ promptVariables: {} }),
+      await mint({ endUserID: "user", usageGroupID: "😀".repeat(257) }),
+      await mint({ endUserID: "user", usageGroupID: "" }),
+      await mint({ endUserID: "user", usageGroupID: "group\uD800" }),
+      await mint({ endUserID: "user", usageGroupID: 7 }),
+      await mint({ endUserID: "user", usageGroupID: null }),
     ];
-    expect(refusals.map((response) => response.status)).toEqual([400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400]);
+    expect(refusals.map((response) => response.status)).toEqual([400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400]);
     expect(JSON.stringify(refusals.map((response) => response.body))).not.toContain("admin");
     expect(JSON.stringify(refusals.map((response) => response.body))).not.toContain("markerVariable9a1b");
   });

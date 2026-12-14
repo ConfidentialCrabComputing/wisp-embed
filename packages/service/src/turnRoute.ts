@@ -13,7 +13,7 @@ import type { Admission } from "./browserAccess.js";
 import type { Catalogue } from "./catalogue.js";
 import { conversationExists } from "./conversations.js";
 import type { StoredEntry } from "./conversations.js";
-import type { ConversationScope } from "./entryCodec.js";
+import type { UsageScope } from "./usageLedger.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
 import { base64Length, checkedImages } from "./imageCheck.js";
@@ -26,6 +26,7 @@ import type { ProxySettings } from "./modelStream.js";
 import { assembleRequest } from "./requestAssembly.js";
 import type { Keyring } from "./rootKey.js";
 import { withRetries } from "./database.js";
+import type { LogSink, Outcome } from "./log.js";
 import { provisionalTitle, titleConversation, titleHoldTokens } from "./titles.js";
 import { answerWithinContext, turnEnding } from "./turnAnswer.js";
 import type { Answer, AssembleFrom } from "./turnAnswer.js";
@@ -35,9 +36,11 @@ import { TurnFailure } from "./turnFailure.js";
 import { runningKey } from "./runningTurns.js";
 import type { RunningNote, RunningTurns } from "./runningTurns.js";
 import { acceptTurn, settleAttempts, settleRetryMs, settleTurn } from "./turnStore.js";
+import { recordInPlaceOfHold, usageAttempts, usageRetryMs } from "./usageLedger.js";
 import type { Acceptance, ConversationSnapshot, PreparedRequest, TurnInput, TurnSettings } from "./turnStore.js";
 
 const turnRoute = "/v1/assistants/:assistantID/conversations/:conversationID/turns";
+const settlementRoute = "turn settlement";
 const settlementMarginSeconds = 60;
 const resultFramingBytes = 1024;
 const maxTurnBodyBytes = maxCallsPerRound * (maxToolResultBytes + resultFramingBytes) + maxContextualUpdatesJSONBytes;
@@ -57,7 +60,7 @@ function turnInput(request: TurnRequest, images: CheckedImage[]): TurnInput {
     return { kind: "results", roundTurnID: request.toolResults.turnID, results, ...shared };
   }
   const text = request.message?.text ?? "";
-  return { kind: "message", text, images, provisionalTitle: provisionalTitle(text), ...shared };
+  return { kind: "message", text, images, documentIDs: (request.message?.documents ?? []).map((documentID) => documentID.toLowerCase()), provisionalTitle: provisionalTitle(text), ...shared };
 }
 
 function movedStart(snapshot: ConversationSnapshot, used: number | undefined): number | undefined {
@@ -111,7 +114,7 @@ export async function retrievedPassages(retriever: KnowledgeRetriever, admission
   }
 }
 
-const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"] } as const;
+const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"] } as const;
 
 type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance, { state: "accepted" }> & { note: RunningNote });
 
@@ -122,7 +125,7 @@ type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance
  * noted running before anything is stored, then accepted; any refusal or
  * failure of the acceptance drops that note, and only that one.
  */
-async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: ConversationScope, conversationID: string, input: TurnInput, settings: (note: RunningNote) => TurnSettings): Promise<Admitted> {
+async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScope, conversationID: string, input: TurnInput, settings: (note: RunningNote) => TurnSettings): Promise<Admitted> {
   const key = runningKey(scope, conversationID);
   const creates = input.createsConversation && input.kind === "message";
   return runningTurns.exclusive(key, async (): Promise<Admitted> => {
@@ -150,7 +153,7 @@ async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: Conversat
 export function registerTurnRoute(
   app: Hono<Environment>,
   http: Http,
-  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; catalogue: Catalogue; proxy: ProxySettings; turnMaxMs: number; knowledgeRetriever: KnowledgeRetriever; runningTurns: RunningTurns; memberAuth: MemberAuthSettings | undefined },
+  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; catalogue: Catalogue; proxy: ProxySettings; turnMaxMs: number; knowledgeRetriever: KnowledgeRetriever; runningTurns: RunningTurns; memberAuth: MemberAuthSettings | undefined; log: LogSink },
 ): void {
   const { pool, catalogue, runningTurns } = dependencies;
   const holdSeconds = Math.ceil(dependencies.turnMaxMs / 1000) + settlementMarginSeconds;
@@ -187,18 +190,22 @@ export function registerTurnRoute(
     if ("issues" in checked) {
       return http.invalid(context, checked.issues);
     }
+    const documentCount = request.message?.documents?.length ?? 0;
+    if (documentCount > document.limits.documentsPerMessage) {
+      return http.invalid(context, [{ path: "message.documents", message: `A message carries at most ${document.limits.documentsPerMessage} documents` }]);
+    }
     const budget = { contextTokens: model.contextTokens, outputTokens: catalogue.outputTokens };
     const now = new Date();
     const assembleWith =
       (snapshot: ConversationSnapshot, passages: KnowledgePassage[]): AssembleFrom =>
-      (historyStart, passageCount) =>
-        assembleRequest({ ...snapshot, historyStart }, document, admission.claims.promptVariables, now, budget, passages.slice(0, passageCount));
+      (historyStart, passageCount, documentScale) =>
+        assembleRequest({ ...snapshot, historyStart }, document, admission.claims.promptVariables, now, budget, passages.slice(0, passageCount), documentScale);
     let referenceReserve = 0;
     if (admission.assistant.knowledgeRevision > 0) {
       referenceReserve = referenceReserveTokens;
     }
     const prepare = (snapshot: ConversationSnapshot): PreparedRequest => {
-      const assembled = assembleWith(snapshot, [])(snapshot.historyStart, 0);
+      const assembled = assembleWith(snapshot, [])(snapshot.historyStart, 0, 1);
       let holdTokens = 0;
       if (assembled) {
         holdTokens = Math.min(assembled.estimatedTokens + referenceReserve, budget.contextTokens - budget.outputTokens) + budget.outputTokens;
@@ -238,7 +245,7 @@ export function registerTurnRoute(
       } else if (passages) {
         const assembleFrom = assembleWith(accepted, passages);
         const turnCall = { ...call, proxy: withDeadline(call.proxy, deadline) };
-        answer = await answerWithinContext(turnCall, assembleFrom(accepted.historyStart, passages.length), assembleFrom, modelRequest, send, signal);
+        answer = await answerWithinContext(turnCall, assembleFrom(accepted.historyStart, passages.length, 1), assembleFrom, modelRequest, send, signal);
       }
       const { result, historyStart } = answer;
       const usage = answer.usage.map((metered) => ({ turnID: accepted.turnID, kind: "turn" as const, modelID: model.modelID, ...metered }));
@@ -255,13 +262,19 @@ export function registerTurnRoute(
         return stored;
       });
       if (!settlement) {
+        const recorded = await withRetries(() => recordInPlaceOfHold(pool, scope, accepted.turnID, usage), usageAttempts, usageRetryMs);
+        let outcome: Outcome = "usageLost";
+        if (recorded) {
+          outcome = "settlementFailed";
+        }
+        dependencies.log({ route: settlementRoute, status: 500, durationMs: Math.round(performance.now() - note.reservedAt), outcome });
         return;
       }
       for (const event of turnEnding(settlement, result)) {
         send(event);
       }
       if (settlement === "stored" && titleHold !== undefined) {
-        void titleConversation(pool, scope, { ...conversation, turnID: accepted.turnID }, call, exchange);
+        void titleConversation(pool, scope, { ...conversation, turnID: accepted.turnID }, call, exchange, dependencies.log);
       }
     };
     return sseResponse(async (send) => {

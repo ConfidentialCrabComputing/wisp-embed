@@ -78,7 +78,7 @@ export function imageMessage(request: TurnDraft, text: string, files: Blob[], ca
   }
   return encodedImages(files, capabilities).then((images) => {
     admit();
-    return { ...request, message: { text, images } };
+    return { ...request, message: { ...request.message, text, images } };
   });
 }
 

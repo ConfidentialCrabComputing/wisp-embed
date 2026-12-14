@@ -12,13 +12,19 @@ export function storedText(maxLength: number) {
 
 export const nameSchema = storedText(100);
 
-const maxEndUserIDCharacters = 256;
+const maxExternalIDCharacters = 256;
 
-export const endUserIDSchema = z
-  .string()
-  .min(1)
-  .refine((endUserID) => [...endUserID].length <= maxEndUserIDCharacters, { message: `The End User ID is longer than ${maxEndUserIDCharacters} characters` })
-  .refine((endUserID) => !/\p{Cs}/u.test(endUserID), { message: "The End User ID is not well-formed Unicode" });
+function externalIDSchema(name: string) {
+  return z
+    .string()
+    .min(1)
+    .refine((value) => [...value].length <= maxExternalIDCharacters, { message: `The ${name} is longer than ${maxExternalIDCharacters} characters` })
+    .refine((value) => !/\p{Cs}/u.test(value), { message: `The ${name} is not well-formed Unicode` });
+}
+
+export const endUserIDSchema = externalIDSchema("End User ID");
+
+export const usageGroupIDSchema = externalIDSchema("usage group ID");
 
 export function isUnique(values: string[]): boolean {
   return new Set(values).size === values.length;

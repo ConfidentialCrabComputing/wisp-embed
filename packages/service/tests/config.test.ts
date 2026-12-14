@@ -20,6 +20,7 @@ describe("parseConfig", () => {
       stallTimeoutMs: 60000,
       turnMaxMs: 300000,
       retentionSweepMs: 60000,
+      organizationRequestAttempts: { perSecond: 2, burst: 10, maxPendingQuotes: 2 },
       channelLimits: { maxChannels: 10000, maxOpenResponses: 2000, maxPendingUploads: 64, handshakesPerSecond: 10, handshakeBurst: 30, maxPendingQuotes: 16 },
       dstackEndpoint: undefined,
       rootKey: Buffer.alloc(32, 0xab),
@@ -48,6 +49,7 @@ describe("parseConfig", () => {
     expect(parseConfig({ ...environment, PROXY_URL: "http://127.0.0.1:9000", PORT: "0", STALL_TIMEOUT_MS: "500" })).toMatchObject({ proxyURL: "http://127.0.0.1:9000", port: 0, stallTimeoutMs: 500 });
     const channel = { MAX_CHANNELS: "5", MAX_OPEN_RESPONSES: "4", MAX_PENDING_UPLOADS: "3", HANDSHAKES_PER_SECOND: "0.5", HANDSHAKE_BURST: "3", MAX_PENDING_QUOTES: "2", DSTACK_ENDPOINT: "/var/run/dstack.sock" };
     expect(parseConfig({ ...environment, ...channel })).toMatchObject({
+      organizationRequestAttempts: { perSecond: 2, burst: 10, maxPendingQuotes: 2 },
       channelLimits: { maxChannels: 5, maxOpenResponses: 4, maxPendingUploads: 3, handshakesPerSecond: 0.5, handshakeBurst: 3, maxPendingQuotes: 2 },
       dstackEndpoint: "/var/run/dstack.sock",
     });
@@ -164,5 +166,49 @@ describe("parseConfig", () => {
       expect(() => parseConfig({ ...environment, ...member, CONSOLE_ORIGINS: insecure })).toThrow("CONSOLE_ORIGINS");
     }
     expect(parseConfig({ ...environment, ...member, CONSOLE_ORIGINS: "http://localhost:5173" }).memberAuth?.origins).toEqual(new Set(["http://localhost:5173"]));
+  });
+
+  it("enables passkeys with an RP ID equal to the hostname of each origin, both or neither", () => {
+    const passkeys = { PASSKEY_RP_ID: "embed.usewisp.io", PASSKEY_ORIGINS: "https://embed.usewisp.io, https://embed.usewisp.io:8443" };
+    expect(parseConfig({ ...environment, ...passkeys }).passkeys).toEqual({ rpID: "embed.usewisp.io", origins: ["https://embed.usewisp.io", "https://embed.usewisp.io:8443"] });
+    expect(parseConfig(environment).passkeys).toBeUndefined();
+    expect(() => parseConfig({ ...environment, PASSKEY_RP_ID: "embed.usewisp.io" })).toThrow("PASSKEY_RP_ID");
+    expect(() => parseConfig({ ...environment, PASSKEY_ORIGINS: "https://embed.usewisp.io" })).toThrow("PASSKEY_RP_ID");
+    for (const origin of ["https://usewisp.io", "https://staging.embed.usewisp.io", "https://embed.usewisp.io.evil.example", "http://embed.usewisp.io"]) {
+      expect(() => parseConfig({ ...environment, ...passkeys, PASSKEY_ORIGINS: origin }), origin).toThrow("PASSKEY_ORIGINS");
+    }
+    expect(() => parseConfig({ ...environment, ...passkeys, PASSKEY_RP_ID: "https://embed.usewisp.io" })).toThrow("PASSKEY_RP_ID");
+    expect(parseConfig({ ...environment, PASSKEY_RP_ID: "localhost", PASSKEY_ORIGINS: "http://localhost:5173" }).passkeys).toEqual({ rpID: "localhost", origins: ["http://localhost:5173"] });
+  });
+
+  it("names the Operators' Clerk Organization only beside the Member settings", () => {
+    const member = {
+      MEMBER_JWT_ISSUER: "https://clerk.example",
+      MEMBER_JWKS_URL: "https://clerk.example/.well-known/jwks.json",
+      MEMBER_JWT_AUDIENCE: "wisp-embed-console",
+      CONSOLE_ORIGINS: "https://console.example",
+    };
+    expect(parseConfig({ ...environment, ...member, OPERATOR_CLERK_ORGANIZATION_ID: "org_Operators" }).memberAuth?.operatorOrganizationID).toBe("org_Operators");
+    expect(parseConfig({ ...environment, ...member }).memberAuth?.operatorOrganizationID).toBeUndefined();
+    expect(() => parseConfig({ ...environment, OPERATOR_CLERK_ORGANIZATION_ID: "org_Operators" })).toThrow("OPERATOR_CLERK_ORGANIZATION_ID");
+    for (const invalid of ["Operators", "org_", "org_a-b"]) {
+      expect(() => parseConfig({ ...environment, ...member, OPERATOR_CLERK_ORGANIZATION_ID: invalid })).toThrow("OPERATOR_CLERK_ORGANIZATION_ID");
+    }
+  });
+
+  it("names the Console Copilot with both of its IDs, beside the Member settings only", () => {
+    const member = {
+      MEMBER_JWT_ISSUER: "https://clerk.example",
+      MEMBER_JWKS_URL: "https://clerk.example/.well-known/jwks.json",
+      MEMBER_JWT_AUDIENCE: "wisp-embed-console",
+      CONSOLE_ORIGINS: "https://console.example",
+    };
+    const copilot = { COPILOT_ORGANIZATION_ID: "0B5E2A4C-1D7F-4E8A-9C3B-6F2D1A0E9B7C", COPILOT_ASSISTANT_ID: "5f0c7e2a-8b1d-4c3e-a9f6-2d7b1e0c4a8f" };
+    expect(parseConfig({ ...environment, ...member, ...copilot }).copilot).toEqual({ organizationID: "0b5e2a4c-1d7f-4e8a-9c3b-6f2d1a0e9b7c", assistantID: "5f0c7e2a-8b1d-4c3e-a9f6-2d7b1e0c4a8f" });
+    expect(parseConfig({ ...environment, ...member }).copilot).toBeUndefined();
+    expect(() => parseConfig({ ...environment, ...member, COPILOT_ORGANIZATION_ID: copilot.COPILOT_ORGANIZATION_ID })).toThrow("COPILOT_ASSISTANT_ID");
+    expect(() => parseConfig({ ...environment, ...member, COPILOT_ASSISTANT_ID: copilot.COPILOT_ASSISTANT_ID })).toThrow("COPILOT_ORGANIZATION_ID");
+    expect(() => parseConfig({ ...environment, ...copilot })).toThrow("COPILOT_ASSISTANT_ID");
+    expect(() => parseConfig({ ...environment, ...member, ...copilot, COPILOT_ASSISTANT_ID: "copilot" })).toThrow("COPILOT_ASSISTANT_ID");
   });
 });

@@ -17,6 +17,16 @@
   font-weight: 500;
   max-width: 340px;
 }
+.access-state {
+  gap: 16px;
+  padding: 24px;
+}
+.access-state p {
+  max-width: 480px;
+}
+.copy-word {
+  white-space: nowrap;
+}
 .single-screen {
   align-content: start;
   display: grid;
@@ -62,6 +72,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .stat-card {
+  align-content: start;
   display: grid;
   gap: 8px;
   padding: 16px;
@@ -94,15 +105,27 @@
 }
 .usage-table th:not(:first-child),
 .usage-table td:not(:first-child) {
+  padding-left: 32px;
   text-align: right;
-  width: 216px;
+  white-space: nowrap;
+  width: 1%;
+}
+.key-state span,
+.key-state small {
+  display: block;
+  white-space: nowrap;
+}
+.key-state small {
+  color: #6b6965;
+  font-size: 12px;
+  margin-top: 2px;
 }
 .key-name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .knowledge-section {
   display: grid;
@@ -155,4 +178,177 @@
 }
 .knowledge-files small {
   color: #6b6965;
+}
+.key-reach {
+  border: 0;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+.key-reach legend {
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 8px;
+}
+.key-reach label {
+  align-items: center;
+  display: flex;
+  font-size: 14px;
+  gap: 8px;
+}
+.key-reach input[type="radio"] {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0;
+  width: auto;
+}
+.key-reach .key-assistant {
+  padding-left: 24px;
+}
+.onboarding {
+  align-content: start;
+  flex: 0 1 auto;
+  margin: 24px auto;
+  max-width: 640px;
+  text-align: left;
+  width: 100%;
+}
+.onboarding ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
+}
+.key-file,
+.key-signer {
+  display: grid;
+  gap: 8px;
+}
+.key-file code {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+.editor-heading h1,
+.screen-heading h1 {
+  line-height: 36px;
+}
+.stat-card dd.stat-cost {
+  color: #6b6965;
+  font-size: 13px;
+}
+.usage-chart {
+  background: #f8f7f5;
+  border: 1px solid #e4e3df;
+  border-radius: 16px;
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 16px 20px 12px;
+}
+.usage-assistants {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.chart-switch {
+  background: #edece8;
+  border-radius: 9999px;
+  display: inline-flex;
+  gap: 2px;
+  justify-self: start;
+  padding: 2px;
+}
+.chart-switch button {
+  background: transparent;
+  border: 0;
+  border-radius: 9999px;
+  color: #6b6965;
+  font-size: 13px;
+  font-weight: 500;
+  height: 28px;
+  padding: 0 14px;
+}
+.chart-switch button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 2px rgba(28, 27, 25, 0.12);
+  color: #1c1b19;
+}
+.usage-chart .recharts-surface:focus:not(:focus-visible),
+.usage-chart .recharts-wrapper:focus:not(:focus-visible) {
+  outline: none;
+}
+.chart-tooltip {
+  background: white;
+  border: 1px solid #e4e3df;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(28, 27, 25, 0.08);
+  font-size: 12px;
+  padding: 10px 12px;
+}
+.chart-tooltip p {
+  color: #4a4845;
+  font-weight: 500;
+  margin: 0 0 6px;
+}
+.chart-tooltip dl {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.chart-tooltip dl div {
+  display: flex;
+  gap: 6px;
+}
+.chart-tooltip dd {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin: 0;
+}
+.chart-tooltip dt {
+  color: #6b6965;
+}
+.usage-group-section {
+  display: grid;
+  gap: 16px;
+}
+.usage-group-limit-row {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  min-height: 36px;
+}
+.usage-view {
+  animation: usage-view-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  display: grid;
+  gap: 24px;
+}
+@keyframes usage-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .usage-view {
+    animation: none;
+  }
+}
+.usage-chart-pending {
+  height: 318px;
+}
+.stat-card dd.pending {
+  color: #c9c7c2;
+}
+.usage-group-form {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.usage-group-form .field:not(:has(input[type="checkbox"])) {
+  flex: 0 1 320px;
+}
+.usage-group-form .field:has(input[type="checkbox"]) {
+  padding-bottom: 12px;
 }

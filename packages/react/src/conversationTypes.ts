@@ -1,6 +1,7 @@
 import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
 import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
 import type { Conversation } from "@usewisp/embed-sdk/conversation";
+import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
 import type { TurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import type { Message } from "./conversationStore.js";
 import type { ConversationStatus, StatusValue } from "./conversationStatus.js";
@@ -28,7 +29,9 @@ export interface ConversationCallbacks {
 export interface ConversationControls {
   startSession: (options?: { conversationID?: string }) => string;
   endSession: () => void;
-  sendUserMessage: (text: string, options?: { images?: Blob[] }) => Promise<TurnOutcome>;
+  sendUserMessage: (text: string, options?: { images?: Blob[]; documents?: PreparedDocument[] }) => Promise<TurnOutcome>;
+  prepareDocument: (file: Blob, name: string) => Promise<PreparedDocument>;
+  removeDocument: (document: PreparedDocument) => Promise<void>;
   sendContextualUpdate: (text: string) => Promise<void>;
   listConversations: (options?: { cursor?: string }) => Promise<ConversationPage>;
   deleteConversation: (conversationID: string) => Promise<void>;

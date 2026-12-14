@@ -17,7 +17,7 @@ function entry(sequence: number, turnID: string, content: EntryContent): StoredE
 }
 
 function snapshot(entries: StoredEntry[], turnID: string, extra: Partial<ConversationSnapshot> = {}): ConversationSnapshot {
-  return { turnID, entries, contextualUpdates: [], historyStart: 0, images: new Map(), ...extra };
+  return { turnID, entries, contextualUpdates: [], historyStart: 0, images: new Map(), documents: new Map(), ...extra };
 }
 
 function update(text: string, second: number): StoredContextualUpdate {
@@ -40,6 +40,8 @@ describe("the model request", () => {
       shorterStart: 5,
       passageCount: 0,
       estimatedTokens: expect.any(Number),
+      documentScale: 1,
+      carriesDocuments: false,
       messages: [
         { role: "system", content: `${servicePrompt}\n\nYou help the user of the {{plan}} plan.` },
         { role: "user", content: "[2026-11-18T10:00:01Z] first" },
@@ -115,5 +117,34 @@ describe("the model request", () => {
     expect(assembleRequest(snapshot(current, "t20", { historyStart: 39 }), document, {}, now, small)?.historyStart).toBe(39);
     expect(assembleRequest(snapshot(current, "t20"), document, {}, now, { contextTokens: 6_500, outputTokens: 4_096 })?.historyStart).toBe(41);
     expect(assembleRequest(snapshot(current, "t20"), document, {}, now, { contextTokens: 5_000, outputTokens: 4_096 })).toBeUndefined();
+  });
+
+  it("gives a message whose documents the Turn did not load one note with their time instead of their text", () => {
+    const described = (name: string) => ({ documentID: crypto.randomUUID(), name, mediaType: "text/plain" as const, byteLength: 10, characters: 10, readable: true });
+    const entries = [
+      entry(1, "t1", { kind: "endUserMessage", text: "two files", documents: [described("a.txt"), described("b.txt")] }),
+      entry(2, "t1", { kind: "assistantMessage", text: "ok" }),
+      entry(3, "t2", { kind: "endUserMessage", text: "one file", documents: [described("c.txt")] }),
+      entry(4, "t2", { kind: "assistantMessage", text: "ok" }),
+      entry(5, "t3", { kind: "endUserMessage", text: "Hello" }),
+    ];
+    const messages = assembleRequest(snapshot(entries, "t3"), document, {}, now, budget)?.messages ?? [];
+    expect(messages[1]?.content).toBe("[2026-11-18T10:00:01Z] two files\n[2 documents attached at 2026-11-18T10:00:01Z are no longer shown.]");
+    expect(messages[3]?.content).toBe("[2026-11-18T10:00:03Z] one file\n[A document attached at 2026-11-18T10:00:03Z is no longer shown.]");
+  });
+
+  it("keeps a cut document's text in the request for the next question about it", () => {
+    const segments = Array.from({ length: 130 }, (_, index) => ({ label: `Page ${index + 1}`, text: `Page ${index + 1} says ${"x".repeat(3_000)}` }));
+    const description = { documentID: crypto.randomUUID(), name: "report.pdf", mediaType: "application/pdf" as const, byteLength: 400_000, characters: 390_000, readable: true };
+    const entries = [
+      entry(1, "t1", { kind: "endUserMessage", text: "Summarize", documents: [description] }),
+      entry(2, "t1", { kind: "assistantMessage", text: "y".repeat(4_000) }),
+      entry(3, "t2", { kind: "endUserMessage", text: "What is on page 3?" }),
+    ];
+    const documents = new Map([[1, [{ description, segments, cut: false }]]]);
+    const assembled = assembleRequest(snapshot(entries, "t2", { documents }), document, {}, now, budget);
+    expect(assembled?.historyStart).toBe(0);
+    expect(JSON.stringify(assembled?.messages)).toContain("Page 3 says");
+    expect(assembled?.estimatedTokens).toBeGreaterThan(100_000);
   });
 });

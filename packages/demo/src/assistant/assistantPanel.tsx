@@ -5,6 +5,9 @@ import { useConversation } from "@usewisp/embed-react/useConversation";
 import { useDictation } from "@usewisp/embed-react/useDictation";
 import { DictationButton } from "./dictationButton.js";
 import { HistoryList } from "./historyList.js";
+import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
+import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
+import { DocumentButton, documentProblem, PendingDocuments } from "./documentAttachments.js";
 import { AttachButton, messageProblem, PendingImages } from "./imageAttachments.js";
 import { MessageList } from "./messageList.js";
 import { useSharedContext } from "./pageContext.js";
@@ -46,11 +49,17 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
     startSession,
     sendUserMessage,
     sendContextualUpdate,
+    prepareDocument,
+    removeDocument,
     capabilities,
   } = useConversation();
   const [view, setView] = useState<View>("chat");
   const [draft, setDraft] = useState("");
   const [images, setImages] = useState<File[]>([]);
+  const [documents, setDocuments] = useState<PreparedDocument[]>([]);
+  const pendingDocuments = documents.filter((document) => document.conversationID === conversationID);
+  const [reading, setReading] = useState<{ conversationID: string | undefined; name: string }[]>([]);
+  const pendingReading = reading.filter((item) => item.conversationID === conversationID).map((item) => item.name);
   const [problem, setProblem] = useState<string>();
   const widgetCase = useWidgetCase();
   const transcribing = useDictation().status === "transcribing";
@@ -68,20 +77,46 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
 
   const send = (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || isReplying) {
+    if (!trimmed || isReplying || pendingReading.length > 0) {
       return;
     }
     const attached = images;
+    const attachedDocuments = pendingDocuments;
     setDraft("");
     setImages([]);
+    setDocuments([]);
     setProblem(undefined);
     setView("chat");
-    sendUserMessage(trimmed, { images: attached }).catch((error: unknown) => {
+    sendUserMessage(trimmed, { images: attached, documents: attachedDocuments }).catch((error: unknown) => {
       setDraft(trimmed);
       setImages(attached);
+      setDocuments(attachedDocuments);
       setProblem(messageProblem(error));
     });
   };
+
+  const addDocuments = (files: File[]) => {
+    const taken = files.slice(0, Math.max(documentLimit - pendingDocuments.length - pendingReading.length, 0));
+    setProblem(undefined);
+    if (taken.length < files.length) {
+      setProblem(documentProblem(new InvalidDocument("tooManyDocuments")));
+    }
+    for (const file of taken) {
+      const item = { conversationID, name: file.name };
+      setReading((current) => [...current, item]);
+      prepareDocument(file, file.name)
+        .then((prepared) => setDocuments((current) => [...current, prepared]))
+        .catch((error: unknown) => setProblem(documentProblem(error)))
+        .finally(() => setReading((current) => current.filter((each) => each !== item)));
+    }
+  };
+
+  const dropDocument = (document: PreparedDocument) => {
+    setDocuments((current) => current.filter((item) => item !== document));
+    void removeDocument(document).catch(() => undefined);
+  };
+
+  const documentLimit = capabilities?.documents?.maxDocumentsPerMessage ?? 0;
 
   const attach = (files: File[], reason?: string) => {
     setImages(files);
@@ -184,8 +219,10 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
       )}
       {problem && <div className="wisp-composer-problem">{problem}</div>}
       <PendingImages files={images} onChange={attach} />
+      <PendingDocuments documents={pendingDocuments} reading={pendingReading} onRemove={dropDocument} />
       <form className="wisp-composer" onSubmit={submit}>
         {capabilities?.images.readable && <AttachButton limits={capabilities.images} files={images} onChange={attach} />}
+        {documentLimit > 0 && <DocumentButton disabled={pendingDocuments.length + pendingReading.length >= documentLimit} onFiles={addDocuments} />}
         <textarea
           value={draft}
           rows={1}
@@ -200,7 +237,7 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
         <button
           type="submit"
           className="wisp-send"
-          disabled={!draft.trim() || isReplying}
+          disabled={!draft.trim() || isReplying || pendingReading.length > 0}
           aria-label="Send"
         >
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

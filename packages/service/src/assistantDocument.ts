@@ -1,3 +1,4 @@
+import { maxDocumentBytesCeiling, maxDocumentsPerMessageCeiling } from "@usewisp/embed-protocol/document";
 import { maxImageBytesCeiling, maxImagesPerMessageCeiling } from "@usewisp/embed-protocol/image";
 import { jsonObjectSchema } from "@usewisp/embed-protocol/toolResult";
 import { z } from "zod";
@@ -5,6 +6,7 @@ import type { Catalogue } from "./catalogue.js";
 import { isUnique, nameSchema, storedText } from "./fieldSchemas.js";
 import { compiles, isJSONSchema, patternBudget, unsupportedSchemaFeatures } from "./jsonSchema.js";
 import type { PatternBudget } from "./jsonSchema.js";
+import { imagesWithinBudget } from "./imageCheck.js";
 
 const maxTemplateBytes = 32 * 1024;
 const variableName = "[a-z][A-Za-z0-9]{0,63}";
@@ -97,6 +99,12 @@ const limitsSchema = z.strictObject({
     .max(maxImageBytesCeiling)
     .default(2 * 1024 * 1024),
   imagesPerMessage: z.int().min(0).max(maxImagesPerMessageCeiling).default(5),
+  documentBytes: z
+    .int()
+    .min(1)
+    .max(maxDocumentBytesCeiling)
+    .default(10 * 1024 * 1024),
+  documentsPerMessage: z.int().min(0).max(maxDocumentsPerMessageCeiling).default(5),
 });
 
 export type AssistantLimits = z.output<typeof limitsSchema>;
@@ -131,6 +139,10 @@ export function documentSchemaFor(catalogue: Catalogue, purpose: "create" | "rep
       }
       if (document.model !== undefined && !catalogue.find(document.model)) {
         context.addIssue({ code: "custom", message: "The model is not in the catalogue", path: ["model"] });
+      }
+      const fittingImages = imagesWithinBudget(document.limits.imageBytes);
+      if (document.limits.imagesPerMessage > fittingImages) {
+        context.addIssue({ code: "custom", message: `With imageBytes ${document.limits.imageBytes}, a message carries at most ${fittingImages} images`, path: ["limits", "imagesPerMessage"] });
       }
       const budget = patternBudget();
       document.clientTools.forEach((tool, index) => {

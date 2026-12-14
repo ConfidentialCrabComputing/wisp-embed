@@ -21,6 +21,7 @@ export interface ServerRequest {
 export interface MintOptions {
   assistantID: string;
   endUserID: string;
+  usageGroupID?: string;
   promptVariables?: Record<string, string>;
 }
 
@@ -49,7 +50,8 @@ export function createServerClient(options: ServerClientOptions): ServerClient {
   return {
     request,
     mintSessionToken: async (mint) => {
-      const answer = await request({ method: "POST", path: sessionTokenPath(mint.assistantID), body: { endUserID: mint.endUserID, promptVariables: mint.promptVariables ?? {} } });
+      const body = { endUserID: mint.endUserID, usageGroupID: mint.usageGroupID, promptVariables: mint.promptVariables ?? {} };
+      const answer = await request({ method: "POST", path: sessionTokenPath(mint.assistantID), body });
       if (!(answer instanceof Response)) {
         throw new MintFailed(`Minting a Session Token failed: ${answer.failure}`, answer);
       }

@@ -1,3 +1,9 @@
+import type { Passkey } from "@usewisp/embed-protocol/passkeys";
+import {
+  copilotSessionTokenPath,
+  sessionTokenSchema,
+} from "@usewisp/embed-protocol/sessionToken";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 import type {
   ManagementClient,
   ManagementRequest,
@@ -8,6 +14,8 @@ import type {
   Issue,
   Model,
 } from "./assistantForm.js";
+import { usageGroupsAPI } from "./usageGroupsAPI.js";
+import type { UsageGroupsAPI } from "./usageGroupsAPI.js";
 
 export type Outcome<T> =
   | { kind: "ok"; value: T }
@@ -41,8 +49,21 @@ export interface APIKey {
   keyID: string;
   name: string;
   assistantIDs: string[] | null;
+  createdByMember: string | null;
   createdAt: string;
   lastUsedAt: string | null;
+  state: "active" | "pending";
+  pendingUntil: string | null;
+}
+
+export interface RequestedAPIKey extends APIKey {
+  state: "pending";
+  pendingUntil: string;
+}
+
+export interface APIKeyRequest {
+  name: string;
+  assistantIDs: string[] | null;
 }
 
 export interface Usage {
@@ -61,7 +82,40 @@ export interface Usage {
   }[];
 }
 
-export interface ManagementAPI {
+export interface UsageReportTotals {
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  dictatedSeconds: number;
+  records: number;
+  estimatedRecords: number;
+  unpricedRecords: number;
+  costUSD: number;
+}
+
+export interface UsagePeriod {
+  from: string;
+  to: string;
+  granularity: "hour" | "day" | "week" | "month";
+}
+
+export interface UsageReport extends UsagePeriod {
+  organization: UsageReportTotals;
+  rows: (UsageReportTotals & {
+    bucket: string;
+    assistantID: string;
+    modelID: string;
+  })[];
+}
+
+export interface WispOrganization {
+  organizationID: string;
+  name: string;
+  hasRecoveryKey: boolean;
+  hasPasskeys: boolean;
+}
+
+export interface ManagementAPI extends UsageGroupsAPI {
   listAssistants: () => Promise<Outcome<Assistant[]>>;
   readAssistant: (assistantID: string) => Promise<Outcome<Assistant>>;
   listModels: () => Promise<Outcome<Model[]>>;
@@ -69,7 +123,9 @@ export interface ManagementAPI {
   replaceAssistant: (
     assistantID: string,
     document: AssistantDocument,
+    ifUpdatedAt?: string,
   ) => Promise<Outcome<Assistant>>;
+  checkAssistant: (document: AssistantDocument) => Promise<Outcome<void>>;
   listFiles: (assistantID: string) => Promise<Outcome<KnowledgeBase>>;
   uploadFile: (
     assistantID: string,
@@ -78,12 +134,26 @@ export interface ManagementAPI {
   ) => Promise<Outcome<KnowledgeFile>>;
   deleteFile: (assistantID: string, fileID: string) => Promise<Outcome<void>>;
   listAPIKeys: () => Promise<Outcome<APIKey[]>>;
+  requestAPIKey: (request: APIKeyRequest) => Promise<Outcome<RequestedAPIKey>>;
   revokeAPIKey: (keyID: string) => Promise<Outcome<void>>;
   readUsage: () => Promise<Outcome<Usage>>;
+  readUsageReport: (period: UsagePeriod) => Promise<Outcome<UsageReport>>;
+  readOrganization: () => Promise<Outcome<WispOrganization>>;
+  listApprovedMembers: () => Promise<Outcome<string[]>>;
+  listPasskeys: () => Promise<Outcome<Passkey[]>>;
+  mintCopilotSessionToken: () => Promise<Outcome<SessionToken>>;
 }
 
 function knowledgeBasePath(assistantID: string): string {
   return `/v1/assistants/${encodeURIComponent(assistantID)}/knowledge-base`;
+}
+
+function replacePath(assistantID: string, ifUpdatedAt: string | undefined) {
+  const path = `/v1/assistants/${encodeURIComponent(assistantID)}`;
+  if (ifUpdatedAt === undefined) {
+    return path;
+  }
+  return `${path}?${new URLSearchParams({ ifUpdatedAt }).toString()}`;
 }
 
 function filePath(assistantID: string, fileID: string): string {
@@ -98,7 +168,7 @@ const uncertainFailures = new Set([
   "streamBroken",
 ]);
 
-async function send<T>(
+export async function send<T>(
   client: Pick<ManagementClient, "request">,
   request: ManagementRequest,
   read: (body: unknown) => T,
@@ -155,17 +225,25 @@ async function send<T>(
 
 export function createManagementAPI(
   client: Pick<ManagementClient, "request">,
+  onOutcome: (outcome: Outcome<unknown>) => void = nothing,
 ): ManagementAPI {
+  async function call<T>(
+    request: ManagementRequest,
+    read: (body: unknown) => T,
+    expectsBody = true,
+  ): Promise<Outcome<T>> {
+    const outcome = await send(client, request, read, expectsBody);
+    onOutcome(outcome);
+    return outcome;
+  }
   return {
     listAssistants: () =>
-      send(
-        client,
+      call(
         { method: "GET", path: "/v1/assistants" },
         (body) => (body as { assistants: Assistant[] }).assistants,
       ),
     readAssistant: (assistantID) =>
-      send(
-        client,
+      call(
         {
           method: "GET",
           path: `/v1/assistants/${encodeURIComponent(assistantID)}`,
@@ -173,55 +251,58 @@ export function createManagementAPI(
         (body) => body as Assistant,
       ),
     listModels: () =>
-      send(
-        client,
+      call(
         { method: "GET", path: "/v1/models" },
         (body) => (body as { models: Model[] }).models,
       ),
     createAssistant: (document) =>
-      send(
-        client,
+      call(
         { method: "POST", path: "/v1/assistants", body: document },
         (body) => body as Assistant,
       ),
-    replaceAssistant: (assistantID, document) =>
-      send(
-        client,
+    replaceAssistant: (assistantID, document, ifUpdatedAt) =>
+      call(
         {
           method: "PUT",
-          path: `/v1/assistants/${encodeURIComponent(assistantID)}`,
+          path: replacePath(assistantID, ifUpdatedAt),
           body: document,
         },
         (body) => body as Assistant,
       ),
+    checkAssistant: (document) =>
+      call(
+        { method: "POST", path: "/v1/assistants/check", body: document },
+        nothing,
+        false,
+      ),
     listFiles: (assistantID) =>
-      send(
-        client,
+      call(
         { method: "GET", path: knowledgeBasePath(assistantID) },
         (body) => body as KnowledgeBase,
       ),
     uploadFile: (assistantID, fileID, upload) =>
-      send(
-        client,
+      call(
         { method: "PUT", path: filePath(assistantID, fileID), body: upload },
         (body) => body as KnowledgeFile,
       ),
     deleteFile: (assistantID, fileID) =>
-      send(
-        client,
+      call(
         { method: "DELETE", path: filePath(assistantID, fileID) },
         nothing,
         false,
       ),
     listAPIKeys: () =>
-      send(
-        client,
+      call(
         { method: "GET", path: "/v1/api-keys" },
         (body) => (body as { apiKeys: APIKey[] }).apiKeys,
       ),
+    requestAPIKey: (request) =>
+      call(
+        { method: "POST", path: "/v1/api-keys", body: request },
+        (body) => body as RequestedAPIKey,
+      ),
     revokeAPIKey: (keyID) =>
-      send(
-        client,
+      call(
         {
           method: "DELETE",
           path: `/v1/api-keys/${encodeURIComponent(keyID)}`,
@@ -230,10 +311,35 @@ export function createManagementAPI(
         false,
       ),
     readUsage: () =>
-      send(
-        client,
-        { method: "GET", path: "/v1/usage" },
-        (body) => body as Usage,
+      call({ method: "GET", path: "/v1/usage" }, (body) => body as Usage),
+    readUsageReport: (period) =>
+      call(
+        {
+          method: "GET",
+          path: `/v1/usage/report?${new URLSearchParams({ ...period }).toString()}`,
+        },
+        (body) => body as UsageReport,
       ),
+    readOrganization: () =>
+      call(
+        { method: "GET", path: "/v1/organization" },
+        (body) => body as WispOrganization,
+      ),
+    listApprovedMembers: () =>
+      call(
+        { method: "GET", path: "/v1/approved-members" },
+        (body) => (body as { memberUserIDs: string[] }).memberUserIDs,
+      ),
+    listPasskeys: () =>
+      call(
+        { method: "GET", path: "/v1/passkeys" },
+        (body) => (body as { passkeys: Passkey[] }).passkeys,
+      ),
+    mintCopilotSessionToken: () =>
+      call(
+        { method: "POST", path: copilotSessionTokenPath, body: {} },
+        (body) => sessionTokenSchema.parse(body),
+      ),
+    ...usageGroupsAPI(call),
   };
 }

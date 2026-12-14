@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Reviewers approve the publish, and only from a v* tag.
     environment: npm
     timeout-minutes: 30
@@ -23,6 +23,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter ./packages/protocol --filter ./packages/sdk --filter ./packages/react --filter ./packages/server run test
+      - run: pnpm --filter @usewisp/embed-sdk exec playwright install --with-deps chromium
+      - run: pnpm --filter ./packages/protocol --filter ./packages/sdk run test:browser
       - run: pnpm build
       - run: pnpm publish:exports:check
       - name: Check the packed tarballs

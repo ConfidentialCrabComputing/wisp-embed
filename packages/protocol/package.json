@@ -1,6 +1,6 @@
 {
   "name": "@usewisp/embed-protocol",
-  "version": "0.1.0",
+  "version": "0.3.1",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -19,6 +19,7 @@
     "./toolResult": "./src/toolResult.ts",
     "./contextualUpdate": "./src/contextualUpdate.ts",
     "./image": "./src/image.ts",
+    "./document": "./src/document.ts",
     "./capabilities": "./src/capabilities.ts",
     "./dictation": "./src/dictation.ts",
     "./imageHeader": "./src/imageHeader.ts",
@@ -29,7 +30,11 @@
     "./channelFrames": "./src/channelFrames.ts",
     "./channelRetryAfter": "./src/channelRetryAfter.ts",
     "./tdxReportData": "./src/tdxReportData.ts",
-    "./enrollment": "./src/enrollment.ts"
+    "./enrollment": "./src/enrollment.ts",
+    "./keyApproval": "./src/keyApproval.ts",
+    "./onboarding": "./src/onboarding.ts",
+    "./passkeys": "./src/passkeys.ts",
+    "./documentKind": "./src/documentKind.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -79,6 +84,10 @@
         "types": "./dist/image.d.ts",
         "default": "./dist/image.js"
       },
+      "./document": {
+        "types": "./dist/document.d.ts",
+        "default": "./dist/document.js"
+      },
       "./capabilities": {
         "types": "./dist/capabilities.d.ts",
         "default": "./dist/capabilities.js"
@@ -122,6 +131,95 @@
       "./enrollment": {
         "types": "./dist/enrollment.d.ts",
         "default": "./dist/enrollment.js"
+      },
+      "./keyApproval": {
+        "types": "./dist/keyApproval.d.ts",
+        "default": "./dist/keyApproval.js"
+      },
+      "./onboarding": {
+        "types": "./dist/onboarding.d.ts",
+        "default": "./dist/onboarding.js"
+      },
+      "./passkeys": {
+        "types": "./dist/passkeys.d.ts",
+        "default": "./dist/passkeys.js"
+      },
+      "./documentKind": {
+        "types": "./dist/documentKind.d.ts",
+        "default": "./dist/documentKind.js"
+      }
+    },
+    "typesVersions": {
+      "*": {
+        "turn": [
+          "dist/turn.d.ts"
+        ],
+        "sse": [
+          "dist/sse.d.ts"
+        ],
+        "sessionToken": [
+          "dist/sessionToken.d.ts"
+        ],
+        "conversation": [
+          "dist/conversation.d.ts"
+        ],
+        "toolResult": [
+          "dist/toolResult.d.ts"
+        ],
+        "contextualUpdate": [
+          "dist/contextualUpdate.d.ts"
+        ],
+        "image": [
+          "dist/image.d.ts"
+        ],
+        "document": [
+          "dist/document.d.ts"
+        ],
+        "capabilities": [
+          "dist/capabilities.d.ts"
+        ],
+        "dictation": [
+          "dist/dictation.d.ts"
+        ],
+        "imageHeader": [
+          "dist/imageHeader.d.ts"
+        ],
+        "channelConstants": [
+          "dist/channelConstants.d.ts"
+        ],
+        "channelBytes": [
+          "dist/channelBytes.d.ts"
+        ],
+        "channelKeys": [
+          "dist/channelKeys.d.ts"
+        ],
+        "channelSeal": [
+          "dist/channelSeal.d.ts"
+        ],
+        "channelFrames": [
+          "dist/channelFrames.d.ts"
+        ],
+        "channelRetryAfter": [
+          "dist/channelRetryAfter.d.ts"
+        ],
+        "tdxReportData": [
+          "dist/tdxReportData.d.ts"
+        ],
+        "enrollment": [
+          "dist/enrollment.d.ts"
+        ],
+        "keyApproval": [
+          "dist/keyApproval.d.ts"
+        ],
+        "onboarding": [
+          "dist/onboarding.d.ts"
+        ],
+        "passkeys": [
+          "dist/passkeys.d.ts"
+        ],
+        "documentKind": [
+          "dist/documentKind.d.ts"
+        ]
       }
     }
   }

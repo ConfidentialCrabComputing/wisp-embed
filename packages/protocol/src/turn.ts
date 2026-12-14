@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { contextualUpdatesSchema } from "./contextualUpdate.js";
+import { maxDocumentsPerMessageCeiling } from "./document.js";
 import { maxImagesPerMessageCeiling, messageImageSchema } from "./image.js";
 import { jsonObjectSchema, toolOutcomeSchema } from "./toolResult.js";
 
@@ -30,6 +31,10 @@ export const toolCallSchema = z.object({
 
 export type ToolCall = z.infer<typeof toolCallSchema>;
 
+export const receivedToolCallSchema = toolCallSchema.extend({
+  problem: z.enum(toolCallProblems).optional().catch("invalidArguments"),
+});
+
 export const toolResultSchema = z.strictObject({ callID: callIDSchema, outcome: toolOutcomeSchema });
 
 export type ToolResult = z.infer<typeof toolResultSchema>;
@@ -44,6 +49,12 @@ export const turnRequestSchema = z
           .min(1)
           .refine((text) => encoder.encode(text).byteLength <= maxMessageBytes, { message: "The message is longer than 16 KB" }),
         images: z.array(messageImageSchema).min(1).max(maxImagesPerMessageCeiling).optional(),
+        documents: z
+          .array(z.uuid())
+          .min(1)
+          .max(maxDocumentsPerMessageCeiling)
+          .refine((ids) => new Set(ids).size === ids.length, { message: "A document is attached once" })
+          .optional(),
       })
       .optional(),
     toolResults: z
@@ -67,7 +78,7 @@ export const streamFailureReasons = [...turnFailureReasons, "conversationDeleted
 
 export type StreamFailureReason = (typeof streamFailureReasons)[number];
 
-export const limitScopes = ["organizationMonth", "endUserDay", "concurrentTurns"] as const;
+export const limitScopes = ["organizationMonth", "usageGroupMonth", "endUserDay", "concurrentTurns"] as const;
 
 export type LimitScope = (typeof limitScopes)[number];
 
@@ -81,17 +92,17 @@ const textDeltaSchema = z.object({ ...sequenced, kind: z.literal("text.delta"), 
 
 const turnCompletedSchema = z.object({ ...sequenced, kind: z.literal("turn.completed") });
 
-const toolCallEventSchema = z.object({ ...sequenced, kind: z.literal("tool.call"), ...toolCallSchema.shape });
+const toolCallEventSchema = z.object({ ...sequenced, kind: z.literal("tool.call"), ...receivedToolCallSchema.shape });
 
 const toolResultsRequiredSchema = z.object({ ...sequenced, kind: z.literal("turn.toolResultsRequired") });
 
 const turnFailedSchema = z.object({
   ...sequenced,
   kind: z.literal("turn.failed"),
-  failure: z.object({ reason: z.enum(streamFailureReasons) }),
+  failure: z.object({ reason: z.enum(streamFailureReasons).catch("modelFailed") }),
 });
 
-const turnLimitSchema = z.object({ ...sequenced, kind: z.literal("turn.limit"), scope: z.enum(limitScopes), retryAt: z.iso.datetime() });
+const turnLimitSchema = z.object({ ...sequenced, kind: z.literal("turn.limit"), scope: z.enum(limitScopes).catch("endUserDay"), retryAt: z.iso.datetime() });
 
 export const turnEventSchema = z.discriminatedUnion("kind", [turnStartedSchema, textDeltaSchema, toolCallEventSchema, turnCompletedSchema, toolResultsRequiredSchema, turnFailedSchema, turnLimitSchema]);
 

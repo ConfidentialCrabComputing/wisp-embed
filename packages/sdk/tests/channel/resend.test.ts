@@ -131,6 +131,12 @@ describe("a discarded channel", () => {
 });
 
 describe("answers that are not resent", () => {
+  it("refuses a request larger than the channel carries without sending it", async () => {
+    const { enclave, channel } = setup();
+    expect(await channel.request(call("POST", "/v1/items", { body: new Uint8Array(2 ** 25) }))).toEqual({ failure: "tooLarge" });
+    expect(enclave.tunnelRequests()).toHaveLength(0);
+  });
+
   it("counter_replayed is responseLost, too_large is tooLarge", async () => {
     const { enclave, channel } = setup();
     enclave.tunnels.push(() => channelError("counter_replayed"), () => channelError("too_large"));

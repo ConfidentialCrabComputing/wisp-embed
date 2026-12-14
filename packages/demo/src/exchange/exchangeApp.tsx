@@ -1,6 +1,7 @@
 /* Northbook, a made-up trading terminal. Its buttons call the same functions of market.ts that the assistant's tools call. */
 import { useEffect } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { homeURL } from "../site.js";
 import { averageColors, Chart } from "./chart.js";
 import { usd } from "./exchangeCase.js";
 import { averageLengths, clearDrawings, dayChange, dismissNotice, instruments, lastPrice, portfolio, ranges, removeAlert, showChart, tick, useMarket } from "./market.js";
@@ -53,7 +54,7 @@ function Watchlist({ market }: { market: Market }) {
       ))}
       <div className="nbNote">
         <p>A made-up exchange for a Wisp Embed demo. Prices are generated in this page; nothing here is real.</p>
-        <a href="/">← All demos</a>
+        <a href={homeURL}>← All demos</a>
       </div>
     </aside>
   );

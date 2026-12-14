@@ -1,5 +1,6 @@
 /* Juniper Health's patient portal: the results, the open one with its markers, the booked visits, and the chat docked on the right. */
 import type { ReactNode } from "react";
+import { homeURL } from "../site.js";
 import { cancelAppointment, clearHighlights, flagOf, knownResult, patient, rangeText, results, showResult, useClinic } from "./clinic.js";
 import type { Highlight, LabResult, Marker } from "./clinic.js";
 import { dayText } from "./clinicCase.js";
@@ -113,7 +114,7 @@ export function ClinicApp({ chat }: { chat: ReactNode }) {
         <p className="jhFoot">
           A made-up clinic and a made-up patient.
           <br />
-          <a href="/">← All demos</a>
+          <a href={homeURL}>← All demos</a>
         </p>
       </aside>
       <main className="jhMain">

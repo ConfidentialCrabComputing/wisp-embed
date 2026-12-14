@@ -1,9 +1,4 @@
-import {
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { pollMs } from "../src/knowledgeBaseScreen.js";
 import type { KnowledgeFile } from "../src/managementAPI.js";
@@ -159,7 +154,10 @@ describe("the Knowledge Base list", () => {
 
   it("keeps polling after a transient refusal and shows it meanwhile", async () => {
     const files = [knowledgeFile({ state: "indexing" })];
-    const refusals = [json(503, { error: "memberAuthUnavailable" }), json(502, {})];
+    const refusals = [
+      json(503, { error: "memberAuthUnavailable" }),
+      json(502, {}),
+    ];
     const client = knowledgeService(files, (request) => {
       if (request.method === "GET" && requests(client, "GET").length > 1) {
         return refusals.shift();
@@ -169,9 +167,15 @@ describe("the Knowledge Base list", () => {
     renderScreen(client);
     expect(await screen.findByText("Indexing")).toBeTruthy();
     await tick(pollMs);
-    expect(await screen.findByText("Sign-in verification is unavailable right now. Try again shortly.")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "Sign-in verification is unavailable right now. Try again shortly.",
+      ),
+    ).toBeTruthy();
     await tick(pollMs);
-    expect(await screen.findByText("The service refused the request (failed).")).toBeTruthy();
+    expect(
+      await screen.findByText("The service refused the request (failed)."),
+    ).toBeTruthy();
     files[0] = knowledgeFile({ state: "indexed" });
     await tick(pollMs);
     expect(await screen.findByText("Indexed")).toBeTruthy();
@@ -228,10 +232,16 @@ describe("the Knowledge Base list", () => {
     refuse = true;
     fireEvent.click(uploadButton());
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toBe("Sign-in verification is unavailable right now. Try again shortly.");
-    expect(screen.getByText("Uploaded notes.txt. The service is indexing it.")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Sign-in verification is unavailable right now. Try again shortly.",
+    );
+    expect(
+      screen.getByText("Uploaded notes.txt. The service is indexing it."),
+    ).toBeTruthy();
     await tick(pollMs);
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    expect(screen.getByText("Uploaded notes.txt. The service is indexing it.")).toBeTruthy();
+    expect(
+      screen.getByText("Uploaded notes.txt. The service is indexing it."),
+    ).toBeTruthy();
   });
 });

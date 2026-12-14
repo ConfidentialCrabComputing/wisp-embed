@@ -32,6 +32,15 @@ describe("the root key derivations", () => {
     expect(keyring.organizationKey(otherOrganizationID)).not.toEqual(keyring.organizationKey(vectorOrganizationID));
   });
 
+  it("derives the usage group hash from its own frozen label, unlinkable to the End User hash and across Organizations", () => {
+    const keyring = createKeyring(vectorRoot);
+    const groupHash = keyring.usageGroupHash(vectorOrganizationID, vectorEndUserID);
+    expect(groupHash.toString("hex")).toBe("a1fb812e9eaedfd99924034fd7598449b598aeedfc62dae59015d2733286e66d");
+    expect(groupHash).not.toEqual(keyring.endUserHash(vectorOrganizationID, vectorEndUserID));
+    expect(keyring.usageGroupHash(otherOrganizationID, vectorEndUserID)).not.toEqual(groupHash);
+    expect(createKeyring(Buffer.alloc(32, 7)).usageGroupHash(vectorOrganizationID, vectorEndUserID)).not.toEqual(groupHash);
+  });
+
   it("takes the dstack root from one frozen path and only at 32 bytes", async () => {
     const paths: (string | undefined)[] = [];
     const client = (key: Uint8Array) => ({

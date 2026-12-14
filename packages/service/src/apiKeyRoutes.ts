@@ -27,25 +27,27 @@ const createSchema = z.strictObject({
 export function registerAPIKeyRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; memberAuth: MemberAuthSettings | undefined }): void {
   const { pool, verifierKey, keyring } = dependencies;
   const requireMemberOrKey = requireCredential(http, pool, verifierKey, dependencies.memberAuth, "fullAccess", "apiKeyOrMember");
-  const requireAPIKey = requireCredential(http, pool, verifierKey, dependencies.memberAuth, "fullAccess", "apiKeyOnly");
-  app.post(collectionRoute, requireAPIKey, http.limitBody(), async (context) => {
+  app.post(collectionRoute, requireMemberOrKey, http.limitBody(), async (context) => {
     const request = await http.readBody(context, createSchema);
     if (request instanceof Response) {
       return request;
     }
     const principal = context.get("principal");
-    if (principal.credential !== "apiKey") {
-      return http.fail(context, 403, "forbidden");
-    }
     const { organizationID } = principal;
     if (request.assistantIDs && !(await allInOrganization(pool, organizationID, request.assistantIDs))) {
       return http.invalid(context, [{ path: "assistantIDs", message: "An Assistant is not in this Organization" }]);
     }
-    const created = await createAPIKeyFor(pool, dependencies, principal.keyID, { organizationID, ...request });
-    if (!created) {
-      return http.fail(context, 401, "unauthenticated");
+    const created = await createAPIKeyFor(pool, dependencies, principal, { organizationID, ...request });
+    if (created === "unauthenticated") {
+      return http.fail(context, 401, created);
     }
-    return http.reply(context, 201, created);
+    if (created === "tooManyPendingKeys") {
+      return http.fail(context, 409, created);
+    }
+    if ("key" in created) {
+      return http.reply(context, 201, created);
+    }
+    return http.reply(context, 202, created);
   });
   app.get(collectionRoute, requireMemberOrKey, async (context) => {
     return http.reply(context, 200, { apiKeys: await listAPIKeys(pool, keyring, context.get("principal").organizationID) });

@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
 import type { ManagementAPI } from "./managementAPI.js";
+import { useRefreshEpoch } from "./refresh.js";
 
 export type AssistantLookup =
   | { kind: "loading" }
   | { kind: "failed" }
-  | { kind: "loaded"; names: Map<string, string> };
+  | {
+      kind: "loaded";
+      names: Map<string, string>;
+    };
 
 export function useAssistantLookup(api: ManagementAPI): AssistantLookup {
   const [lookup, setLookup] = useState<AssistantLookup>({ kind: "loading" });
+  const epoch = useRefreshEpoch();
   useEffect(() => {
     let live = true;
     void api.listAssistants().then((listed) => {
@@ -29,7 +34,7 @@ export function useAssistantLookup(api: ManagementAPI): AssistantLookup {
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, epoch]);
   return lookup;
 }
 

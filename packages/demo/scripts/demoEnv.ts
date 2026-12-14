@@ -16,11 +16,12 @@ type EnvName =
   | (typeof scriptedNames)[number]
   | (typeof realModelNames)[number];
 
-export type DemoEnv = Record<EnvName, string>;
+export type DemoEnv = Record<EnvName, string> & { OPERATOR_CLERK_ORG: string; DEMO_CLERK_MEMBER_USER_ID: string };
 
 export interface DemoOptions {
   env: DemoEnv;
   realModel: boolean;
+  copilot: boolean;
 }
 
 export function readDemoOptions(args: string[]): DemoOptions {
@@ -29,6 +30,7 @@ export function readDemoOptions(args: string[]): DemoOptions {
     options: {
       "env-file": { type: "string" },
       "real-model": { type: "boolean" },
+      copilot: { type: "boolean" },
     },
     allowPositionals: true,
   });
@@ -56,8 +58,11 @@ export function readDemoOptions(args: string[]): DemoOptions {
     env: {
       PROXY_URL: "",
       PROXY_SERVICE_CREDENTIAL: "",
+      OPERATOR_CLERK_ORG: String(parsed.OPERATOR_CLERK_ORG ?? ""),
+      DEMO_CLERK_MEMBER_USER_ID: String(parsed.DEMO_CLERK_MEMBER_USER_ID ?? ""),
       ...env,
     } as DemoEnv,
     realModel,
+    copilot: values.copilot === true,
   };
 }

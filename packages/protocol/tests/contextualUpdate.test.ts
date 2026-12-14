@@ -47,7 +47,7 @@ describe("a Turn refused by a limit", () => {
   it("is one event naming the limit's scope and when to retry", () => {
     const event = { seq: 1, kind: "turn.limit", scope: "organizationMonth", retryAt: "2026-12-01T00:00:00.000Z" };
     expect(turnEventSchema.safeParse(event).success).toBe(true);
-    expect(turnEventSchema.safeParse({ ...event, scope: "weekly" }).success).toBe(false);
+    expect(turnEventSchema.parse({ ...event, scope: "weekly" })).toMatchObject({ scope: "endUserDay" });
     expect(turnEventSchema.safeParse({ ...event, retryAt: "tomorrow" }).success).toBe(false);
   });
 });

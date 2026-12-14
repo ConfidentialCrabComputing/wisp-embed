@@ -1,0 +1,161 @@
+.dialog-scrim {
+  align-items: center;
+  animation: dialog-fade 150ms ease-out;
+  background: rgba(28, 27, 25, 0.32);
+  display: grid;
+  inset: 0;
+  justify-items: center;
+  position: fixed;
+  z-index: 30;
+}
+.modal {
+  animation: dialog-enter 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 24px 64px rgba(28, 27, 25, 0.2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  max-height: calc(100vh - 48px);
+  outline: none;
+  overflow: hidden;
+  text-align: left;
+  width: min(600px, calc(100vw - 32px));
+}
+.modal-head {
+  align-items: flex-start;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 22px 24px 6px;
+}
+.modal-head h2 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.modal-close {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 9999px;
+  color: #6b6965;
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: 22px;
+  height: 32px;
+  justify-content: center;
+  line-height: 1;
+  margin: -4px -8px 0 0;
+  width: 32px;
+}
+.modal-close:hover:not(:disabled) {
+  background: #f3f2ef;
+  color: #1c1b19;
+}
+.modal-body {
+  align-content: start;
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: auto;
+  padding: 14px 24px 22px;
+}
+.modal-section {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.modal-section h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+.modal-section p {
+  margin: 0;
+}
+.modal .link-sheet {
+  background: #f8f7f5;
+}
+.modal .link-sheet dd {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.modal .method-tiles button {
+  background: white;
+  border: 1px solid #e4e3df;
+}
+.modal .method-tiles button[aria-checked="true"] {
+  border-color: #1c1b19;
+}
+.modal .key-checklist li,
+.modal .passkey-list li {
+  background: white;
+  border: 1px solid #edece8;
+}
+.modal-section .actions {
+  justify-content: flex-end;
+}
+.modal-section .modal-split {
+  justify-content: space-between;
+}
+.modal-body > :last-child > .actions:last-child {
+  background: #f8f7f5;
+  bottom: -22px;
+  margin: 4px -24px -22px;
+  padding: 16px 24px;
+  position: sticky;
+}
+.signer-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.signer-label {
+  font-size: 13px;
+  font-weight: 500;
+}
+.signer-detail {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: -12px;
+  opacity: 0;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    margin-top 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.signer-detail[data-open] {
+  grid-template-rows: 1fr;
+  margin-top: 0;
+  opacity: 1;
+}
+.signer-detail > div {
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .signer-detail {
+    transition: none;
+  }
+}
+@keyframes dialog-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dialog-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal {
+    animation-name: dialog-fade;
+  }
+}

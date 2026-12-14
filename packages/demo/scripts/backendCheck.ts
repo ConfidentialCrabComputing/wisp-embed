@@ -45,7 +45,7 @@ async function ask(method: string, url: string, cookie?: string): Promise<Answer
 }
 
 assert.equal((await ask("GET", "/clinic.html")).handled, false, "other paths are not the backend's");
-assert.deepEqual(JSON.parse((await ask("GET", "/api/config")).body), config);
+assert.deepEqual(JSON.parse((await ask("GET", "/embed/api/config")).body), config);
 assert.equal(JSON.stringify(config).includes("apiKey"), false);
 assert.equal((await ask("GET", "/api/session-token?case=clinic")).status, 400, "minting needs POST");
 assert.equal((await ask("POST", "/api/session-token?case=bank")).status, 400, "an unknown case");

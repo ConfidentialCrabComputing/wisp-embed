@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AssistantWidget } from "./assistant/assistantWidget.js";
-import { loadCase } from "./demoConfig.js";
+import { loadCase } from "./loadCase.js";
 import { TallyfoxApp } from "./host/tallyfoxApp.js";
 import { tallyfoxCase } from "./host/tallyfoxCase.js";
 import "./host/tallyfox.css";

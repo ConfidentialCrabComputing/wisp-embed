@@ -1,5 +1,4 @@
-.danger-button:hover,
-.member-tabs button:hover {
+.danger-button:hover {
   color: #1c1b19;
   text-decoration: underline;
 }
@@ -8,11 +7,6 @@
 }
 .user-avatar:hover {
   background: #e4e3df;
-}
-.sidebar-nav button:hover,
-.organization-nav nav button:hover {
-  background: rgba(28, 27, 25, 0.05);
-  color: #1c1b19;
 }
 .outline-button:hover,
 .quiet:hover {
@@ -33,9 +27,31 @@
 .assistant-row:hover {
   background: rgba(28, 27, 25, 0.05);
 }
-.role-select select:hover {
-  border-color: #b5b1a5;
-}
 tbody tr:hover td {
   background: #fcfcfa;
+}
+.sidebar-nav button:hover {
+  background: rgba(28, 27, 25, 0.05);
+  color: #1c1b19;
+}
+.copilot-launcher:hover {
+  border-color: #3a3835;
+}
+.copilot-suggestions li button:hover {
+  background: #2d2a27;
+  border-color: #2d2a27;
+  color: #fdf9ef;
+}
+.copilot-close:hover {
+  background: #2d2a27;
+}
+.copilot-new:hover {
+  background: #2d2a27;
+  color: #fdf9ef;
+}
+.copilot-proposal .quiet:hover {
+  background: #3a3835;
+}
+.copilot-launcher[aria-expanded="true"]:hover {
+  border-color: #6f6c69;
 }

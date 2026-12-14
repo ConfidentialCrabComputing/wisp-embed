@@ -1,0 +1,81 @@
+---
+description: "Conversation history: list, reopen and delete Conversations, set how long they are kept, and erase an End User from your backend."
+sidebar_label: "Conversation history"
+---
+
+# Conversation history
+
+Every Conversation is stored, encrypted, under the End User's ID and the Assistant. The End User finds their history again on any device where they sign in to your product.
+
+## In the page
+
+```tsx
+export function History() {
+  const { listConversations, startSession, deleteConversation } = useConversationControls();
+  const [page, setPage] = useState<ConversationPage>();
+  useEffect(() => {
+    listConversations().then(setPage, () => undefined);
+  }, [listConversations]);
+  return (
+    <ul>
+      {page?.conversations.map((conversation) => (
+        <li key={conversation.conversationID}>
+          <button type="button" onClick={() => startSession({ conversationID: conversation.conversationID })}>
+            {conversation.title ?? "New conversation"}
+          </button>
+          <button type="button" onClick={() => void deleteConversation(conversation.conversationID)}>
+            Delete
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+```
+
+| Action | What it does |
+|---|---|
+| `listConversations({ cursor? })` | A page of 20 Conversations, the latest activity first: `{ conversations: [{ conversationID, title, createdAt, lastMessageAt }], nextCursor? }`. Pass `nextCursor` for the next page |
+| `startSession({ conversationID })` | Reopens a Conversation and loads its messages |
+| `startSession()` | Starts a new one |
+| `deleteConversation(conversationID)` | Deletes it at once. Deleting the open Conversation also closes it in the page |
+
+**Titles.** A Conversation is titled at once with the start of its first message. After the first answer, the model writes a short title in the background, so list again to show it.
+
+A Conversation with no message yet is not listed.
+
+## Retention
+
+Each Assistant has a retention time, in minutes: **Retention (minutes)** in the Console, `retentionMinutes` in the document. A Conversation is deleted once that time has passed since its last message.
+
+- The minimum is 15 minutes, so that a page reload loses nothing.
+- Reading or listing a Conversation does not extend it.
+- A shorter retention applies to existing Conversations too.
+- **To keep nothing**, delete the Conversation when the End User closes the panel: `deleteConversation(getID())`.
+- Backups are kept 7 days: a deleted Conversation is gone from every backup within 7 days.
+
+## Erase an End User from your backend
+
+When a user deletes their account, delete their Conversations too. With an API key:
+
+```ts
+export async function eraseEndUser(server: ServerClient, assistantIDs: string[], endUserID: string): Promise<number> {
+  let deleted = 0;
+  for (const assistantID of assistantIDs) {
+    const path = `/v1/assistants/${assistantID}/end-user-conversations/delete`;
+    const { deletedCount } = await call<{ deletedCount: number }>(server, { method: "POST", path, body: { endUserID } }, 200);
+    deleted += deletedCount;
+  }
+  return deleted;
+}
+```
+
+Run it for each Assistant the user could reach. `call` is the small helper of the [backend API](api.md#calling-the-api) page.
+
+- `…/end-user-conversations/search` with `{ endUserID }` lists that End User's Conversations: IDs, dates and message counts, never content.
+- Add `conversationIDs` to the delete request to delete only some.
+- Deleting an Assistant deletes all its Conversations.
+
+## What stays after deletion
+
+Only the usage records: token counts per Turn, with no content and no Conversation ID. They are needed for billing.

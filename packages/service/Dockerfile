@@ -20,5 +20,8 @@ COPY --from=builder /app/packages/service/dist ./dist
 COPY --from=builder /app/packages/service/migrations ./migrations
 COPY --from=builder /app/packages/service/catalogue.json ./
 COPY --from=builder /app/packages/service/models ./models
+RUN apt-get update && apt-get install -y --no-install-recommends tini && \
+    rm -rf /var/lib/apt/lists/* && chmod 0700 /run
 EXPOSE 8787
+ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "dist/main.js"]

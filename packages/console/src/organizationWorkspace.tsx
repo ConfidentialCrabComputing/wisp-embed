@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AssistantEditor, NoAssistantSelected } from "./assistantEditor.js";
 import { emptyDraft, toDocument, toDraft } from "./assistantForm.js";
 import { issueErrors } from "./assistantIssues.js";
@@ -7,6 +8,8 @@ import { AssistantList } from "./assistantList.js";
 import { routePath } from "./consoleRoutes.js";
 import type { Route } from "./consoleRoutes.js";
 import { KnowledgeBaseScreen } from "./knowledgeBaseScreen.js";
+import { useOnRefresh } from "./refresh.js";
+import { useReportUnsavedEdits } from "./unsavedEdits.js";
 import {
   refusalMessage,
   uncertainCreate,
@@ -15,17 +18,27 @@ import {
   unreadableAfterUncertainSave,
 } from "./workspaceMessages.js";
 import type { ManagementAPI, Outcome } from "./managementAPI.js";
-import { isUnchanged, mayReplace, withDraft } from "./workspaceSelection.js";
+import {
+  freshAssistant,
+  isUnchanged,
+  mayReplace,
+  withDraft,
+} from "./workspaceSelection.js";
 import type { Selection } from "./workspaceSelection.js";
 
 export function OrganizationWorkspace({
   api,
   route,
   navigate,
+  listSlot,
+  onReady,
 }: {
   api: ManagementAPI;
   route: Route;
   navigate: (route: Route) => void;
+  /** The sidebar element the list goes into; without one the list stands beside the editor. */
+  listSlot?: HTMLElement | null;
+  onReady?: () => void;
 }) {
   const [assistants, setAssistants] = useState<Assistant[]>([]);
   const [models, setModels] = useState<Model[]>([]);
@@ -62,6 +75,24 @@ export function OrganizationWorkspace({
     }
   }, [shownID, assistants, saving]);
 
+  useOnRefresh(() => void reload(api, false));
+
+  useReportUnsavedEdits(!isUnchanged(selection));
+
+  useEffect(() => {
+    const fresh = freshAssistant(selection, assistants);
+    if (fresh && !saving) {
+      select(fresh, toDraft(fresh.document));
+    }
+  }, [assistants]);
+
+  const first = assistants[0];
+  useEffect(() => {
+    if (route.view === "assistants" && !selection && first) {
+      select(first, toDraft(first.document));
+    }
+  }, [route.view, first, selection]);
+
   function report(outcome: Exclude<Outcome<unknown>, { kind: "ok" }>): void {
     if (outcome.kind === "refused") {
       setNotice(refusalMessage(outcome));
@@ -94,6 +125,7 @@ export function OrganizationWorkspace({
       return listed.kind === "ok";
     }
     setLoading(false);
+    onReady?.();
     if (listed.kind === "ok") {
       setAssistants(listed.value);
       setLoadFailed(false);
@@ -121,7 +153,9 @@ export function OrganizationWorkspace({
   }
 
   function open(assistant: Assistant): void {
-    const keep = selection?.assistant?.assistantID === assistant.assistantID && !isUnchanged(selection);
+    const keep =
+      selection?.assistant?.assistantID === assistant.assistantID &&
+      !isUnchanged(selection);
     if (!keep && !mayReplace(selection)) {
       return;
     }
@@ -142,7 +176,12 @@ export function OrganizationWorkspace({
     }
     const model = catalogue.find((entry) => entry.default) ?? catalogue[0];
     const moved = routePath(latest.current.route) !== startedPath;
-    if (!model || moved || latest.current.selection !== started || !mayReplace(started)) {
+    if (
+      !model ||
+      moved ||
+      latest.current.selection !== started ||
+      !mayReplace(started)
+    ) {
       return;
     }
     select(undefined, emptyDraft(model.modelID));
@@ -167,6 +206,36 @@ export function OrganizationWorkspace({
     setNotice(unreadableAfterUncertainSave);
   }
 
+  async function keepDraftOverNewerVersion(
+    target: ManagementAPI,
+    existing: Assistant,
+  ): Promise<void> {
+    const reread = await target.readAssistant(existing.assistantID);
+    if (current.current !== target) {
+      return;
+    }
+    const conflict = `Not saved: ${existing.document.name} changed after you opened it.`;
+    if (reread.kind !== "ok") {
+      setNotice(
+        `${conflict} The Console could not read the newer version. Your changes are still in the editor; select Refresh, then save again.`,
+      );
+      return;
+    }
+    const newer = reread.value;
+    setSelection(
+      (latest) =>
+        latest && {
+          ...latest,
+          assistant: newer,
+          pristine: toDraft(newer.document),
+        },
+    );
+    setNotice(
+      `${conflict} Your changes are still in the editor. Save again to replace the newer version, or open another Assistant to discard them.`,
+    );
+    await reload(target, false);
+  }
+
   async function reconcile(
     target: ManagementAPI,
     existing: Assistant | undefined,
@@ -183,6 +252,14 @@ export function OrganizationWorkspace({
     if (outcome.kind === "invalid") {
       const issues = issueErrors(outcome.issues);
       setSelection((latest) => latest && { ...latest, errors: issues });
+      return;
+    }
+    if (
+      outcome.kind === "refused" &&
+      outcome.error === "assistantChanged" &&
+      existing
+    ) {
+      await keepDraftOverNewerVersion(target, existing);
       return;
     }
     if (outcome.kind === "unknown" && existing) {
@@ -215,7 +292,11 @@ export function OrganizationWorkspace({
     const existing = selection.assistant;
     let outcome: Outcome<Assistant>;
     if (existing) {
-      outcome = await api.replaceAssistant(existing.assistantID, document);
+      outcome = await api.replaceAssistant(
+        existing.assistantID,
+        document,
+        existing.updatedAt,
+      );
     } else {
       outcome = await api.createAssistant(document);
     }
@@ -258,19 +339,21 @@ export function OrganizationWorkspace({
     );
   }
   const selectedID = selection?.assistant?.assistantID;
+  const list = (
+    <AssistantList
+      assistants={assistants}
+      selectedID={selectedID}
+      loading={loading}
+      loadFailed={loadFailed}
+      saving={saving}
+      onOpen={open}
+      onNew={() => void newAssistant()}
+      onRetry={() => void retryList()}
+    />
+  );
   return (
     <section className="workspace">
-      <AssistantList
-        assistants={assistants}
-        models={models}
-        selectedID={selectedID}
-        loading={loading}
-        loadFailed={loadFailed}
-        saving={saving}
-        onOpen={open}
-        onNew={() => void newAssistant()}
-        onRetry={() => void retryList()}
-      />
+      {(listSlot && createPortal(list, listSlot)) || <aside>{list}</aside>}
       <section className="editor">
         {notice && (
           <p className="message" role="status">

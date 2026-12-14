@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./console": "./src/console.tsx"
+    "./console": "./src/console.tsx",
+    "./copilotAssistant": "./src/copilotAssistant.ts"
   },
   "scripts": {
     "dev": "vite",
@@ -16,9 +17,12 @@
     "@clerk/react": "^6.19.5",
     "@fontsource/noto-sans": "^5.3.0",
     "@fontsource/roboto-mono": "^5.3.0",
+    "@usewisp/embed-protocol": "workspace:*",
+    "@usewisp/embed-react": "workspace:*",
     "@usewisp/embed-sdk": "workspace:*",
     "react": "19.2.9",
-    "react-dom": "19.2.9"
+    "react-dom": "19.2.9",
+    "recharts": "3.11.3"
   },
   "devDependencies": {
     "@testing-library/dom": "10.4.2",

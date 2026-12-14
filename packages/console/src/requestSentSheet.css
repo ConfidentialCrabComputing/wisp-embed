@@ -1,0 +1,115 @@
+.request-sheet {
+  background: white;
+  border-radius: 12px;
+  display: grid;
+  margin: 0;
+}
+.request-sheet > div {
+  align-items: center;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 136px minmax(0, 1fr) auto;
+  padding: 12px 16px;
+}
+.request-sheet > div + div {
+  border-top: 1px solid #edece8;
+}
+.request-sheet dt {
+  color: #6b6965;
+  font-size: 13px;
+}
+.request-sheet dd {
+  margin: 0;
+  min-width: 0;
+}
+.request-sheet code,
+.secret-panel code {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.request-sheet button,
+.secret-panel button {
+  font-size: 13px;
+  height: 32px;
+  padding: 0 16px;
+}
+.secret-panel {
+  background: #ffe2b0;
+  border-radius: 12px;
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+.secret-panel p {
+  color: #1c1b19;
+  font-size: 13px;
+}
+.secret-panel-head {
+  align-items: center;
+  display: flex;
+  font-size: 14px;
+  gap: 10px;
+}
+.secret-panel-head span {
+  background: #ffc16d;
+  border-radius: 9999px;
+  color: #1c1b19;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+}
+.secret-panel-value {
+  align-items: center;
+  background: white;
+  border-radius: 10px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 52px;
+  padding: 10px 10px 10px 14px;
+}
+.secret-hidden {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  grid-template-columns: minmax(0, 1fr);
+  position: relative;
+  text-align: left;
+  width: 100%;
+}
+.secret-hidden code {
+  filter: blur(5px);
+  user-select: none;
+}
+.secret-reveal {
+  align-items: center;
+  display: flex;
+  font-size: 13px;
+  font-weight: 600;
+  inset: 0;
+  justify-content: center;
+  position: absolute;
+}
+.secret-hidden:hover .secret-reveal,
+.secret-hidden:focus-visible .secret-reveal {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.secret-shown code {
+  animation: secret-unblur 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.secret-shown button {
+  animation: setup-fade 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes secret-unblur {
+  from {
+    filter: blur(5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .secret-shown code,
+  .secret-shown button {
+    animation: none;
+  }
+}

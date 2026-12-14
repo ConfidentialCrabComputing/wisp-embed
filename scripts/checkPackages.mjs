@@ -85,6 +85,33 @@ try {
   failures.push("some public entry points failed to import from the packed tarballs");
 }
 
+const commonJSConsumer = join(consumer, "commonjs");
+mkdirSync(commonJSConsumer);
+writeFileSync(
+  join(commonJSConsumer, "typesAll.ts"),
+  specifiers.map((specifier, index) => `import type * as entry${index} from "${specifier}";\n`).join("") +
+    `export type All = [${specifiers.map((_, index) => `typeof entry${index}`).join(", ")}];\n`,
+);
+writeFileSync(
+  join(commonJSConsumer, "tsconfig.json"),
+  JSON.stringify({
+    compilerOptions: {
+      module: "commonjs",
+      moduleResolution: "node10",
+      ignoreDeprecations: "5.0",
+      strict: true,
+      skipLibCheck: true,
+      noEmit: true,
+    },
+    files: ["typesAll.ts"],
+  }),
+);
+try {
+  execFileSync(join(root, "node_modules", ".bin", "tsc"), ["-p", commonJSConsumer], { stdio: "inherit" });
+} catch {
+  failures.push("some public entry points have no types under CommonJS node10 resolution");
+}
+
 if (failures.length > 0) {
   console.error(failures.join("\n"));
   process.exitCode = 1;

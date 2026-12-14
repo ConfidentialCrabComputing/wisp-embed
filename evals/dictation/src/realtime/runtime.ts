@@ -37,8 +37,18 @@ export function toolVersion(command: string, args: string[]): string {
   }
 }
 
+function gitStatus(directory: string, args: string[]): string {
+  return execFileSync("git", ["-C", directory, "status", "--porcelain", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+/*
+ * Tells whether a run would not match its recorded commit: a tracked file
+ * changed anywhere in the repository, or a new file sits in the package
+ * outside results/. Untracked files elsewhere in the repository do not
+ * count. A git failure throws instead of reading as dirty.
+ */
 export function worktreeDirty(directory: string): boolean {
-  return toolVersion("git", ["-C", directory, "status", "--porcelain", "--", ":(top)", ":(exclude)results"]) !== "";
+  return gitStatus(directory, ["--untracked-files=no", "--", ":(top)"]) !== "" || gitStatus(directory, ["--", ".", ":(exclude)results"]) !== "";
 }
 
 export function tinfoilKey(env: NodeJS.ProcessEnv, nodeVersion: string, opensslVersion: string): string {

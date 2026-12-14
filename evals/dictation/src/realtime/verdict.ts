@@ -43,6 +43,8 @@ export const realtimeManifestSchema = z.object({
 
 const comparatorManifestSchema = z.object({ label: z.string(), model: z.string(), datasetHash: z.string(), reps: z.number().int().positive(), normalizationVersion: z.number().int(), synthetic: z.boolean() }).loose();
 
+const kindSchema = z.looseObject({ kind: z.string() });
+
 const comparatorSampleSchema = z.object({ kind: z.string(), clipID: z.string(), language: z.string(), rep: z.number().int(), errors: z.number().int(), referenceLength: z.number().int() }).loose();
 
 export type RealtimeManifest = z.infer<typeof realtimeManifestSchema>;
@@ -96,14 +98,21 @@ export function decideRealtime(realtimeDirectory: string, comparatorDirectory: s
   const comparator = comparatorManifestSchema.parse(readJSON(path.join(comparatorDirectory, "manifest.json")));
   const samples = lines(path.join(realtimeDirectory, "samples.jsonl"), realtimeSampleSchema);
   const errors = lines(path.join(realtimeDirectory, "errors.jsonl"), realtimeErrorSchema);
-  const comparatorSamples = lines(path.join(comparatorDirectory, "samples.jsonl"), comparatorSampleSchema).filter((sample) => sample.kind === "accuracy");
+  const comparatorSamples = lines(path.join(comparatorDirectory, "samples.jsonl"), kindSchema).filter((line) => line.kind === "accuracy").map((line) => comparatorSampleSchema.parse(line));
   const summary = summarizeRealtime(samples, errors, manifest.reps, manifest.planned, rules.bands);
   const comparatorRate = (language: string) => spread(Array.from({ length: comparator.reps }, (_, rep) => pooledRate(comparatorSamples.filter((sample) => sample.rep === rep && sample.language === language)))).mean;
   const reasons: string[] = [];
-  const accuracyClipIDs = new Set([...samples, ...errors].filter((item) => item.kind === "accuracy").map((item) => item.clipID));
+  const recorded = [...samples, ...errors].filter((item) => item.kind !== "warmup").length;
+  if (recorded !== manifest.planned) {
+    reasons.push(`the realtime run recorded ${recorded} of its ${manifest.planned} planned sessions`);
+  }
+  const accuracyClipIDs = new Set([...samples, ...errors, ...comparatorSamples].filter((item) => item.kind === "accuracy").map((item) => item.clipID));
   const comparatorCovered = new Set(comparatorSamples.filter((sample) => sample.rep < rules.reps && accuracyClipIDs.has(sample.clipID)).map((sample) => `${sample.rep}\0${sample.clipID}`));
   const comparatorExpected = accuracyClipIDs.size * rules.reps;
-  if (comparator.reps !== rules.reps || comparatorCovered.size < comparatorExpected) {
+  if (comparator.reps !== rules.reps) {
+    reasons.push(`the comparator run has ${comparator.reps} repetitions, not ${rules.reps}`);
+  }
+  if (comparatorCovered.size < comparatorExpected) {
     reasons.push(`the comparator run has ${comparatorCovered.size} of ${comparatorExpected} accuracy samples, so its rates are not comparable`);
   }
   if (comparator.model !== rules.comparator) {

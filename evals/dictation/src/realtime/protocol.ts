@@ -56,7 +56,7 @@ const doneSchema = z.looseObject({
   usage: z.looseObject({ prompt_tokens: z.number().int().nonnegative(), completion_tokens: z.number().int().nonnegative() }).nullish(),
 });
 
-const errorEventSchema = z.looseObject({ type: z.literal("error"), error: z.unknown(), code: z.unknown() });
+const errorEventSchema = z.looseObject({ type: z.literal("error"), error: z.unknown().optional(), code: z.unknown().optional() });
 
 type Done = z.infer<typeof doneSchema>;
 

@@ -16,6 +16,7 @@ export interface RunShape {
   dirty?: boolean;
   datasetHash?: string;
   latencySamples?: number;
+  unrecorded?: number;
 }
 
 function jsonl(items: object[]): string {
@@ -50,7 +51,8 @@ export function realtimeRun(rules: RealtimePreregistration, preregistrationHash:
     ...Array.from({ length: shape.failures ?? 0 }, (_, index): RealtimeRunError => ({ clipID: "en-1", kind: "accuracy", index, errorKind: "timeout", message: "" })),
     ...Array.from({ length: shape.extraFailures ?? 0 }, (_, index): RealtimeRunError => ({ clipID: "vi-1", kind: "extra", index, errorKind: "timeout", message: "" })),
   ];
-  writeFileSync(path.join(directory, "manifest.json"), JSON.stringify({ ...manifest, baseDatasetHash: shape.datasetHash ?? "base" }));
+  const planned = samples.length + errors.length + (shape.unrecorded ?? 0);
+  writeFileSync(path.join(directory, "manifest.json"), JSON.stringify({ ...manifest, planned, baseDatasetHash: shape.datasetHash ?? "base" }));
   writeFileSync(path.join(directory, "samples.jsonl"), jsonl(samples));
   writeFileSync(path.join(directory, "errors.jsonl"), jsonl(errors));
   return directory;
@@ -60,7 +62,7 @@ export function whisperRun(rate = 0.08, model = "whisper", reps = 3, missing = 0
   const directory = mkdtempSync(path.join(tmpdir(), "whisper-run-"));
   writeFileSync(path.join(directory, "manifest.json"), JSON.stringify({ label: "whisper-test", model, datasetHash: "base", reps, normalizationVersion: 1, synthetic: true }));
   const accuracy = Array.from({ length: reps }, (_, rep) => languages.map((language) => ({ kind: "accuracy", clipID: `${language}-1`, language, rep, errors: Math.round(rate * 100), referenceLength: 100 }))).flat();
-  writeFileSync(path.join(directory, "samples.jsonl"), jsonl([...accuracy.slice(0, accuracy.length - missing), { kind: "latency", clipID: "long", language: "en", rep: 0, errors: 0, referenceLength: 0 }]));
+  writeFileSync(path.join(directory, "samples.jsonl"), jsonl([...accuracy.slice(0, accuracy.length - missing), { kind: "warmup", clipID: "en-latency.webm", container: "webm", run: -1, latencyMs: 1500, text: "Please" }, { kind: "latency", clipID: "en-latency.webm", container: "webm", run: 0, latencyMs: 1000, text: "Please" }]));
   writeFileSync(path.join(directory, "errors.jsonl"), "");
   return directory;
 }

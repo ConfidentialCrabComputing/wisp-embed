@@ -92,8 +92,8 @@ async function transcribed(connection: TinfoilConnection, dependencies: ProbeDep
  * Runs the connection scenarios of issue 157 phase 0A one after another, on
  * the real router, and reports what each one did. A scenario that throws is
  * recorded as unexpected rather than ending the probe. Billing is not read:
- * each scenario keeps its session ID and UTC start and end so an admin can
- * match it against Tinfoil's request log.
+ * each scenario keeps its session ID and UTC start and end so a Tinfoil
+ * account owner can match it against Tinfoil's request log.
  */
 export async function runProbe(dependencies: ProbeDependencies, settings: ProbeSettings): Promise<ProbeReport> {
   const { clock } = dependencies;

@@ -40,7 +40,9 @@ describe("the realtime verdict", () => {
     expect(decideRealtime(realtimeRun(rules, "another"), whisperRun(), rules, hash).reasons).toContain("the realtime run was not made under this preregistration");
     expect(decideRealtime(realtimeRun(rules, hash, { dirty: true }), whisperRun(), rules, hash).reasons).toContain("the realtime run was made from uncommitted code");
     expect(decideRealtime(realtimeRun(rules, hash), whisperRun(0.08, "whisper", 3, 2), rules, hash).reasons).toContain("the comparator run has 16 of 18 accuracy samples, so its rates are not comparable");
-    expect(decideRealtime(realtimeRun(rules, hash), whisperRun(0.08, "whisper", 1), rules, hash).reasons).toContain("the comparator run has 6 of 18 accuracy samples, so its rates are not comparable");
+    expect(decideRealtime(realtimeRun(rules, hash), whisperRun(0.08, "whisper", 1), rules, hash).reasons).toEqual(["the comparator run has 1 repetitions, not 3", "the comparator run has 6 of 18 accuracy samples, so its rates are not comparable"]);
+    expect(decideRealtime(realtimeRun(rules, hash), whisperRun(0.08, "whisper", 5), rules, hash).reasons).toEqual(["the comparator run has 5 repetitions, not 3"]);
+    expect(decideRealtime(realtimeRun(rules, hash, { unrecorded: 4 }), whisperRun(), rules, hash).reasons[0]).toMatch(/^the realtime run recorded \d+ of its \d+ planned sessions$/);
     expect(decideRealtime(realtimeRun(rules, hash, { latencySamples: 5 }), whisperRun(), rules, hash).reasons[0]).toContain("only 5 latency samples");
     const verdict = decideRealtime(realtimeRun(rules, hash), whisperRun(0.08, "voxtral"), rules, hash);
     expect(verdict.outcome).toBe("invalid");

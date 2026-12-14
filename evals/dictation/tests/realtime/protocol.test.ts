@@ -59,6 +59,16 @@ describe("runSession", () => {
     expect((error as RealtimeError).kind).toBe("upstreamClosed");
   });
 
+  it("reports an error event with a nested code, or with no code, as upstreamError", async () => {
+    for (const event of [{ type: "error", error: { code: "rate_limit", message: "slow down" } }, { type: "error" }]) {
+      const socket = fakeSocket("hello", "silent");
+      const running = runSession(socket, audio(), { model: "voxtral", timeoutMs: 2000, now: instantClock.now }).catch((thrown: unknown) => thrown);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      socket.emit(event);
+      expect(((await running) as RealtimeError).kind).toBe("upstreamError");
+    }
+  });
+
   it("reports a close before done as upstreamClosed", async () => {
     expect((await failure("closeEarly")).kind).toBe("upstreamClosed");
   });

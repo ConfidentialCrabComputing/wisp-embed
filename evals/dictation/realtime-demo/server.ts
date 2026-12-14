@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -69,9 +69,15 @@ class AudioQueue implements AsyncIterable<Buffer> {
   }
 }
 
+function sameToken(given: string | null, expected: string): boolean {
+  const left = Buffer.from(given ?? "");
+  const right = Buffer.from(expected);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
 function allowed(request: IncomingMessage, settings: DemoSettings, origin: string): boolean {
   const url = new URL(request.url ?? "/", origin);
-  return url.searchParams.get("token") === settings.token && request.headers.host === new URL(origin).host;
+  return sameToken(url.searchParams.get("token"), settings.token) && request.headers.host === new URL(origin).host;
 }
 
 /*

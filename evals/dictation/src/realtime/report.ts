@@ -40,12 +40,12 @@ export function probeMarkdown(label: string, report: ProbeReport, runtime: Recor
     "|---|---|---|---|---|---|---|---|",
     ...rows,
     "",
-    "Billing was not read: the inference key cannot reach Tinfoil's billing API. An admin can match each session ID and UTC window against `/api/billing/requests`.",
+    "Billing was not read: the inference key cannot reach Tinfoil's billing API. A Tinfoil account owner can match each session ID and UTC window against `/api/billing/requests`.",
     "",
   ].join("\n");
 }
 
-export function runMarkdown(manifest: RealtimeManifest, summary: RealtimeSummary): string {
+export function runMarkdown(manifest: RealtimeManifest, summary: RealtimeSummary, bands: RealtimePreregistration["bands"]): string {
   const rows = Object.entries(summary.languages).map(([language, entry]) => `| ${language} | ${entry.metric.toUpperCase()} | ${percent(entry.mean)} | ${percent(entry.stddev)} | ${entry.samples} |`);
   const extra = Object.entries(summary.extra).map(([language, entry]) => `| ${language} | ${percent(entry.rate)} | ${entry.bands.correct} | ${entry.bands.partial} | ${entry.bands.garbage} | ${entry.bands.empty} | ${entry.samples} |`);
   const latency = Object.entries(summary.latency).map(([name, entry]) => `| ${name} | ${milliseconds(entry.p50)} | ${milliseconds(entry.p95)} | ${entry.samples} |`);
@@ -70,7 +70,7 @@ export function runMarkdown(manifest: RealtimeManifest, summary: RealtimeSummary
     "|---|---|---|---|",
     ...latency,
     "",
-    "Out of coverage (report only; bands by WER: correct ≤ 20%, garbage > 50%):",
+    `Out of coverage (report only; bands by WER: correct ≤ ${percent(bands.correctMax)}, garbage > ${percent(bands.garbageMin)}):`,
     "",
     "| Language | WER | Correct | Partial | Garbage | Empty | Samples |",
     "|---|---|---|---|---|---|---|",

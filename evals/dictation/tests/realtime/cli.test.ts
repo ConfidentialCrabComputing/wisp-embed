@@ -92,6 +92,15 @@ describe("the realtime CLI", () => {
     expect(connection.closed).toBe(true);
   });
 
+  it("leaves no probe directory when the router cannot be reached", async () => {
+    const directory = out();
+    const cli = context({ connect: async () => {
+      throw new RealtimeError("network", "getaddrinfo ENOTFOUND");
+    } });
+    expect(await main(["probe", "--out", directory], cli)).toBe(2);
+    expect(existsSync(directory)).toBe(false);
+  });
+
   it("refuses a run from uncommitted code", async () => {
     const cli = context({ dirty: () => true });
     expect(await main(["run"], cli)).toBe(2);
@@ -109,7 +118,7 @@ describe("the realtime CLI", () => {
     expect(manifest).toMatchObject({ model: "voxtral-mini-4b-realtime", reps: 3, latencyRuns: 10, latencyClips: 2, gitDirty: false, synthetic: true });
     expect(manifest.extraDatasetHash).toMatch(/^[0-9a-f]{64}$/);
     expect(readFileSync(path.join(directory, "samples.jsonl"), "utf8").trim().split("\n")).toHaveLength(manifest.planned + 2);
-    expect(readFileSync(path.join(directory, "summary.md"), "utf8")).toContain("Out of coverage");
+    expect(readFileSync(path.join(directory, "summary.md"), "utf8")).toContain("correct ≤ 20.0%, garbage > 50.0%");
   });
 
   it("prints session errors as they happen", async () => {

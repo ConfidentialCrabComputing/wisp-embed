@@ -3,7 +3,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { checkedLabel, gitCommit, harnessHash } from "../cli.js";
+import { checkedLabel, gitCommit, realtimeHarnessHash } from "../cli.js";
 import { datasetHash, isSynthetic, loadManifest } from "../dataset.js";
 import { normalizationVersion } from "../normalization.js";
 import { appendError, appendSample, reserveResults } from "../results.js";
@@ -68,7 +68,7 @@ async function probe(argv: string[], context: RealtimeContext): Promise<number> 
   const label = labelOf(values.label, "probe");
   const directory = values.out ?? path.join(context.packageRoot, "results", label);
   const speech = await context.decode(path.join(context.packageRoot, "data", "clips", probeClip));
-  reserveDirectory(directory);
+  refuseExisting(directory);
   let host = "inference.tinfoil.sh";
   const report = await runProbe(
     {
@@ -85,6 +85,7 @@ async function probe(argv: string[], context: RealtimeContext): Promise<number> 
     { model: preregistration.model, routerRepo: preregistration.routerRepo, chunkMs: preregistration.chunkMs, idleBoundMs: preregistration.missingFinalIdleMs, timeoutMs: preregistration.sessionMarginMs },
   );
   const runtime = runtimeOf(context);
+  reserveDirectory(directory);
   writeFileSync(path.join(directory, "probe.json"), JSON.stringify({ label, createdAt: new Date().toISOString(), gitCommit: gitCommit(context.packageRoot), runtime, ...report }, null, 2) + "\n");
   const markdown = probeMarkdown(label, report, runtime);
   writeFileSync(path.join(directory, "probe.md"), markdown);
@@ -126,7 +127,7 @@ async function run(argv: string[], context: RealtimeContext): Promise<number> {
     extraDatasetHash: extraHash,
     normalizationVersion,
     preregistrationHash: hash,
-    harnessHash: harnessHash(context.packageRoot),
+    harnessHash: realtimeHarnessHash(context.packageRoot),
     gitCommit: gitCommit(context.packageRoot),
     gitDirty: false,
     runtime: runtimeOf(context),
@@ -154,7 +155,7 @@ async function run(argv: string[], context: RealtimeContext): Promise<number> {
     });
     const summary = summarizeRealtime(result.samples, result.errors, preregistration.reps, planned, preregistration.bands);
     writeFileSync(path.join(directory, "summary.json"), JSON.stringify(summary, null, 2) + "\n");
-    const markdown = runMarkdown(manifest, summary);
+    const markdown = runMarkdown(manifest, summary, preregistration.bands);
     writeFileSync(path.join(directory, "summary.md"), markdown);
     context.print(markdown);
     context.print(`Results written to ${directory}`);

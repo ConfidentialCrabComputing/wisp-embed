@@ -48,3 +48,63 @@ Header values are read from environment variables (`.env` is git-ignored) and ne
 Both candidates are always run: "within 5 points of the best" needs a comparator. The owner approved absolute ceilings on top of the ticket's relative rule (20% per language, 15% for Russian) so the less bad of two poor models is never confirmed. Each language has 20 clips (10 phrases, 2 voices), so one word moves its WER by well under a point.
 
 A model passes when every language and the overall WER are at most 20% and within 5 points of the better model, Russian is at most 15%, and the 15-second clip p95 is below 2 s in every container, measured on at least all but one of the planned latency samples. Whisper is confirmed if it passes, otherwise Voxtral replaces it if it passes, otherwise no model passes. Hallucination on silence or noise is reported as a hard warning beside the decision.
+
+## Realtime spike (issue 157)
+
+Measures Voxtral Mini 4B Realtime (`voxtral-mini-4b-realtime`) on Tinfoil's realtime WebSocket, called directly from this machine. It bypasses wisp-proxy, the Embed service, billing and the Wisp guarantee: it answers whether the model is worth an opt-in implementation, not how to ship it.
+
+### Runtime
+
+The `tinfoil` SDK pins the WebSocket's TLS key to the attested router, which needs Node `^22.23.4 || ^24.22.1 || >=26.12.1` built with OpenSSL 3.5 or later (post-quantum key exchange). The commands refuse any other runtime before they read the key. CI runs Node 22 with OpenSSL 3.0, so no test opens a real socket.
+
+```sh
+export PATH=$HOME/.nvm/versions/node/v24.24.0/bin:$PATH   # or any supported Node
+```
+
+`TINFOIL_API_KEY` is read from the repository `.env` or this package's `.env`.
+
+### Trust
+
+The SDK verifies the Tinfoil router (`tinfoilsh/confidential-model-router`: envelope, provenance, quote and policy) and the preregistration refuses any other repository inside that verification. The hop from the router to the model enclave is Tinfoil's and is not verified by this client. The router digest is recorded in every run instead of pinned, because Tinfoil releases the router often.
+
+### Protocol
+
+The server speaks vLLM's realtime dialect, not OpenAI's:
+
+1. Wait for `session.created`.
+2. Send `{"type":"session.update","model":"voxtral-mini-4b-realtime"}`; the model is a top-level field.
+3. Send `{"type":"input_audio_buffer.commit"}` to start. Without it the server emits nothing.
+4. Send `input_audio_buffer.append` events with base64 PCM16 mono 16 kHz, here in 250 ms chunks paced on an absolute schedule.
+5. Send `{"type":"input_audio_buffer.commit","final":true}`.
+6. Read `transcription.delta` events (many are empty), then `transcription.done` with the text and token usage. The server then closes with 1000.
+
+### Commands
+
+```sh
+pnpm realtime probe                       # 0A: connection, aborts, missing final, timeout, refused pins
+pnpm synthesize:extra                     # out-of-coverage voices (pl, tr, vi) with ElevenLabs eleven_v3
+pnpm realtime run --extra ~/Benchmarks/wisp-embed-dictation/voices/out-of-coverage
+pnpm eval run --model whisper ...         # the comparator, through the proxy as above
+pnpm realtime verdict results/<realtime run> results/<whisper run>
+pnpm realtime:demo                        # local page: microphone to Voxtral, 127.0.0.1 only
+```
+
+The out-of-coverage voices live outside the repository, in `$DICTATION_VOICES_DIR` or `~/Benchmarks/wisp-embed-dictation/voices/out-of-coverage/`, with a `manifest.json` in the format of `src/realtime/extraDataset.ts`. Their hash is stored in the run apart from the base dataset's. They are reported in bands (empty, correct up to 20%, partial, garbage from 50%) and never decide the verdict: review their transcripts by hand for a wrong language or a refusal.
+
+`run` refuses uncommitted code. Each command writes an immutable `results/<label>/` (or `--out <dir>`): `probe.json` and `probe.md`; or `manifest.json` (router verification, runtime, ffmpeg version, dataset and preregistration hashes, git commit), `samples.jsonl` (with each clip's PCM hash), `errors.jsonl`, `summary.json` and `summary.md`; or `verdict.json` and `verdict.md`. Billing is not read: the inference key cannot reach Tinfoil's billing API, so every session ID and UTC window is recorded for an admin to match.
+
+### Measures
+
+- Accuracy and normalization are those of the batch harness. Each base clip is decoded once with ffmpeg and streamed once per repetition. No session is retried; every failure is kept with its kind (`timeout`, `upstreamClosed`, `upstreamError`, `malformedEvent`, `verification`, `network`, `harness`).
+- Latency per session: `openMs` (socket open), `connectMs` (invocation to `session.created`), `firstDeltaMs` (first non-empty delta after the first chunk), `endToDoneMs` (final commit to `transcription.done`), `wallMs`, and the pacing lag. One warm-up per latency clip, then `latencyRuns` runs. Percentiles are nearest-rank, so the p95 of 10 samples is the largest.
+
+### Preregistered decision
+
+`preregistration-realtime.json` is committed before the first run, and its hash is stored in each run. The verdict recomputes every figure from the raw files of both runs and returns:
+
+- **invalid** when the comparator is not Whisper, the base datasets or normalizations differ, the run is under another preregistration or from uncommitted code, a language has no result, or more than one planned latency sample is missing;
+- **stop** when a base language is above 20% (15% for Russian) or more than 5 points worse than Whisper;
+- **another spike** when accuracy passes but the end-to-done p95 is above 1500 ms or more than one session failed;
+- **proceed to an opt-in implementation** otherwise. Voxtral never replaces the default model from this spike.
+
+A verdict on the synthetic set is provisional.

@@ -1,0 +1,40 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { describe, expect, it } from "vitest";
+import { pinnedRuntimeProblem, toolVersion, worktreeDirty } from "../../src/realtime/runtime.js";
+
+describe("the pinned runtime check", () => {
+  it("accepts the Node lines of tinfoil's engines built with OpenSSL 3.5 or later", () => {
+    expect(pinnedRuntimeProblem("v24.24.0", "3.5.10")).toBeUndefined();
+    expect(pinnedRuntimeProblem("v22.23.4", "3.5.0")).toBeUndefined();
+    expect(pinnedRuntimeProblem("v26.12.1", "3.6.0")).toBeUndefined();
+    expect(pinnedRuntimeProblem("v27.0.0", "4.0.0")).toBeUndefined();
+  });
+
+  it("refuses a Node outside the engines", () => {
+    expect(pinnedRuntimeProblem("v22.14.0", "3.5.0")).toContain("outside tinfoil's engines");
+    expect(pinnedRuntimeProblem("v25.2.1", "3.6.3")).toContain("outside tinfoil's engines");
+    expect(pinnedRuntimeProblem("v24.22.0", "3.5.0")).toContain("outside tinfoil's engines");
+  });
+
+  it("refuses an OpenSSL older than 3.5", () => {
+    expect(pinnedRuntimeProblem("v22.24.0", "3.0.15+quic")).toContain("needs OpenSSL 3.5");
+  });
+});
+
+describe("tool probes", () => {
+  it("returns the first line of a tool's output, or unavailable", () => {
+    expect(toolVersion("node", ["--version"])).toMatch(/^v\d+/);
+    expect(toolVersion("definitely-not-a-tool", [])).toBe("unavailable");
+  });
+
+  it("sees uncommitted changes under a directory", () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "dirty-"));
+    execFileSync("git", ["init", "-q", directory]);
+    expect(worktreeDirty(directory)).toBe(false);
+    writeFileSync(path.join(directory, "file.txt"), "x");
+    expect(worktreeDirty(directory)).toBe(true);
+  });
+});

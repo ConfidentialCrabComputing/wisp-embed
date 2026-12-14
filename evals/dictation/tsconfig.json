@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["src", "tests", "recorder", "vitest.config.ts"]
+  "include": ["src", "tests", "tests-browser", "recorder", "realtime-demo", "vitest.config.ts", "vitest.browser.config.ts"]
 }

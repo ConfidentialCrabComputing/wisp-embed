@@ -61,7 +61,14 @@ function headersFrom(entries: string[], env: NodeJS.ProcessEnv): Record<string, 
   return headers;
 }
 
-function gitCommit(packageRoot: string): string {
+export function checkedLabel(label: string): string {
+  if (!/^[\w][\w.-]*$/.test(label)) {
+    throw new Error("--label may only contain letters, digits, '.', '_' and '-'");
+  }
+  return label;
+}
+
+export function gitCommit(packageRoot: string): string {
   try {
     return execFileSync("git", ["rev-parse", "HEAD"], { cwd: packageRoot, encoding: "utf8" }).trim();
   } catch {
@@ -71,7 +78,7 @@ function gitCommit(packageRoot: string): string {
 
 const accuracyAttempts = 3;
 
-function harnessHash(packageRoot: string): string {
+export function harnessHash(packageRoot: string): string {
   const hash = createHash("sha256");
   const sourceDirectory = path.join(packageRoot, "src");
   const files = readdirSync(sourceDirectory, { recursive: true, encoding: "utf8" }).filter((file) => statSync(path.join(sourceDirectory, file)).isFile());
@@ -108,10 +115,7 @@ async function run(argv: string[], context: CliContext): Promise<number> {
   if (endpoint.protocol !== "https:" && !["127.0.0.1", "localhost", "[::1]"].includes(endpoint.hostname)) {
     throw new Error("--base-url must use https unless it is a loopback address");
   }
-  const label = values.label ?? `${client.model}-${new Date().toISOString().slice(0, 10)}`;
-  if (!/^[\w][\w.-]*$/.test(label)) {
-    throw new Error("--label may only contain letters, digits, '.', '_' and '-'");
-  }
+  const label = checkedLabel(values.label ?? `${client.model}-${new Date().toISOString().slice(0, 10)}`);
   const reps = positive("reps", values.reps);
   const latencyRuns = positive("latency-runs", values["latency-runs"]);
   const timeoutMs = positive("timeout-ms", values["timeout-ms"]);

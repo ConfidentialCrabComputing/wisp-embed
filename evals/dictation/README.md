@@ -13,7 +13,9 @@ Measures transcription accuracy and latency through the wisp-proxy `POST /v1/aud
 
 References are what a correct transcript of the audio should read. `{a|b}` marks accepted alternatives, for example `{450 euros|€450|450 €}` or `{3|three}`. Edits are counted against the closest alternative, and the first alternative's length is the denominator so every model is divided by the same number; put the canonical spoken form first.
 
-To add human recordings, add the files under `data/clips/`, list them in the manifest with `provenance.kind: "human"` and the consent record, and keep the reference faithful to what was said. To rebuild the synthetic set: put `ELEVENLABS_API_KEY` in `.env`, run `pnpm synthesize` (already generated clips are kept in `recorder/.work/`), then `pnpm record`, open the printed URL and press the button.
+To record human voices, run `pnpm record:human` and open the printed URL, in Chrome for WebM and in Safari for MP4. Each speaker gives an alias, consents, then reads the phrases of a language. The clips, the consents and `manifest.json` go to `~/Benchmarks/wisp-embed-dictation/human` (or `DICTATION_HUMAN_DIR`), never into the repository. The manifest exists only once every language has a recording and the latency passage lasts 13 to 17 s in both containers; the generated silence and noise controls are copied in. Give that directory to both runs with `--data`, for example `pnpm eval run --model whisper … --data ~/Benchmarks/wisp-embed-dictation/human` and `pnpm realtime run --data ~/Benchmarks/wisp-embed-dictation/human`, then run the verdict on the two result directories. To delete a speaker's recordings, delete their clips and their entries in `recordings.json`.
+
+To rebuild the synthetic set: put `ELEVENLABS_API_KEY` in `.env`, run `pnpm synthesize` (already generated clips are kept in `recorder/.work/`), then `pnpm record`, open the printed URL and press the button.
 
 ## Metrics
 

@@ -7,6 +7,7 @@ import type { RealtimeContext } from "../../src/realtime/cli.js";
 import { loadRealtimePreregistration } from "../../src/realtime/preregistration.js";
 import { RealtimeError } from "../../src/realtime/protocol.js";
 import { fakeConnection, fakeSocket, instantClock, verification } from "./helpers/fakeRealtime.js";
+import { humanDirectory } from "../helpers/humanDataset.js";
 import { realtimeRun, whisperRun } from "./helpers/runDirectories.js";
 
 const packageRoot = path.join(import.meta.dirname, "..", "..");
@@ -137,6 +138,14 @@ describe("the realtime CLI", () => {
     expect(manifest.extraDatasetHash).toMatch(/^[0-9a-f]{64}$/);
     expect(readFileSync(path.join(directory, "samples.jsonl"), "utf8").trim().split("\n")).toHaveLength(manifest.planned + 2);
     expect(readFileSync(path.join(directory, "summary.md"), "utf8")).toContain("correct ≤ 20.0%, garbage > 50.0%");
+  });
+
+  it("runs on a dataset from another directory", async () => {
+    const { directory } = humanDirectory();
+    const result = out();
+    expect(await main(["run", "--data", directory, "--out", result], context())).toBe(0);
+    expect(JSON.parse(readFileSync(path.join(result, "manifest.json"), "utf8"))).toMatchObject({ synthetic: false });
+    expect(readFileSync(path.join(result, "samples.jsonl"), "utf8")).toContain("ja-1-ana.webm");
   });
 
   it("prints session errors as they happen", async () => {

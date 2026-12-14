@@ -35,7 +35,7 @@ export interface RealtimeContext {
 
 const usage = `Usage:
   realtime probe [--label <label>] [--out <dir>]
-  realtime run [--extra <voices directory>] [--label <label>] [--out <dir>]
+  realtime run [--data <dataset directory>] [--extra <voices directory>] [--label <label>] [--out <dir>]
   realtime verdict <realtimeResultsDir> <whisperResultsDir> [--label <label>] [--out <dir>]`;
 
 const probeClip = "en-1-sarah.webm";
@@ -96,13 +96,13 @@ async function probe(argv: string[], context: RealtimeContext): Promise<number> 
 }
 
 async function run(argv: string[], context: RealtimeContext): Promise<number> {
-  const { values } = parseArgs({ args: argv, options: { label: { type: "string" }, extra: { type: "string" }, out: { type: "string" } }, strict: true });
+  const { values } = parseArgs({ args: argv, options: { label: { type: "string" }, extra: { type: "string" }, out: { type: "string" }, data: { type: "string" } }, strict: true });
   if (context.dirty(context.packageRoot)) {
     throw new Error("Commit the harness first: a run records the commit it was made from");
   }
   const apiKey = tinfoilKey(context.env, context.runtime.node, context.runtime.openssl);
   const { preregistration, hash } = loadRealtimePreregistration(path.join(context.packageRoot, "preregistration-realtime.json"));
-  const baseDirectory = path.join(context.packageRoot, "data");
+  const baseDirectory = values.data ?? path.join(context.packageRoot, "data");
   const base = loadManifest(baseDirectory);
   let extra: { manifest: ReturnType<typeof loadExtraManifest>; directory: string } | undefined;
   if (values.extra) {

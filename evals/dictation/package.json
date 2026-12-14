@@ -9,6 +9,7 @@
     "synthesize": "tsx --env-file-if-exists=.env recorder/synthesize.ts",
     "synthesize:extra": "tsx --env-file-if-exists=../../.env --env-file-if-exists=.env recorder/synthesizeExtra.ts",
     "record": "tsx recorder/server.ts",
+    "record:human": "tsx recorder/humanServer.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts",

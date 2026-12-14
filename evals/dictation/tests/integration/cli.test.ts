@@ -7,6 +7,7 @@ import type { CliContext } from "../../src/cli.js";
 import { dataDirectory, loadManifest } from "../../src/dataset.js";
 import type { Summary } from "../../src/summary.js";
 import { audioHash, startFakeProxy, transcript } from "../helpers/fakeProxy.js";
+import { humanDirectory } from "../helpers/humanDataset.js";
 import type { FakeProxy, ProxyRequest } from "../helpers/fakeProxy.js";
 
 const packageRoot = path.join(import.meta.dirname, "..", "..");
@@ -64,6 +65,14 @@ describe("eval run", () => {
     expect(summaryOf(blank).overallWer.mean).toBeGreaterThan(0.99);
     expect(readFileSync(path.join(blank, "samples.jsonl"), "utf8").trim().split("\n")).toHaveLength(2 * accuracyClips + 2 + 2);
     expect(summaryOf(blank)).toMatchObject({ measuredErrors: 2, errors: { byKind: { emptyTranscript: 2 } } });
+  });
+
+  it("reads a dataset from another directory", async () => {
+    const { directory } = humanDirectory();
+    const run = outDirectory();
+    expect(await main(["run", "--client", "oracle", "--reps", "1", "--latency-runs", "1", "--data", directory, "--out", run], context())).toBe(0);
+    expect(JSON.parse(readFileSync(path.join(run, "manifest.json"), "utf8"))).toMatchObject({ synthetic: false });
+    expect(readFileSync(path.join(run, "samples.jsonl"), "utf8")).toContain("fr-1-ana.webm");
   });
 
   it("runs both candidates through the proxy under their catalogue ids and writes a verdict", async () => {

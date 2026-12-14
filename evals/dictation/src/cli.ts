@@ -23,7 +23,7 @@ export interface CliContext {
 }
 
 const usage = `Usage:
-  eval run --client proxy|oracle|null --model <id> --base-url <proxy> --location <region> --route-version <proxy commit> [options]
+  eval run --client proxy|oracle|null --model <id> --base-url <proxy> --location <region> --route-version <proxy commit> [--data <dataset directory>] [options]
   eval verdict <whisperResultsDir> <voxtralResultsDir> [--out <file>]`;
 
 const runSpec = {
@@ -38,6 +38,7 @@ const runSpec = {
   "timeout-ms": { type: "string", default: "30000" },
   label: { type: "string" },
   out: { type: "string" },
+  data: { type: "string" },
 } as const;
 
 function positive(name: string, value: string): number {
@@ -99,7 +100,7 @@ function sourceHash(packageRoot: string, included: (file: string) => boolean): s
 
 async function run(argv: string[], context: CliContext): Promise<number> {
   const { values } = parseArgs({ args: argv, options: runSpec, strict: true });
-  const dataDirectory = path.join(context.packageRoot, "data");
+  const dataDirectory = values.data ?? path.join(context.packageRoot, "data");
   const manifest = loadManifest(dataDirectory);
   const headers = headersFrom(values.header ?? [], context.env);
   const { preregistration, hash: preregistrationHash } = loadPreregistration(path.join(context.packageRoot, "preregistration.json"));

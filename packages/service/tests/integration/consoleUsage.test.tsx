@@ -66,10 +66,11 @@ describe("the Console's usage against the service", () => {
       output: number,
       createdAt = today,
       modelID = "fake-model",
+      estimated = false,
     ) =>
       database.query(
         `INSERT INTO usage_records (turn_id, kind, attempt, organization_id, assistant_id, end_user_hash, model_id, input_tokens, cached_input_tokens, output_tokens, estimated, created_at)
-         VALUES ($1, 'turn', 0, $2, $3, $4, $8, $5, $6, $7, false, ${createdAt})`,
+         VALUES ($1, 'turn', 0, $2, $3, $4, $8, $5, $6, $7, $9, ${createdAt})`,
         [
           randomUUID(),
           organizationID,
@@ -79,10 +80,11 @@ describe("the Console's usage against the service", () => {
           cached,
           output,
           modelID,
+          estimated,
         ],
       );
     await seed(assistantID, 1_200, 200, 300);
-    await seed(assistantID, 800, 0, 100);
+    await seed(assistantID, 800, 0, 100, today, "fake-model", true);
     await seed(deletedID, 500, 0, 50);
     await seed(assistantID, 1_000_000, 0, 100_000, today, "fake-other");
     await seed(
@@ -120,15 +122,15 @@ describe("the Console's usage against the service", () => {
         );
     expect(cells("Usage per Assistant").sort()).toEqual(
       [
-        `Deleted Assistant ${deletedID.slice(0, 8)}|Fake Model|500|50|550|0 sec|< $0.01`,
-        "dashboard-staging|Fake Model|2,000|400|2,400|0 sec|< $0.01",
-        "dashboard-staging|Fake Other|1,000,000|100,000|1,100,000|0 sec|$0.80",
-        "dashboard-staging|fake-transcriber|0|0|0|12.5 sec|Not priced",
+        `Deleted Assistant ${deletedID.slice(0, 8)}|Fake Model|500|0|50|550|0 sec|< $0.01`,
+        "dashboard-staging|Fake Model|2,000|200|400|2,400 includes 1 estimated call|0 sec|< $0.01",
+        "dashboard-staging|Fake Other|1,000,000|0|100,000|1,100,000|0 sec|$0.80",
+        "dashboard-staging|fake-transcriber|0|0|0|0|12.5 sec|Not priced",
       ].sort(),
     );
     const days = cells("Usage per day");
     expect(days).toHaveLength(1);
-    expect(days[0]).toMatch(/\|1,002,500\|100,450\|1,102,950\|12\.5 sec\|\$0\.80$/);
+    expect(days[0]).toMatch(/\|1,002,500\|200\|100,450\|1,102,950 includes 1 estimated call\|12\.5 sec\|\$0\.80$/);
     expect(screen.getByRole("button", { name: "Tokens" }).getAttribute("aria-pressed")).toBe("true");
     expect(
       within(screen.getByLabelText("Period total")).getByText("≈ $0.80"),
@@ -136,6 +138,10 @@ describe("the Console's usage against the service", () => {
     expect(
       within(screen.getByLabelText("Period total")).getByText("12.5 sec"),
     ).toBeTruthy();
+    expect(
+      within(screen.getByLabelText("Period total")).getByText("200"),
+    ).toBeTruthy();
+    expect(screen.getByText(/^Includes 1 estimated call\. /)).toBeTruthy();
     const used = 1_102_950;
     const limit = within(
       await screen.findByLabelText("Organization limit", undefined, {
@@ -165,7 +171,7 @@ describe("the Console's usage against the service", () => {
       fireEvent.click(screen.getByRole("combobox", { name: picker }));
       fireEvent.click(screen.getByRole("option", { name: option }));
     };
-    const totalRow = /\|1,002,500\|100,450\|1,102,950\|12\.5 sec\|\$0\.80$/;
+    const totalRow = /\|1,002,500\|200\|100,450\|1,102,950 includes 1 estimated call\|12\.5 sec\|\$0\.80$/;
     choose("Group by", "Hour");
     await screen.findByRole("table", { name: "Usage per hour" }, { timeout: 10_000 });
     const hours = cells("Usage per hour");

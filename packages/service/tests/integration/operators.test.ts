@@ -62,7 +62,7 @@ describe("an Operator signed in to the Console", () => {
       enrollmentFingerprint: fingerprintOf(Uint8Array.from(createHash("sha256").update(Buffer.from(pair.publicKey, "base64url")).digest())),
       createdAt: expect.any(String),
     });
-    expect(organizations).toContainEqual(expect.objectContaining({ organizationID: stack.organization.organizationID, clerkOrganizationID: null }));
+    expect(organizations).toContainEqual(expect.objectContaining({ organizationID: stack.organization.organizationID, clerkOrganizationID: expect.stringMatching(/^org_/) }));
     expect(JSON.stringify(listed.body)).not.toMatch(/wek_|enrollmentPublicKey|binding/i);
     expect(JSON.stringify(listed.body)).not.toContain(pair.publicKey);
     expect((await asOperator("GET", "/v1/operator/usage")).status).toBe(200);

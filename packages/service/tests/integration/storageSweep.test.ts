@@ -104,6 +104,7 @@ describe("what PostgreSQL holds", () => {
       await database.query(`CREATE TABLE sweep_probe AS SELECT convert_to('ProbeMarker', 'UTF8') AS data, 'ProbeText' AS label, encode(convert_to('{"endUserID":"ProbeBase64"}', 'UTF8'), 'base64') AS encoded, $1::bytea AS image`, [invoicePNG.subarray(0, 64)]);
       expect(await sweep(database, [organization.organizationID, "ProbeMarker", "ProbeText", "ProbeBase64", invoicePNG.subarray(0, 16)])).toEqual([
         `api_keys: ${organization.organizationID}`,
+        `approved_members: ${organization.organizationID}`,
         `assistants: ${organization.organizationID}`,
         `contextual_updates: ${organization.organizationID}`,
         `conversation_entries: ${organization.organizationID}`,

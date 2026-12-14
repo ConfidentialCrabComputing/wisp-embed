@@ -20,7 +20,7 @@ export interface ReadingQueue {
 }
 
 export const minReadingConcurrency = 2;
-export const maxReadingConcurrency = 6;
+export const maxReadingConcurrency = 4;
 export const maxWaitingReads = 16;
 export const maxReadsPerEndUser = 2;
 export const maxReadsPerOrganization = 6;
@@ -28,8 +28,9 @@ export const maxReadsPerOrganization = 6;
 /*
  * The number of document readers for a machine: one per CPU but one, so the
  * service keeps a CPU, while the readers' memory caps take at most half of
- * its memory. Never fewer than two, and never more than six, since each
- * reader can hold 64 processes and the container holds 512.
+ * its memory. Never fewer than two, and never more than four: each reader
+ * can hold 64 processes, so four readers leave half of the container's 512
+ * to the service and to the processes of readers that ended.
  */
 export function readingConcurrencyOf(cpus: number, memoryBytes: number): number {
   const fitting = Math.min(cpus - 1, Math.floor(memoryBytes / 2 / maxResidentBytes), maxReadingConcurrency);

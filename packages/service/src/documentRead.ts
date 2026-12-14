@@ -30,7 +30,7 @@ const maxTextBytes = 4 * maxDocumentCharacters + 4;
  * more than a document keeps, so a large file costs no more than the text the
  * service keeps, and a character cut at that end is left out. A file with a
  * few bytes that are not UTF-8 keeps its text with U+FFFD in their place; one
- * where more than 1% of the decoded characters would be U+FFFD is in another
+ * where more than 1% of the characters it keeps would be U+FFFD is in another
  * encoding, and throws, so it is stored as unreadable instead of as garbage.
  */
 function utf8Text(bytes: Uint8Array): string {
@@ -40,11 +40,12 @@ function utf8Text(bytes: Uint8Array): string {
     return new TextDecoder("utf-8", { fatal: true }).decode(head, options);
   } catch {
     const text = new TextDecoder("utf-8").decode(head, options);
+    const kept = text.slice(0, maxDocumentCharacters);
     let replaced = 0;
-    for (let at = text.indexOf("\uFFFD"); at !== -1; at = text.indexOf("\uFFFD", at + 1)) {
+    for (let at = kept.indexOf("\uFFFD"); at !== -1; at = kept.indexOf("\uFFFD", at + 1)) {
       replaced += 1;
     }
-    if (replaced > text.length * maxReplacedShare) {
+    if (replaced > kept.length * maxReplacedShare) {
       throw new Error("The text is not UTF-8");
     }
     return text;

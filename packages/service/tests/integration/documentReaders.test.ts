@@ -1,15 +1,29 @@
-import { afterEach, expect, it } from "vitest";
+import pg from "pg";
+import { afterAll, afterEach, expect, it } from "vitest";
 import type { DocumentReader } from "../../src/documentChild.js";
 import type { DocumentReadLogRecord } from "../../src/log.js";
 import { pdfOf } from "../helpers/documentFixtures.js";
-import { startStack, waitFor } from "../helpers/stack.js";
+import { databaseURL, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 let stack: Stack | undefined;
+const database = new pg.Pool({ connectionString: databaseURL });
 
 afterEach(async () => {
   await stack?.close();
 });
+
+afterAll(async () => {
+  await database.end();
+});
+
+async function processingCount(conversationID: string): Promise<number> {
+  const { rows } = await database.query<{ count: string }>(
+    "SELECT count(*) FROM conversation_documents d JOIN conversations c ON d.conversation_key = c.conversation_key WHERE c.conversation_id = $1 AND d.state = 'processing'",
+    [conversationID],
+  );
+  return Number(rows[0]?.count);
+}
 
 function file(bytes: Uint8Array): Blob {
   return new Blob([Uint8Array.from(bytes)]);
@@ -28,7 +42,7 @@ it("reads a text file in the service while the End User's PDF holds a child read
   const notes = await conversation.prepareDocument(file(new TextEncoder().encode("Ship on Friday")), "notes-secret.txt");
   expect(notes.description).toMatchObject({ name: "notes-secret.txt", mediaType: "text/plain", readable: true });
   const second = conversation.prepareDocument(file(pdfOf(["Second"])), "second-secret.pdf");
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await waitFor(async () => (await processingCount(conversation.conversationID)) === 2);
   expect(held).toHaveLength(1);
   held[0]?.();
   await waitFor(() => held.length === 2);

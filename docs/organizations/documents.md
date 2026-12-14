@@ -130,7 +130,7 @@ A scan or a PDF with only images, a PDF with a password, a damaged file, a file 
 ## Read time
 
 - The service reads a plain text file in its own process, at once: a few milliseconds, even for a large file. A text file never waits for a reader.
-- The service reads a PDF or an Office file in a child process of its own. A 5-page PDF takes about half a second to read. The service runs one reader for each CPU of its machine but one, between 2 and 6, while its readers take at most half of its memory. It reads one PDF or Office file of a user at a time.
+- The service reads a PDF or an Office file in a child process of its own. A 5-page PDF takes about half a second to read. The service runs one reader for each CPU of its machine but one, between 2 and 4, while its readers take at most half of its memory (the 2 readers take more on a machine with less than 3 GiB). It reads one PDF or Office file of an End User at a time.
 - When every reader is busy, the file waits for one. The 30 seconds of a read start when the file gets its reader, so the upload can take longer. The service logs how long each read waited and took, never the file's name.
 - To read a PDF faster, you can extract its text in the browser and upload it as a `.txt` file. The model then reads one block of text, without the page labels.
 

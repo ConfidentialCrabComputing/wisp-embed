@@ -143,6 +143,11 @@ describe("reading a document's text", () => {
     const tail = await readDocument("long.txt", Buffer.concat([Buffer.from("a".repeat(2_000_000)), Buffer.alloc(100_000, 0xff)]));
     expect(tail.kind === "read" && tail.document.cut).toBe(true);
     expect(segmentsOf(tail)[0]?.text).toBe("a".repeat(400_000));
+    const mojibake = Buffer.concat([Buffer.alloc(380_000, 0x61), Buffer.alloc(1_300_000, 0x62)]);
+    for (let at = 0; at < 380_000; at += 20) {
+      mojibake[at] = 0xff;
+    }
+    expect(await readDocument("export.csv", mojibake)).toMatchObject({ kind: "unreadable" });
     const euros = await readDocument("prices.txt", Buffer.from("€".repeat(600_000)));
     expect(euros.kind === "read" && euros.document.cut).toBe(true);
     expect(segmentsOf(euros)[0]?.text).toBe("€".repeat(400_000));

@@ -512,7 +512,7 @@ pnpm --filter @wisp-embed/service start
 | `PROXY_SERVICE_CREDENTIAL` | The Embed service credential, the same value as `EMBED_SERVICE_CREDENTIAL` in wisp-proxy: at least 32 printable ASCII characters, without spaces or dots. Every proxy call sends it as `X-Wisp-Proxy-Auth: Bearer <credential>`. It is never logged. |
 | `HOST`, `PORT`, `STALL_TIMEOUT_MS` | Defaults `127.0.0.1`, `8787` and `60000` (longest silence of the model stream before the Turn fails). |
 | `RETENTION_SWEEP_MS` | Time between the starts of two retention sweeps; default `60000`. |
-| `MAX_CHANNELS`, `MAX_OPEN_RESPONSES`, `MAX_PENDING_UPLOADS` | Live channels, open tunnel responses and tunnel bodies being read (each up to 32 MiB); defaults `10000`, `2000` and `64`. |
+| `MAX_CHANNELS`, `MAX_OPEN_RESPONSES`, `MAX_PENDING_UPLOADS`, `MAX_SMALL_PENDING_UPLOADS` | Live channels, open tunnel responses, tunnel bodies being read (each up to 32 MiB) and, apart from them, tunnel bodies that declare at most 64 KiB, such as realtime dictation chunks; defaults `10000`, `4000`, `64` and `512`. The realtime figures are provisional until the measurements of #180. |
 | `HANDSHAKES_PER_SECOND`, `HANDSHAKE_BURST`, `MAX_PENDING_QUOTES` | The handshake token bucket and the quotes waiting on dstack; defaults `10`, `30` and `16`. |
 | `DSTACK_ENDPOINT` | dstack's socket or URL; the SDK's default when unset. |
 | `EMBEDDING_MODEL_DIR` | The pinned embedding model; default `models/multilingual-e5-small` in this package. |
@@ -520,6 +520,7 @@ pnpm --filter @wisp-embed/service start
 | `KNOWLEDGE_CACHE_BYTES` | Memory for decrypted Knowledge Bases in one instance; default 536870912 (512 MiB). |
 | `TRANSCRIPTION_MODEL` | `<proxy model id>,<provider>,<upstream model>` of the dictation model; default `whisper-large-v3,redpill,openai/whisper-large-v3`. |
 | `TRANSCRIPTION_TIMEOUT_MS` | Longest wait for one transcription from the proxy; default 30000. |
+| `REALTIME_TRANSCRIPTION_MODEL` | `<proxy model id>,<provider>,<upstream model>` of the realtime dictation model (ADR 0005); default `voxtral-mini-4b-realtime,tinfoil,voxtral-mini-4b-realtime`. |
 | `PROXY_ATTESTATION` | `on` (default) or `off`, the latter only for a loopback `PROXY_URL`. |
 | `PROXY_PINS_URL`, `PROXY_PINS_PUBLIC_KEY` | The proxy's signed pins and their Ed25519 key (SPKI PEM or raw base64); the Runtime's by default (`https://pins.usewisp.io/signed-pins.json`). |
 | `PCCS_URL` | Intel collateral for the proxy's quote; default Phala's `https://pccs.phala.network/tdx/certification/v4`. The verifier also requests the PCK CRL and root CA CRL under `<base>/sgx/certification/v4`. |
@@ -529,7 +530,7 @@ wisp-proxy does not meter or bill calls made with the service credential yet (ti
 
 Ticket 30 sets `PROXY_URL` and every `PROXY_ATTESTATION*`, `PROXY_PINS_*` and `PCCS_URL` value as literal values of the measured compose, outside `allowed_envs`, so no operator can point the service at another proxy or trust root.
 
-Logs are JSON lines on stderr: one per outer request, `{route: "handshake" | "tunnel", status, durationMs, channelError?}`, measured when its response ends, the retention sweep's outcomes under `retention sweep`, and each change of the proxy attestation's outcome under `proxy attestation` (`status` 200 for `proxyAttested`, 503 for a failure class: `pinsUnavailable`, `pinsInvalid`, `pinsStale`, `pinsRollback`, `attestationUnreachable`, `proxyNoTEE`, `collateralUnavailable`, `verifierUnavailable`, `attestationRefused` or `attestationTimedOut`; never a nonce, quote, signature or pin). Nothing else from inside a seal reaches them: no inner route, status, outcome, content, ID, key or token. The one exception is the operator audit record `{route: "operator", action, actor, status}` (see Operator): it names the operator action, its inner status and the Clerk user ID of the Operator, and never a path, an Organization ID, a body, a key or a token.
+Logs are JSON lines on stderr: one per outer request, `{route: "handshake" | "tunnel", status, durationMs, channelError?}`, measured when its response ends, the retention sweep's outcomes under `retention sweep`, and each change of the proxy attestation's outcome under `proxy attestation` (`status` 200 for `proxyAttested`, 503 for a failure class: `pinsUnavailable`, `pinsInvalid`, `pinsStale`, `pinsRollback`, `attestationUnreachable`, `proxyNoTEE`, `collateralUnavailable`, `verifierUnavailable`, `attestationRefused`, `attestationTimedOut`, `attestationError` (an unexpected error in the check) or `pinsRevoked` (signed pins with no active set); never a nonce, quote, signature or pin). Nothing else from inside a seal reaches them: no inner route, status, outcome, content, ID, key or token. The one exception is the operator audit record `{route: "operator", action, actor, status}` (see Operator): it names the operator action, its inner status and the Clerk user ID of the Operator, and never a path, an Organization ID, a body, a key or a token.
 
 ## Tests
 

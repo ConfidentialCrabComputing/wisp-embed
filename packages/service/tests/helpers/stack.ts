@@ -86,6 +86,7 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     knowledgeMinScore: 0.82,
     knowledgeCacheBytes: 512 * 1024 * 1024,
     transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 5_000 },
+    realtimeTranscription: { modelID: "voxtral-mini-4b-realtime", provider: "tinfoil", upstreamModel: "voxtral-mini-4b-realtime" },
     passkeys: { rpID: passkeyRPID, origins: [consoleOrigin] },
     ...overrides,
   };

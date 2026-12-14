@@ -127,6 +127,11 @@ describe("the operator path", () => {
       "GET /v1/assistants/:assistantID/knowledge-base",
       "DELETE /v1/assistants/:assistantID/knowledge-base/files/:fileID",
       "POST /v1/assistants/:assistantID/dictations",
+      "PUT /v1/assistants/:assistantID/realtime-dictations/:dictationID",
+      "DELETE /v1/assistants/:assistantID/realtime-dictations/:dictationID",
+      "PUT /v1/assistants/:assistantID/realtime-dictations/:dictationID/acceptances/:acceptanceID/chunks/:index",
+      "PUT /v1/assistants/:assistantID/realtime-dictations/:dictationID/acceptances/:acceptanceID/stop",
+      "GET /v1/assistants/:assistantID/realtime-dictations/:dictationID/acceptances/:acceptanceID/events",
     ]);
     const closed = await startTestService(serviceConfig(stack.fake, { operatorToken: undefined }), () => undefined);
     try {

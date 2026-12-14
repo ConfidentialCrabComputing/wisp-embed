@@ -1,0 +1,98 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createLedgerConnections } from "../../src/ledgerConnections.js";
+import type { LedgerConnections } from "../../src/ledgerConnections.js";
+import { createDictationLedger } from "../../src/realtimeLedger.js";
+import type { UsageScope } from "../../src/usageLedger.js";
+import { databaseURL } from "../helpers/stack.js";
+
+let database: pg.Pool;
+let connections: LedgerConnections;
+let scope: UsageScope;
+
+beforeAll(async () => {
+  database = new pg.Pool({ connectionString: databaseURL, max: 2 });
+  connections = createLedgerConnections(databaseURL, 2);
+  const organizationID = randomUUID();
+  await database.query("INSERT INTO organizations (organization_id, name, monthly_token_limit) VALUES ($1, 'Realtime ledger', 1000)", [organizationID]);
+  scope = { organizationID, assistantID: randomUUID(), endUserHash: randomBytes(32), endUserKey: randomBytes(32), usageGroupHash: null };
+});
+
+afterAll(async () => {
+  await database.query("DELETE FROM organizations WHERE organization_id = $1", [scope.organizationID]);
+  await connections.close();
+  await database.end();
+});
+
+function ledgerFor(now?: () => number) {
+  return createDictationLedger(connections, { scope, modelID: "voxtral-mini-4b-realtime", dictationKey: randomUUID(), acceptanceID: randomUUID() }, now);
+}
+
+async function rowsOf(): Promise<{ seconds: string; model_id: string; created_hour: boolean }[]> {
+  const { rows } = await database.query<{ seconds: string; model_id: string; created_hour: boolean }>(
+    "SELECT seconds::text, model_id, date_trunc('hour', created_at) = date_trunc('hour', now()) AS created_hour FROM usage_records WHERE organization_id = $1 AND kind = 'dictation' ORDER BY created_at",
+    [scope.organizationID],
+  );
+  return rows;
+}
+
+describe("the ledger of a realtime dictation", () => {
+  it("reserves whole seconds in the database's hour, raises the row's total, and sets its exact total at the end", async () => {
+    await database.query("DELETE FROM usage_records WHERE organization_id = $1", [scope.organizationID]);
+    const ledger = ledgerFor();
+    await ledger.reserve(1_000);
+    await ledger.reserve(3_000);
+    expect(await rowsOf()).toEqual([{ seconds: "3.000", model_id: "voxtral-mini-4b-realtime", created_hour: true }]);
+    await ledger.close(2_400);
+    expect(await rowsOf()).toEqual([{ seconds: "2.400", model_id: "voxtral-mini-4b-realtime", created_hour: true }]);
+  });
+
+  it("keeps the database's hour when this clock expects the next one, and never lowers a total with a write tried again", async () => {
+    await database.query("DELETE FROM usage_records WHERE organization_id = $1", [scope.organizationID]);
+    const ledger = ledgerFor(() => Date.now() + 3_600_000);
+    await ledger.reserve(2_000);
+    await database.query("UPDATE usage_records SET seconds = 9 WHERE organization_id = $1", [scope.organizationID]);
+    await ledger.reserve(4_000);
+    expect(await rowsOf()).toEqual([{ seconds: "9.000", model_id: "voxtral-mini-4b-realtime", created_hour: true }]);
+  });
+
+  it("ends on the server the backend of a statement it gave up on", async () => {
+    let ended: Promise<void> | undefined;
+    let pid: number | undefined;
+    const sleeping = async (client: pg.PoolClient) => {
+      pid = (await client.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]?.pid;
+      return client.query("SELECT pg_sleep(1.5)");
+    };
+    await expect(
+      connections.run(sleeping, 300, (backendEnded) => {
+        ended = backendEnded;
+      }),
+    ).rejects.toThrow("took too long");
+    expect(ended).toBeDefined();
+    await ended;
+    expect(pid).toBeDefined();
+    const { rowCount } = await database.query("SELECT 1 FROM pg_stat_activity WHERE pid = $1", [pid]);
+    expect(rowCount).toBe(0);
+  });
+
+  it("takes a write given up while it waits out of the queue, so it never gets a connection", async () => {
+    const single = createLedgerConnections(databaseURL, 1);
+    const holding = single.run((client) => client.query("SELECT pg_sleep(0.4)"), 2_000, () => undefined);
+    let ran = false;
+    await expect(
+      single.run(
+        async (client) => {
+          ran = true;
+          return client.query("SELECT 1");
+        },
+        100,
+        () => undefined,
+      ),
+    ).rejects.toThrow("waited too long");
+    await holding;
+    await expect(single.run((client) => client.query("SELECT 1"), 2_000, () => undefined)).resolves.toMatchObject({ rowCount: 1 });
+    expect(ran).toBe(false);
+    await single.close();
+  });
+});

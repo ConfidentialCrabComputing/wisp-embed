@@ -20,9 +20,12 @@ export interface TunnelOptions {
   onInnerRequest?: (request: Request) => void;
   maxOpenResponses: number;
   maxPendingUploads: number;
+  maxSmallPendingUploads: number;
   uploadIdleMs: number;
   timing: PumpTiming;
 }
+
+export const smallUploadBytes = 64 * 1024;
 
 export type Tunnel = (outer: Request, channelID: string, onEnd: () => void) => Promise<Response | Refusal>;
 
@@ -36,9 +39,19 @@ function windowRefusal(decision: WindowDecision): Refusal | undefined {
   return undefined;
 }
 
+function declaredSmall(contentLength: string | null): boolean {
+  if (contentLength === null || !/^\d+$/.test(contentLength)) {
+    return false;
+  }
+  return Number(contentLength) <= smallUploadBytes;
+}
+
 /*
  * Section 8.1 on one frame: at most maxPendingUploads bodies are read at
- * once, each given up after uploadIdleMs without a chunk. Every refusal but
+ * once, and apart from them at most maxSmallPendingUploads bodies that
+ * declare at most 64 KiB, such as realtime dictation chunks, read no further
+ * than that, so small frames never make large ones wait; each is given up
+ * after uploadIdleMs without a chunk. Every refusal but
  * counter_replayed is decided before the counter is recorded, the
  * open-response slot is taken before it too, and the second window check,
  * the record and the hold on the channel run in one synchronous step, so of
@@ -48,7 +61,7 @@ function windowRefusal(decision: WindowDecision): Refusal | undefined {
  */
 export function createTunnel(options: TunnelOptions): Tunnel {
   let openResponses = 0;
-  let pendingUploads = 0;
+  const pending = { small: 0, large: 0 };
   return async (outer, channelID, onEnd) => {
     const channel = options.table.find(channelID);
     if (!channel) {
@@ -57,15 +70,23 @@ export function createTunnel(options: TunnelOptions): Tunnel {
     if (declaredTooLarge(outer.headers.get("content-length") ?? undefined, maxTunnelBody)) {
       return { code: "too_large" };
     }
-    if (pendingUploads >= options.maxPendingUploads) {
+    let size: "small" | "large" = "large";
+    let limit = options.maxPendingUploads;
+    let maxBytes = maxTunnelBody;
+    if (declaredSmall(outer.headers.get("content-length"))) {
+      size = "small";
+      limit = options.maxSmallPendingUploads;
+      maxBytes = smallUploadBytes;
+    }
+    if (pending[size] >= limit) {
       return { code: "busy", retryAfter: "1" };
     }
-    pendingUploads += 1;
+    pending[size] += 1;
     let frame: BoundedBody;
     try {
-      frame = await readBounded(outer.body, maxTunnelBody, options.uploadIdleMs);
+      frame = await readBounded(outer.body, maxBytes, options.uploadIdleMs);
     } finally {
-      pendingUploads -= 1;
+      pending[size] -= 1;
     }
     if (frame === "tooLarge") {
       return { code: "too_large" };

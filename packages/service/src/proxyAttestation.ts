@@ -17,8 +17,11 @@ export interface ProxyAttestationSettings {
 export interface ProxyAttestation {
   firstCycle: Promise<void>;
   assertProxyAttested: () => void;
+  liveStreamTrusted: () => boolean;
   stop: () => void;
 }
+
+const evidenceAgainstProxy: ReadonlySet<ProxyCheckOutcome> = new Set(["attestationRefused", "proxyNoTEE", "pinsRevoked"]);
 
 export const attestationRoute = "proxy attestation";
 
@@ -58,7 +61,7 @@ function outcomeOf(error: unknown): ProxyCheckOutcome {
   if (error instanceof ProxyCheckFailure) {
     return error.outcome;
   }
-  return "attestationRefused";
+  return "attestationError";
 }
 
 function cycleDeadline(): { expired: Promise<never>; clear: () => void } {
@@ -77,12 +80,16 @@ function cycleDeadline(): { expired: Promise<never>; clear: () => void } {
  * the answer with the Node verifier and Intel collateral from pccsURL, all
  * within cycleTimeoutMs. Only a verified cycle opens the gate, until
  * intervalMs plus cycleTimeoutMs later on the monotonic clock; every other
- * outcome, a timeout included, closes it at once. A cycle that timed out or
- * ended after stop() changes nothing, and only changes of outcome are logged.
+ * outcome, a timeout included, closes it at once. A live stream stays trusted
+ * over the same window from the last verified cycle, and loses that trust at
+ * once only on evidence against the proxy: a refused quote, no TEE, or signed
+ * pins with no active set. A cycle that timed out or ended after stop()
+ * changes nothing, and only changes of outcome are logged.
  */
 export function startProxyAttestation(proxyURL: string, settings: ProxyAttestationSettings, log: LogSink): ProxyAttestation {
   const quoteCheck = loadDcapVerifyQuote(settings.pccsURL);
   let verifiedUntil = 0;
+  let trustedUntil = 0;
   let highestPinsVersion = releaseMinimumPinsVersion;
   let stopped = false;
   let current: AbortController | undefined;
@@ -116,6 +123,10 @@ export function startProxyAttestation(proxyURL: string, settings: ProxyAttestati
       status = 200;
       nextMs = settings.intervalMs;
       verifiedUntil = performance.now() + settings.intervalMs + cycleTimeoutMs;
+      trustedUntil = verifiedUntil;
+    }
+    if (evidenceAgainstProxy.has(outcome)) {
+      trustedUntil = 0;
     }
     if (outcome !== lastOutcome) {
       lastOutcome = outcome;
@@ -151,9 +162,11 @@ export function startProxyAttestation(proxyURL: string, settings: ProxyAttestati
         throw new TurnFailure("modelUnavailable", "proxyUnattested");
       }
     },
+    liveStreamTrusted: () => performance.now() < trustedUntil,
     stop: () => {
       stopped = true;
       verifiedUntil = 0;
+      trustedUntil = 0;
       clearTimeout(timer);
       current?.abort();
     },

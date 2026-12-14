@@ -1,5 +1,6 @@
 import type { ChannelErrorCode } from "@usewisp/embed-protocol/channelConstants";
 import type { DictationRefusal } from "@usewisp/embed-protocol/dictation";
+import type { RealtimeRefusal } from "@usewisp/embed-protocol/realtimeDictation";
 
 export type Outcome =
   | "assistantNotFound"
@@ -77,6 +78,7 @@ export type Outcome =
   | "knowledgeFileNotFound"
   | "knowledgeIndexFailed"
   | DictationRefusal
+  | RealtimeRefusal
   | ProxyCheckOutcome;
 
 export type ProxyCheckOutcome =
@@ -90,7 +92,9 @@ export type ProxyCheckOutcome =
   | "collateralUnavailable"
   | "verifierUnavailable"
   | "attestationRefused"
-  | "attestationTimedOut";
+  | "attestationTimedOut"
+  | "attestationError"
+  | "pinsRevoked";
 
 export interface LogRecord {
   route: string;

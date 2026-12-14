@@ -165,6 +165,7 @@ describe("the Console against the service", () => {
       retentionMinutes: 30,
       allowedOrigins: ["https://app.example.com", "https://second.example.com"],
       dictation: true,
+      realtimeDictation: false,
     });
 
     const sent = modelRequests(stack.fake).length;

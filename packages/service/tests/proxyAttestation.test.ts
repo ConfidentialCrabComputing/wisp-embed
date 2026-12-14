@@ -8,12 +8,18 @@ import { defaultProxyAttestation, otherIdentity, otherPinsKey, pinsDocument, rec
 
 vi.mock("../src/proxyNonce.js", () => ({ proxyNonce: () => recordedAttestation.nonce }));
 
-const loader = vi.hoisted(() => ({ broken: false }));
+const loader = vi.hoisted(() => ({ broken: false, verifyThrows: false }));
 
 vi.mock("@usewisp/attestation-schema", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@usewisp/attestation-schema")>();
   return {
     ...actual,
+    verifyAttestation: (...args: Parameters<typeof actual.verifyAttestation>) => {
+      if (loader.verifyThrows) {
+        throw new Error("an unexpected bug in the check");
+      }
+      return actual.verifyAttestation(...args);
+    },
     loadDcapVerifyQuote: (pccsURL: string) => {
       const real = actual.loadDcapVerifyQuote(pccsURL);
       return (rawQuote: Uint8Array, signal?: AbortSignal) => {
@@ -115,6 +121,7 @@ describe("the proxy attestation cycle", () => {
     attestationAnswer = recordedAnswer();
     pccsStatus = 200;
     loader.broken = false;
+    loader.verifyThrows = false;
     attestationRequests = 0;
     logs = [];
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
@@ -181,7 +188,7 @@ describe("the proxy attestation cycle", () => {
     ["pins issued more than 30 days ago", () => (pinsAnswer = pins({ issuedAt: recordedTime(settings.intervalMs - 30 * dayMs - 1).toISOString() })), "pinsStale"],
     ["pins issued more than 5 minutes ahead", () => (pinsAnswer = pins({ issuedAt: recordedTime(settings.intervalMs + 300_001).toISOString() })), "pinsInvalid"],
     ["pins below the release floor", () => (pinsAnswer = pins({ version: releaseMinimumPinsVersion - 1 })), "pinsRollback"],
-    ["pins without an active set", () => (pinsAnswer = pins({ pinSets: pinsDocument().pinSets.map((set) => ({ ...set, active: false })) })), "pinsInvalid"],
+    ["pins without an active set", () => (pinsAnswer = pins({ pinSets: pinsDocument().pinSets.map((set) => ({ ...set, active: false })) })), "pinsRevoked"],
     ["a proxy outside a TEE", () => (attestationAnswer = { status: 503, body: JSON.stringify({ error: "attestation_unavailable", mode: "no-tee" }) }), "proxyNoTEE"],
     ["an attestation error", () => (attestationAnswer = { status: 503, body: JSON.stringify({ error: "busy" }) }), "attestationUnreachable"],
     ["an attestation that is not JSON", () => (attestationAnswer = { status: 200, body: "<html>" }), "attestationUnreachable"],
@@ -192,6 +199,7 @@ describe("the proxy attestation cycle", () => {
     ["a tampered session signature", () => (attestationAnswer = { status: 200, body: JSON.stringify(tamperedAttestation()) }), "attestationRefused"],
     ["a quote of another identity", () => (pinsAnswer = pins({ pinSets: otherIdentity() })), "attestationRefused"],
     ["Intel collateral not served", () => (pccsStatus = 503), "collateralUnavailable"],
+    ["an unexpected error in the check", () => (loader.verifyThrows = true), "attestationError"],
   ])("closes the gate after a verified cycle on %s, and recovers on the next valid cycle", async (_label, fail, outcome) => {
     const attestation = await verifiedAttestation();
     fail();
@@ -202,9 +210,45 @@ describe("the proxy attestation cycle", () => {
     attestationAnswer = recordedAnswer();
     pccsStatus = 200;
     loader.broken = false;
+    loader.verifyThrows = false;
     await vi.advanceTimersByTimeAsync(settings.retryMs);
     expect(isOpen(attestation)).toBe(true);
     expect(outcomes()).toEqual(["proxyAttested", outcome, "proxyAttested"]);
+  });
+
+  it("keeps a live stream trusted through a check that could not finish, until the last pass is older than the interval plus 60 seconds", async () => {
+    const attestation = await verifiedAttestation();
+    pinsAnswer = { status: 503, body: "down" };
+    await vi.advanceTimersByTimeAsync(settings.intervalMs);
+    expect(isOpen(attestation)).toBe(false);
+    expect(attestation.liveStreamTrusted()).toBe(true);
+    await vi.advanceTimersByTimeAsync(cycleTimeoutMs - 1);
+    expect(attestation.liveStreamTrusted()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(attestation.liveStreamTrusted()).toBe(false);
+    pinsAnswer = pins();
+    await vi.advanceTimersByTimeAsync(settings.retryMs);
+    expect(attestation.liveStreamTrusted()).toBe(true);
+  });
+
+  it.each<[string, () => void]>([
+    ["a refused quote", () => (pinsAnswer = pins({ pinSets: otherIdentity() }))],
+    ["a proxy outside a TEE", () => (attestationAnswer = { status: 503, body: JSON.stringify({ error: "attestation_unavailable", mode: "no-tee" }) })],
+    ["signed pins with no active set", () => (pinsAnswer = pins({ pinSets: pinsDocument().pinSets.map((set) => ({ ...set, active: false })) }))],
+  ])("ends the trust of a live stream at once on evidence against the proxy: %s", async (_label, evidence) => {
+    const attestation = await verifiedAttestation();
+    evidence();
+    await vi.advanceTimersByTimeAsync(settings.intervalMs + collateralRetryWindowMs);
+    expect(attestation.liveStreamTrusted()).toBe(false);
+  });
+
+  it("does not take an unexpected error in the check as evidence against the proxy", async () => {
+    const attestation = await verifiedAttestation();
+    loader.verifyThrows = true;
+    await vi.advanceTimersByTimeAsync(settings.intervalMs);
+    expect(outcomes()).toEqual(["proxyAttested", "attestationError"]);
+    expect(isOpen(attestation)).toBe(false);
+    expect(attestation.liveStreamTrusted()).toBe(true);
   });
 
   it("accepts pins issued exactly 30 days before or 5 minutes after now", async () => {

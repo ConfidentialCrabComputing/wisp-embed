@@ -12,6 +12,7 @@ export interface RealtimeEvents {
   fail: (reason: RealtimeFailureReason) => void;
   stream: (after: number) => Response;
   terminal: () => Terminal | undefined;
+  keptBytes: () => number;
   close: () => void;
 }
 
@@ -96,6 +97,9 @@ export function createRealtimeEvents(): RealtimeEvents {
     };
     const body = new ReadableStream<Uint8Array>({
       pull: async (controller) => {
+        if (terminal && sentID >= terminal.id) {
+          return controller.close();
+        }
         let events = pending(sentID, from);
         while (events.length === 0 && !ended) {
           await new Promise<void>((resolve) => {
@@ -156,6 +160,7 @@ export function createRealtimeEvents(): RealtimeEvents {
     },
     stream,
     terminal: () => terminal,
+    keptBytes: () => text.length * 2,
     close: () => endCurrent?.(),
   };
 }

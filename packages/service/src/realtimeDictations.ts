@@ -9,12 +9,12 @@ import type { RealtimeMemory } from "./realtimeMemory.js";
 import { ownerOf } from "./realtimeOwner.js";
 import type { LiveCall, RealtimeOwner, RealtimeStartRequest, StartAnswer } from "./realtimeOwner.js";
 import { openRealtime } from "./realtimeProxy.js";
-import { maxHeldBytes, startRealtimeSession } from "./realtimeSession.js";
-import type { RealtimeSession, SessionEnd } from "./realtimeSession.js";
+import { maxHeldBytes, startRealtimeStream } from "./realtimeStream.js";
+import type { RealtimeStream, StreamEnd } from "./realtimeStream.js";
 
 type Entry =
   | { state: "opening"; acceptanceID: string; place: string; abort: AbortController; answer: Promise<StartAnswer> }
-  | { state: "live"; acceptanceID: string; place: string; session: RealtimeSession; origins: readonly string[] }
+  | { state: "live"; acceptanceID: string; place: string; stream: RealtimeStream; origins: readonly string[] }
   | { state: "ended"; acceptanceID: string | undefined; place: string; events: RealtimeEvents | undefined; origins: readonly string[]; expiresAt: number };
 
 export interface RealtimeDependencies {
@@ -36,7 +36,7 @@ const shutdownWaitMs = 10_000;
 /*
  * Every realtime dictation of this process (ADR 0005, Start and State): one
  * place per End User shared with clip dictation, an opening shared by
- * repeated starts, live sessions, and marks kept 10 minutes for ended IDs (at
+ * repeated starts, live streams, and marks kept 10 minutes for ended IDs (at
  * most 16 per End User, those without a kept final text dropped first), each
  * with the final or failed event it may still give. A live dictation counts
  * in memory at its room in UTF-16 plus 960 KB of held audio, a kept result
@@ -59,29 +59,32 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     }
   });
 
-  const dropMark = (key: string) => {
+  const dropMark = (key: string, place: string) => {
     entries.delete(key);
     memory.release(key);
-  };
-
-  const markEnded = (key: string, place: string, acceptanceID: string | undefined, events: RealtimeEvents | undefined, origins: readonly string[]) => {
-    entries.set(key, { state: "ended", acceptanceID, place, events, origins, expiresAt: now() + markMs });
-    const list = (marks.get(place) ?? []).filter((each) => each !== key && entries.has(each));
-    list.push(key);
-    while (list.length > maxMarksPerEndUser) {
-      const withoutText = list.findIndex((each) => {
-        const entry = entries.get(each);
-        return entry?.state !== "ended" || entry.events?.terminal()?.type !== "final";
-      });
-      const [dropped] = list.splice(Math.max(withoutText, 0), 1);
-      if (dropped !== undefined) {
-        dropMark(dropped);
-      }
+    const list = (marks.get(place) ?? []).filter((each) => each !== key);
+    if (list.length === 0) {
+      marks.delete(place);
+      return;
     }
     marks.set(place, list);
   };
 
-  const ended = (key: string, place: string, acceptanceID: string, session: RealtimeSession, origins: readonly string[], end: SessionEnd, close: (forwardedMs: number) => Promise<void>) => {
+  const markEnded = (key: string, place: string, acceptanceID: string | undefined, events: RealtimeEvents | undefined, origins: readonly string[]) => {
+    entries.set(key, { state: "ended", acceptanceID, place, events, origins, expiresAt: now() + markMs });
+    const older = (marks.get(place) ?? []).filter((each) => each !== key);
+    marks.set(place, [...older, key]);
+    while (older.length >= maxMarksPerEndUser) {
+      const withoutText = older.findIndex((each) => {
+        const entry = entries.get(each);
+        return entry?.state !== "ended" || entry.events?.terminal()?.type !== "final";
+      });
+      const [dropped = ""] = older.splice(Math.max(withoutText, 0), 1);
+      dropMark(dropped, place);
+    }
+  };
+
+  const ended = (key: string, place: string, acceptanceID: string, stream: RealtimeStream, origins: readonly string[], end: StreamEnd, close: (forwardedMs: number) => Promise<void>) => {
     places.delete(place);
     const closing = close(end.forwardedMs).finally(() => ledgerClosings.delete(closing));
     ledgerClosings.add(closing);
@@ -89,17 +92,12 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       memory.release(key);
       return markEnded(key, place, acceptanceID, undefined, origins);
     }
-    const terminal = session.events.terminal();
-    let bytes = 0;
-    if (terminal?.type === "final") {
-      bytes = terminal.text.length * 2;
-    }
-    memory.keepResult(key, bytes);
-    markEnded(key, place, acceptanceID, session.events, origins);
+    memory.keepResult(key, stream.events.keptBytes());
+    markEnded(key, place, acceptanceID, stream.events, origins);
   };
 
   const open = async (owner: RealtimeOwner, request: RealtimeStartRequest, acceptanceID: string, abort: AbortController): Promise<StartAnswer> => {
-    const started: { session?: RealtimeSession } = {};
+    const started: { stream?: RealtimeStream } = {};
     const unavailable: StartAnswer = { kind: "refused", refusal: "dictationUnavailable" };
     const giveUp = () => {
       if (entries.get(owner.key)?.state !== "opening") {
@@ -122,7 +120,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       proxy: dependencies.proxy,
       model: dependencies.model,
       clerkOrganizationID,
-      onDelta: (delta) => started.session?.delta(delta),
+      onDelta: (delta) => started.stream?.delta(delta),
       signal: AbortSignal.any([abort.signal, deadline.signal]),
     });
     clearTimeout(deadlineTimer);
@@ -138,16 +136,16 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       return unavailable;
     }
     const ledger = createDictationLedger(dependencies.ledger, { scope: request.scope, modelID: dependencies.model.modelID, dictationKey: owner.key, acceptanceID });
-    const session = startRealtimeSession({
+    const stream = startRealtimeStream({
       upstream: opening.upstream,
       ledger,
       language: request.language,
       roomBytes: request.roomBytes,
       now,
-      onEnd: (end) => started.session && ended(owner.key, owner.place, acceptanceID, started.session, request.origins, end, ledger.close),
+      onEnd: (end) => started.stream && ended(owner.key, owner.place, acceptanceID, started.stream, request.origins, end, ledger.close),
     });
-    started.session = session;
-    entries.set(owner.key, { state: "live", acceptanceID, place: owner.place, session, origins: request.origins });
+    started.stream = stream;
+    entries.set(owner.key, { state: "live", acceptanceID, place: owner.place, stream, origins: request.origins });
     return { kind: "accepted", acceptanceID };
   };
 
@@ -184,10 +182,14 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     return answer;
   };
 
-  const end = (owner: RealtimeOwner, chargeUnseen: boolean): RealtimeRefusal | undefined => {
+  const end = (owner: RealtimeOwner, chargeUnseen: boolean): { refusal: RealtimeRefusal; retryAfterSeconds: number } | undefined => {
     const entry = entries.get(owner.key);
-    if (!entry && chargeUnseen && dependencies.takeStart(owner.organizationID, owner.place) !== undefined) {
-      return "tooManyStarts";
+    let retryAfterSeconds: number | undefined;
+    if (!entry && chargeUnseen) {
+      retryAfterSeconds = dependencies.takeStart(owner.organizationID, owner.place);
+    }
+    if (retryAfterSeconds !== undefined) {
+      return { refusal: "tooManyStarts", retryAfterSeconds };
     }
     if (!entry) {
       markEnded(owner.key, owner.place, undefined, undefined, []);
@@ -201,7 +203,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       return undefined;
     }
     if (entry.state === "live") {
-      entry.session.cancel();
+      entry.stream.cancel();
       return undefined;
     }
     entry.events?.close();
@@ -210,7 +212,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     return undefined;
   };
 
-  const live = (call: LiveCall): RealtimeSession | RealtimeRefusal | "originNotAllowed" => {
+  const live = (call: LiveCall): RealtimeStream | RealtimeRefusal | "originNotAllowed" => {
     const entry = entries.get(call.owner.key);
     if (!entry) {
       return "dictationNotFound";
@@ -224,7 +226,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     if (entry.state === "ended") {
       return "dictationEnded";
     }
-    return entry.session;
+    return entry.stream;
   };
 
   const events = (call: LiveCall, after: number): Response | RealtimeRefusal | "originNotAllowed" => {
@@ -235,14 +237,14 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       }
       return entry.events.stream(after);
     }
-    const session = live(call);
-    if (typeof session === "string") {
-      if (session === "dictationEnded" || session === "dictationNotFound") {
+    const stream = live(call);
+    if (typeof stream === "string") {
+      if (stream === "dictationEnded" || stream === "dictationNotFound") {
         return "dictationExpired";
       }
-      return session;
+      return stream;
     }
-    return session.events.stream(after);
+    return stream.events.stream(after);
   };
 
   const tick = () => {
@@ -250,12 +252,12 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     const trusted = dependencies.proxy.liveStreamTrusted();
     for (const [key, entry] of entries) {
       if (entry.state === "live" && !trusted) {
-        entry.session.fail("proxyDistrusted");
+        entry.stream.fail("proxyDistrusted");
       } else if (entry.state === "live") {
-        entry.session.tick();
+        entry.stream.tick();
       } else if (entry.state === "ended" && at >= entry.expiresAt) {
         entry.events?.close();
-        dropMark(key);
+        dropMark(key, entry.place);
       }
     }
   };
@@ -271,7 +273,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
         entry.abort.abort();
       }
       if (entry.state === "live") {
-        entry.session.fail("shuttingDown");
+        entry.stream.fail("shuttingDown");
       }
     }
     await Promise.race([Promise.all(ledgerClosings), new Promise((resolve) => setTimeout(resolve, shutdownWaitMs).unref())]);

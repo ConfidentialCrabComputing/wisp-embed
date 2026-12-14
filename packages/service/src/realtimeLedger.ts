@@ -66,13 +66,17 @@ function pause(ms: number): Promise<void> {
  * new hour or at the end, gets its exact total once every write given up on
  * it has ended on the server; that closing write is tried again later and
  * never fails the dictation. A reservation that fails or takes over 2 seconds
- * is tried again for 3 more seconds, then throws.
+ * is tried again for 3 more seconds, then throws. close() stops the retries
+ * and waits for the reservation in progress, so its total never lands after
+ * the exact one.
  */
 export function createDictationLedger(connections: LedgerConnections, identity: LedgerIdentity, now: () => number = Date.now): DictationLedger {
   const hashKey = randomBytes(32);
   const rows: HourRow[] = [];
   const backendsEnding: Promise<void>[] = [];
   const closings: Promise<void>[] = [];
+  let closed = false;
+  let reserving: Promise<unknown> = Promise.resolve();
   const reservedMs = () => rows.at(-1)?.endMs ?? 0;
   const onGivenUp = (ended: Promise<void>) => {
     backendsEnding.push(ended);
@@ -122,7 +126,7 @@ export function createDictationLedger(connections: LedgerConnections, identity: 
     closings.push(closing);
   };
 
-  const reserve = async (throughMs: number) => {
+  const reserveRows = async (throughMs: number) => {
     let firstFailure: number | undefined;
     for (;;) {
       try {
@@ -136,12 +140,18 @@ export function createDictationLedger(connections: LedgerConnections, identity: 
         return;
       } catch (error) {
         firstFailure ??= now();
-        if (now() - firstFailure >= reserveRetryMs) {
+        if (closed || now() - firstFailure >= reserveRetryMs) {
           throw error;
         }
         await pause(retryPauseMs);
       }
     }
+  };
+
+  const reserve = (throughMs: number) => {
+    const attempt = reserveRows(throughMs);
+    reserving = attempt.catch(() => undefined);
+    return attempt;
   };
 
   const forwarded = (forwardedMs: number) => {
@@ -153,6 +163,8 @@ export function createDictationLedger(connections: LedgerConnections, identity: 
   };
 
   const close = async (forwardedMs: number) => {
+    closed = true;
+    await reserving;
     for (const row of rows) {
       if (!row.closing) {
         closeRow(row, Math.min(Math.max(forwardedMs, row.startMs), row.endMs) - row.startMs);

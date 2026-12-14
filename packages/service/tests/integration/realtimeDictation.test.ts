@@ -103,6 +103,7 @@ describe("realtime dictation through the encrypted channel", () => {
   it("refuses a start in an unmeasured language, with too little room, with realtime off, or while another dictation of the End User is live", { timeout: 60_000 }, async () => {
     await stackWith({ dictation: true, realtimeDictation: true });
     expect(await errorOf(start(randomUUID(), "pl-PL"))).toEqual([400, "languageNotRealtime"]);
+    expect(await errorOf(start("not-a-uuid"))).toEqual([400, "invalidRequest"]);
     expect((await start(randomUUID(), "fr", 1_000)).status).toBe(400);
     const first = randomUUID();
     await accept(first);
@@ -127,6 +128,15 @@ describe("realtime dictation through the encrypted channel", () => {
     await waitFor(() => stack.fake.realtime.calls.at(-1)?.closed === true);
     expect(await errorOf(start(abandoned))).toEqual([409, "dictationEnded"]);
     expect((await start(randomUUID())).status).toBe(200);
+  });
+
+  it("charges a DELETE of an unseen ID to the End User's starts, and says when to try again", { timeout: 60_000 }, async () => {
+    await stackWith({ dictation: true, realtimeDictation: true });
+    for (let count = 0; count < 6; count += 1) {
+      expect((await send(realtimeDictationPath(stack.assistant.assistantID, randomUUID()), "DELETE")).status).toBe(204);
+    }
+    const refused = await send(realtimeDictationPath(stack.assistant.assistantID, randomUUID()), "DELETE");
+    expect([refused.status, refused.headers.get("retry-after"), ((await refused.json()) as { error: string }).error]).toEqual([429, "10", "tooManyStarts"]);
   });
 
   it("admits the chunks of a dictation only for its End User and its current acceptance", { timeout: 60_000 }, async () => {

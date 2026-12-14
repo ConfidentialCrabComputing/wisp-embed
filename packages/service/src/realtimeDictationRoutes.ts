@@ -69,6 +69,9 @@ export function registerRealtimeDictationRoutes(
   app.put(dictationPath, http.limitBody(1024), requireSessionToken(http, dependencies), async (context) => {
     const { assistant, scope } = context.get("admission");
     const dictationID = parseUUID(context.req.param("dictationID"));
+    if (!dictationID) {
+      return http.invalid(context, [{ path: "dictationID", message: "dictationID is a UUID" }]);
+    }
     if (!assistant.document.dictation) {
       return http.fail(context, 403, "dictationOff");
     }
@@ -80,7 +83,7 @@ export function registerRealtimeDictationRoutes(
       return body;
     }
     const language = realtimeLanguageOf(body.language);
-    if (!dictationID || !language || !realtimeLanguages.includes(language)) {
+    if (!language || !realtimeLanguages.includes(language)) {
       return http.fail(context, 400, "languageNotRealtime");
     }
     const clerkOrganizationID = async () => {
@@ -107,7 +110,8 @@ export function registerRealtimeDictationRoutes(
     }
     const refusal = realtime.end(ownerOf(context.get("admission").scope, dictationID), true);
     if (refusal) {
-      return refuse(http, context, refusal);
+      context.header("retry-after", String(refusal.retryAfterSeconds));
+      return refuse(http, context, refusal.refusal);
     }
     return http.noContent(context);
   });
@@ -122,15 +126,15 @@ export function registerRealtimeDictationRoutes(
     if (!Number.isSafeInteger(index) || index < 0 || audio === "unreadable") {
       return refuse(http, context, "invalidChunk");
     }
-    const session = realtime.live(call);
-    if (typeof session === "string") {
-      return refuse(http, context, session);
+    const stream = realtime.live(call);
+    if (typeof stream === "string") {
+      return refuse(http, context, stream);
     }
     if (audio === "tooLarge") {
-      session.fail("invalidChunk");
+      stream.fail("invalidChunk");
       return refuse(http, context, "invalidChunk");
     }
-    const answer = session.chunk(index, audio);
+    const answer = stream.chunk(index, audio);
     if (answer === "ended") {
       return refuse(http, context, "dictationEnded");
     }
@@ -149,11 +153,11 @@ export function registerRealtimeDictationRoutes(
     if (body instanceof Response) {
       return body;
     }
-    const session = realtime.live(call);
-    if (typeof session === "string") {
-      return refuse(http, context, session);
+    const stream = realtime.live(call);
+    if (typeof stream === "string") {
+      return refuse(http, context, stream);
     }
-    const answer = session.stop(body.lastIndex);
+    const answer = stream.stop(body.lastIndex);
     if (answer === "ended") {
       return refuse(http, context, "dictationEnded");
     }

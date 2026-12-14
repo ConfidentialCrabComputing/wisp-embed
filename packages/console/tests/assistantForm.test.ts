@@ -35,6 +35,12 @@ describe("drafts", () => {
     expect(toDocument({ ...draft, documentsPerMessage: "0" }).document.limits).toEqual({ ...older, documentsPerMessage: 0 });
   });
 
+  it("keep realtime dictation through a save, and drop it with dictation off, since the service refuses that pair", () => {
+    const realtime = { ...document, dictation: true, realtimeDictation: true };
+    expect(toDocument(toDraft(realtime)).document.realtimeDictation).toBe(true);
+    expect(toDocument({ ...toDraft(realtime), dictation: false }).document).not.toHaveProperty("realtimeDictation");
+  });
+
   it("start empty with the given model and a usable tool skeleton", () => {
     const draft = {
       ...emptyDraft("fake-model"),

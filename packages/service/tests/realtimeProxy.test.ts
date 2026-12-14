@@ -111,6 +111,16 @@ describe("the realtime request to wisp-proxy", () => {
     const second = await accepted(proxy);
     second.commit();
     await expect(second.outcome).resolves.toEqual({ kind: "failed" });
+    for (const after of [line(done), line({ type: "delta", delta: "x" }), "{not json\n", "trailing"]) {
+      answer = line(done) + after;
+      const trailing = await accepted(proxy);
+      trailing.commit();
+      await expect(trailing.outcome, after).resolves.toEqual({ kind: "failed" });
+    }
+    answer = `\n${line({ type: "delta", delta: "Bon" })}  \n${line(done)}\n`;
+    const blanks = await accepted(proxy);
+    blanks.commit();
+    await expect(blanks.outcome).resolves.toEqual({ kind: "done", text: "Bonjour" });
   });
 
   it.each<[string, number, object, string]>([

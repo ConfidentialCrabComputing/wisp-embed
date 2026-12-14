@@ -100,4 +100,25 @@ describe("the hourly rows of a realtime dictation", () => {
     expect(first[0]?.values[4]).not.toBe(second[0]?.values[4]);
     expect(String(first[0]?.values[4])).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
+
+  it("waits for a reservation in progress before the exact total, so the reserved total never lands after it", async () => {
+    const statements: Statement[] = [];
+    const hour = 10 * hourMs;
+    const inner = fakeConnections(() => hour, statements);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const gated: LedgerConnections = { ...inner, run: async (work, timeoutMs, onGivenUp) => {
+      await gate;
+      return inner.run(work, timeoutMs, onGivenUp);
+    } };
+    const ledger = createDictationLedger(gated, { scope, modelID: "m", dictationKey: "k", acceptanceID: "x" }, () => hour + 1_000);
+    const reserving = ledger.reserve(5_000);
+    const closing = ledger.close(1_000);
+    release();
+    await Promise.all([reserving, closing]);
+    expect(statements.map((statement) => statement.text.slice(0, 4))).toEqual(["WITH", "UPDA"]);
+    expect(closings(statements).map(([, seconds]) => seconds)).toEqual(["1.000"]);
+  });
 });

@@ -22,20 +22,20 @@ export const maxHeldBytes = 960_000;
 
 const textSlackBytes = 1024;
 
-export type SessionEnd = { kind: "final" | "failed" | "cancelled"; forwardedMs: number };
+export type StreamEnd = { kind: "final" | "failed" | "cancelled"; forwardedMs: number };
 
 export type ChunkAnswer = "ok" | "invalidChunk" | "ended";
 
-export interface SessionOptions {
+export interface StreamOptions {
   upstream: RealtimeUpstream;
   ledger: DictationLedger;
   language: string;
   roomBytes: number;
   now: () => number;
-  onEnd: (end: SessionEnd) => void;
+  onEnd: (end: StreamEnd) => void;
 }
 
-export interface RealtimeSession {
+export interface RealtimeStream {
   events: RealtimeEvents;
   chunk: (index: number, audio: Uint8Array) => ChunkAnswer;
   stop: (lastIndex: number) => "ok" | "invalidStop" | "ended";
@@ -65,7 +65,7 @@ interface Waiting {
  * done text, cut at a word boundary to the room, is the final text, not
  * confirmed when the cut dropped words. tick() runs the clocks.
  */
-export function startRealtimeSession(options: SessionOptions): RealtimeSession {
+export function startRealtimeStream(options: StreamOptions): RealtimeStream {
   const { upstream, ledger, language, roomBytes, now } = options;
   const events = createRealtimeEvents();
   const acceptedAt = now();
@@ -87,7 +87,7 @@ export function startRealtimeSession(options: SessionOptions): RealtimeSession {
 
   const heldBytes = () => (waiting.length + outOfOrder.size) * chunkBytes;
 
-  const end = (kind: SessionEnd["kind"]) => {
+  const end = (kind: StreamEnd["kind"]) => {
     phase = "ended";
     options.onEnd({ kind, forwardedMs });
   };
@@ -224,8 +224,9 @@ export function startRealtimeSession(options: SessionOptions): RealtimeSession {
     if (phase === "ended" || text === "") {
       return;
     }
-    if (utf8Length(rawText) <= roomBytes + textSlackBytes) {
-      rawText += text;
+    const roomLeft = roomBytes + textSlackBytes - utf8Length(rawText);
+    if (roomLeft > 0) {
+      rawText += text.slice(0, roomLeft);
     }
     idleRule.textChanged(forwardedMs);
     events.setText(fitToRoom(rawText, roomBytes, language).text);

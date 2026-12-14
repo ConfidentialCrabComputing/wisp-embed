@@ -79,6 +79,20 @@ describe("the events of a realtime dictation", () => {
     unread.close();
   });
 
+  it("counts the text it keeps in UTF-16 bytes, the partial text after a failure as well", () => {
+    const events = createRealtimeEvents();
+    events.setText("Bonjour");
+    events.fail("providerFailed");
+    expect(events.keptBytes()).toBe(14);
+  });
+
+  it("closes at once a resume that names the terminal event", async () => {
+    const events = createRealtimeEvents();
+    events.setText("Bonjour");
+    events.finish("Bonjour", true);
+    expect(await all(events.stream(2))).toEqual([]);
+  });
+
   it("ends the stream before when a new one starts", async () => {
     const events = createRealtimeEvents();
     const first = events.stream(0);

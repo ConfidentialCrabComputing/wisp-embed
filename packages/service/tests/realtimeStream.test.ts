@@ -2,17 +2,17 @@ import { readSSE } from "@usewisp/embed-protocol/sse";
 import { describe, expect, it } from "vitest";
 import type { DictationLedger } from "../src/realtimeLedger.js";
 import type { RealtimeOutcome, RealtimeUpstream } from "../src/realtimeProxy.js";
-import { startRealtimeSession } from "../src/realtimeSession.js";
-import type { SessionEnd } from "../src/realtimeSession.js";
+import { startRealtimeStream } from "../src/realtimeStream.js";
+import type { StreamEnd } from "../src/realtimeStream.js";
 
 interface Fixture {
   clock: { at: number };
   writes: number[];
   reserved: number[];
-  ends: SessionEnd[];
+  ends: StreamEnd[];
   upstream: { committed: boolean; aborted: boolean; answer: (outcome: RealtimeOutcome) => void; holdWrites: boolean; failWrites: boolean };
   ledger: { fail: boolean; closed: number[] };
-  session: ReturnType<typeof startRealtimeSession>;
+  stream: ReturnType<typeof startRealtimeStream>;
 }
 
 function audio(bytes = 6_400): Uint8Array {
@@ -29,7 +29,7 @@ function fixture(roomBytes = 16_384): Fixture {
   const clock = { at: 0 };
   const writes: number[] = [];
   const reserved: number[] = [];
-  const ends: SessionEnd[] = [];
+  const ends: StreamEnd[] = [];
   let answer: (outcome: RealtimeOutcome) => void = () => undefined;
   const upstreamState = {
     committed: false,
@@ -75,16 +75,16 @@ function fixture(roomBytes = 16_384): Fixture {
       return Promise.resolve();
     },
   };
-  const session = startRealtimeSession({ upstream, ledger, language: "fr", roomBytes, now: () => clock.at, onEnd: (end) => ends.push(end) });
-  return { clock, writes, reserved, ends, upstream: upstreamState, ledger: ledgerState, session };
+  const stream = startRealtimeStream({ upstream, ledger, language: "fr", roomBytes, now: () => clock.at, onEnd: (end) => ends.push(end) });
+  return { clock, writes, reserved, ends, upstream: upstreamState, ledger: ledgerState, stream };
 }
 
 async function events(f: Fixture): Promise<unknown[]> {
-  f.session.events.close();
-  const response = f.session.events.stream(0);
+  f.stream.events.close();
+  const response = f.stream.events.stream(0);
   const seen: unknown[] = [];
   const reader = readSSE(response.body as ReadableStream<Uint8Array>);
-  const timer = setTimeout(() => f.session.events.close(), 200);
+  const timer = setTimeout(() => f.stream.events.close(), 200);
   for await (const event of reader) {
     seen.push(JSON.parse(event.data));
   }
@@ -94,19 +94,19 @@ async function events(f: Fixture): Promise<unknown[]> {
 
 async function steadyChunks(f: Fixture, from: number, count: number): Promise<void> {
   for (let index = from; index < from + count; index += 1) {
-    f.session.chunk(index, audio());
+    f.stream.chunk(index, audio());
     f.clock.at += 200;
-    f.session.tick();
+    f.stream.tick();
     await settle();
   }
 }
 
-describe("a realtime dictation session", () => {
+describe("a realtime dictation stream", () => {
   it("forwards chunks in index order, drops a repeated one, and reserves every whole second waiting before forwarding", async () => {
     const f = fixture();
-    expect(f.session.chunk(1, audio())).toBe("ok");
-    expect(f.session.chunk(0, audio())).toBe("ok");
-    expect(f.session.chunk(0, audio())).toBe("ok");
+    expect(f.stream.chunk(1, audio())).toBe("ok");
+    expect(f.stream.chunk(0, audio())).toBe("ok");
+    expect(f.stream.chunk(0, audio())).toBe("ok");
     await settle();
     expect(f.writes).toEqual([6_400, 6_400]);
     expect(f.reserved).toEqual([1_000]);
@@ -116,36 +116,36 @@ describe("a realtime dictation session", () => {
   });
 
   it.each<[string, (f: Fixture) => void, string]>([
-    ["a chunk of another size", (f) => f.session.chunk(0, audio(6_398)), "invalidChunk"],
-    ["a chunk more than 32 indexes ahead", (f) => f.session.chunk(33, audio()), "chunkTooFarAhead"],
+    ["a chunk of another size", (f) => f.stream.chunk(0, audio(6_398)), "invalidChunk"],
+    ["a chunk more than 32 indexes ahead", (f) => f.stream.chunk(33, audio()), "chunkTooFarAhead"],
     [
       "no audio 5 seconds after acceptance",
       (f) => {
         f.clock.at = 5_000;
-        f.session.tick();
+        f.stream.tick();
       },
       "noAudio",
     ],
     [
       "a gap unfilled after 5 seconds",
       (f) => {
-        f.session.chunk(0, audio());
-        f.session.chunk(2, audio());
+        f.stream.chunk(0, audio());
+        f.stream.chunk(2, audio());
         f.clock.at = 4_999;
-        f.session.tick();
+        f.stream.tick();
         f.clock.at = 5_000;
-        f.session.tick();
+        f.stream.tick();
       },
       "gapNotFilled",
     ],
     [
       "no new chunk for 15 seconds, a repeated one included",
       (f) => {
-        f.session.chunk(0, audio());
+        f.stream.chunk(0, audio());
         f.clock.at = 10_000;
-        f.session.chunk(0, audio());
+        f.stream.chunk(0, audio());
         f.clock.at = 15_001;
-        f.session.tick();
+        f.stream.tick();
       },
       "noChunk",
     ],
@@ -161,10 +161,10 @@ describe("a realtime dictation session", () => {
   it("commits once every chunk up to the stop is forwarded, and gives the done text as the final text", async () => {
     const f = fixture();
     await steadyChunks(f, 0, 3);
-    f.session.delta("Bonjour");
-    expect(f.session.stop(2)).toBe("ok");
-    expect(f.session.stop(2)).toBe("ok");
-    expect(f.session.stop(3)).toBe("invalidStop");
+    f.stream.delta("Bonjour");
+    expect(f.stream.stop(2)).toBe("ok");
+    expect(f.stream.stop(2)).toBe("ok");
+    expect(f.stream.stop(3)).toBe("invalidStop");
     await settle();
     expect(f.upstream.committed).toBe(true);
     f.upstream.answer({ kind: "done", text: "Bonjour." });
@@ -178,30 +178,30 @@ describe("a realtime dictation session", () => {
 
   it("waits for missing chunks below the stop and fails when they do not come within 5 seconds", async () => {
     const f = fixture();
-    f.session.chunk(0, audio());
-    f.session.stop(2);
+    f.stream.chunk(0, audio());
+    f.stream.stop(2);
     await settle();
     expect(f.upstream.committed).toBe(false);
-    f.session.chunk(1, audio());
+    f.stream.chunk(1, audio());
     f.clock.at = 5_000;
-    f.session.tick();
+    f.stream.tick();
     expect(f.ends[0]?.kind).toBe("failed");
   });
 
   it("refuses a stop more than 15 seconds after the last new chunk, or below a chunk received", async () => {
     const late = fixture();
-    late.session.chunk(0, audio());
+    late.stream.chunk(0, audio());
     late.clock.at = 15_001;
-    expect(late.session.stop(0)).toBe("ended");
+    expect(late.stream.stop(0)).toBe("ended");
     const below = fixture();
-    below.session.chunk(0, audio());
-    below.session.chunk(1, audio());
-    expect(below.session.stop(0)).toBe("invalidStop");
+    below.stream.chunk(0, audio());
+    below.stream.chunk(1, audio());
+    expect(below.stream.stop(0)).toBe("invalidStop");
   });
 
   it("fails on a done answer before the commit or a failed one", async () => {
     const early = fixture();
-    early.session.chunk(0, audio());
+    early.stream.chunk(0, audio());
     early.upstream.answer({ kind: "done", text: "x" });
     await settle();
     expect(await events(early)).toEqual([{ type: "failed", id: 1, reason: "providerFailed" }]);
@@ -210,7 +210,7 @@ describe("a realtime dictation session", () => {
   it("sends an idle event when 20 seconds of audio forwarded at least 15 seconds ago brought no new text, then fails without a stop within 20 seconds", async () => {
     const f = fixture();
     await steadyChunks(f, 0, 2);
-    f.session.delta("Bonjour");
+    f.stream.delta("Bonjour");
     await steadyChunks(f, 2, 173);
     expect(f.clock.at).toBe(35_000);
     expect(await events(f)).toEqual([{ type: "partial", id: 1, offset: 0, text: "Bonjour" }]);
@@ -220,16 +220,16 @@ describe("a realtime dictation session", () => {
       { type: "idle", id: 2 },
     ]);
     f.clock.at += 20_000;
-    f.session.tick();
+    f.stream.tick();
     expect(f.ends[0]?.kind).toBe("failed");
   });
 
   it("sends a limit event near the room and cuts the final text at a word boundary, not confirmed", async () => {
     const f = fixture(2_048);
     await steadyChunks(f, 0, 1);
-    f.session.delta("mot ".repeat(300));
+    f.stream.delta("mot ".repeat(300));
     expect(await events(f)).toMatchObject([{ type: "partial" }, { type: "limit", id: 2 }]);
-    f.session.stop(0);
+    f.stream.stop(0);
     await settle();
     f.upstream.answer({ kind: "done", text: "mot ".repeat(600) });
     await settle();
@@ -257,7 +257,7 @@ describe("a realtime dictation session", () => {
   ])("fails on %s", async (_label, act, reason) => {
     const f = fixture();
     act(f);
-    f.session.chunk(0, audio());
+    f.stream.chunk(0, audio());
     await settle();
     expect(await events(f)).toEqual([{ type: "failed", id: 1, reason }]);
   });
@@ -265,16 +265,16 @@ describe("a realtime dictation session", () => {
   it("fails when audio waits more than 10 seconds to be forwarded or more than 30 seconds of it is held", async () => {
     const stalled = fixture();
     stalled.upstream.holdWrites = true;
-    stalled.session.chunk(0, audio());
-    stalled.session.chunk(1, audio());
+    stalled.stream.chunk(0, audio());
+    stalled.stream.chunk(1, audio());
     await settle();
     stalled.clock.at = 10_001;
-    stalled.session.tick();
+    stalled.stream.tick();
     expect(await events(stalled)).toEqual([{ type: "failed", id: 1, reason: "forwardingStalled" }]);
     const full = fixture();
     full.upstream.holdWrites = true;
     for (let index = 0; index <= 150; index += 1) {
-      full.session.chunk(index, audio());
+      full.stream.chunk(index, audio());
     }
     await settle();
     expect(await events(full)).toEqual([{ type: "failed", id: 1, reason: "heldAudioFull" }]);
@@ -282,11 +282,11 @@ describe("a realtime dictation session", () => {
 
   it("ends without an event when cancelled", async () => {
     const f = fixture();
-    f.session.chunk(0, audio());
+    f.stream.chunk(0, audio());
     await settle();
-    f.session.cancel();
+    f.stream.cancel();
     expect(f.ends).toEqual([{ kind: "cancelled", forwardedMs: 200 }]);
     expect(f.upstream.aborted).toBe(true);
-    expect(f.session.chunk(1, audio())).toBe("ended");
+    expect(f.stream.chunk(1, audio())).toBe("ended");
   });
 });

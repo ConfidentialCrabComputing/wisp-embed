@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import type pg from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRealtimeDictations } from "../src/realtimeDictations.js";
 import { ownerOf } from "../src/realtimeOwner.js";
@@ -39,7 +40,7 @@ async function setup(openingMs?: number): Promise<Setup> {
   registry = createRealtimeDictations({
     proxy: { proxyURL: `http://127.0.0.1:${port}`, stallTimeoutMs: 1, authorization: "Bearer s", cacheKeySecret: randomBytes(32), assertProxyAttested: () => undefined, liveStreamTrusted: () => trust.trusted },
     model,
-    ledger: { run: () => Promise.resolve(undefined as never), close: () => Promise.resolve() },
+    ledger: { run: (work) => work({ query: (_text: string, values: unknown[] = []) => Promise.resolve({ rows: [{ turn_id: values[4] }], rowCount: 1 }) } as unknown as pg.PoolClient), close: () => Promise.resolve() },
     memory: (onEvict) => createRealtimeMemory(1024 ** 3, onEvict),
     takeStart: () => undefined,
     openingMs,
@@ -94,11 +95,11 @@ describe("the realtime dictations of the process", () => {
       throw new Error("not accepted");
     }
     await new Promise((resolve) => setTimeout(resolve, 400));
-    const session = dictations.live({ owner: ownerOf(scope, id), acceptanceID: accepted.acceptanceID, origin: undefined });
-    if (typeof session === "string") {
-      throw new Error(session);
+    const stream = dictations.live({ owner: ownerOf(scope, id), acceptanceID: accepted.acceptanceID, origin: undefined });
+    if (typeof stream === "string") {
+      throw new Error(stream);
     }
-    expect(session.chunk(0, new Uint8Array(6400))).toBe("ok");
+    expect(stream.chunk(0, new Uint8Array(6400))).toBe("ok");
   });
 
   it("keeps at most 16 marks per End User", async () => {
@@ -108,6 +109,30 @@ describe("the realtime dictations of the process", () => {
       dictations.end(ownerOf(scope, id), false);
     }
     expect(dictations.live({ owner: ownerOf(scope, ids[0] ?? ""), acceptanceID: "x", origin: undefined })).toBe("dictationNotFound");
+    expect(await dictations.start(request(ids[1] ?? ""))).toEqual({ kind: "refused", refusal: "dictationEnded" });
+  });
+
+  it("keeps the mark it just added when the 16 older ones all hold a final text", async () => {
+    const { registry: dictations } = await setup();
+    const ids = Array.from({ length: 16 }, () => randomUUID());
+    for (const id of ids) {
+      const accepted = await dictations.start(request(id));
+      if (accepted.kind !== "accepted") {
+        throw new Error("not accepted");
+      }
+      const call = { owner: ownerOf(scope, id), acceptanceID: accepted.acceptanceID, origin: undefined };
+      const stream = dictations.live(call);
+      if (typeof stream === "string") {
+        throw new Error(stream);
+      }
+      stream.chunk(0, new Uint8Array(6400));
+      stream.stop(0);
+      await expect.poll(() => dictations.live(call)).toBe("dictationEnded");
+    }
+    const unseen = randomUUID();
+    dictations.end(ownerOf(scope, unseen), false);
+    expect(await dictations.start(request(unseen))).toEqual({ kind: "refused", refusal: "dictationEnded" });
+    expect((await dictations.start(request(ids[0] ?? ""))).kind).toBe("accepted");
     expect(await dictations.start(request(ids[1] ?? ""))).toEqual({ kind: "refused", refusal: "dictationEnded" });
   });
 

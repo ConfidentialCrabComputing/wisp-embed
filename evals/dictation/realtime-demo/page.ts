@@ -26,8 +26,8 @@ const status = document.getElementById("status");
 const worklet = "registerProcessor('capture', class extends AudioWorkletProcessor { process(inputs) { const channels = inputs[0]; if (channels && channels.length > 0) { const mono = new Float32Array(channels[0].length); for (const channel of channels) { for (let index = 0; index < mono.length; index += 1) { mono[index] += channel[index] / channels.length; } } this.port.postMessage(mono, [mono.buffer]); } return true; } });";
 let session = null;
 
-function stopAudio() {
-  if (!session) {
+function stopAudio(owner) {
+  if (!session || session !== owner) {
     return;
   }
   session.stream.getTracks().forEach((track) => track.stop());
@@ -72,19 +72,29 @@ async function start() {
       }
     }
   };
+  let finished = false;
+  const finish = () => {
+    finished = true;
+    button.disabled = false;
+  };
   socket.onopen = () => {
+    if (session !== current) {
+      finish();
+      socket.close();
+      status.textContent = "Stopped before the connection opened.";
+      return;
+    }
     socket.send(JSON.stringify({ type: "start" }));
     source.connect(node);
     status.textContent = "Listening at " + context.sampleRate + " Hz. Speak, then stop.";
   };
-  let finished = false;
   socket.onclose = () => {
     if (finished) {
       return;
     }
-    finished = true;
+    finish();
     status.textContent = "The connection closed before the final text.";
-    stopAudio();
+    stopAudio(current);
   };
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
@@ -92,16 +102,16 @@ async function start() {
       text.textContent += message.delta;
     }
     if (message.type === "done") {
-      finished = true;
-      stopAudio();
+      finish();
+      stopAudio(current);
       text.textContent = message.text;
       status.textContent = "Final text " + message.endToDoneMs + " ms after you stopped; first words " + message.firstDeltaMs + " ms after the audio started.";
       socket.close();
     }
     if (message.type === "error") {
-      finished = true;
+      finish();
       status.textContent = "Failed: " + message.kind + ".";
-      stopAudio();
+      stopAudio(current);
       socket.close();
     }
   };
@@ -111,20 +121,23 @@ async function start() {
     }
     filled = 0;
   };
-  session = { stream, context, socket, flush };
+  const current = { stream, context, socket, flush };
+  session = current;
   button.setAttribute("aria-pressed", "true");
   button.textContent = "Stop";
+  button.disabled = false;
 }
 
 button.addEventListener("click", () => {
+  button.disabled = true;
   if (session) {
     status.textContent = "Waiting for the final text…";
-    stopAudio();
+    stopAudio(session);
     return;
   }
   start().catch((error) => {
     status.textContent = "Could not start: " + error.message;
-    stopAudio();
+    button.disabled = false;
   });
 });
 </script>

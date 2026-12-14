@@ -69,8 +69,9 @@ describe("the realtime demo page", () => {
     await page.getByRole("button", { name: "Start dictating" }).click();
     await expect.poll(() => page.locator("#status").textContent()).toContain("Listening at 16000 Hz");
     await page.waitForTimeout(1500);
-    await page.getByRole("button", { name: "Stop" }).click();
+    expect(await page.evaluate("(() => { const button = document.querySelector('button'); button.click(); return button.disabled; })()")).toBe(true);
     await expect.poll(() => page.locator("#text").textContent()).toBe("Create a payment link for Northwind Bakery.");
+    await expect.poll(() => page.getByRole("button").isEnabled()).toBe(true);
     await expect.poll(() => page.locator("#status").textContent()).toContain("Final text");
     if (process.env.DEMO_SCREENSHOT) {
       await page.screenshot({ path: process.env.DEMO_SCREENSHOT, fullPage: true });

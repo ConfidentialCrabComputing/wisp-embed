@@ -38,7 +38,7 @@ export function toolVersion(command: string, args: string[]): string {
 }
 
 export function worktreeDirty(directory: string): boolean {
-  return toolVersion("git", ["-C", directory, "status", "--porcelain", "--", ".", ":(exclude)results"]) !== "";
+  return toolVersion("git", ["-C", directory, "status", "--porcelain", "--", ":(top)", ":(exclude)results"]) !== "";
 }
 
 export function tinfoilKey(env: NodeJS.ProcessEnv, nodeVersion: string, opensslVersion: string): string {

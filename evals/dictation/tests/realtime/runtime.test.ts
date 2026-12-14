@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { harnessHash } from "../../src/cli.js";
 import { pinnedRuntimeProblem, toolVersion, worktreeDirty } from "../../src/realtime/runtime.js";
 
 describe("the pinned runtime check", () => {
@@ -30,14 +31,35 @@ describe("tool probes", () => {
     expect(toolVersion("definitely-not-a-tool", [])).toBe("unavailable");
   });
 
-  it("sees uncommitted changes under a directory, except results", () => {
-    const directory = mkdtempSync(path.join(tmpdir(), "dirty-"));
-    execFileSync("git", ["init", "-q", directory]);
+  it("sees uncommitted changes anywhere in the repository, except the package's results", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "dirty-"));
+    execFileSync("git", ["init", "-q", root]);
+    const directory = path.join(root, "evals", "dictation");
+    mkdirSync(directory, { recursive: true });
+    expect(worktreeDirty(directory)).toBe(false);
+    writeFileSync(path.join(root, "pnpm-lock.yaml"), "changed");
+    expect(worktreeDirty(directory)).toBe(true);
+    execFileSync("git", ["-C", root, "add", "."]);
+    execFileSync("git", ["-C", root, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "lock"]);
     expect(worktreeDirty(directory)).toBe(false);
     mkdirSync(path.join(directory, "results", "probe"), { recursive: true });
     writeFileSync(path.join(directory, "results", "probe", "probe.json"), "{}");
     expect(worktreeDirty(directory)).toBe(false);
     writeFileSync(path.join(directory, "file.txt"), "x");
     expect(worktreeDirty(directory)).toBe(true);
+  });
+});
+
+describe("the batch harness hash", () => {
+  it("ignores the realtime spike's sources", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "harness-"));
+    mkdirSync(path.join(root, "src", "realtime"), { recursive: true });
+    writeFileSync(path.join(root, "src", "runner.ts"), "a");
+    writeFileSync(path.join(root, "src", "realtime", "run.ts"), "b");
+    const before = harnessHash(root);
+    writeFileSync(path.join(root, "src", "realtime", "run.ts"), "changed");
+    expect(harnessHash(root)).toBe(before);
+    writeFileSync(path.join(root, "src", "runner.ts"), "changed");
+    expect(harnessHash(root)).not.toBe(before);
   });
 });

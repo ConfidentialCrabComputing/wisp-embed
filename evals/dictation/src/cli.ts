@@ -81,7 +81,7 @@ const accuracyAttempts = 3;
 export function harnessHash(packageRoot: string): string {
   const hash = createHash("sha256");
   const sourceDirectory = path.join(packageRoot, "src");
-  const files = readdirSync(sourceDirectory, { recursive: true, encoding: "utf8" }).filter((file) => statSync(path.join(sourceDirectory, file)).isFile());
+  const files = readdirSync(sourceDirectory, { recursive: true, encoding: "utf8" }).filter((file) => !file.startsWith(`realtime${path.sep}`) && statSync(path.join(sourceDirectory, file)).isFile());
   for (const file of files.sort()) {
     const content = readFileSync(path.join(sourceDirectory, file));
     hash.update(`${file.split(path.sep).join("/")}\0${content.length}\0`).update(content);

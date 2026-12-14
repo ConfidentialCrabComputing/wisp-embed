@@ -80,10 +80,12 @@ export function summarizeRealtime(samples: RealtimeSample[], errors: RealtimeRun
   );
   const controls = accuracy.filter((sample) => sample.referenceLength === 0);
   const hallucinated = controls.filter((sample) => sample.hallucinated);
-  const latency = samples.filter((sample) => sample.kind === "latency");
+  const latencyRuns = samples.filter((sample) => sample.kind === "latency");
+  const latency = latencyRuns.filter((sample) => sample.normalizedHypothesis !== "");
+  const emptyLatency: RealtimeRunError[] = latencyRuns.filter((sample) => sample.normalizedHypothesis === "").map((sample) => ({ clipID: sample.clipID, kind: "latency", index: sample.index, errorKind: "emptyTranscript", message: "A latency sample returned no text" }));
   const extra = samples.filter((sample) => sample.kind === "extra");
   const extraLanguages = [...new Set(extra.map((sample) => sample.language))].sort();
-  const decisive = errors.filter((error) => error.kind === "accuracy" || error.kind === "latency");
+  const decisive = [...errors.filter((error) => error.kind === "accuracy" || error.kind === "latency"), ...emptyLatency];
   return {
     languages: languageSummaries,
     overallWer: spread(byRep((sample) => sample.language !== "none" && !usesCharacters(sample.language))),

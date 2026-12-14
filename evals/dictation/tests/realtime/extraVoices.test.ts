@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extraLanguages, extraSpecs } from "../../recorder/extraPhrases.js";
+import { changedClipIDs, extraLanguages, extraSpecs, synthesisTool } from "../../recorder/extraPhrases.js";
 import { wavFile } from "../../recorder/wav.js";
 import { referenceVariants } from "../../src/normalization.js";
 
@@ -21,6 +21,29 @@ describe("the out-of-coverage phrases", () => {
       expect(spec.text).not.toMatch(/[{}|]/);
       expect(referenceVariants(spec.reference).every((variant) => variant.trim().length > 0)).toBe(true);
     }
+  });
+});
+
+describe("a new synthesis", () => {
+  it("names the kept clips whose reference, model, voice or spoken text changed", () => {
+    const [first, second, third, fourth, fifth] = extraSpecs;
+    if (!first || !second || !third || !fourth || !fifth) {
+      throw new Error("expected five specs");
+    }
+    const kept = (spec: typeof first) => ({ clipID: spec.clipID, reference: spec.reference, provenance: { tool: synthesisTool(spec) } });
+    expect(
+      changedClipIDs(
+        [
+          { ...kept(first), reference: "old phrase" },
+          kept(second),
+          { ...kept(third), provenance: { tool: "ElevenLabs eleven_multilingual_v2 voice laura, PCM16 mono 16000 Hz" } },
+          { ...kept(fourth), voiceID: "another" },
+          { ...kept(fifth), spokenText: "old words", voiceID: fifth.voiceID },
+          { clipID: "gone", reference: "x", provenance: { tool: "x" } },
+        ],
+        extraSpecs,
+      ),
+    ).toEqual([first.clipID, third.clipID, fourth.clipID, fifth.clipID]);
   });
 });
 

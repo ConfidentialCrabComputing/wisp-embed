@@ -2,15 +2,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { defaultVoicesDirectory, extraManifestSchema } from "../src/realtime/extraDataset.js";
 import type { ExtraClip } from "../src/realtime/extraDataset.js";
-import { extraModel, extraSpecs } from "./extraPhrases.js";
+import { changedClipIDs, extraModel, extraSampleRate, extraSpecs, synthesisTool } from "./extraPhrases.js";
 import type { ExtraSpec } from "./extraPhrases.js";
 import { wavHeaderBytes } from "./settings.js";
 import { wavFile } from "./wav.js";
 
-const sampleRate = 16000;
-
 async function speech(spec: ExtraSpec, apiKey: string): Promise<Float32Array> {
-  const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${spec.voiceID}?output_format=pcm_${sampleRate}`, {
+  const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${spec.voiceID}?output_format=pcm_${extraSampleRate}`, {
     method: "POST",
     headers: { "xi-api-key": apiKey, "content-type": "application/json" },
     body: JSON.stringify({ text: spec.text, model_id: extraModel, language_code: spec.language }),
@@ -29,11 +27,13 @@ function clipOf(spec: ExtraSpec, file: string): ExtraClip {
     clipID: spec.clipID,
     language: spec.language,
     file: path.basename(file),
-    durationSeconds: Math.round((bytes / (sampleRate * 2)) * 100) / 100,
+    durationSeconds: Math.round((bytes / (extraSampleRate * 2)) * 100) / 100,
     reference: spec.reference,
     voice: spec.voice,
+    voiceID: spec.voiceID,
+    spokenText: spec.text,
     tags: spec.tags,
-    provenance: { kind: "synthetic-tts", tool: `ElevenLabs ${extraModel} voice ${spec.voice}, PCM16 mono ${sampleRate} Hz`, consent: "not applicable: synthetic voice, no personal data" },
+    provenance: { kind: "synthetic-tts", tool: synthesisTool(spec), consent: "not applicable: synthetic voice, no personal data" },
   };
 }
 
@@ -44,15 +44,24 @@ async function main(): Promise<void> {
   }
   const directory = process.env.DICTATION_VOICES_DIR ?? defaultVoicesDirectory;
   mkdirSync(directory, { recursive: true });
+  const manifestFile = path.join(directory, "manifest.json");
+  if (existsSync(manifestFile)) {
+    const previous = extraManifestSchema.parse(JSON.parse(readFileSync(manifestFile, "utf8")));
+    const kept = previous.clips.filter((clip) => existsSync(path.join(directory, clip.file)));
+    const changed = changedClipIDs(kept, extraSpecs);
+    if (changed.length > 0) {
+      throw new Error(`The phrases of ${changed.join(", ")} changed. Delete their WAV files to synthesize them again.`);
+    }
+  }
   const clips: ExtraClip[] = [];
   for (const spec of extraSpecs) {
     const file = path.join(directory, `${spec.clipID}.wav`);
     if (!existsSync(file)) {
-      writeFileSync(file, wavFile(await speech(spec, apiKey), sampleRate));
+      writeFileSync(file, wavFile(await speech(spec, apiKey), extraSampleRate));
     }
     clips.push(clipOf(spec, file));
   }
-  writeFileSync(path.join(directory, "manifest.json"), JSON.stringify(extraManifestSchema.parse({ version: 1, clips }), null, 2) + "\n");
+  writeFileSync(manifestFile, JSON.stringify(extraManifestSchema.parse({ version: 1, clips }), null, 2) + "\n");
   console.log(`Synthesized ${clips.length} clips into ${directory}`);
 }
 

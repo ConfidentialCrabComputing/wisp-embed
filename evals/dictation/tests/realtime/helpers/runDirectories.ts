@@ -40,14 +40,14 @@ export function realtimeRun(rules: RealtimePreregistration, preregistrationHash:
       if (language === "ru" && shape.ruRate !== undefined) {
         rate = shape.ruRate;
       }
-      samples.push(sample({ language, index: rep, errors: Math.round(rate * 100) }));
+      samples.push(sample({ clipID: `${language}-1`, language, index: rep, errors: Math.round(rate * 100) }));
     }
   }
   for (let run = 0; run < (shape.latencySamples ?? 2 * rules.latencyRuns); run += 1) {
     samples.push(sample({ kind: "latency", index: run, endToDoneMs: shape.endToDoneMs ?? 500 }));
   }
   const errors: RealtimeRunError[] = [
-    ...Array.from({ length: shape.failures ?? 0 }, (_, index): RealtimeRunError => ({ clipID: "c", kind: "accuracy", index, errorKind: "timeout", message: "" })),
+    ...Array.from({ length: shape.failures ?? 0 }, (_, index): RealtimeRunError => ({ clipID: "en-1", kind: "accuracy", index, errorKind: "timeout", message: "" })),
     ...Array.from({ length: shape.extraFailures ?? 0 }, (_, index): RealtimeRunError => ({ clipID: "vi-1", kind: "extra", index, errorKind: "timeout", message: "" })),
   ];
   writeFileSync(path.join(directory, "manifest.json"), JSON.stringify({ ...manifest, baseDatasetHash: shape.datasetHash ?? "base" }));
@@ -56,10 +56,11 @@ export function realtimeRun(rules: RealtimePreregistration, preregistrationHash:
   return directory;
 }
 
-export function whisperRun(rate = 0.08, model = "whisper", failures = 0): string {
+export function whisperRun(rate = 0.08, model = "whisper", reps = 3, missing = 0): string {
   const directory = mkdtempSync(path.join(tmpdir(), "whisper-run-"));
-  writeFileSync(path.join(directory, "manifest.json"), JSON.stringify({ label: "whisper-test", model, datasetHash: "base", reps: 1, normalizationVersion: 1, synthetic: true }));
-  writeFileSync(path.join(directory, "samples.jsonl"), jsonl([...languages.map((language) => ({ kind: "accuracy", language, rep: 0, errors: Math.round(rate * 100), referenceLength: 100 })), { kind: "latency", language: "en", rep: 0, errors: 0, referenceLength: 0 }]));
-  writeFileSync(path.join(directory, "errors.jsonl"), jsonl(Array.from({ length: failures }, (_, index) => ({ clipID: "ja-1-sarah.webm", phase: "accuracy", index, errorKind: "server", message: "" }))));
+  writeFileSync(path.join(directory, "manifest.json"), JSON.stringify({ label: "whisper-test", model, datasetHash: "base", reps, normalizationVersion: 1, synthetic: true }));
+  const accuracy = Array.from({ length: reps }, (_, rep) => languages.map((language) => ({ kind: "accuracy", clipID: `${language}-1`, language, rep, errors: Math.round(rate * 100), referenceLength: 100 }))).flat();
+  writeFileSync(path.join(directory, "samples.jsonl"), jsonl([...accuracy.slice(0, accuracy.length - missing), { kind: "latency", clipID: "long", language: "en", rep: 0, errors: 0, referenceLength: 0 }]));
+  writeFileSync(path.join(directory, "errors.jsonl"), "");
   return directory;
 }

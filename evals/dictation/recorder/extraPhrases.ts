@@ -66,3 +66,37 @@ export const extraSpecs: ExtraSpec[] = [
     ["Xuất tất cả hóa đơn tháng Mười dưới dạng bảng tính.", ["question"], "Xuất tất cả {hóa đơn|hoá đơn} {tháng Mười|tháng 10} dưới dạng bảng tính."],
   ]),
 ];
+
+export const extraSampleRate = 16000;
+
+export function synthesisTool(spec: ExtraSpec): string {
+  return `ElevenLabs ${extraModel} voice ${spec.voice}, PCM16 mono ${extraSampleRate} Hz`;
+}
+
+export interface SynthesizedClip {
+  clipID: string;
+  reference: string;
+  voiceID?: string;
+  spokenText?: string;
+  provenance: { tool: string };
+}
+
+/*
+ * Names the clips of a previous synthesis whose recipe differs from the
+ * current specs: reference, model, voice, sample rate, and the voice ID and
+ * spoken text when the previous manifest recorded them.
+ */
+export function changedClipIDs(previous: SynthesizedClip[], specs: ExtraSpec[]): string[] {
+  const byID = new Map(previous.map((clip) => [clip.clipID, clip]));
+  return specs
+    .filter((spec) => {
+      const clip = byID.get(spec.clipID);
+      if (!clip) {
+        return false;
+      }
+      const sameVoiceID = clip.voiceID === undefined || clip.voiceID === spec.voiceID;
+      const sameText = clip.spokenText === undefined || clip.spokenText === spec.text;
+      return clip.reference !== spec.reference || clip.provenance.tool !== synthesisTool(spec) || !sameVoiceID || !sameText;
+    })
+    .map((spec) => spec.clipID);
+}

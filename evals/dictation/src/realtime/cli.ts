@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -40,6 +40,18 @@ const usage = `Usage:
 
 const probeClip = "en-1-sarah.webm";
 
+function refuseExisting(directory: string): void {
+  if (existsSync(directory)) {
+    throw new Error(`${directory} already exists; results are never overwritten`);
+  }
+}
+
+function reserveDirectory(directory: string): void {
+  refuseExisting(directory);
+  mkdirSync(path.dirname(directory), { recursive: true });
+  mkdirSync(directory);
+}
+
 function labelOf(value: string | undefined, prefix: string): string {
   return checkedLabel(value ?? `${prefix}-${new Date().toISOString().slice(0, 19).replaceAll(":", "")}`);
 }
@@ -56,7 +68,7 @@ async function probe(argv: string[], context: RealtimeContext): Promise<number> 
   const label = labelOf(values.label, "probe");
   const directory = values.out ?? path.join(context.packageRoot, "results", label);
   const speech = await context.decode(path.join(context.packageRoot, "data", "clips", probeClip));
-  reserveResults(directory, { label, createdAt: new Date().toISOString(), gitCommit: gitCommit(context.packageRoot) });
+  reserveDirectory(directory);
   let host = "inference.tinfoil.sh";
   const report = await runProbe(
     {
@@ -73,7 +85,7 @@ async function probe(argv: string[], context: RealtimeContext): Promise<number> 
     { model: preregistration.model, routerRepo: preregistration.routerRepo, chunkMs: preregistration.chunkMs, idleBoundMs: preregistration.missingFinalIdleMs, timeoutMs: preregistration.sessionMarginMs },
   );
   const runtime = runtimeOf(context);
-  writeFileSync(path.join(directory, "probe.json"), JSON.stringify({ runtime, ...report }, null, 2) + "\n");
+  writeFileSync(path.join(directory, "probe.json"), JSON.stringify({ label, createdAt: new Date().toISOString(), gitCommit: gitCommit(context.packageRoot), runtime, ...report }, null, 2) + "\n");
   const markdown = probeMarkdown(label, report, runtime);
   writeFileSync(path.join(directory, "probe.md"), markdown);
   context.print(markdown);
@@ -120,9 +132,7 @@ async function run(argv: string[], context: RealtimeContext): Promise<number> {
     runtime: runtimeOf(context),
     synthetic: isSynthetic(base),
   };
-  if (existsSync(directory)) {
-    throw new Error(`${directory} already exists; results are never overwritten`);
-  }
+  refuseExisting(directory);
   const connection = await context.connect(apiKey, preregistration.model, preregistration.routerRepo);
   const manifest: RealtimeManifest = { ...measured, verification: connection.verification, verifyMs: Math.round(connection.verifyMs) };
   try {
@@ -164,9 +174,9 @@ function verdict(argv: string[], context: RealtimeContext): number {
   const result = decideRealtime(realtimeDirectory, comparatorDirectory, preregistration, hash);
   const label = labelOf(values.label, "realtime-verdict");
   const directory = values.out ?? path.join(context.packageRoot, "results", label);
-  reserveResults(directory, { label, createdAt: new Date().toISOString(), realtime: path.basename(realtimeDirectory), comparator: path.basename(comparatorDirectory), gitCommit: gitCommit(context.packageRoot) });
+  reserveDirectory(directory);
   const markdown = verdictMarkdown(result, preregistration, { realtime: path.basename(realtimeDirectory), comparator: path.basename(comparatorDirectory) });
-  writeFileSync(path.join(directory, "verdict.json"), JSON.stringify(result, null, 2) + "\n");
+  writeFileSync(path.join(directory, "verdict.json"), JSON.stringify({ label, createdAt: new Date().toISOString(), gitCommit: gitCommit(context.packageRoot), realtime: path.basename(realtimeDirectory), comparator: path.basename(comparatorDirectory), ...result }, null, 2) + "\n");
   writeFileSync(path.join(directory, "verdict.md"), markdown);
   context.print(markdown);
   return 0;

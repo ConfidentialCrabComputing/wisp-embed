@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -66,6 +66,7 @@ describe("the realtime CLI", () => {
     expect(await main(["probe", "--label", "probe-test", "--out", directory], cli)).toBe(0);
     expect(JSON.parse(readFileSync(path.join(directory, "probe.json"), "utf8")).scenarios).toHaveLength(10);
     expect(readFileSync(path.join(directory, "probe.md"), "utf8")).toContain("# probe-test");
+    expect(readdirSync(directory).sort()).toEqual(["probe.json", "probe.md"]);
     expect(await main(["probe", "--label", "../escape"], context())).toBe(2);
   });
 
@@ -123,6 +124,7 @@ describe("the realtime CLI", () => {
     const directory = out();
     const cli = context();
     expect(await main(["verdict", realtimeRun(preregistration, hash), whisperRun(), "--out", directory], cli)).toBe(0);
+    expect(readdirSync(directory).sort()).toEqual(["verdict.json", "verdict.md"]);
     expect(existsSync(path.join(directory, "verdict.json"))).toBe(true);
     expect(readFileSync(path.join(directory, "verdict.md"), "utf8")).toContain("proceed to an opt-in implementation");
     expect(await main(["verdict", "only-one"], context())).toBe(2);

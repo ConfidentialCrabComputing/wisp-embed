@@ -12,6 +12,8 @@ const extraClipSchema = z.strictObject({
   durationSeconds: z.number().positive(),
   reference: z.string().min(1),
   voice: z.string().min(1),
+  voiceID: z.string().min(1).optional(),
+  spokenText: z.string().min(1).optional(),
   tags: z.array(z.string()),
   provenance: z.strictObject({ kind: z.literal("synthetic-tts"), tool: z.string().min(1), consent: z.string().min(1) }),
 });

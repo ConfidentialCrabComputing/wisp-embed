@@ -35,6 +35,9 @@
   table thead {
     display: none;
   }
+  .mobile-label {
+    display: inline;
+  }
   table,
   tbody,
   tr,

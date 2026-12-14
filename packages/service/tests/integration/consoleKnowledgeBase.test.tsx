@@ -147,7 +147,7 @@ describe("the Console's Knowledge Base against the service", () => {
     const passages = indexed.files[0]?.passageCount ?? 0;
     expect(passages).toBeGreaterThan(0);
     const row = within(screen.getByRole("table", { name: "Knowledge Base files" })).getByText("help-center.md").closest("tr");
-    expect(row?.querySelector(".passage-count")?.textContent).toBe(`Passages ${passages.toLocaleString("en")}`);
+    expect(row?.querySelector(".passage-count")?.textContent).toBe(`Passages ${new Intl.NumberFormat("en-GB").format(passages)}`);
     remove("help-center.md");
     await find("Deleted help-center.md.");
     await find("No files yet.");

@@ -38,6 +38,9 @@
   .mobile-label {
     display: inline;
   }
+  .knowledge-table td.number {
+    text-align: left;
+  }
   table,
   tbody,
   tr,

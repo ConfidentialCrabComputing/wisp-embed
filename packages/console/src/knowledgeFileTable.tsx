@@ -1,5 +1,5 @@
 import { formatCount, formatDateTime } from "./formatting.js";
-import { sizeLabel } from "./knowledgeUpload.js";
+import { hasNoUsableText, sizeLabel } from "./knowledgeUpload.js";
 import type { KnowledgeFile } from "./managementAPI.js";
 
 const stateLabels: Record<KnowledgeFile["state"], string> = {
@@ -62,7 +62,7 @@ function FileActions({
 }
 
 function FileState({ file }: { file: KnowledgeFile }) {
-  if (file.state === "indexed" && file.passageCount === 0) {
+  if (hasNoUsableText(file)) {
     return (
       <td className="state-empty">
         No usable text{" "}

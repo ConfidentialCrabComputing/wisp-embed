@@ -139,6 +139,15 @@ describe("reading a document's text", () => {
     expect(segmentsOf(stray)).toEqual([{ text: `${"a".repeat(1_000)}\uFFFDb` }]);
   });
 
+  it("decodes only the start of a text file that can hold the characters it keeps", async () => {
+    const tail = await readDocument("long.txt", Buffer.concat([Buffer.from("a".repeat(2_000_000)), Buffer.alloc(100_000, 0xff)]));
+    expect(tail.kind === "read" && tail.document.cut).toBe(true);
+    expect(segmentsOf(tail)[0]?.text).toBe("a".repeat(400_000));
+    const euros = await readDocument("prices.txt", Buffer.from("€".repeat(600_000)));
+    expect(euros.kind === "read" && euros.document.cut).toBe(true);
+    expect(segmentsOf(euros)[0]?.text).toBe("€".repeat(400_000));
+  });
+
   it("keeps at most 400,000 characters of a document and says it cut", async () => {
     const read = await readDocument(
       "long.txt",

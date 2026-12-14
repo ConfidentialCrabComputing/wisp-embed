@@ -20,6 +20,8 @@ import { startProxyAttestation } from "./proxyAttestation.js";
 import type { ProxyAttestation } from "./proxyAttestation.js";
 import { dstackQuoteSource } from "./quoteSource.js";
 import type { QuoteSource } from "./quoteSource.js";
+import type { DocumentReader } from "./documentChild.js";
+import { machineReadingConcurrency } from "./documentQueue.js";
 import { startRetentionSweeps, sweepPoolOptions } from "./retentionSweep.js";
 import { createKeyring, deriveKey, resolveRootKey } from "./rootKey.js";
 import { copilotEndUserPurpose } from "./copilotRoutes.js";
@@ -37,6 +39,7 @@ function startProxyAttestationUnlessOff(config: ServiceConfig, log: ServiceLogSi
 
 export interface RunningService {
   url: string;
+  documentReaders: number;
   close: () => Promise<void>;
 }
 
@@ -50,7 +53,7 @@ export interface RunningService {
  * timeout, before listening; the service listens whatever its outcome, and
  * model calls fail until the gate opens.
  */
-export async function startService(config: ServiceConfig, log: ServiceLogSink = stderrSink, options: { quoteSource?: QuoteSource; onInnerRequest?: (request: Request) => void } = {}): Promise<RunningService> {
+export async function startService(config: ServiceConfig, log: ServiceLogSink = stderrSink, options: { quoteSource?: QuoteSource; onInnerRequest?: (request: Request) => void; readDocument?: DocumentReader } = {}): Promise<RunningService> {
   const catalogue = loadCatalogue(config.modelCataloguePath);
   const rootKey = await resolveRootKey(config.rootKey);
   const keyring = createKeyring(rootKey);
@@ -75,6 +78,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
   const embedder = new OnnxEmbedder(config.embeddingModelDirectory);
   const knowledgeIndexer = startKnowledgeIndexer(indexerPool, keyring, isolatedProcessor(config.embeddingModelDirectory), log);
   const knowledgeRetriever = createKnowledgeRetriever(createKnowledgeCache(knowledgePool, keyring, embedder.model, config.knowledgeCacheBytes), embedder, config.knowledgeMinScore);
+  const documentReaders = machineReadingConcurrency();
   const innerApp = createApp({
     pool,
     verifierKey: deriveKey(rootKey, verifierPurpose),
@@ -93,6 +97,8 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     copilot: config.copilot && { ...config.copilot, endUserKey: deriveKey(rootKey, copilotEndUserPurpose) },
     proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, authorization: `Bearer ${config.proxyServiceCredential}`, cacheKeySecret: deriveKey(rootKey, cacheKeyPurpose), assertProxyAttested: proxyAttestation.assertProxyAttested },
     organizationRequestAttempts: config.organizationRequestAttempts,
+    readDocument: options.readDocument,
+    readingConcurrency: documentReaders,
   });
   const routes = createChannelRoutes(innerApp, { quoteSource: options.quoteSource ?? dstackQuoteSource(config.dstackEndpoint), log, onInnerRequest: options.onInnerRequest, limits: config.channelLimits });
   const server = serve({ fetch: routes.fetch, hostname: config.host, port: config.port });
@@ -114,6 +120,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
   const sweeps = startRetentionSweeps(sweepPool, keyring, config.retentionSweepMs, log);
   return {
     url: `http://${config.host}:${address.port}`,
+    documentReaders,
     close: async () => {
       proxyAttestation.stop();
       const sweepsStopped = sweeps.stop();

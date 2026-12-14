@@ -1,3 +1,6 @@
+import { availableParallelism, totalmem } from "node:os";
+import { maxResidentBytes } from "./documentChild.js";
+
 export class ReadingQueueFull extends Error {
   constructor() {
     super("Too many documents wait to be read");
@@ -16,10 +19,31 @@ export interface ReadingQueue {
   run: <T>(organizationID: string, endUser: string, task: () => Promise<T>) => Promise<T>;
 }
 
-export const readingConcurrency = 2;
+export const minReadingConcurrency = 2;
+export const maxReadingConcurrency = 6;
 export const maxWaitingReads = 16;
 export const maxReadsPerEndUser = 2;
 export const maxReadsPerOrganization = 6;
+
+/*
+ * The number of document readers for a machine: one per CPU but one, so the
+ * service keeps a CPU, while the readers' memory caps take at most half of
+ * its memory. Never fewer than two, and never more than six, since each
+ * reader can hold 64 processes and the container holds 512.
+ */
+export function readingConcurrencyOf(cpus: number, memoryBytes: number): number {
+  const fitting = Math.min(cpus - 1, Math.floor(memoryBytes / 2 / maxResidentBytes), maxReadingConcurrency);
+  return Math.max(minReadingConcurrency, fitting);
+}
+
+export function machineReadingConcurrency(): number {
+  let memory = totalmem();
+  const constrained = process.constrainedMemory();
+  if (constrained > 0) {
+    memory = Math.min(memory, constrained);
+  }
+  return readingConcurrencyOf(availableParallelism(), memory);
+}
 
 /*
  * Runs at most a given number of document reads at a time, and at most one
@@ -35,7 +59,7 @@ export const maxReadsPerOrganization = 6;
  * ponytail: a fixed share per Organization; switch to round-robin across
  * Organizations if it proves too coarse.
  */
-export function createReadingQueue(concurrency = readingConcurrency, maxWaiting = maxWaitingReads, perEndUser = maxReadsPerEndUser, perOrganization = maxReadsPerOrganization): ReadingQueue {
+export function createReadingQueue(concurrency = minReadingConcurrency, maxWaiting = maxWaitingReads, perEndUser = maxReadsPerEndUser, perOrganization = maxReadsPerOrganization): ReadingQueue {
   const runningOf = new Set<string>();
   const readsOf = new Map<string, number>();
   const readsOfOrganization = new Map<string, number>();

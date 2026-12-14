@@ -16,7 +16,7 @@ An End User can attach documents to a message: a contract, an invoice, a spreads
 | Documents in one message | 5 by default. Set **Documents per message** on the Assistant, up to 10, or 0 for none |
 | Model | All models. The model reads the text, not the file |
 
-The service finds the format from the first bytes of the file and from its name, never from the type that the browser gives. A file with no NUL byte in its first 8 KB is read as UTF-8 text, so a `.csv`, `.md` or `.json` file is plain text. Text must be UTF-8: a text file in another encoding, such as a CSV that Excel on Windows saves in windows-1251 or windows-1252, is unreadable when more than 1% of its characters are not valid UTF-8. Old Office files (`.doc`, `.xls`, `.ppt`) and Office files with a password are refused.
+The service finds the format from the first bytes of the file and from its name, never from the type that the browser gives. A file with no NUL byte in its first 8 KB is read as UTF-8 text, so a `.csv`, `.md` or `.json` file is plain text. Text must be UTF-8: a text file in another encoding, such as a CSV that Excel on Windows saves in windows-1251 or windows-1252, is unreadable when more than 1% of the characters the service reads are not valid UTF-8. Old Office files (`.doc`, `.xls`, `.ppt`) and Office files with a password are refused.
 
 `useConversation().capabilities.documents` gives the page the values of this Assistant: `mediaTypes`, `maxDocumentBytes` and `maxDocumentsPerMessage`. Use them to show or hide the attach button. When `documents` is missing or `maxDocumentsPerMessage` is 0, the Assistant accepts no document.
 
@@ -105,7 +105,7 @@ When the service refuses an upload, `prepareDocument` throws an error with the `
 | `tooManyUnsentDocuments` | 409 | The user has 20 documents on this Assistant that no message took. Send or remove one first |
 | `documentProcessing` | 409 | The service still reads a document with the same ID |
 | `documentReaderBusy` | 429 | The service already has 2 documents of this user on this Assistant being read or waiting. The SDK sends at most 2 documents at a time, so this comes only from another tab or client; it waits a second and sends the document again, for at most two minutes |
-| `documentReaderBusy` | 503 | The service reads too many documents now, or 6 documents of your Organization are being read or waiting. The SDK waits and sends it again in the same way |
+| `documentReaderBusy` | 503 | The service reads too many PDF or Office files now, or 6 of them from your Organization are being read or waiting. The SDK waits and sends it again in the same way |
 | `conversationNotFound` | 404 | The Conversation was deleted while the document was read |
 
 `removeDocument` gets 404 `documentNotFound` when the document was already sent, expired or does not exist.
@@ -125,7 +125,14 @@ A message with more documents than **Documents per message** is refused with 400
 
 ## Unreadable documents
 
-A scan or a PDF with only images, a PDF with a password, a damaged file, a file with no text, a text file where more than 1% of the characters are not valid UTF-8, or a file that the service cannot read within 30 seconds is unreadable. Its `readable` is `false`. The user can still send it. The model then reads this note instead of the text: `[no text could be extracted from this document: it may be a scan, password-protected, damaged, or too slow to parse]`.
+A scan or a PDF with only images, a PDF with a password, a damaged file, a file with no text, a text file where more than 1% of the characters the service reads are not valid UTF-8, or a PDF or Office file that the service cannot read within 30 seconds is unreadable. Its `readable` is `false`. The user can still send it. The model then reads this note instead of the text: `[no text could be extracted from this document: it may be a scan, password-protected, damaged, or too slow to parse]`.
+
+## Read time
+
+- The service reads a plain text file in its own process, at once: a few milliseconds, even for a large file. A text file never waits for a reader.
+- The service reads a PDF or an Office file in a child process of its own. A 5-page PDF takes about half a second to read. The service runs one reader for each CPU of its machine but one, between 2 and 6, while its readers take at most half of its memory. It reads one PDF or Office file of a user at a time.
+- When every reader is busy, the file waits for one. The 30 seconds of a read start when the file gets its reader, so the upload can take longer. The service logs how long each read waited and took, never the file's name.
+- To read a PDF faster, you can extract its text in the browser and upload it as a `.txt` file. The model then reads one block of text, without the page labels.
 
 ## What the reader keeps and leaves out
 

@@ -22,7 +22,7 @@ if (config.silent) {
 } else {
   const service = await startService(config);
   close = service.close;
-  logEvent({ event: "listening", url: service.url });
+  logEvent({ event: "listening", url: service.url, documentReaders: String(service.documentReaders) });
 }
 
 async function stop(): Promise<void> {

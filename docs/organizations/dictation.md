@@ -57,6 +57,7 @@ const dictate = async () => {
 | `clipTooLong` | Over 2 minutes |
 | `dictationInProgress` | Another clip of the same End User is being transcribed |
 | `busy` | Try again at `retryAt` |
+| `organizationNotLinked` | The Organization is not linked to the Console. See [Members and passkeys](members.md#link-the-console-to-an-organization-made-with-the-command-line) |
 | `invalidClip`, `dictationUnavailable`, `failed` | The clip could not be transcribed. The End User can try again or type |
 
 ## Good to know

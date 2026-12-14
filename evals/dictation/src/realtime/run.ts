@@ -7,7 +7,7 @@ import type { ExtraManifest } from "./extraDataset.js";
 import type { Clock } from "./pcm.js";
 import { pacedChunks, pcmBytesPerSecond, pcmChunks } from "./pcm.js";
 import type { RealtimePreregistration } from "./preregistration.js";
-import { RealtimeError, roundedOrNull, runSession } from "./protocol.js";
+import { RealtimeError, roundedOrNull, runSession, withDeadline } from "./protocol.js";
 import type { RealtimeErrorKind } from "./protocol.js";
 import type { RealtimeRunError, RealtimeSample } from "./summary.js";
 import type { TinfoilConnection } from "./tinfoil.js";
@@ -73,7 +73,7 @@ export async function runRealtime(options: RealtimeRunOptions): Promise<{ sample
       const { pcm, sha256 } = await pcmOf(clip);
       const stats = { maxLagMs: 0 };
       startedAt = new Date().toISOString();
-      const opened = await options.connection.open();
+      const opened = await withDeadline(options.connection.open(), preregistration.sessionMarginMs, `The realtime socket did not open within ${preregistration.sessionMarginMs} ms`);
       const result = await runSession(opened.socket, pacedChunks(pcmChunks(pcm, preregistration.chunkMs), preregistration.chunkMs, clock, stats), {
         model: preregistration.model,
         timeoutMs: (pcm.length / pcmBytesPerSecond) * 1000 + preregistration.sessionMarginMs,

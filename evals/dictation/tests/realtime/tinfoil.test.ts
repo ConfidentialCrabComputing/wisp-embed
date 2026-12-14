@@ -129,6 +129,23 @@ describe("the Tinfoil connection", () => {
     expect(mocks.createRealtimeWebSocket.mock.calls[0]?.[1]).toEqual({ model: "voxtral-mini-4b-realtime" });
   });
 
+  it("refuses a socket when the router changed since the run started", async () => {
+    const ws = new FakeWs();
+    const changed = { ...report, verified_facts: { ...report.verified_facts, code_digest: "e".repeat(64) } };
+    let calls = 0;
+    mocks.routerCreate.mockResolvedValue({ currentVerification: () => {
+      calls += 1;
+      if (calls > 1) {
+        return changed;
+      }
+      return report;
+    }, reverify: async () => report, close: async () => undefined });
+    mocks.createRealtimeWebSocket.mockResolvedValue(Object.assign(new EventEmitter(), { socket: ws }));
+    const connection = await connectTinfoil(settings);
+    await expect(connection.open()).rejects.toMatchObject({ kind: "verification" });
+    expect(ws.closedWith).toBe(1000);
+  });
+
   it("classifies a socket that fails to open", async () => {
     mocks.routerCreate.mockResolvedValue({ currentVerification: () => report, reverify: async () => report, close: async () => undefined });
     mocks.createRealtimeWebSocket.mockRejectedValue(new mocks.AttestationError("certificate changed"));

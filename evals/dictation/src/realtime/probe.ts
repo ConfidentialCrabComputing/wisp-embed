@@ -47,13 +47,27 @@ async function sendAudio(session: Observed, pcm: Buffer, settings: ProbeSettings
   }
 }
 
+function failedSessionID(error: unknown): string | null {
+  if (error instanceof RealtimeError) {
+    return error.sessionID;
+  }
+  return null;
+}
+
+async function* counted(chunks: AsyncIterable<Buffer>, sent: { chunks: number }): AsyncGenerator<Buffer> {
+  for await (const chunk of chunks) {
+    sent.chunks += 1;
+    yield chunk;
+  }
+}
+
 async function scenario(name: string, expectation: string, body: () => Promise<Omit<ScenarioResult, "name" | "expectation" | "startedAt" | "endedAt">>): Promise<ScenarioResult> {
   const startedAt = new Date().toISOString();
   let result: Omit<ScenarioResult, "name" | "expectation" | "startedAt" | "endedAt">;
   try {
     result = await body();
   } catch (error) {
-    result = { outcome: "unexpected", sessionID: null, events: {}, close: null, detail: `threw ${String(error)}` };
+    result = { outcome: "unexpected", sessionID: failedSessionID(error), events: {}, close: null, detail: `threw ${String(error)}` };
   }
   return { name, expectation, startedAt, endedAt: new Date().toISOString(), ...result };
 }
@@ -76,9 +90,9 @@ async function manual(connection: TinfoilConnection, settings: ProbeSettings, cl
   }
 }
 
-async function transcribed(connection: TinfoilConnection, dependencies: ProbeDependencies, settings: ProbeSettings, timeoutMs: number) {
+async function transcribed(connection: TinfoilConnection, dependencies: ProbeDependencies, settings: ProbeSettings, timeoutMs: number, sent = { chunks: 0 }) {
   const opened = await connection.open();
-  const result = await runSession(opened.socket, pacedChunks(pcmChunks(dependencies.speech, settings.chunkMs), settings.chunkMs, dependencies.clock), {
+  const result = await runSession(opened.socket, counted(pacedChunks(pcmChunks(dependencies.speech, settings.chunkMs), settings.chunkMs, dependencies.clock), sent), {
     model: settings.model,
     timeoutMs,
     now: dependencies.clock.now,
@@ -116,7 +130,12 @@ export async function runProbe(dependencies: ProbeDependencies, settings: ProbeS
     scenarios.push(
       await scenario("reconnect", "a second session on the same verified router works without verifying again", async () => {
         const first = await transcribed(connection, dependencies, settings, speechMs + settings.timeoutMs);
-        const second = await transcribed(connection, dependencies, settings, speechMs + settings.timeoutMs);
+        let second: Awaited<ReturnType<typeof transcribed>>;
+        try {
+          second = await transcribed(connection, dependencies, settings, speechMs + settings.timeoutMs);
+        } catch (error) {
+          return { outcome: "unexpected", sessionID: `${first.result.sessionID}, ${failedSessionID(error)}`, events: { "transcription.done": 1 }, close: null, detail: `the second session failed: ${String(error)}` };
+        }
         let outcome: ScenarioOutcome = "unexpected";
         if (first.result.text !== "" && second.result.text !== "") {
           outcome = "expected";
@@ -180,11 +199,17 @@ export async function runProbe(dependencies: ProbeDependencies, settings: ProbeS
     scenarios.push(
       await scenario("clientTimeout", "a deadline shorter than the audio ends the session during streaming and closes the socket", async () => {
         const deadlineMs = Math.round(speechMs / 2);
+        const sent = { chunks: 0 };
+        const total = pcmChunks(dependencies.speech, settings.chunkMs).length;
         try {
-          await transcribed(connection, dependencies, settings, deadlineMs);
+          await transcribed(connection, dependencies, settings, deadlineMs, sent);
         } catch (error) {
           if (error instanceof RealtimeError && error.kind === "timeout") {
-            return { outcome: "expected", sessionID: null, events: {}, close: null, detail: `timed out at ${deadlineMs} ms, during streaming` };
+            let outcome: ScenarioOutcome = "unexpected";
+            if (sent.chunks > 0 && sent.chunks < total) {
+              outcome = "expected";
+            }
+            return { outcome, sessionID: error.sessionID, events: {}, close: null, detail: `timed out at ${deadlineMs} ms after ${sent.chunks} of ${total} chunks` };
           }
           throw error;
         }

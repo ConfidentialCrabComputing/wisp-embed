@@ -42,6 +42,9 @@ export function realtimeRun(rules: RealtimePreregistration, preregistrationHash:
       if (language === "ru" && shape.ruRate !== undefined) {
         rate = shape.ruRate;
       }
+      if (language === "en" && rep < (shape.failures ?? 0)) {
+        continue;
+      }
       samples.push(sample({ clipID: `${language}-1`, language, index: rep, errors: Math.round(rate * 100) }));
     }
   }

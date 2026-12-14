@@ -8,7 +8,7 @@ import { WebSocketServer } from "ws";
 import type { RawData, WebSocket } from "ws";
 import { pcmBytesPerSecond } from "../src/realtime/pcm.js";
 import { RealtimeError, roundedOrNull, runSession } from "../src/realtime/protocol.js";
-import type { RealtimeErrorKind } from "../src/realtime/protocol.js";
+import type { RealtimeErrorKind, RealtimeSocket } from "../src/realtime/protocol.js";
 import { loadRealtimePreregistration } from "../src/realtime/preregistration.js";
 import { tinfoilKey } from "../src/realtime/runtime.js";
 import { classifyTinfoilError, connectTinfoil } from "../src/realtime/tinfoil.js";
@@ -123,6 +123,7 @@ export async function startDemoServer(settings: DemoSettings): Promise<DemoServe
 
 function bridge(browser: WebSocket, settings: DemoSettings, state: { active: boolean }): void {
   let queue: AudioQueue | undefined;
+  let upstream: RealtimeSocket | undefined;
   let bytes = 0;
   const reply = (message: object) => {
     if (browser.readyState === browser.OPEN) {
@@ -144,6 +145,7 @@ function bridge(browser: WebSocket, settings: DemoSettings, state: { active: boo
         opened.socket.close();
         return;
       }
+      upstream = opened.socket;
       const result = await runSession(opened.socket, audio, {
         model: settings.model,
         timeoutMs: settings.maxSessionSeconds * 1000 + settings.sessionMarginMs,
@@ -160,6 +162,7 @@ function bridge(browser: WebSocket, settings: DemoSettings, state: { active: boo
       }
       reply({ type: "error", kind });
     } finally {
+      upstream = undefined;
       audio.end();
       state.active = false;
       queue = undefined;
@@ -186,8 +189,12 @@ function bridge(browser: WebSocket, settings: DemoSettings, state: { active: boo
       queue?.end();
     }
   });
-  browser.on("close", () => queue?.end());
-  browser.on("error", () => queue?.end());
+  const leave = () => {
+    queue?.end();
+    upstream?.close();
+  };
+  browser.on("close", leave);
+  browser.on("error", leave);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

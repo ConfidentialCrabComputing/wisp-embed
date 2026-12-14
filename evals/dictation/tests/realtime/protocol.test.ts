@@ -70,6 +70,21 @@ describe("runSession", () => {
     }
   });
 
+  it("refuses a done that arrives before the final commit, even if the server then closes", async () => {
+    async function* stalled() {
+      yield Buffer.alloc(8000);
+      await new Promise(() => undefined);
+    }
+    const socket = fakeSocket("hello", "silent");
+    const running = runSession(socket, stalled(), { model: "voxtral", timeoutMs: 2000, now: instantClock.now }).catch((thrown: unknown) => thrown);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    socket.emit({ type: "transcription.done", text: "early" });
+    socket.serverClose(1000);
+    const error = (await running) as RealtimeError;
+    expect(error.kind).toBe("upstreamError");
+    expect(error.message).toContain("before the final commit");
+  });
+
   it("reports a close before done as upstreamClosed", async () => {
     expect((await failure("closeEarly")).kind).toBe("upstreamClosed");
   });

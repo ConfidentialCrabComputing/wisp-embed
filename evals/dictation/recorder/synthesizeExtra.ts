@@ -66,7 +66,7 @@ async function main(): Promise<void> {
       writeFileSync(file, wavFile(await speech(spec, apiKey), extraSampleRate));
     }
     clips.push(clipOf(spec, file));
-    const pending = kept.filter((clip) => !clips.some((done) => done.clipID === clip.clipID));
+    const pending = kept.filter((clip) => extraSpecs.some((current) => current.clipID === clip.clipID) && !clips.some((done) => done.clipID === clip.clipID));
     writeFileSync(manifestFile, JSON.stringify(extraManifestSchema.parse({ version: 1, clips: [...clips, ...pending] }), null, 2) + "\n");
   }
   console.log(`Synthesized ${clips.length} clips into ${directory}`);

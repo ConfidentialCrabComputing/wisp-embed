@@ -102,8 +102,9 @@ export async function connectTinfoil(settings: TinfoilSettings): Promise<Tinfoil
   const verifyMs = settings.now() - startedAt;
   const client = new OpenAIClient(router, { apiKey: settings.apiKey, maxRetries: 0 });
   const current = () => redactedVerification(router.currentVerification());
+  const initial = current();
   return {
-    verification: current(),
+    verification: initial,
     verifyMs,
     open: async () => {
       const invokedAt = settings.now();
@@ -112,6 +113,11 @@ export async function connectTinfoil(settings: TinfoilSettings): Promise<Tinfoil
       });
       session.on("error", () => undefined);
       const ws = session.socket;
+      const now = current();
+      if (now.codeDigest !== initial.codeDigest) {
+        ws.close(1000);
+        throw new RealtimeError("verification", `The router changed from ${initial.codeDigest} to ${now.codeDigest} during the run`);
+      }
       const openedAt = new Promise<number>((resolve, reject) => {
         ws.once("open", () => resolve(settings.now()));
         ws.once("close", () => reject(new Error("closed before open")));

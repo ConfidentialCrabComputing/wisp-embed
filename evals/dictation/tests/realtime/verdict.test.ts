@@ -1,3 +1,4 @@
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadRealtimePreregistration } from "../../src/realtime/preregistration.js";
@@ -32,6 +33,33 @@ describe("the realtime verdict", () => {
 
   it("treats failed latency sessions as failures, not as a missing run", () => {
     expect(decideRealtime(realtimeRun(rules, hash, { latencySamples: 18, latencyFailures: 2 }), whisperRun(), rules, hash)).toMatchObject({ outcome: "another spike", reasons: ["2 failed sessions, over 1"] });
+  });
+
+  it("scores Whisper only on the clips Voxtral answered", () => {
+    const comparator = whisperRun();
+    const file = path.join(comparator, "samples.jsonl");
+    const lines = readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { kind: string; clipID: string; rep: number; errors: number });
+    const hardest = lines.find((line) => line.kind === "accuracy" && line.clipID === "en-1" && line.rep === 0);
+    if (hardest) {
+      hardest.errors = 100;
+    }
+    writeFileSync(file, lines.map((line) => JSON.stringify(line)).join("\n") + "\n");
+    const verdict = decideRealtime(realtimeRun(rules, hash, { failures: 1 }), comparator, rules, hash);
+    expect(verdict.languages.find((check) => check.language === "en")?.comparator).toBeCloseTo(0.08);
+  });
+
+  it("refuses duplicated or misplaced sessions", () => {
+    const duplicated = realtimeRun(rules, hash);
+    const samplesFile = path.join(duplicated, "samples.jsonl");
+    const first = readFileSync(samplesFile, "utf8").split("\n")[0];
+    appendFileSync(samplesFile, `${first}\n`);
+    expect(decideRealtime(duplicated, whisperRun(), rules, hash).reasons).toContain("the realtime run recorded 1 sessions twice");
+    const misplaced = realtimeRun(rules, hash);
+    const misplacedFile = path.join(misplaced, "samples.jsonl");
+    const rows = readFileSync(misplacedFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { kind: string; index: number });
+    const latency = rows.find((row) => row.kind === "latency");
+    writeFileSync(misplacedFile, [...rows.slice(1), { ...latency, index: 99 }].map((row) => JSON.stringify(row)).join("\n") + "\n");
+    expect(decideRealtime(misplaced, whisperRun(), rules, hash).reasons).toContain("the realtime run has 17 of 18 accuracy sessions");
   });
 
   it("never lets out-of-coverage failures decide", () => {

@@ -101,6 +101,8 @@ export async function runSession(socket: RealtimeSocket, audio: AsyncIterable<Bu
   let firstAudioAt: number | undefined;
   let firstDeltaAt: number | undefined;
   let deltas = 0;
+  let finalSent = false;
+  let doneReceived = false;
   const fail = (error: RealtimeError) => {
     if (failure) {
       return;
@@ -132,7 +134,11 @@ export async function runSession(socket: RealtimeSocket, audio: AsyncIterable<Bu
           options.onDelta?.(delta);
         }
       }
+      if (type === "transcription.done" && !finalSent) {
+        throw new RealtimeError("upstreamError", "transcription.done arrived before the final commit");
+      }
       if (type === "transcription.done") {
+        doneReceived = true;
         done.resolve(parsed(doneSchema, event, type));
       }
       if (type === "error") {
@@ -146,7 +152,11 @@ export async function runSession(socket: RealtimeSocket, audio: AsyncIterable<Bu
       throw error;
     }
   });
-  socket.onClose((code, reason) => fail(new RealtimeError("upstreamClosed", `The socket closed (${code} ${reason}) before transcription.done`)));
+  socket.onClose((code, reason) => {
+    if (!doneReceived) {
+      fail(new RealtimeError("upstreamClosed", `The socket closed (${code} ${reason}) before transcription.done`));
+    }
+  });
   socket.onError((error) => fail(new RealtimeError(options.classifyError?.(error) ?? "network", error.message)));
   const deadline = setTimeout(() => fail(new RealtimeError("timeout", `No transcription.done within ${options.timeoutMs} ms`)), options.timeoutMs);
   const iterator = audio[Symbol.asyncIterator]();
@@ -164,6 +174,7 @@ export async function runSession(socket: RealtimeSocket, audio: AsyncIterable<Bu
     }
     const finalAt = options.now();
     socket.send(JSON.stringify({ type: "input_audio_buffer.commit", final: true }));
+    finalSent = true;
     const finished = await done.promise;
     const doneAt = options.now();
     let firstDeltaMs: number | null = null;
@@ -190,4 +201,16 @@ export function roundedOrNull(milliseconds: number | null): number | null {
     return null;
   }
   return Math.round(milliseconds);
+}
+
+export async function withDeadline<T>(work: Promise<T>, milliseconds: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new RealtimeError("timeout", message)), milliseconds);
+  });
+  try {
+    return await Promise.race([work, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
 }

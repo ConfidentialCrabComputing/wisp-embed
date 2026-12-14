@@ -105,7 +105,10 @@ async function start() {
       finish();
       stopAudio(current);
       text.textContent = message.text;
-      status.textContent = "Final text " + message.endToDoneMs + " ms after you stopped; first words " + message.firstDeltaMs + " ms after the audio started.";
+      status.textContent = "Final text " + message.endToDoneMs + " ms after you stopped.";
+      if (message.firstDeltaMs !== null) {
+        status.textContent += " First words " + message.firstDeltaMs + " ms after the audio started.";
+      }
       socket.close();
     }
     if (message.type === "error") {

@@ -100,11 +100,16 @@ export function decideRealtime(realtimeDirectory: string, comparatorDirectory: s
   const errors = lines(path.join(realtimeDirectory, "errors.jsonl"), realtimeErrorSchema);
   const comparatorSamples = lines(path.join(comparatorDirectory, "samples.jsonl"), kindSchema).filter((line) => line.kind === "accuracy").map((line) => comparatorSampleSchema.parse(line));
   const summary = summarizeRealtime(samples, errors, manifest.reps, manifest.planned, rules.bands);
-  const comparatorRate = (language: string) => spread(Array.from({ length: comparator.reps }, (_, rep) => pooledRate(comparatorSamples.filter((sample) => sample.rep === rep && sample.language === language)))).mean;
+  const answered = new Set(samples.filter((sample) => sample.kind === "accuracy").map((sample) => `${sample.index}\0${sample.clipID}`));
+  const comparatorRate = (language: string) => spread(Array.from({ length: comparator.reps }, (_, rep) => pooledRate(comparatorSamples.filter((sample) => sample.rep === rep && sample.language === language && answered.has(`${rep}\0${sample.clipID}`))))).mean;
   const reasons: string[] = [];
-  const recorded = [...samples, ...errors].filter((item) => item.kind !== "warmup").length;
-  if (recorded !== manifest.planned) {
-    reasons.push(`the realtime run recorded ${recorded} of its ${manifest.planned} planned sessions`);
+  const rows = [...samples, ...errors].filter((item) => item.kind !== "warmup");
+  const rowKeys = new Set(rows.map((item) => `${item.kind}\0${item.index}\0${item.clipID}`));
+  if (rowKeys.size !== rows.length) {
+    reasons.push(`the realtime run recorded ${rows.length - rowKeys.size} sessions twice`);
+  }
+  if (rowKeys.size !== manifest.planned) {
+    reasons.push(`the realtime run recorded ${rowKeys.size} of its ${manifest.planned} planned sessions`);
   }
   const accuracyClipIDs = new Set([...samples, ...errors, ...comparatorSamples].filter((item) => item.kind === "accuracy").map((item) => item.clipID));
   const comparatorCovered = new Set(comparatorSamples.filter((sample) => sample.rep < rules.reps && accuracyClipIDs.has(sample.clipID)).map((sample) => `${sample.rep}\0${sample.clipID}`));
@@ -114,6 +119,10 @@ export function decideRealtime(realtimeDirectory: string, comparatorDirectory: s
   }
   if (comparatorCovered.size < comparatorExpected) {
     reasons.push(`the comparator run has ${comparatorCovered.size} of ${comparatorExpected} accuracy samples, so its rates are not comparable`);
+  }
+  const realtimeCovered = new Set(rows.filter((item) => item.kind === "accuracy" && item.index < rules.reps && accuracyClipIDs.has(item.clipID)).map((item) => `${item.index}\0${item.clipID}`));
+  if (realtimeCovered.size < comparatorExpected) {
+    reasons.push(`the realtime run has ${realtimeCovered.size} of ${comparatorExpected} accuracy sessions`);
   }
   if (comparator.model !== rules.comparator) {
     reasons.push(`the comparator run is ${comparator.model}, not ${rules.comparator}`);

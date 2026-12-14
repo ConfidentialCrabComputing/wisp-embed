@@ -74,16 +74,25 @@ describe("the connection probe", () => {
     expect(report.scenarios.find((scenario) => scenario.name === "reconnect")?.outcome).toBe("unexpected");
   });
 
+  it("keeps the session ID of a scenario that fails", async () => {
+    const probe = dependencies(["closeEarly"]);
+    const report = await runProbe(probe, settings);
+    const success = report.scenarios.find((scenario) => scenario.name === "success");
+    expect(success?.outcome).toBe("unexpected");
+    expect(success?.sessionID).toMatch(/^sess-/);
+  });
+
   it("records a timeout during streaming as expected, and a scenario that throws as unexpected", async () => {
     const slowClock = { now: () => performance.now(), sleep: (milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds)) };
     const probe = dependencies(["transcribe", "transcribe", "transcribe", "transcribe", "transcribe", "silent", "transcribe", "transcribe"], {
       clock: slowClock,
-      speech: Buffer.alloc(16000),
+      speech: Buffer.alloc(32000),
       verifyWithWrongPin: async () => undefined,
     });
     const report = await runProbe(probe, settings);
     const byName = Object.fromEntries(report.scenarios.map((scenario) => [scenario.name, scenario]));
     expect(byName.clientTimeout?.outcome).toBe("expected");
+    expect(byName.clientTimeout?.detail).toMatch(/after [1-3] of 4 chunks/);
     expect(byName.attestationRefused?.outcome).toBe("unexpected");
   });
 

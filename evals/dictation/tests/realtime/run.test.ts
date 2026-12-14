@@ -92,6 +92,14 @@ it("decodes an out-of-coverage clip apart from a base clip with the same ID", as
   expect(decoded.sort()).toEqual(["fr-1-eric.webm", "vi-1-lily.wav"]);
 });
 
+it("records a socket that never opens as a timeout", async () => {
+  const errors: RealtimeRunError[] = [];
+  const onlyFrench = { ...base, latencyClipIDs: [], clips: base.clips.filter((clip) => clip.clipID === "fr-1-eric.webm") };
+  const stalled = fakeConnection(() => fakeSocket("x"), { open: () => new Promise(() => undefined) });
+  await runRealtime({ base: onlyFrench, baseDirectory: dataDirectory, connection: stalled, decode: async () => Buffer.alloc(8000), classifyError: classifyTinfoilError, preregistration: { ...rules, reps: 1, latencyRuns: 0, sessionMarginMs: 20 }, clock: instantClock, onSample: () => undefined, onError: (error) => errors.push(error) });
+  expect(errors.map((error) => error.errorKind)).toEqual(["timeout"]);
+});
+
 describe("the realtime summary", () => {
   const sample = (overrides: Partial<RealtimeSample>): RealtimeSample => ({
     kind: "accuracy", clipID: "c", language: "en", container: "webm", index: 0, reference: "a b", text: "a b", normalizedReference: "a b", normalizedHypothesis: "a b",

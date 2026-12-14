@@ -112,6 +112,23 @@ describe("the realtime demo server", () => {
     expect(connection.sockets[0]?.sent).toEqual([]);
   });
 
+  it("frees the slot when a tab leaves during dictation", async () => {
+    const { connection, origin, ws } = await start("silent");
+    const first = await browser(ws, origin);
+    first.socket.send(JSON.stringify({ type: "start" }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    first.socket.send(Buffer.alloc(8000));
+    first.socket.close();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(connection.sockets[0]?.closedByClient).toBe(true);
+    const second = await browser(ws, origin);
+    second.socket.send(JSON.stringify({ type: "start" }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(second.messages).toEqual([]);
+    expect(connection.sockets).toHaveLength(2);
+    second.socket.close();
+  });
+
   it("ends the audio at the session limit", async () => {
     const { connection, origin, ws } = await start();
     const client = await browser(ws, origin);

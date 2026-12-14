@@ -62,6 +62,7 @@ describe("the realtime run", () => {
     expect(result.samples.filter((sample) => sample.kind === "latency")).toHaveLength(4);
     expect(result.samples.find((sample) => sample.kind === "extra")?.container).toBe("wav");
     expect(errors).toEqual([]);
+    expect(result.samples.every((sample) => !Number.isNaN(Date.parse(sample.startedAt)) && sample.startedAt <= sample.endedAt)).toBe(true);
     expect(extraDatasetHash(extra.manifest, extra.directory)).toMatch(/^[0-9a-f]{64}$/);
   });
 
@@ -72,16 +73,29 @@ describe("the realtime run", () => {
     await runRealtime({ base: onlyFrench, baseDirectory: dataDirectory, connection, decode: async () => Buffer.alloc(8000), classifyError: classifyTinfoilError, preregistration: { ...rules, latencyRuns: 1 }, clock: instantClock, onSample: () => undefined, onError: (error) => errors.push(error) });
     expect(connection.sockets).toHaveLength(1 + 2 * 2);
     expect(errors.map((error) => error.errorKind)).toEqual(Array(5).fill("upstreamError"));
+    expect(errors.every((error) => error.sessionID?.startsWith("sess-") && error.startedAt <= error.endedAt)).toBe(true);
     const harness: RealtimeRunError[] = [];
     await runRealtime({ base: onlyFrench, baseDirectory: dataDirectory, connection, decode: async () => Promise.reject(new Error("no ffmpeg")), classifyError: classifyTinfoilError, preregistration: { ...rules, latencyRuns: 1 }, clock: instantClock, onSample: () => undefined, onError: (error) => harness.push(error) });
     expect(harness[0]?.errorKind).toBe("harness");
   });
 });
 
+it("decodes an out-of-coverage clip apart from a base clip with the same ID", async () => {
+  const extra = extraSet();
+  const onlyFrench = { ...base, latencyClipIDs: [], clips: base.clips.filter((clip) => clip.clipID === "fr-1-eric.webm") };
+  const clash = { ...extra, manifest: { ...extra.manifest, clips: extra.manifest.clips.map((clip) => ({ ...clip, clipID: "fr-1-eric.webm" })) } };
+  const decoded: string[] = [];
+  await runRealtime({ base: onlyFrench, baseDirectory: dataDirectory, extra: clash, connection: fakeConnection(() => fakeSocket("x")), decode: async (file) => {
+    decoded.push(path.basename(file));
+    return Buffer.alloc(8000);
+  }, classifyError: classifyTinfoilError, preregistration: { ...rules, latencyRuns: 0 }, clock: instantClock, onSample: () => undefined, onError: () => undefined });
+  expect(decoded.sort()).toEqual(["fr-1-eric.webm", "vi-1-lily.wav"]);
+});
+
 describe("the realtime summary", () => {
   const sample = (overrides: Partial<RealtimeSample>): RealtimeSample => ({
     kind: "accuracy", clipID: "c", language: "en", container: "webm", index: 0, reference: "a b", text: "a b", normalizedReference: "a b", normalizedHypothesis: "a b",
-    errors: 0, referenceLength: 2, errorRate: 0, hallucinated: false, sessionID: "s", openMs: 1, connectMs: 600, firstDeltaMs: 900, endToDoneMs: 500, wallMs: 4000, maxLagMs: 1, deltas: 2, usage: null, pcmSha256: "h", ...overrides,
+    errors: 0, referenceLength: 2, errorRate: 0, hallucinated: false, sessionID: "s", startedAt: "2026-12-14T00:00:00.000Z", endedAt: "2026-12-14T00:00:04.000Z", openMs: 1, connectMs: 600, firstDeltaMs: 900, endToDoneMs: 500, wallMs: 4000, maxLagMs: 1, deltas: 2, usage: null, pcmSha256: "h", ...overrides,
   });
 
   it("bands out-of-coverage transcripts by their rate", () => {
@@ -104,9 +118,9 @@ describe("the realtime summary", () => {
         sample({ kind: "extra", language: "pl", errors: 3, errorRate: 1.5, normalizedHypothesis: "x" }),
       ],
       [
-        { clipID: "c", kind: "warmup", index: -1, errorKind: "timeout", message: "" },
-        { clipID: "c", kind: "accuracy", index: 0, errorKind: "upstreamClosed", message: "" },
-        { clipID: "pl-1", kind: "extra", index: 0, errorKind: "timeout", message: "" },
+        { clipID: "c", kind: "warmup", index: -1, errorKind: "timeout", message: "", sessionID: null, startedAt: "2026-12-14T00:00:00.000Z", endedAt: "2026-12-14T00:00:01.000Z" },
+        { clipID: "c", kind: "accuracy", index: 0, errorKind: "upstreamClosed", message: "", sessionID: null, startedAt: "2026-12-14T00:00:00.000Z", endedAt: "2026-12-14T00:00:01.000Z" },
+        { clipID: "pl-1", kind: "extra", index: 0, errorKind: "timeout", message: "", sessionID: null, startedAt: "2026-12-14T00:00:00.000Z", endedAt: "2026-12-14T00:00:01.000Z" },
       ],
       1,
       20,

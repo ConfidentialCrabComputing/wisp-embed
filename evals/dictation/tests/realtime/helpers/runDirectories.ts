@@ -17,6 +17,7 @@ export interface RunShape {
   datasetHash?: string;
   latencySamples?: number;
   unrecorded?: number;
+  latencyFailures?: number;
 }
 
 function jsonl(items: object[]): string {
@@ -32,7 +33,7 @@ export function realtimeRun(rules: RealtimePreregistration, preregistrationHash:
   };
   const sample = (overrides: Partial<RealtimeSample>): RealtimeSample => ({
     kind: "accuracy", clipID: "c", language: "en", container: "webm", index: 0, reference: "r", text: "t", normalizedReference: "r", normalizedHypothesis: "t",
-    errors: 0, referenceLength: 100, errorRate: 0, hallucinated: false, sessionID: "s", openMs: 600, connectMs: 650, firstDeltaMs: 1000, endToDoneMs: 500, wallMs: 4000, maxLagMs: 1, deltas: 3, usage: null, pcmSha256: "p", ...overrides,
+    errors: 0, referenceLength: 100, errorRate: 0, hallucinated: false, sessionID: "s", startedAt: "2026-12-14T00:00:00.000Z", endedAt: "2026-12-14T00:00:04.000Z", openMs: 600, connectMs: 650, firstDeltaMs: 1000, endToDoneMs: 500, wallMs: 4000, maxLagMs: 1, deltas: 3, usage: null, pcmSha256: "p", ...overrides,
   });
   const samples: RealtimeSample[] = [];
   for (let rep = 0; rep < rules.reps; rep += 1) {
@@ -48,8 +49,9 @@ export function realtimeRun(rules: RealtimePreregistration, preregistrationHash:
     samples.push(sample({ kind: "latency", index: run, endToDoneMs: shape.endToDoneMs ?? 500 }));
   }
   const errors: RealtimeRunError[] = [
-    ...Array.from({ length: shape.failures ?? 0 }, (_, index): RealtimeRunError => ({ clipID: "en-1", kind: "accuracy", index, errorKind: "timeout", message: "" })),
-    ...Array.from({ length: shape.extraFailures ?? 0 }, (_, index): RealtimeRunError => ({ clipID: "vi-1", kind: "extra", index, errorKind: "timeout", message: "" })),
+    ...Array.from({ length: shape.failures ?? 0 }, (_, index): RealtimeRunError => ({ clipID: "en-1", kind: "accuracy", index, errorKind: "timeout", message: "", sessionID: null, startedAt: "2026-12-14T00:00:00.000Z", endedAt: "2026-12-14T00:00:01.000Z" })),
+    ...Array.from({ length: shape.latencyFailures ?? 0 }, (_, index): RealtimeRunError => ({ clipID: "en-latency.webm", kind: "latency", index, errorKind: "timeout", message: "", sessionID: null, startedAt: "2026-12-14T00:00:00.000Z", endedAt: "2026-12-14T00:00:01.000Z" })),
+    ...Array.from({ length: shape.extraFailures ?? 0 }, (_, index): RealtimeRunError => ({ clipID: "vi-1", kind: "extra", index, errorKind: "timeout", message: "", sessionID: null, startedAt: "2026-12-14T00:00:00.000Z", endedAt: "2026-12-14T00:00:01.000Z" })),
   ];
   const planned = samples.length + errors.length + (shape.unrecorded ?? 0);
   writeFileSync(path.join(directory, "manifest.json"), JSON.stringify({ ...manifest, planned, baseDatasetHash: shape.datasetHash ?? "base" }));

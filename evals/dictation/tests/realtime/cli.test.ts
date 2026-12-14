@@ -6,7 +6,7 @@ import { main } from "../../src/realtime/cli.js";
 import type { RealtimeContext } from "../../src/realtime/cli.js";
 import { loadRealtimePreregistration } from "../../src/realtime/preregistration.js";
 import { RealtimeError } from "../../src/realtime/protocol.js";
-import { fakeConnection, fakeSocket, instantClock } from "./helpers/fakeRealtime.js";
+import { fakeConnection, fakeSocket, instantClock, verification } from "./helpers/fakeRealtime.js";
 import { realtimeRun, whisperRun } from "./helpers/runDirectories.js";
 
 const packageRoot = path.join(import.meta.dirname, "..", "..");
@@ -99,6 +99,24 @@ describe("the realtime CLI", () => {
     } });
     expect(await main(["probe", "--out", directory], cli)).toBe(2);
     expect(existsSync(directory)).toBe(false);
+  });
+
+  it("tests the wrong pin on the default router host when verification names no host", async () => {
+    const hosts: string[] = [];
+    const cli = context({
+      connect: async (_apiKey, _model, routerRepo) => {
+        if (routerRepo.endsWith("-not-this-one")) {
+          throw new RealtimeError("verification", "rejected");
+        }
+        return fakeConnection(() => fakeSocket("Create a payment link.", "idleClose"), { verification: { ...verification, host: "unknown" } });
+      },
+      verifyWithPin: async (host) => {
+        hosts.push(host);
+        throw new Error("attestation error");
+      },
+    });
+    expect(await main(["probe", "--out", out()], cli)).toBe(0);
+    expect(hosts).toEqual(["inference.tinfoil.sh"]);
   });
 
   it("refuses a run from uncommitted code", async () => {

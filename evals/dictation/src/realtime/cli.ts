@@ -74,7 +74,9 @@ async function probe(argv: string[], context: RealtimeContext): Promise<number> 
     {
       connect: async (routerRepo) => {
         const connection = await context.connect(apiKey, preregistration.model, routerRepo);
-        host = connection.verification.host;
+        if (connection.verification.host !== "unknown") {
+          host = connection.verification.host;
+        }
         return connection;
       },
       verifyWithWrongPin: () => context.verifyWithPin(host, `${preregistration.routerRepo}-not-this-one`),

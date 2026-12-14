@@ -140,6 +140,10 @@ function bridge(browser: WebSocket, settings: DemoSettings, state: { active: boo
     bytes = 0;
     try {
       const opened = await settings.connection.open();
+      if (browser.readyState !== browser.OPEN) {
+        opened.socket.close();
+        return;
+      }
       const result = await runSession(opened.socket, audio, {
         model: settings.model,
         timeoutMs: settings.maxSessionSeconds * 1000 + settings.sessionMarginMs,
@@ -164,7 +168,7 @@ function bridge(browser: WebSocket, settings: DemoSettings, state: { active: boo
   browser.on("message", (data: RawData, isBinary: boolean) => {
     if (isBinary) {
       const chunk = Buffer.from(data as Buffer);
-      if (!queue || chunk.length === 0 || chunk.length % 2 !== 0 || chunk.length > maxChunkBytes) {
+      if (!queue || chunk.length === 0 || chunk.length % 2 !== 0) {
         return;
       }
       bytes += chunk.length;
@@ -183,6 +187,7 @@ function bridge(browser: WebSocket, settings: DemoSettings, state: { active: boo
     }
   });
   browser.on("close", () => queue?.end());
+  browser.on("error", () => queue?.end());
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

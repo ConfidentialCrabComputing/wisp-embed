@@ -87,6 +87,31 @@ describe("the realtime demo server", () => {
     client.socket.close();
   });
 
+  it("survives a frame over the size limit", async () => {
+    const { url, origin, ws } = await start();
+    const client = await browser(ws, origin);
+    const closed = new Promise<number>((resolve) => client.socket.once("close", (code) => resolve(code)));
+    client.socket.send(Buffer.alloc(40000));
+    expect(await closed).toBe(1009);
+    expect((await fetch(url)).status).toBe(200);
+  });
+
+  it("closes the upstream socket when the tab leaves before it opens", async () => {
+    const connection = fakeConnection(() => fakeSocket("never"));
+    const slow = { ...connection, open: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return connection.open();
+    } };
+    demo = await startDemoServer({ port: 0, token: "secret", model: "voxtral", connection: slow, classifyError: classifyTinfoilError, now: () => performance.now(), sessionMarginMs: 1000, maxSessionSeconds });
+    const url = new URL(demo.url);
+    const client = await browser(`ws://${url.host}/ws?token=secret`, url.origin);
+    client.socket.send(JSON.stringify({ type: "start" }));
+    client.socket.close();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(connection.sockets[0]?.closedByClient).toBe(true);
+    expect(connection.sockets[0]?.sent).toEqual([]);
+  });
+
   it("ends the audio at the session limit", async () => {
     const { connection, origin, ws } = await start();
     const client = await browser(ws, origin);

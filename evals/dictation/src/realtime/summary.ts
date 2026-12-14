@@ -18,6 +18,8 @@ export const realtimeSampleSchema = z.object({
   errorRate: z.number().nonnegative().nullable(),
   hallucinated: z.boolean(),
   sessionID: z.string(),
+  startedAt: z.string(),
+  endedAt: z.string(),
   openMs: z.number().nonnegative(),
   connectMs: z.number().nonnegative(),
   firstDeltaMs: z.number().nullable(),
@@ -35,6 +37,9 @@ export const realtimeErrorSchema = z.object({
   index: z.number().int(),
   errorKind: z.string(),
   message: z.string(),
+  sessionID: z.string().nullable(),
+  startedAt: z.string(),
+  endedAt: z.string(),
 });
 
 export type RealtimeSample = z.infer<typeof realtimeSampleSchema>;
@@ -82,7 +87,7 @@ export function summarizeRealtime(samples: RealtimeSample[], errors: RealtimeRun
   const hallucinated = controls.filter((sample) => sample.hallucinated);
   const latencyRuns = samples.filter((sample) => sample.kind === "latency");
   const latency = latencyRuns.filter((sample) => sample.normalizedHypothesis !== "");
-  const emptyLatency: RealtimeRunError[] = latencyRuns.filter((sample) => sample.normalizedHypothesis === "").map((sample) => ({ clipID: sample.clipID, kind: "latency", index: sample.index, errorKind: "emptyTranscript", message: "A latency sample returned no text" }));
+  const emptyLatency: RealtimeRunError[] = latencyRuns.filter((sample) => sample.normalizedHypothesis === "").map((sample) => ({ clipID: sample.clipID, kind: "latency", index: sample.index, errorKind: "emptyTranscript", message: "A latency sample returned no text", sessionID: sample.sessionID, startedAt: sample.startedAt, endedAt: sample.endedAt }));
   const extra = samples.filter((sample) => sample.kind === "extra");
   const extraLanguages = [...new Set(extra.map((sample) => sample.language))].sort();
   const decisive = [...errors.filter((error) => error.kind === "accuracy" || error.kind === "latency"), ...emptyLatency];

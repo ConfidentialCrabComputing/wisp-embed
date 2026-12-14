@@ -45,13 +45,19 @@ async function main(): Promise<void> {
   const directory = process.env.DICTATION_VOICES_DIR ?? defaultVoicesDirectory;
   mkdirSync(directory, { recursive: true });
   const manifestFile = path.join(directory, "manifest.json");
+  let kept: ExtraClip[] = [];
   if (existsSync(manifestFile)) {
     const previous = extraManifestSchema.parse(JSON.parse(readFileSync(manifestFile, "utf8")));
-    const kept = previous.clips.filter((clip) => existsSync(path.join(directory, clip.file)));
-    const changed = changedClipIDs(kept, extraSpecs);
-    if (changed.length > 0) {
-      throw new Error(`The phrases of ${changed.join(", ")} changed. Delete their WAV files to synthesize them again.`);
-    }
+    kept = previous.clips.filter((clip) => existsSync(path.join(directory, clip.file)));
+  }
+  const changed = changedClipIDs(kept, extraSpecs);
+  if (changed.length > 0) {
+    throw new Error(`The phrases of ${changed.join(", ")} changed. Delete their WAV files to synthesize them again.`);
+  }
+  const recorded = new Map(kept.map((clip) => [clip.clipID, clip]));
+  const unrecorded = extraSpecs.filter((spec) => !recorded.has(spec.clipID) && existsSync(path.join(directory, `${spec.clipID}.wav`)));
+  if (unrecorded.length > 0) {
+    throw new Error(`${unrecorded.map((spec) => spec.clipID).join(", ")} have no recorded recipe. Delete their WAV files to synthesize them again.`);
   }
   const clips: ExtraClip[] = [];
   for (const spec of extraSpecs) {
@@ -60,8 +66,9 @@ async function main(): Promise<void> {
       writeFileSync(file, wavFile(await speech(spec, apiKey), extraSampleRate));
     }
     clips.push(clipOf(spec, file));
+    const pending = kept.filter((clip) => !clips.some((done) => done.clipID === clip.clipID));
+    writeFileSync(manifestFile, JSON.stringify(extraManifestSchema.parse({ version: 1, clips: [...clips, ...pending] }), null, 2) + "\n");
   }
-  writeFileSync(manifestFile, JSON.stringify(extraManifestSchema.parse({ version: 1, clips }), null, 2) + "\n");
   console.log(`Synthesized ${clips.length} clips into ${directory}`);
 }
 

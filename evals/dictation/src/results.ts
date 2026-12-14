@@ -2,6 +2,9 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path";
 import { z } from "zod";
 import { languages } from "./normalization.js";
+import type { RealtimeRunError, RealtimeSample } from "./realtime/summary.js";
+import type { RealtimeManifest } from "./realtime/verdict.js";
+import type { AccuracySample, LatencySample, RunError } from "./runner.js";
 import { summarySchema } from "./summary.js";
 import type { Summary } from "./summary.js";
 
@@ -77,7 +80,7 @@ export function summaryMarkdown(manifest: RunManifest, summary: Summary): string
   ].join("\n");
 }
 
-export function reserveResults(directory: string, manifest: object): void {
+export function reserveResults(directory: string, manifest: RunManifest | RealtimeManifest): void {
   mkdirSync(path.dirname(directory), { recursive: true });
   try {
     mkdirSync(directory);
@@ -89,11 +92,11 @@ export function reserveResults(directory: string, manifest: object): void {
   writeFileSync(path.join(directory, "errors.jsonl"), "");
 }
 
-export function appendSample(directory: string, sample: object): void {
+export function appendSample(directory: string, sample: AccuracySample | LatencySample | RealtimeSample): void {
   appendFileSync(path.join(directory, "samples.jsonl"), JSON.stringify(sample) + "\n");
 }
 
-export function appendError(directory: string, error: object): void {
+export function appendError(directory: string, error: RunError | RealtimeRunError): void {
   appendFileSync(path.join(directory, "errors.jsonl"), JSON.stringify(error) + "\n");
 }
 

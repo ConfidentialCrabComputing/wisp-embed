@@ -3,6 +3,8 @@ import { z } from "zod";
 export type RealtimeErrorKind = "timeout" | "upstreamClosed" | "upstreamError" | "malformedEvent" | "verification" | "network";
 
 export class RealtimeError extends Error {
+  sessionID: string | null = null;
+
   constructor(
     readonly kind: RealtimeErrorKind,
     message: string,
@@ -91,6 +93,7 @@ function parsed<T>(schema: z.ZodType<T>, event: unknown, type: string): T {
 export async function runSession(socket: RealtimeSocket, audio: AsyncIterable<Buffer>, options: SessionOptions): Promise<SessionResult> {
   const startedAt = options.startedAt ?? options.now();
   const created = deferred<string>();
+  let knownSessionID: string | null = null;
   const done = deferred<Done>();
   const failed = deferred<never>();
   let failure: RealtimeError | undefined;
@@ -118,7 +121,8 @@ export async function runSession(socket: RealtimeSocket, audio: AsyncIterable<Bu
       const type = parsed(eventSchema, event, "realtime").type;
       if (type === "session.created") {
         connectedAt = options.now();
-        created.resolve(parsed(createdSchema, event, type).id);
+        knownSessionID = parsed(createdSchema, event, type).id;
+        created.resolve(knownSessionID);
       }
       if (type === "transcription.delta") {
         const delta = parsed(deltaSchema, event, type).delta;
@@ -174,6 +178,7 @@ export async function runSession(socket: RealtimeSocket, audio: AsyncIterable<Bu
   } finally {
     clearTimeout(deadline);
     if (failure) {
+      failure.sessionID = knownSessionID;
       iterator.return?.().catch(() => undefined);
     }
     socket.close();

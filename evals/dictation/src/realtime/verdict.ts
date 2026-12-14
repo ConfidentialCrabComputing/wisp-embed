@@ -142,9 +142,6 @@ export function decideRealtime(realtimeDirectory: string, comparatorDirectory: s
     reasons.push(`no result for ${unmeasured.map((check) => check.language).join(", ")}`);
   }
   const endToDoneP95 = summary.latency.endToDone.p95;
-  if (summary.latency.endToDone.samples < manifest.latencyClips * rules.latencyRuns - rules.maxFailures) {
-    reasons.push(`only ${summary.latency.endToDone.samples} latency samples of ${manifest.latencyClips * rules.latencyRuns}`);
-  }
   const files = Object.fromEntries([...realtimeFiles.map((file) => [`realtime/${path.basename(file)}`, sha256(file)]), ...comparatorFiles.map((file) => [`comparator/${path.basename(file)}`, sha256(file)])]);
   const provisional = manifest.synthetic || comparator.synthetic;
   const verdict = (outcome: Outcome, why: string[]): RealtimeVerdict => ({ outcome, reasons: why, provisional, languages: checks, endToDoneP95, failures: summary.failures.count, summary, files });

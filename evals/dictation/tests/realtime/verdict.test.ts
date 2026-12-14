@@ -30,6 +30,10 @@ describe("the realtime verdict", () => {
     expect(decideRealtime(realtimeRun(rules, hash, { failures: 2 }), whisperRun(), rules, hash)).toMatchObject({ outcome: "another spike", reasons: ["2 failed sessions, over 1"] });
   });
 
+  it("treats failed latency sessions as failures, not as a missing run", () => {
+    expect(decideRealtime(realtimeRun(rules, hash, { latencySamples: 18, latencyFailures: 2 }), whisperRun(), rules, hash)).toMatchObject({ outcome: "another spike", reasons: ["2 failed sessions, over 1"] });
+  });
+
   it("never lets out-of-coverage failures decide", () => {
     expect(decideRealtime(realtimeRun(rules, hash, { extraFailures: 5 }), whisperRun(), rules, hash).outcome).toBe("proceed to an opt-in implementation");
   });
@@ -43,7 +47,7 @@ describe("the realtime verdict", () => {
     expect(decideRealtime(realtimeRun(rules, hash), whisperRun(0.08, "whisper", 1), rules, hash).reasons).toEqual(["the comparator run has 1 repetitions, not 3", "the comparator run has 6 of 18 accuracy samples, so its rates are not comparable"]);
     expect(decideRealtime(realtimeRun(rules, hash), whisperRun(0.08, "whisper", 5), rules, hash).reasons).toEqual(["the comparator run has 5 repetitions, not 3"]);
     expect(decideRealtime(realtimeRun(rules, hash, { unrecorded: 4 }), whisperRun(), rules, hash).reasons[0]).toMatch(/^the realtime run recorded \d+ of its \d+ planned sessions$/);
-    expect(decideRealtime(realtimeRun(rules, hash, { latencySamples: 5 }), whisperRun(), rules, hash).reasons[0]).toContain("only 5 latency samples");
+    expect(decideRealtime(realtimeRun(rules, hash, { latencySamples: 5, unrecorded: 15 }), whisperRun(), rules, hash).reasons[0]).toMatch(/recorded \d+ of its \d+ planned sessions/);
     const verdict = decideRealtime(realtimeRun(rules, hash), whisperRun(0.08, "voxtral"), rules, hash);
     expect(verdict.outcome).toBe("invalid");
   });

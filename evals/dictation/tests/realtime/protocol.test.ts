@@ -43,9 +43,10 @@ describe("runSession", () => {
     expect(result.connectMs).toBeGreaterThanOrEqual(500);
   });
 
-  it("reports an error event as upstreamError and stops the audio", async () => {
+  it("reports an error event as upstreamError with its session ID, and stops the audio", async () => {
     const error = await failure("errorEvent");
     expect(error.kind).toBe("upstreamError");
+    expect(error.sessionID).toMatch(/^sess-/);
     expect(error.message).toContain("invalid_event");
   });
 

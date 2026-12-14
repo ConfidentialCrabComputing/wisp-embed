@@ -91,7 +91,7 @@ pnpm realtime:demo                        # local page: microphone to Voxtral, 1
 
 The out-of-coverage voices live outside the repository, in `$DICTATION_VOICES_DIR` or `~/Benchmarks/wisp-embed-dictation/voices/out-of-coverage/`, with a `manifest.json` in the format of `src/realtime/extraDataset.ts`. Their hash is stored in the run apart from the base dataset's. They are reported in bands (empty, correct up to 20%, partial, garbage above 50%) and never decide the verdict: review their transcripts by hand for a wrong language or a refusal.
 
-`run` refuses uncommitted code outside `results/`. Each command writes an immutable `results/<label>/` (or `--out <dir>`): `probe.json` and `probe.md`; or `manifest.json` (router verification, runtime, ffmpeg version, dataset and preregistration hashes, git commit), `samples.jsonl` (with each clip's PCM hash), `errors.jsonl`, `summary.json` and `summary.md`; or `verdict.json` and `verdict.md`. Billing is not read: the inference key cannot reach Tinfoil's billing API, so every session ID and UTC window is recorded for a Tinfoil account owner to match.
+`run` refuses uncommitted code outside `results/`. Each command writes an immutable `results/<label>/` (or `--out <dir>`): `probe.json` and `probe.md`; or `manifest.json` (router verification, runtime, ffmpeg version, dataset and preregistration hashes, git commit), `samples.jsonl` (with each clip's PCM hash), `errors.jsonl`, `summary.json` and `summary.md`; or `verdict.json` and `verdict.md`. Billing is not read: the inference key cannot reach Tinfoil's billing API, so every session records its UTC window and, once the server sent one, its session ID, failures included, for a Tinfoil account owner to match.
 
 ### Measures
 
@@ -102,9 +102,9 @@ The out-of-coverage voices live outside the repository, in `$DICTATION_VOICES_DI
 
 `preregistration-realtime.json` is committed before the first run, and its hash is stored in each run. The verdict recomputes every figure from the raw files of both runs and returns:
 
-- **invalid** when the comparator is not Whisper, the base datasets or normalizations differ, the run is under another preregistration or from uncommitted code, a language has no result, or more than one planned latency sample is missing;
+- **invalid** when the comparator is not Whisper or lacks a clip in a repetition, the base datasets or normalizations differ, the run is under another preregistration or from uncommitted code, a language has no result, or the run recorded fewer sessions than it planned;
 - **stop** when a base language is above 20% (15% for Russian) or more than 5 points worse than Whisper;
-- **another spike** when accuracy passes but the end-to-done p95 is above 1500 ms or more than one session failed;
+- **another spike** when accuracy passes but the end-to-done p95 is above 1500 ms or more than one accuracy or latency session failed (an empty latency transcript is a failure);
 - **proceed to an opt-in implementation** otherwise. Voxtral never replaces the default model from this spike.
 
 A verdict on the synthetic set is provisional.

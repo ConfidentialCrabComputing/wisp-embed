@@ -59,18 +59,20 @@ export async function runRealtime(options: RealtimeRunOptions): Promise<{ sample
   const errors: RealtimeRunError[] = [];
   const pcmCache = new Map<string, { pcm: Buffer; sha256: string }>();
   const pcmOf = async (clip: PlannedClip) => {
-    let entry = pcmCache.get(clip.clipID);
+    let entry = pcmCache.get(clip.file);
     if (!entry) {
       const pcm = await options.decode(clip.file);
       entry = { pcm, sha256: createHash("sha256").update(pcm).digest("hex") };
-      pcmCache.set(clip.clipID, entry);
+      pcmCache.set(clip.file, entry);
     }
     return entry;
   };
   const measure = async (clip: PlannedClip, kind: RealtimeSample["kind"], index: number) => {
+    let startedAt = new Date().toISOString();
     try {
       const { pcm, sha256 } = await pcmOf(clip);
       const stats = { maxLagMs: 0 };
+      startedAt = new Date().toISOString();
       const opened = await options.connection.open();
       const result = await runSession(opened.socket, pacedChunks(pcmChunks(pcm, preregistration.chunkMs), preregistration.chunkMs, clock, stats), {
         model: preregistration.model,
@@ -89,6 +91,8 @@ export async function runRealtime(options: RealtimeRunOptions): Promise<{ sample
         text: result.text,
         ...scoreClip(clip.reference, result.text, clip.language),
         sessionID: result.sessionID,
+        startedAt,
+        endedAt: new Date().toISOString(),
         openMs: Math.round((await opened.openedAt) - opened.invokedAt),
         connectMs: Math.round(result.connectMs),
         firstDeltaMs: roundedOrNull(result.firstDeltaMs),
@@ -103,10 +107,12 @@ export async function runRealtime(options: RealtimeRunOptions): Promise<{ sample
       options.onSample(sample);
     } catch (error) {
       let errorKind = "harness";
+      let sessionID: string | null = null;
       if (error instanceof RealtimeError) {
         errorKind = error.kind;
+        sessionID = error.sessionID;
       }
-      const failure: RealtimeRunError = { clipID: clip.clipID, kind, index, errorKind, message: String(error).slice(0, 300) };
+      const failure: RealtimeRunError = { clipID: clip.clipID, kind, index, errorKind, message: String(error).slice(0, 300), sessionID, startedAt, endedAt: new Date().toISOString() };
       errors.push(failure);
       options.onError(failure);
     }

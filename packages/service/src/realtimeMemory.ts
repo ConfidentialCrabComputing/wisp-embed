@@ -30,8 +30,9 @@ export function machineMemory(): number {
  * most an eighth of the share. A live dictation is never dropped; to admit
  * one, the Organization's own oldest kept texts go first while it is over its
  * part, then, while the share is full, the oldest of the Organization that
- * holds the most among those that keep a text. onEvict drops a kept text the
- * moment its charge goes.
+ * holds the most among those that keep a text. Nothing goes when even all
+ * kept texts would not make room. onEvict drops a kept text the moment its
+ * charge goes.
  */
 export function createRealtimeMemory(totalBytes: number, onEvict: (key: string) => void): RealtimeMemory {
   const share = Math.floor(totalBytes * shareOfMemory);
@@ -95,7 +96,22 @@ export function createRealtimeMemory(totalBytes: number, onEvict: (key: string) 
     return largest;
   };
 
+  const keptBytesOf = (organizationIDs: Iterable<string>) => {
+    let bytes = 0;
+    for (const organizationID of organizationIDs) {
+      for (const key of keptByOrganization.get(organizationID) ?? []) {
+        bytes += charges.get(key)?.bytes ?? 0;
+      }
+    }
+    return bytes;
+  };
+
   const admitLive = (organizationID: string, key: string, bytes: number) => {
+    const liveOfOrganization = heldBy(organizationID) - keptBytesOf([organizationID]);
+    const liveInAll = heldInAll - keptBytesOf(keptByOrganization.keys());
+    if (liveOfOrganization + bytes > part || liveInAll + bytes > share) {
+      return false;
+    }
     while (heldBy(organizationID) + bytes > part) {
       if (!evictOldest(organizationID)) {
         return false;

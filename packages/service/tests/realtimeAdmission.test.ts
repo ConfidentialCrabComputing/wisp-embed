@@ -55,6 +55,20 @@ describe("realtime memory, when the largest holder only has live dictations", ()
     expect(memory.admitLive("y", "y1", 7_000)).toBe(true);
     expect(evicted).toEqual(["z1"]);
   });
+
+  it("drops no kept text for a start that live dictations alone leave no room for", () => {
+    const evicted: string[] = [];
+    const memory = createRealtimeMemory(total * 8, (key) => evicted.push(key));
+    memory.admitLive("a", "a1", 100);
+    memory.keepResult("a1", 100);
+    memory.admitLive("a", "a2", 7_050);
+    for (const organization of ["b", "c", "d", "e", "f", "g", "h"]) {
+      memory.admitLive(organization, `${organization}1`, 7_900);
+    }
+    expect(memory.admitLive("i", "i1", 1_500)).toBe(true);
+    expect(memory.admitLive("a", "a3", 900)).toBe(false);
+    expect(evicted).toEqual([]);
+  });
 });
 
 describe("realtime start limits", () => {

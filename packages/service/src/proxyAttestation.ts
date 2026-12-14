@@ -99,6 +99,9 @@ export function startProxyAttestation(proxyURL: string, settings: ProxyAttestati
   const check = async (signal: AbortSignal): Promise<void> => {
     const pins = await fetchProxyPins(settings.pinsURL, settings.pinsPublicKey, highestPinsVersion, signal);
     highestPinsVersion = Math.max(highestPinsVersion, pins.version);
+    if (pins.sets.length === 0) {
+      throw new ProxyCheckFailure("pinsRevoked");
+    }
     const nonce = proxyNonce();
     const response = await fetchAttestation(proxyURL, nonce, signal);
     const verifyQuote: QuoteVerifyFn = (rawQuote) => quoteCheck(rawQuote, signal);

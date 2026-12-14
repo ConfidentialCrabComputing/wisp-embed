@@ -274,6 +274,16 @@ describe("the proxy attestation cycle", () => {
     expect(isOpen(attestation)).toBe(true);
   });
 
+  it("keeps the version of a signed revocation: an older document with active sets is then a rollback", async () => {
+    const attestation = await verifiedAttestation();
+    pinsAnswer = pins({ version: releaseMinimumPinsVersion + 1, pinSets: pinsDocument().pinSets.map((set) => ({ ...set, active: false })) });
+    await vi.advanceTimersByTimeAsync(settings.intervalMs + collateralRetryWindowMs);
+    pinsAnswer = pins({ version: releaseMinimumPinsVersion });
+    await vi.advanceTimersByTimeAsync(settings.retryMs);
+    expect(isOpen(attestation)).toBe(false);
+    expect(outcomes()).toEqual(["proxyAttested", "pinsRevoked", "pinsRollback"]);
+  });
+
   it("times out a cycle after 60 seconds, as the verdict it renews ends: the gate closes, its late answer is ignored and no other cycle starts meanwhile", async () => {
     const attestation = await verifiedAttestation();
     let late: (response: Response) => void = () => undefined;

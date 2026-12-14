@@ -5,12 +5,19 @@ import type { UsageScope } from "./usageLedger.js";
 
 export type StartAnswer = { kind: "accepted"; acceptanceID: string } | { kind: "refused"; refusal: RealtimeRefusal; retryAfterSeconds?: number };
 
+export interface AssistantSwitches {
+  dictation: boolean;
+  realtimeDictation: boolean;
+  allowedOrigins: readonly string[];
+}
+
 export interface RealtimeStartRequest {
   scope: UsageScope;
   dictationID: string;
   language: string;
   roomBytes: number;
   origins: readonly string[];
+  currentSwitches: () => Promise<AssistantSwitches | undefined>;
   clerkOrganizationID: () => Promise<string | undefined>;
 }
 

@@ -180,6 +180,8 @@ describe("realtime dictation through the encrypted channel", () => {
     expect(await errorOf(chunk(dictationID, acceptanceID, 0, other.token))).toEqual([404, "dictationNotFound"]);
     expect(await errorOf(chunk(dictationID, randomUUID(), 0))).toEqual([409, "acceptanceMismatch"]);
     expect(await errorOf(chunk(dictationID, acceptanceID, 0, "not-a-token"))).toEqual([401, "unauthenticated"]);
+    const hexIndex = realtimeChunkPath(stack.assistant.assistantID, dictationID, acceptanceID, 0).replace(/\/0$/, "/0x1");
+    expect(await errorOf(send(hexIndex, "PUT", new Uint8Array(chunkBytes), token, "application/octet-stream"))).toEqual([400, "invalidChunk"]);
     const odd = send(realtimeChunkPath(stack.assistant.assistantID, dictationID, acceptanceID, 0), "PUT", new Uint8Array(100), token, "application/octet-stream");
     expect(await errorOf(odd)).toEqual([400, "invalidChunk"]);
     expect(await events(dictationID, acceptanceID)).toEqual([{ type: "failed", eventID: 1, reason: "invalidChunk" }]);

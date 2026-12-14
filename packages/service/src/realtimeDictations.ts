@@ -6,17 +6,11 @@ import type { ProxySettings } from "./modelStream.js";
 import { createDictationLedger } from "./realtimeLedger.js";
 import type { RealtimeMemory } from "./realtimeMemory.js";
 import { createPlaces, ownerOf } from "./realtimeOwner.js";
-import type { LiveCall, RealtimeEntry, RealtimeOwner, RealtimeStartRequest, StartAnswer } from "./realtimeOwner.js";
+import type { AssistantSwitches, LiveCall, RealtimeEntry, RealtimeOwner, RealtimeStartRequest, StartAnswer } from "./realtimeOwner.js";
 import { createMarks } from "./realtimeMarks.js";
 import { openRealtime } from "./realtimeProxy.js";
 import { maxHeldBytes, startRealtimeStream } from "./realtimeStream.js";
 import type { RealtimeStream, StreamEnd } from "./realtimeStream.js";
-
-export interface AssistantSwitches {
-  dictation: boolean;
-  realtimeDictation: boolean;
-  allowedOrigins: readonly string[];
-}
 
 export interface RealtimeDependencies {
   proxy: ProxySettings & { liveStreamTrusted: () => boolean };
@@ -42,7 +36,8 @@ const shutdownWaitMs = 10_000;
  * at its text. Every 250 ms the clocks run, and a live stream ends once the
  * check of wisp-proxy no longer trusts it. When an Assistant is replaced or
  * deleted, its dictations end if it no longer allows realtime dictation, and
- * otherwise take its new allowed origins.
+ * otherwise take its new allowed origins. An opening reads the Assistant
+ * again once it is registered, so a change that raced the start reaches it.
  */
 export function createRealtimeDictations(dependencies: RealtimeDependencies) {
   const now = dependencies.now ?? Date.now;
@@ -84,13 +79,24 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     return { kind: "refused", refusal: "dictationUnavailable" };
   };
 
+  const stoppedOpening = (owner: RealtimeOwner): StartAnswer => {
+    if (entries.get(owner.key)?.state === "opening") {
+      return giveUp(owner);
+    }
+    return { kind: "refused", refusal: "dictationEnded" };
+  };
+
   const open = async (owner: RealtimeOwner, request: RealtimeStartRequest, acceptanceID: string, abort: AbortController): Promise<StartAnswer> => {
     const started: { stream?: RealtimeStream } = {};
     let clerkOrganizationID: string | undefined;
     try {
+      assistantChanged(owner.organizationID, request.scope.assistantID, await request.currentSwitches());
       clerkOrganizationID = await request.clerkOrganizationID();
     } catch {
       return giveUp(owner);
+    }
+    if (abort.signal.aborted) {
+      return stoppedOpening(owner);
     }
     const deadline = new AbortController();
     const deadlineTimer = setTimeout(() => deadline.abort(), openingMs);
@@ -106,7 +112,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       opening.upstream.abort();
     }
     if (endedFirst) {
-      return { kind: "refused", refusal: "dictationEnded" };
+      return stoppedOpening(owner);
     }
     if (opening.kind !== "accepted" || !dependencies.proxy.liveStreamTrusted()) {
       return giveUp(owner);

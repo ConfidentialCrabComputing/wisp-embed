@@ -2,6 +2,7 @@ import { chunkBytes, realtimeLanguageOf, realtimeStartSchema, realtimeStopSchema
 import type { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type pg from "pg";
+import { readAssistant } from "./assistants.js";
 import { readBounded } from "./boundedBody.js";
 import { requireSessionToken, sessionTokenScope } from "./browserAccess.js";
 import { withRetries } from "./database.js";
@@ -93,7 +94,11 @@ export function registerRealtimeDictationRoutes(
       }
       return found.value;
     };
-    const answer = await realtime.start({ scope, dictationID, language, roomBytes: body.roomBytes, origins: assistant.document.allowedOrigins, clerkOrganizationID });
+    const currentSwitches = async () => {
+      const current = await readAssistant(dependencies.pool, dependencies.keyring, { organizationID: scope.organizationID, assistantIDs: null }, assistant.assistantID);
+      return current?.document;
+    };
+    const answer = await realtime.start({ scope, dictationID, language, roomBytes: body.roomBytes, origins: assistant.document.allowedOrigins, currentSwitches, clerkOrganizationID });
     if (answer.kind === "accepted") {
       return http.reply(context, 200, { acceptanceID: answer.acceptanceID });
     }
@@ -121,9 +126,10 @@ export function registerRealtimeDictationRoutes(
     if (call instanceof Response) {
       return call;
     }
-    const index = Number(context.req.param("index"));
+    const indexParam = context.req.param("index");
+    const index = Number(indexParam);
     const audio = await readBounded(context.req.raw.body, chunkBytes);
-    if (!Number.isSafeInteger(index) || index < 0 || audio === "unreadable") {
+    if (!/^\d+$/.test(indexParam) || !Number.isSafeInteger(index) || audio === "unreadable") {
       return refuse(http, context, "invalidChunk");
     }
     const stream = realtime.live(call);

@@ -86,7 +86,7 @@ export async function answerSessionTokenRequest(server: ServerClient, assistantI
 ```
 
 - Mount `answerSessionTokenRequest` behind your own authentication, for example at `POST /api/wisp/session-token`.
-- `server` is one `createServerClient(...)` for the whole process, as in step 2.
+- `server` is one client for the whole process: `createServerClient({ serviceURL: "https://api.embed.usewisp.io", apiKey: process.env.WISP_EMBED_API_KEY ?? "" })`, imported from `@usewisp/embed-server/serverClient`.
 - **`endUserID` and the Prompt Variables come from your session**, never from anything the browser sends. This is what keeps one user out of another's history.
 
 More in [Session Tokens](session-tokens.md).

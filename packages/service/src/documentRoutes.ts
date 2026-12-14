@@ -14,7 +14,7 @@ import { requireSessionToken } from "./browserAccess.js";
 import type { DocumentReader } from "./documentChild.js";
 import { ReadingQueueFull, TooManyReadsOfEndUser } from "./documentQueue.js";
 import type { ReadingQueue } from "./documentQueue.js";
-import { readDocument } from "./documentRead.js";
+import { readPlainText } from "./documentPlainText.js";
 import type { ReadDocument } from "./documentRead.js";
 import { completeDocument, deleteUnsentDocument, dropReservation, endUserKey, reserveDocument } from "./documentStore.js";
 import type { DocumentContext, StoredDocumentRecord } from "./documentStore.js";
@@ -94,7 +94,7 @@ function recordOf(
 async function readLogged(dependencies: DocumentDependencies, documentContext: DocumentContext, name: string, bytes: Uint8Array, kind: DocumentKind): Promise<ReadDocument> {
   const queued = performance.now();
   if (kind.kind === "text") {
-    const read = await readDocument(name, bytes);
+    const read = readPlainText(bytes);
     dependencies.log({ route: "documentRead", reader: "service", waitMs: 0, durationMs: Math.round(performance.now() - queued) });
     return read;
   }

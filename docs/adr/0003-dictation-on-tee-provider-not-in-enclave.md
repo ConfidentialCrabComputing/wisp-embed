@@ -14,4 +14,4 @@ Speech to text is sent through wisp-proxy to a transcription model served in a T
 - An Assistant only turns dictation on or off. The model is one setting of the service, chosen by the dictation evaluation.
 - Dictation depends on the provider being up; there is no fallback provider in v1.
 
-Amended by ADR 0005: an Assistant can also turn realtime dictation on, for measured languages only, with a fallback to clip dictation.
+Amended by ADR 0005: an Assistant can also turn on realtime dictation, which streams audio through wisp-proxy to Voxtral Mini 4B Realtime on Tinfoil, for measured languages only, with a fallback to clip dictation.

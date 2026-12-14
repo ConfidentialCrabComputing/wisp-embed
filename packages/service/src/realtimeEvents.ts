@@ -1,8 +1,8 @@
 import type { RealtimeEvent, RealtimeFailureReason } from "@usewisp/embed-protocol/realtimeDictation";
 import { sseFrame } from "@usewisp/embed-protocol/sse";
 
-type Control = { type: "idle" | "limit"; id: number };
-type Terminal = { type: "final"; id: number; text: string; confirmed: boolean } | { type: "failed"; id: number; reason: RealtimeFailureReason };
+type Control = { type: "idle" | "limit"; eventID: number };
+type Terminal = { type: "final"; eventID: number; text: string; confirmed: boolean } | { type: "failed"; eventID: number; reason: RealtimeFailureReason };
 
 export interface RealtimeEvents {
   setText: (text: string) => void;
@@ -43,7 +43,7 @@ export function createRealtimeEvents(): RealtimeEvents {
   let text = "";
   let partialID = 0;
   let unreadFrom = 0;
-  let sentPartial = { id: 0, changedFrom: 0 };
+  let sentPartial = { eventID: 0, changedFrom: 0 };
   let control: Control | undefined;
   let commitID: number | undefined;
   let terminal: Terminal | undefined;
@@ -53,33 +53,33 @@ export function createRealtimeEvents(): RealtimeEvents {
   const changed = (offset: number) => notify?.(offset);
 
   const takeID = () => {
-    const id = nextID;
+    const eventID = nextID;
     nextID += 1;
-    return id;
+    return eventID;
   };
 
   const pending = (sentID: number, from: number): RealtimeEvent[] => {
     const events: RealtimeEvent[] = [];
     if (partialID > sentID && terminal?.type !== "final") {
-      events.push({ type: "partial", id: partialID, offset: from, text: text.slice(from) });
+      events.push({ type: "partial", eventID: partialID, offset: from, text: text.slice(from) });
     }
-    if (control && control.id > sentID) {
+    if (control && control.eventID > sentID) {
       events.push(control);
     }
     if (commitID !== undefined && commitID > sentID) {
-      events.push({ type: "commit", id: commitID });
+      events.push({ type: "commit", eventID: commitID });
     }
-    if (terminal && terminal.id > sentID) {
+    if (terminal && terminal.eventID > sentID) {
       events.push(terminal);
     }
-    return events.sort((left, right) => left.id - right.id);
+    return events.sort((left, right) => left.eventID - right.eventID);
   };
 
   const stream = (after: number): Response => {
     endCurrent?.();
     if (after >= partialID) {
       unreadFrom = text.length;
-    } else if (after >= sentPartial.id) {
+    } else if (after >= sentPartial.eventID) {
       unreadFrom = sentPartial.changedFrom;
     }
     let sentID = after;
@@ -95,7 +95,7 @@ export function createRealtimeEvents(): RealtimeEvents {
       from = Math.min(from, offset);
       wake?.();
     };
-    const past = () => terminal !== undefined && sentID >= terminal.id;
+    const past = () => terminal !== undefined && sentID >= terminal.eventID;
     const body = new ReadableStream<Uint8Array>({
       pull: async (controller) => {
         let events = pending(sentID, from);
@@ -111,10 +111,10 @@ export function createRealtimeEvents(): RealtimeEvents {
           return controller.close();
         }
         for (const event of events) {
-          controller.enqueue(encoder.encode(sseFrame(String(event.id), JSON.stringify(event))));
-          sentID = event.id;
+          controller.enqueue(encoder.encode(sseFrame(String(event.eventID), JSON.stringify(event))));
+          sentID = event.eventID;
           if (event.type === "partial") {
-            sentPartial = { id: event.id, changedFrom: text.length };
+            sentPartial = { eventID: event.eventID, changedFrom: text.length };
           }
         }
         from = text.length;
@@ -140,7 +140,7 @@ export function createRealtimeEvents(): RealtimeEvents {
       changed(offset);
     },
     control: (type) => {
-      control = { type, id: takeID() };
+      control = { type, eventID: takeID() };
       changed(text.length);
     },
     commit: () => {
@@ -149,11 +149,11 @@ export function createRealtimeEvents(): RealtimeEvents {
     },
     finish: (finalText, confirmed) => {
       text = finalText;
-      terminal = { type: "final", id: takeID(), text: finalText, confirmed };
+      terminal = { type: "final", eventID: takeID(), text: finalText, confirmed };
       changed(text.length);
     },
     fail: (reason) => {
-      terminal = { type: "failed", id: takeID(), reason };
+      terminal = { type: "failed", eventID: takeID(), reason };
       changed(text.length);
     },
     stream,

@@ -72,19 +72,20 @@ export const realtimeFailureReasons = [
   "invalidStop",
   "ledgerFailed",
   "shuttingDown",
+  "assistantChanged",
 ] as const;
 
 export type RealtimeFailureReason = (typeof realtimeFailureReasons)[number];
 
-const eventID = z.int().positive();
+const eventIDSchema = z.int().positive();
 
 export const realtimeEventSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("partial"), id: eventID, offset: z.int().min(0), text: z.string() }),
-  z.object({ type: z.literal("idle"), id: eventID }),
-  z.object({ type: z.literal("limit"), id: eventID }),
-  z.object({ type: z.literal("commit"), id: eventID }),
-  z.object({ type: z.literal("final"), id: eventID, text: z.string(), confirmed: z.boolean() }),
-  z.object({ type: z.literal("failed"), id: eventID, reason: z.enum(realtimeFailureReasons) }),
+  z.object({ type: z.literal("partial"), eventID: eventIDSchema, offset: z.int().min(0), text: z.string() }),
+  z.object({ type: z.literal("idle"), eventID: eventIDSchema }),
+  z.object({ type: z.literal("limit"), eventID: eventIDSchema }),
+  z.object({ type: z.literal("commit"), eventID: eventIDSchema }),
+  z.object({ type: z.literal("final"), eventID: eventIDSchema, text: z.string(), confirmed: z.boolean() }),
+  z.object({ type: z.literal("failed"), eventID: eventIDSchema, reason: z.enum(realtimeFailureReasons) }),
 ]);
 
 export type RealtimeEvent = z.infer<typeof realtimeEventSchema>;

@@ -31,7 +31,7 @@ function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 async function endBackend(databaseURL: string, backend: Backend): Promise<void> {
-  const client = new pg.Client({ connectionString: databaseURL });
+  const client = new pg.Client({ connectionString: databaseURL, connectionTimeoutMillis: 5_000, query_timeout: 5_000 });
   try {
     await client.connect();
     const match = "pid = $1 AND backend_start::text = $2";
@@ -53,8 +53,10 @@ async function endBackend(databaseURL: string, backend: Backend): Promise<void> 
  * waits leaves the queue and never gets one, and a write given up after its
  * statement went out has its backend ended on the server, matched by process
  * ID and start time together, since PostgreSQL goes on with a statement it
- * has received even after the connection closes. onGivenUp gets the promise
- * that settles once that backend is gone from pg_stat_activity.
+ * has received even after the connection closes. Backends end one at a
+ * time, so at most one connection outside the pool exists for that. onGivenUp
+ * gets the promise that settles once that backend is gone from
+ * pg_stat_activity.
  */
 export function createLedgerConnections(databaseURL: string, size: number): LedgerConnections {
   const pool = createPool(databaseURL, { max: size, statementTimeoutMs: ledgerStatementMs });
@@ -62,6 +64,7 @@ export function createLedgerConnections(databaseURL: string, size: number): Ledg
   const waiters: (() => void)[] = [];
   let taken = 0;
   let closed = false;
+  let ending: Promise<void> = Promise.resolve();
 
   const free = () => {
     taken -= 1;
@@ -127,7 +130,9 @@ export function createLedgerConnections(databaseURL: string, size: number): Ledg
       return result;
     } catch (error) {
       if (error instanceof GivenUp && backend) {
-        onGivenUp(endBackend(databaseURL, backend));
+        const given = backend;
+        ending = ending.then(() => endBackend(databaseURL, given));
+        onGivenUp(ending);
       }
       client?.release(true);
       throw error;

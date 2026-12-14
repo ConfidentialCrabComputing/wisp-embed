@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { chunkBytes, realtimeChunkPath, realtimeDictationPath, realtimeEventsPath, realtimeStopPath } from "@usewisp/embed-protocol/realtimeDictation";
 import { readSSE } from "@usewisp/embed-protocol/sse";
 import pg from "pg";
@@ -8,6 +9,7 @@ import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
 import { databaseURL, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
+const webmClip = new Uint8Array(readFileSync(new URL("../../../../evals/dictation/data/clips/en-1-sarah.webm", import.meta.url)));
 let stack: Stack;
 let database: pg.Pool;
 let token: string;
@@ -46,6 +48,15 @@ async function accept(dictationID: string): Promise<string> {
 
 function chunk(dictationID: string, acceptanceID: string, index: number, bearer = token): Promise<Response> {
   return send(realtimeChunkPath(stack.assistant.assistantID, dictationID, acceptanceID, index), "PUT", new Uint8Array(chunkBytes), bearer, "application/octet-stream");
+}
+
+function chunkFrom(origin: string, dictationID: string, acceptanceID: string, index: number): Promise<Response> {
+  const path = realtimeChunkPath(stack.assistant.assistantID, dictationID, acceptanceID, index);
+  return serviceFetch(`${stack.service.url}${path}`, { method: "PUT", headers: { authorization: `Bearer ${token}`, "content-type": "application/octet-stream", origin }, body: new Uint8Array(chunkBytes) });
+}
+
+function replaceDocument(document: Record<string, unknown>): Promise<{ status: number }> {
+  return call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument(document) });
 }
 
 async function events(dictationID: string, acceptanceID: string, after = 0): Promise<unknown[]> {
@@ -89,8 +100,8 @@ describe("realtime dictation through the encrypted channel", () => {
     const stop = send(realtimeStopPath(stack.assistant.assistantID, dictationID, acceptanceID), "PUT", JSON.stringify({ lastIndex: 9 }));
     expect((await stop).status).toBe(204);
     expect(await events(dictationID, acceptanceID)).toEqual([
-      { type: "commit", id: 3 },
-      { type: "final", id: 4, text: "mot mot ", confirmed: true },
+      { type: "commit", eventID: 3 },
+      { type: "final", eventID: 4, text: "mot mot ", confirmed: true },
     ]);
     const { rows } = await database.query<{ seconds: string; model_id: string }>("SELECT seconds::text, model_id FROM usage_records WHERE assistant_id = $1 AND kind = 'dictation'", [stack.assistant.assistantID]);
     await waitFor(async () => (await database.query<{ seconds: string }>("SELECT seconds::text FROM usage_records WHERE assistant_id = $1 AND kind = 'dictation'", [stack.assistant.assistantID])).rows[0]?.seconds === "2.000");
@@ -125,8 +136,10 @@ describe("realtime dictation through the encrypted channel", () => {
     stack.fake.realtime.script = { ...stack.fake.realtime.script, refusal: undefined };
     const abandoned = randomUUID();
     await accept(abandoned);
-    const clip = await send(`/v1/assistants/${stack.assistant.assistantID}/dictations?replaces=${abandoned}`, "POST", new Uint8Array(10), token, "audio/webm");
-    expect(await clip.json()).toEqual({ error: "invalidClip" });
+    const replacing = `/v1/assistants/${stack.assistant.assistantID}/dictations?replaces=${abandoned}`;
+    expect(await (await send(replacing, "POST", new Uint8Array(10), token, "audio/webm")).json()).toEqual({ error: "invalidClip" });
+    expect((await start(abandoned)).status).toBe(200);
+    expect(await (await send(replacing, "POST", webmClip, token, "audio/webm")).json()).toMatchObject({ text: expect.any(String) });
     await waitFor(() => stack.fake.realtime.calls.at(-1)?.closed === true);
     expect(await errorOf(start(abandoned))).toEqual([409, "dictationEnded"]);
     expect((await start(randomUUID())).status).toBe(200);
@@ -141,6 +154,24 @@ describe("realtime dictation through the encrypted channel", () => {
     expect([refused.status, refused.headers.get("retry-after"), ((await refused.json()) as { error: string }).error]).toEqual([429, "10", "tooManyStarts"]);
   });
 
+  it("applies new allowed origins to a live dictation, and ends it once its Assistant no longer allows it or is deleted", { timeout: 60_000 }, async () => {
+    await stackWith({ dictation: true, realtimeDictation: true });
+    const dictationID = randomUUID();
+    const acceptanceID = await accept(dictationID);
+    expect((await chunkFrom("https://app.example.com", dictationID, acceptanceID, 0)).status).toBe(204);
+    expect((await replaceDocument({ dictation: true, realtimeDictation: true, allowedOrigins: ["https://other.example.com"] })).status).toBe(200);
+    expect(await errorOf(chunkFrom("https://app.example.com", dictationID, acceptanceID, 1))).toEqual([403, "originNotAllowed"]);
+    expect((await chunkFrom("https://other.example.com", dictationID, acceptanceID, 1)).status).toBe(204);
+    expect((await replaceDocument({ dictation: true, allowedOrigins: ["https://other.example.com"] })).status).toBe(200);
+    expect(await events(dictationID, acceptanceID)).toEqual([{ type: "failed", eventID: 1, reason: "assistantChanged" }]);
+    expect((await replaceDocument({ dictation: true, realtimeDictation: true })).status).toBe(200);
+    const next = randomUUID();
+    const nextAcceptance = await accept(next);
+    expect((await call(stack.service.url, "DELETE", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key })).status).toBe(204);
+    await waitFor(() => stack.fake.realtime.calls.at(-1)?.closed === true);
+    expect(nextAcceptance).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
   it("admits the chunks of a dictation only for its End User and its current acceptance", { timeout: 60_000 }, async () => {
     await stackWith({ dictation: true, realtimeDictation: true });
     const dictationID = randomUUID();
@@ -151,6 +182,6 @@ describe("realtime dictation through the encrypted channel", () => {
     expect(await errorOf(chunk(dictationID, acceptanceID, 0, "not-a-token"))).toEqual([401, "unauthenticated"]);
     const odd = send(realtimeChunkPath(stack.assistant.assistantID, dictationID, acceptanceID, 0), "PUT", new Uint8Array(100), token, "application/octet-stream");
     expect(await errorOf(odd)).toEqual([400, "invalidChunk"]);
-    expect(await events(dictationID, acceptanceID)).toEqual([{ type: "failed", id: 1, reason: "invalidChunk" }]);
+    expect(await events(dictationID, acceptanceID)).toEqual([{ type: "failed", eventID: 1, reason: "invalidChunk" }]);
   });
 });

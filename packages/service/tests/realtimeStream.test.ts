@@ -155,7 +155,7 @@ describe("a realtime dictation stream", () => {
     await settle();
     expect(f.ends).toEqual([{ kind: "failed", forwardedMs: expect.any(Number) }]);
     expect(f.upstream.aborted).toBe(true);
-    expect(await events(f)).toEqual([{ type: "failed", id: 1, reason }]);
+    expect(await events(f)).toEqual([{ type: "failed", eventID: 1, reason }]);
   });
 
   it("commits once every chunk up to the stop is forwarded, and gives the done text as the final text", async () => {
@@ -171,8 +171,8 @@ describe("a realtime dictation stream", () => {
     await settle();
     expect(f.ends).toEqual([{ kind: "final", forwardedMs: 600 }]);
     expect(await events(f)).toEqual([
-      { type: "commit", id: 2 },
-      { type: "final", id: 3, text: "Bonjour.", confirmed: true },
+      { type: "commit", eventID: 2 },
+      { type: "final", eventID: 3, text: "Bonjour.", confirmed: true },
     ]);
   });
 
@@ -204,7 +204,7 @@ describe("a realtime dictation stream", () => {
     early.stream.chunk(0, audio());
     early.upstream.answer({ kind: "done", text: "x" });
     await settle();
-    expect(await events(early)).toEqual([{ type: "failed", id: 1, reason: "providerFailed" }]);
+    expect(await events(early)).toEqual([{ type: "failed", eventID: 1, reason: "providerFailed" }]);
   });
 
   it("sends an idle event when 20 seconds of audio forwarded at least 15 seconds ago brought no new text, then fails without a stop within 20 seconds", async () => {
@@ -213,11 +213,11 @@ describe("a realtime dictation stream", () => {
     f.stream.delta("Bonjour");
     await steadyChunks(f, 2, 173);
     expect(f.clock.at).toBe(35_000);
-    expect(await events(f)).toEqual([{ type: "partial", id: 1, offset: 0, text: "Bonjour" }]);
+    expect(await events(f)).toEqual([{ type: "partial", eventID: 1, offset: 0, text: "Bonjour" }]);
     await steadyChunks(f, 175, 2);
     expect(await events(f)).toEqual([
-      { type: "partial", id: 1, offset: 0, text: "Bonjour" },
-      { type: "idle", id: 2 },
+      { type: "partial", eventID: 1, offset: 0, text: "Bonjour" },
+      { type: "idle", eventID: 2 },
     ]);
     f.clock.at += 20_000;
     f.stream.tick();
@@ -228,7 +228,7 @@ describe("a realtime dictation stream", () => {
     const f = fixture(2_048);
     await steadyChunks(f, 0, 1);
     f.stream.delta("mot ".repeat(300));
-    expect(await events(f)).toMatchObject([{ type: "partial" }, { type: "limit", id: 2 }]);
+    expect(await events(f)).toMatchObject([{ type: "partial" }, { type: "limit", eventID: 2 }]);
     f.stream.stop(0);
     await settle();
     f.upstream.answer({ kind: "done", text: "mot ".repeat(600) });
@@ -259,7 +259,7 @@ describe("a realtime dictation stream", () => {
     act(f);
     f.stream.chunk(0, audio());
     await settle();
-    expect(await events(f)).toEqual([{ type: "failed", id: 1, reason }]);
+    expect(await events(f)).toEqual([{ type: "failed", eventID: 1, reason }]);
   });
 
   it("fails when audio waits more than 10 seconds to be forwarded or more than 30 seconds of it is held", async () => {
@@ -270,14 +270,25 @@ describe("a realtime dictation stream", () => {
     await settle();
     stalled.clock.at = 10_001;
     stalled.stream.tick();
-    expect(await events(stalled)).toEqual([{ type: "failed", id: 1, reason: "forwardingStalled" }]);
+    expect(await events(stalled)).toEqual([{ type: "failed", eventID: 1, reason: "forwardingStalled" }]);
+    const reordered = fixture();
+    reordered.stream.chunk(0, audio());
+    reordered.stream.chunk(2, audio());
+    await settle();
+    reordered.upstream.holdWrites = true;
+    reordered.clock.at = 4_900;
+    reordered.stream.chunk(1, audio());
+    await settle();
+    reordered.clock.at = 10_001;
+    reordered.stream.tick();
+    expect(await events(reordered)).toEqual([{ type: "failed", eventID: 1, reason: "forwardingStalled" }]);
     const full = fixture();
     full.upstream.holdWrites = true;
     for (let index = 0; index <= 150; index += 1) {
       full.stream.chunk(index, audio());
     }
     await settle();
-    expect(await events(full)).toEqual([{ type: "failed", id: 1, reason: "heldAudioFull" }]);
+    expect(await events(full)).toEqual([{ type: "failed", eventID: 1, reason: "heldAudioFull" }]);
   });
 
   it("ends without an event when cancelled", async () => {

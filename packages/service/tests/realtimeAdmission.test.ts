@@ -42,6 +42,21 @@ describe("realtime memory", () => {
   });
 });
 
+describe("realtime memory, when the largest holder only has live dictations", () => {
+  it("drops the oldest kept text of the largest Organization that keeps one", () => {
+    const evicted: string[] = [];
+    const memory = createRealtimeMemory(total * 8, (key) => evicted.push(key));
+    memory.admitLive("a", "a1", 7_900);
+    for (const organization of ["b", "c", "d", "e", "f", "g", "h"]) {
+      memory.admitLive(organization, `${organization}1`, 7_000);
+    }
+    memory.admitLive("z", "z1", 1_000);
+    memory.keepResult("z1", 1_000);
+    expect(memory.admitLive("y", "y1", 7_000)).toBe(true);
+    expect(evicted).toEqual(["z1"]);
+  });
+});
+
 describe("realtime start limits", () => {
   it("takes a start from the End User's, the Organization's and the provider's buckets, and answers when one is empty", () => {
     let clock = 0;

@@ -1,4 +1,6 @@
 import type { RealtimeRefusal } from "@usewisp/embed-protocol/realtimeDictation";
+import type { RealtimeEvents } from "./realtimeEvents.js";
+import type { RealtimeStream } from "./realtimeStream.js";
 import type { UsageScope } from "./usageLedger.js";
 
 export type StartAnswer = { kind: "accepted"; acceptanceID: string } | { kind: "refused"; refusal: RealtimeRefusal; retryAfterSeconds?: number };
@@ -23,6 +25,11 @@ export interface LiveCall {
   acceptanceID: string;
   origin: string | undefined;
 }
+
+export type RealtimeEntry =
+  | { state: "opening"; acceptanceID: string; place: string; abort: AbortController; answer: Promise<StartAnswer>; origins: readonly string[] }
+  | { state: "live"; acceptanceID: string; place: string; stream: RealtimeStream; origins: readonly string[] }
+  | { state: "ended"; acceptanceID: string | undefined; place: string; events: RealtimeEvents | undefined; origins: readonly string[]; expiresAt: number };
 
 export function ownerOf(scope: UsageScope, dictationID: string): RealtimeOwner {
   const endUser = scope.endUserHash.toString("hex");

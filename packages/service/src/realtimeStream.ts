@@ -69,7 +69,7 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
   const { upstream, ledger, language, roomBytes, now } = options;
   const events = createRealtimeEvents();
   const acceptedAt = now();
-  const outOfOrder = new Map<number, Uint8Array>();
+  const outOfOrder = new Map<number, Waiting>();
   const waiting: Waiting[] = [];
   const idleRule = createIdleRule(realtimeTimings);
   let phase: "live" | "committing" | "ended" = "live";
@@ -171,11 +171,11 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
     }
     lastNewChunkAt = now();
     highestIndex = Math.max(highestIndex, index);
-    outOfOrder.set(index, audio);
+    outOfOrder.set(index, { audio, arrivedAt: now() });
     let ready = outOfOrder.get(nextIndex);
     while (ready) {
       outOfOrder.delete(nextIndex);
-      waiting.push({ audio: ready, arrivedAt: now() });
+      waiting.push(ready);
       nextIndex += 1;
       ready = outOfOrder.get(nextIndex);
     }
@@ -240,7 +240,7 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
       return;
     }
     const at = now();
-    const oldest = waiting[0];
+    const oldestArrival = Math.min(...waiting.map((each) => each.arrivedAt));
     if (lastNewChunkAt === undefined && at - acceptedAt >= realtimeTimings.noAudioMs) {
       return fail("noAudio");
     }
@@ -250,7 +250,7 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
     if (gapSince !== undefined && at - gapSince >= realtimeTimings.gapMs) {
       return fail("gapNotFilled");
     }
-    if (oldest && at - oldest.arrivedAt > realtimeTimings.forwardWaitMs) {
+    if (at - oldestArrival > realtimeTimings.forwardWaitMs) {
       return fail("forwardingStalled");
     }
     if (endingEventAt !== undefined && stopIndex === undefined && at - endingEventAt >= realtimeTimings.stopAfterEventMs) {

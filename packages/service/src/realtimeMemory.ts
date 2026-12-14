@@ -30,13 +30,15 @@ export function machineMemory(): number {
  * most an eighth of the share. A live dictation is never dropped; to admit
  * one, the Organization's own oldest kept texts go first while it is over its
  * part, then, while the share is full, the oldest of the Organization that
- * holds the most. onEvict drops a kept text the moment its charge goes.
+ * holds the most among those that keep a text. onEvict drops a kept text the
+ * moment its charge goes.
  */
 export function createRealtimeMemory(totalBytes: number, onEvict: (key: string) => void): RealtimeMemory {
   const share = Math.floor(totalBytes * shareOfMemory);
   const part = Math.floor(share * partOfShare);
   const charges = new Map<string, Charge>();
   const heldByOrganization = new Map<string, number>();
+  const keptByOrganization = new Map<string, Set<string>>();
   let heldInAll = 0;
 
   const heldBy = (organizationID: string) => heldByOrganization.get(organizationID) ?? 0;
@@ -45,6 +47,11 @@ export function createRealtimeMemory(totalBytes: number, onEvict: (key: string) 
     charges.set(key, charge);
     heldByOrganization.set(charge.organizationID, heldBy(charge.organizationID) + charge.bytes);
     heldInAll += charge.bytes;
+    if (!charge.live) {
+      const kept = keptByOrganization.get(charge.organizationID) ?? new Set<string>();
+      kept.add(key);
+      keptByOrganization.set(charge.organizationID, kept);
+    }
   };
 
   const remove = (key: string) => {
@@ -60,24 +67,28 @@ export function createRealtimeMemory(totalBytes: number, onEvict: (key: string) 
       heldByOrganization.set(charge.organizationID, left);
     }
     heldInAll -= charge.bytes;
+    const kept = keptByOrganization.get(charge.organizationID);
+    kept?.delete(key);
+    if (kept?.size === 0) {
+      keptByOrganization.delete(charge.organizationID);
+    }
     return charge;
   };
 
   const evictOldest = (organizationID: string) => {
-    for (const [key, charge] of charges) {
-      if (charge.organizationID === organizationID && !charge.live) {
-        remove(key);
-        onEvict(key);
-        return true;
-      }
+    const [oldest] = keptByOrganization.get(organizationID) ?? [];
+    if (oldest === undefined) {
+      return false;
     }
-    return false;
+    remove(oldest);
+    onEvict(oldest);
+    return true;
   };
 
-  const largestHolder = () => {
+  const largestKeeper = () => {
     let largest: string | undefined;
-    for (const [organizationID, bytes] of heldByOrganization) {
-      if (largest === undefined || bytes > heldBy(largest)) {
+    for (const organizationID of keptByOrganization.keys()) {
+      if (largest === undefined || heldBy(organizationID) > heldBy(largest)) {
         largest = organizationID;
       }
     }
@@ -91,7 +102,7 @@ export function createRealtimeMemory(totalBytes: number, onEvict: (key: string) 
       }
     }
     while (heldInAll + bytes > share) {
-      const largest = largestHolder();
+      const largest = largestKeeper();
       if (largest === undefined || !evictOldest(largest)) {
         return false;
       }

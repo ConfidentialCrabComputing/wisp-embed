@@ -3,19 +3,20 @@ import type { RealtimeRefusal } from "@usewisp/embed-protocol/realtimeDictation"
 import type { TranscriptionModel } from "./config.js";
 import type { LedgerConnections } from "./ledgerConnections.js";
 import type { ProxySettings } from "./modelStream.js";
-import type { RealtimeEvents } from "./realtimeEvents.js";
 import { createDictationLedger } from "./realtimeLedger.js";
 import type { RealtimeMemory } from "./realtimeMemory.js";
 import { createPlaces, ownerOf } from "./realtimeOwner.js";
-import type { LiveCall, RealtimeOwner, RealtimeStartRequest, StartAnswer } from "./realtimeOwner.js";
+import type { LiveCall, RealtimeEntry, RealtimeOwner, RealtimeStartRequest, StartAnswer } from "./realtimeOwner.js";
+import { createMarks } from "./realtimeMarks.js";
 import { openRealtime } from "./realtimeProxy.js";
 import { maxHeldBytes, startRealtimeStream } from "./realtimeStream.js";
 import type { RealtimeStream, StreamEnd } from "./realtimeStream.js";
 
-type Entry =
-  | { state: "opening"; acceptanceID: string; place: string; abort: AbortController; answer: Promise<StartAnswer> }
-  | { state: "live"; acceptanceID: string; place: string; stream: RealtimeStream; origins: readonly string[] }
-  | { state: "ended"; acceptanceID: string | undefined; place: string; events: RealtimeEvents | undefined; origins: readonly string[]; expiresAt: number };
+export interface AssistantSwitches {
+  dictation: boolean;
+  realtimeDictation: boolean;
+  allowedOrigins: readonly string[];
+}
 
 export interface RealtimeDependencies {
   proxy: ProxySettings & { liveStreamTrusted: () => boolean };
@@ -27,8 +28,6 @@ export interface RealtimeDependencies {
   openingMs?: number;
 }
 
-const markMs = 600_000;
-const maxMarksPerEndUser = 16;
 const tickMs = 250;
 const defaultOpeningMs = 40_000;
 const shutdownWaitMs = 10_000;
@@ -41,13 +40,14 @@ const shutdownWaitMs = 10_000;
  * with the final or failed event it may still give. A live dictation counts
  * in memory at its room in UTF-16 plus 960 KB of held audio, a kept result
  * at its text. Every 250 ms the clocks run, and a live stream ends once the
- * check of wisp-proxy no longer trusts it.
+ * check of wisp-proxy no longer trusts it. When an Assistant is replaced or
+ * deleted, its dictations end if it no longer allows realtime dictation, and
+ * otherwise take its new allowed origins.
  */
 export function createRealtimeDictations(dependencies: RealtimeDependencies) {
   const now = dependencies.now ?? Date.now;
   const openingMs = dependencies.openingMs ?? defaultOpeningMs;
-  const entries = new Map<string, Entry>();
-  const marks = new Map<string, string[]>();
+  const entries = new Map<string, RealtimeEntry>();
   const places = createPlaces();
   const ledgerClosings = new Set<Promise<void>>();
   let closed = false;
@@ -59,32 +59,11 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     }
   });
 
-  const dropMark = (key: string, place: string) => {
-    entries.delete(key);
-    memory.release(key);
-    const list = (marks.get(place) ?? []).filter((each) => each !== key);
-    if (list.length === 0) {
-      marks.delete(place);
-      return;
-    }
-    marks.set(place, list);
-  };
+  const { markEnded, dropMark } = createMarks(entries, memory, now);
 
-  const markEnded = (key: string, place: string, acceptanceID: string | undefined, events: RealtimeEvents | undefined, origins: readonly string[]) => {
-    entries.set(key, { state: "ended", acceptanceID, place, events, origins, expiresAt: now() + markMs });
-    const older = (marks.get(place) ?? []).filter((each) => each !== key);
-    marks.set(place, [...older, key]);
-    while (older.length >= maxMarksPerEndUser) {
-      const withoutText = older.findIndex((each) => {
-        const entry = entries.get(each);
-        return entry?.state !== "ended" || entry.events?.terminal()?.type !== "final";
-      });
-      const [dropped = ""] = older.splice(Math.max(withoutText, 0), 1);
-      dropMark(dropped, place);
-    }
-  };
-
-  const ended = (key: string, place: string, acceptanceID: string, stream: RealtimeStream, origins: readonly string[], end: StreamEnd, close: (forwardedMs: number) => Promise<void>) => {
+  const ended = (owner: RealtimeOwner, acceptanceID: string, stream: RealtimeStream, end: StreamEnd, close: (forwardedMs: number) => Promise<void>) => {
+    const { key, place } = owner;
+    const origins = entries.get(key)?.origins ?? [];
     places.release(place);
     const closing = close(end.forwardedMs).finally(() => ledgerClosings.delete(closing));
     ledgerClosings.add(closing);
@@ -139,10 +118,11 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       language: request.language,
       roomBytes: request.roomBytes,
       now,
-      onEnd: (end) => started.stream && ended(owner.key, owner.place, acceptanceID, started.stream, request.origins, end, ledger.close),
+      onEnd: (end) => started.stream && ended(owner, acceptanceID, started.stream, end, ledger.close),
     });
     started.stream = stream;
-    entries.set(owner.key, { state: "live", acceptanceID, place: owner.place, stream, origins: request.origins });
+    const origins = entries.get(owner.key)?.origins ?? request.origins;
+    entries.set(owner.key, { state: "live", acceptanceID, place: owner.place, stream, origins });
     return { kind: "accepted", acceptanceID };
   };
 
@@ -175,7 +155,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     const acceptanceID = randomUUID();
     const abort = new AbortController();
     const answer = open(owner, request, acceptanceID, abort).catch(() => giveUp(owner));
-    entries.set(owner.key, { state: "opening", acceptanceID, place: owner.place, abort, answer });
+    entries.set(owner.key, { state: "opening", acceptanceID, place: owner.place, abort, answer, origins: request.origins });
     return answer;
   };
 
@@ -234,7 +214,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       }
       const response = entry.events.stream(after);
       const terminal = entry.events.terminal();
-      if (terminal && after >= terminal.id) {
+      if (terminal && after >= terminal.eventID) {
         entry.events = undefined;
         memory.release(call.owner.key);
       }
@@ -248,6 +228,21 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       return stream;
     }
     return stream.events.stream(after);
+  };
+
+  const assistantChanged = (organizationID: string, assistantID: string, document: AssistantSwitches | undefined) => {
+    for (const [key, entry] of entries) {
+      if (!key.startsWith(`${organizationID}/${assistantID}/`)) {
+        continue;
+      }
+      if (document?.dictation && document.realtimeDictation) {
+        entry.origins = document.allowedOrigins;
+      } else if (entry.state === "live") {
+        entry.stream.fail("assistantChanged");
+      } else if (entry.state === "opening") {
+        end({ key, place: entry.place, organizationID }, false);
+      }
+    }
   };
 
   const tick = () => {
@@ -287,6 +282,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     end,
     live,
     events,
+    assistantChanged,
     tick,
     close,
     places,

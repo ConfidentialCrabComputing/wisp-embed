@@ -30,11 +30,11 @@ describe("the events of a realtime dictation", () => {
     const events = createRealtimeEvents();
     events.setText("Bon");
     const stream = events.stream(0);
-    expect(await take(stream, 1)).toEqual([{ type: "partial", id: 1, offset: 0, text: "Bon" }]);
+    expect(await take(stream, 1)).toEqual([{ type: "partial", eventID: 1, offset: 0, text: "Bon" }]);
     const next = take(stream, 1);
     events.setText("Bonjour");
     events.setText("Bonjour à");
-    expect(await next).toEqual([{ type: "partial", id: 3, offset: 3, text: "jour à" }]);
+    expect(await next).toEqual([{ type: "partial", eventID: 3, offset: 3, text: "jour à" }]);
     events.setText("Bonsoir");
     events.close();
   });
@@ -49,14 +49,14 @@ describe("the events of a realtime dictation", () => {
     events.commit();
     events.fail("providerFailed");
     expect(await all(events.stream(1))).toEqual([
-      { type: "partial", id: 3, offset: 5, text: " un lien" },
-      { type: "idle", id: 4 },
-      { type: "commit", id: 5 },
-      { type: "failed", id: 6, reason: "providerFailed" },
+      { type: "partial", eventID: 3, offset: 5, text: " un lien" },
+      { type: "idle", eventID: 4 },
+      { type: "commit", eventID: 5 },
+      { type: "failed", eventID: 6, reason: "providerFailed" },
     ]);
     expect(await all(events.stream(4))).toEqual([
-      { type: "commit", id: 5 },
-      { type: "failed", id: 6, reason: "providerFailed" },
+      { type: "commit", eventID: 5 },
+      { type: "failed", eventID: 6, reason: "providerFailed" },
     ]);
   });
 
@@ -66,16 +66,16 @@ describe("the events of a realtime dictation", () => {
     events.commit();
     events.finish("Bonjour.", true);
     expect(await all(events.stream(0))).toEqual([
-      { type: "commit", id: 2 },
-      { type: "final", id: 3, text: "Bonjour.", confirmed: true },
+      { type: "commit", eventID: 2 },
+      { type: "final", eventID: 3, text: "Bonjour.", confirmed: true },
     ]);
-    expect(events.terminal()).toEqual({ type: "final", id: 3, text: "Bonjour.", confirmed: true });
+    expect(events.terminal()).toEqual({ type: "final", eventID: 3, text: "Bonjour.", confirmed: true });
     const unread = createRealtimeEvents();
     unread.setText("Hola");
     const stream = unread.stream(1);
     const later = take(stream, 1);
     unread.control("limit");
-    expect(await later).toEqual([{ type: "limit", id: 2 }]);
+    expect(await later).toEqual([{ type: "limit", eventID: 2 }]);
     unread.close();
   });
 

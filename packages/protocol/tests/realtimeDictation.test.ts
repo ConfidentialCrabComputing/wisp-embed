@@ -35,10 +35,10 @@ describe("realtime dictation in the protocol", () => {
   });
 
   it("gives every event an ID", () => {
-    expect(realtimeEventSchema.safeParse({ type: "partial", id: 1, offset: 0, text: "Bon" }).success).toBe(true);
-    expect(realtimeEventSchema.safeParse({ type: "commit", id: 4 }).success).toBe(true);
+    expect(realtimeEventSchema.safeParse({ type: "partial", eventID: 1, offset: 0, text: "Bon" }).success).toBe(true);
+    expect(realtimeEventSchema.safeParse({ type: "commit", eventID: 4 }).success).toBe(true);
     expect(realtimeEventSchema.safeParse({ type: "idle" }).success).toBe(false);
-    expect(realtimeEventSchema.safeParse({ type: "failed", id: 2, reason: "noChunk" }).success).toBe(true);
+    expect(realtimeEventSchema.safeParse({ type: "failed", eventID: 2, reason: "noChunk" }).success).toBe(true);
   });
 
   it("builds the paths under the dictation and its acceptance", () => {

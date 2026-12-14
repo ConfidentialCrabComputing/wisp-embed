@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createLedgerConnections } from "../../src/ledgerConnections.js";
+import { LedgerClosed, createLedgerConnections } from "../../src/ledgerConnections.js";
 import type { LedgerConnections } from "../../src/ledgerConnections.js";
 import { createDictationLedger } from "../../src/realtimeLedger.js";
 import type { UsageScope } from "../../src/usageLedger.js";
@@ -74,6 +74,24 @@ describe("the ledger of a realtime dictation", () => {
     expect(pid).toBeDefined();
     const { rowCount } = await database.query("SELECT 1 FROM pg_stat_activity WHERE pid = $1", [pid]);
     expect(rowCount).toBe(0);
+  });
+
+  it("ends the backends of two writes given up together, one after the other, and refuses work once closed", async () => {
+    const pair = createLedgerConnections(databaseURL, 2);
+    const pids: number[] = [];
+    const endings: Promise<void>[] = [];
+    const sleeping = async (client: pg.PoolClient) => {
+      pids.push((await client.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]?.pid ?? 0);
+      return client.query("SELECT pg_sleep(1.5)");
+    };
+    const given = [0, 1].map(() => pair.run(sleeping, 300, (ended) => void endings.push(ended)).catch(() => undefined));
+    await Promise.all(given);
+    expect(endings).toHaveLength(2);
+    await Promise.all(endings);
+    const { rowCount } = await database.query("SELECT 1 FROM pg_stat_activity WHERE pid = ANY($1)", [pids]);
+    expect(rowCount).toBe(0);
+    await pair.close();
+    await expect(pair.run((client) => client.query("SELECT 1"), 2_000, () => undefined)).rejects.toBeInstanceOf(LedgerClosed);
   });
 
   it("takes a write given up while it waits out of the queue, so it never gets a connection", async () => {

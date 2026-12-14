@@ -35,7 +35,8 @@ function clipMediaType(header: string | undefined): ClipMediaType | undefined {
  * from its timestamps, all before the proxy is called. One dictation, clip or
  * realtime, runs at a time per End User of an Organization in this process;
  * a clip that replaces a realtime start that was not accepted names it, and
- * that realtime dictation ends and keeps its mark first. Billed seconds are
+ * once the clip passes these checks, that realtime dictation ends and keeps
+ * its mark. Billed seconds are
  * recorded in the ledger before any text is returned; audio and text stay in
  * this request's memory.
  */
@@ -54,9 +55,6 @@ export function registerDictationRoute(
     const replacedID = parseUUID(replaces ?? "");
     if (replaces !== undefined && !replacedID) {
       return http.invalid(context, [{ path: "replaces", message: "replaces is the ID of a realtime dictation" }]);
-    }
-    if (replacedID) {
-      dependencies.realtime.end(ownerOf(scope, replacedID), false);
     }
     const mediaType = clipMediaType(context.req.header("content-type"));
     if (!mediaType) {
@@ -78,6 +76,9 @@ export function registerDictationRoute(
     }
     if (seconds > maxClipSeconds) {
       return http.fail(context, 413, "clipTooLong");
+    }
+    if (replacedID) {
+      dependencies.realtime.end(ownerOf(scope, replacedID), false);
     }
     const key = ownerOf(scope, "").place;
     if (!places.take(key)) {

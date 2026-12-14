@@ -43,22 +43,7 @@ In the Console, open **Assistants**, select **New Assistant**, and fill in:
 
 Keep the model that is selected, and select **Save Assistant**. [Assistants](assistants.md) explains every field.
 
-Your code needs the **Assistant ID**. The Console does not show it, so read it once from your backend:
-
-```ts
-import { createServerClient } from "@usewisp/embed-server/serverClient";
-
-const server = createServerClient({ serviceURL: "https://api.embed.usewisp.io", apiKey: process.env.WISP_EMBED_API_KEY ?? "" });
-const answer = await server.request({ method: "GET", path: "/v1/assistants" });
-if (!(answer instanceof Response)) {
-  throw new Error(answer.failure);
-}
-const { assistants } = await answer.json();
-for (const assistant of assistants) {
-  console.log(assistant.assistantID, assistant.document.name);
-}
-server.close();
-```
+Your code needs the **Assistant ID**. Once the Assistant is saved, the editor shows it under the Assistant's name: select **Copy** next to it. Your backend can also read it with `GET /v1/assistants`.
 
 ## 3. Install the packages
 

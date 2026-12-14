@@ -95,13 +95,11 @@ export function createRealtimeEvents(): RealtimeEvents {
       from = Math.min(from, offset);
       wake?.();
     };
+    const past = () => terminal !== undefined && sentID >= terminal.id;
     const body = new ReadableStream<Uint8Array>({
       pull: async (controller) => {
-        if (terminal && sentID >= terminal.id) {
-          return controller.close();
-        }
         let events = pending(sentID, from);
-        while (events.length === 0 && !ended) {
+        while (events.length === 0 && !ended && !past()) {
           await new Promise<void>((resolve) => {
             wake = resolve;
           });
@@ -109,7 +107,7 @@ export function createRealtimeEvents(): RealtimeEvents {
           await new Promise((resolve) => setTimeout(resolve, coalesceMs));
           events = pending(sentID, from);
         }
-        if (ended) {
+        if (ended || events.length === 0) {
           return controller.close();
         }
         for (const event of events) {
@@ -120,7 +118,7 @@ export function createRealtimeEvents(): RealtimeEvents {
           }
         }
         from = text.length;
-        if (terminal && sentID >= terminal.id) {
+        if (past()) {
           controller.close();
         }
       },

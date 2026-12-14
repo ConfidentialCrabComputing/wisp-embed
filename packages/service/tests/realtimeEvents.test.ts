@@ -86,6 +86,14 @@ describe("the events of a realtime dictation", () => {
     expect(events.keptBytes()).toBe(14);
   });
 
+  it("closes a stream whose cursor is ahead of every event once the terminal event comes", async () => {
+    const events = createRealtimeEvents();
+    const ahead = all(events.stream(50));
+    events.setText("Bonjour");
+    events.fail("providerFailed");
+    expect(await ahead).toEqual([]);
+  });
+
   it("closes at once a resume that names the terminal event", async () => {
     const events = createRealtimeEvents();
     events.setText("Bonjour");

@@ -28,3 +28,24 @@ export function ownerOf(scope: UsageScope, dictationID: string): RealtimeOwner {
   const endUser = scope.endUserHash.toString("hex");
   return { key: `${scope.organizationID}/${scope.assistantID}/${endUser}/${dictationID}`, place: `${scope.organizationID}/${endUser}`, organizationID: scope.organizationID };
 }
+
+/*
+ * The End Users with a dictation in progress in this process, clip or
+ * realtime, one place each.
+ */
+export function createPlaces() {
+  const taken = new Set<string>();
+  return {
+    has: (place: string) => taken.has(place),
+    take: (place: string) => {
+      if (taken.has(place)) {
+        return false;
+      }
+      taken.add(place);
+      return true;
+    },
+    release: (place: string) => {
+      taken.delete(place);
+    },
+  };
+}

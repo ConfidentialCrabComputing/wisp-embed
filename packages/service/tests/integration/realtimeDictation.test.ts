@@ -95,6 +95,8 @@ describe("realtime dictation through the encrypted channel", () => {
     const { rows } = await database.query<{ seconds: string; model_id: string }>("SELECT seconds::text, model_id FROM usage_records WHERE assistant_id = $1 AND kind = 'dictation'", [stack.assistant.assistantID]);
     await waitFor(async () => (await database.query<{ seconds: string }>("SELECT seconds::text FROM usage_records WHERE assistant_id = $1 AND kind = 'dictation'", [stack.assistant.assistantID])).rows[0]?.seconds === "2.000");
     expect(rows.map((row) => row.model_id)).toEqual(["voxtral-mini-4b-realtime"]);
+    expect(await events(dictationID, acceptanceID, 4)).toEqual([]);
+    expect(await errorOf(send(realtimeEventsPath(stack.assistant.assistantID, dictationID, acceptanceID, 4), "GET"))).toEqual([410, "dictationExpired"]);
     expect((await send(realtimeDictationPath(stack.assistant.assistantID, dictationID), "DELETE")).status).toBe(204);
     expect(await errorOf(send(realtimeEventsPath(stack.assistant.assistantID, dictationID, acceptanceID, 4), "GET"))).toEqual([410, "dictationExpired"]);
     expect(await errorOf(start(dictationID))).toEqual([409, "dictationEnded"]);

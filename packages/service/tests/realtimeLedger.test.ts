@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type pg from "pg";
 import { describe, expect, it } from "vitest";
+import { LedgerClosed } from "../src/ledgerConnections.js";
 import type { LedgerConnections } from "../src/ledgerConnections.js";
 import { createDictationLedger, secondsText } from "../src/realtimeLedger.js";
 
@@ -89,6 +90,32 @@ describe("the hourly rows of a realtime dictation", () => {
     const before = statements.length;
     await expect(ledger.reserve(2_000)).rejects.toThrow("refused");
     expect(statements.length - before).toBeGreaterThan(2);
+  });
+
+  it("sets to 0 at the end every row a failed reservation may have written, and stops a closing once the pool is closed", async () => {
+    const statements: Statement[] = [];
+    let clock = 0;
+    const failures = { count: 1_000 };
+    const identity = { scope, modelID: "m", dictationKey: "k", acceptanceID: "x" };
+    const ledger = createDictationLedger(fakeConnections(() => 0, statements, failures), identity, () => (clock += 1_000));
+    await expect(ledger.reserve(1_000)).rejects.toThrow("refused");
+    failures.count = 0;
+    const candidates = new Set(statements.filter((statement) => statement.text.startsWith("WITH")).flatMap((statement) => [1, 4, 7].map((index) => String(statement.values[index]))));
+    await ledger.close(0);
+    expect(new Set(closings(statements).map(([rowID]) => rowID))).toEqual(candidates);
+    expect(closings(statements).every(([, seconds]) => seconds === "0.000")).toBe(true);
+    let attempts = 0;
+    const closed: LedgerConnections = {
+      run: () => {
+        attempts += 1;
+        return Promise.reject(new LedgerClosed("closed"));
+      },
+      close: () => Promise.resolve(),
+    };
+    const stopping = createDictationLedger(closed, identity, () => (clock += 1_000));
+    await expect(stopping.reserve(1_000)).rejects.toThrow("closed");
+    await stopping.close(0);
+    expect(attempts).toBeLessThan(10);
   });
 
   it("gives each dictation its own row IDs, even for the same dictation and hour", async () => {

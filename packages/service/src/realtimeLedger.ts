@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type { LedgerConnections } from "./ledgerConnections.js";
-import { ledgerStatementMs } from "./ledgerConnections.js";
+import { LedgerClosed, ledgerStatementMs } from "./ledgerConnections.js";
 import type { UsageScope } from "./usageLedger.js";
 
 export interface DictationLedger {
@@ -52,7 +52,7 @@ function rowIDOf(hashKey: Buffer, identity: LedgerIdentity, hour: number): strin
 }
 
 function pause(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms).unref());
 }
 
 /*
@@ -65,16 +65,19 @@ function pause(ms: number): Promise<void> {
  * counts in the hour of its reservation. A row that stops taking audio, at a
  * new hour or at the end, gets its exact total once every write given up on
  * it has ended on the server; that closing write is tried again later and
- * never fails the dictation. A reservation that fails or takes over 2 seconds
- * is tried again for 3 more seconds, then throws. close() stops the retries
- * and waits for the reservation in progress, so its total never lands after
- * the exact one.
+ * never fails the dictation; it stops once the ledger pool is closed. A
+ * reservation that fails or takes over 2 seconds is tried again for 3 more
+ * seconds, then throws; any row it may have written without an answer gets
+ * the exact total 0 at the end, unless a later reservation took that hour.
+ * close() stops the retries and waits for the reservation in progress, so its
+ * total never lands after the exact one.
  */
 export function createDictationLedger(connections: LedgerConnections, identity: LedgerIdentity, now: () => number = Date.now): DictationLedger {
   const hashKey = randomBytes(32);
   const rows: HourRow[] = [];
   const backendsEnding: Promise<void>[] = [];
   const closings: Promise<void>[] = [];
+  const uncertainHours = new Set<number>();
   let closed = false;
   let reserving: Promise<unknown> = Promise.resolve();
   const reservedMs = () => rows.at(-1)?.endMs ?? 0;
@@ -91,9 +94,7 @@ export function createDictationLedger(connections: LedgerConnections, identity: 
     return [new Date(hour).toISOString(), row?.rowID ?? rowIDOf(hashKey, identity, hour), secondsText(totalMs)];
   };
 
-  const writeReservation = async (throughMs: number): Promise<number> => {
-    const expected = Math.floor(now() / hourMs) * hourMs;
-    const hours = [expected - hourMs, expected, expected + hourMs];
+  const writeReservation = async (throughMs: number, hours: number[]): Promise<number> => {
     const values = hours.flatMap((hour) => candidate(hour, throughMs - reservedMs()));
     const { scope } = identity;
     const returned = await connections.run(
@@ -117,7 +118,10 @@ export function createDictationLedger(connections: LedgerConnections, identity: 
         try {
           await connections.run((client) => client.query(closeStatement, [row.rowID, secondsText(exactMs)]), ledgerStatementMs, onGivenUp);
           return;
-        } catch {
+        } catch (error) {
+          if (error instanceof LedgerClosed) {
+            return;
+          }
           await Promise.all(backendsEnding);
           await pause(closePauseMs);
         }
@@ -129,8 +133,10 @@ export function createDictationLedger(connections: LedgerConnections, identity: 
   const reserveRows = async (throughMs: number) => {
     let firstFailure: number | undefined;
     for (;;) {
+      const expected = Math.floor(now() / hourMs) * hourMs;
+      const hours = [expected - hourMs, expected, expected + hourMs];
       try {
-        const hour = await writeReservation(throughMs);
+        const hour = await writeReservation(throughMs, hours);
         const last = rows.at(-1);
         if (last && last.hour === hour) {
           last.endMs = throughMs;
@@ -139,6 +145,9 @@ export function createDictationLedger(connections: LedgerConnections, identity: 
         rows.push({ hour, rowID: rowIDOf(hashKey, identity, hour), startMs: reservedMs(), endMs: throughMs, closing: false });
         return;
       } catch (error) {
+        for (const hour of hours) {
+          uncertainHours.add(hour);
+        }
         firstFailure ??= now();
         if (closed || now() - firstFailure >= reserveRetryMs) {
           throw error;
@@ -168,6 +177,11 @@ export function createDictationLedger(connections: LedgerConnections, identity: 
     for (const row of rows) {
       if (!row.closing) {
         closeRow(row, Math.min(Math.max(forwardedMs, row.startMs), row.endMs) - row.startMs);
+      }
+    }
+    for (const hour of uncertainHours) {
+      if (!rows.some((row) => row.hour === hour)) {
+        closeRow({ hour, rowID: rowIDOf(hashKey, identity, hour), startMs: 0, endMs: 0, closing: false }, 0);
       }
     }
     await Promise.all(closings);

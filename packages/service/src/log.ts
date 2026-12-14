@@ -93,7 +93,6 @@ export type ProxyCheckOutcome =
   | "verifierUnavailable"
   | "attestationRefused"
   | "attestationTimedOut"
-  | "attestationError"
   | "pinsRevoked";
 
 export interface LogRecord {

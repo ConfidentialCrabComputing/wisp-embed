@@ -36,21 +36,37 @@ export function createRealtimeMemory(totalBytes: number, onEvict: (key: string) 
   const share = Math.floor(totalBytes * shareOfMemory);
   const part = Math.floor(share * partOfShare);
   const charges = new Map<string, Charge>();
+  const heldByOrganization = new Map<string, number>();
+  let heldInAll = 0;
 
-  const held = (organizationID?: string) => {
-    let bytes = 0;
-    for (const charge of charges.values()) {
-      if (organizationID === undefined || charge.organizationID === organizationID) {
-        bytes += charge.bytes;
-      }
+  const heldBy = (organizationID: string) => heldByOrganization.get(organizationID) ?? 0;
+
+  const add = (key: string, charge: Charge) => {
+    charges.set(key, charge);
+    heldByOrganization.set(charge.organizationID, heldBy(charge.organizationID) + charge.bytes);
+    heldInAll += charge.bytes;
+  };
+
+  const remove = (key: string) => {
+    const charge = charges.get(key);
+    if (!charge) {
+      return undefined;
     }
-    return bytes;
+    charges.delete(key);
+    const left = heldBy(charge.organizationID) - charge.bytes;
+    if (left === 0) {
+      heldByOrganization.delete(charge.organizationID);
+    } else {
+      heldByOrganization.set(charge.organizationID, left);
+    }
+    heldInAll -= charge.bytes;
+    return charge;
   };
 
   const evictOldest = (organizationID: string) => {
     for (const [key, charge] of charges) {
       if (charge.organizationID === organizationID && !charge.live) {
-        charges.delete(key);
+        remove(key);
         onEvict(key);
         return true;
       }
@@ -59,13 +75,9 @@ export function createRealtimeMemory(totalBytes: number, onEvict: (key: string) 
   };
 
   const largestHolder = () => {
-    const totals = new Map<string, number>();
-    for (const charge of charges.values()) {
-      totals.set(charge.organizationID, (totals.get(charge.organizationID) ?? 0) + charge.bytes);
-    }
     let largest: string | undefined;
-    for (const [organizationID, bytes] of totals) {
-      if (largest === undefined || bytes > (totals.get(largest) ?? 0)) {
+    for (const [organizationID, bytes] of heldByOrganization) {
+      if (largest === undefined || bytes > heldBy(largest)) {
         largest = organizationID;
       }
     }
@@ -73,29 +85,31 @@ export function createRealtimeMemory(totalBytes: number, onEvict: (key: string) 
   };
 
   const admitLive = (organizationID: string, key: string, bytes: number) => {
-    while (held(organizationID) + bytes > part) {
+    while (heldBy(organizationID) + bytes > part) {
       if (!evictOldest(organizationID)) {
         return false;
       }
     }
-    while (held() + bytes > share) {
+    while (heldInAll + bytes > share) {
       const largest = largestHolder();
       if (largest === undefined || !evictOldest(largest)) {
         return false;
       }
     }
-    charges.set(key, { organizationID, bytes, live: true });
+    add(key, { organizationID, bytes, live: true });
     return true;
   };
 
   const keepResult = (key: string, bytes: number) => {
-    const charge = charges.get(key);
-    if (!charge) {
-      return;
+    const charge = remove(key);
+    if (charge) {
+      add(key, { organizationID: charge.organizationID, bytes, live: false });
     }
-    charges.delete(key);
-    charges.set(key, { organizationID: charge.organizationID, bytes, live: false });
   };
 
-  return { admitLive, keepResult, release: (key) => charges.delete(key) };
+  const release = (key: string) => {
+    remove(key);
+  };
+
+  return { admitLive, keepResult, release };
 }

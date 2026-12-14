@@ -17,6 +17,8 @@ const maxEndWaitMs = 30_000;
 
 class GivenUp extends Error {}
 
+export class LedgerClosed extends Error {}
+
 function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const onAbort = () => reject(new GivenUp("The ledger write took too long"));
@@ -59,6 +61,7 @@ export function createLedgerConnections(databaseURL: string, size: number): Ledg
   const backends = new WeakMap<pg.PoolClient, Backend>();
   const waiters: (() => void)[] = [];
   let taken = 0;
+  let closed = false;
 
   const free = () => {
     taken -= 1;
@@ -100,6 +103,9 @@ export function createLedgerConnections(databaseURL: string, size: number): Ledg
   };
 
   const run: LedgerConnections["run"] = async (work, timeoutMs, onGivenUp) => {
+    if (closed) {
+      throw new LedgerClosed("The ledger pool is closed");
+    }
     const signal = AbortSignal.timeout(timeoutMs);
     await slot(signal);
     let client: pg.PoolClient | undefined;
@@ -130,5 +136,10 @@ export function createLedgerConnections(databaseURL: string, size: number): Ledg
     }
   };
 
-  return { run, close: () => pool.end() };
+  const close = () => {
+    closed = true;
+    return pool.end();
+  };
+
+  return { run, close };
 }

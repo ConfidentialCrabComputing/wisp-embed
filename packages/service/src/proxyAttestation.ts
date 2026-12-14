@@ -61,7 +61,7 @@ function outcomeOf(error: unknown): ProxyCheckOutcome {
   if (error instanceof ProxyCheckFailure) {
     return error.outcome;
   }
-  return "attestationError";
+  return "attestationRefused";
 }
 
 function cycleDeadline(): { expired: Promise<never>; clear: () => void } {

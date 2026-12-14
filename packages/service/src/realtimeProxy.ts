@@ -78,6 +78,9 @@ function readLines(response: IncomingMessage, call: RealtimeCall, committed: () 
       resolve(outcome);
     };
     const take = (line: string) => {
+      if (line.length > maxLineBytes) {
+        return settle({ kind: "failed" });
+      }
       if (line.trim() === "") {
         return;
       }

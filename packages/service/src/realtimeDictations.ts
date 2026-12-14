@@ -6,7 +6,7 @@ import type { ProxySettings } from "./modelStream.js";
 import type { RealtimeEvents } from "./realtimeEvents.js";
 import { createDictationLedger } from "./realtimeLedger.js";
 import type { RealtimeMemory } from "./realtimeMemory.js";
-import { ownerOf } from "./realtimeOwner.js";
+import { createPlaces, ownerOf } from "./realtimeOwner.js";
 import type { LiveCall, RealtimeOwner, RealtimeStartRequest, StartAnswer } from "./realtimeOwner.js";
 import { openRealtime } from "./realtimeProxy.js";
 import { maxHeldBytes, startRealtimeStream } from "./realtimeStream.js";
@@ -48,7 +48,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
   const openingMs = dependencies.openingMs ?? defaultOpeningMs;
   const entries = new Map<string, Entry>();
   const marks = new Map<string, string[]>();
-  const places = new Set<string>();
+  const places = createPlaces();
   const ledgerClosings = new Set<Promise<void>>();
   let closed = false;
 
@@ -85,7 +85,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
   };
 
   const ended = (key: string, place: string, acceptanceID: string, stream: RealtimeStream, origins: readonly string[], end: StreamEnd, close: (forwardedMs: number) => Promise<void>) => {
-    places.delete(place);
+    places.release(place);
     const closing = close(end.forwardedMs).finally(() => ledgerClosings.delete(closing));
     ledgerClosings.add(closing);
     if (end.kind === "cancelled") {
@@ -96,23 +96,22 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     markEnded(key, place, acceptanceID, stream.events, origins);
   };
 
+  const giveUp = (owner: RealtimeOwner): StartAnswer => {
+    if (entries.get(owner.key)?.state === "opening") {
+      entries.delete(owner.key);
+      places.release(owner.place);
+      memory.release(owner.key);
+    }
+    return { kind: "refused", refusal: "dictationUnavailable" };
+  };
+
   const open = async (owner: RealtimeOwner, request: RealtimeStartRequest, acceptanceID: string, abort: AbortController): Promise<StartAnswer> => {
     const started: { stream?: RealtimeStream } = {};
-    const unavailable: StartAnswer = { kind: "refused", refusal: "dictationUnavailable" };
-    const giveUp = () => {
-      if (entries.get(owner.key)?.state !== "opening") {
-        return;
-      }
-      entries.delete(owner.key);
-      places.delete(owner.place);
-      memory.release(owner.key);
-    };
     let clerkOrganizationID: string | undefined;
     try {
       clerkOrganizationID = await request.clerkOrganizationID();
     } catch {
-      giveUp();
-      return unavailable;
+      return giveUp(owner);
     }
     const deadline = new AbortController();
     const deadlineTimer = setTimeout(() => deadline.abort(), openingMs);
@@ -122,8 +121,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       clerkOrganizationID,
       onDelta: (delta) => started.stream?.delta(delta),
       signal: AbortSignal.any([abort.signal, deadline.signal]),
-    });
-    clearTimeout(deadlineTimer);
+    }).finally(() => clearTimeout(deadlineTimer));
     const endedFirst = abort.signal.aborted || entries.get(owner.key)?.state !== "opening";
     if (opening.kind === "accepted" && (endedFirst || !dependencies.proxy.liveStreamTrusted())) {
       opening.upstream.abort();
@@ -132,8 +130,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       return { kind: "refused", refusal: "dictationEnded" };
     }
     if (opening.kind !== "accepted" || !dependencies.proxy.liveStreamTrusted()) {
-      giveUp();
-      return unavailable;
+      return giveUp(owner);
     }
     const ledger = createDictationLedger(dependencies.ledger, { scope: request.scope, modelID: dependencies.model.modelID, dictationKey: owner.key, acceptanceID });
     const stream = startRealtimeStream({
@@ -174,10 +171,10 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     if (!memory.admitLive(owner.organizationID, owner.key, request.roomBytes * 2 + maxHeldBytes)) {
       return Promise.resolve({ kind: "refused", refusal: "realtimeFull" });
     }
-    places.add(owner.place);
+    places.take(owner.place);
     const acceptanceID = randomUUID();
     const abort = new AbortController();
-    const answer = open(owner, request, acceptanceID, abort);
+    const answer = open(owner, request, acceptanceID, abort).catch(() => giveUp(owner));
     entries.set(owner.key, { state: "opening", acceptanceID, place: owner.place, abort, answer });
     return answer;
   };
@@ -197,7 +194,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     }
     if (entry.state === "opening") {
       entry.abort.abort();
-      places.delete(owner.place);
+      places.release(owner.place);
       memory.release(owner.key);
       markEnded(owner.key, owner.place, entry.acceptanceID, undefined, []);
       return undefined;
@@ -235,7 +232,13 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       if (call.origin !== undefined && !entry.origins.includes(call.origin)) {
         return "originNotAllowed";
       }
-      return entry.events.stream(after);
+      const response = entry.events.stream(after);
+      const terminal = entry.events.terminal();
+      if (terminal && after >= terminal.id) {
+        entry.events = undefined;
+        memory.release(call.owner.key);
+      }
+      return response;
     }
     const stream = live(call);
     if (typeof stream === "string") {
@@ -286,16 +289,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     events,
     tick,
     close,
-    places: {
-      take: (place: string) => {
-        if (places.has(place)) {
-          return false;
-        }
-        places.add(place);
-        return true;
-      },
-      release: (place: string) => places.delete(place),
-    },
+    places,
   };
 }
 

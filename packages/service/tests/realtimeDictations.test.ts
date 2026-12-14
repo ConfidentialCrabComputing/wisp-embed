@@ -102,6 +102,14 @@ describe("the realtime dictations of the process", () => {
     expect(stream.chunk(0, new Uint8Array(6400))).toBe("ok");
   });
 
+  it("gives up an opening that throws, and frees the End User for the next dictation", async () => {
+    const { registry: dictations } = await setup();
+    const id = randomUUID();
+    const throwing = { ...request(id), clerkOrganizationID: () => Promise.resolve("org\nbroken") };
+    expect(await dictations.start(throwing)).toEqual({ kind: "refused", refusal: "dictationUnavailable" });
+    expect((await dictations.start(request(randomUUID()))).kind).toBe("accepted");
+  });
+
   it("keeps at most 16 marks per End User", async () => {
     const { registry: dictations } = await setup();
     const ids = Array.from({ length: 17 }, () => randomUUID());

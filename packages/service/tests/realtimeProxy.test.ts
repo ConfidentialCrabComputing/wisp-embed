@@ -117,6 +117,10 @@ describe("the realtime request to wisp-proxy", () => {
       trailing.commit();
       await expect(trailing.outcome, after).resolves.toEqual({ kind: "failed" });
     }
+    answer = line({ type: "delta", delta: "x".repeat(300 * 1024) }) + line(done);
+    const oversized = await accepted(proxy);
+    oversized.commit();
+    await expect(oversized.outcome).resolves.toEqual({ kind: "failed" });
     answer = `\n${line({ type: "delta", delta: "Bon" })}  \n${line(done)}\n`;
     const blanks = await accepted(proxy);
     blanks.commit();

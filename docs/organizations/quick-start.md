@@ -43,7 +43,7 @@ In the Console, open **Assistants**, select **New Assistant**, and fill in:
 
 Keep the model that is selected, and select **Save Assistant**. [Assistants](assistants.md) explains every field.
 
-Your code needs the **Assistant ID**. Once the Assistant is saved, the editor shows it under the Assistant's name: select **Copy** next to it. Your backend can also read it with `GET /v1/assistants`.
+Your code needs the **Assistant ID**. Once the Assistant is saved, the editor shows it under the Assistant's name: select **Copy** next to it. Your backend can also read it with `GET /v1/assistants`, through `server.request` as [Backend API](api.md#calling-the-api) shows.
 
 ## 3. Install the packages
 

@@ -1,5 +1,13 @@
 import { consentText, humanPhrases, latencyRange } from "./humanDataset.js";
 
+function languageOption(language: string, index: number): string {
+  let checked = "";
+  if (index === 0) {
+    checked = " checked";
+  }
+  return `<label><input type="radio" name="language" value="${language}"${checked}><span>${language}</span></label>`;
+}
+
 export function humanPage(token: string): string {
   return `<!doctype html>
 <html lang="en">
@@ -17,11 +25,18 @@ export function humanPage(token: string): string {
   .done { color: #1a7f37; }
   .bad { color: #c4314b; }
   [hidden] { display: none; }
+  input[type=checkbox] { accent-color: #1d1d1f; }
+  .languages { border: 0; padding: 0; margin: 1rem 0; display: flex; gap: 0.5rem; align-items: center; }
+  .languages legend { float: left; margin-right: 0.5rem; }
+  .languages input { position: absolute; opacity: 0; }
+  .languages span { display: inline-block; padding: 0.35rem 0.9rem; border-radius: 999px; border: 1px solid #1d1d1f; cursor: pointer; }
+  .languages input:checked + span { background: #1d1d1f; color: white; }
+  .languages input:focus-visible + span { outline: 2px solid #0071e3; outline-offset: 2px; }
 </style>
 <h1>Dictation: human recordings</h1>
 <form id="consent">
   <p><label>Your alias (2 to 20 lowercase letters or digits, no real name) <input type="text" id="speaker" pattern="[a-z0-9]{2,20}" required></label></p>
-  <p><label>Language <select id="language">${[...new Set(humanPhrases.map((phrase) => phrase.language))].map((language) => `<option value="${language}">${language}</option>`).join("")}</select></label></p>
+  <fieldset class="languages"><legend>Language</legend>${[...new Set(humanPhrases.map((phrase) => phrase.language))].map(languageOption).join("")}</fieldset>
   <p class="note"><label><input type="checkbox" id="agree" required> ${consentText}</label></p>
   <p><button type="submit">Start</button></p>
 </form>
@@ -117,7 +132,7 @@ async function record(phrase, button, meta) {
 document.getElementById("consent").addEventListener("submit", async (event) => {
   event.preventDefault();
   speaker = document.getElementById("speaker").value;
-  const language = document.getElementById("language").value;
+  const language = document.querySelector("input[name=language]:checked").value;
   try {
     const result = await post("/consent?" + new URLSearchParams({ speaker }), "");
     showMissing(result.missing);

@@ -30,7 +30,8 @@ it("records a phrase after consent and stores it with its duration", async () =>
   const page = await browser.newPage();
   await page.goto(recorder.url);
   await page.getByLabel("Your alias").fill("ana");
-  await page.getByLabel("Language").selectOption("fr");
+  await page.getByText("fr", { exact: true }).click();
+  expect(await page.getByRole("radio", { name: "fr" }).isChecked()).toBe(true);
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Start" }).click();
   await expect.poll(() => page.locator("#status").textContent()).toContain("The dataset still needs: en, ru, de, fr, es, ja");

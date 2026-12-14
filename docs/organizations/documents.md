@@ -104,7 +104,7 @@ When the service refuses an upload, `prepareDocument` throws an error with the `
 | `documentsNotAccepted` | 409 | The Assistant's `documentsPerMessage` is 0 |
 | `tooManyUnsentDocuments` | 409 | The user has 20 documents on this Assistant that no message took. Send or remove one first |
 | `documentProcessing` | 409 | The service still reads a document with the same ID |
-| `documentReaderBusy` | 429 | The service already has 2 PDF or Office files of this user on this Assistant being read or waiting. The SDK sends at most 2 documents at a time, so this comes only from another tab or client; it waits a second and sends the document again, for at most two minutes |
+| `documentReaderBusy` | 429 | The service already has 2 PDF or Office files of this End User on this Assistant being read or waiting. The SDK sends at most 2 documents at a time, so this comes only from another tab or client; it waits a second and sends the document again, for at most two minutes |
 | `documentReaderBusy` | 503 | The service reads too many PDF or Office files now, or 6 of them from your Organization are being read or waiting. The SDK waits and sends it again in the same way |
 | `conversationNotFound` | 404 | The Conversation was deleted while the document was read |
 
@@ -125,7 +125,7 @@ A message with more documents than **Documents per message** is refused with 400
 
 ## Unreadable documents
 
-A scan or a PDF with only images, a PDF with a password, a damaged file, a file with no text, a text file where more than 1% of the characters the service reads are not valid UTF-8, or a PDF or Office file that the service cannot read within 30 seconds is unreadable. Its `readable` is `false`. The user can still send it. The model then reads this note instead of the text: `[no text could be extracted from this document: it may be a scan, password-protected, damaged, or too slow to parse]`.
+A scan or a PDF with only images, a PDF with a password, a damaged file, a file with no text, a text file where more than 1% of the characters the service reads are not valid UTF-8, or a PDF or Office file that the service cannot read within 30 seconds is unreadable. Its `readable` is `false`. The End User can still send it. The model then reads this note instead of the text: `[no text could be extracted from this document: it may be a scan, password-protected, damaged, or too slow to parse]`.
 
 ## Read time
 

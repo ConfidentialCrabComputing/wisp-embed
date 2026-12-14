@@ -7,9 +7,14 @@ import { databaseURL, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 let stack: Stack | undefined;
+const held: (() => void)[] = [];
 const database = new pg.Pool({ connectionString: databaseURL });
 
 afterEach(async () => {
+  for (const release of held) {
+    release();
+  }
+  held.length = 0;
   await stack?.close();
 });
 
@@ -30,7 +35,6 @@ function file(bytes: Uint8Array): Blob {
 }
 
 it("reads a text file in the service while the End User's PDF holds a child reader, and logs each read's wait without its name", async () => {
-  const held: (() => void)[] = [];
   const readDocument: DocumentReader = (_name, _bytes, mediaType) =>
     new Promise((resolve) => {
       held.push(() => resolve({ kind: "unreadable", mediaType }));
@@ -38,14 +42,14 @@ it("reads a text file in the service while the End User's PDF holds a child read
   stack = await startStack({}, undefined, { readDocument });
   const { conversation, logs } = stack;
   const first = conversation.prepareDocument(file(pdfOf(["First"])), "first-secret.pdf");
-  await waitFor(() => held.length === 1);
+  await waitFor(() => held.length === 1, 500);
   const notes = await conversation.prepareDocument(file(new TextEncoder().encode("Ship on Friday")), "notes-secret.txt");
   expect(notes.description).toMatchObject({ name: "notes-secret.txt", mediaType: "text/plain", readable: true });
   const second = conversation.prepareDocument(file(pdfOf(["Second"])), "second-secret.pdf");
-  await waitFor(async () => (await processingCount(conversation.conversationID)) === 2);
+  await waitFor(async () => (await processingCount(conversation.conversationID)) === 2, 500);
   expect(held).toHaveLength(1);
   held[0]?.();
-  await waitFor(() => held.length === 2);
+  await waitFor(() => held.length === 2, 500);
   held[1]?.();
   await Promise.all([first, second]);
   const reads = logs.filter((record): record is DocumentReadLogRecord => record.route === "documentRead");

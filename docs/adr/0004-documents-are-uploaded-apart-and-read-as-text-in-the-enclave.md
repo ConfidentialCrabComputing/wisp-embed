@@ -29,7 +29,7 @@ An End User can attach documents (PDF, Word, Excel, PowerPoint, plain text) to a
 ## Consequences
 
 - One direct runtime dependency, `pdfjs-dist`, pinned; its optional `@napi-rs/canvas` native package is removed by a pnpm override, so the image holds no native PDF code. The document worker is a separate build output.
-- The parser limits bound one child's V8 heap and time, and the number of children; the resident-memory cap bounds a child's native memory too, since pdf.js keeps decoded streams outside the heap. There is no fairness between Organizations beyond the per-End-User limits. The children's memory caps take at most half of the enclave's memory, except that 2 children of at most 768 MiB each always run and must fit beside the service.
+- The parser limits bound one child's V8 heap and time, and the number of children; the resident-memory cap bounds a child's native memory too, since pdf.js keeps decoded streams outside the heap. There is no fairness between Organizations beyond the per-End-User limits and the cap of six reads of an Organization. The children's memory caps take at most half of the enclave's memory, except that 2 children of at most 768 MiB each always run and must fit beside the service.
 - The sealing context binds a document to its Conversation and ID; its message and position are bound by the sealed entry that describes it, which reading checks.
 - The model request holds at most 2 MB of documents and, as today, the images the selection keeps.
 - One table and one migration; the existing deletion, erasure and retention paths cover it, plus a sweep of unsent documents older than 15 minutes. The guarantee and the documentation name the new table and what it holds.

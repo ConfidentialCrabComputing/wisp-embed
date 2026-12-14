@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -30,9 +30,12 @@ describe("tool probes", () => {
     expect(toolVersion("definitely-not-a-tool", [])).toBe("unavailable");
   });
 
-  it("sees uncommitted changes under a directory", () => {
+  it("sees uncommitted changes under a directory, except results", () => {
     const directory = mkdtempSync(path.join(tmpdir(), "dirty-"));
     execFileSync("git", ["init", "-q", directory]);
+    expect(worktreeDirty(directory)).toBe(false);
+    mkdirSync(path.join(directory, "results", "probe"), { recursive: true });
+    writeFileSync(path.join(directory, "results", "probe", "probe.json"), "{}");
     expect(worktreeDirty(directory)).toBe(false);
     writeFileSync(path.join(directory, "file.txt"), "x");
     expect(worktreeDirty(directory)).toBe(true);

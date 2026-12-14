@@ -91,7 +91,7 @@ pnpm realtime:demo                        # local page: microphone to Voxtral, 1
 
 The out-of-coverage voices live outside the repository, in `$DICTATION_VOICES_DIR` or `~/Benchmarks/wisp-embed-dictation/voices/out-of-coverage/`, with a `manifest.json` in the format of `src/realtime/extraDataset.ts`. Their hash is stored in the run apart from the base dataset's. They are reported in bands (empty, correct up to 20%, partial, garbage from 50%) and never decide the verdict: review their transcripts by hand for a wrong language or a refusal.
 
-`run` refuses uncommitted code. Each command writes an immutable `results/<label>/` (or `--out <dir>`): `probe.json` and `probe.md`; or `manifest.json` (router verification, runtime, ffmpeg version, dataset and preregistration hashes, git commit), `samples.jsonl` (with each clip's PCM hash), `errors.jsonl`, `summary.json` and `summary.md`; or `verdict.json` and `verdict.md`. Billing is not read: the inference key cannot reach Tinfoil's billing API, so every session ID and UTC window is recorded for an admin to match.
+`run` refuses uncommitted code outside `results/`. Each command writes an immutable `results/<label>/` (or `--out <dir>`): `probe.json` and `probe.md`; or `manifest.json` (router verification, runtime, ffmpeg version, dataset and preregistration hashes, git commit), `samples.jsonl` (with each clip's PCM hash), `errors.jsonl`, `summary.json` and `summary.md`; or `verdict.json` and `verdict.md`. Billing is not read: the inference key cannot reach Tinfoil's billing API, so every session ID and UTC window is recorded for an admin to match.
 
 ### Measures
 

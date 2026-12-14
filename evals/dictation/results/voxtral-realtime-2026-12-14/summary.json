@@ -1,0 +1,141 @@
+{
+  "languages": {
+    "en": {
+      "metric": "wer",
+      "samples": 60,
+      "mean": 0.05113636363636364,
+      "stddev": 0,
+      "perRep": [
+        0.05113636363636364,
+        0.05113636363636364,
+        0.05113636363636364
+      ]
+    },
+    "ru": {
+      "metric": "wer",
+      "samples": 60,
+      "mean": 0.043478260869565216,
+      "stddev": 0,
+      "perRep": [
+        0.043478260869565216,
+        0.043478260869565216,
+        0.043478260869565216
+      ]
+    },
+    "de": {
+      "metric": "wer",
+      "samples": 60,
+      "mean": 0.028169014084507043,
+      "stddev": 0,
+      "perRep": [
+        0.028169014084507043,
+        0.028169014084507043,
+        0.028169014084507043
+      ]
+    },
+    "fr": {
+      "metric": "wer",
+      "samples": 44,
+      "mean": 0.09583333333333333,
+      "stddev": 0.032409060804383424,
+      "perRep": [
+        0.11875,
+        0.11875,
+        0.05
+      ]
+    },
+    "es": {
+      "metric": "wer",
+      "samples": 40,
+      "mean": 0.02,
+      "stddev": 0,
+      "perRep": [
+        0.02,
+        0.02,
+        null
+      ]
+    },
+    "ja": {
+      "metric": "cer",
+      "samples": 40,
+      "mean": 0.16079295154185022,
+      "stddev": 0,
+      "perRep": [
+        0.16079295154185022,
+        0.16079295154185022,
+        null
+      ]
+    }
+  },
+  "overallWer": {
+    "mean": 0.049796106010836914,
+    "stddev": 0.005273175517355251,
+    "perRep": [
+      0.05352480417754569,
+      0.05352480417754569,
+      0.04233870967741935
+    ]
+  },
+  "hallucinations": {
+    "count": 0,
+    "samples": 6,
+    "clipIDs": []
+  },
+  "latency": {
+    "endToDone": {
+      "samples": 0,
+      "p50": null,
+      "p95": null
+    },
+    "connect": {
+      "samples": 0,
+      "p50": null,
+      "p95": null
+    },
+    "firstDelta": {
+      "samples": 0,
+      "p50": null,
+      "p95": null
+    }
+  },
+  "failures": {
+    "count": 139,
+    "planned": 569,
+    "byKind": {
+      "timeout": 1,
+      "network": 140
+    }
+  },
+  "extra": {
+    "pl": {
+      "samples": 40,
+      "rate": 0.8732394366197183,
+      "bands": {
+        "empty": 6,
+        "correct": 2,
+        "partial": 6,
+        "garbage": 26
+      }
+    },
+    "tr": {
+      "samples": 40,
+      "rate": 0.8985507246376812,
+      "bands": {
+        "empty": 4,
+        "correct": 2,
+        "partial": 2,
+        "garbage": 32
+      }
+    },
+    "vi": {
+      "samples": 40,
+      "rate": 0.9951456310679612,
+      "bands": {
+        "empty": 2,
+        "correct": 0,
+        "partial": 0,
+        "garbage": 38
+      }
+    }
+  }
+}

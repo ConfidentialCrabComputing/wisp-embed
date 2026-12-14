@@ -1,0 +1,54 @@
+{
+  "label": "voxtral-realtime-2026-12-14c",
+  "createdAt": "2026-12-14T11:24:50.865Z",
+  "model": "voxtral-mini-4b-realtime",
+  "routerRepo": "tinfoilsh/confidential-model-router",
+  "chunkMs": 250,
+  "reps": 3,
+  "latencyRuns": 10,
+  "planned": 569,
+  "latencyClips": 2,
+  "baseDatasetHash": "80fcfce2f9bc42c3313fe51c54891dfa6c84760bc144f95be3930a72bc92ea83",
+  "extraDatasetHash": "09159e845d94e57ad27e8933c63564df63c9fa386e4ae2d92744b06f97be276a",
+  "normalizationVersion": 1,
+  "preregistrationHash": "18f4e2bc85a0577bca3351bef8e5fa20dc1d6461e9b5b9dcf7669e851a61fd9b",
+  "harnessHash": "5e042ca66f655bc306931e3b9882c60e708729cfa5011f7092338be37c073356",
+  "gitCommit": "e6519f8dba1c9a2a33bd0aff5deee1521b7e89be",
+  "gitDirty": false,
+  "runtime": {
+    "node": "v24.24.0",
+    "openssl": "3.5.10",
+    "tinfoil": "2.1.0",
+    "ffmpeg": "ffmpeg version 8.1.1 Copyright (c) 2000-2026 the FFmpeg developers"
+  },
+  "synthetic": true,
+  "verification": {
+    "host": "router-0.tinfoil.sh",
+    "steps": [
+      {
+        "layer": "envelope",
+        "status": "passed"
+      },
+      {
+        "layer": "provenance",
+        "status": "passed"
+      },
+      {
+        "layer": "quote",
+        "status": "passed"
+      },
+      {
+        "layer": "policy",
+        "status": "passed"
+      }
+    ],
+    "configRepo": "tinfoilsh/confidential-model-router",
+    "codeTag": "v0.0.184",
+    "codeDigest": "949157686c08473b45b4120a8913a8fbdb9791298034deeea50c1e4aeef3fa9a",
+    "platform": "sev-snp",
+    "freshnessExpiresAt": "2026-12-16T23:48:30Z",
+    "verifiedAt": "2026-12-14T11:24:51.580Z",
+    "verifier": "@tinfoilsh/verifier 2.1.0"
+  },
+  "verifyMs": 714
+}

@@ -104,6 +104,7 @@ describe("the Console against the service", () => {
       expect(screen.getByRole("option", { name: /^Fake other/i })).toBeTruthy(),
     );
     const listed = await call<{ assistants: { assistantID: string; document: { name: string } }[] }>(stack.service.url, "GET", "/v1/assistants", { key: stack.key });
+    expect(listed.status).toBe(200);
     const staging = listed.body.assistants.find((each) => each.document.name === "dashboard-staging");
     if (!staging) {
       throw new Error("GET /v1/assistants does not list dashboard-staging");

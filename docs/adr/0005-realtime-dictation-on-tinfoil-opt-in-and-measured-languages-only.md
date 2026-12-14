@@ -12,7 +12,7 @@ We chose this because the spike of #157 met its preregistered rules: on the six 
 - **Trust.** wisp-proxy verifies and pins Tinfoil's router (`tinfoilsh/confidential-model-router`: envelope, provenance, quote and policy) before any audio leaves, and records its digest. The hop from the router to the model enclave belongs to Tinfoil and wisp-proxy does not verify it. The guarantee says so (#174).
 - **Limits.** A dictation is at most 120 seconds of audio (`maxClipSeconds`), 3,840,000 bytes of PCM16 mono at 16 kHz. wisp-proxy keeps its own idle and absolute deadlines, because the provider holds a socket open without the final commit.
 - **Text.** The End User sees partial text while speaking (#173). The dictation's answer is the final text only, as in batch.
-- **Billing.** The ledger records the seconds of a realtime dictation as it does for batch. Tinfoil publishes a price per request for this model ($0.002 on tinfoil.sh/pricing, 2026-12-14), not per second, and does not say what one request is on a socket. The provider cost starts from that public price and is corrected when wisp-proxy#75 matches the real charges.
+- **Billing.** The ledger records the seconds of a realtime dictation as it does for batch. Tinfoil prices this model per request ($0.002 on tinfoil.sh/pricing, 2026-12-14), not per second, so wisp-proxy records the provider cost as $0.002 per dictation: one dictation is one socket and one request. wisp-proxy#75 checks that unit against the real charges and corrects it.
 
 ## Considered Options
 

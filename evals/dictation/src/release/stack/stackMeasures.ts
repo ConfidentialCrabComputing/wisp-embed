@@ -1,0 +1,95 @@
+import { percentile } from "../../scoring.js";
+import type { PageMark, PageOutcome } from "./page.js";
+
+export function wavFile(pcm: Buffer, sampleRate = 16_000): Buffer {
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0, "ascii");
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVE", 8, "ascii");
+  header.write("fmt ", 12, "ascii");
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36, "ascii");
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
+export interface StartTimes {
+  captureAt: number | null;
+  putSentAt: number | null;
+  acceptedAt: number | null;
+  captureToAcceptMs: number | null;
+  putToAcceptMs: number | null;
+  fellBack: boolean;
+  resultKind: string;
+  confirmed: boolean | null;
+  reason: string | null;
+}
+
+function firstAt(marks: PageMark[], what: string, detail?: string, after = -Infinity): number | null {
+  return marks.find((mark) => mark.what === what && (detail === undefined || mark.detail === detail) && mark.at >= after)?.at ?? null;
+}
+
+function difference(later: number | null, earlier: number | null): number | null {
+  if (later === null || earlier === null) {
+    return null;
+  }
+  return Math.round(later - earlier);
+}
+
+/*
+ * Reads one start from the page's marks with the clocks the SDK uses:
+ * capture starts when the state becomes recording, the start PUT is the
+ * first tunnel request after that, and acceptance is the partial text
+ * appearing. A start with no acceptance fell back to clip dictation.
+ */
+export function startTimes(outcome: PageOutcome): StartTimes {
+  const captureAt = firstAt(outcome.marks, "state", "recording");
+  const putSentAt = firstAt(outcome.marks, "request", "tunnel", captureAt ?? Infinity);
+  const acceptedAt = firstAt(outcome.marks, "accepted");
+  const result = outcome.result as { kind?: string; confirmed?: boolean; reason?: string } | undefined;
+  return {
+    captureAt,
+    putSentAt,
+    acceptedAt,
+    captureToAcceptMs: difference(acceptedAt, captureAt),
+    putToAcceptMs: difference(acceptedAt, putSentAt),
+    fellBack: acceptedAt === null,
+    resultKind: result?.kind ?? outcome.finalState,
+    confirmed: result?.confirmed ?? null,
+    reason: result?.reason ?? null,
+  };
+}
+
+export interface ColdSettings {
+  putToAcceptMaxMs: number;
+  captureToAcceptMaxMs: number;
+  maxFallbackRate: number;
+}
+
+export function summarizeStarts(samples: StartTimes[], settings: ColdSettings) {
+  const accepted = samples.filter((sample) => !sample.fellBack);
+  const captureToAccept = accepted.flatMap((sample) => sample.captureToAcceptMs ?? []);
+  const putToAccept = accepted.flatMap((sample) => sample.putToAcceptMs ?? []);
+  const fallbacks = samples.filter((sample) => sample.fellBack).length;
+  let fallbackRate: number | null = null;
+  if (samples.length > 0) {
+    fallbackRate = fallbacks / samples.length;
+  }
+  const overBudget = accepted.filter((sample) => (sample.putToAcceptMs ?? 0) > settings.putToAcceptMaxMs || (sample.captureToAcceptMs ?? 0) > settings.captureToAcceptMaxMs).length;
+  return {
+    starts: samples.length,
+    fallbacks,
+    fallbackRate,
+    acceptedOverBudget: overBudget,
+    captureToAccept: { p50: percentile(captureToAccept, 0.5), p95: percentile(captureToAccept, 0.95), max: percentile(captureToAccept, 1) },
+    putToAccept: { p50: percentile(putToAccept, 0.5), p95: percentile(putToAccept, 0.95), max: percentile(putToAccept, 1) },
+    unconfirmed: samples.filter((sample) => sample.confirmed === false).length,
+    passes: fallbackRate !== null && fallbackRate <= settings.maxFallbackRate,
+  };
+}

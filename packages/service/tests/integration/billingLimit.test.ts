@@ -69,7 +69,7 @@ async function ledger(): Promise<{ holds: unknown[]; records: unknown[] }> {
   };
 }
 
-function userTexts(): string[] {
+function userRoleTexts(): string[] {
   const body = JSON.parse(modelRequests(stack.fake).at(-1)?.body ?? "{}") as { messages: { role: string; content: unknown }[] };
   return body.messages.filter((message) => message.role === "user").map((message) => JSON.stringify(message.content));
 }
@@ -84,7 +84,9 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
     expect(await ledger()).toEqual({ holds: [], records: [] });
     const conversationID = randomUUID();
     const response = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, conversationID), JSON.stringify({ message: { text: "Hi" }, createsConversation: true }), await stack.token());
-    expect(rawFrames(await response.text())).toEqual([{ eventID: "1", event: { seq: 1, kind: "turn.limit", scope: "organizationMonth", retryAt: resetsAt } }]);
+    const text = await response.text();
+    expect(text.startsWith(":\n\n")).toBe(true);
+    expect(rawFrames(text)).toEqual([{ eventID: "1", event: { seq: 1, kind: "turn.limit", scope: "organizationMonth", retryAt: resetsAt } }]);
     answer();
     expect(await conversation.sendMessage("Pay the Kestrel invoice")).toMatchObject({ status: "completed" });
     expect((await conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);
@@ -108,8 +110,8 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
     expect(before.documents).toMatchObject([{ state: "ready", sequence: null }]);
     answer();
     expect(await conversation.sendMessage("Read my notes", { documents: [notes] })).toMatchObject({ status: "completed" });
-    expect(userTexts().filter((text) => text.includes("Read my notes"))).toHaveLength(1);
-    expect(userTexts().join("\n")).toContain("Kestrel owes 120 EUR");
+    expect(userRoleTexts().filter((text) => text.includes("Read my notes"))).toHaveLength(1);
+    expect(userRoleTexts().join("\n")).toContain("Kestrel owes 120 EUR");
     expect((await stored(conversation.conversationID)).documents).toMatchObject([{ state: "sent" }]);
   });
 
@@ -143,6 +145,18 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
     expect(frames.map((frame) => frame.event)).toEqual([{ seq: 1, kind: "turn.limit", scope: "organizationMonth", retryAt: resetsAt }]);
     expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults"]);
     expect((await ledger()).holds).toEqual([]);
+  });
+
+  it("hides only the running message when its message id was used before", async () => {
+    expect(await stack.conversation.sendMessage("First")).toMatchObject({ status: "completed" });
+    const [first] = (await stack.conversation.read()).entries;
+    const release = refuseOnRelease();
+    const path = turnPath(stack.assistant.assistantID, stack.conversation.conversationID);
+    const sending = postTurn(stack.service.url, path, JSON.stringify({ messageID: first?.messageID, message: { text: "Again" } }), await stack.token());
+    await waitFor(async () => (await stack.conversation.read()).runningMessageID !== null);
+    expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);
+    release();
+    expect(rawFrames(await (await sending).text()).map((frame) => frame.event.kind)).toEqual(["turn.limit"]);
   });
 
   it("fails the Turn as modelUnavailable, and keeps it, when billing could not answer", async () => {

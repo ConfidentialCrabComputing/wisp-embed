@@ -66,7 +66,7 @@ async function readWithRunning(pool: pg.Pool, runningTurns: RunningTurns, scope:
     const note = runningTurns.note(key);
     const runningMessageID = note?.messageID ?? null;
     if (record && note && !note.opened) {
-      return publicRecord({ ...record, entries: record.entries.filter((entry) => entry.content.kind !== "endUserMessage" || entry.messageID !== note.messageID) }, runningMessageID);
+      return publicRecord({ ...record, entries: record.entries.filter((entry) => entry.content.kind !== "endUserMessage" || entry.turnID !== note.turnID) }, runningMessageID);
     }
     if (record) {
       return publicRecord(record, runningMessageID);

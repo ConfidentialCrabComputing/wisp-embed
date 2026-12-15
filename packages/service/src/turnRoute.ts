@@ -140,6 +140,7 @@ async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScop
     try {
       const acceptance = await acceptTurn(pool, scope, conversationID, input, settings(note));
       if (acceptance.state === "accepted") {
+        note.turnID = acceptance.turnID;
         return { ...acceptance, note };
       }
       runningTurns.drop(key, note.noteID);

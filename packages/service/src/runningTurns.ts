@@ -10,6 +10,7 @@ export interface RunningNote {
   order: number;
   endUser: string;
   opened: boolean;
+  turnID?: string;
 }
 
 interface KeyLock {

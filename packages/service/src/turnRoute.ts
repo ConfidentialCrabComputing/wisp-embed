@@ -259,22 +259,30 @@ export function registerTurnRoute(
         answer = await answerWithinContext(turnCall, assembleFrom(accepted.historyStart, passages.length, 1), assembleFrom, modelRequest, sendStarted, signal);
       }
       const { result, historyStart } = answer;
+      const usage = answer.usage.map((metered) => ({ turnID: accepted.turnID, kind: "turn" as const, modelID: model.modelID, ...metered }));
+      const settlementLost = async () => {
+        const recorded = await withRetries(() => recordInPlaceOfHold(pool, scope, accepted.turnID, usage), usageAttempts, usageRetryMs);
+        let outcome: Outcome = "usageLost";
+        if (recorded) {
+          outcome = "settlementFailed";
+        }
+        dependencies.log({ route: settlementRoute, status: 500, durationMs: Math.round(performance.now() - note.reservedAt), outcome });
+      };
       const { limit } = result;
       if (limit) {
         const undone = await runningTurns.exclusive(key, async () => {
           const taken = await withRetries(() => undoTurn(pool, scope, conversation, accepted.opening), settleAttempts, settleRetryMs);
-          if (taken) {
-            runningTurns.drop(key, note.noteID);
-          }
+          runningTurns.drop(key, note.noteID);
           return taken;
         });
-        if (undone) {
-          send({ kind: "turn.limit", scope: limit.scope, retryAt: limit.retryAt });
+        if (!undone) {
+          await settlementLost();
           return;
         }
+        send({ kind: "turn.limit", scope: limit.scope, retryAt: limit.retryAt });
+        return;
       }
       start();
-      const usage = answer.usage.map((metered) => ({ turnID: accepted.turnID, kind: "turn" as const, modelID: model.modelID, ...metered }));
       const exchange = { question: since.question, answer: "" };
       let titleHold: number | undefined;
       if (firstExchange && result.content.kind === "assistantMessage") {
@@ -288,12 +296,7 @@ export function registerTurnRoute(
         return stored;
       });
       if (!settlement) {
-        const recorded = await withRetries(() => recordInPlaceOfHold(pool, scope, accepted.turnID, usage), usageAttempts, usageRetryMs);
-        let outcome: Outcome = "usageLost";
-        if (recorded) {
-          outcome = "settlementFailed";
-        }
-        dependencies.log({ route: settlementRoute, status: 500, durationMs: Math.round(performance.now() - note.reservedAt), outcome });
+        await settlementLost();
         return;
       }
       for (const event of turnEnding(settlement, result)) {

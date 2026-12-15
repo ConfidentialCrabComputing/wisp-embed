@@ -37,6 +37,19 @@ async function read(conversationID: string): Promise<{ status: number; body: Con
   return call<ConversationRecord>(stack.service.url, "GET", conversationPath(stack.assistant.assistantID, conversationID), { key: await stack.token() });
 }
 
+async function readUntil(reader: ReadableStreamDefaultReader<Uint8Array>, soFar: string, marker: string): Promise<string> {
+  const decoder = new TextDecoder();
+  let text = soFar;
+  while (!text.includes(marker)) {
+    const chunk = await reader.read();
+    if (chunk.done) {
+      return text;
+    }
+    text += decoder.decode(chunk.value, { stream: true });
+  }
+  return text;
+}
+
 async function untilModelCalled(count = 1): Promise<void> {
   await waitFor(() => modelRequests(stack.fake).length >= count);
 }
@@ -46,10 +59,15 @@ describe("the Turn running on a Conversation", () => {
     stack.fake.set({ frameDelayMs: 60 });
     const conversationID = randomUUID();
     const body = message("Hi");
-    const response = await turn(conversationID, body);
+    const reader = (await turn(conversationID, body)).body?.getReader();
+    if (!reader) {
+      throw new Error("The Turn has no body");
+    }
+    const started = await readUntil(reader, "", "turn.started");
+    expect(started).toContain("turn.started");
     const during = await read(conversationID);
     expect([during.status, during.body.runningMessageID, during.body.entries.map((entry) => [entry.kind, entry.messageID])]).toEqual([200, body.messageID, [["endUserMessage", body.messageID]]]);
-    expect(await response.text()).toContain("turn.completed");
+    expect(await readUntil(reader, started, "turn.completed")).toContain("turn.completed");
     const after = await read(conversationID);
     expect([after.body.runningMessageID, after.body.entries.map((entry) => [entry.kind, entry.messageID])]).toEqual([
       null,

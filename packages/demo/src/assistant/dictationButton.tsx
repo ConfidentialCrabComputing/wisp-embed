@@ -12,12 +12,14 @@ const labels: Record<DictationState, string> = {
 export type DictatedText = Extract<DictationResult, { kind: "text" }>;
 
 /* `ready` is false until the capabilities arrive: the button is in place from the start, and works once dictation is known to be on. */
-export function DictationButton({ ready, spokenLanguage, roomBytes, onPartialText, onText }: { ready: boolean; spokenLanguage: string | undefined; roomBytes: number; onPartialText: (text: string) => void; onText: (result: DictatedText) => void }) {
+export function DictationButton({ ready, spokenLanguage, roomBytes, onPartialText, onText }: { ready: boolean; spokenLanguage: string | undefined; roomBytes: number; onPartialText: (text: string) => void; onText: (result: DictatedText, replacesPartialText: boolean) => void }) {
   const { status, result, partialText, start, stop } = useDictation();
   const applied = useRef(result);
+  const showedPartialText = useRef(false);
 
   useEffect(() => {
-    if (partialText) {
+    if (partialText || (partialText === "" && showedPartialText.current)) {
+      showedPartialText.current = true;
       onPartialText(partialText);
     }
   }, [partialText, onPartialText]);
@@ -25,7 +27,8 @@ export function DictationButton({ ready, spokenLanguage, roomBytes, onPartialTex
   useEffect(() => {
     if (result?.kind === "text" && result !== applied.current) {
       applied.current = result;
-      onText(result);
+      onText(result, showedPartialText.current);
+      showedPartialText.current = false;
     }
   }, [result, onText]);
 
@@ -35,6 +38,7 @@ export function DictationButton({ ready, spokenLanguage, roomBytes, onPartialTex
       return;
     }
     if (status === "idle") {
+      showedPartialText.current = false;
       if (spokenLanguage) {
         void start({ language: spokenLanguage, roomBytes });
         return;

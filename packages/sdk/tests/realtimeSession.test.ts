@@ -30,6 +30,7 @@ function fakeTransport(eventAnswers: (() => Answer)[], stopAnswer: () => Answer 
   const transport = {
     send: async (path: string, init: SendInit): Promise<Answer> => {
       sent.push({ method: init.method, path });
+      init.onSent?.();
       if (path.includes("/events")) {
         const next = eventAnswers.shift();
         if (next) {

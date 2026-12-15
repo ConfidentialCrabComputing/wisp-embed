@@ -78,8 +78,8 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
     }
   }, [conversationID, startSession]);
 
-  const dictated = useCallback((result: DictatedText) => {
-    if (result.text) {
+  const dictated = useCallback((result: DictatedText, replacesPartialText: boolean) => {
+    if (result.text || replacesPartialText) {
       setDraft(result.text);
     }
     setUnconfirmedWarning(undefined);

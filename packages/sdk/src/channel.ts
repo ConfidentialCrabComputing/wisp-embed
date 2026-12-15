@@ -190,8 +190,7 @@ export function createChannel(options: ChannelOptions): Channel {
         if ("failure" in leased) {
           return leased;
         }
-        request.onSent?.();
-        const outcome = await sendTunnel(settings, leased, payload, stop);
+        const outcome = await sendTunnel(settings, leased, payload, stop, request.onSent);
         if ("unsent" in outcome) {
           continue;
         }

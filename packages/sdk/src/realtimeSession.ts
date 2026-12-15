@@ -175,11 +175,15 @@ export function followRealtime(target: RealtimeTarget, acceptanceID: string, upl
   };
 
   const sendStop = async (lastIndex: number) => {
-    if (!committed) {
-      wait(maxWaitMs, "audioWaited");
-    }
+    let sent = false;
+    const onSent = () => {
+      if (!sent && !committed) {
+        wait(maxWaitMs, "audioWaited");
+      }
+      sent = true;
+    };
     while (!closing.signal.aborted) {
-      const answer = await transport.send(realtimeStopPath(assistantID, dictationID, acceptanceID), { method: "PUT", body: JSON.stringify({ lastIndex }), signal: closing.signal, observeStatus: false });
+      const answer = await transport.send(realtimeStopPath(assistantID, dictationID, acceptanceID), { method: "PUT", body: JSON.stringify({ lastIndex }), signal: closing.signal, observeStatus: false, onSent });
       if (isResponse(answer) && answer.ok) {
         discardBody(answer);
         if (!committed) {

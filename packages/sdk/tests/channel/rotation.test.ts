@@ -32,6 +32,22 @@ describe("a channel one minute before REFRESH", () => {
     expect(enclave.handshakeCount()).toBe(2);
   });
 
+  it("tells a request it left only once it goes out on a usable channel", async () => {
+    const { enclave, channel } = setup();
+    let sent = 0;
+    const held = gate();
+    enclave.handshakes.push(async (handshake) => {
+      await held.opened;
+      return jsonResponse(await handshake.answer());
+    });
+    const answer = channel.request({ ...call("GET"), onSent: () => (sent += 1) });
+    await until(() => enclave.handshakeCount() === 1);
+    expect(sent).toBe(0);
+    held.open();
+    await echoed(await answer);
+    expect(sent).toBe(1);
+  });
+
   it("keeps the current channel when the background handshake fails, and does not try again before REFRESH", async () => {
     const { enclave, clock, channel } = setup();
     const start = clock.value;

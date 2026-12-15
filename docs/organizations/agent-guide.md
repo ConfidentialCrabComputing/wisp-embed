@@ -78,7 +78,7 @@ npx @usewisp/embed-server@<version> init --name "<Organization name>"
 
 The other `embed-server` commands read `.wisp-embed/enrollment-key.pem` and `.wisp-embed/organization.json`; `--private-key <file>` and `--organization <ID>` replace these files.
 
-In both ways, the human then waits for Wisp's approval. An Organization made with the command is linked to the Console later (see [Link the Console and approve Members](#link-the-console-and-approve-members)).
+In both ways, the human then waits for Wisp's approval. An Organization made with the command must also be linked to the Console before it can run a Turn or a dictation: until then, both answer 403 `organizationNotLinked`. See [Link the Console and approve Members](#link-the-console-and-approve-members).
 
 ## Step 2. Enroll a new key after a rotation (trusted machine)
 

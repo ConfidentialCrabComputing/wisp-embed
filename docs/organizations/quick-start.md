@@ -26,7 +26,7 @@ Five steps to a first answer in your product, then a sixth for the first Client 
 
 Until Wisp approves, the Console shows a waiting screen and the API key answers 403 `organizationPendingApproval`. After the approval, the key works with no action from you.
 
-Keep `enrollment-key.pem` safe and `recovery-key.pem` offline: [Create your Organization](organization.md) says what each one is for. The same page has the command-line way, for a team that does not want its keys made in a web page.
+Keep `enrollment-key.pem` safe and `recovery-key.pem` offline: [Create your Organization](organization.md) says what each one is for. The same page has the command-line way, for a team that does not want its keys made in a web page. An Organization made that way must be linked to the Console before its first Turn: until then, every Turn and dictation answers 403 `organizationNotLinked`.
 
 ## 2. Create an Assistant
 

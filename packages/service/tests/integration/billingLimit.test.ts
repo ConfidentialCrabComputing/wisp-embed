@@ -33,6 +33,18 @@ function refuse(code: string, extra: Record<string, unknown> = {}): void {
   stack.fake.set({ responder: () => ({ status: 402, body: JSON.stringify({ error: { type: "insufficient_quota", code, message: "No allowance left", ...extra } }) }) });
 }
 
+function refuseOnRelease(): () => void {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  stack.fake.set({
+    responder: async () => {
+      await held;
+      return { status: 402, body: JSON.stringify({ error: { type: "insufficient_quota", code: "quota_exhausted", resetsAt } }) };
+    },
+  });
+  return release;
+}
+
 function answer(): void {
   stack.fake.set({ responder: () => undefined });
 }
@@ -121,9 +133,13 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
     stack.fake.set({ responder: () => toolCallReply([{ callID: "a", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
     const opened = rawFrames(await (await postTurn(stack.service.url, path, JSON.stringify({ message: { text: "Balance?" }, createsConversation: true }), await stack.token())).text());
     const turnID = (opened[0]?.event as unknown as { turnID: string }).turnID;
-    refuse("quota_exhausted", { resetsAt });
+    const release = refuseOnRelease();
     const body = { toolResults: { turnID, results: [{ callID: "a", outcome: { status: "ok", result: "12 EUR" } }] } };
-    const frames = rawFrames(await (await postTurn(stack.service.url, path, JSON.stringify(body), await stack.token())).text());
+    const sending = postTurn(stack.service.url, path, JSON.stringify(body), await stack.token());
+    await waitFor(async () => (await stack.conversation.read()).runningMessageID !== null);
+    expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults"]);
+    release();
+    const frames = rawFrames(await (await sending).text());
     expect(frames.map((frame) => frame.event)).toEqual([{ seq: 1, kind: "turn.limit", scope: "organizationMonth", retryAt: resetsAt }]);
     expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults"]);
     expect((await ledger()).holds).toEqual([]);
@@ -136,14 +152,7 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
   });
 
   it("does not show the message of a running Turn until the proxy accepted it", async () => {
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    stack.fake.set({
-      responder: async () => {
-        await held;
-        return { status: 402, body: JSON.stringify({ error: { type: "insufficient_quota", code: "quota_exhausted", resetsAt } }) };
-      },
-    });
+    const release = refuseOnRelease();
     const conversationID = randomUUID();
     const token = await stack.token();
     const messageID = randomUUID();

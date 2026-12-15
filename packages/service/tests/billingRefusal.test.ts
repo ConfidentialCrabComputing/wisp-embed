@@ -16,6 +16,7 @@ describe("a billing refusal from wisp-proxy", () => {
   it("is retried at the start of the next UTC month without a usable reset time", () => {
     expect(billingLimit(refusal({ code: "balance_required" }), now)).toEqual({ scope: "organizationMonth", retryAt: "2027-01-01T00:00:00.000Z" });
     expect(billingLimit(refusal({ code: "quota_exhausted", resetsAt: "soon" }), new Date("2026-03-31T23:59:59Z"))).toEqual({ scope: "organizationMonth", retryAt: "2026-04-01T00:00:00.000Z" });
+    expect(billingLimit(refusal({ code: "quota_exhausted", resetsAt: "2026-12-01T00:00:00Z" }), now)).toEqual({ scope: "organizationMonth", retryAt: "2027-01-01T00:00:00.000Z" });
   });
 
   it("is no limit when billing could not answer, or when the body is not a billing refusal", () => {

@@ -56,7 +56,7 @@ const dictate = async () => {
 
 `start({ language, roomBytes })` starts a realtime dictation when all of these are true: the Assistant has realtime dictation on, the browser can capture raw audio, `language` is a measured language (`fr-CA` counts as `fr`), and `roomBytes` is at least 2,048. Otherwise it records a clip, with no error. `roomBytes` is the room left in the message in UTF-8 bytes, at most 16,384. A clip transcript does not respect `roomBytes`: cut it to the room, as `fitText` does below.
 
-The component imports `useEffect`, `useRef` and `useState` from `react`, `FormEvent` from `react` as a type, `useDictation` from `@usewisp/embed-react/useDictation`, and `maxMessageBytes` from `@usewisp/embed-protocol/turn`.
+The component imports `useLayoutEffect`, `useRef` and `useState` from `react`, `FormEvent` from `react` as a type, `useDictation` from `@usewisp/embed-react/useDictation`, and `maxMessageBytes` from `@usewisp/embed-protocol/turn`. Mount one composer per `ConversationProvider`: the dictation is shared, so a second composer appends the same text. `send` shows its own errors.
 
 ```tsx
 const encoder = new TextEncoder();
@@ -97,7 +97,7 @@ export function DictationComposer(props: { language: string; send: (text: string
   const applied = useRef(dictation.result);
   const active = dictation.status !== "idle";
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const result = dictation.result;
     if (result === applied.current) {
       return;
@@ -107,7 +107,9 @@ export function DictationComposer(props: { language: string; send: (text: string
       return;
     }
     const fitted = fitText(result.text, roomFor(typed));
-    setTyped(appendText(typed, fitted));
+    if (fitted !== "") {
+      setTyped(appendText(typed, fitted));
+    }
     if (!result.confirmed || fitted !== result.text) {
       setReviewed(false);
     }
@@ -179,7 +181,7 @@ The page has three duties:
 - **Keep the input read-only** while `status` is not `idle`. The text of a realtime dictation replaces itself as the model hears more.
 - **Keep Send off while the text is not confirmed**, until the End User edits it or confirms it. `confirmed` stays `false` on the result: the page keeps its own state, as above.
 
-A realtime dictation has no fixed time limit. It ends when the End User stops it, about 35 seconds after the last new text, or when its text nears `roomBytes`; the text is then cut at a word boundary if it does not fit, and `confirmed` is `false`. Recording stops in these cases as if the page had called `stop()`.
+A realtime dictation has no fixed time limit. It ends when the End User stops it, about 35 seconds after the last new text, or when its text nears `roomBytes`. When the final text does not fit, it is cut at a word boundary and `confirmed` is `false`. Recording stops in these cases as if the page had called `stop()`.
 
 When the service has no room for another realtime dictation, when its provider is down, or when the End User starts too many, the SDK records a clip instead. Once the service has accepted a realtime dictation, it does not change to a clip: when it fails, `result` holds the text received so far, with `confirmed: false` and a `reason`, and the End User dictates the rest again.
 
@@ -192,7 +194,7 @@ When the service has no room for another realtime dictation, when its provider i
 
 ### Capacity
 
-Live realtime dictations get a quarter of the service's memory, and one Organization at most an eighth of that quarter. Each counts 1.7 MB at the largest room. These are ceilings, not measured concurrency: other limits of the service can bind first.
+Live realtime dictations and their kept texts get a quarter of the service's memory, and one Organization at most an eighth of that quarter. Each counts 1.7 MB at the largest room. These are ceilings, not measured concurrency: other limits of the service can bind first.
 
 | Machine memory | Live realtime dictations | Of one Organization |
 |---|---|---|

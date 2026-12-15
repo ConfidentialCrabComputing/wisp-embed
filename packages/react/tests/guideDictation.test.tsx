@@ -140,4 +140,16 @@ describe("the DictationComposer of the dictation guide", () => {
     await dictate();
     expect([new TextEncoder().encode(input.value).length, input.value.endsWith(" " + "é".repeat(49)), screen.getByText(/Part of the dictation may be missing/) !== null]).toEqual([maxMessageBytes - 1, true, true]);
   });
+
+  it("adds no separator when no dictated text fits in a full message", async () => {
+    const service = realtimeService();
+    service.others.push(() => Response.json({ text: "merci" }));
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="en" sent={[]} />, { wrapper: providerFor(service) });
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    const full = "a".repeat(maxMessageBytes);
+    fireEvent.change(input, { target: { value: full } });
+    await dictate();
+    expect([input.value === full, screen.getByText(/Part of the dictation may be missing/) !== null]).toEqual([true, true]);
+  });
 });

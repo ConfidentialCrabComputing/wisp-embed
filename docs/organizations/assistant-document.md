@@ -68,5 +68,5 @@ An invalid document gets 400 `invalidRequest` with `issues: [{ path, message }]`
 | What changed | When it applies |
 |---|---|
 | Prompt, model, Client Tools, limits | From the next Turn, in running Conversations too |
-| Allowed origins, dictation, realtime dictation | From the next request of the browser |
+| Allowed origins, dictation, realtime dictation | From the next request of the browser. Turning dictation or realtime dictation off also ends the running realtime dictations of the Assistant (`assistantChanged`), and removing an origin ends their text events to that origin |
 | Retention | At the next retention sweep, within about a minute, for existing Conversations too |

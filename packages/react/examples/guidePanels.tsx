@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
 import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
@@ -256,7 +256,7 @@ export function DictationComposer(props: { language: string; send: (text: string
   const applied = useRef(dictation.result);
   const active = dictation.status !== "idle";
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const result = dictation.result;
     if (result === applied.current) {
       return;
@@ -266,7 +266,9 @@ export function DictationComposer(props: { language: string; send: (text: string
       return;
     }
     const fitted = fitText(result.text, roomFor(typed));
-    setTyped(appendText(typed, fitted));
+    if (fitted !== "") {
+      setTyped(appendText(typed, fitted));
+    }
     if (!result.confirmed || fitted !== result.text) {
       setReviewed(false);
     }

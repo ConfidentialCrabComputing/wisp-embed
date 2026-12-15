@@ -179,6 +179,16 @@ describe("realtime dictation in the SDK", () => {
     }
   });
 
+  it("records a clip, with no realtime start, when the AudioContext stays suspended", async () => {
+    microphone = installFakeMicrophone({ bytes: webm, suspended: true });
+    const service = serve(accepted);
+    await client?.dictation.start({ language: "en", roomBytes: 4_096 });
+    expect(snapshot().state).toBe("recording");
+    client?.dictation.stop();
+    expect((await settled()).result).toEqual({ kind: "text", text: "from the clip", confirmed: true });
+    expect([service.starts, service.clips, microphone.stoppedTracks]).toEqual([[], [""], 1]);
+  });
+
   it("stops capture on an idle event and sends the stop", async () => {
     microphone = installFakeMicrophone({ bytes: webm });
     const service = serve(accepted);

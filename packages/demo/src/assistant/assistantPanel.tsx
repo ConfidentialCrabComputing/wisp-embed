@@ -65,7 +65,7 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
   const widgetCase = useWidgetCase();
   const dictationStatus = useDictation().status;
   const transcribing = dictationStatus === "transcribing";
-  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [unconfirmedWarning, setUnconfirmedWarning] = useState<string>();
   let placeholder = widgetCase.placeholder;
   if (transcribing) {
     placeholder = "Transcribing your recording…";
@@ -79,23 +79,24 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
   }, [conversationID, startSession]);
 
   const dictated = useCallback((result: DictatedText) => {
-    setDraft(result.text);
-    setUnconfirmed(!result.confirmed);
+    if (result.text) {
+      setDraft(result.text);
+    }
+    setUnconfirmedWarning(undefined);
     if (result.reason) {
-      setProblem("The live transcript stopped before the end. Check the text, then dictate the rest again.");
+      setUnconfirmedWarning("The live transcript stopped before the end. Check the text, then dictate the rest again.");
     } else if (!result.confirmed) {
-      setProblem("The transcript reached the message limit. Check the text before you send it.");
+      setUnconfirmedWarning("The transcript reached the message limit. Check the text before you send it.");
     }
   }, []);
 
   const keepDictatedText = () => {
-    setUnconfirmed(false);
-    setProblem(undefined);
+    setUnconfirmedWarning(undefined);
   };
 
   const send = (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || isReplying || pendingReading.length > 0 || unconfirmed || dictationStatus !== "idle") {
+    if (!trimmed || isReplying || pendingReading.length > 0 || unconfirmedWarning !== undefined || dictationStatus !== "idle") {
       return;
     }
     const attached = images;
@@ -235,14 +236,13 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
           <strong>{viewing}</strong> · shared with the assistant
         </div>
       )}
-      {problem && (
+      {problem && <div className="wisp-composer-problem">{problem}</div>}
+      {unconfirmedWarning && (
         <div className="wisp-composer-problem">
-          {problem}
-          {unconfirmed && (
-            <button type="button" className="wisp-composer-keep" onClick={keepDictatedText}>
-              Keep this text
-            </button>
-          )}
+          {unconfirmedWarning}
+          <button type="button" className="wisp-composer-keep" onClick={keepDictatedText}>
+            Keep this text
+          </button>
         </div>
       )}
       <PendingImages files={images} onChange={attach} />
@@ -259,17 +259,15 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
           aria-label="Message"
           onChange={(event) => {
             setDraft(event.target.value);
-            if (unconfirmed) {
-              keepDictatedText();
-            }
+            keepDictatedText();
           }}
           onKeyDown={onKeyDown}
         />
-        {capabilities?.dictation !== false && <DictationButton ready={capabilities !== undefined} roomBytes={capabilities?.maxMessageBytes ?? 0} onPartialText={setDraft} onText={dictated} />}
+        {capabilities?.dictation !== false && <DictationButton ready={capabilities !== undefined} spokenLanguage={widgetCase.spokenLanguage} roomBytes={capabilities?.maxMessageBytes ?? 0} onPartialText={setDraft} onText={dictated} />}
         <button
           type="submit"
           className="wisp-send"
-          disabled={!draft.trim() || isReplying || pendingReading.length > 0 || unconfirmed || dictationStatus !== "idle"}
+          disabled={!draft.trim() || isReplying || pendingReading.length > 0 || unconfirmedWarning !== undefined || dictationStatus !== "idle"}
           aria-label="Send"
         >
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

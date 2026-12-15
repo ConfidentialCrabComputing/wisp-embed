@@ -11,6 +11,7 @@ export interface PcmCapture {
 const processorName = "wisp-embed-pcm-tap";
 const framesPerMessage = 2_048;
 const flushWaitMs = 500;
+const resumeWaitMs = 1_000;
 
 const processorSource = `
 class PcmTap extends AudioWorkletProcessor {
@@ -54,8 +55,9 @@ export function pcmCaptureSupported(): boolean {
  * the microphone, takes every frame the worklet still holds, and hands over
  * the last chunk padded with silence, or one chunk of silence when nothing
  * was captured; release() drops everything. Both stop the stream's tracks
- * and close the AudioContext. A setup that fails closes the AudioContext and
- * leaves the tracks to the caller.
+ * and close the AudioContext. A setup that fails, an AudioContext that does
+ * not run within a second included, closes the AudioContext and leaves the
+ * tracks to the caller.
  */
 export async function startPcmCapture(stream: MediaStream, onChunk: (bytes: Uint8Array, capturedAt: number) => void): Promise<PcmCapture> {
   const audio = new AudioContext();
@@ -63,6 +65,10 @@ export async function startPcmCapture(stream: MediaStream, onChunk: (bytes: Uint
   let node: AudioWorkletNode;
   let source: MediaStreamAudioSourceNode;
   try {
+    await Promise.race([audio.resume(), new Promise((resolve) => setTimeout(resolve, resumeWaitMs))]);
+    if (audio.state !== "running") {
+      throw new DOMException("The AudioContext did not start", "InvalidStateError");
+    }
     moduleURL = URL.createObjectURL(new Blob([processorSource], { type: "text/javascript" }));
     await audio.audioWorklet.addModule(moduleURL);
     node = new AudioWorkletNode(audio, processorName, { numberOfOutputs: 0 });

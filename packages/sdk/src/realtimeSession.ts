@@ -2,6 +2,7 @@ import { readSSE } from "@usewisp/embed-protocol/sse";
 import { realtimeChunkPath, realtimeDictationPath, realtimeEventSchema, realtimeEventsPath, realtimeStopPath } from "@usewisp/embed-protocol/realtimeDictation";
 import type { RealtimeEvent, RealtimeFailureReason } from "@usewisp/embed-protocol/realtimeDictation";
 import { isRecord, parseJSON } from "./channelService.js";
+import { maxWaitMs } from "./realtimeChunks.js";
 import type { ChunkAnswer, ChunkUploader, UploadFailure } from "./realtimeChunks.js";
 import { applyPartial } from "./realtimeText.js";
 import type { PartialText } from "./realtimeText.js";
@@ -74,7 +75,8 @@ export function sendDelete(target: RealtimeTarget): void {
  * the last event applied, resumed after a stream that breaks: partial text
  * goes to onText, an idle or limit event asks the caller to stop capture.
  * stop() sends the stop with the last index once every chunk is
- * acknowledged. The session fails with the partial text when the uploader
+ * acknowledged, and fails when it has no acknowledgement 10 seconds after
+ * it first left. The session fails with the partial text when the uploader
  * fails, a request is refused, a handshake fails, no commit event comes 30
  * seconds after the stop is acknowledged, or no final text comes 15 seconds
  * after the commit event. An event whose SSE id is not its ID, or a known
@@ -89,6 +91,7 @@ export function followRealtime(target: RealtimeTarget, acceptanceID: string, upl
   let partial: PartialText = { eventID: 0, text: "" };
   let lastEventID = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let committed = false;
   let settle: (end: RealtimeEnd) => void = () => undefined;
   const ended = new Promise<RealtimeEnd>((resolve) => {
     settle = resolve;
@@ -117,6 +120,7 @@ export function followRealtime(target: RealtimeTarget, acceptanceID: string, upl
     } else if (event.type === "idle" || event.type === "limit") {
       callbacks.onStopNeeded();
     } else if (event.type === "commit") {
+      committed = true;
       wait(finalWaitMs, "noFinal");
     } else if (event.type === "final") {
       end({ kind: "final", text: event.text, confirmed: event.confirmed });
@@ -171,11 +175,14 @@ export function followRealtime(target: RealtimeTarget, acceptanceID: string, upl
   };
 
   const sendStop = async (lastIndex: number) => {
+    if (!committed) {
+      wait(maxWaitMs, "audioWaited");
+    }
     while (!closing.signal.aborted) {
       const answer = await transport.send(realtimeStopPath(assistantID, dictationID, acceptanceID), { method: "PUT", body: JSON.stringify({ lastIndex }), signal: closing.signal, observeStatus: false });
       if (isResponse(answer) && answer.ok) {
         discardBody(answer);
-        if (timer === undefined) {
+        if (!committed) {
           wait(commitWaitMs, "noCommit");
         }
         return;

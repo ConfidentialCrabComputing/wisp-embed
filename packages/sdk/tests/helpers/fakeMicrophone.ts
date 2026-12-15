@@ -9,6 +9,7 @@ export interface FakeMicrophoneOptions {
   grant?: () => Promise<void>;
   failRecorder?: boolean;
   failWorklet?: boolean;
+  suspended?: boolean;
 }
 
 export interface FakeMicrophone {
@@ -113,6 +114,15 @@ export function installFakeMicrophone(initial: FakeMicrophoneOptions): FakeMicro
   }
   class FakeAudioContext {
     sampleRate = 16_000;
+    get state(): string {
+      if (options.suspended) {
+        return "suspended";
+      }
+      return "running";
+    }
+    resume(): Promise<void> {
+      return Promise.resolve();
+    }
     audioWorklet = {
       addModule: async () => {
         if (options.failWorklet) {

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { DictationResult, DictationState } from "@usewisp/embed-sdk/dictation";
 import { useDictation } from "@usewisp/embed-react/useDictation";
 
@@ -11,20 +11,20 @@ const labels: Record<DictationState, string> = {
 
 export type DictatedText = Extract<DictationResult, { kind: "text" }>;
 
-const spokenLanguage = "en";
-
 /* `ready` is false until the capabilities arrive: the button is in place from the start, and works once dictation is known to be on. */
-export function DictationButton({ ready, roomBytes, onPartialText, onText }: { ready: boolean; roomBytes: number; onPartialText: (text: string) => void; onText: (result: DictatedText) => void }) {
+export function DictationButton({ ready, spokenLanguage, roomBytes, onPartialText, onText }: { ready: boolean; spokenLanguage: string | undefined; roomBytes: number; onPartialText: (text: string) => void; onText: (result: DictatedText) => void }) {
   const { status, result, partialText, start, stop } = useDictation();
+  const applied = useRef(result);
 
   useEffect(() => {
-    if (partialText !== undefined) {
+    if (partialText) {
       onPartialText(partialText);
     }
   }, [partialText, onPartialText]);
 
   useEffect(() => {
-    if (result?.kind === "text") {
+    if (result?.kind === "text" && result !== applied.current) {
+      applied.current = result;
       onText(result);
     }
   }, [result, onText]);
@@ -35,7 +35,11 @@ export function DictationButton({ ready, roomBytes, onPartialText, onText }: { r
       return;
     }
     if (status === "idle") {
-      void start({ language: spokenLanguage, roomBytes });
+      if (spokenLanguage) {
+        void start({ language: spokenLanguage, roomBytes });
+        return;
+      }
+      void start();
     }
   };
 

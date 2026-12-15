@@ -25,7 +25,7 @@ function streamOf(events: RealtimeEvent[], keepOpen: boolean): Response {
   return new Response(body, { headers: { "content-type": "text/event-stream" } });
 }
 
-function fakeTransport(eventAnswers: (() => Answer)[]): { transport: Transport; sent: Sent[] } {
+function fakeTransport(eventAnswers: (() => Answer)[], stopAnswer: () => Answer = () => new Response(null, { status: 204 })): { transport: Transport; sent: Sent[] } {
   const sent: Sent[] = [];
   const transport = {
     send: async (path: string, init: SendInit): Promise<Answer> => {
@@ -36,6 +36,9 @@ function fakeTransport(eventAnswers: (() => Answer)[]): { transport: Transport; 
           return next();
         }
         return streamOf([], true);
+      }
+      if (path.endsWith("/stop")) {
+        return stopAnswer();
       }
       return new Response(null, { status: 204 });
     },
@@ -69,6 +72,16 @@ describe("an accepted realtime dictation", () => {
     await vi.advanceTimersByTimeAsync(200);
     await expect(session.ended).resolves.toEqual({ kind: "failed", text: "", reason: "noCommit" });
     expect(sent.filter((request) => request.method === "DELETE")).toEqual([{ method: "DELETE", path: "/v1/assistants/a/realtime-dictations/d" }]);
+  });
+
+  it("fails with audioWaited when the stop has no acknowledgement 10 seconds after it first left", async () => {
+    const { transport, sent } = fakeTransport([], () => ({ failure: "responseLost" }));
+    const { session } = follow(transport);
+    session.stop();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(sent.filter((request) => request.path.endsWith("/stop")).length).toBeGreaterThan(2);
+    await vi.advanceTimersByTimeAsync(1_200);
+    await expect(session.ended).resolves.toEqual({ kind: "failed", text: "", reason: "audioWaited" });
   });
 
   it("fails with noFinal 15 seconds after the commit event, keeping the partial text", async () => {

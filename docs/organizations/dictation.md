@@ -54,9 +54,34 @@ const dictate = async () => {
 
 ## Follow the text live
 
-`start({ language, roomBytes })` starts a realtime dictation when all of these are true: the Assistant has realtime dictation on, the browser can capture raw audio, `language` is a measured language (`fr-CA` counts as `fr`), and `roomBytes` is at least 2,048. Otherwise it records a clip, with no error. `roomBytes` is the room left in the message in UTF-8 bytes, at most 16,384.
+`start({ language, roomBytes })` starts a realtime dictation when all of these are true: the Assistant has realtime dictation on, the browser can capture raw audio, `language` is a measured language (`fr-CA` counts as `fr`), and `roomBytes` is at least 2,048. Otherwise it records a clip, with no error. `roomBytes` is the room left in the message in UTF-8 bytes, at most 16,384. A clip transcript does not respect `roomBytes`: cut it to the room, as `fitText` does below.
+
+The component imports `useEffect`, `useRef` and `useState` from `react`, `FormEvent` from `react` as a type, `useDictation` from `@usewisp/embed-react/useDictation`, and `maxMessageBytes` from `@usewisp/embed-protocol/turn`.
 
 ```tsx
+const encoder = new TextEncoder();
+
+function byteLength(text: string): number {
+  return encoder.encode(text).length;
+}
+
+function roomFor(typed: string): number {
+  return maxMessageBytes - byteLength(typed) - 1;
+}
+
+function fitText(text: string, roomBytes: number): string {
+  let fitted = "";
+  let used = 0;
+  for (const character of text) {
+    used += byteLength(character);
+    if (used > roomBytes) {
+      break;
+    }
+    fitted += character;
+  }
+  return fitted;
+}
+
 function appendText(typed: string, spoken: string): string {
   if (typed === "" || /\s$/.test(typed)) {
     return `${typed}${spoken}`;
@@ -68,23 +93,32 @@ export function DictationComposer(props: { language: string; send: (text: string
   const dictation = useDictation();
   const [typed, setTyped] = useState("");
   const [reviewed, setReviewed] = useState(true);
+  const [sending, setSending] = useState(false);
+  const applied = useRef(dictation.result);
   const active = dictation.status !== "idle";
 
   useEffect(() => {
-    if (dictation.result?.kind === "text") {
-      const { text, confirmed } = dictation.result;
-      setTyped((current) => appendText(current, text));
-      setReviewed(confirmed);
+    const result = dictation.result;
+    if (result === applied.current) {
+      return;
     }
-  }, [dictation.result]);
+    applied.current = result;
+    if (result?.kind !== "text") {
+      return;
+    }
+    const fitted = fitText(result.text, roomFor(typed));
+    setTyped(appendText(typed, fitted));
+    if (!result.confirmed || fitted !== result.text) {
+      setReviewed(false);
+    }
+  }, [dictation.result, typed]);
 
   const toggle = async () => {
     if (dictation.status === "recording") {
       dictation.stop();
       return;
     }
-    const roomBytes = maxMessageBytes - new TextEncoder().encode(typed).length - 1;
-    await dictation.start({ language: props.language, roomBytes });
+    await dictation.start({ language: props.language, roomBytes: roomFor(typed) });
   };
 
   let shown = typed;
@@ -98,8 +132,19 @@ export function DictationComposer(props: { language: string; send: (text: string
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    await props.send(typed);
-    setTyped("");
+    const text = typed;
+    setSending(true);
+    try {
+      await props.send(text);
+      setTyped((current) => {
+        if (current === text) {
+          return "";
+        }
+        return current;
+      });
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -120,7 +165,7 @@ export function DictationComposer(props: { language: string; send: (text: string
       <button type="button" onClick={toggle} disabled={dictation.status === "starting" || dictation.status === "transcribing"}>
         {microphone}
       </button>
-      <button type="submit" disabled={active || !reviewed || typed === ""}>
+      <button type="submit" disabled={active || sending || !reviewed || typed === ""}>
         Send
       </button>
     </form>
@@ -140,8 +185,8 @@ When the service has no room for another realtime dictation, when its provider i
 
 | `reason` on a text result | Meaning |
 |---|---|
-| `providerFailed`, `proxyDistrusted`, `shuttingDown`, `assistantChanged` | The service stopped the dictation |
-| `channelFailed`, `chunkRefused`, `audioWaited`, `heldAudioFull`, `forwardingStalled` | The audio did not reach the service in time |
+| `providerFailed`, `proxyDistrusted`, `heldAudioFull`, `forwardingStalled`, `shuttingDown`, `assistantChanged` | The service or the provider stopped the dictation |
+| `channelFailed`, `chunkRefused`, `audioWaited`, `noAudio`, `noChunk`, `gapNotFilled` | The audio did not reach the service in time |
 | `captureIncomplete` | The browser missed part of the audio. The text is the final text |
 | Any other value | The dictation ended before its final text |
 

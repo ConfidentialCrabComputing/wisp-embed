@@ -516,6 +516,7 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 | `@usewisp/embed-sdk/messageDocuments` | `InvalidDocument`, the type `PreparedDocument` |
 | `@usewisp/embed-sdk/client` | `createAssistantClient(...)`, the framework-free client for a frontend without React |
 | `@usewisp/embed-protocol/sessionToken` | `sessionTokenSchema`, `SessionToken` (`{ token, expiresIn, expiresAt? }`) |
+| `@usewisp/embed-protocol/turn` | `maxMessageBytes`: the largest message, 16,384 UTF-8 bytes |
 
 Service URL: `https://api.embed.usewisp.io`.
 

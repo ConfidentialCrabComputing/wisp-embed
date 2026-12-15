@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
 import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
@@ -218,6 +218,29 @@ export function useAttachedDocuments() {
   return { documents, attach, remove, send };
 }
 
+const encoder = new TextEncoder();
+
+function byteLength(text: string): number {
+  return encoder.encode(text).length;
+}
+
+function roomFor(typed: string): number {
+  return maxMessageBytes - byteLength(typed) - 1;
+}
+
+function fitText(text: string, roomBytes: number): string {
+  let fitted = "";
+  let used = 0;
+  for (const character of text) {
+    used += byteLength(character);
+    if (used > roomBytes) {
+      break;
+    }
+    fitted += character;
+  }
+  return fitted;
+}
+
 function appendText(typed: string, spoken: string): string {
   if (typed === "" || /\s$/.test(typed)) {
     return `${typed}${spoken}`;
@@ -229,23 +252,32 @@ export function DictationComposer(props: { language: string; send: (text: string
   const dictation = useDictation();
   const [typed, setTyped] = useState("");
   const [reviewed, setReviewed] = useState(true);
+  const [sending, setSending] = useState(false);
+  const applied = useRef(dictation.result);
   const active = dictation.status !== "idle";
 
   useEffect(() => {
-    if (dictation.result?.kind === "text") {
-      const { text, confirmed } = dictation.result;
-      setTyped((current) => appendText(current, text));
-      setReviewed(confirmed);
+    const result = dictation.result;
+    if (result === applied.current) {
+      return;
     }
-  }, [dictation.result]);
+    applied.current = result;
+    if (result?.kind !== "text") {
+      return;
+    }
+    const fitted = fitText(result.text, roomFor(typed));
+    setTyped(appendText(typed, fitted));
+    if (!result.confirmed || fitted !== result.text) {
+      setReviewed(false);
+    }
+  }, [dictation.result, typed]);
 
   const toggle = async () => {
     if (dictation.status === "recording") {
       dictation.stop();
       return;
     }
-    const roomBytes = maxMessageBytes - new TextEncoder().encode(typed).length - 1;
-    await dictation.start({ language: props.language, roomBytes });
+    await dictation.start({ language: props.language, roomBytes: roomFor(typed) });
   };
 
   let shown = typed;
@@ -259,8 +291,19 @@ export function DictationComposer(props: { language: string; send: (text: string
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    await props.send(typed);
-    setTyped("");
+    const text = typed;
+    setSending(true);
+    try {
+      await props.send(text);
+      setTyped((current) => {
+        if (current === text) {
+          return "";
+        }
+        return current;
+      });
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -281,7 +324,7 @@ export function DictationComposer(props: { language: string; send: (text: string
       <button type="button" onClick={toggle} disabled={dictation.status === "starting" || dictation.status === "transcribing"}>
         {microphone}
       </button>
-      <button type="submit" disabled={active || !reviewed || typed === ""}>
+      <button type="submit" disabled={active || sending || !reviewed || typed === ""}>
         Send
       </button>
     </form>

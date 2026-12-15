@@ -3,6 +3,7 @@ import { sseFrame } from "@usewisp/embed-protocol/sse";
 import { afterEach, describe, expect, it } from "vitest";
 import { installFakeMicrophone } from "../../sdk/tests/helpers/fakeMicrophone.js";
 import type { FakeMicrophone } from "../../sdk/tests/helpers/fakeMicrophone.js";
+import { maxMessageBytes } from "@usewisp/embed-protocol/turn";
 import { DictationComposer } from "../examples/guidePanels.js";
 import { fakeService, providerFor } from "./helpers.js";
 
@@ -12,6 +13,31 @@ afterEach(() => {
   microphone?.uninstall();
   microphone = undefined;
 });
+
+function Page(props: { shown: boolean; language: string; sent: string[] }) {
+  if (!props.shown) {
+    return null;
+  }
+  return (
+    <DictationComposer
+      language={props.language}
+      send={async (text) => {
+        props.sent.push(text);
+      }}
+    />
+  );
+}
+
+async function dictate(): Promise<void> {
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+  });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy());
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  });
+  await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).readOnly).toBe(false));
+}
 
 function realtimeService() {
   const service = fakeService();
@@ -76,5 +102,42 @@ describe("the DictationComposer of the dictation guide", () => {
       fireEvent.click(send);
     });
     expect([sent, input.value]).toEqual([["Note: Bonjour"], ""]);
+  });
+
+  it("keeps Send off after a later confirmed dictation until the End User confirms the earlier cut text", async () => {
+    const service = realtimeService();
+    service.others.push(() => Response.json({ text: "merci" }));
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    const view = render(<Page shown language="fr" sent={[]} />, { wrapper: providerFor(service) });
+    await dictate();
+    view.rerender(<Page shown language="en" sent={[]} />);
+    await dictate();
+    const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
+    expect([(screen.getByRole("textbox") as HTMLTextAreaElement).value, send.disabled]).toEqual(["Bonjour merci", true]);
+  });
+
+  it("does not append a dictation that ended before the composer mounted", async () => {
+    const sent: string[] = [];
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    const view = render(<Page shown language="fr" sent={sent} />, { wrapper: providerFor(realtimeService()) });
+    await dictate();
+    fireEvent.click(screen.getByRole("button", { name: "confirm it" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    });
+    view.rerender(<Page shown={false} language="fr" sent={sent} />);
+    view.rerender(<Page shown language="fr" sent={sent} />);
+    expect([sent, (screen.getByRole("textbox") as HTMLTextAreaElement).value]).toEqual([["Bonjour"], ""]);
+  });
+
+  it("cuts a clip transcript to the room left in the message and asks the End User to check it", async () => {
+    const service = realtimeService();
+    service.others.push(() => Response.json({ text: "é".repeat(80) }));
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="en" sent={[]} />, { wrapper: providerFor(service) });
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "a".repeat(maxMessageBytes - 100) } });
+    await dictate();
+    expect([new TextEncoder().encode(input.value).length, input.value.endsWith(" " + "é".repeat(49)), screen.getByText(/Part of the dictation may be missing/) !== null]).toEqual([maxMessageBytes - 1, true, true]);
   });
 });

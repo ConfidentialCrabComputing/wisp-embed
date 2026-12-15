@@ -33,13 +33,14 @@ export function isResponse(answer: Answer): answer is Response {
 
 export interface SendInit {
   method: string;
-  body?: string | Blob;
+  body?: string | Blob | Uint8Array;
   contentType?: string;
   accept?: string;
   headers?: Record<string, string>;
   signal?: AbortSignal;
   resendAfterRenewal?: false;
   observeStatus?: false;
+  onSent?: () => void;
 }
 
 export interface Transport {
@@ -125,7 +126,7 @@ export function createTransport(options: TransportOptions): Transport & { close:
       headers["content-type"] = init.contentType ?? "application/json";
     }
     try {
-      return await channel.request({ method: init.method, path, headers, body, signal });
+      return await channel.request({ method: init.method, path, headers, body, signal, onSent: init.onSent });
     } catch {
       return { failure: "aborted" };
     }

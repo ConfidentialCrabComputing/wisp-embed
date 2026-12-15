@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { DictationState } from "@usewisp/embed-sdk/dictation";
+import type { DictationResult, DictationState } from "@usewisp/embed-sdk/dictation";
 import { useDictation } from "@usewisp/embed-react/useDictation";
 
 const labels: Record<DictationState, string> = {
@@ -9,15 +9,25 @@ const labels: Record<DictationState, string> = {
   transcribing: "Transcribing",
 };
 
+export type DictatedText = Extract<DictationResult, { kind: "text" }>;
+
+const spokenLanguage = "en";
+
 /* `ready` is false until the capabilities arrive: the button is in place from the start, and works once dictation is known to be on. */
-export function DictationButton({ ready, onText }: { ready: boolean; onText: (text: string) => void }) {
-  const { status, text, start, stop } = useDictation();
+export function DictationButton({ ready, roomBytes, onPartialText, onText }: { ready: boolean; roomBytes: number; onPartialText: (text: string) => void; onText: (result: DictatedText) => void }) {
+  const { status, result, partialText, start, stop } = useDictation();
 
   useEffect(() => {
-    if (text) {
-      onText(text);
+    if (partialText !== undefined) {
+      onPartialText(partialText);
     }
-  }, [text, onText]);
+  }, [partialText, onPartialText]);
+
+  useEffect(() => {
+    if (result?.kind === "text") {
+      onText(result);
+    }
+  }, [result, onText]);
 
   const toggle = () => {
     if (status === "recording") {
@@ -25,7 +35,7 @@ export function DictationButton({ ready, onText }: { ready: boolean; onText: (te
       return;
     }
     if (status === "idle") {
-      void start();
+      void start({ language: spokenLanguage, roomBytes });
     }
   };
 

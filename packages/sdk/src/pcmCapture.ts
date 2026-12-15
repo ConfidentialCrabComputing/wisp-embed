@@ -1,0 +1,152 @@
+import { chunkBytes, chunkMs } from "@usewisp/embed-protocol/realtimeDictation";
+import { createChunker, createResampler, downmix } from "./pcm.js";
+import { inputLevel } from "./recorder.js";
+
+export interface PcmCapture {
+  level: () => number;
+  finish: () => Promise<void>;
+  release: () => void;
+}
+
+const processorName = "wisp-embed-pcm-tap";
+const framesPerMessage = 2_048;
+const flushWaitMs = 500;
+
+const processorSource = `
+class PcmTap extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.blocks = [];
+    this.frames = 0;
+    this.port.onmessage = () => {
+      this.port.postMessage(this.blocks);
+      this.port.postMessage("flushed");
+      this.blocks = [];
+      this.frames = 0;
+    };
+  }
+  process(inputs) {
+    const input = inputs[0];
+    if (input && input.length > 0) {
+      this.blocks.push(input.map((channel) => channel.slice()));
+      this.frames += input[0].length;
+    }
+    if (this.frames >= ${framesPerMessage}) {
+      this.port.postMessage(this.blocks);
+      this.blocks = [];
+      this.frames = 0;
+    }
+    return true;
+  }
+}
+registerProcessor("${processorName}", PcmTap);
+`;
+
+export function pcmCaptureSupported(): boolean {
+  return typeof AudioContext !== "undefined" && typeof AudioWorkletNode !== "undefined";
+}
+
+/*
+ * Captures a granted stream as 200 ms chunks of 16 kHz PCM16 through an
+ * AudioWorklet, whose module is loaded from a Blob URL. Each chunk comes
+ * with the time its audio ended, counted from the start of capture by its
+ * position in the audio, not by when the page got it. finish() disconnects
+ * the microphone, takes every frame the worklet still holds, and hands over
+ * the last chunk padded with silence, or one chunk of silence when nothing
+ * was captured; release() drops everything. Both stop the stream's tracks
+ * and close the AudioContext. A setup that fails closes the AudioContext and
+ * leaves the tracks to the caller.
+ */
+export async function startPcmCapture(stream: MediaStream, onChunk: (bytes: Uint8Array, capturedAt: number) => void): Promise<PcmCapture> {
+  const audio = new AudioContext();
+  let moduleURL: string | undefined;
+  let node: AudioWorkletNode;
+  let source: MediaStreamAudioSourceNode;
+  try {
+    moduleURL = URL.createObjectURL(new Blob([processorSource], { type: "text/javascript" }));
+    await audio.audioWorklet.addModule(moduleURL);
+    node = new AudioWorkletNode(audio, processorName, { numberOfOutputs: 0 });
+    source = audio.createMediaStreamSource(stream);
+  } catch (error) {
+    void audio.close().catch(() => undefined);
+    throw error;
+  } finally {
+    if (moduleURL !== undefined) {
+      URL.revokeObjectURL(moduleURL);
+    }
+  }
+  const startedAt = Date.now();
+  const resample = createResampler(audio.sampleRate);
+  const chunker = createChunker();
+  let ended = false;
+  let level = 0;
+  let chunks = 0;
+  let flushed: (() => void) | undefined;
+  let finishing: Promise<void> | undefined;
+  const emit = (bytes: Uint8Array) => {
+    chunks += 1;
+    onChunk(bytes, startedAt + chunks * chunkMs);
+  };
+  const end = () => {
+    ended = true;
+    flushed = undefined;
+    source.disconnect();
+    for (const track of stream.getTracks()) {
+      track.stop();
+    }
+    void audio.close().catch(() => undefined);
+  };
+  node.port.onmessage = (event: MessageEvent<Float32Array[][] | "flushed">) => {
+    if (ended) {
+      return;
+    }
+    if (event.data === "flushed") {
+      flushed?.();
+      return;
+    }
+    for (const block of event.data) {
+      const mono = downmix(block);
+      level = inputLevel(mono);
+      for (const chunk of chunker.push(resample(mono))) {
+        emit(chunk);
+      }
+    }
+  };
+  const finish = async () => {
+    if (ended) {
+      return;
+    }
+    source.disconnect();
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, flushWaitMs);
+      flushed = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      node.port.postMessage("flush");
+    });
+    if (ended) {
+      return;
+    }
+    end();
+    const last = chunker.finish();
+    if (last) {
+      emit(last);
+    } else if (chunks === 0) {
+      emit(new Uint8Array(chunkBytes));
+    }
+  };
+  source.connect(node);
+  return {
+    level: () => level,
+    finish: () => {
+      finishing ??= finish();
+      return finishing;
+    },
+    release: () => {
+      if (!ended) {
+        end();
+      }
+    },
+  };
+}

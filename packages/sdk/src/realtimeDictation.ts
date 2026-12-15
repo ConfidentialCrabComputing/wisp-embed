@@ -1,0 +1,170 @@
+import { maxMessageBytes } from "@usewisp/embed-protocol/turn";
+import { minRoomBytes, realtimeAcceptanceSchema, realtimeDictationPath, realtimeLanguageOf } from "@usewisp/embed-protocol/realtimeDictation";
+import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
+import { pcmCaptureSupported, startPcmCapture } from "./pcmCapture.js";
+import { createChunkUploader } from "./realtimeChunks.js";
+import { discardBody, followRealtime, sendDelete } from "./realtimeSession.js";
+import type { RealtimeEnd, RealtimeSession, RealtimeTarget } from "./realtimeSession.js";
+import { isResponse } from "./transport.js";
+
+export interface DictationStart {
+  language: string;
+  roomBytes: number;
+}
+
+export interface RealtimeRun {
+  begin: () => void;
+  level: () => number;
+  stop: () => void;
+  cancel: () => void;
+}
+
+export interface RealtimeCallbacks {
+  onAccepted: () => void;
+  onText: (text: string) => void;
+  onStopping: () => void;
+  onEnd: (end: RealtimeEnd) => void;
+  onGiveUp: (dictationID: string) => void;
+}
+
+export const startWaitMs = 3_000;
+export const captureWaitMs = 5_000;
+const resendStartMs = 100;
+
+export function realtimeStartOf(capabilities: Capabilities, options: DictationStart | undefined): DictationStart | undefined {
+  if (!options || capabilities.realtimeDictation !== true || !pcmCaptureSupported()) {
+    return undefined;
+  }
+  const language = realtimeLanguageOf(options.language);
+  const roomBytes = Math.min(Math.floor(options.roomBytes), maxMessageBytes, capabilities.maxMessageBytes);
+  if (language === undefined || !(capabilities.realtimeLanguages ?? []).includes(language) || !(roomBytes >= minRoomBytes)) {
+    return undefined;
+  }
+  return { language, roomBytes };
+}
+
+/*
+ * Asks the service to accept a realtime dictation with its idempotent start,
+ * sent again when its answer is lost. It gives up 3 seconds after the first
+ * start left on a ready channel, or 5 seconds after capture started, the
+ * channel's handshake included, whichever comes first. The answer is the
+ * acceptance ID, or undefined on a refusal, a failure or a deadline.
+ */
+async function requestAcceptance(target: RealtimeTarget, start: DictationStart, captureStartedAt: number, signal: AbortSignal): Promise<string | undefined> {
+  const expired = new AbortController();
+  const captureTimer = setTimeout(() => expired.abort(), Math.max(0, captureStartedAt + captureWaitMs - Date.now()));
+  let sentTimer: ReturnType<typeof setTimeout> | undefined;
+  const onSent = () => {
+    sentTimer ??= setTimeout(() => expired.abort(), startWaitMs);
+  };
+  const stop = AbortSignal.any([signal, expired.signal]);
+  try {
+    while (!stop.aborted) {
+      const answer = await target.transport.send(realtimeDictationPath(target.assistantID, target.dictationID), { method: "PUT", body: JSON.stringify(start), signal: stop, observeStatus: false, onSent });
+      if (isResponse(answer)) {
+        if (answer.status !== 200) {
+          discardBody(answer);
+          return undefined;
+        }
+        const body: unknown = await answer.json().catch(() => undefined);
+        return realtimeAcceptanceSchema.safeParse(body).data?.acceptanceID;
+      }
+      if (answer.failure !== "responseLost" && answer.failure !== "streamBroken") {
+        return undefined;
+      }
+      await new Promise((resolve) => setTimeout(resolve, resendStartMs));
+    }
+    return undefined;
+  } finally {
+    clearTimeout(captureTimer);
+    clearTimeout(sentTimer);
+  }
+}
+
+/*
+ * Prepares the realtime part of a dictation (ADR 0005, Start): the PCM
+ * capture starts on the given stream and its chunks are kept, and begin()
+ * sends the start once the caller's clip records too. On acceptance the
+ * caller drops its clip and the kept chunks go out; otherwise the dictation
+ * ID gets a DELETE, the chunks are dropped and onGiveUp hands the dictation
+ * back to the clip, naming the abandoned ID. A stop ends the capture, takes
+ * its last chunk and, once accepted, sends the stop. The answer is
+ * undefined when the PCM capture cannot start; the stream then stays live
+ * for the caller's clip.
+ */
+export async function prepareRealtime(target: Omit<RealtimeTarget, "dictationID">, stream: MediaStream, start: DictationStart, callbacks: RealtimeCallbacks): Promise<RealtimeRun | undefined> {
+  const realtimeTarget: RealtimeTarget = { ...target, dictationID: crypto.randomUUID() };
+  let session: RealtimeSession | undefined;
+  const uploader = createChunkUploader({ onFailed: (failure) => session?.fail(failure) });
+  const pcm = await startPcmCapture(stream, (bytes, capturedAt) => uploader.push(bytes, capturedAt)).catch(() => undefined);
+  if (!pcm) {
+    uploader.close();
+    return undefined;
+  }
+  const captureStartedAt = Date.now();
+  const pending = new AbortController();
+  let begun = false;
+  let handedBack = false;
+  let finishing: Promise<void> | undefined;
+  const endCapture = () => {
+    if (handedBack) {
+      return;
+    }
+    if (!finishing) {
+      finishing = pcm.finish();
+      callbacks.onStopping();
+    }
+    const running = session;
+    if (running) {
+      void finishing.then(() => running.stop());
+    }
+  };
+  const accepted = (acceptanceID: string | undefined) => {
+    if (pending.signal.aborted) {
+      return;
+    }
+    if (!acceptanceID) {
+      pending.abort();
+      handedBack = true;
+      sendDelete(realtimeTarget);
+      pcm.release();
+      uploader.close();
+      callbacks.onGiveUp(realtimeTarget.dictationID);
+      return;
+    }
+    session = followRealtime(realtimeTarget, acceptanceID, uploader, { onText: callbacks.onText, onStopNeeded: endCapture });
+    void session.ended.then((end) => {
+      pcm.release();
+      callbacks.onEnd(end);
+    });
+    callbacks.onAccepted();
+    if (finishing) {
+      endCapture();
+    }
+  };
+  return {
+    begin: () => {
+      begun = true;
+      void requestAcceptance(realtimeTarget, start, captureStartedAt, pending.signal).then(accepted);
+    },
+    level: pcm.level,
+    stop: endCapture,
+    cancel: () => {
+      if (handedBack) {
+        return;
+      }
+      pcm.release();
+      if (session) {
+        session.cancel();
+        return;
+      }
+      if (!pending.signal.aborted) {
+        pending.abort();
+        uploader.close();
+        if (begun) {
+          sendDelete(realtimeTarget);
+        }
+      }
+    },
+  };
+}

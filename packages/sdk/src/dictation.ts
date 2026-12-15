@@ -1,6 +1,9 @@
 import { autoStopMs, dictationAnswerSchema, dictationPath, dictationRefusalSchema, dictationRetrySeconds, maxClipSeconds, minClipMs } from "@usewisp/embed-protocol/dictation";
 import type { DictationRefusal } from "@usewisp/embed-protocol/dictation";
 import { readCapabilities } from "./capabilities.js";
+import { prepareRealtime, realtimeStartOf } from "./realtimeDictation.js";
+import type { DictationStart, RealtimeRun } from "./realtimeDictation.js";
+import type { RealtimeEnd, RealtimeEndReason } from "./realtimeSession.js";
 import { recordingFormat, requestMicrophone, startRecording } from "./recorder.js";
 import type { Clip, Recording } from "./recorder.js";
 import { isResponse } from "./transport.js";
@@ -10,16 +13,19 @@ export type DictationState = "idle" | "starting" | "recording" | "transcribing";
 
 export type DictationFailure = DictationRefusal | "clipTooShort" | "microphoneDenied" | "unsupported" | "failed";
 
-export type DictationResult = { kind: "text"; text: string } | { kind: "refused"; reason: DictationFailure; retryAt?: string };
+export type DictationResult = { kind: "text"; text: string; confirmed: boolean; reason?: RealtimeEndReason } | { kind: "refused"; reason: DictationFailure; retryAt?: string };
 
 export interface DictationSnapshot {
   state: DictationState;
   level: number;
+  partialText?: string;
   result?: DictationResult;
 }
 
+export type { DictationStart };
+
 export interface Dictation {
-  start: () => Promise<void>;
+  start: (options?: DictationStart) => Promise<void>;
   stop: () => void;
   cancel: () => void;
   getSnapshot: () => DictationSnapshot;
@@ -37,7 +43,7 @@ async function resultOf(answer: Awaited<ReturnType<Transport["send"]>>): Promise
   if (answer.status === 200) {
     const parsed = dictationAnswerSchema.safeParse(body);
     if (parsed.success) {
-      return { kind: "text", text: parsed.data.text };
+      return { kind: "text", text: parsed.data.text, confirmed: true };
     }
     return { kind: "refused", reason: "failed" };
   }
@@ -52,6 +58,13 @@ async function resultOf(answer: Awaited<ReturnType<Transport["send"]>>): Promise
   return { kind: "refused", reason: code ?? "failed" };
 }
 
+function resultOfRealtime(end: RealtimeEnd): DictationResult {
+  if (end.kind === "final") {
+    return { kind: "text", text: end.text, confirmed: end.confirmed };
+  }
+  return { kind: "text", text: end.text, confirmed: false, reason: end.reason };
+}
+
 /*
  * One dictation at a time for a client. start() reads the Assistant's
  * capabilities, then asks for the microphone, then records; stop() ends the
@@ -61,12 +74,20 @@ async function resultOf(answer: Awaited<ReturnType<Transport["send"]>>): Promise
  * step checks it still belongs to the current generation, so cancel() and
  * close() make late grants, stop events and answers no-ops: a late stream
  * is stopped at once, and a request under way is aborted.
+ *
+ * With a language and a room that the Assistant takes in realtime, the
+ * clip records on a clone of the stream while the realtime part starts on
+ * the stream itself. Until the service accepts, the clip goes on; on
+ * acceptance it is dropped and the dictation has no time limit, its partial
+ * text in the snapshot. When the realtime start gives up, the clip goes on
+ * under the clip limits and its request names the abandoned dictation ID.
  */
 export function createDictation(transport: Transport, assistantID: string): Dictation & { close: () => void } {
   let snapshot: DictationSnapshot = { state: "idle", level: 0 };
   let generation = 0;
   let recording: Recording | undefined;
   let request: AbortController | undefined;
+  let realtime: RealtimeRun | undefined;
   let timers: ReturnType<typeof setTimeout>[] = [];
   const listeners = new Set<() => void>();
   const publish = (next: DictationSnapshot) => {
@@ -91,10 +112,11 @@ export function createDictation(transport: Transport, assistantID: string): Dict
       clearTimers();
       recording = undefined;
       request = undefined;
+      realtime = undefined;
       publish({ state: "idle", level: 0, result });
     }
   };
-  const upload = async (mine: number, clip: Clip) => {
+  const upload = async (mine: number, clip: Clip, replaces: string | undefined) => {
     if (clip.durationMs < minClipMs) {
       finish(mine, { kind: "refused", reason: "clipTooShort" });
       return;
@@ -106,7 +128,7 @@ export function createDictation(transport: Transport, assistantID: string): Dict
     const controller = new AbortController();
     request = controller;
     publish({ state: "transcribing", level: 0 });
-    const answer = await transport.send(dictationPath(assistantID), { method: "POST", body: clip.blob, contentType: clip.mediaType, signal: controller.signal });
+    const answer = await transport.send(dictationPath(assistantID, replaces), { method: "POST", body: clip.blob, contentType: clip.mediaType, signal: controller.signal });
     if (mine === generation) {
       finish(mine, await resultOf(answer));
     }
@@ -116,6 +138,8 @@ export function createDictation(transport: Transport, assistantID: string): Dict
     clearTimers();
     recording?.release();
     recording = undefined;
+    realtime?.cancel();
+    realtime = undefined;
     request?.abort();
     request = undefined;
     if (snapshot.state !== "idle" || snapshot.level !== 0 || snapshot.result) {
@@ -123,7 +147,7 @@ export function createDictation(transport: Transport, assistantID: string): Dict
     }
   };
   return {
-    start: async () => {
+    start: async (options) => {
       if (snapshot.state !== "idle") {
         return;
       }
@@ -142,6 +166,7 @@ export function createDictation(transport: Transport, assistantID: string): Dict
         finish(mine, { kind: "refused", reason: "dictationOff" });
         return;
       }
+      const realtimeStart = realtimeStartOf(capabilities, options);
       const format = recordingFormat();
       if (!format) {
         finish(mine, { kind: "refused", reason: "unsupported" });
@@ -158,30 +183,103 @@ export function createDictation(transport: Transport, assistantID: string): Dict
         finish(mine, { kind: "refused", reason: "microphoneDenied" });
         return;
       }
-      let started: Recording;
+      let started: Recording | undefined;
+      let outcome: "clip" | "pending" | "accepted" = "clip";
+      let replaces: string | undefined;
+      let heldClip: Clip | undefined;
+      const sendClip = (clip: Clip) => {
+        clearTimers();
+        recording = undefined;
+        void upload(mine, clip, replaces);
+      };
+      let run: RealtimeRun | undefined;
+      if (realtimeStart) {
+        run = await prepareRealtime({ transport, assistantID }, stream, realtimeStart, {
+          onAccepted: () => {
+            if (mine !== generation) {
+              return;
+            }
+            outcome = "accepted";
+            clearTimeout(autoStop);
+            started?.release();
+            recording = undefined;
+            publish({ ...snapshot, partialText: "" });
+          },
+          onText: (text) => {
+            if (mine === generation) {
+              publish({ ...snapshot, partialText: text });
+            }
+          },
+          onStopping: () => {
+            if (mine === generation) {
+              publish({ ...snapshot, state: "transcribing", level: 0 });
+            }
+          },
+          onEnd: (end) => finish(mine, resultOfRealtime(end)),
+          onGiveUp: (dictationID) => {
+            if (mine !== generation) {
+              return;
+            }
+            outcome = "clip";
+            replaces = dictationID;
+            realtime = undefined;
+            if (heldClip) {
+              sendClip(heldClip);
+            }
+          },
+        });
+        if (mine !== generation) {
+          run?.cancel();
+          for (const track of stream.getTracks()) {
+            track.stop();
+          }
+          return;
+        }
+      }
       try {
-        started = startRecording(stream, format);
+        let clipStream = stream;
+        if (run) {
+          clipStream = stream.clone();
+        }
+        started = startRecording(clipStream, format);
       } catch {
+        run?.cancel();
+        if (run) {
+          for (const track of stream.getTracks()) {
+            track.stop();
+          }
+        }
         finish(mine, { kind: "refused", reason: "failed" });
         return;
       }
-      recording = started;
+      const clipRecording = started;
+      recording = clipRecording;
+      const autoStop = setTimeout(() => clipRecording.stop(), autoStopMs);
+      timers.push(autoStop);
+      realtime = run;
+      if (run) {
+        outcome = "pending";
+      }
       timers.push(setInterval(() => {
         if (mine === generation && snapshot.state === "recording") {
-          publish({ state: "recording", level: started.level() });
+          publish({ ...snapshot, level: (realtime ?? clipRecording).level() });
         }
       }, levelIntervalMs));
-      timers.push(setTimeout(() => started.stop(), autoStopMs));
-      void started.stopped.then((clip) => {
-        if (mine === generation) {
-          clearTimers();
-          recording = undefined;
-          void upload(mine, clip);
+      void clipRecording.stopped.then((clip) => {
+        if (mine !== generation || outcome === "accepted") {
+          return;
         }
+        if (outcome === "pending") {
+          heldClip = clip;
+          return;
+        }
+        sendClip(clip);
       });
       publish({ state: "recording", level: 0 });
+      run?.begin();
     },
     stop: () => {
+      realtime?.stop();
       recording?.stop();
     },
     cancel,

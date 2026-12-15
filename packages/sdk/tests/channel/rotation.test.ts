@@ -1,8 +1,52 @@
 import { describe, expect, it, vi } from "vitest";
 import { randomBytes } from "@usewisp/embed-protocol/channelBytes";
 import { refreshMs } from "@usewisp/embed-protocol/channelConstants";
+import { refreshAheadMs } from "../../src/channel.js";
 import { call, echoed, gate, setup, until } from "../helpers/channelHarness.js";
 import { channelError, jsonResponse } from "../helpers/fakeEnclave.js";
+
+describe("a channel one minute before REFRESH", () => {
+  it("opens the next channel in the background while requests stay on the current one, then moves them to it", async () => {
+    const { enclave, clock, channel } = setup();
+    await echoed(await channel.request(call("GET", "/first")));
+    clock.value += refreshMs - refreshAheadMs;
+    const held = gate();
+    let answered = false;
+    enclave.handshakes.push(async (handshake) => {
+      await held.opened;
+      const answer = jsonResponse(await handshake.answer());
+      answered = true;
+      return answer;
+    });
+    await echoed(await channel.request(call("GET", "/during")));
+    await echoed(await channel.request(call("GET", "/stillDuring")));
+    expect(enclave.handshakeCount()).toBe(2);
+    held.open();
+    await until(() => answered);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await echoed(await channel.request(call("GET", "/after")));
+    const channelOf = (path: string) => enclave.opened.find((request) => request.head.path === path)?.channelID;
+    expect(channelOf("/during")).toBe(channelOf("/first"));
+    expect(channelOf("/stillDuring")).toBe(channelOf("/first"));
+    expect(channelOf("/after")).not.toBe(channelOf("/first"));
+    expect(enclave.handshakeCount()).toBe(2);
+  });
+
+  it("keeps the current channel when the background handshake fails, and does not try again before REFRESH", async () => {
+    const { enclave, clock, channel } = setup();
+    const start = clock.value;
+    await echoed(await channel.request(call("GET")));
+    clock.value = start + refreshMs - refreshAheadMs;
+    enclave.handshakes.push(() => channelError("attestation_unavailable"));
+    await echoed(await channel.request(call("GET")));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await echoed(await channel.request(call("GET")));
+    expect(enclave.handshakeCount()).toBe(2);
+    clock.value = start + refreshMs;
+    await echoed(await channel.request(call("GET")));
+    expect(enclave.handshakeCount()).toBe(3);
+  });
+});
 
 describe("a channel REFRESH old by the wall clock", () => {
   it("is replaced by the next request, its age counted from the handshake request, with counters from 0 on each channel", async () => {
@@ -13,7 +57,7 @@ describe("a channel REFRESH old by the wall clock", () => {
       return jsonResponse(await handshake.answer());
     });
     await echoed(await channel.request(call("GET")));
-    clock.value = start + refreshMs - 1;
+    clock.value = start + refreshMs - refreshAheadMs - 1;
     await echoed(await channel.request(call("GET")));
     expect(enclave.handshakeCount()).toBe(1);
     clock.value = start + refreshMs;

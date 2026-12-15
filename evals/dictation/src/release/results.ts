@@ -67,7 +67,6 @@ export function open(command: string, label: string | undefined, context: Result
   if (existsSync(directory)) {
     throw new Error(`${directory} already exists; results are never overwritten`);
   }
-  mkdirSync(directory, { recursive: true });
   const manifest = {
     label: name,
     command,
@@ -78,11 +77,29 @@ export function open(command: string, label: string | undefined, context: Result
     runtime: { node: context.runtime.node, openssl: context.runtime.openssl, ffmpeg: toolVersion("ffmpeg", ["-version"]), platform: process.platform },
     ...extra,
   };
-  writeFileSync(path.join(directory, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
   return { directory, preregistration, manifest };
 }
 
+/*
+ * Creates the results directory and its manifest on the first write, so a
+ * run that fails before it records anything leaves no directory behind and
+ * its label stays free.
+ */
+function ensure(opened: Opened): void {
+  if (existsSync(opened.directory)) {
+    return;
+  }
+  mkdirSync(opened.directory, { recursive: true });
+  writeFileSync(path.join(opened.directory, "manifest.json"), JSON.stringify(opened.manifest, null, 2) + "\n");
+}
+
+export function write(opened: Opened, file: string, text: string): void {
+  ensure(opened);
+  writeFileSync(path.join(opened.directory, file), text);
+}
+
 export function close(opened: Opened, summary: unknown, markdown: string, context: ResultsContext): void {
+  ensure(opened);
   writeFileSync(path.join(opened.directory, "manifest.json"), JSON.stringify({ ...opened.manifest, endedAt: new Date().toISOString() }, null, 2) + "\n");
   writeFileSync(path.join(opened.directory, "summary.json"), JSON.stringify(summary, null, 2) + "\n");
   writeFileSync(path.join(opened.directory, "summary.md"), markdown);
@@ -90,7 +107,8 @@ export function close(opened: Opened, summary: unknown, markdown: string, contex
   context.print(`Results written to ${opened.directory}`);
 }
 
-export function append(directory: string, file: string, record: unknown): void {
-  appendFileSync(path.join(directory, file), JSON.stringify(record) + "\n");
+export function append(opened: Opened, file: string, record: unknown): void {
+  ensure(opened);
+  appendFileSync(path.join(opened.directory, file), JSON.stringify(record) + "\n");
 }
 

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
@@ -15,8 +15,9 @@ import { runChunkComparison, summarizeChunks } from "./chunks.js";
 import { buildLongFixture } from "./longFixture.js";
 import type { LongFixture } from "./longFixture.js";
 import { judgeLong, measureBurst, measureLong, measurePause, measureSoak, releaseChunkMs } from "./proxyMeasures.js";
+import { loadReleasePreregistration } from "./preregistration.js";
 import type { ProxyTarget } from "./proxyStream.js";
-import { append, close, flagMinutes, open, percentText, verdictText } from "./results.js";
+import { append, close, flagMinutes, open, percentText, verdictText, write } from "./results.js";
 
 export interface ReleaseContext {
   env: NodeJS.ProcessEnv;
@@ -36,13 +37,15 @@ const usage = `Usage:
   release gateway [--label <label>]
   release soak-proxy [--label <label>] [--minutes <minutes>]`;
 
-function proxyTarget(env: NodeJS.ProcessEnv, model: string): ProxyTarget {
+function proxyTarget(context: ReleaseContext, model: string): ProxyTarget {
+  const { env } = context;
   const url = env.PROXY_URL;
   const credential = env.PROXY_SERVICE_CREDENTIAL;
   if (!url || !credential || !(url.startsWith("https://") || url.startsWith("http://127.0.0.1:"))) {
     throw new Error("Set PROXY_URL (https) and PROXY_SERVICE_CREDENTIAL to the deployed wisp-proxy");
   }
-  return { url: url.replace(/\/+$/, ""), authorization: `Bearer ${credential}`, model };
+  const { routerRepo } = loadReleasePreregistration(context.packageRoot).preregistration;
+  return { url: url.replace(/\/+$/, ""), authorization: `Bearer ${credential}`, model, routerRepo };
 }
 
 async function chunks(argv: string[], context: ReleaseContext): Promise<number> {
@@ -53,7 +56,7 @@ async function chunks(argv: string[], context: ReleaseContext): Promise<number> 
   const opened = open("chunks", values.label, context, { route: "tinfoil direct" });
   const connection = await context.connect(apiKey, opened.preregistration.model, opened.preregistration.routerRepo);
   try {
-    writeFileSync(path.join(opened.directory, "verification.json"), JSON.stringify({ verification: connection.verification, verifyMs: Math.round(connection.verifyMs) }, null, 2) + "\n");
+    write(opened, "verification.json", JSON.stringify({ verification: connection.verification, verifyMs: Math.round(connection.verifyMs) }, null, 2) + "\n");
     const runs = await runChunkComparison({
       base,
       baseDirectory,
@@ -62,9 +65,9 @@ async function chunks(argv: string[], context: ReleaseContext): Promise<number> 
       classifyError: classifyTinfoilError,
       preregistration: opened.preregistration,
       clock: context.clock,
-      onSample: (chunkMs, sample) => append(opened.directory, `samples-${chunkMs}.jsonl`, sample),
+      onSample: (chunkMs, sample) => append(opened, `samples-${chunkMs}.jsonl`, sample),
       onError: (chunkMs, error) => {
-        append(opened.directory, `errors-${chunkMs}.jsonl`, error);
+        append(opened, `errors-${chunkMs}.jsonl`, error);
         context.print(`error ${error.errorKind} on ${error.clipID} at ${chunkMs} ms`);
       },
     });
@@ -119,7 +122,7 @@ async function long(argv: string[], context: ReleaseContext): Promise<number> {
   const baseDirectory = path.join(context.packageRoot, "data");
   const base = loadManifest(baseDirectory);
   const references = shortClipReferences(context.resultsRoot, values.short);
-  const target = proxyTarget(context.env, "voxtral-mini-4b-realtime");
+  const target = proxyTarget(context, "voxtral-mini-4b-realtime");
   const opened = open("long", values.label, context, { route: "wisp-proxy", proxyHost: new URL(target.url).host, parallel: values.parallel ?? false, preferredReferences: references.size });
   const { long: settings } = opened.preregistration;
   const languages = values.languages?.split(",") ?? settings.languages;
@@ -135,13 +138,13 @@ async function long(argv: string[], context: ReleaseContext): Promise<number> {
   const fixtures: LongFixture[] = [];
   for (const language of languages) {
     const fixture = await buildLongFixture({ language, clips: base.clips, pcmOf, targetReferenceBytes: settings.targetReferenceBytes, silenceMs: settings.silenceBetweenClipsMs, preferredReference: (clip) => references.get(clip.clipID) });
-    append(opened.directory, "fixtures.jsonl", { language, sha256: fixture.sha256, durationMs: Math.round(fixture.durationMs), referenceBytes: fixture.referenceBytes, parts: fixture.parts.length });
+    append(opened, "fixtures.jsonl", { language, sha256: fixture.sha256, durationMs: Math.round(fixture.durationMs), referenceBytes: fixture.referenceBytes, parts: fixture.parts.length });
     fixtures.push(fixture);
   }
   const measure = async (fixture: LongFixture) => {
     context.print(`${fixture.language}: ${Math.round(fixture.durationMs / 60_000)} min, ${fixture.referenceBytes} bytes of reference`);
     const sample = await measureLong(target, fixture, opened.preregistration, context.clock);
-    append(opened.directory, "samples.jsonl", sample);
+    append(opened, "samples.jsonl", sample);
     context.print(`${fixture.language}: ${sample.outcome.kind} ${sample.metric} ${percentText(sample.errorRate)}, final ${sample.endToFinalMs} ms after the end`);
     return sample;
   };
@@ -159,8 +162,8 @@ async function long(argv: string[], context: ReleaseContext): Promise<number> {
     title = `${title} (${fixtures.length} at once)`;
   }
   const verdict = judgeLong(samples, settings, shortClipRates(context.resultsRoot, values.short));
-  const preregistered = values.languages === undefined;
-  const lines = [title, "", "Looped synthetic clips: a soak test, not independent long-form accuracy.", "", `Verdict: ${verdictText(verdict.passes)}; preregistered languages: ${preregistered}`, ...verdict.reasons.map((reason) => `- ${reason}`), "", "| Language | Audio | Reference | Outcome | Rate | Worst window | Final after end | Deltas | Headers / first delta before request end |", "|---|---|---|---|---|---|---|---|---|"];
+  const preregistered = values.languages === undefined && values.short === "release-chunks" && (!values.parallel || fixtures.length === settings.parallel);
+  const lines = [title, "", "Looped synthetic clips: a soak test, not independent long-form accuracy.", "", `Verdict: ${verdictText(verdict.passes)}; preregistered languages, baseline and parallelism: ${preregistered}`, ...verdict.reasons.map((reason) => `- ${reason}`), "", "| Language | Audio | Reference | Outcome | Rate | Worst window | Final after end | Deltas | Headers / first delta before request end |", "|---|---|---|---|---|---|---|---|---|"];
   for (const sample of samples) {
     const worst = Math.max(...sample.windows.map((window) => window.errorRate ?? 0));
     lines.push(`| ${sample.language} | ${(sample.durationMs / 60_000).toFixed(1)} min | ${sample.referenceBytes} B | ${sample.outcome.kind} | ${sample.metric.toUpperCase()} ${percentText(sample.errorRate)} | ${percentText(worst)} | ${sample.endToFinalMs} ms | ${sample.deltas} | ${sample.headersBeforeRequestEnd} / ${sample.firstDeltaBeforeRequestEnd} |`);
@@ -188,14 +191,14 @@ async function speechOf(context: ReleaseContext, language: string, seconds: numb
 
 async function gateway(argv: string[], context: ReleaseContext): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { label: { type: "string" } }, strict: true });
-  const target = proxyTarget(context.env, "voxtral-mini-4b-realtime");
+  const target = proxyTarget(context, "voxtral-mini-4b-realtime");
   const opened = open("gateway", values.label, context, { route: "wisp-proxy", proxyHost: new URL(target.url).host });
   const speech = await speechOf(context, "en", 30);
   const lines = ["# Phala gateway and wisp-proxy deadlines", "", "| Case | Outcome | Headers before request end | First delta before request end | Final after end | Drains | Max write wait |", "|---|---|---|---|---|---|---|"];
   const results = [];
   for (const pauseMs of opened.preregistration.gateway.pausesMs) {
     const sample = await measurePause(target, speech, pauseMs, context.clock);
-    append(opened.directory, "samples.jsonl", { case: `pause ${pauseMs} ms`, ...sample });
+    append(opened, "samples.jsonl", { case: `pause ${pauseMs} ms`, ...sample });
     results.push({ case: `pause ${pauseMs} ms`, ...sample });
     let outcome: string = sample.outcome.kind;
     if (sample.outcome.kind === "error") {
@@ -204,7 +207,7 @@ async function gateway(argv: string[], context: ReleaseContext): Promise<number>
     lines.push(`| paced 30 s, ${pauseMs / 1000} s pause in the middle | ${outcome} | ${sample.headersBeforeRequestEnd} | ${sample.firstDeltaBeforeRequestEnd} | ${sample.endToFinalMs} ms | ${sample.timings.drains} | ${Math.round(sample.timings.maxWriteWaitMs)} ms |`);
   }
   const burstSample = await measureBurst(target, await speechOf(context, "en", opened.preregistration.gateway.burstSeconds), context.clock);
-  append(opened.directory, "samples.jsonl", { case: "burst", ...burstSample });
+  append(opened, "samples.jsonl", { case: "burst", ...burstSample });
   results.push({ case: "burst", ...burstSample });
   lines.push(`| ${opened.preregistration.gateway.burstSeconds} s sent at once | ${burstSample.outcome.kind} | ${burstSample.headersBeforeRequestEnd} | ${burstSample.firstDeltaBeforeRequestEnd} | ${burstSample.endToFinalMs} ms | ${burstSample.timings.drains} | ${Math.round(burstSample.timings.maxWriteWaitMs)} ms |`);
   close(opened, { results }, lines.join("\n") + "\n", context);
@@ -214,7 +217,7 @@ async function gateway(argv: string[], context: ReleaseContext): Promise<number>
 async function soakProxy(argv: string[], context: ReleaseContext): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { label: { type: "string" }, minutes: { type: "string" } }, strict: true });
   const minutesFlag = flagMinutes(values.minutes);
-  const target = proxyTarget(context.env, "voxtral-mini-4b-realtime");
+  const target = proxyTarget(context, "voxtral-mini-4b-realtime");
   const opened = open("soak-proxy", values.label, context, { route: "wisp-proxy", proxyHost: new URL(target.url).host });
   const minutes = minutesFlag ?? opened.preregistration.fullStack.soakMinutes;
   const baseDirectory = path.join(context.packageRoot, "data");
@@ -222,7 +225,7 @@ async function soakProxy(argv: string[], context: ReleaseContext): Promise<numbe
   const pcm = await Promise.all(clips.map((clip) => context.decode(path.join(baseDirectory, clip.file))));
   const startedAt = new Date().toISOString();
   const sample = await measureSoak(target, pcm, minutes, opened.preregistration.fullStack.soakSpeechEverySeconds, context.clock);
-  append(opened.directory, "samples.jsonl", { startedAt, endedAt: new Date().toISOString(), ...sample });
+  append(opened, "samples.jsonl", { startedAt, endedAt: new Date().toISOString(), ...sample });
   let outcome: string = sample.outcome.kind;
   if (sample.outcome.kind === "error") {
     outcome = `error ${sample.outcome.code}: ${sample.outcome.message}`;

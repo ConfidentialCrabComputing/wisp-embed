@@ -61,6 +61,10 @@ describe("buildLongFixture", () => {
     const score = scoreLong(fixture, "こんにちはこんにちわ", 60_000);
     expect([score.metric, score.errors, score.referenceLength]).toEqual(["cer", 1, 10]);
   });
+
+  it("refuses references that stay empty once normalized", async () => {
+    await expect(buildLongFixture({ language: "ja", clips: [clip("ja-1", "ja", "。")], pcmOf, targetReferenceBytes: 20, silenceMs: 0, preferredReference: () => undefined })).rejects.toThrow("The ja references are empty once normalized");
+  });
 });
 
 describe("pacing", () => {
@@ -79,7 +83,7 @@ describe("pacing", () => {
       seen.push(chunk[0] ?? -1);
     }
     expect(seen).toEqual([0, 1, 2, 3]);
-    expect(slept).toEqual([0, 200, 1000, 200, 200]);
+    expect(slept).toEqual([0, 200, 1000, 200, 200, 200]);
     const all: Buffer[] = [];
     for await (const chunk of burst([Buffer.from([1]), Buffer.from([2])])) {
       all.push(chunk);

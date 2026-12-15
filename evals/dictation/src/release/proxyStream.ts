@@ -7,7 +7,11 @@ export interface ProxyTarget {
   url: string;
   authorization: string;
   model: string;
+  routerRepo: string;
+  answerIdleMs?: number;
 }
+
+const defaultAnswerIdleMs = 60_000;
 
 export interface DeltaMark {
   at: number;
@@ -101,7 +105,19 @@ export async function streamToProxy(target: ProxyTarget, chunks: AsyncIterable<B
   let outcome: ProxyOutcome | undefined;
   let answerEnded = false;
   const request = openRequest(target, aborting.signal);
+  const idleMs = target.answerIdleMs ?? defaultAnswerIdleMs;
+  let idle: NodeJS.Timeout | undefined;
   const answered = new Promise<void>((resolve) => {
+    const arm = () => {
+      clearTimeout(idle);
+      idle = setTimeout(() => {
+        outcome ??= { kind: "network", message: `No answer for ${idleMs} ms` };
+        answerEnded = true;
+        aborting.abort();
+        resolve();
+      }, idleMs);
+    };
+    arm();
     request.on("error", (error) => {
       outcome ??= { kind: "network", message: String(error).slice(0, 300) };
       answerEnded = true;
@@ -109,6 +125,7 @@ export async function streamToProxy(target: ProxyTarget, chunks: AsyncIterable<B
     });
     request.on("response", (response: IncomingMessage) => {
       timings.headersAt = now();
+      arm();
       let pending = "";
       let statusBody = "";
       const handleLine = (raw: string) => {
@@ -128,8 +145,8 @@ export async function streamToProxy(target: ProxyTarget, chunks: AsyncIterable<B
         const done = doneSchema.safeParse(event);
         if (done.success) {
           timings.finalLineAt = now();
-          if (done.data.model !== target.model || done.data.provider !== expectedProvider || done.data.upstreamModel !== target.model) {
-            outcome = { kind: "error", code: "unexpectedRoute", message: `${done.data.provider}/${done.data.model}/${done.data.upstreamModel}`, usage: done.data.usage };
+          if (done.data.model !== target.model || done.data.provider !== expectedProvider || done.data.upstreamModel !== target.model || done.data.router.repo !== target.routerRepo) {
+            outcome = { kind: "error", code: "unexpectedRoute", message: `${done.data.provider}/${done.data.model}/${done.data.upstreamModel} via ${done.data.router.repo}`, usage: done.data.usage };
             return;
           }
           outcome = { kind: "done", text: done.data.text, model: done.data.model, provider: done.data.provider, upstreamModel: done.data.upstreamModel, router: done.data.router, usage: done.data.usage };
@@ -143,6 +160,7 @@ export async function streamToProxy(target: ProxyTarget, chunks: AsyncIterable<B
       };
       response.setEncoding("utf8");
       response.on("data", (piece: string) => {
+        arm();
         if (response.statusCode !== 200) {
           statusBody = `${statusBody}${piece}`.slice(0, maxStatusBodyBytes);
           return;
@@ -190,6 +208,7 @@ export async function streamToProxy(target: ProxyTarget, chunks: AsyncIterable<B
     timings.requestEndAt = now();
   }
   await answered;
+  clearTimeout(idle);
   aborting.abort();
   return { outcome: outcome ?? { kind: "network", message: "No answer" }, text, deltas, timings };
 }

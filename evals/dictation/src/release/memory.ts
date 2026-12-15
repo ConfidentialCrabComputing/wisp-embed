@@ -223,7 +223,12 @@ function watch(unit: Unit, dictationID: string, acceptanceID: string): Watch {
 
 async function start(unit: Unit): Promise<Dictation | string> {
   const dictationID = randomUUID();
-  const answer = await send(unit, realtimeDictationPath(unit.assistant.assistantID, dictationID), "PUT", JSON.stringify({ language, roomBytes }));
+  let answer: Response;
+  try {
+    answer = await send(unit, realtimeDictationPath(unit.assistant.assistantID, dictationID), "PUT", JSON.stringify({ language, roomBytes }));
+  } catch (error) {
+    return `channel ${(error as Error).message}`;
+  }
   const body = (await answer.json()) as { acceptanceID?: string; error?: string };
   if (answer.status !== 200 || !body.acceptanceID) {
     return `${answer.status} ${body.error ?? "unknown"}`;
@@ -234,7 +239,7 @@ async function start(unit: Unit): Promise<Dictation | string> {
 }
 
 function chunk(dictation: Dictation, index: number): Promise<number> {
-  return sendChunk(dictation.target, index);
+  return sendChunk(dictation.target, index).catch(() => 0);
 }
 
 function startDriver(): ChildProcess {
@@ -272,9 +277,14 @@ async function drive(processes: ChildProcess[], live: Dictation[], from: number,
   return { sent: reports.reduce((sum, report) => sum + report.sent, 0), refused: reports.reduce((sum, report) => sum + report.refused, 0), statuses };
 }
 
-async function remove(unit: Unit, dictationID: string): Promise<void> {
-  const answer = await send(unit, realtimeDictationPath(unit.assistant.assistantID, dictationID), "DELETE");
-  await answer.body?.cancel();
+async function remove(unit: Unit, dictationID: string): Promise<boolean> {
+  try {
+    const answer = await send(unit, realtimeDictationPath(unit.assistant.assistantID, dictationID), "DELETE");
+    await answer.body?.cancel();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function keep(unit: Unit, textUnits: number): Promise<Dictation | string> {
@@ -287,7 +297,11 @@ async function keep(unit: Unit, textUnits: number): Promise<Dictation | string> 
   }
   await waitUntil(() => dictation.watch.units >= textUnits || dictation.watch.terminal !== undefined, waitMs);
   const { assistantID } = unit.assistant;
-  await (await send(unit, realtimeStopPath(assistantID, dictation.dictationID, dictation.acceptanceID), "PUT", JSON.stringify({ lastIndex: keptChunks - 1 }))).body?.cancel();
+  try {
+    await (await send(unit, realtimeStopPath(assistantID, dictation.dictationID, dictation.acceptanceID), "PUT", JSON.stringify({ lastIndex: keptChunks - 1 }))).body?.cancel();
+  } catch (error) {
+    return `stop channel ${(error as Error).message}`;
+  }
   await waitUntil(() => dictation.watch.terminal !== undefined, waitMs);
   return dictation;
 }
@@ -365,7 +379,9 @@ async function runRamp(service: MeasuredService, processes: ChildProcess[], hold
   const stillHolding = live.filter((dictation) => dictation.watch.terminal === undefined).length;
   await pool(live.length + kept.length, unitConcurrency, async (index) => {
     const dictation = [...live, ...kept][index] as Dictation;
-    await remove(dictation.unit, dictation.dictationID);
+    if (!(await remove(dictation.unit, dictation.dictationID))) {
+      tally(refusals, "remove channel");
+    }
   });
   await pause(settleMs);
   const complete = kept.length === ramp && live.length === ramp && stillHolding >= ramp * (1 - maxLostShare);

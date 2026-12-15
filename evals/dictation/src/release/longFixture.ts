@@ -67,7 +67,15 @@ export async function buildLongFixture(options: FixtureOptions): Promise<LongFix
   let bytes = 0;
   let unitCount = 0;
   let index = 0;
+  let passStartBytes = 0;
   while (Buffer.byteLength(joined(references, options.language), "utf8") < options.targetReferenceBytes) {
+    if (index > 0 && index % clips.length === 0) {
+      const reached = Buffer.byteLength(joined(references, options.language), "utf8");
+      if (reached === passStartBytes) {
+        throw new Error(`The ${options.language} references are empty once normalized`);
+      }
+      passStartBytes = reached;
+    }
     const clip = clips[index % clips.length];
     index += 1;
     if (!clip) {

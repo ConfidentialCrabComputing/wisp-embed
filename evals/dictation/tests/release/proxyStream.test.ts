@@ -44,7 +44,7 @@ describe("streamToProxy", () => {
       });
     });
     const deltas: string[] = [];
-    const result = await streamToProxy({ url, authorization: "Bearer secret", model: "voxtral-mini-4b-realtime" }, chunks(5, 6400, 30), () => performance.now(), (delta) => deltas.push(delta));
+    const result = await streamToProxy({ url, authorization: "Bearer secret", model: "voxtral-mini-4b-realtime", routerRepo: "tinfoilsh/confidential-model-router" }, chunks(5, 6400, 30), () => performance.now(), (delta) => deltas.push(delta));
     expect(result.outcome).toMatchObject({ kind: "done", text: "hello world", router: { tag: "v1" } });
     expect(deltas).toEqual(["hello", " world"]);
     expect([seen.auth, seen.bytes, result.timings.bytesSent]).toEqual(["Bearer secret", 32_000, 32_000]);
@@ -58,7 +58,7 @@ describe("streamToProxy", () => {
       response.writeHead(503, { "content-type": "application/json" });
       response.end(JSON.stringify({ code: "unverified" }));
     });
-    const result = await streamToProxy({ url, authorization: "Bearer x", model: "m" }, chunks(1), () => performance.now());
+    const result = await streamToProxy({ url, authorization: "Bearer x", model: "m", routerRepo: "tinfoilsh/confidential-model-router" }, chunks(1), () => performance.now());
     expect(result.outcome).toEqual({ kind: "status", status: 503, body: '{"code":"unverified"}' });
   });
 
@@ -73,7 +73,7 @@ describe("streamToProxy", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
       yield Buffer.alloc(6400);
     };
-    const result = await streamToProxy({ url, authorization: "Bearer x", model: "m" }, slow(), () => performance.now());
+    const result = await streamToProxy({ url, authorization: "Bearer x", model: "m", routerRepo: "tinfoilsh/confidential-model-router" }, slow(), () => performance.now());
     expect(result.outcome).toMatchObject({ kind: "error", code: "timeout", message: "no audio" });
   });
 
@@ -83,15 +83,15 @@ describe("streamToProxy", () => {
       response.writeHead(200);
       response.end(`${JSON.stringify({ type: "delta", delta: "partial" })}\n`);
     });
-    const cut = await streamToProxy({ url, authorization: "Bearer x", model: "m" }, chunks(1), () => performance.now());
+    const cut = await streamToProxy({ url, authorization: "Bearer x", model: "m", routerRepo: "tinfoilsh/confidential-model-router" }, chunks(1), () => performance.now());
     expect(cut.outcome).toEqual({ kind: "network", message: "The answer ended without a terminal line" });
     expect(cut.text).toBe("partial");
-    const refused = await streamToProxy({ url: "http://127.0.0.1:9", authorization: "Bearer x", model: "m" }, chunks(1), () => performance.now());
+    const refused = await streamToProxy({ url: "http://127.0.0.1:9", authorization: "Bearer x", model: "m", routerRepo: "tinfoilsh/confidential-model-router" }, chunks(1), () => performance.now());
     expect(refused.outcome.kind).toBe("network");
   });
 
   it("reads a last line with no newline, refuses another route, and keeps an error line with no usage", async () => {
-    const target = { authorization: "Bearer x", model: "voxtral-mini-4b-realtime" };
+    const target = { authorization: "Bearer x", model: "voxtral-mini-4b-realtime", routerRepo: "tinfoilsh/confidential-model-router" };
     let answer = JSON.stringify(done);
     const url = await serve((request, response) => {
       request.resume();
@@ -102,9 +102,21 @@ describe("streamToProxy", () => {
     });
     expect((await streamToProxy({ url, ...target }, chunks(1), () => performance.now())).outcome).toMatchObject({ kind: "done", text: "hello world" });
     answer = `${JSON.stringify({ ...done, provider: "other" })}\n`;
-    expect((await streamToProxy({ url, ...target }, chunks(1), () => performance.now())).outcome).toMatchObject({ kind: "error", code: "unexpectedRoute", message: "other/voxtral-mini-4b-realtime/voxtral-mini-4b-realtime" });
+    expect((await streamToProxy({ url, ...target }, chunks(1), () => performance.now())).outcome).toMatchObject({ kind: "error", code: "unexpectedRoute", message: "other/voxtral-mini-4b-realtime/voxtral-mini-4b-realtime via tinfoilsh/confidential-model-router" });
+    answer = `${JSON.stringify({ ...done, router: { ...done.router, repo: "someone/router" } })}\n`;
+    expect((await streamToProxy({ url, ...target }, chunks(1), () => performance.now())).outcome).toMatchObject({ kind: "error", code: "unexpectedRoute" });
     answer = `${JSON.stringify({ type: "error", code: "upstreamClosed" })}\n`;
     expect((await streamToProxy({ url, ...target }, chunks(1), () => performance.now())).outcome).toMatchObject({ kind: "error", code: "upstreamClosed", message: "" });
+  });
+
+  it("ends with a network outcome when the answer stays silent", async () => {
+    const url = await serve((request, response) => {
+      request.resume();
+      response.writeHead(200);
+      response.flushHeaders();
+    });
+    const result = await streamToProxy({ url, authorization: "Bearer x", model: "voxtral-mini-4b-realtime", routerRepo: "tinfoilsh/confidential-model-router", answerIdleMs: 300 }, chunks(1), () => performance.now());
+    expect(result.outcome).toEqual({ kind: "network", message: "No answer for 300 ms" });
   });
 
   it("waits for drain when the server reads slowly", async () => {
@@ -118,7 +130,7 @@ describe("streamToProxy", () => {
         });
       }, 200);
     });
-    const result = await streamToProxy({ url, authorization: "Bearer x", model: "voxtral-mini-4b-realtime" }, chunks(400, 64_000), () => performance.now());
+    const result = await streamToProxy({ url, authorization: "Bearer x", model: "voxtral-mini-4b-realtime", routerRepo: "tinfoilsh/confidential-model-router" }, chunks(400, 64_000), () => performance.now());
     expect(result.outcome.kind).toBe("done");
     expect(result.timings.drains).toBeGreaterThan(0);
   });
@@ -137,7 +149,7 @@ describe("streamToProxy", () => {
         response.end(`${JSON.stringify(done)}\n`);
       });
     });
-    const result = await streamToProxy({ url, authorization: "Bearer x", model: "m" }, chunks(200, 64_000), () => performance.now());
+    const result = await streamToProxy({ url, authorization: "Bearer x", model: "m", routerRepo: "tinfoilsh/confidential-model-router" }, chunks(200, 64_000), () => performance.now());
     await new Promise((resolve) => setImmediate(resolve));
     process.off("warning", onWarning);
     expect(result.timings.drains).toBeGreaterThan(10);

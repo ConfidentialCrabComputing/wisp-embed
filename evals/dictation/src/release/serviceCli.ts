@@ -1,4 +1,3 @@
-import { appendFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -6,7 +5,7 @@ import { checkedLabel } from "../cli.js";
 import { worktreeDirty } from "../realtime/runtime.js";
 import { memoryMarkdown, runMemory } from "./memory.js";
 import { loadReleasePreregistration } from "./preregistration.js";
-import { releaseManifest, reserveResultDirectory, writeResults } from "./releaseResults.js";
+import { appendSample, freeResultDirectory, releaseManifest, writeResults } from "./releaseResults.js";
 import { dirtyHarnessMessage, flagCount } from "./results.js";
 import { runToken, tokenMarkdown } from "./token.js";
 
@@ -20,7 +19,7 @@ function labelOf(value: string | undefined, prefix: string): string {
   return checkedLabel(value ?? `${prefix}-${new Date().toISOString().slice(0, 19).replaceAll(":", "")}`);
 }
 
-export async function main(argv: string[], print: (text: string) => void): Promise<number> {
+async function run(argv: string[], print: (text: string) => void): Promise<number> {
   const [command, ...rest] = argv;
   const { values } = parseArgs({ args: rest, options: { label: { type: "string" }, ramps: { type: "string" }, repeats: { type: "string" } } });
   if (worktreeDirty(packageRoot)) {
@@ -38,11 +37,11 @@ export async function main(argv: string[], print: (text: string) => void): Promi
     const repeats = repeatsFlag ?? rules.memory.repeats;
     const preregistered = values.ramps === undefined && values.repeats === undefined;
     const label = labelOf(values.label, "release-memory");
-    const directory = reserveResultDirectory(path.join(packageRoot, "results"), label);
+    const directory = freeResultDirectory(path.join(packageRoot, "results"), label);
     const { summary, samples } = await runMemory({
       rules: { ...rules, memory: { ...rules.memory, ramps, repeats } },
       preregistered,
-      onSample: (sample) => appendFileSync(path.join(directory, "samples.jsonl"), `${JSON.stringify(sample)}\n`),
+      onSample: (sample) => appendSample(directory, sample),
       print,
     });
     writeResults(directory, releaseManifest(packageRoot, label, "memory", sha256, startedAt), summary, memoryMarkdown(label, summary, samples));
@@ -51,7 +50,7 @@ export async function main(argv: string[], print: (text: string) => void): Promi
   }
   if (command === "token") {
     const label = labelOf(values.label, "release-token");
-    const directory = reserveResultDirectory(path.join(packageRoot, "results"), label);
+    const directory = freeResultDirectory(path.join(packageRoot, "results"), label);
     const summary = await runToken(rules);
     writeResults(directory, releaseManifest(packageRoot, label, "token", sha256, startedAt), summary, tokenMarkdown(label, summary));
     print(`Wrote ${directory}: ${summary.verdict}`);
@@ -59,6 +58,15 @@ export async function main(argv: string[], print: (text: string) => void): Promi
   }
   print(usage);
   return 2;
+}
+
+export async function main(argv: string[], print: (text: string) => void): Promise<number> {
+  try {
+    return await run(argv, print);
+  } catch (error) {
+    print(`Error: ${(error as Error).message}`);
+    return 2;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

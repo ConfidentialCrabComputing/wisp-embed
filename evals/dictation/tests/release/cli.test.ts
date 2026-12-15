@@ -31,7 +31,7 @@ async function fakeProxy(text: string): Promise<string> {
     response.write(`${JSON.stringify({ type: "delta", delta: text.slice(0, 3) })}\n`);
     request.resume();
     request.on("end", () => {
-      response.end(`${JSON.stringify({ type: "done", text, model: "voxtral-mini-4b-realtime", provider: "tinfoil", upstreamModel: "voxtral-mini-4b-realtime", router: { repo: "r", tag: "t", digest: "d" }, usage: { seconds: 1, cost: 0.002 } })}\n`);
+      response.end(`${JSON.stringify({ type: "done", text, model: "voxtral-mini-4b-realtime", provider: "tinfoil", upstreamModel: "voxtral-mini-4b-realtime", router: { repo: "tinfoilsh/confidential-model-router", tag: "t", digest: "d" }, usage: { seconds: 1, cost: 0.002 } })}\n`);
     });
   });
   await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));

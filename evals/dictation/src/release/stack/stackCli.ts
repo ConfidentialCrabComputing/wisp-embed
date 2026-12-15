@@ -92,7 +92,7 @@ async function smoke(argv: string[], context: StackContext): Promise<number> {
     const browser = await stack.launch(writeWav(sparseSpeech(pcm.slice(0, 2), 6)));
     return stack.run(browser, { endUserID: "smoke", language: "en-US", roomBytes: englishRoom, speakMs: 10_000, resultWaitMs: 30_000 }, 120_000);
   });
-  append(opened.directory, "samples.jsonl", { times: startTimes(outcome), outcome });
+  append(opened, "samples.jsonl", { times: startTimes(outcome), outcome });
   close(opened, { times: startTimes(outcome), outcome }, `# Full-stack smoke\n\n- ${outcomeLine(outcome)}\n- ${JSON.stringify(startTimes(outcome))}\n`, context);
   return 0;
 }
@@ -115,14 +115,14 @@ async function cold(argv: string[], context: StackContext): Promise<number> {
         const outcome = await stack.run(browser, { endUserID, language: "en", roomBytes: englishRoom, speakMs: 6_000, resultWaitMs: 30_000 }, 120_000);
         const times = startTimes(outcome);
         collected.push(times);
-        append(opened.directory, "samples.jsonl", { index, endUserID, utc: new Date(startedAt).toISOString(), times, outcome });
+        append(opened, "samples.jsonl", { index, endUserID, utc: new Date(startedAt).toISOString(), times, outcome });
         let line = `accepted ${times.captureToAcceptMs} ms after capture, ${times.putToAcceptMs} ms after the PUT`;
         if (times.fellBack) {
           line = "clip";
         }
         context.print(`start ${index + 1}/${starts}: ${line}`);
       } catch (error) {
-        append(opened.directory, "errors.jsonl", { index, endUserID, utc: new Date(startedAt).toISOString(), message: String(error).slice(0, 300) });
+        append(opened, "errors.jsonl", { index, endUserID, utc: new Date(startedAt).toISOString(), message: String(error).slice(0, 300) });
       }
       if (index + 1 < starts) {
         await context.sleep(Math.max(0, settings.spacingSeconds * 1000 - (Date.now() - startedAt)));
@@ -180,7 +180,7 @@ async function longRun(command: "long-stack" | "soak", argv: string[], context: 
     capturedMinutes = Math.round((((stopAt ?? endAt ?? times.captureAt) - times.captureAt) / 60_000) * 100) / 100;
   }
   const record = { utc: { startedAt, endedAt: new Date().toISOString() }, plannedMinutes: minutes, capturedMinutes, stoppedByEndUser: stopAt !== null, handshakes: handshakeCount, sessionTokensMinted: mints, times, partialChanges: outcome.partialChanges, partialBytes: outcome.partialBytes, outcome };
-  append(opened.directory, "samples.jsonl", record);
+  append(opened, "samples.jsonl", record);
   const verdict = judgeDuration(record, opened.preregistration.coldStart);
   const preregistered = minutesFlag === undefined;
   const lines = [

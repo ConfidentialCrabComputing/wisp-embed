@@ -16,7 +16,8 @@ export function paddedChunks(pcm: Buffer, chunkMs: number): Buffer[] {
  * Releases chunk n at n chunk durations after the start, on an absolute
  * schedule, pulling each chunk from chunkAt only when it is due, so a stream
  * of hours never sits in memory. A pause inserts a gap of wall-clock time
- * with no chunk after the chunk index it names, like a stalled sender.
+ * with no chunk after the chunk index it names, like a stalled sender. The
+ * stream ends when the audio of the last chunk ends, not when it starts.
  */
 export async function* pacedStream(count: number, chunkMs: number, chunkAt: (index: number) => Buffer, clock: Clock, stats: PacingStats, pause?: { afterIndex: number; ms: number }): AsyncGenerator<Buffer> {
   let startedAt = clock.now();
@@ -30,6 +31,7 @@ export async function* pacedStream(count: number, chunkMs: number, chunkAt: (ind
     stats.maxLagMs = Math.max(stats.maxLagMs, clock.now() - due);
     yield chunkAt(index);
   }
+  await clock.sleep(Math.max(0, startedAt + count * chunkMs - clock.now()));
 }
 
 export async function* burst(chunks: Buffer[]): AsyncGenerator<Buffer> {

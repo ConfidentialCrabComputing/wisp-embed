@@ -32,14 +32,14 @@ type RunningService = Awaited<ReturnType<typeof startTestService>>;
 
 interface LoggedRecord {
   route: string;
-  status: number;
+  status?: number;
   outcome?: string;
 }
 
 const attestationRoute = "proxy attestation";
 
 function reportFailures(record: LoggedRecord): void {
-  if (record.status >= 500 && record.route !== attestationRoute) {
+  if (record.status !== undefined && record.status >= 500 && record.route !== attestationRoute) {
     process.stderr.write(`service: ${JSON.stringify(record)}\n`);
   }
 }

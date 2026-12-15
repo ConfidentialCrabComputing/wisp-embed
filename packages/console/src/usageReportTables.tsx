@@ -8,6 +8,7 @@ import {
   bucketLabel,
   costCell,
   count,
+  estimatedCalls,
   seconds,
   sumBy,
   tokenRecordsOf,
@@ -21,8 +22,10 @@ import type {
 
 interface PeriodTotal {
   tokens: number;
+  cachedInputTokens: number;
   dictatedSeconds: number;
   tokenRecords: number;
+  estimatedRecords: number;
   unpricedRecords: number;
   costUSD: number;
 }
@@ -58,15 +61,19 @@ export function granularityName(granularity: Granularity): string {
 function periodTotal(rows: ReportRow[]): PeriodTotal {
   const total = {
     tokens: 0,
+    cachedInputTokens: 0,
     dictatedSeconds: 0,
     tokenRecords: 0,
+    estimatedRecords: 0,
     unpricedRecords: 0,
     costUSD: 0,
   };
   for (const row of rows) {
     total.tokens += row.inputTokens + row.outputTokens;
+    total.cachedInputTokens += row.cachedInputTokens;
     total.dictatedSeconds += row.dictatedSeconds;
     total.tokenRecords += tokenRecordsOf(row);
+    total.estimatedRecords += row.estimatedRecords;
     total.unpricedRecords += row.unpricedRecords;
     total.costUSD += row.costUSD;
   }
@@ -88,13 +95,39 @@ function rowName(lookup: AssistantLookup, assistantID: string): string {
   return name;
 }
 
+function EstimateNote({ records }: { records: number }) {
+  if (records === 0) {
+    return null;
+  }
+  return (
+    <>
+      {" "}
+      <small className="estimate-note">includes {estimatedCalls(records)}</small>
+    </>
+  );
+}
+
+function PeriodEstimates({ records }: { records: number }) {
+  if (records === 0) {
+    return null;
+  }
+  return (
+    <p className="helper-text">
+      Includes {estimatedCalls(records)}. An estimated call ended without a
+      usage report, so the service estimated its tokens.
+    </p>
+  );
+}
+
 function TokenCells({ sum }: { sum: TokenSum }) {
   return (
     <>
       <td className="number">{count.format(sum.inputTokens)}</td>
+      <td className="number">{count.format(sum.cachedInputTokens)}</td>
       <td className="number">{count.format(sum.outputTokens)}</td>
       <td className="number">
         {count.format(sum.inputTokens + sum.outputTokens)}
+        <EstimateNote records={sum.estimatedRecords} />
       </td>
       <td className="number">{seconds.format(sum.dictatedSeconds)}</td>
       <td className="number">{costCell(sum)}</td>
@@ -136,8 +169,8 @@ export function ReportTables({
     (row) => `${row.assistantID}/${row.modelID}`,
   ).sort(byName);
   const buckets = sumBy(report.rows, (row) => row.bucket);
-  let assistantRows = <EmptyRow columns={7} />;
-  let bucketRows = <EmptyRow columns={6} />;
+  let assistantRows = <EmptyRow columns={8} />;
+  let bucketRows = <EmptyRow columns={7} />;
   if (assistants.length > 0) {
     assistantRows = (
       <>
@@ -166,10 +199,14 @@ export function ReportTables({
       <p className="period" aria-label="Period">
         From {start} to {end} (UTC)
       </p>
-      <dl className="stat-grid" aria-label="Period total">
+      <dl className="stat-grid period-grid" aria-label="Period total">
         <div className="stat-card">
           <dt>Tokens</dt>
           <dd>{count.format(total.tokens)}</dd>
+        </div>
+        <div className="stat-card">
+          <dt>Cached input</dt>
+          <dd>{count.format(total.cachedInputTokens)}</dd>
         </div>
         <div className="stat-card">
           <dt>Dictation</dt>
@@ -180,12 +217,14 @@ export function ReportTables({
           <dd>{totalCost(total)}</dd>
         </div>
       </dl>
+      <PeriodEstimates records={total.estimatedRecords} />
       <UsageChart report={report} />
       <table className="visually-hidden" aria-label={`Usage per ${unit}`}>
         <thead>
           <tr>
             <th>{granularityLabels[report.granularity]}</th>
             <th>Input tokens</th>
+            <th>Cached input</th>
             <th>Output tokens</th>
             <th>Total tokens</th>
             <th>Dictation</th>
@@ -202,6 +241,7 @@ export function ReportTables({
               <th>Assistant</th>
               <th>Model</th>
               <th className="number">Input tokens</th>
+              <th className="number">Cached input</th>
               <th className="number">Output tokens</th>
               <th className="number">Total tokens</th>
               <th className="number">Dictation</th>

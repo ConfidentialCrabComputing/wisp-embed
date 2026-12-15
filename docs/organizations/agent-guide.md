@@ -111,7 +111,7 @@ npx @usewisp/embed-server@<version> recovery-key
 
 Create two Assistants with the same document except `name` and `allowedOrigins`, one for staging and one for production. Store both `assistantID`s in the backend's configuration. To change an Assistant later, change staging first, test, then apply the same change to production with `replaceAssistant`. There are no versions: keep the documents in the repository.
 
-A Member can also create and edit Assistants in the Console (**Assistants**, **New Assistant**). The Console does not show an Assistant's ID: read it with `GET /v1/assistants`. For local development, add the local origin, such as `http://localhost:3000`, to the staging Assistant's `allowedOrigins`.
+A Member can also create and edit Assistants in the Console (**Assistants**, **New Assistant**). The Console's editor shows an Assistant's ID with **Copy**; your backend reads it with `GET /v1/assistants`. For local development, add the local origin, such as `http://localhost:3000`, to the staging Assistant's `allowedOrigins`.
 
 ## Step 4. Session Token endpoint (backend)
 

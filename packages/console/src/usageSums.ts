@@ -10,9 +10,11 @@ export type Granularity = UsagePeriod["granularity"];
 export interface UsageSum {
   key: string;
   inputTokens: number;
+  cachedInputTokens: number;
   outputTokens: number;
   dictatedSeconds: number;
   tokenRecords: number;
+  estimatedRecords: number;
   unpricedRecords: number;
   costUSD: number;
 }
@@ -22,6 +24,17 @@ export interface TokenSum extends UsageSum {
 }
 
 export const count = new Intl.NumberFormat("en");
+
+export function estimatedLabel(records: number): string {
+  if (records === 1) {
+    return "estimated call";
+  }
+  return "estimated calls";
+}
+
+export function estimatedCalls(records: number): string {
+  return `${count.format(records)} ${estimatedLabel(records)}`;
+}
 
 export const seconds = new Intl.NumberFormat("en", {
   style: "unit",
@@ -153,18 +166,22 @@ export function sumBy(
         key,
         row,
         inputTokens: row.inputTokens,
+        cachedInputTokens: row.cachedInputTokens,
         outputTokens: row.outputTokens,
         dictatedSeconds: row.dictatedSeconds,
         tokenRecords: tokenRecordsOf(row),
+        estimatedRecords: row.estimatedRecords,
         unpricedRecords: row.unpricedRecords,
         costUSD: row.costUSD,
       });
       continue;
     }
     sum.inputTokens += row.inputTokens;
+    sum.cachedInputTokens += row.cachedInputTokens;
     sum.outputTokens += row.outputTokens;
     sum.dictatedSeconds += row.dictatedSeconds;
     sum.tokenRecords += tokenRecordsOf(row);
+    sum.estimatedRecords += row.estimatedRecords;
     sum.unpricedRecords += row.unpricedRecords;
     sum.costUSD += row.costUSD;
   }
@@ -177,9 +194,11 @@ export function bucketSums(report: PeriodRows): UsageSum[] {
     sums.set(key, {
       key,
       inputTokens: 0,
+      cachedInputTokens: 0,
       outputTokens: 0,
       dictatedSeconds: 0,
       tokenRecords: 0,
+      estimatedRecords: 0,
       unpricedRecords: 0,
       costUSD: 0,
     });

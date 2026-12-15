@@ -93,6 +93,7 @@ describe("a proposed Assistant document", () => {
     expect(proposedDocument(listening, { realtimeDictation: true }).realtimeDictation).toBe(true);
     expect(proposedDocument({ ...listening, realtimeDictation: true }, { realtimeDictation: false })).not.toHaveProperty("realtimeDictation");
     expect(proposedDocument({ ...document, dictation: false }, { realtimeDictation: true })).toMatchObject({ dictation: false, realtimeDictation: true });
+    expect(proposedDocument({ ...listening, realtimeDictation: true }, { dictation: false, realtimeDictation: true })).not.toHaveProperty("realtimeDictation");
     expect(changedFields(listening, proposedDocument(listening, { realtimeDictation: true }), models)).toEqual([{ label: "Realtime dictation", before: "Off", after: "On" }]);
   });
 

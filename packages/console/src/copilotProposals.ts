@@ -139,7 +139,10 @@ export function proposedDocument(
     dictation,
   };
   let realtimeDictation = dictation && base.realtimeDictation === true;
-  if (typeof args.realtimeDictation === "boolean") {
+  if (
+    typeof args.realtimeDictation === "boolean" &&
+    args.realtimeDictation !== (base.realtimeDictation === true)
+  ) {
     realtimeDictation = args.realtimeDictation;
   }
   if (realtimeDictation) {

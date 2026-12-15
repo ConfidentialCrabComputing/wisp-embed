@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { LedgerClosed, createLedgerConnections } from "../../src/ledgerConnections.js";
 import type { LedgerConnections } from "../../src/ledgerConnections.js";
 import { createDictationLedger } from "../../src/realtimeLedger.js";
@@ -92,6 +92,21 @@ describe("the ledger of a realtime dictation", () => {
     expect(rowCount).toBe(0);
     await pair.close();
     await expect(pair.run((client) => client.query("SELECT 1"), 2_000, () => undefined)).rejects.toBeInstanceOf(LedgerClosed);
+  });
+
+  it("survives an error on the connection that ends a given-up backend", async () => {
+    const connects = vi.spyOn(pg.Client.prototype, "connect");
+    const sleeping = (client: pg.PoolClient) => {
+      connects.mockClear();
+      return client.query("SELECT pg_sleep(1.5)");
+    };
+    let ended: Promise<void> | undefined;
+    await expect(connections.run(sleeping, 300, (backendEnded) => void (ended = backendEnded))).rejects.toThrow("took too long");
+    await ended;
+    const [ending] = connects.mock.contexts as pg.Client[];
+    connects.mockRestore();
+    expect(ending).toBeDefined();
+    expect(() => ending?.emit("error", new Error("connection reset"))).not.toThrow();
   });
 
   it("takes a write given up while it waits out of the queue, so it never gets a connection", async () => {

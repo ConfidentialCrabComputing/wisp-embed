@@ -58,6 +58,16 @@ afterEach(async () => {
 });
 
 describe("the realtime request to wisp-proxy", () => {
+  it("keeps the path of the proxy URL", async () => {
+    const paths: (string | undefined)[] = [];
+    const proxy = await proxyWith((incoming, response) => {
+      paths.push(incoming.url);
+      response.writeHead(404).end();
+    });
+    expect((await openRealtime(call({ ...proxy, proxyURL: `${proxy.proxyURL}/gateway` }))).kind).toBe("unavailable");
+    expect(paths).toEqual([`/gateway/v1/audio/transcriptions/realtime?model=${encodeURIComponent(model.modelID)}`]);
+  });
+
   it("is accepted on 200 NDJSON before the audio ends, streams audio and deltas both ways, and ends with the done text after the commit", async () => {
     const received: Buffer[] = [];
     let seen: IncomingMessage | undefined;

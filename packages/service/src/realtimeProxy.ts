@@ -43,7 +43,7 @@ const lineSchema = z.discriminatedUnion("type", [
 ]);
 
 function sendRequest(call: RealtimeCall): ClientRequest {
-  const url = new URL(`${realtimePath}?model=${encodeURIComponent(call.model.modelID)}`, call.proxy.proxyURL);
+  const url = new URL(`${call.proxy.proxyURL}${realtimePath}?model=${encodeURIComponent(call.model.modelID)}`);
   let send = httpRequest;
   if (url.protocol === "https:") {
     send = httpsRequest;

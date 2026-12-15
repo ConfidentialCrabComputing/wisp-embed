@@ -6,7 +6,8 @@ import type { ProxySettings } from "./modelStream.js";
 import { createDictationLedger } from "./realtimeLedger.js";
 import type { RealtimeMemory } from "./realtimeMemory.js";
 import { createPlaces, ownerOf } from "./realtimeOwner.js";
-import type { AssistantSwitches, LiveCall, RealtimeEntry, RealtimeOwner, RealtimeStartRequest, StartAnswer } from "./realtimeOwner.js";
+import type { AssistantSwitches, RealtimeEntry, RealtimeOwner, RealtimeStartRequest, StartAnswer } from "./realtimeOwner.js";
+import { createCallAccess } from "./realtimeCalls.js";
 import { createMarks } from "./realtimeMarks.js";
 import { openRealtime } from "./realtimeProxy.js";
 import { maxHeldBytes, startRealtimeStream } from "./realtimeStream.js";
@@ -36,7 +37,8 @@ const shutdownWaitMs = 10_000;
  * at its text. Every 250 ms the clocks run, and a live stream ends once the
  * check of wisp-proxy no longer trusts it. When an Assistant is replaced or
  * deleted, its dictations end if it no longer allows realtime dictation, and
- * otherwise take its new allowed origins. An opening reads the Assistant
+ * otherwise take its new allowed origins; a deleted Assistant also drops the
+ * results its ended dictations keep. An opening reads the Assistant
  * again once it is registered, so a change that raced the start reaches it.
  */
 export function createRealtimeDictations(dependencies: RealtimeDependencies) {
@@ -70,8 +72,13 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     markEnded(key, place, acceptanceID, stream.events, origins);
   };
 
-  const giveUp = (owner: RealtimeOwner): StartAnswer => {
-    if (entries.get(owner.key)?.state === "opening") {
+  const isOwnOpening = (owner: RealtimeOwner, acceptanceID: string) => {
+    const entry = entries.get(owner.key);
+    return entry?.state === "opening" && entry.acceptanceID === acceptanceID;
+  };
+
+  const giveUp = (owner: RealtimeOwner, acceptanceID: string): StartAnswer => {
+    if (isOwnOpening(owner, acceptanceID)) {
       entries.delete(owner.key);
       places.release(owner.place);
       memory.release(owner.key);
@@ -79,9 +86,9 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     return { kind: "refused", refusal: "dictationUnavailable" };
   };
 
-  const stoppedOpening = (owner: RealtimeOwner): StartAnswer => {
-    if (entries.get(owner.key)?.state === "opening") {
-      return giveUp(owner);
+  const stoppedOpening = (owner: RealtimeOwner, acceptanceID: string): StartAnswer => {
+    if (isOwnOpening(owner, acceptanceID)) {
+      return giveUp(owner, acceptanceID);
     }
     return { kind: "refused", refusal: "dictationEnded" };
   };
@@ -93,10 +100,10 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       assistantChanged(owner.organizationID, request.scope.assistantID, await request.currentSwitches());
       clerkOrganizationID = await request.clerkOrganizationID();
     } catch {
-      return giveUp(owner);
+      return giveUp(owner, acceptanceID);
     }
     if (abort.signal.aborted) {
-      return stoppedOpening(owner);
+      return stoppedOpening(owner, acceptanceID);
     }
     const deadline = new AbortController();
     const deadlineTimer = setTimeout(() => deadline.abort(), openingMs);
@@ -107,15 +114,15 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       onDelta: (delta) => started.stream?.delta(delta),
       signal: AbortSignal.any([abort.signal, deadline.signal]),
     }).finally(() => clearTimeout(deadlineTimer));
-    const endedFirst = abort.signal.aborted || entries.get(owner.key)?.state !== "opening";
+    const endedFirst = abort.signal.aborted || !isOwnOpening(owner, acceptanceID);
     if (opening.kind === "accepted" && (endedFirst || !dependencies.proxy.liveStreamTrusted())) {
       opening.upstream.abort();
     }
     if (endedFirst) {
-      return stoppedOpening(owner);
+      return stoppedOpening(owner, acceptanceID);
     }
     if (opening.kind !== "accepted" || !dependencies.proxy.liveStreamTrusted()) {
-      return giveUp(owner);
+      return giveUp(owner, acceptanceID);
     }
     const ledger = createDictationLedger(dependencies.ledger, { scope: request.scope, modelID: dependencies.model.modelID, dictationKey: owner.key, acceptanceID });
     const stream = startRealtimeStream({
@@ -160,7 +167,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     places.take(owner.place);
     const acceptanceID = randomUUID();
     const abort = new AbortController();
-    const answer = open(owner, request, acceptanceID, abort).catch(() => giveUp(owner));
+    const answer = open(owner, request, acceptanceID, abort).catch(() => giveUp(owner, acceptanceID));
     entries.set(owner.key, { state: "opening", acceptanceID, place: owner.place, abort, answer, origins: request.origins });
     return answer;
   };
@@ -195,46 +202,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     return undefined;
   };
 
-  const live = (call: LiveCall): RealtimeStream | RealtimeRefusal | "originNotAllowed" => {
-    const entry = entries.get(call.owner.key);
-    if (!entry) {
-      return "dictationNotFound";
-    }
-    if (entry.acceptanceID !== call.acceptanceID || entry.state === "opening") {
-      return "acceptanceMismatch";
-    }
-    if (call.origin !== undefined && !entry.origins.includes(call.origin)) {
-      return "originNotAllowed";
-    }
-    if (entry.state === "ended") {
-      return "dictationEnded";
-    }
-    return entry.stream;
-  };
-
-  const events = (call: LiveCall, after: number): Response | RealtimeRefusal | "originNotAllowed" => {
-    const entry = entries.get(call.owner.key);
-    if (entry?.state === "ended" && entry.events && entry.acceptanceID === call.acceptanceID) {
-      if (call.origin !== undefined && !entry.origins.includes(call.origin)) {
-        return "originNotAllowed";
-      }
-      const response = entry.events.stream(after);
-      const terminal = entry.events.terminal();
-      if (terminal && after >= terminal.eventID) {
-        entry.events = undefined;
-        memory.release(call.owner.key);
-      }
-      return response;
-    }
-    const stream = live(call);
-    if (typeof stream === "string") {
-      if (stream === "dictationEnded" || stream === "dictationNotFound") {
-        return "dictationExpired";
-      }
-      return stream;
-    }
-    return stream.events.stream(after);
-  };
+  const { live, events } = createCallAccess(entries, memory);
 
   const assistantChanged = (organizationID: string, assistantID: string, document: AssistantSwitches | undefined) => {
     for (const [key, entry] of entries) {
@@ -247,6 +215,10 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
         entry.stream.fail("assistantChanged");
       } else if (entry.state === "opening") {
         end({ key, place: entry.place, organizationID }, false);
+      } else if (!document) {
+        entry.events?.close();
+        entry.events = undefined;
+        memory.release(key);
       }
     }
   };

@@ -13,6 +13,11 @@ describe("the text of a realtime dictation", () => {
     expect(fitToRoom("a 😀b", 5, "en")).toEqual({ text: "a ", cut: true });
   });
 
+  it("confirms a text whose cut dropped only spaces or punctuation", () => {
+    expect(fitToRoom("Bonjour à tous.\n", 15, "fr")).toEqual({ text: "Bonjour à tous", cut: false });
+    expect(fitToRoom("Bonjour à tous encore", 15, "fr")).toEqual({ text: "Bonjour à tous", cut: true });
+  });
+
   it("finds word boundaries in Japanese, which has no spaces", () => {
     const cut = fitToRoom("支払いリンクを作成してください", 20, "ja");
     expect(cut.cut).toBe(true);

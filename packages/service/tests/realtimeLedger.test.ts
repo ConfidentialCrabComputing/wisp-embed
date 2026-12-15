@@ -30,7 +30,7 @@ function fakeConnections(databaseHour: () => number, statements: Statement[], fa
           if (index === undefined) {
             return Promise.resolve({ rows: [], rowCount: 0 });
           }
-          return Promise.resolve({ rows: [{ turn_id: values[index * 3 + 1] }], rowCount: 1 });
+          return Promise.resolve({ rows: [{ rowID: values[index * 3 + 1] }], rowCount: 1 });
         },
       };
       return work(client as unknown as pg.PoolClient);

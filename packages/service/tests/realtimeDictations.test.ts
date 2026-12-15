@@ -41,7 +41,7 @@ async function setup(openingMs?: number): Promise<Setup> {
   registry = createRealtimeDictations({
     proxy: { proxyURL: `http://127.0.0.1:${port}`, stallTimeoutMs: 1, authorization: "Bearer s", cacheKeySecret: randomBytes(32), assertProxyAttested: () => undefined, liveStreamTrusted: () => trust.trusted },
     model,
-    ledger: { run: (work) => work({ query: (_text: string, values: unknown[] = []) => Promise.resolve({ rows: [{ turn_id: values[4] }], rowCount: 1 }) } as unknown as pg.PoolClient), close: () => Promise.resolve() },
+    ledger: { run: (work) => work({ query: (_text: string, values: unknown[] = []) => Promise.resolve({ rows: [{ rowID: values[4] }], rowCount: 1 }) } as unknown as pg.PoolClient), close: () => Promise.resolve() },
     memory: (onEvict) => createRealtimeMemory(1024 ** 3, onEvict),
     takeStart: () => undefined,
     openingMs,
@@ -171,6 +171,21 @@ describe("the realtime dictations of the process", () => {
     expect(next.kind).toBe("accepted");
     await dictations.close();
     expect(await dictations.start(request(randomUUID()))).toEqual({ kind: "refused", refusal: "dictationUnavailable" });
+  });
+
+  it("leaves a newer opening of the same ID alone when an older one settles after its mark was dropped", async () => {
+    const { registry: dictations, holdOpening } = await setup();
+    holdOpening.held = true;
+    const dictationID = randomUUID();
+    const older = dictations.start(request(dictationID));
+    await expect.poll(() => holdOpening.arrived).toBe(true);
+    dictations.end(ownerOf(scope, dictationID), false);
+    for (let mark = 0; mark < 16; mark += 1) {
+      dictations.end(ownerOf(scope, randomUUID()), false);
+    }
+    void dictations.start(request(dictationID));
+    expect(await older).toEqual({ kind: "refused", refusal: "dictationEnded" });
+    expect(dictations.places.has(ownerOf(scope, dictationID).place)).toBe(true);
   });
 
   it("frees the End User's place of an opening that the shutdown stops", async () => {

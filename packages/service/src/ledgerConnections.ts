@@ -32,6 +32,7 @@ function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 
 async function endBackend(databaseURL: string, backend: Backend): Promise<void> {
   const client = new pg.Client({ connectionString: databaseURL, connectionTimeoutMillis: 5_000, query_timeout: 5_000 });
+  client.on("error", () => undefined);
   try {
     await client.connect();
     const match = "pid = $1 AND backend_start::text = $2";

@@ -35,7 +35,7 @@ const reserveStatement = `WITH candidates (hour, row_id, seconds) AS (VALUES ($1
 INSERT INTO usage_records (turn_id, kind, attempt, organization_id, assistant_id, end_user_hash, usage_group_hash, model_id, input_tokens, cached_input_tokens, output_tokens, estimated, seconds)
 SELECT row_id, 'dictation', 0, $10, $11, $12, $13, $14, 0, 0, 0, false, seconds FROM picked
 ON CONFLICT (turn_id, kind, attempt) DO UPDATE SET seconds = GREATEST(usage_records.seconds, EXCLUDED.seconds)
-RETURNING turn_id`;
+RETURNING turn_id AS "rowID"`;
 
 const closeStatement = "UPDATE usage_records SET seconds = $2::numeric WHERE turn_id = $1 AND kind = 'dictation' AND attempt = 0";
 
@@ -98,11 +98,11 @@ export function createDictationLedger(connections: LedgerConnections, identity: 
     const values = hours.flatMap((hour) => candidate(hour, throughMs - reservedMs()));
     const { scope } = identity;
     const returned = await connections.run(
-      (client) => client.query<{ turn_id: string }>(reserveStatement, [...values, scope.organizationID, scope.assistantID, scope.endUserHash, scope.usageGroupHash, identity.modelID]),
+      (client) => client.query<{ rowID: string }>(reserveStatement, [...values, scope.organizationID, scope.assistantID, scope.endUserHash, scope.usageGroupHash, identity.modelID]),
       ledgerStatementMs,
       onGivenUp,
     );
-    const rowID = returned.rows[0]?.turn_id;
+    const rowID = returned.rows[0]?.rowID;
     const hour = hours.find((each, index) => values[index * 3 + 1] === rowID);
     if (hour === undefined) {
       throw new Error("The database clock picked no candidate hour");

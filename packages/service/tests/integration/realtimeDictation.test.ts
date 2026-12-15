@@ -169,6 +169,7 @@ describe("realtime dictation through the encrypted channel", () => {
     const nextAcceptance = await accept(next);
     expect((await call(stack.service.url, "DELETE", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key })).status).toBe(204);
     await waitFor(() => stack.fake.realtime.calls.at(-1)?.closed === true);
+    expect(await errorOf(send(realtimeEventsPath(stack.assistant.assistantID, dictationID, acceptanceID, 0), "GET"))).toEqual([410, "dictationExpired"]);
     expect(nextAcceptance).toMatch(/^[0-9a-f-]{36}$/);
   });
 

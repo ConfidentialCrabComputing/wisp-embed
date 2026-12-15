@@ -93,6 +93,7 @@ Names only; never commit the values.
 | `CLERK_LINKED_ORG`                                                               | both                                             | the Clerk Organization the demo Organization is linked to, so its Members see it in the Console       |
 | `OPERATOR_CLERK_ORG`                                                             | both, optional                                   | the Operators' Clerk Organization: its Members see the Operator views in the Console                  |
 | `DEMO_CLERK_MEMBER_USER_ID` | both, optional | your Clerk user ID (`user_…`), approved as the first Member. Unset, the demo does not link `CLERK_LINKED_ORG` and the Console refuses every Member |
+| `COPILOT_CLERK_ORG` | `pnpm copilot`, optional | the Clerk Organization Wisp's Organization is linked to (another than `CLERK_LINKED_ORG`), with `DEMO_CLERK_MEMBER_USER_ID` as its first Member. A Turn needs a verified link: unset, every Copilot Turn answers `organizationNotLinked` |
 | `PROXY_URL`                                                                      | real                                             | the wisp-proxy origin                                                                                 |
 | `PROXY_SERVICE_CREDENTIAL`                                                       | real                                             | the Embed service credential that wisp-proxy accepts (`EMBED_SERVICE_CREDENTIAL` there)              |
 
@@ -124,7 +125,7 @@ pnpm copilot --real-model --env-file /path/to/demo.env    # real wisp-proxy and 
 
 Run from the repo root. It does everything `pnpm demo` does, and it also embeds Wisp Embed in the Console:
 
-1. The operator creates a second Organization, "Wisp", without a Clerk link. Its backend enrolls for an API key and creates the Assistant "Console Copilot", from the same document as production (`packages/console/src/copilotAssistant.ts`). The allowed origin of this Assistant is the Console, `http://localhost:5173`.
+1. The operator creates a second Organization, "Wisp". Its backend enrolls for an API key, links `COPILOT_CLERK_ORG` and approves `DEMO_CLERK_MEMBER_USER_ID` (a Turn needs a verified Clerk link), and creates the Assistant "Console Copilot", from the same document as production (`packages/console/src/copilotAssistant.ts`). The allowed origin of this Assistant is the Console, `http://localhost:5173`.
 2. The service restarts with `COPILOT_ORGANIZATION_ID` and `COPILOT_ASSISTANT_ID`, the same database and the same root key. It then mints the Copilot's Session Tokens for signed-in Members on `POST /v1/copilot/session-tokens`, as in production (see the service README, Console Copilot). No separate token backend runs.
 3. The Console starts with `VITE_COPILOT_ASSISTANT_ID`. Without it, the Console shows no Copilot.
 

@@ -10,7 +10,7 @@ import { startRealService, startScriptedService } from "./demoServices.js";
 import type { DemoService } from "./demoServices.js";
 import { provision } from "./provision.js";
 import { demoBackend } from "./demoBackend.js";
-import { provisionCopilot } from "./copilotProvision.js";
+import { copilotLink, provisionCopilot } from "./copilotProvision.js";
 
 const servicePort = 8787;
 const consolePort = 5173;
@@ -88,6 +88,8 @@ async function startCopilot(
     operatorToken: service.operatorToken,
     consoleOrigin: consoleURL,
     realModel: options.realModel,
+    clerkOrganizationID: options.env.COPILOT_CLERK_ORG,
+    memberUserID: options.env.DEMO_CLERK_MEMBER_USER_ID,
   });
   provisioned.server.close();
   await service.withCopilot({
@@ -191,6 +193,11 @@ async function start(): Promise<void> {
   if (!options.env.DEMO_CLERK_MEMBER_USER_ID) {
     say(
       "  DEMO_CLERK_MEMBER_USER_ID is not set: the Clerk Organization is not linked, so the Console refuses every Member until a Member is approved. Set it to your Clerk user ID and start the demo again.",
+    );
+  }
+  if (options.copilot && !copilotLink(options.env.COPILOT_CLERK_ORG, options.env.DEMO_CLERK_MEMBER_USER_ID)) {
+    say(
+      "  COPILOT_CLERK_ORG or DEMO_CLERK_MEMBER_USER_ID is not set: Wisp's Organization is not linked, so every Copilot Turn answers organizationNotLinked. Set both and start the demo again.",
     );
   }
   say(

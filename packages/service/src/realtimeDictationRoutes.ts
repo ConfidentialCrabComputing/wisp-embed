@@ -93,11 +93,8 @@ export function registerRealtimeDictationRoutes(
       }
       return found.value;
     };
-    const currentSwitches = async () => {
-      const current = await readAssistant(dependencies.pool, dependencies.keyring, { organizationID: scope.organizationID, assistantIDs: null }, assistant.assistantID);
-      return current?.document;
-    };
-    const answer = await realtime.start({ scope, dictationID, language, roomBytes: body.roomBytes, origins: assistant.document.allowedOrigins, currentSwitches, clerkOrganizationID });
+    const currentAssistant = () => readAssistant(dependencies.pool, dependencies.keyring, { organizationID: scope.organizationID, assistantIDs: null }, assistant.assistantID);
+    const answer = await realtime.start({ scope, dictationID, language, roomBytes: body.roomBytes, assistant, currentAssistant, clerkOrganizationID });
     if (answer.kind === "accepted") {
       return http.reply(context, 200, { acceptanceID: answer.acceptanceID });
     }

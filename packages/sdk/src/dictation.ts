@@ -25,7 +25,7 @@ export interface DictationSnapshot {
 export type { DictationStart };
 
 export interface Dictation {
-  start: (options?: DictationStart) => Promise<void>;
+  start: (() => Promise<void>) & ((options?: DictationStart) => Promise<void>);
   stop: () => void;
   cancel: () => void;
   getSnapshot: () => DictationSnapshot;
@@ -33,6 +33,12 @@ export interface Dictation {
 }
 
 const levelIntervalMs = 66;
+
+function stopTracks(stream: MediaStream | undefined): void {
+  for (const track of stream?.getTracks() ?? []) {
+    track.stop();
+  }
+}
 
 async function resultOf(answer: Awaited<ReturnType<Transport["send"]>>): Promise<DictationResult> {
   if (!isResponse(answer)) {
@@ -73,7 +79,8 @@ function resultOfRealtime(end: RealtimeEnd): DictationResult {
  * refusal as the result. A recording stops by itself at autoStopMs. Every
  * step checks it still belongs to the current generation, so cancel() and
  * close() make late grants, stop events and answers no-ops: a late stream
- * is stopped at once, and a request under way is aborted.
+ * is stopped at once, a granted stream whose setup is under way is stopped
+ * and its AudioContext closed at once, and a request under way is aborted.
  *
  * With a language and a room that the Assistant takes in realtime, the
  * clip records on a clone of the stream while the realtime part starts on
@@ -88,6 +95,7 @@ export function createDictation(transport: Transport, assistantID: string): Dict
   let recording: Recording | undefined;
   let request: AbortController | undefined;
   let realtime: RealtimeRun | undefined;
+  let setup: AbortController | undefined;
   let timers: ReturnType<typeof setTimeout>[] = [];
   const listeners = new Set<() => void>();
   const publish = (next: DictationSnapshot) => {
@@ -113,6 +121,7 @@ export function createDictation(transport: Transport, assistantID: string): Dict
       recording = undefined;
       request = undefined;
       realtime = undefined;
+      setup = undefined;
       publish({ state: "idle", level: 0, result });
     }
   };
@@ -140,6 +149,8 @@ export function createDictation(transport: Transport, assistantID: string): Dict
     recording = undefined;
     realtime?.cancel();
     realtime = undefined;
+    setup?.abort();
+    setup = undefined;
     request?.abort();
     request = undefined;
     if (snapshot.state !== "idle" || snapshot.level !== 0 || snapshot.result) {
@@ -147,7 +158,7 @@ export function createDictation(transport: Transport, assistantID: string): Dict
     }
   };
   return {
-    start: async (options) => {
+    start: async (options?: DictationStart) => {
       if (snapshot.state !== "idle") {
         return;
       }
@@ -174,15 +185,16 @@ export function createDictation(transport: Transport, assistantID: string): Dict
       }
       const stream = await requestMicrophone().catch(() => undefined);
       if (mine !== generation) {
-        for (const track of stream?.getTracks() ?? []) {
-          track.stop();
-        }
+        stopTracks(stream);
         return;
       }
       if (!stream) {
         finish(mine, { kind: "refused", reason: "microphoneDenied" });
         return;
       }
+      const settingUp = new AbortController();
+      setup = settingUp;
+      settingUp.signal.addEventListener("abort", () => stopTracks(stream));
       let started: Recording | undefined;
       let outcome: "clip" | "pending" | "accepted" = "clip";
       let replaces: string | undefined;
@@ -227,12 +239,10 @@ export function createDictation(transport: Transport, assistantID: string): Dict
               sendClip(heldClip);
             }
           },
-        });
+        }, settingUp.signal);
         if (mine !== generation) {
           run?.cancel();
-          for (const track of stream.getTracks()) {
-            track.stop();
-          }
+          stopTracks(stream);
           return;
         }
       }
@@ -245,15 +255,14 @@ export function createDictation(transport: Transport, assistantID: string): Dict
       } catch {
         run?.cancel();
         if (run) {
-          for (const track of stream.getTracks()) {
-            track.stop();
-          }
+          stopTracks(stream);
         }
         finish(mine, { kind: "refused", reason: "failed" });
         return;
       }
       const clipRecording = started;
       recording = clipRecording;
+      setup = undefined;
       const autoStop = setTimeout(() => clipRecording.stop(), autoStopMs);
       timers.push(autoStop);
       realtime = run;

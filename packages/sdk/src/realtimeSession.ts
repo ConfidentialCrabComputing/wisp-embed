@@ -1,5 +1,5 @@
 import { readSSE } from "@usewisp/embed-protocol/sse";
-import { realtimeChunkPath, realtimeDictationPath, realtimeEventSchema, realtimeEventsPath, realtimeStopPath } from "@usewisp/embed-protocol/realtimeDictation";
+import { realtimeChunkPath, realtimeDictationPath, realtimeEventSchema, realtimeEventsPath, realtimeRefusalSchema, realtimeStopPath } from "@usewisp/embed-protocol/realtimeDictation";
 import type { RealtimeEvent, RealtimeFailureReason } from "@usewisp/embed-protocol/realtimeDictation";
 import { isRecord, parseJSON } from "./channelService.js";
 import { maxWaitMs } from "./realtimeChunks.js";
@@ -65,6 +65,14 @@ function refusalReason(answer: Answer): RealtimeEndReason | undefined {
   return "channelFailed";
 }
 
+async function endedAlready(answer: Answer): Promise<boolean> {
+  if (!isResponse(answer) || answer.status !== 409) {
+    return false;
+  }
+  const body: unknown = await answer.json().catch(() => undefined);
+  return realtimeRefusalSchema.safeParse(body).data?.error === "dictationEnded";
+}
+
 export function sendDelete(target: RealtimeTarget): void {
   void target.transport.send(realtimeDictationPath(target.assistantID, target.dictationID), { method: "DELETE", observeStatus: false }).then(discardBody);
 }
@@ -76,7 +84,11 @@ export function sendDelete(target: RealtimeTarget): void {
  * goes to onText, an idle or limit event asks the caller to stop capture.
  * stop() sends the stop with the last index once every chunk is
  * acknowledged, and fails when it has no acknowledgement 10 seconds after
- * it first left. The session fails with the partial text when the uploader
+ * it first left. The stop is not sent again once the commit event came,
+ * and a resend under way is then aborted. A dictationEnded refusal after a
+ * stop whose answer was lost counts as an acknowledgement, as the lost stop
+ * may have reached the service; any other refusal ends the session. The
+ * session fails with the partial text when the uploader
  * fails, a request is refused, a handshake fails, no commit event comes 30
  * seconds after the stop is acknowledged, or no final text comes 15 seconds
  * after the commit event. An event whose SSE id is not its ID, or a known
@@ -92,6 +104,7 @@ export function followRealtime(target: RealtimeTarget, acceptanceID: string, upl
   let lastEventID = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let committed = false;
+  let stopAttempt: AbortController | undefined;
   let settle: (end: RealtimeEnd) => void = () => undefined;
   const ended = new Promise<RealtimeEnd>((resolve) => {
     settle = resolve;
@@ -121,6 +134,7 @@ export function followRealtime(target: RealtimeTarget, acceptanceID: string, upl
       callbacks.onStopNeeded();
     } else if (event.type === "commit") {
       committed = true;
+      stopAttempt?.abort();
       wait(finalWaitMs, "noFinal");
     } else if (event.type === "final") {
       end({ kind: "final", text: event.text, confirmed: event.confirmed });
@@ -175,22 +189,32 @@ export function followRealtime(target: RealtimeTarget, acceptanceID: string, upl
   };
 
   const sendStop = async (lastIndex: number) => {
-    let sent = false;
-    const onSent = () => {
-      if (!sent && !committed) {
-        wait(maxWaitMs, "audioWaited");
-      }
-      sent = true;
-    };
-    while (!closing.signal.aborted) {
-      const answer = await transport.send(realtimeStopPath(assistantID, dictationID, acceptanceID), { method: "PUT", body: JSON.stringify({ lastIndex }), signal: closing.signal, observeStatus: false, onSent });
-      if (isResponse(answer) && answer.ok) {
-        discardBody(answer);
-        if (!committed) {
-          wait(commitWaitMs, "noCommit");
+    let firstSent = false;
+    let mayHaveStopped = false;
+    while (!closing.signal.aborted && !committed) {
+      let sent = false;
+      const onSent = () => {
+        if (!firstSent && !committed) {
+          wait(maxWaitMs, "audioWaited");
         }
+        firstSent = true;
+        sent = true;
+      };
+      const attempt = new AbortController();
+      stopAttempt = attempt;
+      const answer = await transport.send(realtimeStopPath(assistantID, dictationID, acceptanceID), { method: "PUT", body: JSON.stringify({ lastIndex }), signal: AbortSignal.any([attempt.signal, closing.signal]), observeStatus: false, onSent });
+      stopAttempt = undefined;
+      const acknowledged = (isResponse(answer) && answer.ok) || (mayHaveStopped && (await endedAlready(answer)));
+      if (closing.signal.aborted || committed) {
+        discardBody(answer);
         return;
       }
+      if (acknowledged) {
+        discardBody(answer);
+        wait(commitWaitMs, "noCommit");
+        return;
+      }
+      mayHaveStopped ||= sent;
       const reason = refusalReason(answer);
       if (reason) {
         discardBody(answer);

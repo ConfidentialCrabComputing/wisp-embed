@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import type { ConversationStatus } from "@usewisp/embed-react/conversationStatus";
 import { useConversation } from "@usewisp/embed-react/useConversation";
 import { useDictation } from "@usewisp/embed-react/useDictation";
 import { DictationButton } from "./dictationButton.js";
-import type { DictatedText } from "./dictationButton.js";
+import { draftAfterDictation, roomBytesLeft, withDictated } from "./dictationDraft.js";
+import type { DictatedText, DraftBase } from "./dictationDraft.js";
 import { HistoryList } from "./historyList.js";
 import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
 import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
@@ -66,6 +67,8 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
   const dictationStatus = useDictation().status;
   const transcribing = dictationStatus === "transcribing";
   const [unconfirmedWarning, setUnconfirmedWarning] = useState<string>();
+  const dictationBase = useRef<DraftBase>({ text: "" });
+  const maxMessageBytes = capabilities?.maxMessageBytes ?? 0;
   let placeholder = widgetCase.placeholder;
   if (transcribing) {
     placeholder = "Transcribing your recording…";
@@ -78,19 +81,22 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
     }
   }, [conversationID, startSession]);
 
-  const dictated = useCallback((result: DictatedText, replacesPartialText: boolean) => {
-    if (result.text || replacesPartialText) {
-      setDraft(result.text);
-    }
-    setUnconfirmedWarning(undefined);
-    if (result.reason && !result.text) {
-      setProblem("The live transcript stopped before any text. Dictate again.");
-    } else if (result.reason) {
-      setUnconfirmedWarning("The live transcript stopped before the end. Check the text, then dictate the rest again.");
-    } else if (!result.confirmed) {
-      setUnconfirmedWarning("The transcript reached the message limit. Check the text before you send it.");
-    }
+  const dictationStarts = () => {
+    dictationBase.current = { text: draft, warning: unconfirmedWarning };
+  };
+
+  const showPartialText = useCallback((text: string) => {
+    setDraft(withDictated(dictationBase.current.text, text));
   }, []);
+
+  const dictated = useCallback((result: DictatedText) => {
+    const update = draftAfterDictation(dictationBase.current, result, maxMessageBytes);
+    setDraft(update.text);
+    setUnconfirmedWarning(update.warning);
+    if (update.problem) {
+      setProblem(update.problem);
+    }
+  }, [maxMessageBytes]);
 
   const keepDictatedText = () => {
     setUnconfirmedWarning(undefined);
@@ -265,7 +271,7 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
           }}
           onKeyDown={onKeyDown}
         />
-        {capabilities?.dictation !== false && <DictationButton ready={capabilities !== undefined} spokenLanguage={widgetCase.spokenLanguage} roomBytes={capabilities?.maxMessageBytes ?? 0} onPartialText={setDraft} onText={dictated} />}
+        {capabilities?.dictation !== false && <DictationButton ready={capabilities !== undefined} spokenLanguage={widgetCase.spokenLanguage} roomBytes={roomBytesLeft(draft, maxMessageBytes)} onStart={dictationStarts} onPartialText={showPartialText} onText={dictated} />}
         <button
           type="submit"
           className="wisp-send"

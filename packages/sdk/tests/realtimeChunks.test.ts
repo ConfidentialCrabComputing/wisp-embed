@@ -5,6 +5,7 @@ import type { ChunkAnswer, UploadFailure } from "../src/realtimeChunks.js";
 interface Sent {
   index: number;
   signal: AbortSignal;
+  answered: boolean;
   answer: (value: ChunkAnswer) => void;
 }
 
@@ -12,8 +13,16 @@ function sender(): { sent: Sent[]; send: (index: number, bytes: Uint8Array, sign
   const sent: Sent[] = [];
   return {
     sent,
-    send: (index, _bytes, signal) => new Promise((resolve) => sent.push({ index, signal, answer: resolve })),
+    send: (index, _bytes, signal) =>
+      new Promise((resolve) => {
+        const request: Sent = { index, signal, answered: false, answer: (value) => ((request.answered = true), resolve(value)) };
+        sent.push(request);
+      }),
   };
+}
+
+function outstanding(sent: Sent[]): number {
+  return sent.filter((request) => !request.answered && !request.signal.aborted).length;
 }
 
 const chunk = new Uint8Array(4);
@@ -68,8 +77,9 @@ describe("the chunk uploader of a realtime dictation", () => {
     uploader.close();
   });
 
-  it("sends a chunk again 2 seconds after a send with no acknowledgement, and aborts the first request", async () => {
-    const uploader = createChunkUploader({ onFailed: () => undefined });
+  it("sends a chunk again 2 seconds after a send with no acknowledgement, takes the late acknowledgement of the first request, and ignores a duplicate", async () => {
+    const failures: UploadFailure[] = [];
+    const uploader = createChunkUploader({ onFailed: (failure) => failures.push(failure) });
     const { sent, send } = sender();
     uploader.start(send);
     uploader.push(chunk, Date.now());
@@ -77,10 +87,83 @@ describe("the chunk uploader of a realtime dictation", () => {
     expect(sent).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(200);
     expect(sent.map((request) => request.index)).toEqual([0, 0]);
-    expect(sent[0]?.signal.aborted).toBe(true);
-    sent[1]?.answer("acknowledged");
+    expect(sent[0]?.signal.aborted).toBe(false);
+    sent[0]?.answer("acknowledged");
     await expect(uploader.drained()).resolves.toBe(0);
+    expect(sent[1]?.signal.aborted).toBe(true);
+    sent[1]?.answer("acknowledged");
+    uploader.push(chunk, Date.now());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent.map((request) => request.index)).toEqual([0, 0, 1]);
+    sent[2]?.answer("acknowledged");
+    await expect(uploader.drained()).resolves.toBe(1);
+    expect(failures).toEqual([]);
     uploader.close();
+  });
+
+  it("drains when every acknowledgement comes 2.3 seconds after its request, with at most 16 requests under way", async () => {
+    const failures: UploadFailure[] = [];
+    const uploader = createChunkUploader({ onFailed: (failure) => failures.push(failure) });
+    let underWay = 0;
+    let most = 0;
+    uploader.start(
+      (_index, _bytes, signal) =>
+        new Promise((resolve) => {
+          underWay += 1;
+          most = Math.max(most, underWay);
+          const timer = setTimeout(() => {
+            underWay -= 1;
+            resolve("acknowledged");
+          }, 2_300);
+          signal.addEventListener("abort", () => {
+            clearTimeout(timer);
+            underWay -= 1;
+            resolve("retry");
+          });
+        }),
+    );
+    for (let index = 0; index < 40; index += 1) {
+      uploader.push(chunk, Date.now());
+    }
+    for (let index = 0; index < 25; index += 1) {
+      await vi.advanceTimersByTimeAsync(200);
+      uploader.push(chunk, Date.now());
+    }
+    const drained = uploader.drained();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(drained).resolves.toBe(64);
+    expect([failures, most <= 16]).toEqual([[], true]);
+  });
+
+  it("makes room for the oldest chunk when 16 stalled requests take every slot, and recovers when the answers come", async () => {
+    const failures: UploadFailure[] = [];
+    const uploader = createChunkUploader({ onFailed: (failure) => failures.push(failure) });
+    for (let index = 0; index < 40; index += 1) {
+      uploader.push(chunk, Date.now());
+    }
+    const { sent, send } = sender();
+    uploader.start(send);
+    expect(outstanding(sent)).toBe(16);
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect(sent.slice(16).map((request) => request.index)).toEqual([0]);
+    expect(sent[15]?.signal.aborted).toBe(true);
+    expect(outstanding(sent)).toBe(16);
+    sent[16]?.answer("acknowledged");
+    for (const request of sent.slice(1, 15)) {
+      request.answer("acknowledged");
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect([sent[0]?.signal.aborted, outstanding(sent)]).toEqual([true, 16]);
+    expect(Math.max(...sent.map((request) => request.index))).toBe(30);
+    while (outstanding(sent) > 0) {
+      for (const request of sent.filter((each) => !each.answered && !each.signal.aborted)) {
+        request.answer("acknowledged");
+      }
+      await vi.advanceTimersByTimeAsync(0);
+      expect(outstanding(sent)).toBeLessThanOrEqual(16);
+    }
+    await expect(uploader.drained()).resolves.toBe(39);
+    expect(failures).toEqual([]);
   });
 
   it("sends a chunk again after a lost answer only 2 seconds after its last send", async () => {

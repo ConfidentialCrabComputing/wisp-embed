@@ -22,7 +22,7 @@ interface Chunk {
   capturedAt: number;
   firstSentAt?: number;
   lastSentAt?: number;
-  request?: AbortController;
+  requests: Set<AbortController>;
 }
 
 /*
@@ -31,8 +31,12 @@ interface Chunk {
  * once start() gives the sender, every
  * chunk not acknowledged goes out in index order, with at most 16 requests
  * in flight and never more than 32 indexes past the oldest chunk not yet
- * acknowledged. A chunk with no acknowledgement 2 seconds after it was sent
- * goes again. The upload fails when a chunk is refused, when a chunk waits
+ * acknowledged. Every request under way counts toward the 16. A chunk with
+ * no acknowledgement 2 seconds after it was sent goes again, and its earlier
+ * requests go on: the first acknowledgement of an index counts and aborts
+ * the other requests for it. When the 16 are taken and the oldest chunk is
+ * due again, the request of the highest other index is aborted to make
+ * room. The upload fails when a chunk is refused, when a chunk waits
  * unsent 10 seconds after its capture, or when a sent chunk has no
  * acknowledgement 10 seconds after its first send. drained() resolves with
  * the last index once every chunk pushed is acknowledged.
@@ -64,21 +68,29 @@ export function createChunkUploader(options: { now?: () => number; onFailed: (fa
     }
   };
 
+  const drop = (chunk: Chunk, request: AbortController) => {
+    if (chunk.requests.delete(request)) {
+      inFlight -= 1;
+    }
+  };
+
+  const abortAll = (chunk: Chunk) => {
+    for (const request of chunk.requests) {
+      request.abort();
+      drop(chunk, request);
+    }
+  };
+
   const sendOne = (index: number, chunk: Chunk, sender: SendChunk) => {
     const request = new AbortController();
     const at = now();
-    chunk.request?.abort();
-    chunk.request = request;
+    chunk.requests.add(request);
     chunk.firstSentAt ??= at;
     chunk.lastSentAt = at;
     inFlight += 1;
     void sender(index, chunk.bytes, request.signal).then((answer) => {
-      if (chunk.request !== request) {
-        return;
-      }
-      chunk.request = undefined;
-      inFlight -= 1;
-      if (closed) {
+      drop(chunk, request);
+      if (closed || waiting.get(index) !== chunk) {
         return;
       }
       if (answer === "failed") {
@@ -87,10 +99,20 @@ export function createChunkUploader(options: { now?: () => number; onFailed: (fa
       }
       if (answer === "acknowledged") {
         waiting.delete(index);
+        abortAll(chunk);
         settleDrained();
       }
       pump();
     });
+  };
+
+  const makeRoom = (oldest: number) => {
+    const holder = [...waiting].reverse().find(([index, chunk]) => index !== oldest && chunk.requests.size > 0)?.[1];
+    const request = [...(holder?.requests ?? [])].at(-1);
+    if (holder && request) {
+      request.abort();
+      drop(holder, request);
+    }
   };
 
   const pump = () => {
@@ -112,13 +134,11 @@ export function createChunkUploader(options: { now?: () => number; onFailed: (fa
       if (oldest === undefined || index > oldest + maxIndexesAhead) {
         return;
       }
-      if (chunk.request && chunk.lastSentAt !== undefined && at - chunk.lastSentAt >= resendAfterMs) {
-        chunk.request.abort();
-        chunk.request = undefined;
-        inFlight -= 1;
-      }
       const due = chunk.lastSentAt === undefined || at - chunk.lastSentAt >= resendAfterMs;
-      if (!chunk.request && due && inFlight < maxInFlight) {
+      if (due && inFlight >= maxInFlight && index === oldest) {
+        makeRoom(oldest);
+      }
+      if (due && inFlight < maxInFlight) {
         sendOne(index, chunk, send);
       }
     }
@@ -128,7 +148,7 @@ export function createChunkUploader(options: { now?: () => number; onFailed: (fa
     closed = true;
     clearInterval(timer);
     for (const chunk of waiting.values()) {
-      chunk.request?.abort();
+      abortAll(chunk);
     }
     waiting.clear();
     drainedListeners = [];
@@ -139,7 +159,7 @@ export function createChunkUploader(options: { now?: () => number; onFailed: (fa
       if (closed) {
         return;
       }
-      waiting.set(nextIndex, { bytes, capturedAt });
+      waiting.set(nextIndex, { bytes, capturedAt, requests: new Set() });
       nextIndex += 1;
       pump();
     },

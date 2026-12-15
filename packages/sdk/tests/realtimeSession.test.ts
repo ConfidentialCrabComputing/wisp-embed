@@ -25,7 +25,35 @@ function streamOf(events: RealtimeEvent[], keepOpen: boolean): Response {
   return new Response(body, { headers: { "content-type": "text/event-stream" } });
 }
 
-function fakeTransport(eventAnswers: (() => Answer)[], stopAnswer: () => Answer = () => new Response(null, { status: 204 })): { transport: Transport; sent: Sent[] } {
+function liveStream(): { response: () => Response; push: (event: RealtimeEvent) => void } {
+  const encoder = new TextEncoder();
+  let push: (event: RealtimeEvent) => void = () => undefined;
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      push = (event) => controller.enqueue(encoder.encode(sseFrame(String(event.eventID), JSON.stringify(event))));
+    },
+  });
+  return { response: () => new Response(body, { headers: { "content-type": "text/event-stream" } }), push: (event) => push(event) };
+}
+
+function stopAnswers(answers: ((init: SendInit) => Answer | Promise<Answer>)[]): (init: SendInit) => Answer | Promise<Answer> {
+  return (init) => (answers.shift() ?? (() => new Response(null, { status: 204 })))(init);
+}
+
+function heldUntilAborted(aborted: { at?: number }): (init: SendInit) => Promise<Answer> {
+  return (init) =>
+    new Promise((resolve) =>
+      init.signal?.addEventListener("abort", () => {
+        aborted.at = Date.now();
+        resolve({ failure: "aborted" });
+      }),
+    );
+}
+
+const lostAnswer = (): Answer => ({ failure: "responseLost" });
+const ended = (): Answer => Response.json({ error: "dictationEnded" }, { status: 409 });
+
+function fakeTransport(eventAnswers: (() => Answer)[], stopAnswer: (init: SendInit) => Answer | Promise<Answer> = () => new Response(null, { status: 204 })): { transport: Transport; sent: Sent[] } {
   const sent: Sent[] = [];
   const transport = {
     send: async (path: string, init: SendInit): Promise<Answer> => {
@@ -39,7 +67,7 @@ function fakeTransport(eventAnswers: (() => Answer)[], stopAnswer: () => Answer 
         return streamOf([], true);
       }
       if (path.endsWith("/stop")) {
-        return stopAnswer();
+        return stopAnswer(init);
       }
       return new Response(null, { status: 204 });
     },
@@ -119,6 +147,63 @@ describe("an accepted realtime dictation", () => {
     const second = follow(failed.transport).session;
     await vi.advanceTimersByTimeAsync(100);
     await expect(second.ended).resolves.toEqual({ kind: "failed", text: "", reason: "channelFailed" });
+  });
+
+  it("keeps reading the events after a dictationEnded refusal of a stop sent again after a lost answer, and returns the final text", async () => {
+    const events = liveStream();
+    const { transport, sent } = fakeTransport([events.response], stopAnswers([lostAnswer, ended]));
+    const { session } = follow(transport);
+    session.stop();
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(sent.filter((request) => request.path.endsWith("/stop"))).toHaveLength(2);
+    expect(sent.filter((request) => request.method === "DELETE")).toEqual([]);
+    events.push({ type: "commit", eventID: 1 });
+    events.push({ type: "final", eventID: 2, text: "Bonjour à tous", confirmed: true });
+    await expect(session.ended).resolves.toEqual({ kind: "final", text: "Bonjour à tous", confirmed: true });
+    expect(sent.filter((request) => request.path.endsWith("/stop"))).toHaveLength(2);
+  });
+
+  it("aborts a stop sent again when the commit event comes first, and sends no other stop", async () => {
+    const events = liveStream();
+    const resent: { at?: number } = {};
+    const { transport, sent } = fakeTransport([events.response], stopAnswers([lostAnswer, heldUntilAborted(resent)]));
+    const { session } = follow(transport);
+    session.stop();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(sent.filter((request) => request.path.endsWith("/stop"))).toHaveLength(2);
+    events.push({ type: "commit", eventID: 1 });
+    const committedAt = Date.now();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(resent.at).toBe(committedAt);
+    expect(sent.filter((request) => request.path.endsWith("/stop"))).toHaveLength(2);
+    events.push({ type: "final", eventID: 2, text: "ok", confirmed: true });
+    await expect(session.ended).resolves.toEqual({ kind: "final", text: "ok", confirmed: true });
+  });
+
+  it("sends no stop again when the commit event comes after a lost answer", async () => {
+    const events = liveStream();
+    const { transport, sent } = fakeTransport([events.response], stopAnswers([lostAnswer]));
+    const { session } = follow(transport);
+    session.stop();
+    await vi.advanceTimersByTimeAsync(100);
+    events.push({ type: "commit", eventID: 1 });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(sent.filter((request) => request.path.endsWith("/stop"))).toHaveLength(1);
+    events.push({ type: "final", eventID: 2, text: "ok", confirmed: true });
+    await expect(session.ended).resolves.toEqual({ kind: "final", text: "ok", confirmed: true });
+  });
+
+  it("fails on a dictationEnded refusal of the first stop, and on another refusal after a lost answer", async () => {
+    const refused = fakeTransport([], stopAnswers([ended]));
+    const first = follow(refused.transport).session;
+    first.stop();
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(first.ended).resolves.toEqual({ kind: "failed", text: "", reason: "dictationEnded" });
+    const invalid = fakeTransport([], stopAnswers([lostAnswer, () => Response.json({ error: "invalidStop" }, { status: 409 })]));
+    const second = follow(invalid.transport).session;
+    second.stop();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(second.ended).resolves.toEqual({ kind: "failed", text: "", reason: "dictationEnded" });
   });
 
   it("ends with the uploader's failure, and a cancel sends one DELETE and settles nothing", async () => {

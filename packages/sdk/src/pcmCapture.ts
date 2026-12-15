@@ -57,26 +57,36 @@ export function pcmCaptureSupported(): boolean {
  * was captured; release() drops everything. Both stop the stream's tracks
  * and close the AudioContext. A setup that fails, an AudioContext that does
  * not run within a second included, closes the AudioContext and leaves the
- * tracks to the caller.
+ * tracks to the caller. An abort of the signal during setup closes the
+ * AudioContext at once, and the setup then fails.
  */
-export async function startPcmCapture(stream: MediaStream, onChunk: (bytes: Uint8Array, capturedAt: number) => void): Promise<PcmCapture> {
+export async function startPcmCapture(stream: MediaStream, onChunk: (bytes: Uint8Array, capturedAt: number) => void, signal?: AbortSignal): Promise<PcmCapture> {
+  signal?.throwIfAborted();
   const audio = new AudioContext();
+  let closing: Promise<void> | undefined;
+  const closeAudio = () => {
+    closing ??= audio.close().catch(() => undefined);
+  };
+  signal?.addEventListener("abort", closeAudio, { once: true });
   let moduleURL: string | undefined;
   let node: AudioWorkletNode;
   let source: MediaStreamAudioSourceNode;
   try {
     await Promise.race([audio.resume(), new Promise((resolve) => setTimeout(resolve, resumeWaitMs))]);
+    signal?.throwIfAborted();
     if (audio.state !== "running") {
       throw new DOMException("The AudioContext did not start", "InvalidStateError");
     }
     moduleURL = URL.createObjectURL(new Blob([processorSource], { type: "text/javascript" }));
     await audio.audioWorklet.addModule(moduleURL);
+    signal?.throwIfAborted();
     node = new AudioWorkletNode(audio, processorName, { numberOfOutputs: 0 });
     source = audio.createMediaStreamSource(stream);
   } catch (error) {
-    void audio.close().catch(() => undefined);
+    closeAudio();
     throw error;
   } finally {
+    signal?.removeEventListener("abort", closeAudio);
     if (moduleURL !== undefined) {
       URL.revokeObjectURL(moduleURL);
     }

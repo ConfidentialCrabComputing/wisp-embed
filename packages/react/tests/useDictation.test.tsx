@@ -1,4 +1,4 @@
-import { act, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { sseFrame } from "@usewisp/embed-protocol/sse";
 import { useEffect } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -120,6 +120,40 @@ describe("useDictation", () => {
     }
     render(<AutoStart />, { wrapper: providerFor(service, { strict: true }) });
     await waitFor(() => expect(status).toBe("recording"));
+  });
+
+  it("records a clip when onClick={start} passes its click event, even with realtime on", async () => {
+    const service = fakeService();
+    service.dictation = true;
+    service.others.push(() => Response.json({ text: "from the clip" }));
+    const realtime: string[] = [];
+    service.realtime = (request) => {
+      realtime.push(request.path);
+      return new Response(null, { status: 204 });
+    };
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    let status = "";
+    function Button() {
+      const dictation = useDictation();
+      status = dictation.status;
+      return (
+        <>
+          <button type="button" onClick={dictation.start}>
+            Dictate
+          </button>
+          <button type="button" onClick={dictation.stop}>
+            Stop
+          </button>
+          <output>{dictation.text}</output>
+        </>
+      );
+    }
+    const view = render(<Button />, { wrapper: providerFor(service) });
+    fireEvent.click(view.getByText("Dictate"));
+    await waitFor(() => expect(status).toBe("recording"));
+    fireEvent.click(view.getByText("Stop"));
+    await waitFor(() => expect(view.getByText("from the clip")).toBeTruthy());
+    expect(realtime).toEqual([]);
   });
 
   it("passes the language and the room, shows the partial text while capturing, and keeps a cut final text not confirmed", async () => {

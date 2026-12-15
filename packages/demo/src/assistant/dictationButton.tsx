@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
-import type { DictationResult, DictationState } from "@usewisp/embed-sdk/dictation";
+import type { DictationState } from "@usewisp/embed-sdk/dictation";
 import { useDictation } from "@usewisp/embed-react/useDictation";
+import type { DictatedText } from "./dictationDraft.js";
 
 const labels: Record<DictationState, string> = {
   idle: "Dictate a message",
@@ -9,17 +10,13 @@ const labels: Record<DictationState, string> = {
   transcribing: "Transcribing",
 };
 
-export type DictatedText = Extract<DictationResult, { kind: "text" }>;
-
 /* `ready` is false until the capabilities arrive: the button is in place from the start, and works once dictation is known to be on. */
-export function DictationButton({ ready, spokenLanguage, roomBytes, onPartialText, onText }: { ready: boolean; spokenLanguage: string | undefined; roomBytes: number; onPartialText: (text: string) => void; onText: (result: DictatedText, replacesPartialText: boolean) => void }) {
+export function DictationButton({ ready, spokenLanguage, roomBytes, onStart, onPartialText, onText }: { ready: boolean; spokenLanguage: string | undefined; roomBytes: number; onStart: () => void; onPartialText: (text: string) => void; onText: (result: DictatedText) => void }) {
   const { status, result, partialText, start, stop } = useDictation();
   const applied = useRef(result);
-  const showedPartialText = useRef(false);
 
   useEffect(() => {
-    if (partialText || (partialText === "" && showedPartialText.current)) {
-      showedPartialText.current = true;
+    if (partialText !== undefined) {
       onPartialText(partialText);
     }
   }, [partialText, onPartialText]);
@@ -27,8 +24,7 @@ export function DictationButton({ ready, spokenLanguage, roomBytes, onPartialTex
   useEffect(() => {
     if (result?.kind === "text" && result !== applied.current) {
       applied.current = result;
-      onText(result, showedPartialText.current);
-      showedPartialText.current = false;
+      onText(result);
     }
   }, [result, onText]);
 
@@ -38,7 +34,7 @@ export function DictationButton({ ready, spokenLanguage, roomBytes, onPartialTex
       return;
     }
     if (status === "idle") {
-      showedPartialText.current = false;
+      onStart();
       if (spokenLanguage) {
         void start({ language: spokenLanguage, roomBytes });
         return;

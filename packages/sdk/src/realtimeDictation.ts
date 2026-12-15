@@ -31,8 +31,13 @@ export const startWaitMs = 3_000;
 export const captureWaitMs = 5_000;
 const resendStartMs = 100;
 
+/*
+ * The realtime start of a dictation, or undefined for a clip. Options that
+ * are not a string language and a finite room, such as the click event a
+ * handler like onClick={start} passes, ask for a clip.
+ */
 export function realtimeStartOf(capabilities: Capabilities, options: DictationStart | undefined): DictationStart | undefined {
-  if (!options || capabilities.realtimeDictation !== true || !pcmCaptureSupported()) {
+  if (typeof options?.language !== "string" || typeof options.roomBytes !== "number" || !Number.isFinite(options.roomBytes) || capabilities.realtimeDictation !== true || !pcmCaptureSupported()) {
     return undefined;
   }
   const language = realtimeLanguageOf(options.language);
@@ -89,14 +94,14 @@ async function requestAcceptance(target: RealtimeTarget, start: DictationStart, 
  * ID gets a DELETE, the chunks are dropped and onGiveUp hands the dictation
  * back to the clip, naming the abandoned ID. A stop ends the capture, takes
  * its last chunk and, once accepted, sends the stop. The answer is
- * undefined when the PCM capture cannot start; the stream then stays live
- * for the caller's clip.
+ * undefined when the PCM capture cannot start or the signal aborts its
+ * setup; the stream then stays live for the caller.
  */
-export async function prepareRealtime(target: Omit<RealtimeTarget, "dictationID">, stream: MediaStream, start: DictationStart, callbacks: RealtimeCallbacks): Promise<RealtimeRun | undefined> {
+export async function prepareRealtime(target: Omit<RealtimeTarget, "dictationID">, stream: MediaStream, start: DictationStart, callbacks: RealtimeCallbacks, signal: AbortSignal): Promise<RealtimeRun | undefined> {
   const realtimeTarget: RealtimeTarget = { ...target, dictationID: crypto.randomUUID() };
   let session: RealtimeSession | undefined;
   const uploader = createChunkUploader({ onFailed: (failure) => session?.fail(failure) });
-  const pcm = await startPcmCapture(stream, (bytes, capturedAt) => uploader.push(bytes, capturedAt)).catch(() => undefined);
+  const pcm = await startPcmCapture(stream, (bytes, capturedAt) => uploader.push(bytes, capturedAt), signal).catch(() => undefined);
   if (!pcm) {
     uploader.close();
     return undefined;

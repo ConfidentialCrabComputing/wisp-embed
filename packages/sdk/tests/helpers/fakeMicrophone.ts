@@ -9,6 +9,7 @@ export interface FakeMicrophoneOptions {
   grant?: () => Promise<void>;
   failRecorder?: boolean;
   failWorklet?: boolean;
+  holdWorklet?: Promise<void>;
   suspended?: boolean;
 }
 
@@ -18,6 +19,7 @@ export interface FakeMicrophone {
   closedContexts: number;
   recorders: number;
   worklets: number;
+  moduleLoads: number;
   emit: (samples: number) => void;
   set: (options: Partial<FakeMicrophoneOptions>) => void;
   uninstall: () => void;
@@ -30,7 +32,8 @@ export interface FakeMicrophone {
  * moves forward by durationMs between the recorder's start and stop events,
  * so a two-minute clip takes no real time. stopDelayMs delays the stop
  * event by that much clock time without delaying the test. The AudioWorklet
- * runs at 16 kHz and emit() hands its nodes that many samples of a tone.
+ * runs at 16 kHz and emit() hands its nodes that many samples of a tone;
+ * its module loads once holdWorklet resolves.
  * A stream clone counts its stopped tracks with the stream's own.
  */
 export function installFakeMicrophone(initial: FakeMicrophoneOptions): FakeMicrophone {
@@ -45,6 +48,7 @@ export function installFakeMicrophone(initial: FakeMicrophoneOptions): FakeMicro
     closedContexts: 0,
     recorders: 0,
     worklets: 0,
+    moduleLoads: 0,
     emit: (samples) => {
       const tone = Float32Array.from({ length: samples }, (_, index) => 0.5 * Math.sin(index / 5));
       for (const node of nodes) {
@@ -125,6 +129,8 @@ export function installFakeMicrophone(initial: FakeMicrophoneOptions): FakeMicro
     }
     audioWorklet = {
       addModule: async () => {
+        state.moduleLoads += 1;
+        await options.holdWorklet;
         if (options.failWorklet) {
           throw new DOMException("blocked", "SecurityError");
         }

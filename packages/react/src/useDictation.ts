@@ -11,7 +11,7 @@ export interface UseDictationValue {
   capturing: boolean;
   confirmed: boolean;
   result?: DictationResult;
-  start: (options?: DictationStart) => Promise<DictationResult | undefined>;
+  start: (() => Promise<DictationResult | undefined>) & ((options?: DictationStart) => Promise<DictationResult | undefined>);
   stop: () => void;
   cancel: () => void;
   getInputVolume: () => number;

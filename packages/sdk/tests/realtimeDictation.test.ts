@@ -189,6 +189,28 @@ describe("realtime dictation in the SDK", () => {
     expect([service.starts, service.clips, microphone.stoppedTracks]).toEqual([[], [""], 1]);
   });
 
+  it("stops the tracks and closes the AudioContext at once on cancel() or close() while the AudioWorklet loads, and records nothing once it loads", async () => {
+    for (const end of ["cancel", "close"] as const) {
+      let load: () => void = () => undefined;
+      microphone = installFakeMicrophone({ bytes: webm, holdWorklet: new Promise((resolve) => (load = resolve)) });
+      const service = serve(accepted);
+      const starting = client?.dictation.start({ language: "en", roomBytes: 4_096 });
+      await vi.waitFor(() => expect(microphone?.moduleLoads).toBe(1));
+      if (end === "cancel") {
+        client?.dictation.cancel();
+      } else {
+        client?.close();
+      }
+      expect([snapshot().state, microphone.stoppedTracks, microphone.closedContexts]).toEqual(["idle", 1, 1]);
+      load();
+      await starting;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect([snapshot().state, microphone.recorders, microphone.worklets, microphone.closedContexts, service.starts, service.chunks, service.clips]).toEqual(["idle", 0, 0, 1, [], [], []]);
+      client?.close();
+      microphone.uninstall();
+    }
+  });
+
   it("stops capture on an idle event and sends the stop", async () => {
     microphone = installFakeMicrophone({ bytes: webm });
     const service = serve(accepted);

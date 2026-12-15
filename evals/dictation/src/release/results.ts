@@ -100,7 +100,7 @@ export function write(opened: Opened, file: string, text: string): void {
 
 export function close(opened: Opened, summary: unknown, markdown: string, context: ResultsContext): void {
   ensure(opened);
-  writeFileSync(path.join(opened.directory, "manifest.json"), JSON.stringify({ ...opened.manifest, endedAt: new Date().toISOString() }, null, 2) + "\n");
+  writeFileSync(path.join(opened.directory, "manifest.json"), JSON.stringify({ ...opened.manifest, gitDirty: context.dirty(context.packageRoot), endedAt: new Date().toISOString() }, null, 2) + "\n");
   writeFileSync(path.join(opened.directory, "summary.json"), JSON.stringify(summary, null, 2) + "\n");
   writeFileSync(path.join(opened.directory, "summary.md"), markdown);
   context.print(markdown);

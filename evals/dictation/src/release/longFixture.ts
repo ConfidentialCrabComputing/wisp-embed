@@ -43,7 +43,7 @@ function joined(parts: string[], language: string): string {
   if (usesCharacters(language)) {
     return parts.join("");
   }
-  return parts.join(" ");
+  return parts.filter((part) => part !== "").join(" ");
 }
 
 /*

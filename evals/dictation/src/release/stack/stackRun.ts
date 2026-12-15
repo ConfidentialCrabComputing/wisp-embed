@@ -131,9 +131,7 @@ export async function openStack(proxy: StackProxy): Promise<OpenedStack> {
       }
     },
     close: async () => {
-      for (const browser of browsers) {
-        await browser.close();
-      }
+      await Promise.allSettled(browsers.map((browser) => browser.close()));
       await new Promise<void>((resolve) => served.server.close(() => resolve()));
       await service.close();
     },

@@ -43,10 +43,12 @@ function difference(later: number | null, earlier: number | null): number | null
 }
 
 /*
- * Reads one start from the page's marks with the clocks the SDK uses:
- * capture starts when the state becomes recording, the start PUT is the
- * first tunnel request after that, and acceptance is the partial text
- * appearing. A start with no acceptance fell back to clip dictation.
+ * Reads one start from the page's marks: capture starts when the state
+ * becomes recording, the start PUT is the first tunnel request after that,
+ * and acceptance is the partial text appearing. The SDK starts its own
+ * capture clock earlier, when PCM capture starts, so capture to acceptance
+ * leaves out the setup before recording. A start with no acceptance fell
+ * back to clip dictation.
  */
 export function startTimes(outcome: PageOutcome): StartTimes {
   const captureAt = firstAt(outcome.marks, "state", "recording");

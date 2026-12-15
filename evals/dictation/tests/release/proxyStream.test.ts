@@ -116,7 +116,19 @@ describe("streamToProxy", () => {
       response.flushHeaders();
     });
     const result = await streamToProxy({ url, authorization: "Bearer x", model: "voxtral-mini-4b-realtime", routerRepo: "tinfoilsh/confidential-model-router", answerIdleMs: 300 }, chunks(1), () => performance.now());
-    expect(result.outcome).toEqual({ kind: "network", message: "No answer for 300 ms" });
+    expect(result.outcome).toEqual({ kind: "network", message: "No traffic for 300 ms" });
+  });
+
+  it("keeps a stream open while audio still goes out, even with no answer yet", async () => {
+    const url = await serve((request, response) => {
+      request.resume();
+      request.on("end", () => {
+        response.writeHead(200);
+        response.end(`${JSON.stringify(done)}\n`);
+      });
+    });
+    const result = await streamToProxy({ url, authorization: "Bearer x", model: "voxtral-mini-4b-realtime", routerRepo: "tinfoilsh/confidential-model-router", answerIdleMs: 300 }, chunks(8, 6400, 100), () => performance.now());
+    expect(result.outcome).toMatchObject({ kind: "done" });
   });
 
   it("waits for drain when the server reads slowly", async () => {

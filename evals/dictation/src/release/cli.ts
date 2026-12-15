@@ -137,9 +137,10 @@ async function long(argv: string[], context: ReleaseContext): Promise<number> {
   };
   const fixtures: LongFixture[] = [];
   for (const language of languages) {
-    const fixture = await buildLongFixture({ language, clips: base.clips, pcmOf, targetReferenceBytes: settings.targetReferenceBytes, silenceMs: settings.silenceBetweenClipsMs, preferredReference: (clip) => references.get(clip.clipID) });
-    append(opened, "fixtures.jsonl", { language, sha256: fixture.sha256, durationMs: Math.round(fixture.durationMs), referenceBytes: fixture.referenceBytes, parts: fixture.parts.length });
-    fixtures.push(fixture);
+    fixtures.push(await buildLongFixture({ language, clips: base.clips, pcmOf, targetReferenceBytes: settings.targetReferenceBytes, silenceMs: settings.silenceBetweenClipsMs, preferredReference: (clip) => references.get(clip.clipID) }));
+  }
+  for (const fixture of fixtures) {
+    append(opened, "fixtures.jsonl", { language: fixture.language, sha256: fixture.sha256, durationMs: Math.round(fixture.durationMs), referenceBytes: fixture.referenceBytes, parts: fixture.parts.length });
   }
   const measure = async (fixture: LongFixture) => {
     context.print(`${fixture.language}: ${Math.round(fixture.durationMs / 60_000)} min, ${fixture.referenceBytes} bytes of reference`);

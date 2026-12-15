@@ -107,16 +107,18 @@ export async function streamToProxy(target: ProxyTarget, chunks: AsyncIterable<B
   const request = openRequest(target, aborting.signal);
   const idleMs = target.answerIdleMs ?? defaultAnswerIdleMs;
   let idle: NodeJS.Timeout | undefined;
+  let settle: () => void = () => undefined;
+  const arm = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => {
+      outcome ??= { kind: "network", message: `No traffic for ${idleMs} ms` };
+      answerEnded = true;
+      aborting.abort();
+      settle();
+    }, idleMs);
+  };
   const answered = new Promise<void>((resolve) => {
-    const arm = () => {
-      clearTimeout(idle);
-      idle = setTimeout(() => {
-        outcome ??= { kind: "network", message: `No answer for ${idleMs} ms` };
-        answerEnded = true;
-        aborting.abort();
-        resolve();
-      }, idleMs);
-    };
+    settle = resolve;
     arm();
     request.on("error", (error) => {
       outcome ??= { kind: "network", message: String(error).slice(0, 300) };
@@ -196,6 +198,7 @@ export async function streamToProxy(target: ProxyTarget, chunks: AsyncIterable<B
       break;
     }
     timings.bytesSent += chunk.length;
+    arm();
     if (!request.write(chunk)) {
       timings.drains += 1;
       const waitStarted = now();

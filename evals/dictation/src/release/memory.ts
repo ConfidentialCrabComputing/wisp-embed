@@ -9,6 +9,7 @@ import { maxMessageBytes } from "../../../../packages/protocol/src/turn.js";
 import { defaultChannelLimits } from "../../../../packages/service/src/channelRoutes.js";
 import type { ServiceConfig } from "../../../../packages/service/src/config.js";
 import { defaultStartRates } from "../../../../packages/service/src/realtimeStartLimits.js";
+import { liveDictationBytes } from "../../../../packages/service/src/realtimeDictations.js";
 import { maxHeldBytes } from "../../../../packages/service/src/realtimeStream.js";
 import { smallUploadBytes } from "../../../../packages/service/src/tunnel.js";
 import { createTestAssistant, createTestOrganization, testDocument } from "../../../../packages/service/tests/helpers/api.js";
@@ -80,7 +81,7 @@ export interface MemorySummary {
   absorbedChunksPerRepeat: number[];
   textUnitsPerDictation: number;
   textBytesAsHeld: number;
-  charged: { perLiveDictation: number; perLiveDictationFromCode: number; keptResult: number; perUnit: number };
+  charged: { perLiveDictation: number; preregistered: number; keptResult: number; perUnit: number };
   fits: { rss: Fit; heapExternalArrayBuffers: Fit; heapExternal: Fit; openFiles: Fit };
   verdict: "pass" | "fail" | "incomplete";
   incompleteSamples: number;
@@ -151,6 +152,7 @@ function startMeasuredService(config: ServiceConfig): Promise<MeasuredService> {
   });
   const waiting: { answer: (memory: ChildMemory) => void; fail: (error: Error) => void }[] = [];
   return new Promise((resolve, reject) => {
+    child.once("error", reject);
     child.once("exit", (code) => {
       const error = new Error(`The measured service exited with ${code}`);
       reject(error);
@@ -229,7 +231,7 @@ async function start(unit: Unit): Promise<Dictation | string> {
   } catch (error) {
     return `channel ${(error as Error).message}`;
   }
-  const body = (await answer.json()) as { acceptanceID?: string; error?: string };
+  const body = (await answer.json().catch(() => ({ error: "unparsable" }))) as { acceptanceID?: string; error?: string };
   if (answer.status !== 200 || !body.acceptanceID) {
     return `${answer.status} ${body.error ?? "unknown"}`;
   }
@@ -392,10 +394,22 @@ async function runRamp(service: MeasuredService, processes: ChildProcess[], hold
   return { repeat, ramp, organizations, keptResults: kept.length, liveDictations: live.length, holding: stillHolding, refusals, chunkStatuses, failedBeforeMeasure, chunksSent, chunksRefused, holdSeconds, complete, memory };
 }
 
+/*
+ * Fits the slope over every sample and per repeat. A repeat whose ramps all
+ * ended with the same number of holding dictations has no slope; its
+ * samples are incomplete, so the verdict is already incomplete, and the fit
+ * gives NaN instead of ending the run before its summary is written.
+ */
 function fitOf(samples: MemorySample[], value: (memory: ChildMemory) => number): Fit {
-  const pointsOf = (chosen: MemorySample[]): Point[] => chosen.map((sample) => ({ x: sample.holding, y: value(sample.memory) }));
+  const fitted = (chosen: MemorySample[]): Line => {
+    const points: Point[] = chosen.map((sample) => ({ x: sample.holding, y: value(sample.memory) }));
+    if (new Set(points.map((point) => point.x)).size < 2) {
+      return { slope: Number.NaN, intercept: Number.NaN };
+    }
+    return leastSquares(points);
+  };
   const repeats = [...new Set(samples.map((sample) => sample.repeat))];
-  return { all: leastSquares(pointsOf(samples)), perRepeat: repeats.map((repeat) => leastSquares(pointsOf(samples.filter((sample) => sample.repeat === repeat)))) };
+  return { all: fitted(samples), perRepeat: repeats.map((repeat) => fitted(samples.filter((sample) => sample.repeat === repeat))) };
 }
 
 export interface MemoryOptions {
@@ -424,9 +438,11 @@ export async function runMemory(options: MemoryOptions): Promise<{ summary: Memo
     const fake = await startFakeProxy();
     const holding = createHoldingRealtime(deltas);
     fake.realtime.handle = holding.handle;
-    const service = await startMeasuredService(serviceConfig(fake));
-    const processes = Array.from({ length: drivers }, startDriver);
+    let service: MeasuredService | undefined;
+    const processes: ChildProcess[] = [];
     try {
+      service = await startMeasuredService(serviceConfig(fake));
+      processes.push(...Array.from({ length: drivers }, startDriver));
       const setup = await createAssistant(service.url, `memory-${repeat}-setup`);
       const absorbedRuns: number[] = [];
       for (let run = 0; run < calibrations; run += 1) {
@@ -447,13 +463,13 @@ export async function runMemory(options: MemoryOptions): Promise<{ summary: Memo
       }
     } finally {
       processes.forEach((driver) => driver.kill());
-      service.kill();
+      service?.kill();
       await fake.close();
     }
   }
   const keptResult = deltaUnits * 2;
-  const perLiveDictationFromCode = roomBytes * 2 + maxHeldBytes;
-  const perUnit = rules.chargedBytesPerDictation + keptResult;
+  const perLiveDictation = liveDictationBytes(roomBytes);
+  const perUnit = perLiveDictation + keptResult;
   const fits = {
     rss: fitOf(samples, (memory) => memory.rss),
     heapExternalArrayBuffers: fitOf(samples, (memory) => memory.heapUsed + memory.external + memory.arrayBuffers),
@@ -481,11 +497,11 @@ export async function runMemory(options: MemoryOptions): Promise<{ summary: Memo
     absorbedChunksPerRepeat,
     textUnitsPerDictation: deltaUnits,
     textBytesAsHeld: deltaUnits * 2,
-    charged: { perLiveDictation: rules.chargedBytesPerDictation, perLiveDictationFromCode, keptResult, perUnit },
+    charged: { perLiveDictation, preregistered: rules.chargedBytesPerDictation, keptResult, perUnit },
     fits,
     verdict,
     incompleteSamples,
-    capacities: rules.machineGigabytes.map((gigabytes) => capacityOf(gigabytes, rules.chargedBytesPerDictation)),
+    capacities: rules.machineGigabytes.map((gigabytes) => capacityOf(gigabytes, perLiveDictation)),
     otherLimits: otherLimits({
       startRates: defaultStartRates,
       maxOpenResponses: defaultChannelLimits.maxOpenResponses,
@@ -531,7 +547,7 @@ export function memoryMarkdown(label: string, summary: MemorySummary, samples: M
     "",
     `- Live dictation: room ${summary.roomBytes} bytes, language ${summary.language}, text of ${summary.textUnitsPerDictation} UTF-16 code units held as a two-byte string (${summary.textBytesAsHeld} bytes), ${summary.heldChunksPerDictation} chunks held in the service (${summary.heldBytesPerDictation} bytes) after the chunks the sockets absorb (${summary.absorbedChunksPerRepeat.join(", ")} per repeat), one open event stream.`,
     `- Kept final result: the same text, charged ${charged.keptResult} bytes.`,
-    `- Charged per live dictation: ${charged.perLiveDictation} bytes (code: ${charged.perLiveDictationFromCode}); per unit: ${charged.perUnit} bytes.`,
+    `- Charged per live dictation by the code: ${charged.perLiveDictation} bytes (preregistered: ${charged.preregistered}); per unit: ${charged.perUnit} bytes.`,
     "",
     "| Measure | Slope (bytes per unit) | Per repeat | Intercept | Slope at the held-audio cap | At cap / charge per unit |",
     "|---|---|---|---|---|---|",

@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { readSSE } from "@usewisp/embed-protocol/sse";
 import type { ToolCall } from "@usewisp/embed-protocol/turn";
 import { z } from "zod";
+import { billingLimitOf } from "./billingRefusal.js";
 import type { CatalogueModel } from "./catalogue.js";
 import { isContextOverflow } from "./contextOverflow.js";
 import { requestBody } from "./modelRequest.js";
@@ -24,6 +25,7 @@ export interface ModelCall {
   model: CatalogueModel;
   assistantID: string;
   clerkOrganizationID: string | undefined;
+  onOpened?: () => void;
 }
 
 export const cacheKeyPurpose = "wisp-embed/proxy-cache-key/v1";
@@ -67,7 +69,8 @@ interface OpenedStream {
  * answers, pinning each pair as "<provider>:fixed:<model>" so the proxy never
  * routes the prompt to a pair Wisp did not evaluate. Only a failure before the
  * stream starts (unreachable proxy or a 5xx) moves on to the next provider;
- * a 402 (a quota refusal), a 429 or a closed attestation gate before any
+ * a 402 (a quota refusal, carrying the Organization's limit when billing
+ * refused it), a 429 or a closed attestation gate before any
  * POST, the fallback's included, stops at once; each attempt starts a fresh
  * stall window through onAttempt. A 400 whose
  * body is the provider's context-length refusal, as wisp-proxy recognizes it,
@@ -113,10 +116,10 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
     if (await isContextOverflow(response)) {
       throw new TurnFailure("contextTooLong", "contextTooLong");
     }
-    await response.body?.cancel().catch(() => undefined);
     if (response.status === 402) {
-      throw new TurnFailure("modelUnavailable", "proxyQuota");
+      throw new TurnFailure("modelUnavailable", "proxyQuota", await billingLimitOf(response));
     }
+    await response.body?.cancel().catch(() => undefined);
     if (response.status === 429) {
       throw new TurnFailure("modelUnavailable", "proxyRateLimited");
     }
@@ -130,7 +133,8 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
 
 /*
  * Streams the text of one model call through wisp-proxy and returns the
- * Client Tool calls it ends on. The first event must be the proxy's metadata
+ * Client Tool calls it ends on, calling onOpened once the proxy accepted the
+ * call. The first event must be the proxy's metadata
  * naming the pinned provider and model; a reply counts only with a finish
  * reason and [DONE], after which the stream is read to its end so the proxy
  * does not see a disconnect; a break or stall after both no longer fails the
@@ -175,6 +179,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
     } catch (error) {
       throw attributeFailure(error as TurnFailure);
     }
+    call.onOpened?.();
     let metadataSeen = false;
     let finishReason: string | undefined;
     let doneSeen = false;

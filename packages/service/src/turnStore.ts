@@ -16,6 +16,7 @@ import { shownImageMessages } from "./imageSelection.js";
 import type { AssembledRequest } from "./requestAssembly.js";
 import { reachedLimit } from "./turnLimits.js";
 import type { LimitHit, TurnLimits } from "./turnLimits.js";
+import type { Opening } from "./turnUndo.js";
 import { placeHold, recordUsage, releaseHold } from "./usageLedger.js";
 import type { UsageRecord, UsageScope } from "./usageLedger.js";
 
@@ -45,7 +46,7 @@ export interface TurnSettings {
   prepare: (snapshot: ConversationSnapshot) => PreparedRequest;
 }
 
-export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "notFound" | "busy" | "documentNotFound" | Refusal };
+export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string; opening: Opening } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "notFound" | "busy" | "documentNotFound" | Refusal };
 
 export type Settlement = "stored" | "deleted";
 const titleHoldSeconds = 120;
@@ -155,7 +156,7 @@ async function openTurn(client: Queryable, scope: UsageScope, conversationID: st
   return acceptance;
 }
 
-async function openLocked(client: Queryable, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings, locked: LockedConversation): Promise<Acceptance> {
+async function openLocked(client: Queryable, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings, locked: LockedConversation & { inserted: boolean }): Promise<Acceptance> {
   const titleContext = { ...scope, conversationID };
   let title = locked.title;
   if (openTitle(titleContext, locked.title).state === "untitled" && input.kind === "message") {
@@ -180,7 +181,7 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
     await appendImages(client, scope, conversationID, opened.sequence, input.images);
     await markSent(client, locked.conversationKey, opened.sequence, input.documentIDs);
   }
-  await appendContextualUpdates(client, scope, conversationID, input.contextualUpdates);
+  const firstUpdate = await appendContextualUpdates(client, scope, conversationID, input.contextualUpdates);
   let historyStart = 0;
   if (locked.historyStart) {
     historyStart = openHistoryStart(titleContext, locked.historyStart);
@@ -200,9 +201,18 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
     await stampLastMessage(client, scope, conversationID);
     return { state: "limit", ...hit };
   }
-  await stampAccepted(client, scope, conversationID, title);
+  const stamped = await stampAccepted(client, scope, conversationID, title);
   await placeHold(client, scope, turnID, prepared.holdTokens, settings.holdSeconds);
-  return { state: "accepted", prepared, conversationKey: locked.conversationKey, ...snapshot };
+  const admitted: Opening = {
+    turnID,
+    kind: input.kind,
+    sequence: opened.sequence,
+    inserted: locked.inserted,
+    title: { before: locked.title, stamped: title },
+    lastMessageAt: { before: locked.lastMessageAt, stamped },
+    updates: { first: firstUpdate, count: input.contextualUpdates.length },
+  };
+  return { state: "accepted", prepared, conversationKey: locked.conversationKey, opening: admitted, ...snapshot };
 }
 
 function settledBefore(entries: StoredEntry[], turnID: string): boolean {

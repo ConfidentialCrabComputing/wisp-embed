@@ -134,6 +134,10 @@ export async function startFakeProxy(): Promise<FakeProxy> {
     if (!title && scripted && !Array.isArray(scripted)) {
       setTimeout(() => {
         response.writeHead(scripted.status, { "content-type": "application/json" });
+        if (scripted.status >= 400) {
+          response.end(scripted.body);
+          return;
+        }
         response.end(`event: metadata\ndata: ${JSON.stringify({ resolved_provider: provider, resolved_model: model })}\n\n${scripted.body}`);
       }, scripted.delayMs ?? 0);
       return;

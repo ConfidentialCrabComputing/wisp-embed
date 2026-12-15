@@ -9,6 +9,7 @@ export interface RunningNote {
   reservedAt: number;
   order: number;
   endUser: string;
+  opened: boolean;
 }
 
 interface KeyLock {
@@ -112,7 +113,7 @@ export function createRunningTurns(): RunningTurns {
     note: (key) => notes.get(key),
     reserve: (key, scope, turn) => {
       reserved += 1;
-      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope) };
+      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), opened: false };
       notes.set(key, note);
       return note;
     },

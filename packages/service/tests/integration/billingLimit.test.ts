@@ -1,0 +1,180 @@
+import { randomUUID } from "node:crypto";
+import { conversationPath } from "@usewisp/embed-protocol/conversation";
+import { turnPath } from "@usewisp/embed-protocol/turn";
+import pg from "pg";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { acceptTurn } from "../../src/turnStore.js";
+import { undoTurn } from "../../src/turnUndo.js";
+import { usageScope } from "../../src/usageLedger.js";
+import { createKeyring } from "../../src/rootKey.js";
+import { call, testDocument } from "../helpers/api.js";
+import { invoicePNG } from "../helpers/images.js";
+import { databaseURL, endUserID, modelRequests, postTurn, rawFrames, rootKey, startStack, waitFor } from "../helpers/stack.js";
+import type { Stack } from "../helpers/stack.js";
+import { clientTools, toolCallReply } from "../helpers/tools.js";
+
+const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
+const resetsAt = "2027-01-03T00:00:00.000Z";
+let stack: Stack;
+
+beforeEach(async () => {
+  stack = await startStack();
+});
+
+afterEach(async () => {
+  await stack.close();
+});
+
+afterAll(async () => {
+  await database.end();
+});
+
+function refuse(code: string, extra: Record<string, unknown> = {}): void {
+  stack.fake.set({ responder: () => ({ status: 402, body: JSON.stringify({ error: { type: "insufficient_quota", code, message: "No allowance left", ...extra } }) }) });
+}
+
+function answer(): void {
+  stack.fake.set({ responder: () => undefined });
+}
+
+async function stored(conversationID: string): Promise<Record<string, unknown[]>> {
+  const key = "(SELECT conversation_key FROM conversations WHERE conversation_id = $1)";
+  const query = async (sql: string) => (await database.query(sql, [conversationID])).rows;
+  return {
+    conversation: await query("SELECT title, last_message_at::text, opened_by_upload FROM conversations WHERE conversation_id = $1"),
+    entries: await query(`SELECT sequence, content FROM conversation_entries WHERE conversation_key = ${key} ORDER BY sequence`),
+    images: await query(`SELECT sequence, position FROM conversation_images WHERE conversation_key = ${key} ORDER BY sequence, position`),
+    updates: await query(`SELECT sequence, content FROM contextual_updates WHERE conversation_key = ${key} ORDER BY sequence`),
+    documents: await query(`SELECT document_id, state, sequence, position FROM conversation_documents WHERE conversation_key = ${key} ORDER BY document_id`),
+  };
+}
+
+async function ledger(): Promise<{ holds: unknown[]; records: unknown[] }> {
+  const organizationID = stack.organization.organizationID;
+  return {
+    holds: (await database.query("SELECT turn_id FROM usage_holds WHERE organization_id = $1", [organizationID])).rows,
+    records: (await database.query("SELECT turn_id FROM usage_records WHERE organization_id = $1 AND kind = 'turn'", [organizationID])).rows,
+  };
+}
+
+function userTexts(): string[] {
+  const body = JSON.parse(modelRequests(stack.fake).at(-1)?.body ?? "{}") as { messages: { role: string; content: unknown }[] };
+  return body.messages.filter((message) => message.role === "user").map((message) => JSON.stringify(message.content));
+}
+
+describe("a Turn the Organization's Wisp billing refuses", () => {
+  it("ends as a limit at event 1, and nothing of a creating message, its image and its Contextual Updates stays stored", async () => {
+    const conversation = stack.client.startConversation({ contextualUpdates: ["On the invoices page"] });
+    refuse("quota_exhausted", { window: "monthly", resetsAt });
+    const outcome = await conversation.sendMessage("Pay the Kestrel invoice", { contextualUpdates: ["Scrolled to the totals"], images: [new Blob([invoicePNG], { type: "image/png" })] });
+    expect(outcome).toEqual({ status: "limit", scope: "organizationMonth", retryAt: resetsAt });
+    expect(await stored(conversation.conversationID)).toEqual({ conversation: [], entries: [], images: [], updates: [], documents: [] });
+    expect(await ledger()).toEqual({ holds: [], records: [] });
+    const conversationID = randomUUID();
+    const response = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, conversationID), JSON.stringify({ message: { text: "Hi" }, createsConversation: true }), await stack.token());
+    expect(rawFrames(await response.text())).toEqual([{ eventID: "1", event: { seq: 1, kind: "turn.limit", scope: "organizationMonth", retryAt: resetsAt } }]);
+    answer();
+    expect(await conversation.sendMessage("Pay the Kestrel invoice")).toMatchObject({ status: "completed" });
+    expect((await conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);
+  });
+
+  it("takes back a message of a Conversation that already holds an exchange, gives its document back, and answers it when it is sent again", async () => {
+    const { conversation } = stack;
+    stack.fake.set({ titleDeltas: ["Greeting"] });
+    expect(await conversation.sendMessage("Hello", { contextualUpdates: ["On the home page"] })).toMatchObject({ status: "completed" });
+    await waitFor(async () => (await stack.client.listConversations()).conversations[0]?.title === "Greeting");
+    const notes = await conversation.prepareDocument(new Blob([Buffer.from("Kestrel owes 120 EUR")]), "notes.txt");
+    const before = await stored(conversation.conversationID);
+    refuse("balance_required");
+    const now = new Date();
+    expect(await conversation.sendMessage("Read my notes", { documents: [notes], contextualUpdates: ["On the notes page"] })).toEqual({
+      status: "limit",
+      scope: "organizationMonth",
+      retryAt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString(),
+    });
+    expect(await stored(conversation.conversationID)).toEqual(before);
+    expect(before.documents).toMatchObject([{ state: "ready", sequence: null }]);
+    answer();
+    expect(await conversation.sendMessage("Read my notes", { documents: [notes] })).toMatchObject({ status: "completed" });
+    expect(userTexts().filter((text) => text.includes("Read my notes"))).toHaveLength(1);
+    expect(userTexts().join("\n")).toContain("Kestrel owes 120 EUR");
+    expect((await stored(conversation.conversationID)).documents).toMatchObject([{ state: "sent" }]);
+  });
+
+  it("leaves a Conversation a document upload opened absent until its first message is answered", async () => {
+    const conversation = stack.client.startConversation();
+    const notes = await conversation.prepareDocument(new Blob([Buffer.from("Draft")]), "draft.txt");
+    const opened = await stored(conversation.conversationID);
+    refuse("not_entitled", { window: "monthly", resetsAt });
+    expect(await conversation.sendMessage("Read the draft", { documents: [notes] })).toMatchObject({ status: "limit" });
+    expect(await stored(conversation.conversationID)).toEqual(opened);
+    expect(opened.conversation).toMatchObject([{ last_message_at: null, opened_by_upload: true }]);
+    const read = await call(stack.service.url, "GET", conversationPath(stack.assistant.assistantID, conversation.conversationID), { key: await stack.token() });
+    expect(read.status).toBe(404);
+    answer();
+    expect(await conversation.sendMessage("Read the draft", { documents: [notes] })).toMatchObject({ status: "completed" });
+  });
+
+  it("keeps a refused results Turn's results, as at a limit, and releases its hold", async () => {
+    await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ clientTools }) });
+    const path = turnPath(stack.assistant.assistantID, stack.conversation.conversationID);
+    stack.fake.set({ responder: () => toolCallReply([{ callID: "a", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
+    const opened = rawFrames(await (await postTurn(stack.service.url, path, JSON.stringify({ message: { text: "Balance?" }, createsConversation: true }), await stack.token())).text());
+    const turnID = (opened[0]?.event as unknown as { turnID: string }).turnID;
+    refuse("quota_exhausted", { resetsAt });
+    const body = { toolResults: { turnID, results: [{ callID: "a", outcome: { status: "ok", result: "12 EUR" } }] } };
+    const frames = rawFrames(await (await postTurn(stack.service.url, path, JSON.stringify(body), await stack.token())).text());
+    expect(frames.map((frame) => frame.event)).toEqual([{ seq: 1, kind: "turn.limit", scope: "organizationMonth", retryAt: resetsAt }]);
+    expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults"]);
+    expect((await ledger()).holds).toEqual([]);
+  });
+
+  it("fails the Turn as modelUnavailable, and keeps it, when billing could not answer", async () => {
+    refuse("billing_unavailable");
+    expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "turnFailed"]);
+  });
+
+  it("does not show the message of a running Turn until the proxy accepted it", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    stack.fake.set({
+      responder: async () => {
+        await held;
+        return { status: 402, body: JSON.stringify({ error: { type: "insufficient_quota", code: "quota_exhausted", resetsAt } }) };
+      },
+    });
+    const conversationID = randomUUID();
+    const token = await stack.token();
+    const messageID = randomUUID();
+    const sending = postTurn(stack.service.url, turnPath(stack.assistant.assistantID, conversationID), JSON.stringify({ messageID, message: { text: "Hi" }, createsConversation: true }), token);
+    const read = () => call<{ entries: unknown[]; runningMessageID: string | null }>(stack.service.url, "GET", conversationPath(stack.assistant.assistantID, conversationID), { key: token });
+    await waitFor(async () => (await read()).body.runningMessageID === messageID);
+    expect((await read()).body.entries).toEqual([]);
+    release();
+    expect(rawFrames(await (await sending).text()).map((frame) => frame.event.kind)).toEqual(["turn.limit"]);
+    expect((await read()).status).toBe(404);
+  });
+});
+
+describe("undoing an admitted Turn", () => {
+  it("keeps a Conversation it inserted as an upload leaves it when a document reached it meanwhile, and changes nothing when run again", async () => {
+    const keyring = createKeyring(rootKey);
+    const scope = usageScope(keyring, { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserID });
+    const conversationID = randomUUID();
+    const input = { kind: "message" as const, text: "Hi", images: [], documentIDs: [], provisionalTitle: "Hi", messageID: randomUUID(), contextualUpdates: ["Opened"], createsConversation: true };
+    const settings = { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2 }, holdSeconds: 60, liveTurns: 0, readsImages: true, prepare: () => ({ assembled: undefined, holdTokens: 50 }) };
+    const accepted = await acceptTurn(database, scope, conversationID, input, settings);
+    if (accepted.state !== "accepted") {
+      throw new Error(accepted.state);
+    }
+    const documentID = randomUUID();
+    await database.query("INSERT INTO conversation_documents (conversation_key, document_id, organization_id, state) VALUES ($1, $2, $3, 'processing')", [accepted.conversationKey, documentID, scope.organizationID]);
+    const conversation = { conversationID, conversationKey: accepted.conversationKey };
+    expect(await undoTurn(database, scope, conversation, accepted.opening)).toBe("undone");
+    const after = await stored(conversationID);
+    expect(after).toMatchObject({ conversation: [{ last_message_at: null, opened_by_upload: true }], entries: [], updates: [], documents: [{ document_id: documentID, state: "processing" }] });
+    expect(await undoTurn(database, scope, conversation, accepted.opening)).toBe("undone");
+    expect(await stored(conversationID)).toEqual(after);
+  });
+});

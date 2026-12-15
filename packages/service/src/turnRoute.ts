@@ -36,6 +36,7 @@ import { TurnFailure } from "./turnFailure.js";
 import { runningKey } from "./runningTurns.js";
 import type { RunningNote, RunningTurns } from "./runningTurns.js";
 import { acceptTurn, settleAttempts, settleRetryMs, settleTurn } from "./turnStore.js";
+import { undoTurn } from "./turnUndo.js";
 import { recordInPlaceOfHold, usageAttempts, usageRetryMs } from "./usageLedger.js";
 import type { Acceptance, ConversationSnapshot, PreparedRequest, TurnInput, TurnSettings } from "./turnStore.js";
 
@@ -227,6 +228,16 @@ export function registerTurnRoute(
     const turn = { turnID: accepted.turnID, messageID: note.messageID };
     const drop = () => runningTurns.exclusive(key, async () => runningTurns.drop(key, note.noteID));
     const produce = async (send: Send): Promise<void> => {
+      const start = () => {
+        if (!note.opened) {
+          note.opened = true;
+          send({ kind: "turn.started", turnID: accepted.turnID });
+        }
+      };
+      const sendStarted: Send = (event) => {
+        start();
+        send(event);
+      };
       const call = { proxy: dependencies.proxy, model, assistantID: admission.assistant.assistantID, clerkOrganizationID };
       const remainingMs = Math.max(0, Math.floor(dependencies.turnMaxMs - (performance.now() - note.reservedAt)));
       const signal = AbortSignal.timeout(remainingMs);
@@ -234,7 +245,6 @@ export function registerTurnRoute(
       const since = sinceLastMessage(entries);
       const modelRequest = { tools: document.clientTools, toolsDisabled: since.toolRounds >= maxToolRounds, maxOutputTokens: budget.outputTokens };
       const firstExchange = !entries.some((entry) => entry.content.kind === "assistantMessage");
-      send({ kind: "turn.started", turnID: accepted.turnID });
       let passages: KnowledgePassage[] | undefined = [];
       if (accepted.prepared.assembled) {
         passages = await retrievedPassages(dependencies.knowledgeRetriever, admission, entries, deadline);
@@ -244,10 +254,25 @@ export function registerTurnRoute(
         answer = deadlinePassed;
       } else if (passages) {
         const assembleFrom = assembleWith(accepted, passages);
-        const turnCall = { ...call, proxy: withDeadline(call.proxy, deadline) };
-        answer = await answerWithinContext(turnCall, assembleFrom(accepted.historyStart, passages.length, 1), assembleFrom, modelRequest, send, signal);
+        const turnCall = { ...call, proxy: withDeadline(call.proxy, deadline), onOpened: start };
+        answer = await answerWithinContext(turnCall, assembleFrom(accepted.historyStart, passages.length, 1), assembleFrom, modelRequest, sendStarted, signal);
       }
       const { result, historyStart } = answer;
+      const { limit } = result;
+      if (limit) {
+        const undone = await runningTurns.exclusive(key, async () => {
+          const taken = await withRetries(() => undoTurn(pool, scope, conversation, accepted.opening), settleAttempts, settleRetryMs);
+          if (taken) {
+            runningTurns.drop(key, note.noteID);
+          }
+          return taken;
+        });
+        if (undone) {
+          send({ kind: "turn.limit", scope: limit.scope, retryAt: limit.retryAt });
+          return;
+        }
+      }
+      start();
       const usage = answer.usage.map((metered) => ({ turnID: accepted.turnID, kind: "turn" as const, modelID: model.modelID, ...metered }));
       const exchange = { question: since.question, answer: "" };
       let titleHold: number | undefined;

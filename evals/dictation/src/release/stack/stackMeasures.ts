@@ -72,24 +72,31 @@ export interface ColdSettings {
   maxFallbackRate: number;
 }
 
-export function summarizeStarts(samples: StartTimes[], settings: ColdSettings) {
+/*
+ * A planned start with no sample threw before it ended; it counts against
+ * the fallback limit like a fallback to a clip. An accepted start over a
+ * budget fails the run.
+ */
+export function summarizeStarts(samples: StartTimes[], planned: number, settings: ColdSettings) {
   const accepted = samples.filter((sample) => !sample.fellBack);
   const captureToAccept = accepted.flatMap((sample) => sample.captureToAcceptMs ?? []);
   const putToAccept = accepted.flatMap((sample) => sample.putToAcceptMs ?? []);
   const fallbacks = samples.filter((sample) => sample.fellBack).length;
+  const failed = Math.max(0, planned - samples.length);
   let fallbackRate: number | null = null;
-  if (samples.length > 0) {
-    fallbackRate = fallbacks / samples.length;
+  if (planned > 0) {
+    fallbackRate = (fallbacks + failed) / planned;
   }
   const overBudget = accepted.filter((sample) => (sample.putToAcceptMs ?? 0) > settings.putToAcceptMaxMs || (sample.captureToAcceptMs ?? 0) > settings.captureToAcceptMaxMs).length;
   return {
     starts: samples.length,
+    failed,
     fallbacks,
     fallbackRate,
     acceptedOverBudget: overBudget,
     captureToAccept: { p50: percentile(captureToAccept, 0.5), p95: percentile(captureToAccept, 0.95), max: percentile(captureToAccept, 1) },
     putToAccept: { p50: percentile(putToAccept, 0.5), p95: percentile(putToAccept, 0.95), max: percentile(putToAccept, 1) },
     unconfirmed: samples.filter((sample) => sample.confirmed === false).length,
-    passes: fallbackRate !== null && fallbackRate <= settings.maxFallbackRate,
+    passes: fallbackRate !== null && fallbackRate <= settings.maxFallbackRate && overBudget === 0,
   };
 }

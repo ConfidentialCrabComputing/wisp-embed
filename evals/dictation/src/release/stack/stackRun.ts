@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 import type { Browser } from "playwright";
@@ -32,7 +33,7 @@ export interface OpenedStack {
   close: () => Promise<void>;
 }
 
-const pageSource = new URL("./page.ts", import.meta.url).pathname;
+const pageSource = fileURLToPath(new URL("./page.ts", import.meta.url));
 
 async function pageBundle(): Promise<string> {
   const result = await build({ entryPoints: [pageSource], bundle: true, format: "esm", platform: "browser", target: "chrome120", write: false, logLevel: "silent" });
@@ -102,6 +103,7 @@ export async function openStack(proxy: StackProxy): Promise<OpenedStack> {
         await tab.goto(page.origin);
         await tab.waitForFunction(() => typeof window.runDictation === "function");
         const running = tab.evaluate(async (argument) => window.runDictation(argument), { ...run, serviceURL: service.url, assistantID: assistant.assistantID });
+        running.catch(() => undefined);
         let timer: NodeJS.Timeout | undefined;
         const late = new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new Error(`The dictation did not end within ${timeoutMs} ms`)), timeoutMs);

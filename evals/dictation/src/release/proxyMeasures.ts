@@ -82,6 +82,44 @@ export function scoreLong(fixture: LongFixture, text: string, windowMs: number):
 }
 
 /*
+ * Applies the preregistered limits of long dictations to each sample: a done
+ * outcome, the whole text and every window under the language's limit, at
+ * most the allowed gap above the short clips of the same language, and the
+ * final line in time after the end of the audio.
+ */
+export function judgeLong(samples: LongSample[], settings: ReleasePreregistration["long"], shortRates: Map<string, number>): { passes: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  for (const sample of samples) {
+    const name = `${sample.language}: ${sample.metric.toUpperCase()}`;
+    let limit = settings.maxErrorRate;
+    if (sample.language === "ru") {
+      limit = settings.russianMaxRate;
+    }
+    if (sample.outcome.kind !== "done") {
+      reasons.push(`${sample.language}: outcome ${sample.outcome.kind}`);
+    }
+    if (sample.errorRate === null || sample.errorRate > limit) {
+      reasons.push(`${name} ${sample.errorRate} above ${limit}`);
+    }
+    const worst = Math.max(...sample.windows.map((window) => window.errorRate ?? 0));
+    if (worst > limit) {
+      reasons.push(`${name} ${worst} in a window, above ${limit}`);
+    }
+    const short = shortRates.get(sample.language);
+    if (short === undefined) {
+      reasons.push(`${sample.language}: no short-clip rate to compare`);
+    }
+    if (short !== undefined && sample.errorRate !== null && sample.errorRate - short > settings.maxGapVsShortClips) {
+      reasons.push(`${name} ${sample.errorRate} more than ${settings.maxGapVsShortClips} above the short clips (${short})`);
+    }
+    if (sample.endToFinalMs === null || sample.endToFinalMs > settings.endToDoneMaxMs) {
+      reasons.push(`${sample.language}: final line ${sample.endToFinalMs} ms after the end, above ${settings.endToDoneMaxMs} ms`);
+    }
+  }
+  return { passes: samples.length > 0 && reasons.length === 0, reasons };
+}
+
+/*
  * Streams one long fixture through wisp-proxy in real time, in 200 ms chunks
  * padded like the SDK's, and scores the final text globally and per window.
  * A failure before the socket opened (502, 503 or 504 with no delta) is

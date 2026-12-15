@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PageOutcome } from "../../src/release/stack/page.js";
 import { startTimes, summarizeStarts, wavFile } from "../../src/release/stack/stackMeasures.js";
+import type { StartTimes } from "../../src/release/stack/stackMeasures.js";
 
 function outcome(marks: PageOutcome["marks"], result: unknown = { kind: "text", text: "hi", confirmed: true }): PageOutcome {
   return { marks, partialChanges: 1, partialBytes: 2, lastPartialAt: null, result, finalState: "idle" };
@@ -31,8 +32,16 @@ describe("stack measures", () => {
     const fast = { captureAt: 0, putSentAt: 10, acceptedAt: 800, captureToAcceptMs: 800, putToAcceptMs: 790, fellBack: false, resultKind: "text", confirmed: true, reason: null };
     const slow = { ...fast, captureToAcceptMs: 5200, putToAcceptMs: 3100 };
     const fallback = { ...fast, acceptedAt: null, captureToAcceptMs: null, putToAcceptMs: null, fellBack: true, confirmed: false };
-    const summary = summarizeStarts([fast, slow, fallback, fast, fast, fast, fast, fast, fast, fast], settings);
-    expect(summary).toMatchObject({ starts: 10, fallbacks: 1, fallbackRate: 0.1, acceptedOverBudget: 1, unconfirmed: 1, passes: true, captureToAccept: { p50: 800, max: 5200 } });
-    expect(summarizeStarts([], settings)).toMatchObject({ fallbackRate: null, passes: false, putToAccept: { p50: null } });
+    const summary = summarizeStarts([fast, slow, fallback, fast, fast, fast, fast, fast, fast, fast], 10, settings);
+    expect(summary).toMatchObject({ starts: 10, fallbacks: 1, fallbackRate: 0.1, acceptedOverBudget: 1, unconfirmed: 1, passes: false, captureToAccept: { p50: 800, max: 5200 } });
+    expect(summarizeStarts([fast, fast, fallback, fast, fast, fast, fast, fast, fast, fast], 10, settings)).toMatchObject({ acceptedOverBudget: 0, fallbackRate: 0.1, passes: true });
+    expect(summarizeStarts([], 0, settings)).toMatchObject({ fallbackRate: null, passes: false, putToAccept: { p50: null } });
+  });
+
+  it("counts a start that threw against the fallback limit", () => {
+    const fast: StartTimes = { captureAt: 0, putSentAt: 1, acceptedAt: 900, captureToAcceptMs: 900, putToAcceptMs: 899, fellBack: false, resultKind: "text", confirmed: true, reason: null };
+    const summary = summarizeStarts([fast, fast, fast, fast, fast], 30, settings);
+    expect(summary).toMatchObject({ starts: 5, failed: 25, fallbacks: 0, passes: false });
+    expect(summary.fallbackRate).toBeCloseTo(25 / 30);
   });
 });

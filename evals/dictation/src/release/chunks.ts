@@ -122,7 +122,11 @@ export function judgeChunks(release: ReleasePreregistration, summaries: Map<numb
     if (rate > limit) {
       reasons.push(`${language}: ${metric} ${(rate * 100).toFixed(1)}% above ${(limit * 100).toFixed(0)}%`);
     }
-    if (other !== null && other !== undefined && rate - other > release.chunks.maxGapVs250) {
+    if (other === null || other === undefined) {
+      reasons.push(`${language}: no ${metric} at ${comparator} ms`);
+      continue;
+    }
+    if (rate - other > release.chunks.maxGapVs250) {
       reasons.push(`${language}: ${((rate - other) * 100).toFixed(1)} points above ${comparator} ms`);
     }
   }
@@ -132,6 +136,9 @@ export function judgeChunks(release: ReleasePreregistration, summaries: Map<numb
   }
   if (mine.failures.count > release.chunks.maxFailures) {
     reasons.push(`${mine.failures.count} failures of ${planned}`);
+  }
+  if (theirs.failures.count > release.chunks.maxFailures) {
+    reasons.push(`${theirs.failures.count} failures of ${planned} at ${comparator} ms`);
   }
   return { chunkMs: candidate ?? 0, passes: reasons.length === 0, reasons };
 }

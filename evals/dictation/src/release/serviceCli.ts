@@ -3,9 +3,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { checkedLabel } from "../cli.js";
+import { worktreeDirty } from "../realtime/runtime.js";
 import { memoryMarkdown, runMemory } from "./memory.js";
 import { loadReleasePreregistration } from "./preregistration.js";
 import { releaseManifest, reserveResultDirectory, writeResults } from "./releaseResults.js";
+import { dirtyHarnessMessage, flagCount } from "./results.js";
 import { runToken, tokenMarkdown } from "./token.js";
 
 const usage = `Usage:
@@ -21,11 +23,16 @@ function labelOf(value: string | undefined, prefix: string): string {
 export async function main(argv: string[], print: (text: string) => void): Promise<number> {
   const [command, ...rest] = argv;
   const { values } = parseArgs({ args: rest, options: { label: { type: "string" }, ramps: { type: "string" }, repeats: { type: "string" } } });
+  if (worktreeDirty(packageRoot)) {
+    throw new Error(dirtyHarnessMessage);
+  }
+  const rampsFlag = values.ramps?.split(",").map((ramp) => flagCount(ramp, "ramps", 0) ?? 0);
+  const repeatsFlag = flagCount(values.repeats, "repeats");
   const { preregistration: rules, hash: sha256 } = loadReleasePreregistration(packageRoot);
   const startedAt = new Date();
   if (command === "memory") {
-    const ramps = values.ramps?.split(",").map(Number) ?? rules.memory.ramps;
-    const repeats = Number(values.repeats ?? rules.memory.repeats);
+    const ramps = rampsFlag ?? rules.memory.ramps;
+    const repeats = repeatsFlag ?? rules.memory.repeats;
     const preregistered = values.ramps === undefined && values.repeats === undefined;
     const label = labelOf(values.label, "release-memory");
     const directory = reserveResultDirectory(path.join(packageRoot, "results"), label);

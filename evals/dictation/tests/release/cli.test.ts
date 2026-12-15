@@ -1,11 +1,14 @@
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { judgeChunks } from "../../src/release/chunks.js";
 import { main } from "../../src/release/cli.js";
+import { loadReleasePreregistration } from "../../src/release/preregistration.js";
+import type { RealtimeSummary } from "../../src/realtime/summary.js";
 import type { ReleaseContext } from "../../src/release/cli.js";
 import { fakeConnection, fakeSocket, instantClock } from "../realtime/helpers/fakeRealtime.js";
 
@@ -71,6 +74,10 @@ describe("the release CLI", () => {
     mkdirSync(path.join(taken.resultsRoot, "same"));
     expect(await main(["chunks", "--label", "same"], taken)).toBe(2);
     expect(taken.printed[0]).toContain("already exists");
+    const badMinutes = context(proxyEnv("https://proxy.test"));
+    expect(await main(["soak-proxy", "--label", "bad", "--minutes", "1o"], badMinutes)).toBe(2);
+    expect(badMinutes.printed[0]).toContain("--minutes must be a positive number");
+    expect(existsSync(path.join(badMinutes.resultsRoot, "bad"))).toBe(false);
   });
 
   it("compares 200 and 250 ms chunks clip by clip and writes a verdict", async () => {
@@ -82,6 +89,15 @@ describe("the release CLI", () => {
     expect(summary.planned).toBeGreaterThan(0);
     expect(readFileSync(path.join(directory, "samples-200.jsonl"), "utf8").split("\n").length).toBe(readFileSync(path.join(directory, "samples-250.jsonl"), "utf8").split("\n").length);
     expect(readFileSync(path.join(directory, "summary.md"), "utf8")).toContain("| 200 ms |");
+    const recorded = JSON.parse(readFileSync(path.join(directory, "summary.json"), "utf8")) as { summaries: Record<string, RealtimeSummary> };
+    const candidate = recorded.summaries["200"] as RealtimeSummary;
+    const comparator = recorded.summaries["250"] as RealtimeSummary;
+    const { preregistration } = loadReleasePreregistration(packageRoot);
+    const noBaseline = judgeChunks(preregistration, new Map([[200, candidate], [250, { ...comparator, languages: {} }]]), summary.planned);
+    expect(noBaseline.passes).toBe(false);
+    expect(noBaseline.reasons).toContain("en: no WER at 250 ms");
+    const failingBaseline = judgeChunks(preregistration, new Map([[200, candidate], [250, { ...comparator, failures: { ...comparator.failures, count: summary.planned } }]]), summary.planned);
+    expect(failingBaseline.reasons).toContain(`${summary.planned} failures of ${summary.planned} at 250 ms`);
   });
 
   it("streams long fixtures through the proxy, one at a time or all at once", async () => {

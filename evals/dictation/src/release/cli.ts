@@ -14,9 +14,9 @@ import { classifyTinfoilError, connectTinfoil } from "../realtime/tinfoil.js";
 import { runChunkComparison, summarizeChunks } from "./chunks.js";
 import { buildLongFixture } from "./longFixture.js";
 import type { LongFixture } from "./longFixture.js";
-import { measureBurst, measureLong, measurePause, measureSoak } from "./proxyMeasures.js";
+import { judgeLong, measureBurst, measureLong, measurePause, measureSoak, releaseChunkMs } from "./proxyMeasures.js";
 import type { ProxyTarget } from "./proxyStream.js";
-import { append, close, open, percentText, verdictText } from "./results.js";
+import { append, close, flagMinutes, open, percentText, verdictText } from "./results.js";
 
 export interface ReleaseContext {
   env: NodeJS.ProcessEnv;
@@ -52,8 +52,8 @@ async function chunks(argv: string[], context: ReleaseContext): Promise<number> 
   const base = loadManifest(baseDirectory);
   const opened = open("chunks", values.label, context, { route: "tinfoil direct" });
   const connection = await context.connect(apiKey, opened.preregistration.model, opened.preregistration.routerRepo);
-  writeFileSync(path.join(opened.directory, "verification.json"), JSON.stringify({ verification: connection.verification, verifyMs: Math.round(connection.verifyMs) }, null, 2) + "\n");
   try {
+    writeFileSync(path.join(opened.directory, "verification.json"), JSON.stringify({ verification: connection.verification, verifyMs: Math.round(connection.verifyMs) }, null, 2) + "\n");
     const runs = await runChunkComparison({
       base,
       baseDirectory,
@@ -79,6 +79,21 @@ async function chunks(argv: string[], context: ReleaseContext): Promise<number> 
     await connection.close();
   }
   return 0;
+}
+
+function shortClipRates(resultsRoot: string, label: string): Map<string, number> {
+  const rates = new Map<string, number>();
+  const file = path.join(resultsRoot, checkedLabel(label), "summary.json");
+  if (!existsSync(file)) {
+    return rates;
+  }
+  const summary = JSON.parse(readFileSync(file, "utf8")) as { summaries?: Record<string, { languages: Record<string, { mean: number | null }> }> };
+  for (const [language, scored] of Object.entries(summary.summaries?.[String(releaseChunkMs)]?.languages ?? {})) {
+    if (scored.mean !== null) {
+      rates.set(language, scored.mean);
+    }
+  }
+  return rates;
 }
 
 function shortClipReferences(resultsRoot: string, label: string): Map<string, string> {
@@ -143,12 +158,13 @@ async function long(argv: string[], context: ReleaseContext): Promise<number> {
   if (values.parallel) {
     title = `${title} (${fixtures.length} at once)`;
   }
-  const lines = [title, "", "Looped synthetic clips: a soak test, not independent long-form accuracy.", "", "| Language | Audio | Reference | Outcome | Rate | Worst window | Final after end | Deltas | Headers / first delta before request end |", "|---|---|---|---|---|---|---|---|---|"];
+  const verdict = judgeLong(samples, settings, shortClipRates(context.resultsRoot, values.short));
+  const lines = [title, "", "Looped synthetic clips: a soak test, not independent long-form accuracy.", "", `Verdict: ${verdictText(verdict.passes)}`, ...verdict.reasons.map((reason) => `- ${reason}`), "", "| Language | Audio | Reference | Outcome | Rate | Worst window | Final after end | Deltas | Headers / first delta before request end |", "|---|---|---|---|---|---|---|---|---|"];
   for (const sample of samples) {
     const worst = Math.max(...sample.windows.map((window) => window.errorRate ?? 0));
     lines.push(`| ${sample.language} | ${(sample.durationMs / 60_000).toFixed(1)} min | ${sample.referenceBytes} B | ${sample.outcome.kind} | ${sample.metric.toUpperCase()} ${percentText(sample.errorRate)} | ${percentText(worst)} | ${sample.endToFinalMs} ms | ${sample.deltas} | ${sample.headersBeforeRequestEnd} / ${sample.firstDeltaBeforeRequestEnd} |`);
   }
-  close(opened, { samples }, lines.join("\n") + "\n", context);
+  close(opened, { verdict, samples }, lines.join("\n") + "\n", context);
   return 0;
 }
 
@@ -196,9 +212,10 @@ async function gateway(argv: string[], context: ReleaseContext): Promise<number>
 
 async function soakProxy(argv: string[], context: ReleaseContext): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { label: { type: "string" }, minutes: { type: "string" } }, strict: true });
+  const minutesFlag = flagMinutes(values.minutes);
   const target = proxyTarget(context.env, "voxtral-mini-4b-realtime");
   const opened = open("soak-proxy", values.label, context, { route: "wisp-proxy", proxyHost: new URL(target.url).host });
-  const minutes = Number(values.minutes ?? opened.preregistration.fullStack.soakMinutes);
+  const minutes = minutesFlag ?? opened.preregistration.fullStack.soakMinutes;
   const baseDirectory = path.join(context.packageRoot, "data");
   const clips = loadManifest(baseDirectory).clips.filter((clip) => clip.language === "en").sort((left, right) => left.clipID.localeCompare(right.clipID));
   const pcm = await Promise.all(clips.map((clip) => context.decode(path.join(baseDirectory, clip.file))));

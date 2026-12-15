@@ -149,23 +149,29 @@ function startMeasuredService(config: ServiceConfig): Promise<MeasuredService> {
     execArgv: ["--expose-gc", "--import", "tsx", "--import", childPreload],
     stdio: ["ignore", "ignore", "inherit", "ipc"],
   });
-  const waiting: ((memory: ChildMemory) => void)[] = [];
+  const waiting: { answer: (memory: ChildMemory) => void; fail: (error: Error) => void }[] = [];
   return new Promise((resolve, reject) => {
-    child.once("exit", (code) => reject(new Error(`The measured service exited with ${code}`)));
+    child.once("exit", (code) => {
+      const error = new Error(`The measured service exited with ${code}`);
+      reject(error);
+      for (const pending of waiting.splice(0)) {
+        pending.fail(error);
+      }
+    });
     child.on("message", (message: { url?: string; memory?: ChildMemory }) => {
       if (message.url) {
         resolve({
           url: message.url,
           measure: () =>
-            new Promise((answer) => {
-              waiting.push(answer);
+            new Promise((answer, fail) => {
+              waiting.push({ answer, fail });
               child.send("measure");
             }),
           kill: () => child.kill("SIGKILL"),
         });
       }
       if (message.memory) {
-        waiting.shift()?.(message.memory);
+        waiting.shift()?.answer(message.memory);
       }
     });
   });
@@ -207,8 +213,11 @@ function watch(unit: Unit, dictationID: string, acceptanceID: string): Watch {
         state.terminal = `failed ${parsed.reason ?? ""}`;
       }
     }
+    state.terminal ??= "streamEnded";
   };
-  void read().catch(() => undefined);
+  void read().catch(() => {
+    state.terminal ??= "streamError";
+  });
   return state;
 }
 
@@ -353,12 +362,12 @@ async function runRamp(service: MeasuredService, processes: ChildProcess[], hold
       tally(failedBeforeMeasure, dictation.watch.terminal);
     }
   }
+  const stillHolding = live.filter((dictation) => dictation.watch.terminal === undefined).length;
   await pool(live.length + kept.length, unitConcurrency, async (index) => {
     const dictation = [...live, ...kept][index] as Dictation;
     await remove(dictation.unit, dictation.dictationID);
   });
   await pause(settleMs);
-  const stillHolding = live.filter((dictation) => dictation.watch.terminal === undefined).length;
   const complete = kept.length === ramp && live.length === ramp && stillHolding >= ramp * (1 - maxLostShare);
   const chunkStatuses: Record<string, number> = {};
   for (const [status, count] of [...Object.entries(flowing.statuses), ...Object.entries(held.statuses)]) {

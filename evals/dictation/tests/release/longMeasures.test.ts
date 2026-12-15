@@ -3,7 +3,8 @@ import type { Clip } from "../../src/dataset.js";
 import { alignErrors, windowRates } from "../../src/release/alignment.js";
 import { buildLongFixture, chosenReference, windowBoundaries } from "../../src/release/longFixture.js";
 import { burst, pacedStream, paddedChunks } from "../../src/release/pacing.js";
-import { retriable, scoreLong, summarizeStream } from "../../src/release/proxyMeasures.js";
+import { judgeLong, retriable, scoreLong, summarizeStream } from "../../src/release/proxyMeasures.js";
+import type { LongSample } from "../../src/release/proxyMeasures.js";
 import type { ProxyStreamResult } from "../../src/release/proxyStream.js";
 
 function clip(clipID: string, language: Clip["language"], reference: string): Clip {
@@ -94,6 +95,22 @@ describe("stream summaries", () => {
     const result: ProxyStreamResult = { outcome: { kind: "network", message: "x" }, text: "", deltas: [{ at: 900, length: 2 }], timings };
     expect(summarizeStream(result, 3.4)).toMatchObject({ headersBeforeRequestEnd: true, firstDeltaBeforeRequestEnd: true, endToFinalMs: 400, maxLagMs: 3, deltas: 1 });
     expect(summarizeStream({ ...result, timings: { ...timings, finalLineAt: null } }, 0).endToFinalMs).toBeNull();
+  });
+
+  it("judges long dictations against every preregistered limit", () => {
+    const settings = { languages: ["en", "ru"], targetReferenceBytes: 1, silenceBetweenClipsMs: 0, windowMs: 1, maxErrorRate: 0.2, russianMaxRate: 0.15, maxGapVsShortClips: 0.05, endToDoneMaxMs: 3000, retryBeforeSocket: 1, parallel: 2 };
+    const good: LongSample = { outcome: { kind: "done", text: "x", model: "m", provider: "tinfoil", upstreamModel: "m", router: { repo: "r", tag: "t", digest: "d" }, usage: { seconds: 1, cost: 0.002 } }, deltas: 1, timings, headersBeforeRequestEnd: true, firstDeltaBeforeRequestEnd: true, endToFinalMs: 600, maxLagMs: 0, language: "en", attempt: 1, fixtureSha256: "s", durationMs: 1, referenceBytes: 1, textBytes: 1, metric: "wer", errorRate: 0.08, errors: 8, referenceLength: 100, windows: [{ start: 0, end: 100, errors: 8, units: 100, errorRate: 0.08 }] };
+    const shortRates = new Map([["en", 0.05], ["ru", 0.04]]);
+    expect(judgeLong([good], settings, shortRates)).toEqual({ passes: true, reasons: [] });
+    const russian = { ...good, language: "ru", errorRate: 0.16 };
+    const badWindow = { ...good, windows: [{ start: 0, end: 50, errors: 15, units: 50, errorRate: 0.3 }] };
+    const drifted = { ...good, errorRate: 0.11 };
+    const late: LongSample = { ...good, outcome: { kind: "network", message: "reset" }, endToFinalMs: null };
+    const verdict = judgeLong([russian, badWindow, drifted, late], settings, shortRates);
+    expect(verdict.passes).toBe(false);
+    expect(verdict.reasons).toEqual(["ru: WER 0.16 above 0.15", "ru: WER 0.16 more than 0.05 above the short clips (0.04)", "en: WER 0.3 in a window, above 0.2", "en: WER 0.11 more than 0.05 above the short clips (0.05)", "en: outcome network", "en: final line null ms after the end, above 3000 ms"]);
+    expect(judgeLong([good], settings, new Map()).reasons).toEqual(["en: no short-clip rate to compare"]);
+    expect(judgeLong([], settings, shortRates).passes).toBe(false);
   });
 
   it("retries only a refusal before any socket", () => {

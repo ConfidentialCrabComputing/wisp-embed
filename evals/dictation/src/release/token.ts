@@ -139,7 +139,8 @@ export async function runToken(rules: ReleaseRules): Promise<TokenSummary> {
     const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt"]);
     const cases = [await measureCase(stack, "longest", longest, key), await measureCase(stack, "short", { endUserID: "end-user-7c1e", promptVariables: { [variableName]: "pro" } }, key)];
     const bandwidth = Object.fromEntries(cases.map((each) => [each.name, bandwidthOf(each.sealedFrameBytes, rules.token.chunksPerSecond, rules.token.catchUpInFlight, chunkBytes)]));
-    const underSmallUpload = cases.every((each) => each.httpBodyBytes.every((bytes) => bytes <= rules.token.smallUploadBytes));
+    const boundary = Math.min(rules.token.smallUploadBytes, smallUploadBytes);
+    const underSmallUpload = cases.every((each) => each.httpBodyBytes.every((bytes) => bytes <= boundary));
     const matchesSDK = cases.every((each) => each.sealedFrameBytes === each.sizes.frameBytes && each.httpBodyBytes.length === 1 && each.httpBodyBytes[0] === each.sizes.frameBytes);
     const accepted = cases.every((each) => each.chunkStatus === 204 && each.outerStatuses.every((status) => status === 200));
     const capsHold = Object.values(overCapStatuses).every((status) => status === 400);

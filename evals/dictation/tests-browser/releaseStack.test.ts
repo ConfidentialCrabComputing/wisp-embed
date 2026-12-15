@@ -52,6 +52,6 @@ describe("the full-stack measures, against the service's fake wisp-proxy", () =>
     expect(await main(["cold", "--label", "cold", "--starts", "2"], cli)).toBe(0);
     expect(summary(cli, "cold")).toMatchObject({ starts: 2, fallbacks: 0 });
     expect(await main(["long-stack", "--label", "long", "--minutes", "0.15"], cli)).toBe(0);
-    expect(summary(cli, "long")).toMatchObject({ stoppedByUser: true, times: { resultKind: "text" } });
+    expect(summary(cli, "long")).toMatchObject({ stoppedByEndUser: true, times: { resultKind: "text" } });
   }, 240_000);
 });

@@ -28,7 +28,14 @@ export function createHoldingRealtime(deltas: string[]): HoldingRealtime {
       state.calls += 1;
       response.writeHead(200, { "content-type": "application/x-ndjson" });
       response.flushHeaders();
-      const timer = setTimeout(() => response.write(deltas.map((delta) => line({ type: "delta", delta })).join("")), deltaDelayMs);
+      let deltasSent = false;
+      const sendDeltas = () => {
+        if (!deltasSent) {
+          deltasSent = true;
+          response.write(deltas.map((delta) => line({ type: "delta", delta })).join(""));
+        }
+      };
+      const timer = setTimeout(sendDeltas, deltaDelayMs);
       response.on("close", () => clearTimeout(timer));
       if (state.mode === "hold") {
         return;
@@ -38,6 +45,8 @@ export function createHoldingRealtime(deltas: string[]): HoldingRealtime {
         bytes += part.length;
       });
       incoming.on("end", () => {
+        clearTimeout(timer);
+        sendDeltas();
         const usage = { seconds: bytes / 32_000, cost: 0.002 };
         response.end(line({ type: "done", text: deltas.join(""), model, provider: "tinfoil", upstreamModel: model, router, usage }));
       });

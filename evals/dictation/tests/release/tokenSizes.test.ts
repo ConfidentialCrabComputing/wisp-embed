@@ -36,8 +36,8 @@ describe("the longest legal Session Token inputs", () => {
   });
 
   it("makes IDs of 256 characters that JSON escapes to 6 bytes each", () => {
-    const id = longestExternalID();
-    expect([...id]).toHaveLength(256);
-    expect(JSON.stringify(id)).toHaveLength(256 * 6 + 2);
+    const externalID = longestExternalID();
+    expect([...externalID]).toHaveLength(256);
+    expect(JSON.stringify(externalID)).toHaveLength(256 * 6 + 2);
   });
 });

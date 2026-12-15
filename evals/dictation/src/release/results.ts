@@ -13,6 +13,8 @@ export interface ResultsContext {
   dirty: (directory: string) => boolean;
 }
 
+export const dirtyHarnessMessage = "Commit the harness first: a run records the commit it was made from";
+
 export function verdictText(passes: boolean): string {
   if (passes) {
     return "passes";
@@ -27,6 +29,28 @@ export function percentText(rate: number | null | undefined): string {
   return `${(rate * 100).toFixed(1)}%`;
 }
 
+export function flagMinutes(value: string | undefined): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    throw new Error(`--minutes must be a positive number, not ${value}`);
+  }
+  return parsed;
+}
+
+export function flagCount(value: string | undefined, flag: string, minimum = 1): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < minimum) {
+    throw new Error(`--${flag} must be an integer of at least ${minimum}, not ${value}`);
+  }
+  return parsed;
+}
+
 export interface Opened {
   directory: string;
   preregistration: ReleasePreregistration;
@@ -35,7 +59,7 @@ export interface Opened {
 
 export function open(command: string, label: string | undefined, context: ResultsContext, extra: Record<string, unknown>): Opened {
   if (context.dirty(context.packageRoot)) {
-    throw new Error("Commit the harness first: a run records the commit it was made from");
+    throw new Error(dirtyHarnessMessage);
   }
   const { preregistration, hash } = loadReleasePreregistration(context.packageRoot);
   const name = checkedLabel(label ?? `release-${command}-${new Date().toISOString().slice(0, 19).replaceAll(":", "")}`);

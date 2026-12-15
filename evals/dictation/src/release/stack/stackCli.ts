@@ -10,7 +10,7 @@ import { decodeToPcm, pcmBytesPerSecond } from "../../realtime/pcm.js";
 import { worktreeDirty } from "../../realtime/runtime.js";
 import { buildLongFixture } from "../longFixture.js";
 import type { ResultsContext } from "../results.js";
-import { append, close, open, percentText, verdictText } from "../results.js";
+import { append, close, flagCount, flagMinutes, open, percentText, verdictText } from "../results.js";
 import type { PageOutcome } from "./page.js";
 import { startTimes, summarizeStarts, wavFile } from "./stackMeasures.js";
 import type { OpenedStack, StackProxy } from "./stackRun.js";
@@ -98,9 +98,10 @@ async function smoke(argv: string[], context: StackContext): Promise<number> {
 
 async function cold(argv: string[], context: StackContext): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { label: { type: "string" }, starts: { type: "string" } }, strict: true });
+  const startsFlag = flagCount(values.starts, "starts");
   const opened = open("stack-cold", values.label, context, { route: "SDK → local service → wisp-proxy", note: "opportunistic cold starts: wisp-proxy's router cache is not reset" });
   const settings = opened.preregistration.coldStart;
-  const starts = Number(values.starts ?? settings.starts);
+  const starts = startsFlag ?? settings.starts;
   const { pcm } = await englishClips(context);
   const samples = await withStack(context, async (stack) => {
     const browser = await stack.launch(writeWav(sparseSpeech(pcm.slice(0, 1), 12)));
@@ -127,13 +128,13 @@ async function cold(argv: string[], context: StackContext): Promise<number> {
     }
     return collected;
   });
-  const summary = summarizeStarts(samples, settings);
+  const summary = summarizeStarts(samples, starts, settings);
   const lines = [
     "# Cold starts through the full stack",
     "",
     "Opportunistic: wisp-proxy's router cache and attestation are not reset between starts.",
     "",
-    `- Starts: ${summary.starts} of ${starts}, fallbacks to clip: ${summary.fallbacks} (${percentText(summary.fallbackRate)}), limit ${(settings.maxFallbackRate * 100).toFixed(0)}%: ${verdictText(summary.passes)}`,
+    `- Starts: ${summary.starts} of ${starts}, failed: ${summary.failed}, fallbacks to clip: ${summary.fallbacks}, failed or fallen back: ${percentText(summary.fallbackRate)}, limit ${(settings.maxFallbackRate * 100).toFixed(0)}%: ${verdictText(summary.passes)}`,
     `- Capture to acceptance: p50 ${summary.captureToAccept.p50} ms, p95 ${summary.captureToAccept.p95} ms, max ${summary.captureToAccept.max} ms (budget ${settings.captureToAcceptMaxMs} ms)`,
     `- Start PUT to acceptance: p50 ${summary.putToAccept.p50} ms, p95 ${summary.putToAccept.p95} ms, max ${summary.putToAccept.max} ms (budget ${settings.putToAcceptMaxMs} ms)`,
     `- Accepted but over a budget: ${summary.acceptedOverBudget}; results not confirmed: ${summary.unconfirmed}`,
@@ -144,13 +145,14 @@ async function cold(argv: string[], context: StackContext): Promise<number> {
 
 async function longRun(command: "long-stack" | "soak", argv: string[], context: StackContext): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { label: { type: "string" }, minutes: { type: "string" } }, strict: true });
+  const minutesFlag = flagMinutes(values.minutes);
   const opened = open(`stack-${command}`, values.label, context, { route: "SDK → local service → wisp-proxy" });
   const settings = opened.preregistration.fullStack;
   let minutes = settings.longMinutes;
   if (command === "soak") {
     minutes = settings.soakMinutes;
   }
-  minutes = Number(values.minutes ?? minutes);
+  minutes = minutesFlag ?? minutes;
   const { clips, pcm } = await englishClips(context);
   let microphone: Buffer;
   if (command === "soak") {
@@ -173,7 +175,7 @@ async function longRun(command: "long-stack" | "soak", argv: string[], context: 
   if (times.captureAt !== null) {
     capturedMinutes = Math.round((((stopAt ?? endAt ?? times.captureAt) - times.captureAt) / 60_000) * 100) / 100;
   }
-  const record = { utc: { startedAt, endedAt: new Date().toISOString() }, plannedMinutes: minutes, capturedMinutes, stoppedByUser: stopAt !== null, handshakes: handshakeCount, sessionTokensMinted: mints, times, partialChanges: outcome.partialChanges, partialBytes: outcome.partialBytes, outcome };
+  const record = { utc: { startedAt, endedAt: new Date().toISOString() }, plannedMinutes: minutes, capturedMinutes, stoppedByEndUser: stopAt !== null, handshakes: handshakeCount, sessionTokensMinted: mints, times, partialChanges: outcome.partialChanges, partialBytes: outcome.partialBytes, outcome };
   append(opened.directory, "samples.jsonl", record);
   const lines = [
     `# ${minutes}-minute dictation through the full stack (${command})`,
@@ -181,7 +183,7 @@ async function longRun(command: "long-stack" | "soak", argv: string[], context: 
     `UTC window: ${record.utc.startedAt} to ${record.utc.endedAt}`,
     "",
     `- Outcome: ${outcomeLine(outcome)}`,
-    `- Captured: ${capturedMinutes} min; stopped by the End User: ${record.stoppedByUser}`,
+    `- Captured: ${capturedMinutes} min; stopped by the End User: ${record.stoppedByEndUser}`,
     `- Acceptance ${times.captureToAcceptMs} ms after capture; partial text changed ${outcome.partialChanges} times, last ${outcome.partialBytes} bytes`,
     `- Channel handshakes during the run: ${handshakeCount}; Session Tokens minted: ${mints}`,
   ];

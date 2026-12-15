@@ -105,4 +105,25 @@ describe("streamToProxy", () => {
     expect(result.outcome.kind).toBe("done");
     expect(result.timings.drains).toBeGreaterThan(0);
   });
+
+  it("leaves no drain listener behind after many drains", async () => {
+    const warnings: string[] = [];
+    const onWarning = (warning: Error) => warnings.push(warning.name);
+    process.on("warning", onWarning);
+    const url = await serve((request, response) => {
+      request.on("data", () => {
+        request.pause();
+        setTimeout(() => request.resume(), 5);
+      });
+      request.on("end", () => {
+        response.writeHead(200);
+        response.end(`${JSON.stringify(done)}\n`);
+      });
+    });
+    const result = await streamToProxy({ url, authorization: "Bearer x", model: "m" }, chunks(200, 64_000), () => performance.now());
+    await new Promise((resolve) => setImmediate(resolve));
+    process.off("warning", onWarning);
+    expect(result.timings.drains).toBeGreaterThan(10);
+    expect(warnings).not.toContain("MaxListenersExceededWarning");
+  });
 });

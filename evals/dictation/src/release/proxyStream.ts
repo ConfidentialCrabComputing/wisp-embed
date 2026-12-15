@@ -72,6 +72,18 @@ function openRequest(target: ProxyTarget, signal: AbortSignal): ClientRequest {
   return send(url, { method: "POST", headers: { "x-wisp-proxy-auth": target.authorization, "content-type": "application/octet-stream", accept: "application/x-ndjson" }, signal });
 }
 
+function writable(request: ClientRequest): Promise<void> {
+  return new Promise((resolve) => {
+    const settle = () => {
+      request.off("drain", settle);
+      request.off("close", settle);
+      resolve();
+    };
+    request.on("drain", settle);
+    request.on("close", settle);
+  });
+}
+
 /*
  * Streams PCM chunks to wisp-proxy's realtime route in one POST and reads its
  * NDJSON answer at the same time. It waits for drain whenever a write is
@@ -158,13 +170,7 @@ export async function streamToProxy(target: ProxyTarget, chunks: AsyncIterable<B
     if (!request.write(chunk)) {
       timings.drains += 1;
       const waitStarted = now();
-      await Promise.race([
-        answered,
-        new Promise<void>((resolve) => {
-          request.once("drain", resolve);
-          request.once("close", resolve);
-        }),
-      ]);
+      await Promise.race([answered, writable(request)]);
       timings.maxWriteWaitMs = Math.max(timings.maxWriteWaitMs, now() - waitStarted);
     }
   }

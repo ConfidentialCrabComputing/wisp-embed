@@ -29,6 +29,17 @@ td.number {
 .state-failed {
   color: #d6332f;
 }
+.state-empty {
+  color: #7a4a0c;
+}
+.state-note {
+  color: #6b6965;
+  display: block;
+  font-size: 12px;
+}
+.mobile-label {
+  display: none;
+}
 .upload-list {
   display: grid;
   gap: 6px;

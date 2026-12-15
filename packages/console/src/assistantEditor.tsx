@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CopyID } from "./copyID.js";
 import { RefreshButton } from "./refresh.js";
 import { emptyTool, promptVariables } from "./assistantForm.js";
 import type {
@@ -113,6 +114,12 @@ export function AssistantEditor({
           </button>
         </div>
       </div>
+      {assistant && (
+        <p className="id-line assistant-id">
+          <span>Assistant ID</span>
+          <CopyID key={assistant.assistantID} value={assistant.assistantID} />
+        </p>
+      )}
       <fieldset className="form-body" disabled={saving}>
         {assistant && (
           <WithdrawalNotice assistant={assistant} models={models} />

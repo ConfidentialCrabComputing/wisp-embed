@@ -331,3 +331,8 @@ input[type="checkbox"]:checked {
 .editor > .message {
   margin: 0 0 24px;
 }
+.assistant-id {
+  color: #6b6965;
+  font-size: 13px;
+  margin: -12px 0 0;
+}

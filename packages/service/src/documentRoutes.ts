@@ -7,18 +7,21 @@ import {
   documentKindOf,
   mediaTypeOf,
 } from "@usewisp/embed-protocol/documentKind";
+import type { DocumentKind } from "@usewisp/embed-protocol/documentKind";
 import type { Hono, MiddlewareHandler } from "hono";
 import type pg from "pg";
 import { requireSessionToken } from "./browserAccess.js";
 import type { DocumentReader } from "./documentChild.js";
 import { ReadingQueueFull, TooManyReadsOfEndUser } from "./documentQueue.js";
 import type { ReadingQueue } from "./documentQueue.js";
+import { readPlainText } from "./documentPlainText.js";
 import type { ReadDocument } from "./documentRead.js";
 import { completeDocument, deleteUnsentDocument, dropReservation, endUserKey, reserveDocument } from "./documentStore.js";
 import type { DocumentContext, StoredDocumentRecord } from "./documentStore.js";
 import { withinLimits } from "./documentText.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
+import type { DocumentReadLogSink } from "./log.js";
 import type { Keyring } from "./rootKey.js";
 
 const documentRoute =
@@ -30,6 +33,7 @@ export interface DocumentDependencies {
   keyring: Keyring;
   readDocument: DocumentReader;
   readingQueue: ReadingQueue;
+  log: DocumentReadLogSink;
 }
 
 const reservationRefusals = {
@@ -82,12 +86,34 @@ function recordOf(
 }
 
 /*
+ * Reads a text file in the service process, since decoding UTF-8 runs no
+ * parser to isolate, and any other file in a child process once the reading
+ * queue gives it a reader. Logs the time the read waited in the queue and the
+ * time it took, never the file's name.
+ */
+async function readLogged(dependencies: DocumentDependencies, documentContext: DocumentContext, name: string, bytes: Uint8Array, kind: DocumentKind): Promise<ReadDocument> {
+  const queued = performance.now();
+  if (kind.kind === "text") {
+    const read = readPlainText(bytes);
+    dependencies.log({ route: "documentRead", reader: "service", waitMs: 0, durationMs: Math.round(performance.now() - queued) });
+    return read;
+  }
+  let started = queued;
+  const read = await dependencies.readingQueue.run(documentContext.organizationID, endUserKey(documentContext), () => {
+    started = performance.now();
+    return dependencies.readDocument(name, bytes, mediaTypeOf(kind));
+  });
+  dependencies.log({ route: "documentRead", reader: "child", waitMs: Math.round(started - queued), durationMs: Math.round(performance.now() - started) });
+  return read;
+}
+
+/*
  * Receives one document of an End User before the message that sends it:
  * its raw bytes as the body, its name in the x-document-name header. The
  * kind is checked from the bytes first, so a refused file reserves nothing.
- * The document ID is reserved in the Conversation, then the text is read in
- * a child process, at most two at a time in the service and two per End
- * User, and stored sealed;
+ * The document ID is reserved in the Conversation, then the text is read,
+ * a PDF or Office file in a child process, one at a time per End User, and
+ * stored sealed;
  * the bytes are never stored. The same ID answers the stored description
  * again.
  */
@@ -161,7 +187,7 @@ export function registerDocumentRoutes(
       const { conversationKey } = reservation;
       let completed = false;
       try {
-        const read = await dependencies.readingQueue.run(documentContext.organizationID, endUserKey(documentContext), () => dependencies.readDocument(name, bytes, mediaTypeOf(kind)));
+        const read = await readLogged(dependencies, documentContext, name, bytes, kind);
         if (read.kind === "refused") {
           return http.fail(context, 415, read.reason);
         }

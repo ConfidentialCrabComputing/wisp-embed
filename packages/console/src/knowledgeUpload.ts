@@ -94,7 +94,14 @@ export function sizeLabel(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+export function hasNoUsableText(file: KnowledgeFile): boolean {
+  return file.state === "indexed" && file.passageCount === 0;
+}
+
 export function uploadedMessage(file: KnowledgeFile): string {
+  if (hasNoUsableText(file)) {
+    return `Uploaded ${file.name}, but the service found no usable text in it. The Assistant cannot use it.`;
+  }
   if (file.state === "indexed") {
     return `Uploaded ${file.name}. The service has indexed it.`;
   }

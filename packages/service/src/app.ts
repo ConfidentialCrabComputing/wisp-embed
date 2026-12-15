@@ -60,6 +60,7 @@ export interface AppDependencies {
   log: ServiceLogSink;
   readDocument?: DocumentReader;
   realtime: RealtimeDictations;
+  readingConcurrency?: number;
 }
 
 export function createApp(dependencies: AppDependencies): Hono<Environment> {
@@ -79,7 +80,7 @@ export function createApp(dependencies: AppDependencies): Hono<Environment> {
   registerErasureRoutes(app, http, dependencies);
   registerTurnRoute(app, http, { ...dependencies, runningTurns });
   registerCapabilitiesRoute(app, http, dependencies);
-  registerDocumentRoutes(app, http, { ...dependencies, readDocument: dependencies.readDocument ?? isolatedDocumentReader(), readingQueue: createReadingQueue() });
+  registerDocumentRoutes(app, http, { ...dependencies, readDocument: dependencies.readDocument ?? isolatedDocumentReader(), readingQueue: createReadingQueue(dependencies.readingConcurrency) });
   registerUsageRoutes(app, http, dependencies);
   registerUsageGroupRoutes(app, http, dependencies);
   registerOrganizationRoute(app, http, dependencies);

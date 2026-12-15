@@ -50,6 +50,9 @@ export function readDemoOptions(args: string[]): DemoOptions {
   if (missing.length > 0) {
     throw new Error(`${path} lacks ${missing.join(", ")}`);
   }
+  if (parsed.COPILOT_CLERK_ORG && parsed.COPILOT_CLERK_ORG === parsed.CLERK_LINKED_ORG) {
+    throw new Error(`${path}: COPILOT_CLERK_ORG must differ from CLERK_LINKED_ORG`);
+  }
   const env: Partial<DemoEnv> = {};
   for (const name of required) {
     env[name] = String(parsed[name]);

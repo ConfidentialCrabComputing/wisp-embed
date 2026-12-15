@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import pg from "pg";
 import {
@@ -143,6 +144,10 @@ describe("the Console's Knowledge Base against the service", () => {
     expect(indexed.files.map((file) => [file.name, file.state])).toEqual([
       ["help-center.md", "indexed"],
     ]);
+    const passages = indexed.files[0]?.passageCount ?? 0;
+    expect(passages).toBeGreaterThan(0);
+    const row = within(screen.getByRole("table", { name: "Knowledge Base files" })).getByText("help-center.md").closest("tr");
+    expect(row?.querySelector(".passage-count")?.textContent).toBe(`Passages ${new Intl.NumberFormat("en-GB").format(passages)}`);
     remove("help-center.md");
     await find("Deleted help-center.md.");
     await find("No files yet.");
@@ -150,6 +155,18 @@ describe("the Console's Knowledge Base against the service", () => {
     expect(deleted.files).toEqual([]);
     expect(deleted.revision).toBeGreaterThan(indexed.revision);
     expect(document.body.textContent).not.toContain(documentMarker);
+  }, 60_000);
+
+  it("marks an indexed file in which the service found no text", async () => {
+    openKnowledgeBase();
+    await find("No files yet.");
+    await upload("scan.html", "<html><body><img src=\"scan.png\" alt=\"\"></body></html>");
+    await find("No usable text", 30_000);
+    expect(screen.getByText("The Assistant cannot use this file.")).toBeTruthy();
+    const listed = await knowledgeBase();
+    expect(listed.files.map((file) => [file.name, file.state, file.passageCount])).toEqual([["scan.html", "indexed", 0]]);
+    remove("scan.html");
+    await find("No files yet.");
   }, 60_000);
 
   it("refuses unsupported formats and large files, shows the service's refusal, and keeps a failed file with only a delete action", async () => {

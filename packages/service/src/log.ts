@@ -126,7 +126,16 @@ export interface OperatorLogRecord {
 
 export type OperatorLogSink = (record: OperatorLogRecord) => void;
 
-export type ServiceLogRecord = LogRecord | ChannelLogRecord | OperatorLogRecord;
+export interface DocumentReadLogRecord {
+  route: "documentRead";
+  reader: "child" | "service";
+  waitMs: number;
+  durationMs: number;
+}
+
+export type DocumentReadLogSink = (record: DocumentReadLogRecord) => void;
+
+export type ServiceLogRecord = LogRecord | ChannelLogRecord | OperatorLogRecord | DocumentReadLogRecord;
 
 export type ServiceLogSink = (record: ServiceLogRecord) => void;
 

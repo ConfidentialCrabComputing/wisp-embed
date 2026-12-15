@@ -27,9 +27,12 @@ Each file shows its state:
 |---|---|
 | **Indexing** | The service is reading the file. The Console refreshes the state by itself |
 | **Indexed** | The Assistant uses it from the next Turn |
+| **No usable text** | The file finished indexing, but the service found no text to search in it, for example an HTML page with only images, or a file with only headings. The Assistant cannot use it: upload the text instead |
 | **Indexing failed** | Delete the file and upload it again |
 
-The Console shows names, sizes and states, never the content.
+An indexed file also shows its number of passages. A passage is a part of the file that the service can find for a question; a section under a heading gives one or more passages.
+
+The Console shows names, sizes, states and passages, never the content.
 
 ## Upload over the API
 
@@ -54,6 +57,7 @@ export async function deleteKnowledgeFile(server: ServerClient, assistantID: str
 
 - `mediaType` is `text/plain`, `text/markdown` or `text/html`.
 - The upload answers at once with the file in state `indexing`. List the files to see it become `indexed` or `failed`.
+- A file in state `indexed` with `passageCount` 0 has no usable text: the Assistant cannot use it. The Console shows it as **No usable text**.
 - Sending the same `fileID` again changes nothing and answers with the stored file. So after a network failure, send the same request again.
 - `call` is the small helper of the [backend API](api.md#calling-the-api) page, where the routes and their refusals are listed.
 

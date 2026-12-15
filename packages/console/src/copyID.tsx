@@ -14,6 +14,7 @@ export function CopyID({ value }: { value: string }) {
         ))}
       </code>
       <button
+        type="button"
         className="quiet"
         aria-label={`Copy ${value}`}
         onClick={() => void copy()}

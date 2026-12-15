@@ -147,7 +147,7 @@ export async function startConsoleService(): Promise<ConsoleService> {
 
 export interface KnowledgeBase {
   revision: number;
-  files: { fileID: string; name: string; state: string }[];
+  files: { fileID: string; name: string; state: string; passageCount: number }[];
 }
 
 export function knowledgeBasePath(service: ConsoleService): string {

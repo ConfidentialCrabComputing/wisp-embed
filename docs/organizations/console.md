@@ -11,9 +11,9 @@ The Console at `https://embed.usewisp.io` is where your team configures the Orga
 
 | Screen | What you do there |
 |---|---|
-| **Assistants** | Create an Assistant and edit it: name, model, prompt template, Client Tools, limits, retention, allowed origins and dictation. The editor also holds the Assistant's Knowledge Base. See [Assistants](assistants.md) and [Knowledge Base](knowledge-base.md) |
+| **Assistants** | Create an Assistant and edit it: name, model, prompt template, Client Tools, limits, retention, allowed origins and dictation. The editor shows the Assistant's ID under its name, with **Copy**, and holds the Assistant's Knowledge Base. See [Assistants](assistants.md) and [Knowledge Base](knowledge-base.md) |
 | **API keys** | See every key with its reach, state, creator and last use. Request a key, approve a request, and revoke a key. See [API keys](api-keys.md) |
-| **Usage** | The Organization's monthly limit, with this month's used and remaining tokens. A chart of the tokens or estimated cost per hour, day, week or month, and a table of the tokens, dictated seconds and estimated cost per Assistant and model. Hours, days and weeks cover a chosen month; months cover a chosen year. In **Show**, type a usage group's exact ID and press Enter to see the same for that group, and to change its own limit. **Show** also opens the **Usage group settings**: the default limit and whether a usage group is required. See [Usage and limits](usage-and-limits.md) and [Limit usage groups](usage-and-limits.md#limit-usage-groups) |
+| **Usage** | The Organization's monthly limit, with this month's used and remaining tokens. A chart of the tokens or estimated cost per hour, day, week or month, and a table of the tokens, cached input, dictated seconds and estimated cost per Assistant and model. When some calls ended without a usage report, the screen says how many calls the service estimated. Hours, days and weeks cover a chosen month; months cover a chosen year. In **Show**, type a usage group's exact ID and press Enter to see the same for that group, and to change its own limit. **Show** also opens the **Usage group settings**: the default limit and whether a usage group is required. See [Usage and limits](usage-and-limits.md) and [Limit usage groups](usage-and-limits.md#limit-usage-groups) |
 | **Members** | Invite people, approve them, and remove them. See [Members and passkeys](members.md) |
 | **Enrollment key** | Add or remove passkeys, set the recovery key, and replace the enrollment key. See [Lost or leaked keys](key-recovery.md) |
 
@@ -21,7 +21,6 @@ The Console at `https://embed.usewisp.io` is where your team configures the Orga
 
 - **A saved change applies at once.** The next Turn uses the saved Assistant, in running Conversations too. There are no versions and no undo. The editor saves only over the version it opened: if someone saved the Assistant since, it says so, keeps your changes, and a second **Save** replaces the newer version.
 - **The Console never shows Conversations.** No Member can read what End Users write.
-- **It does not show an Assistant's ID.** Read it over the API: `GET /v1/assistants`, as in the [quick start](quick-start.md#2-create-an-assistant).
 - **It does not delete an Assistant.** Use the API: `DELETE /v1/assistants/{assistantID}`.
 - **Every approved Member has the same rights.** Only the right to invite and remove people differs: it belongs to the Admins of the Organization.
 

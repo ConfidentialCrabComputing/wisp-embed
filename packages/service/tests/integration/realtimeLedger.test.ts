@@ -1,4 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { connect, createServer } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { LedgerClosed, createLedgerConnections } from "../../src/ledgerConnections.js";
@@ -35,6 +37,37 @@ async function rowsOf(): Promise<{ seconds: string; model_id: string; created_ho
     [scope.organizationID],
   );
   return rows;
+}
+
+async function tcpProxy(target: URL) {
+  const sockets = new Set<Socket>();
+  const server = createServer((incoming) => {
+    const outgoing = connect(Number(target.port), target.hostname);
+    const drop = () => {
+      incoming.destroy();
+      outgoing.destroy();
+    };
+    for (const socket of [incoming, outgoing]) {
+      sockets.add(socket);
+      socket.on("error", drop);
+      socket.on("close", drop);
+    }
+    incoming.pipe(outgoing);
+    outgoing.pipe(incoming);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = new URL(target);
+  url.port = String((server.address() as AddressInfo).port);
+  return {
+    url: url.toString(),
+    cut: () => {
+      for (const socket of sockets) {
+        socket.destroy();
+      }
+      sockets.clear();
+    },
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
 }
 
 describe("the ledger of a realtime dictation", () => {
@@ -107,6 +140,35 @@ describe("the ledger of a realtime dictation", () => {
     connects.mockRestore();
     expect(ending).toBeDefined();
     expect(() => ending?.emit("error", new Error("connection reset"))).not.toThrow();
+  });
+
+  it("survives a connection lost during a reservation, and sets the exact total only once the lost statement can no longer land", { timeout: 30_000 }, async () => {
+    await database.query("DELETE FROM usage_records WHERE organization_id = $1", [scope.organizationID]);
+    const proxy = await tcpProxy(new URL(databaseURL));
+    const proxied = createLedgerConnections(proxy.url, 2);
+    const blocker = await database.connect();
+    try {
+      await blocker.query("BEGIN");
+      await blocker.query("SELECT 1 FROM organizations WHERE organization_id = $1 FOR UPDATE", [scope.organizationID]);
+      const blockerPID = (await blocker.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]?.pid;
+      const ledger = createDictationLedger(proxied, { scope, modelID: "voxtral-mini-4b-realtime", dictationKey: randomUUID(), acceptanceID: randomUUID() });
+      const reserving = ledger.reserve(1_000).catch((error: unknown) => error);
+      await vi.waitFor(async () => {
+        const { rowCount } = await database.query("SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [blockerPID]);
+        expect(rowCount).toBe(1);
+      });
+      proxy.cut();
+      await ledger.close(0);
+      expect(await reserving).toBeInstanceOf(Error);
+      await blocker.query("COMMIT");
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(await rowsOf()).toEqual([]);
+    } finally {
+      await blocker.query("ROLLBACK").catch(() => undefined);
+      blocker.release();
+      await proxied.close();
+      await proxy.close();
+    }
   });
 
   it("takes a write given up while it waits out of the queue, so it never gets a connection", async () => {

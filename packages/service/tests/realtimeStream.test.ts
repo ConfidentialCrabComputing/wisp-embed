@@ -11,7 +11,8 @@ interface Fixture {
   reserved: number[];
   ends: StreamEnd[];
   upstream: { committed: boolean; aborted: boolean; answer: (outcome: RealtimeOutcome) => void; holdWrites: boolean; failWrites: boolean };
-  ledger: { fail: boolean; closed: number[] };
+  ledger: { fail: boolean; closed: number[]; onReserve: () => void };
+  trust: { trusted: boolean };
   stream: ReturnType<typeof startRealtimeStream>;
 }
 
@@ -60,13 +61,15 @@ function fixture(roomBytes = 16_384): Fixture {
       answer = resolve;
     }),
   };
-  const ledgerState = { fail: false, closed: [] as number[] };
+  const ledgerState = { fail: false, closed: [] as number[], onReserve: () => undefined };
+  const trust = { trusted: true };
   const ledger: DictationLedger = {
     reserve: (throughMs) => {
       if (ledgerState.fail) {
         return Promise.reject(new Error("ledger down"));
       }
       reserved.push(throughMs);
+      ledgerState.onReserve();
       return Promise.resolve();
     },
     forwarded: () => undefined,
@@ -75,8 +78,8 @@ function fixture(roomBytes = 16_384): Fixture {
       return Promise.resolve();
     },
   };
-  const stream = startRealtimeStream({ upstream, ledger, language: "fr", roomBytes, now: () => clock.at, onEnd: (end) => ends.push(end) });
-  return { clock, writes, reserved, ends, upstream: upstreamState, ledger: ledgerState, stream };
+  const stream = startRealtimeStream({ upstream, ledger, language: "fr", roomBytes, now: () => clock.at, trusted: () => trust.trusted, onEnd: (end) => ends.push(end) });
+  return { clock, writes, reserved, ends, upstream: upstreamState, ledger: ledgerState, trust, stream };
 }
 
 async function events(f: Fixture): Promise<unknown[]> {
@@ -219,9 +222,10 @@ describe("a realtime dictation stream", () => {
       { type: "partial", eventID: 1, offset: 0, text: "Bonjour" },
       { type: "idle", eventID: 2 },
     ]);
-    f.clock.at += 20_000;
-    f.stream.tick();
-    expect(f.ends[0]?.kind).toBe("failed");
+    await steadyChunks(f, 177, 98);
+    expect(f.ends).toEqual([]);
+    await steadyChunks(f, 275, 2);
+    expect((await events(f)).at(-1)).toEqual({ type: "failed", eventID: 3, reason: "noStop" });
   });
 
   it("sends a limit event near the room and cuts the final text at a word boundary, not confirmed", async () => {
@@ -289,6 +293,50 @@ describe("a realtime dictation stream", () => {
     }
     await settle();
     expect(await events(full)).toEqual([{ type: "failed", eventID: 1, reason: "heldAudioFull" }]);
+  });
+
+  it.each<[string, (f: Fixture) => void]>([
+    [
+      "before a chunk goes out",
+      (f) => {
+        f.trust.trusted = false;
+      },
+    ],
+    [
+      "while its reservation is written",
+      (f) => {
+        f.ledger.onReserve = () => {
+          f.trust.trusted = false;
+        };
+      },
+    ],
+  ])("fails as proxyDistrusted, without sending the audio, once the check stops trusting it %s", async (_label, act) => {
+    const f = fixture();
+    act(f);
+    f.stream.chunk(0, audio());
+    await settle();
+    expect(f.writes).toEqual([]);
+    expect(await events(f)).toEqual([{ type: "failed", eventID: 1, reason: "proxyDistrusted" }]);
+  });
+
+  it("fails as proxyDistrusted instead of committing or giving the final text once the check stops trusting it", async () => {
+    const committing = fixture();
+    await steadyChunks(committing, 0, 1);
+    committing.trust.trusted = false;
+    expect(committing.stream.stop(0)).toBe("ended");
+    expect(committing.upstream.committed).toBe(false);
+    expect(await events(committing)).toEqual([{ type: "failed", eventID: 1, reason: "proxyDistrusted" }]);
+    const finishing = fixture();
+    await steadyChunks(finishing, 0, 1);
+    finishing.stream.stop(0);
+    await settle();
+    finishing.trust.trusted = false;
+    finishing.upstream.answer({ kind: "done", text: "Bonjour." });
+    await settle();
+    expect(await events(finishing)).toEqual([
+      { type: "commit", eventID: 1 },
+      { type: "failed", eventID: 2, reason: "proxyDistrusted" },
+    ]);
   });
 
   it("ends without an event when cancelled", async () => {

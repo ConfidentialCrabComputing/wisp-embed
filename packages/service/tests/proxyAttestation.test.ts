@@ -199,7 +199,7 @@ describe("the proxy attestation cycle", () => {
     ["a tampered session signature", () => (attestationAnswer = { status: 200, body: JSON.stringify(tamperedAttestation()) }), "attestationRefused"],
     ["a quote of another identity", () => (pinsAnswer = pins({ pinSets: otherIdentity() })), "attestationRefused"],
     ["Intel collateral not served", () => (pccsStatus = 503), "collateralUnavailable"],
-    ["an unexpected error in the check", () => (loader.verifyThrows = true), "attestationRefused"],
+    ["an unexpected error in the check", () => (loader.verifyThrows = true), "attestationCheckFailed"],
   ])("closes the gate after a verified cycle on %s, and recovers on the next valid cycle", async (_label, fail, outcome) => {
     const attestation = await verifiedAttestation();
     fail();
@@ -242,11 +242,14 @@ describe("the proxy attestation cycle", () => {
     expect(attestation.liveStreamTrusted()).toBe(false);
   });
 
-  it("takes an unexpected error in the check, such as evidence the verifier cannot read, as evidence against the proxy", async () => {
+  it("closes the gate on an unexpected error in the check, but keeps a live stream trusted inside the window of the last pass", async () => {
     const attestation = await verifiedAttestation();
     loader.verifyThrows = true;
     await vi.advanceTimersByTimeAsync(settings.intervalMs);
-    expect(outcomes()).toEqual(["proxyAttested", "attestationRefused"]);
+    expect(outcomes()).toEqual(["proxyAttested", "attestationCheckFailed"]);
+    expect(isOpen(attestation)).toBe(false);
+    expect(attestation.liveStreamTrusted()).toBe(true);
+    await vi.advanceTimersByTimeAsync(cycleTimeoutMs);
     expect(attestation.liveStreamTrusted()).toBe(false);
   });
 

@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { maxMessageBytes } from "@usewisp/embed-protocol/turn";
+import { liveDictationBytes } from "../src/realtimeDictations.js";
 import { createRealtimeMemory } from "../src/realtimeMemory.js";
 import { createStartLimits } from "../src/realtimeStartLimits.js";
 
 const total = 32_000;
 
 describe("realtime memory", () => {
+  it("counts a live dictation at 1.7 MB at the largest room, as the release measures found", () => {
+    expect(liveDictationBytes(maxMessageBytes)).toBe(1_700_000);
+    expect(liveDictationBytes(0)).toBe(1_700_000 - 2 * maxMessageBytes);
+  });
+
   it("gives realtime a quarter of the memory and an Organization at most an eighth of that, never dropping a live dictation", () => {
     const memory = createRealtimeMemory(total, () => undefined);
     expect(memory.admitLive("a", "a1", 1_000)).toBe(true);

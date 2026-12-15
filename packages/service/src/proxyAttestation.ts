@@ -61,7 +61,7 @@ function outcomeOf(error: unknown): ProxyCheckOutcome {
   if (error instanceof ProxyCheckFailure) {
     return error.outcome;
   }
-  return "attestationRefused";
+  return "attestationCheckFailed";
 }
 
 function cycleDeadline(): { expired: Promise<never>; clear: () => void } {
@@ -83,7 +83,8 @@ function cycleDeadline(): { expired: Promise<never>; clear: () => void } {
  * outcome, a timeout included, closes it at once. A live stream stays trusted
  * over the same window from the last verified cycle, and loses that trust at
  * once only on evidence against the proxy: a refused quote, no TEE, or signed
- * pins with no active set. A cycle that timed out or ended after stop()
+ * pins with no active set. An unexpected error in the check is not such
+ * evidence. A cycle that timed out or ended after stop()
  * changes nothing, and only changes of outcome are logged.
  */
 export function startProxyAttestation(proxyURL: string, settings: ProxyAttestationSettings, log: LogSink): ProxyAttestation {

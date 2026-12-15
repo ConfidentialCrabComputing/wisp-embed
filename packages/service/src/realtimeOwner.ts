@@ -11,13 +11,23 @@ export interface AssistantSwitches {
   allowedOrigins: readonly string[];
 }
 
+export interface AssistantVersion {
+  document: AssistantSwitches;
+  updatedAt: string;
+}
+
+export interface RealtimeAccess {
+  origins: readonly string[];
+  assistantUpdatedAt: string;
+}
+
 export interface RealtimeStartRequest {
   scope: UsageScope;
   dictationID: string;
   language: string;
   roomBytes: number;
-  origins: readonly string[];
-  currentSwitches: () => Promise<AssistantSwitches | undefined>;
+  assistant: AssistantVersion;
+  currentAssistant: () => Promise<AssistantVersion | undefined>;
   clerkOrganizationID: () => Promise<string | undefined>;
 }
 
@@ -34,9 +44,9 @@ export interface LiveCall {
 }
 
 export type RealtimeEntry =
-  | { state: "opening"; acceptanceID: string; place: string; abort: AbortController; answer: Promise<StartAnswer>; origins: readonly string[] }
-  | { state: "live"; acceptanceID: string; place: string; stream: RealtimeStream; origins: readonly string[] }
-  | { state: "ended"; acceptanceID: string | undefined; place: string; events: RealtimeEvents | undefined; origins: readonly string[]; expiresAt: number };
+  | ({ state: "opening"; acceptanceID: string; place: string; abort: AbortController; answer: Promise<StartAnswer> } & RealtimeAccess)
+  | ({ state: "live"; acceptanceID: string; place: string; stream: RealtimeStream } & RealtimeAccess)
+  | ({ state: "ended"; acceptanceID: string | undefined; place: string; events: RealtimeEvents | undefined; expiresAt: number } & RealtimeAccess);
 
 export function ownerOf(scope: UsageScope, dictationID: string): RealtimeOwner {
   const endUser = scope.endUserHash.toString("hex");

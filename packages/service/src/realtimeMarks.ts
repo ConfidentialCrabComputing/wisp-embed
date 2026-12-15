@@ -1,6 +1,6 @@
 import type { RealtimeEvents } from "./realtimeEvents.js";
 import type { RealtimeMemory } from "./realtimeMemory.js";
-import type { RealtimeEntry } from "./realtimeOwner.js";
+import type { RealtimeAccess, RealtimeEntry } from "./realtimeOwner.js";
 
 const markMs = 600_000;
 const maxMarksPerEndUser = 16;
@@ -25,8 +25,8 @@ export function createMarks(entries: Map<string, RealtimeEntry>, memory: Realtim
     marks.set(place, list);
   };
 
-  const markEnded = (key: string, place: string, acceptanceID: string | undefined, events: RealtimeEvents | undefined, origins: readonly string[]) => {
-    entries.set(key, { state: "ended", acceptanceID, place, events, origins, expiresAt: now() + markMs });
+  const markEnded = (key: string, place: string, acceptanceID: string | undefined, events: RealtimeEvents | undefined, access: RealtimeAccess) => {
+    entries.set(key, { state: "ended", acceptanceID, place, events, ...access, expiresAt: now() + markMs });
     const older = (marks.get(place) ?? []).filter((each) => each !== key);
     marks.set(place, [...older, key]);
     while (older.length >= maxMarksPerEndUser) {

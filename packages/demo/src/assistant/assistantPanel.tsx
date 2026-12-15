@@ -83,7 +83,9 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
       setDraft(result.text);
     }
     setUnconfirmedWarning(undefined);
-    if (result.reason) {
+    if (result.reason && !result.text) {
+      setProblem("The live transcript stopped before any text. Dictate again.");
+    } else if (result.reason) {
       setUnconfirmedWarning("The live transcript stopped before the end. Check the text, then dictate the rest again.");
     } else if (!result.confirmed) {
       setUnconfirmedWarning("The transcript reached the message limit. Check the text before you send it.");

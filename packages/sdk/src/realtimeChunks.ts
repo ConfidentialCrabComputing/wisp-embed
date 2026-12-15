@@ -117,7 +117,8 @@ export function createChunkUploader(options: { now?: () => number; onFailed: (fa
         chunk.request = undefined;
         inFlight -= 1;
       }
-      if (!chunk.request && inFlight < maxInFlight) {
+      const due = chunk.lastSentAt === undefined || at - chunk.lastSentAt >= resendAfterMs;
+      if (!chunk.request && due && inFlight < maxInFlight) {
         sendOne(index, chunk, send);
       }
     }

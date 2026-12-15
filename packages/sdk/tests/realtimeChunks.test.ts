@@ -83,13 +83,15 @@ describe("the chunk uploader of a realtime dictation", () => {
     uploader.close();
   });
 
-  it("sends a chunk again after a lost answer, at the next 2-second mark", async () => {
+  it("sends a chunk again after a lost answer only 2 seconds after its last send", async () => {
     const uploader = createChunkUploader({ onFailed: () => undefined });
     const { sent, send } = sender();
     uploader.start(send);
     uploader.push(chunk, Date.now());
     sent[0]?.answer("retry");
-    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(1_800);
+    expect(sent).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(300);
     expect(sent).toHaveLength(2);
     uploader.close();
   });

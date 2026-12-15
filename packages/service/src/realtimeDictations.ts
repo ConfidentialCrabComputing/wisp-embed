@@ -28,15 +28,27 @@ const defaultOpeningMs = 40_000;
 const shutdownWaitMs = 10_000;
 const noAccess: RealtimeAccess = { origins: [], assistantUpdatedAt: "" };
 
+const liveDictationOverheadBytes = 707_232;
+
+/*
+ * The memory one live dictation counts against the realtime share: its room
+ * in UTF-16, the 960 KB of audio it may hold, and the streams, sockets and
+ * buffers that the release measures of #180 found around it, 1.7 MB at the
+ * largest room.
+ */
+export function liveDictationBytes(roomBytes: number): number {
+  return roomBytes * 2 + maxHeldBytes + liveDictationOverheadBytes;
+}
+
 /*
  * Every realtime dictation of this process (ADR 0005, Start and State): one
  * place per End User shared with clip dictation, an opening shared by
  * repeated starts, live streams, and marks kept 10 minutes for ended IDs (at
  * most 16 per End User, those without a kept final text dropped first), each
  * with the final or failed event it may still give. A live dictation counts
- * in memory at its room in UTF-16 plus 960 KB of held audio, a kept result
- * at its text. Every 250 ms the clocks run, and a live stream ends once the
- * check of wisp-proxy no longer trusts it. When an Assistant is replaced,
+ * in memory at liveDictationBytes, a kept result at its text. Every 250 ms
+ * the clocks run, and a live stream ends once the check of wisp-proxy no
+ * longer trusts it. When an Assistant is replaced,
  * each of its dictations with an older known version takes its updatedAt and
  * allowed origins. This ends an event stream from an origin no longer allowed.
  * The dictation ends if the Assistant no longer allows realtime dictation. When an
@@ -169,7 +181,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     if (retryAfterSeconds !== undefined) {
       return Promise.resolve({ kind: "refused", refusal: "tooManyStarts", retryAfterSeconds });
     }
-    if (!memory.admitLive(owner.organizationID, owner.key, request.roomBytes * 2 + maxHeldBytes)) {
+    if (!memory.admitLive(owner.organizationID, owner.key, liveDictationBytes(request.roomBytes))) {
       return Promise.resolve({ kind: "refused", refusal: "realtimeFull" });
     }
     places.take(owner.place);

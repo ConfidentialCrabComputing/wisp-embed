@@ -192,7 +192,7 @@ async function start(): Promise<void> {
   );
   if (!options.env.DEMO_CLERK_MEMBER_USER_ID) {
     say(
-      "  DEMO_CLERK_MEMBER_USER_ID is not set: the Clerk Organization is not linked, so the Console refuses every Member until a Member is approved. Set it to your Clerk user ID and start the demo again.",
+      "  DEMO_CLERK_MEMBER_USER_ID is not set: the Clerk Organization is not linked, so the Console refuses every Member and every Tallyfox Turn answers organizationNotLinked. Set it to your Clerk user ID and start the demo again.",
     );
   }
   if (options.copilot && !copilotLink(options.env.COPILOT_CLERK_ORG, options.env.DEMO_CLERK_MEMBER_USER_ID)) {

@@ -732,6 +732,26 @@ describe("the usage screen", () => {
     expect(within(total).getByText("12 sec")).toBeTruthy();
   });
 
+  it("shows clip and realtime dictation of one Assistant on the rows of their own models", async () => {
+    renderScreen(
+      usageService({
+        ...report,
+        rows: [
+          row("2026-02-02", "a1", "whisper-large-v3", 0, 0, 0, 12),
+          row("2026-02-02", "a1", "voxtral-mini-4b-realtime", 0, 0, 0, 95),
+        ],
+      }),
+    );
+    expect(await tableRows("Usage per Assistant")).toEqual([
+      expect.stringContaining("Assistant"),
+      expect.stringMatching(/^Supportvoxtral-mini-4b-realtime.*95 sec/),
+      expect.stringMatching(/^Supportwhisper-large-v3.*12 sec/),
+    ]);
+    expect(
+      screen.getByText(/Each dictation shows under the model that transcribed it/),
+    ).toBeTruthy();
+  });
+
   it("explains a refusal and an unknown outcome of the limit and of the report, and reads this month when the limit fails", async () => {
     const refused = usageService(report, (request) => {
       if (request.path === "/v1/usage") {

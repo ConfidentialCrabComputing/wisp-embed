@@ -60,6 +60,7 @@ function proposalFieldsOf(document: AssistantDocument) {
     retentionMinutes: document.retentionMinutes,
     allowedOrigins: document.allowedOrigins,
     dictation: document.dictation,
+    realtimeDictation: document.realtimeDictation ?? false,
   };
 }
 

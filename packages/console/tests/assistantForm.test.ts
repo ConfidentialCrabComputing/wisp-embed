@@ -151,6 +151,7 @@ describe("service issues", () => {
       ["limits.imagesPerMessage", "imagesPerMessage"],
       ["retentionMinutes", "retentionMinutes"],
       ["dictation", "dictation"],
+      ["realtimeDictation", "realtimeDictation"],
       ["allowedOrigins.1", "allowedOrigins"],
       ["allowedOrigins", "allowedOrigins"],
       ["clientTools.3.parameters", "clientTools.3.parameters"],

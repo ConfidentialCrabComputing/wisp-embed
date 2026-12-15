@@ -310,7 +310,9 @@ export function UsageReportPanel({
         estimates in USD, computed by the service at today&apos;s price of the
         model that answered each call. A cost shows ≥ when some calls used a
         model that is no longer offered, and — when none of its cost is known.
-        Dictation is counted in seconds and is not priced.
+        Dictation is counted in seconds and is not priced. Each dictation
+        shows under the model that transcribed it, so realtime and clip
+        dictation show on separate rows.
       </p>
       {loaded(
         reportOf(report, subject, period),

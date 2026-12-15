@@ -7,6 +7,7 @@ import {
 } from "../src/copilotProposals.js";
 import type { Proposal } from "../src/copilotProposals.js";
 import { documentIssues } from "../src/copilotProposalChecks.js";
+import { copilotToolDefinitions } from "../src/copilotTools.js";
 import { decisionUpdate } from "../src/copilotProposalCard.js";
 import type { ManagementAPI } from "../src/managementAPI.js";
 import { assistant, document, models } from "./fixtures.js";
@@ -85,6 +86,21 @@ describe("a proposed Assistant document", () => {
     const realtime = { ...document, dictation: true, realtimeDictation: true };
     expect(proposedDocument(realtime, { name: "Renamed" }).realtimeDictation).toBe(true);
     expect(proposedDocument(realtime, { dictation: false })).not.toHaveProperty("realtimeDictation");
+  });
+
+  it("turns realtime dictation on or off when asked, and keeps a request without dictation for the service to refuse", () => {
+    const listening = { ...document, dictation: true };
+    expect(proposedDocument(listening, { realtimeDictation: true }).realtimeDictation).toBe(true);
+    expect(proposedDocument({ ...listening, realtimeDictation: true }, { realtimeDictation: false })).not.toHaveProperty("realtimeDictation");
+    expect(proposedDocument({ ...document, dictation: false }, { realtimeDictation: true })).toMatchObject({ dictation: false, realtimeDictation: true });
+    expect(changedFields(listening, proposedDocument(listening, { realtimeDictation: true }), models)).toEqual([{ label: "Realtime dictation", before: "Off", after: "On" }]);
+  });
+
+  it("offers realtime dictation as a boolean in both proposal tools", () => {
+    for (const name of ["proposeAssistant", "proposeAssistantChanges"]) {
+      const definition = copilotToolDefinitions.find((each) => each.name === name);
+      expect(definition?.parameters).toMatchObject({ properties: { realtimeDictation: { type: "boolean" } } });
+    }
   });
 
   it("gives the Console's own field errors and refuses a model not offered", () => {
@@ -176,6 +192,7 @@ describe("the field changes of a proposal", () => {
       "Allowed origins",
       "Client Tools",
       "Dictation",
+      "Realtime dictation",
       "Tokens per End User per day",
       "Concurrent Turns per End User",
       "Image size (bytes)",

@@ -85,6 +85,11 @@ const assistantFields = {
       "The whole list of origins, each written https://host[:port], or http on localhost.",
   },
   dictation: { type: "boolean" },
+  realtimeDictation: {
+    type: "boolean",
+    description:
+      "Shows the text while the End User speaks, in the measured languages only. It needs dictation on; turning dictation off turns it off.",
+  },
 };
 
 const proposalResult =

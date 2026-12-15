@@ -21,6 +21,8 @@ export function realtimeLanguageOf(tag: string): string | undefined {
   return primary;
 }
 
+export const realtimeLanguages: readonly string[] = ["en", "ru", "de", "fr", "es", "ja"];
+
 export const realtimeLanguagesSchema = z.array(z.string()).transform((languages) => languages.filter((language) => primarySubtag.test(language)));
 
 export const realtimeStartSchema = z.strictObject({

@@ -11,6 +11,7 @@ import type {
 import { Field } from "./formField.js";
 import { formatDateTime } from "./formatting.js";
 import { modelLabel, priceLabel, regionLabel } from "./modelLabels.js";
+import { RealtimeDictationField } from "./realtimeDictationField.js";
 import { ToolEditor } from "./toolEditor.js";
 
 export interface AssistantEditorProps {
@@ -277,6 +278,13 @@ export function AssistantEditor({
             onChange={(event) => set("dictation", event.target.checked)}
           />
         </Field>
+        {draft.dictation && (
+          <RealtimeDictationField
+            checked={draft.realtimeDictation}
+            error={errors.realtimeDictation}
+            onChange={(checked) => set("realtimeDictation", checked)}
+          />
+        )}
       </fieldset>
     </form>
   );

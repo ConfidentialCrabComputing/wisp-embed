@@ -5,7 +5,7 @@ import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { acceptTurn } from "../../src/turnStore.js";
 import { undoTurn } from "../../src/turnUndo.js";
-import { usageScope } from "../../src/usageLedger.js";
+import { usageScope, utcBounds } from "../../src/usageLedger.js";
 import { createKeyring } from "../../src/rootKey.js";
 import { call, testDocument } from "../helpers/api.js";
 import { invoicePNG } from "../helpers/images.js";
@@ -14,7 +14,7 @@ import type { Stack } from "../helpers/stack.js";
 import { clientTools, toolCallReply } from "../helpers/tools.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
-const resetsAt = "2027-01-03T00:00:00.000Z";
+const resetsAt = new Date(Date.now() + 30 * 86_400_000).toISOString();
 let stack: Stack;
 
 beforeEach(async () => {
@@ -69,7 +69,11 @@ async function ledger(): Promise<{ holds: unknown[]; records: unknown[] }> {
   };
 }
 
-function userRoleTexts(): string[] {
+async function nextMonth(): Promise<string | undefined> {
+  return (await database.query<{ month_end: Date }>(`SELECT month_end FROM (${utcBounds}) b`)).rows[0]?.month_end.toISOString();
+}
+
+function endUserMessageTexts(): string[] {
   const body = JSON.parse(modelRequests(stack.fake).at(-1)?.body ?? "{}") as { messages: { role: string; content: unknown }[] };
   return body.messages.filter((message) => message.role === "user").map((message) => JSON.stringify(message.content));
 }
@@ -100,18 +104,16 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
     const notes = await conversation.prepareDocument(new Blob([Buffer.from("Kestrel owes 120 EUR")]), "notes.txt");
     const before = await stored(conversation.conversationID);
     refuse("balance_required");
-    const now = new Date();
-    expect(await conversation.sendMessage("Read my notes", { documents: [notes], contextualUpdates: ["On the notes page"] })).toEqual({
-      status: "limit",
-      scope: "organizationMonth",
-      retryAt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString(),
-    });
+    const earliest = await nextMonth();
+    const outcome = await conversation.sendMessage("Read my notes", { documents: [notes], contextualUpdates: ["On the notes page"] });
+    const latest = await nextMonth();
+    expect([earliest, latest].map((retryAt) => ({ status: "limit", scope: "organizationMonth", retryAt }))).toContainEqual(outcome);
     expect(await stored(conversation.conversationID)).toEqual(before);
     expect(before.documents).toMatchObject([{ state: "ready", sequence: null }]);
     answer();
     expect(await conversation.sendMessage("Read my notes", { documents: [notes] })).toMatchObject({ status: "completed" });
-    expect(userRoleTexts().filter((text) => text.includes("Read my notes"))).toHaveLength(1);
-    expect(userRoleTexts().join("\n")).toContain("Kestrel owes 120 EUR");
+    expect(endUserMessageTexts().filter((text) => text.includes("Read my notes"))).toHaveLength(1);
+    expect(endUserMessageTexts().join("\n")).toContain("Kestrel owes 120 EUR");
     expect((await stored(conversation.conversationID)).documents).toMatchObject([{ state: "sent" }]);
   });
 
@@ -159,6 +161,12 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
     expect(rawFrames(await (await sending).text()).map((frame) => frame.event.kind)).toEqual(["turn.limit"]);
   });
 
+  it("fails the Turn as modelUnavailable, and keeps it, when a 402 with a billing code is not wisp-proxy's billing refusal", async () => {
+    stack.fake.set({ responder: () => ({ status: 402, body: JSON.stringify({ error: { type: "billing_error", code: "quota_exhausted", message: "Out of credits" } }) }) });
+    expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "turnFailed"]);
+  });
+
   it("fails the Turn as modelUnavailable, and keeps it, when billing could not answer", async () => {
     refuse("billing_unavailable");
     expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
@@ -194,10 +202,12 @@ describe("undoing an admitted Turn", () => {
     const documentID = randomUUID();
     await database.query("INSERT INTO conversation_documents (conversation_key, document_id, organization_id, state) VALUES ($1, $2, $3, 'processing')", [accepted.conversationKey, documentID, scope.organizationID]);
     const conversation = { conversationID, conversationKey: accepted.conversationKey };
-    expect(await undoTurn(database, scope, conversation, accepted.opening)).toBe("undone");
+    expect(await undoTurn(database, scope, conversation, accepted.opening, resetsAt)).toBe(resetsAt);
     const after = await stored(conversationID);
     expect(after).toMatchObject({ conversation: [{ last_message_at: null, opened_by_upload: true }], entries: [], updates: [], documents: [{ document_id: documentID, state: "processing" }] });
-    expect(await undoTurn(database, scope, conversation, accepted.opening)).toBe("undone");
+    const earliest = await nextMonth();
+    const retryAt = await undoTurn(database, scope, conversation, accepted.opening, "2026-01-01T00:00:00.000Z");
+    expect([earliest, await nextMonth()]).toContain(retryAt);
     expect(await stored(conversationID)).toEqual(after);
   });
 });

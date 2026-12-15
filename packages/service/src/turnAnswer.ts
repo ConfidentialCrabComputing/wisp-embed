@@ -5,14 +5,14 @@ import type { ModelRequest } from "./modelRequest.js";
 import type { ModelCall } from "./modelStream.js";
 import type { AssembledRequest } from "./requestAssembly.js";
 import { TurnFailure } from "./turnFailure.js";
-import type { LimitHit } from "./turnLimits.js";
+import type { BillingRefusal } from "./billingRefusal.js";
 import type { Send, UnsequencedEvent } from "./turnEvents.js";
 import type { Settlement } from "./turnStore.js";
 import type { UsageRecord } from "./usageLedger.js";
 import { createMeter, meteredUsage } from "./usageMeter.js";
 import type { UsageMeter } from "./usageMeter.js";
 
-export type ModelResult = { content: EntryContent; limit?: LimitHit };
+export type ModelResult = { content: EntryContent; billingRefusal?: BillingRefusal };
 
 export type AssembleFrom = (historyStart: number, passageCount: number, documentScale: number) => AssembledRequest | undefined;
 
@@ -59,13 +59,13 @@ async function runModel(call: ModelCall, request: ModelRequest, send: Send, sign
     return { content: { kind: "assistantMessage", text } };
   } catch (error) {
     let reason: TurnFailureReason = "modelFailed";
-    let limit: LimitHit | undefined;
+    let billingRefusal: BillingRefusal | undefined;
     if (error instanceof TurnFailure) {
       reason = error.reason;
-      limit = error.limit;
+      billingRefusal = error.billingRefusal;
     }
     if (text === "") {
-      return { content: { kind: "turnFailed", reason }, limit };
+      return { content: { kind: "turnFailed", reason }, billingRefusal };
     }
     return { content: { kind: "turnFailed", reason, partialText: text } };
   } finally {

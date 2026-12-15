@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { readSSE } from "@usewisp/embed-protocol/sse";
 import type { ToolCall } from "@usewisp/embed-protocol/turn";
 import { z } from "zod";
-import { billingLimitOf } from "./billingRefusal.js";
+import { billingRefusalOf } from "./billingRefusal.js";
 import type { CatalogueModel } from "./catalogue.js";
 import { isContextOverflow } from "./contextOverflow.js";
 import { requestBody } from "./modelRequest.js";
@@ -117,7 +117,7 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
       throw new TurnFailure("contextTooLong", "contextTooLong");
     }
     if (response.status === 402) {
-      throw new TurnFailure("modelUnavailable", "proxyQuota", await billingLimitOf(response));
+      throw new TurnFailure("modelUnavailable", "proxyQuota", await billingRefusalOf(response));
     }
     await response.body?.cancel().catch(() => undefined);
     if (response.status === 429) {

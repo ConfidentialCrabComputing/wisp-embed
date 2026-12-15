@@ -1,9 +1,9 @@
 import type pg from "pg";
 import { entriesOf, lockConversation } from "./conversations.js";
 import type { StoredConversation } from "./conversations.js";
-import { inTransaction } from "./database.js";
+import { insertedRow, inTransaction } from "./database.js";
 import type { ConversationScope } from "./entryCodec.js";
-import { releaseHold } from "./usageLedger.js";
+import { releaseHold, utcBounds } from "./usageLedger.js";
 
 export interface Opening {
   turnID: string;
@@ -28,17 +28,21 @@ const holdsNothingElse = `NOT EXISTS (SELECT 1 FROM conversation_entries e WHERE
  * holds nothing else, or else left as a document upload leaves one: absent
  * until a message is stored. A results Turn keeps its results, as at a
  * limit. Undoing again, or a Turn whose entry is gone, changes nothing more.
+ * Returns when to retry, by the database clock the ledger uses: resetsAt
+ * when it is in the future, else the start of the next UTC month.
  */
-export async function undoTurn(pool: pg.Pool, scope: ConversationScope, conversation: StoredConversation, opening: Opening): Promise<"undone"> {
-  return inTransaction(pool, async (client): Promise<"undone"> => {
+export async function undoTurn(pool: pg.Pool, scope: ConversationScope, conversation: StoredConversation, opening: Opening, resetsAt: string | undefined): Promise<string> {
+  return inTransaction(pool, async (client): Promise<string> => {
+    const retryRow = await client.query<{ retry: Date }>(`SELECT CASE WHEN $1::timestamptz > now() THEN $1::timestamptz ELSE b.month_end END AS retry FROM (${utcBounds}) b`, [resetsAt ?? null]);
+    const retryAt = insertedRow(retryRow).retry.toISOString();
     await releaseHold(client, opening.turnID);
     const locked = await lockConversation(client, scope, conversation.conversationID);
     if (opening.kind === "results" || locked?.conversationKey !== conversation.conversationKey) {
-      return "undone";
+      return retryAt;
     }
     const entry = (await entriesOf(client, scope, conversation.conversationID)).find((stored) => stored.sequence === opening.sequence);
     if (entry?.turnID !== opening.turnID) {
-      return "undone";
+      return retryAt;
     }
     const key = conversation.conversationKey;
     await client.query("UPDATE conversation_documents SET state = 'ready', sequence = NULL, position = NULL WHERE conversation_key = $1 AND sequence = $2", [key, opening.sequence]);
@@ -47,7 +51,7 @@ export async function undoTurn(pool: pg.Pool, scope: ConversationScope, conversa
     if (opening.inserted) {
       const deleted = await client.query(`DELETE FROM conversations WHERE conversation_key = $1 AND ${holdsNothingElse}`, [key]);
       if (deleted.rowCount === 1) {
-        return "undone";
+        return retryAt;
       }
       await client.query("UPDATE conversations SET opened_by_upload = true WHERE conversation_key = $1", [key]);
     }
@@ -57,6 +61,6 @@ export async function undoTurn(pool: pg.Pool, scope: ConversationScope, conversa
         WHERE conversation_key = $1`,
       [key, opening.title.stamped, opening.title.before, opening.lastMessageAt.stamped, opening.lastMessageAt.before],
     );
-    return "undone";
+    return retryAt;
   });
 }

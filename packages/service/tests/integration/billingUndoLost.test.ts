@@ -43,7 +43,7 @@ afterAll(async () => {
 });
 
 function refuse(): void {
-  stack.fake.set({ responder: () => ({ status: 402, body: JSON.stringify({ error: { type: "insufficient_quota", code: "quota_exhausted", resetsAt: "2027-01-03T00:00:00.000Z" } }) }) });
+  stack.fake.set({ responder: () => ({ status: 402, body: JSON.stringify({ error: { type: "insufficient_quota", code: "quota_exhausted", resetsAt: new Date(Date.now() + 30 * 86_400_000).toISOString() } }) }) });
 }
 
 async function holds(): Promise<number> {

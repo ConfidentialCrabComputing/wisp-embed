@@ -268,18 +268,18 @@ export function registerTurnRoute(
         }
         dependencies.log({ route: settlementRoute, status: 500, durationMs: Math.round(performance.now() - note.reservedAt), outcome });
       };
-      const { limit } = result;
-      if (limit) {
-        const undone = await runningTurns.exclusive(key, async () => {
-          const taken = await withRetries(() => undoTurn(pool, scope, conversation, accepted.opening), settleAttempts, settleRetryMs);
+      const { billingRefusal } = result;
+      if (billingRefusal) {
+        const retryAt = await runningTurns.exclusive(key, async () => {
+          const retryAfterUndo = await withRetries(() => undoTurn(pool, scope, conversation, accepted.opening, billingRefusal.resetsAt), settleAttempts, settleRetryMs);
           runningTurns.drop(key, note.noteID);
-          return taken;
+          return retryAfterUndo;
         });
-        if (!undone) {
+        if (!retryAt) {
           await settlementLost();
           return;
         }
-        send({ kind: "turn.limit", scope: limit.scope, retryAt: limit.retryAt });
+        send({ kind: "turn.limit", scope: "organizationMonth", retryAt });
         return;
       }
       start();

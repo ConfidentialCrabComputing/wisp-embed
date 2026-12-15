@@ -275,7 +275,14 @@ export function AssistantEditor({
           <input
             type="checkbox"
             checked={draft.dictation}
-            onChange={(event) => set("dictation", event.target.checked)}
+            onChange={(event) =>
+              onChange({
+                ...draft,
+                dictation: event.target.checked,
+                realtimeDictation:
+                  event.target.checked && draft.realtimeDictation,
+              })
+            }
           />
         </Field>
         {draft.dictation && (

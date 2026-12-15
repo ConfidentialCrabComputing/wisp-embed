@@ -99,7 +99,7 @@ describe("a proposed Assistant document", () => {
   it("offers realtime dictation as a boolean in both proposal tools", () => {
     for (const name of ["proposeAssistant", "proposeAssistantChanges"]) {
       const definition = copilotToolDefinitions.find((each) => each.name === name);
-      expect(definition?.parameters).toMatchObject({ properties: { realtimeDictation: { type: "boolean" } } });
+      expect(definition?.parameters).toMatchObject({ properties: { realtimeDictation: { type: "boolean", description: expect.stringContaining("en, ru, de, fr, es, ja") } } });
     }
   });
 

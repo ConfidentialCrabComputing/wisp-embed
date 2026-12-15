@@ -254,6 +254,11 @@ describe("the Organization workspace", () => {
       ),
     ).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Realtime dictation"));
+    fireEvent.click(screen.getByLabelText("Enable dictation"));
+    fireEvent.click(screen.getByLabelText("Enable dictation"));
+    const realtime = screen.getByLabelText("Realtime dictation") as HTMLInputElement;
+    expect(realtime.checked).toBe(false);
+    fireEvent.click(realtime);
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     await screen.findByText(
       "Saved Support. The next Turn uses this configuration.",

@@ -47,6 +47,42 @@ describe("the Knowledge Base list", () => {
     expect(document.body.textContent).not.toContain(contentMarker);
   });
 
+  it("shows the passages of each indexed file, marks an indexed file without passages, and keeps the other states", async () => {
+    renderScreen(
+      knowledgeService([
+        knowledgeFile({ passageCount: 1_250 }),
+        knowledgeFile({ fileID: "f2", name: "scan.html", passageCount: 0 }),
+        knowledgeFile({ fileID: "f3", name: "new.md", state: "indexing", passageCount: 0 }),
+        knowledgeFile({ fileID: "f4", name: "broken.html", state: "failed", passageCount: 0 }),
+      ]),
+    );
+    const table = await screen.findByRole("table", {
+      name: "Knowledge Base files",
+    });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent),
+    ).toEqual(["Name", "Size", "Uploaded", "State", "Passages", "Actions"]);
+    expect(
+      [...table.querySelectorAll(".passage-count")].map(
+        (cell) => cell.textContent,
+      ),
+    ).toEqual(["Passages 1,250", "Passages 0", "Passages —", "Passages —"]);
+    const empty = within(table).getByText("scan.html").closest("tr");
+    const state = empty?.querySelector(".state-empty");
+    expect(state?.firstChild?.textContent).toBe("No usable text");
+    expect(state?.textContent).toBe(
+      "No usable text The Assistant cannot use this file.",
+    );
+    expect(state?.querySelector("small")?.textContent).toBe(
+      "The Assistant cannot use this file.",
+    );
+    expect(within(table).getAllByText("Indexed")).toHaveLength(1);
+    expect(within(table).getByText("Indexing")).toBeTruthy();
+    expect(within(table).getByText("Indexing failed")).toBeTruthy();
+  });
+
   it("uploads one file with a fresh fileID, then polls every 2 seconds until it is indexed", async () => {
     const files: KnowledgeFile[] = [];
     const client = knowledgeService(files);

@@ -1,5 +1,5 @@
-import { formatDateTime } from "./formatting.js";
-import { sizeLabel } from "./knowledgeUpload.js";
+import { formatCount, formatDateTime } from "./formatting.js";
+import { hasNoUsableText, sizeLabel } from "./knowledgeUpload.js";
 import type { KnowledgeFile } from "./managementAPI.js";
 
 const stateLabels: Record<KnowledgeFile["state"], string> = {
@@ -61,6 +61,31 @@ function FileActions({
   );
 }
 
+function FileState({ file }: { file: KnowledgeFile }) {
+  if (hasNoUsableText(file)) {
+    return (
+      <td className="state-empty">
+        No usable text{" "}
+        <small className="state-note">The Assistant cannot use this file.</small>
+      </td>
+    );
+  }
+  return <td className={`state-${file.state}`}>{stateLabels[file.state]}</td>;
+}
+
+function PassageCount({ file }: { file: KnowledgeFile }) {
+  let passages = "—";
+  if (file.state === "indexed") {
+    passages = formatCount(file.passageCount);
+  }
+  return (
+    <td className="number passage-count">
+      <span className="mobile-label">Passages </span>
+      {passages}
+    </td>
+  );
+}
+
 export function KnowledgeFileTable(props: KnowledgeFileTableProps) {
   if (props.files.length === 0) {
     return <p className="helper-text">No files yet.</p>;
@@ -73,6 +98,7 @@ export function KnowledgeFileTable(props: KnowledgeFileTableProps) {
           <th className="number">Size</th>
           <th>Uploaded</th>
           <th>State</th>
+          <th className="number">Passages</th>
           <th>
             <span className="visually-hidden">Actions</span>
           </th>
@@ -88,7 +114,8 @@ export function KnowledgeFileTable(props: KnowledgeFileTableProps) {
                 {formatDateTime(file.createdAt)}
               </time>
             </td>
-            <td className={`state-${file.state}`}>{stateLabels[file.state]}</td>
+            <FileState file={file} />
+            <PassageCount file={file} />
             <td>
               <FileActions file={file} {...props} />
             </td>

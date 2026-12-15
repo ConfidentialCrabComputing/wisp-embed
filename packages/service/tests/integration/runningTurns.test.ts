@@ -101,7 +101,7 @@ describe("the Turn running on a Conversation", () => {
       if (kinds.at(-1) === "endUserMessage") {
         return running !== last;
       }
-      return running !== null;
+      return running !== null && running === last;
     });
     expect([seen.length > 12, torn]).toEqual([true, []]);
   });

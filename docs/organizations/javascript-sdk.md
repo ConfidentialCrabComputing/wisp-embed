@@ -54,7 +54,7 @@ export async function askOnce(assistantID: string, question: string, lookUpOrder
 | `client.listConversations({ cursor? })`, `client.deleteConversation(id)` | [History](conversations.md) | The same names |
 | `client.registerTool(name, handler)`, `client.unregisterTool(name)` | [Client Tools](client-tools.md) | `useConversationClientTool` |
 | `client.capabilities()` | What the Assistant accepts | `capabilities` |
-| `client.dictation` | `start()`, `stop()`, `cancel()`, `getSnapshot()`, `subscribe(listener)`: [Dictation](dictation.md) | `useDictation` |
+| `client.dictation` | `start()` or `start({ language, roomBytes })`, `stop()`, `cancel()`, `getSnapshot()`, `subscribe(listener)`: [Dictation](dictation.md) | `useDictation` |
 | `client.getStatus()`, `client.subscribeStatus(listener)` | The state of the connection | `status` |
 | `client.close()` | Closes the connection | Unmounting the provider |
 

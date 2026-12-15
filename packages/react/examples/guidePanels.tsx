@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
 import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
+import { maxMessageBytes } from "@usewisp/embed-protocol/turn";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
@@ -12,6 +13,7 @@ import type { Message, MessageImage } from "@usewisp/embed-react/conversationSto
 import { useConversation } from "@usewisp/embed-react/useConversation";
 import { useConversationControls } from "@usewisp/embed-react/useConversationControls";
 import { useConversationStatus } from "@usewisp/embed-react/useConversationStatus";
+import { useDictation } from "@usewisp/embed-react/useDictation";
 
 /*
  * The frontend snippets of the guides in docs/organizations, type-checked
@@ -214,4 +216,74 @@ export function useAttachedDocuments() {
     }
   };
   return { documents, attach, remove, send };
+}
+
+function appendText(typed: string, spoken: string): string {
+  if (typed === "" || /\s$/.test(typed)) {
+    return `${typed}${spoken}`;
+  }
+  return `${typed} ${spoken}`;
+}
+
+export function DictationComposer(props: { language: string; send: (text: string) => Promise<void> }) {
+  const dictation = useDictation();
+  const [typed, setTyped] = useState("");
+  const [reviewed, setReviewed] = useState(true);
+  const active = dictation.status !== "idle";
+
+  useEffect(() => {
+    if (dictation.result?.kind === "text") {
+      const { text, confirmed } = dictation.result;
+      setTyped((current) => appendText(current, text));
+      setReviewed(confirmed);
+    }
+  }, [dictation.result]);
+
+  const toggle = async () => {
+    if (dictation.status === "recording") {
+      dictation.stop();
+      return;
+    }
+    const roomBytes = maxMessageBytes - new TextEncoder().encode(typed).length - 1;
+    await dictation.start({ language: props.language, roomBytes });
+  };
+
+  let shown = typed;
+  if (active && dictation.partialText) {
+    shown = appendText(typed, dictation.partialText);
+  }
+  let microphone = "Dictate";
+  if (dictation.status === "recording") {
+    microphone = "Stop";
+  }
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    await props.send(typed);
+    setTyped("");
+  };
+
+  return (
+    <form onSubmit={submit}>
+      <textarea
+        value={shown}
+        readOnly={active}
+        onChange={(event) => {
+          setTyped(event.target.value);
+          setReviewed(true);
+        }}
+      />
+      {!reviewed && (
+        <p>
+          Part of the dictation may be missing. Check the text, then edit it or <button type="button" onClick={() => setReviewed(true)}>confirm it</button>.
+        </p>
+      )}
+      <button type="button" onClick={toggle} disabled={dictation.status === "starting" || dictation.status === "transcribing"}>
+        {microphone}
+      </button>
+      <button type="submit" disabled={active || !reviewed || typed === ""}>
+        Send
+      </button>
+    </form>
+  );
 }

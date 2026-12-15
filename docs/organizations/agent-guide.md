@@ -509,7 +509,7 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 | `@usewisp/embed-react/useConversationStatus` | `useConversationStatus()` → `{ status, message?, retryAt? }` |
 | `@usewisp/embed-react/useConversationControls` | `useConversationControls()` → the actions of `useConversation()` only |
 | `@usewisp/embed-react/useConversationClientTool` | `useConversationClientTool(name, async (args, { signal }) => result)` |
-| `@usewisp/embed-react/useDictation` | `status`, `inputLevel`, `text`, `result`, `start()`, `stop()`, `cancel()` |
+| `@usewisp/embed-react/useDictation` | `status`, `inputLevel`, `text`, `partialText`, `capturing`, `confirmed`, `result`, `start({language, roomBytes}?)`, `stop()`, `cancel()` |
 | `@usewisp/embed-react/conversationStore` | The types `Message` and `MessageImage` |
 | `@usewisp/embed-sdk/toolRound` | `ToolDeclined` |
 | `@usewisp/embed-sdk/messageImages` | `InvalidMessage` |
@@ -542,7 +542,7 @@ Service URL: `https://api.embed.usewisp.io`.
 - `allowedOrigins`: exact `https://host[:port]`, unique, at most 50; `http://` only on localhost.
 - `clientTools`: at most 128. `name` 1 to 64 of `A-Za-z0-9_-`, unique in the Assistant; `description` 1 to 1,024 characters; `timeoutSeconds` 1 to 120 (default 30), and it must cover the user's confirmation.
 - `parameters`: a JSON Schema (draft 2020-12) with `type: "object"`, at most 16 KB and 64 levels deep. Refused: `$ref`, `$dynamicRef`, `$recursiveRef`, `$dynamicAnchor`, `$recursiveAnchor`, `uniqueItems`, `contains`, `patternProperties`, `unevaluatedProperties`, `$async`, and objects or arrays inside `const` or `enum`. `pattern` uses RE2: no backreferences, no lookarounds, write `\x{XXXX}` instead of `\uXXXX`; all patterns of the Assistant together compile to at most 50,000 RE2 instructions, and a counted repetition such as `{0,1000}` costs that many copies. `format` is not checked, and unknown keywords are ignored, so spell keywords correctly.
-- When a saved change takes effect: the prompt, model and tools from the next Turn, in running Conversations too; allowed origins and the dictation switch from the next browser request; retention at the next retention sweep, for existing Conversations too.
+- When a saved change takes effect: the prompt, model and tools from the next Turn, in running Conversations too; allowed origins and the dictation switches from the next browser request; retention at the next retention sweep, for existing Conversations too.
 
 ### Backend routes (through `server.request`, never plain HTTP)
 

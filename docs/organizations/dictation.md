@@ -1,17 +1,19 @@
 ---
-description: "Let users speak instead of type: turn dictation on, record a clip with useDictation, put the transcript in the input, and handle each refusal."
+description: "Let users speak instead of type: turn dictation on, record a clip or follow the text live with useDictation, and handle each refusal."
 sidebar_label: "Dictation"
 ---
 
 # Dictation
 
-Dictation turns a spoken clip into text for the input field. The End User records, reads the transcript, and sends it like any typed message. It is record-then-transcribe: there is no live transcript and no voice conversation.
+Dictation turns speech into text for the input field. The End User speaks, reads the text, and sends it like any typed message. By default it is record-then-transcribe: the End User records a clip and gets its transcript. With realtime dictation on, the text shows while the End User speaks. There is no voice conversation.
 
 ## Turn it on
 
 Set **Enable dictation** on the Assistant in the Console, or `"dictation": true` in its document. `useConversation().capabilities.dictation` tells the page whether to show a microphone button.
 
-## Record
+For realtime dictation, also set **Realtime dictation** in the Console, or `"realtimeDictation": true` in the document. It needs dictation on. Then `capabilities.realtimeDictation` is `true` and `capabilities.realtimeLanguages` lists the measured languages: `en`, `ru`, `de`, `fr`, `es` and `ja`. Realtime audio goes to another provider than clips, by another path: read [Dictation in the guarantee](guarantee.md#dictation) before you turn it on.
+
+## Record a clip
 
 ```tsx
 const dictation = useDictation();
@@ -39,12 +41,121 @@ const dictate = async () => {
 | `status` | `idle`, `starting`, `recording` or `transcribing` |
 | `inputLevel` | The microphone level from 0 to 1 while recording, for a level meter |
 | `text` | The transcript, once it is back. A new `start()` clears it |
-| `result` | `{ kind: "text", text }`, or `{ kind: "refused", reason, retryAt? }` |
-| `start()` | Asks for the microphone and records |
-| `stop()` | Ends the recording and sends the clip |
+| `partialText` | The text so far of a realtime dictation, while it runs. `undefined` for a clip |
+| `capturing` | `true` while the microphone records, for a clip too |
+| `confirmed` | `false` when the text of a realtime dictation can miss words: cut at the room, or kept after a failure. `true` otherwise |
+| `result` | `{ kind: "text", text, confirmed, reason? }`, or `{ kind: "refused", reason, retryAt? }` |
+| `start()` | Asks for the microphone and records a clip |
+| `start({ language, roomBytes })` | Asks for a realtime dictation, or records a clip when realtime is not possible |
+| `stop()` | Ends the recording and sends the clip, or ends the realtime dictation |
 | `cancel()` | Drops the recording |
 
 **Show the transcript before it is sent.** Put it in the input and let the End User read it. A speech model can invent words on silence or noise, and the transcript becomes part of the Conversation only when the End User sends it.
+
+## Follow the text live
+
+`start({ language, roomBytes })` starts a realtime dictation when all of these are true: the Assistant has realtime dictation on, the browser can capture raw audio, `language` is a measured language (`fr-CA` counts as `fr`), and `roomBytes` is at least 2,048. Otherwise it records a clip, with no error. `roomBytes` is the room left in the message in UTF-8 bytes, at most 16,384.
+
+```tsx
+function appendText(typed: string, spoken: string): string {
+  if (typed === "" || /\s$/.test(typed)) {
+    return `${typed}${spoken}`;
+  }
+  return `${typed} ${spoken}`;
+}
+
+export function DictationComposer(props: { language: string; send: (text: string) => Promise<void> }) {
+  const dictation = useDictation();
+  const [typed, setTyped] = useState("");
+  const [reviewed, setReviewed] = useState(true);
+  const active = dictation.status !== "idle";
+
+  useEffect(() => {
+    if (dictation.result?.kind === "text") {
+      const { text, confirmed } = dictation.result;
+      setTyped((current) => appendText(current, text));
+      setReviewed(confirmed);
+    }
+  }, [dictation.result]);
+
+  const toggle = async () => {
+    if (dictation.status === "recording") {
+      dictation.stop();
+      return;
+    }
+    const roomBytes = maxMessageBytes - new TextEncoder().encode(typed).length - 1;
+    await dictation.start({ language: props.language, roomBytes });
+  };
+
+  let shown = typed;
+  if (active && dictation.partialText) {
+    shown = appendText(typed, dictation.partialText);
+  }
+  let microphone = "Dictate";
+  if (dictation.status === "recording") {
+    microphone = "Stop";
+  }
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    await props.send(typed);
+    setTyped("");
+  };
+
+  return (
+    <form onSubmit={submit}>
+      <textarea
+        value={shown}
+        readOnly={active}
+        onChange={(event) => {
+          setTyped(event.target.value);
+          setReviewed(true);
+        }}
+      />
+      {!reviewed && (
+        <p>
+          Part of the dictation may be missing. Check the text, then edit it or <button type="button" onClick={() => setReviewed(true)}>confirm it</button>.
+        </p>
+      )}
+      <button type="button" onClick={toggle} disabled={dictation.status === "starting" || dictation.status === "transcribing"}>
+        {microphone}
+      </button>
+      <button type="submit" disabled={active || !reviewed || typed === ""}>
+        Send
+      </button>
+    </form>
+  );
+}
+```
+
+The page has three duties:
+
+- **Give the language the End User speaks.** The language only chooses between realtime and clip dictation; the model does not receive it. Speech in another language can give wrong text.
+- **Keep the input read-only** while `status` is not `idle`. The text of a realtime dictation replaces itself as the model hears more.
+- **Keep Send off while the text is not confirmed**, until the End User edits it or confirms it. `confirmed` stays `false` on the result: the page keeps its own state, as above.
+
+A realtime dictation has no fixed time limit. It ends when the End User stops it, about 35 seconds after the last new text, or when its text nears `roomBytes`; the text is then cut at a word boundary if it does not fit, and `confirmed` is `false`. Recording stops in these cases as if the page had called `stop()`.
+
+When the service has no room for another realtime dictation, when its provider is down, or when the End User starts too many, the SDK records a clip instead. Once the service has accepted a realtime dictation, it does not change to a clip: when it fails, `result` holds the text received so far, with `confirmed: false` and a `reason`, and the End User dictates the rest again.
+
+| `reason` on a text result | Meaning |
+|---|---|
+| `providerFailed`, `proxyDistrusted`, `shuttingDown`, `assistantChanged` | The service stopped the dictation |
+| `channelFailed`, `chunkRefused`, `audioWaited`, `heldAudioFull`, `forwardingStalled` | The audio did not reach the service in time |
+| `captureIncomplete` | The browser missed part of the audio. The text is the final text |
+| Any other value | The dictation ended before its final text |
+
+### Capacity
+
+Live realtime dictations get a quarter of the service's memory, and one Organization at most an eighth of that quarter. Each counts 1.7 MB at the largest room. These are ceilings, not measured concurrency: other limits of the service can bind first.
+
+| Machine memory | Live realtime dictations | Of one Organization |
+|---|---|---|
+| 4 GiB | 631 | 78 |
+| 8 GiB | 1,263 | 157 |
+| 16 GiB | 2,526 | 315 |
+
+An End User can start 6 realtime dictations in a row, then one every 10 seconds; an Organization 120 in a row, then 2 a second. A start beyond these limits or beyond the ceilings becomes a clip.
 
 ## Refusals
 
@@ -55,13 +166,13 @@ const dictate = async () => {
 | `microphoneDenied` | The End User refused the microphone |
 | `clipTooShort` | Under half a second |
 | `clipTooLong` | Over 2 minutes |
-| `dictationInProgress` | Another clip of the same End User is being transcribed |
+| `dictationInProgress` | Another dictation of the same End User, clip or realtime, is running |
 | `busy` | Try again at `retryAt` |
 | `invalidClip`, `dictationUnavailable`, `failed` | The clip could not be transcribed. The End User can try again or type |
 
 ## Good to know
 
 - A clip is half a second to 2 minutes. Recording stops by itself just before 2 minutes.
-- Audio and transcripts are never stored. Usage shows only the seconds dictated, and they count against no token limit.
-- When the dictation provider is down, dictation fails and the End User types.
+- Audio and transcripts are never stored. Usage shows only the seconds dictated, and they count against no token limit. A realtime dictation shows under its own model, with one record for each clock hour in which it sent audio.
+- When the clip dictation provider is down, a clip fails and the End User types.
 - **Only this dictation has the Wisp Embed guarantee.** A voice call or a speech feature that you run on another provider does not: do not present it as if it did.

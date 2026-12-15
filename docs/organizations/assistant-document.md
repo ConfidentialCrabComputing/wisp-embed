@@ -37,6 +37,7 @@ An Assistant is one JSON document. `POST /v1/assistants` creates it, and `PUT /v
 | `retentionMinutes` | Yes | 15 to 5,256,000 (about 10 years). Never 0 |
 | `allowedOrigins` | Yes | At most 50 unique origins, each exactly `https://host[:port]`. `http://` only on localhost |
 | `dictation` | Yes | `true` or `false` |
+| `realtimeDictation` | No | `true` or `false`. Default `false`. `true` needs `dictation: true`. See [Dictation](dictation.md#follow-the-text-live) |
 | `clientTools` | No | At most 128. Default `[]` |
 
 The whole document is at most 256 KB. No text may contain a NUL character. A slot written `{{ name }}` with spaces, or `{{{name}}}`, is refused.
@@ -67,5 +68,5 @@ An invalid document gets 400 `invalidRequest` with `issues: [{ path, message }]`
 | What changed | When it applies |
 |---|---|
 | Prompt, model, Client Tools, limits | From the next Turn, in running Conversations too |
-| Allowed origins, dictation | From the next request of the browser |
+| Allowed origins, dictation, realtime dictation | From the next request of the browser |
 | Retention | At the next retention sweep, within about a minute, for existing Conversations too |

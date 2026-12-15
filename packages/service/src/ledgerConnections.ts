@@ -51,16 +51,20 @@ async function endBackend(databaseURL: string, backend: Backend): Promise<void> 
 /*
  * The ledger's own pool, with the service's own queue in front of it: a
  * write takes a connection only for its statement, a write given up while it
- * waits leaves the queue and never gets one, and a write given up after its
- * statement went out has its backend ended on the server, matched by process
- * ID and start time together, since PostgreSQL goes on with a statement it
- * has received even after the connection closes. Backends end one at a
+ * waits leaves the queue and never gets one, and a write given up or whose
+ * connection failed after its statement went out has its backend ended on
+ * the server, matched by process ID and start time together, since
+ * PostgreSQL goes on with a statement it has received even after the
+ * connection closes; only an error answered by the server leaves the outcome
+ * known. Each connection keeps an error listener for its whole life, since
+ * the pool takes its own off a connection it hands out. Backends end one at a
  * time, so at most one connection outside the pool exists for that. onGivenUp
  * gets the promise that settles once that backend is gone from
  * pg_stat_activity.
  */
 export function createLedgerConnections(databaseURL: string, size: number): LedgerConnections {
   const pool = createPool(databaseURL, { max: size, statementTimeoutMs: ledgerStatementMs });
+  pool.on("connect", (client) => client.on("error", () => undefined));
   const backends = new WeakMap<pg.PoolClient, Backend>();
   const waiters: (() => void)[] = [];
   let taken = 0;
@@ -130,7 +134,7 @@ export function createLedgerConnections(databaseURL: string, size: number): Ledg
       client.release();
       return result;
     } catch (error) {
-      if (error instanceof GivenUp && backend) {
+      if (backend && !(error instanceof pg.DatabaseError)) {
         const given = backend;
         ending = ending.then(() => endBackend(databaseURL, given));
         onGivenUp(ending);

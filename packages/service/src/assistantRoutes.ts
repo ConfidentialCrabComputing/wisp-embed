@@ -71,7 +71,7 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     if (!assistant) {
       return http.fail(context, 404, "assistantNotFound");
     }
-    dependencies.realtime.assistantChanged(context.get("principal").organizationID, assistant.assistantID, assistant.document);
+    dependencies.realtime.assistantChanged(context.get("principal").organizationID, assistant.assistantID, assistant);
     return http.reply(context, 200, assistant);
   });
   app.delete(itemRoute, requireAccess("anyKey"), async (context) => {

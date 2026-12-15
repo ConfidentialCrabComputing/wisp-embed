@@ -32,6 +32,7 @@ export interface StreamOptions {
   language: string;
   roomBytes: number;
   now: () => number;
+  trusted: () => boolean;
   onEnd: (end: StreamEnd) => void;
 }
 
@@ -63,7 +64,9 @@ interface Waiting {
  * event; either asks for the stop within 20 seconds. Once every chunk up to
  * the stop's last index is forwarded the audio ends, which commits, and the
  * done text, cut at a word boundary to the room, is the final text, not
- * confirmed when the cut dropped words. tick() runs the clocks.
+ * confirmed when the cut dropped words. The check of wisp-proxy must still
+ * trust the stream right before each chunk goes out, the commit and the final
+ * text, or the stream fails as proxyDistrusted. tick() runs the clocks.
  */
 export function startRealtimeStream(options: StreamOptions): RealtimeStream {
   const { upstream, ledger, language, roomBytes, now } = options;
@@ -86,6 +89,7 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
   let pumping = false;
 
   const heldBytes = () => (waiting.length + outOfOrder.size) * chunkBytes;
+  const isEnded = () => phase === "ended";
 
   const end = (kind: StreamEnd["kind"]) => {
     phase = "ended";
@@ -114,6 +118,9 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
     if (phase !== "live" || stopIndex === undefined || nextIndex <= stopIndex || waiting.length > 0) {
       return;
     }
+    if (!options.trusted()) {
+      return fail("proxyDistrusted");
+    }
     phase = "committing";
     committedAt = now();
     upstream.commit();
@@ -135,6 +142,9 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
         const next = waiting[0];
         if (phase !== "live" || !next) {
           return;
+        }
+        if (!options.trusted()) {
+          return fail("proxyDistrusted");
         }
         await upstream.write(next.audio);
         waiting.shift();
@@ -209,6 +219,9 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
     stopIndex = lastIndex;
     settleGap();
     commitWhenComplete();
+    if (isEnded()) {
+      return "ended";
+    }
     return "ok";
   };
 
@@ -270,6 +283,9 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
     }
     if (outcome.kind === "failed" || phase !== "committing") {
       return fail("providerFailed");
+    }
+    if (!options.trusted()) {
+      return fail("proxyDistrusted");
     }
     const fitted = fitToRoom(outcome.text, roomBytes, language);
     events.finish(fitted.text, !fitted.cut);

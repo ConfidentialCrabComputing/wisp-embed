@@ -34,7 +34,7 @@ export function createCallAccess(entries: Map<string, RealtimeEntry>, memory: Re
       if (call.origin !== undefined && !entry.origins.includes(call.origin)) {
         return "originNotAllowed";
       }
-      const response = entry.events.stream(after);
+      const response = entry.events.stream(after, call.origin);
       const terminal = entry.events.terminal();
       if (terminal && after >= terminal.eventID) {
         entry.events = undefined;
@@ -49,7 +49,7 @@ export function createCallAccess(entries: Map<string, RealtimeEntry>, memory: Re
       }
       return stream;
     }
-    return stream.events.stream(after);
+    return stream.events.stream(after, call.origin);
   };
 
   return { live, events };

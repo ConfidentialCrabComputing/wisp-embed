@@ -6,7 +6,7 @@ import type pg from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRealtimeDictations } from "../src/realtimeDictations.js";
 import { ownerOf } from "../src/realtimeOwner.js";
-import type { AssistantSwitches } from "../src/realtimeOwner.js";
+import type { AssistantSwitches, AssistantVersion } from "../src/realtimeOwner.js";
 import type { RealtimeDictations } from "../src/realtimeDictations.js";
 import { createRealtimeMemory } from "../src/realtimeMemory.js";
 import { createFakeRealtime } from "./helpers/fakeRealtime.js";
@@ -50,9 +50,38 @@ async function setup(openingMs?: number): Promise<Setup> {
 }
 
 const realtimeOn = { dictation: true, realtimeDictation: true, allowedOrigins: [] };
+const firstVersion = "2026-01-01T00:00:00.000Z";
+const secondVersion = "2026-01-01T00:00:00.001Z";
+const appOrigin = "https://app.example";
+const otherOrigin = "https://other.example";
 
-function request(dictationID: string, switches: AssistantSwitches = realtimeOn) {
-  return { scope, dictationID, language: "fr", roomBytes: 4_096, origins: [], currentSwitches: () => Promise.resolve(switches), clerkOrganizationID: () => Promise.resolve(undefined) };
+function version(document: AssistantSwitches = realtimeOn, updatedAt = firstVersion): AssistantVersion {
+  return { document, updatedAt };
+}
+
+function request(dictationID: string, current: AssistantVersion = version(), assistant: AssistantVersion = version()) {
+  return { scope, dictationID, language: "fr", roomBytes: 4_096, assistant, currentAssistant: () => Promise.resolve<AssistantVersion | undefined>(current), clerkOrganizationID: () => Promise.resolve(undefined) };
+}
+
+async function accepted(dictations: RealtimeDictations, dictationID: string, assistant: AssistantVersion = version()) {
+  const answer = await dictations.start(request(dictationID, assistant, assistant));
+  if (answer.kind !== "accepted") {
+    throw new Error("not accepted");
+  }
+  return answer.acceptanceID;
+}
+
+async function finished(dictations: RealtimeDictations, dictationID: string, assistant: AssistantVersion) {
+  const acceptanceID = await accepted(dictations, dictationID, assistant);
+  const call = { owner: ownerOf(scope, dictationID), acceptanceID, origin: undefined };
+  const stream = dictations.live(call);
+  if (typeof stream === "string") {
+    throw new Error(stream);
+  }
+  stream.chunk(0, new Uint8Array(6400));
+  stream.stop(0);
+  await expect.poll(() => dictations.live(call)).toBe("dictationEnded");
+  return acceptanceID;
 }
 
 afterEach(async () => {
@@ -73,8 +102,8 @@ describe("the realtime dictations of the process", () => {
 
   it("refuses a start whose Assistant turned realtime off or went away after the Session Token read it, and frees the place", async () => {
     const { registry: dictations, fake } = await setup();
-    expect(await dictations.start(request(randomUUID(), { ...realtimeOn, realtimeDictation: false }))).toEqual({ kind: "refused", refusal: "dictationEnded" });
-    expect(await dictations.start({ ...request(randomUUID()), currentSwitches: () => Promise.resolve(undefined) })).toEqual({ kind: "refused", refusal: "dictationEnded" });
+    expect(await dictations.start(request(randomUUID(), version({ ...realtimeOn, realtimeDictation: false }, secondVersion)))).toEqual({ kind: "refused", refusal: "dictationEnded" });
+    expect(await dictations.start({ ...request(randomUUID()), currentAssistant: () => Promise.resolve(undefined) })).toEqual({ kind: "refused", refusal: "dictationEnded" });
     expect(fake.calls).toHaveLength(0);
     expect((await dictations.start(request(randomUUID()))).kind).toBe("accepted");
   });
@@ -202,11 +231,61 @@ describe("the realtime dictations of the process", () => {
   it("refuses a call from an origin the Assistant did not allow at the start", async () => {
     const { registry: dictations } = await setup();
     const dictationID = randomUUID();
-    const accepted = await dictations.start({ ...request(dictationID, { ...realtimeOn, allowedOrigins: ["https://app.example"] }), origins: ["https://app.example"] });
-    if (accepted.kind !== "accepted") {
+    const acceptanceID = await accepted(dictations, dictationID, version({ ...realtimeOn, allowedOrigins: [appOrigin] }));
+    expect(dictations.live({ owner: ownerOf(scope, dictationID), acceptanceID, origin: otherOrigin })).toBe("originNotAllowed");
+    expect(typeof dictations.live({ owner: ownerOf(scope, dictationID), acceptanceID, origin: appOrigin })).toBe("object");
+  });
+
+  it("applies the re-read of a start to its own opening only, and never a version older than the one it knows", async () => {
+    const { registry: dictations } = await setup();
+    const before = version({ ...realtimeOn, allowedOrigins: [appOrigin] });
+    const live = randomUUID();
+    const liveAcceptance = await accepted(dictations, live, before);
+    let answerRead: (value: AssistantVersion) => void = () => undefined;
+    const opening = randomUUID();
+    const otherEndUser = { ...scope, endUserHash: randomBytes(32) };
+    const answer = dictations.start({ ...request(opening, before, before), scope: otherEndUser, currentAssistant: () => new Promise<AssistantVersion | undefined>((resolve) => (answerRead = resolve)) });
+    dictations.assistantChanged("o", "a", version({ ...realtimeOn, allowedOrigins: [otherOrigin] }, secondVersion));
+    answerRead(before);
+    const openingAnswer = await answer;
+    if (openingAnswer.kind !== "accepted") {
       throw new Error("not accepted");
     }
-    expect(dictations.live({ owner: ownerOf(scope, dictationID), acceptanceID: accepted.acceptanceID, origin: "https://other.example" })).toBe("originNotAllowed");
-    expect(typeof dictations.live({ owner: ownerOf(scope, dictationID), acceptanceID: accepted.acceptanceID, origin: "https://app.example" })).toBe("object");
+    for (const [owner, acceptanceID] of [
+      [ownerOf(scope, live), liveAcceptance],
+      [ownerOf(otherEndUser, opening), openingAnswer.acceptanceID],
+    ] as const) {
+      expect(dictations.live({ owner, acceptanceID, origin: appOrigin })).toBe("originNotAllowed");
+      expect(typeof dictations.live({ owner, acceptanceID, origin: otherOrigin })).toBe("object");
+    }
+  });
+
+  it("ends an open event stream from an origin the Assistant no longer allows", async () => {
+    const { registry: dictations } = await setup();
+    const dictationID = randomUUID();
+    const acceptanceID = await accepted(dictations, dictationID, version({ ...realtimeOn, allowedOrigins: [appOrigin, otherOrigin] }));
+    const response = dictations.events({ owner: ownerOf(scope, dictationID), acceptanceID, origin: appOrigin }, 0);
+    if (typeof response === "string") {
+      throw new Error(response);
+    }
+    const reading = response.text();
+    dictations.assistantChanged("o", "a", version({ ...realtimeOn, allowedOrigins: [otherOrigin] }, secondVersion));
+    expect(await reading).toBe("");
+  });
+
+  it("drops the kept result of a dictation live when its Assistant is deleted", async () => {
+    const { registry: dictations } = await setup();
+    const dictationID = randomUUID();
+    const acceptanceID = await accepted(dictations, dictationID);
+    dictations.assistantChanged("o", "a", undefined);
+    expect(dictations.events({ owner: ownerOf(scope, dictationID), acceptanceID, origin: undefined }, 0)).toBe("dictationExpired");
+  });
+
+  it("takes the new allowed origins for a kept result even when the same change turns realtime off", async () => {
+    const { registry: dictations } = await setup();
+    const dictationID = randomUUID();
+    const acceptanceID = await finished(dictations, dictationID, version({ ...realtimeOn, allowedOrigins: [appOrigin] }));
+    dictations.assistantChanged("o", "a", version({ dictation: true, realtimeDictation: false, allowedOrigins: [otherOrigin] }, secondVersion));
+    expect(dictations.events({ owner: ownerOf(scope, dictationID), acceptanceID, origin: appOrigin }, 0)).toBe("originNotAllowed");
   });
 });

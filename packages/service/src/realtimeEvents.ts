@@ -10,9 +10,10 @@ export interface RealtimeEvents {
   commit: () => void;
   finish: (text: string, confirmed: boolean) => void;
   fail: (reason: RealtimeFailureReason) => void;
-  stream: (after: number) => Response;
+  stream: (after: number, origin?: string) => Response;
   terminal: () => Terminal | undefined;
   keptBytes: () => number;
+  closeOutside: (origins: readonly string[]) => void;
   close: () => void;
 }
 
@@ -36,7 +37,8 @@ function sharedPrefix(before: string, after: string): number {
  * from the unread offset to the end of the text (none once the final text is
  * there), then every later control and terminal event, and goes on with new
  * changes merged over 50 ms. Naming an ID acknowledges every event up to it.
- * One stream at a time: a new one ends the one before.
+ * One stream at a time: a new one ends the one before. closeOutside ends
+ * the stream of an origin no longer allowed.
  */
 export function createRealtimeEvents(): RealtimeEvents {
   let nextID = 1;
@@ -49,6 +51,7 @@ export function createRealtimeEvents(): RealtimeEvents {
   let terminal: Terminal | undefined;
   let notify: ((offset: number) => void) | undefined;
   let endCurrent: (() => void) | undefined;
+  let currentOrigin: string | undefined;
 
   const changed = (offset: number) => notify?.(offset);
 
@@ -75,8 +78,9 @@ export function createRealtimeEvents(): RealtimeEvents {
     return events.sort((left, right) => left.eventID - right.eventID);
   };
 
-  const stream = (after: number): Response => {
+  const stream = (after: number, origin?: string): Response => {
     endCurrent?.();
+    currentOrigin = origin;
     if (after >= partialID) {
       unreadFrom = text.length;
     } else if (after >= sentPartial.eventID) {
@@ -159,6 +163,11 @@ export function createRealtimeEvents(): RealtimeEvents {
     stream,
     terminal: () => terminal,
     keptBytes: () => text.length * 2,
+    closeOutside: (origins) => {
+      if (currentOrigin !== undefined && !origins.includes(currentOrigin)) {
+        endCurrent?.();
+      }
+    },
     close: () => endCurrent?.(),
   };
 }

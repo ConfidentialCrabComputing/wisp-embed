@@ -93,28 +93,28 @@ describe("realtime dictation through the encrypted channel", () => {
     const dictationID = randomUUID();
     const acceptanceID = await accept(dictationID);
     expect(((await (await start(dictationID)).json()) as { acceptanceID: string }).acceptanceID).toBe(acceptanceID);
-    for (let index = 0; index < 10; index += 1) {
+    for (let index = 0; index < 9; index += 1) {
       expect((await chunk(dictationID, acceptanceID, index)).status).toBe(204);
     }
     expect((await chunk(dictationID, acceptanceID, 3)).status).toBe(204);
     const [proxied] = stack.fake.realtime.calls;
-    await waitFor(() => proxied?.bytes === 10 * chunkBytes);
+    await waitFor(() => proxied?.bytes === 9 * chunkBytes);
     expect(proxied).toMatchObject({ url: "/v1/audio/transcriptions/realtime?model=voxtral-mini-4b-realtime", ended: false });
     expect(proxied?.headers["content-type"]).toBe("application/octet-stream");
     expect(stack.fake.realtime.calls).toHaveLength(1);
-    const stop = send(realtimeStopPath(stack.assistant.assistantID, dictationID, acceptanceID), "PUT", JSON.stringify({ lastIndex: 9 }));
+    const stop = send(realtimeStopPath(stack.assistant.assistantID, dictationID, acceptanceID), "PUT", JSON.stringify({ lastIndex: 8 }));
     expect((await stop).status).toBe(204);
     expect(await events(dictationID, acceptanceID)).toEqual([
-      { type: "commit", eventID: 3 },
-      { type: "final", eventID: 4, text: "mot mot ", confirmed: true },
+      { type: "commit", eventID: 2 },
+      { type: "final", eventID: 3, text: "mot ", confirmed: true },
     ]);
     const { rows } = await database.query<{ seconds: string; model_id: string }>("SELECT seconds::text, model_id FROM usage_records WHERE assistant_id = $1 AND kind = 'dictation'", [stack.assistant.assistantID]);
-    await waitFor(async () => (await database.query<{ seconds: string }>("SELECT seconds::text FROM usage_records WHERE assistant_id = $1 AND kind = 'dictation'", [stack.assistant.assistantID])).rows[0]?.seconds === "2.000");
+    await waitFor(async () => (await database.query<{ seconds: string }>("SELECT seconds::text FROM usage_records WHERE assistant_id = $1 AND kind = 'dictation'", [stack.assistant.assistantID])).rows[0]?.seconds === "1.800");
     expect(rows.map((row) => row.model_id)).toEqual(["voxtral-mini-4b-realtime"]);
-    expect(await events(dictationID, acceptanceID, 4)).toEqual([]);
-    expect(await errorOf(send(realtimeEventsPath(stack.assistant.assistantID, dictationID, acceptanceID, 4), "GET"))).toEqual([410, "dictationExpired"]);
+    expect(await events(dictationID, acceptanceID, 3)).toEqual([]);
+    expect(await errorOf(send(realtimeEventsPath(stack.assistant.assistantID, dictationID, acceptanceID, 3), "GET"))).toEqual([410, "dictationExpired"]);
     expect((await send(realtimeDictationPath(stack.assistant.assistantID, dictationID), "DELETE")).status).toBe(204);
-    expect(await errorOf(send(realtimeEventsPath(stack.assistant.assistantID, dictationID, acceptanceID, 4), "GET"))).toEqual([410, "dictationExpired"]);
+    expect(await errorOf(send(realtimeEventsPath(stack.assistant.assistantID, dictationID, acceptanceID, 3), "GET"))).toEqual([410, "dictationExpired"]);
     expect(await errorOf(start(dictationID))).toEqual([409, "dictationEnded"]);
   });
 
@@ -126,8 +126,8 @@ describe("realtime dictation through the encrypted channel", () => {
     const first = randomUUID();
     await accept(first);
     expect(await errorOf(start(randomUUID()))).toEqual([409, "dictationInProgress"]);
-    const clip = send(`/v1/assistants/${stack.assistant.assistantID}/dictations`, "POST", new Uint8Array(10), token, "audio/webm");
-    expect((await clip).status).not.toBe(200);
+    const clip = send(`/v1/assistants/${stack.assistant.assistantID}/dictations`, "POST", webmClip, token, "audio/webm");
+    expect(await errorOf(clip)).toEqual([409, "dictationInProgress"]);
     expect((await send(realtimeDictationPath(stack.assistant.assistantID, first), "DELETE")).status).toBe(204);
     expect((await start(randomUUID())).status).toBe(200);
     expect((await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ dictation: true }) })).status).toBe(200);
@@ -175,7 +175,7 @@ describe("realtime dictation through the encrypted channel", () => {
     expect((await call(stack.service.url, "DELETE", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key })).status).toBe(204);
     await waitFor(() => stack.fake.realtime.calls.at(-1)?.closed === true);
     expect(await errorOf(send(realtimeEventsPath(stack.assistant.assistantID, dictationID, acceptanceID, 0), "GET"))).toEqual([410, "dictationExpired"]);
-    expect(nextAcceptance).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await errorOf(send(realtimeEventsPath(stack.assistant.assistantID, next, nextAcceptance, 0), "GET"))).toEqual([410, "dictationExpired"]);
   });
 
   it("admits the chunks of a dictation only for its End User and its current acceptance", { timeout: 60_000 }, async () => {

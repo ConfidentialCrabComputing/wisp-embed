@@ -111,7 +111,7 @@ describe("the release CLI", () => {
     expect(summary.samples).toHaveLength(1);
     expect(summary.samples[0]).toMatchObject({ language: "fr", outcome: { kind: "done" } });
     expect(summary.samples[0]?.referenceBytes).toBeGreaterThanOrEqual(15_360);
-    expect(JSON.parse(readFileSync(path.join(resultsRoot, "one", "manifest.json"), "utf8"))).toMatchObject({ command: "long", preferredReferences: 1, endedAt: expect.any(String) });
+    expect(JSON.parse(readFileSync(path.join(resultsRoot, "one", "manifest.json"), "utf8"))).toMatchObject({ command: "long", preferredReferences: 2, endedAt: expect.any(String) });
     expect(await main(["long", "--languages", "en,ja", "--parallel", "--label", "two"], cli)).toBe(0);
     expect(readFileSync(path.join(resultsRoot, "two", "summary.md"), "utf8")).toContain("(2 at once)");
     const insecure = context({ PROXY_URL: "http://proxy.test", PROXY_SERVICE_CREDENTIAL: "credential" });

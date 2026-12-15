@@ -98,7 +98,7 @@ function shortClipRates(resultsRoot: string, label: string): Map<string, number>
 
 function shortClipReferences(resultsRoot: string, label: string): Map<string, string> {
   const references = new Map<string, string>();
-  const file = path.join(resultsRoot, checkedLabel(label), "samples-200.jsonl");
+  const file = path.join(resultsRoot, checkedLabel(label), `samples-${releaseChunkMs}.jsonl`);
   if (!existsSync(file)) {
     return references;
   }
@@ -106,8 +106,8 @@ function shortClipReferences(resultsRoot: string, label: string): Map<string, st
     if (line.trim() === "") {
       continue;
     }
-    const sample = JSON.parse(line) as { clipID: string; normalizedReference: string; errorRate: number | null; kind: string };
-    if (sample.kind === "accuracy") {
+    const sample = JSON.parse(line) as { clipID: string; normalizedReference?: string };
+    if (sample.normalizedReference !== undefined) {
       references.set(sample.clipID, sample.normalizedReference);
     }
   }
@@ -159,12 +159,13 @@ async function long(argv: string[], context: ReleaseContext): Promise<number> {
     title = `${title} (${fixtures.length} at once)`;
   }
   const verdict = judgeLong(samples, settings, shortClipRates(context.resultsRoot, values.short));
-  const lines = [title, "", "Looped synthetic clips: a soak test, not independent long-form accuracy.", "", `Verdict: ${verdictText(verdict.passes)}`, ...verdict.reasons.map((reason) => `- ${reason}`), "", "| Language | Audio | Reference | Outcome | Rate | Worst window | Final after end | Deltas | Headers / first delta before request end |", "|---|---|---|---|---|---|---|---|---|"];
+  const preregistered = values.languages === undefined;
+  const lines = [title, "", "Looped synthetic clips: a soak test, not independent long-form accuracy.", "", `Verdict: ${verdictText(verdict.passes)}; preregistered languages: ${preregistered}`, ...verdict.reasons.map((reason) => `- ${reason}`), "", "| Language | Audio | Reference | Outcome | Rate | Worst window | Final after end | Deltas | Headers / first delta before request end |", "|---|---|---|---|---|---|---|---|---|"];
   for (const sample of samples) {
     const worst = Math.max(...sample.windows.map((window) => window.errorRate ?? 0));
     lines.push(`| ${sample.language} | ${(sample.durationMs / 60_000).toFixed(1)} min | ${sample.referenceBytes} B | ${sample.outcome.kind} | ${sample.metric.toUpperCase()} ${percentText(sample.errorRate)} | ${percentText(worst)} | ${sample.endToFinalMs} ms | ${sample.deltas} | ${sample.headersBeforeRequestEnd} / ${sample.firstDeltaBeforeRequestEnd} |`);
   }
-  close(opened, { verdict, samples }, lines.join("\n") + "\n", context);
+  close(opened, { verdict, preregistered, samples }, lines.join("\n") + "\n", context);
   return 0;
 }
 

@@ -1,5 +1,5 @@
 import { scoreClip } from "../metrics.js";
-import { units } from "../normalization.js";
+import { units, usesCharacters } from "../normalization.js";
 import type { Clock } from "../realtime/pcm.js";
 import { chunkBytes, pcmBytesPerSecond } from "../realtime/pcm.js";
 import { alignErrors, windowRates } from "./alignment.js";
@@ -71,7 +71,7 @@ export function scoreLong(fixture: LongFixture, text: string, windowMs: number):
   const hypothesis = units(scoreClip(fixture.reference, text, fixture.language).normalizedHypothesis, fixture.language);
   const aligned = alignErrors(fixture.referenceUnits, hypothesis);
   let metric = "wer";
-  if (fixture.language === "ja") {
+  if (usesCharacters(fixture.language)) {
     metric = "cer";
   }
   let errorRate: number | null = null;

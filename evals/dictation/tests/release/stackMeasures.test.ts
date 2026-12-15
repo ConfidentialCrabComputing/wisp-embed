@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PageOutcome } from "../../src/release/stack/page.js";
-import { startTimes, summarizeStarts, wavFile } from "../../src/release/stack/stackMeasures.js";
+import { judgeDuration, startTimes, summarizeStarts, wavFile } from "../../src/release/stack/stackMeasures.js";
 import type { StartTimes } from "../../src/release/stack/stackMeasures.js";
 
 function outcome(marks: PageOutcome["marks"], result: unknown = { kind: "text", text: "hi", confirmed: true }): PageOutcome {
@@ -36,6 +36,20 @@ describe("stack measures", () => {
     expect(summary).toMatchObject({ starts: 10, fallbacks: 1, fallbackRate: 0.1, acceptedOverBudget: 1, unconfirmed: 1, passes: false, captureToAccept: { p50: 800, max: 5200 } });
     expect(summarizeStarts([fast, fast, fallback, fast, fast, fast, fast, fast, fast, fast], 10, settings)).toMatchObject({ acceptedOverBudget: 0, fallbackRate: 0.1, passes: true });
     expect(summarizeStarts([], 0, settings)).toMatchObject({ fallbackRate: null, passes: false, putToAccept: { p50: null } });
+  });
+
+  it("judges a full-stack duration run on its mode, budgets, minutes and result", () => {
+    const times: StartTimes = { captureAt: 0, putSentAt: 1, acceptedAt: 900, captureToAcceptMs: 900, putToAcceptMs: 899, fellBack: false, resultKind: "text", confirmed: true, reason: null };
+    const run = { times, plannedMinutes: 10, capturedMinutes: 10, stoppedByEndUser: true };
+    expect(judgeDuration(run, settings)).toEqual({ passes: true, reasons: [] });
+    const failed = judgeDuration({ times: { ...times, fellBack: true, putToAcceptMs: null, confirmed: false }, plannedMinutes: 10, capturedMinutes: 4.5, stoppedByEndUser: false }, settings);
+    expect(failed.passes).toBe(false);
+    expect(failed.reasons).toEqual(["fell back to a clip", "accepted null ms after the PUT and 900 ms after capture, over a budget", "captured 4.5 of 10 min before the end", "result text, confirmed false"]);
+  });
+
+  it("counts an accepted start with no PUT as over budget", () => {
+    const noPut: StartTimes = { captureAt: 0, putSentAt: null, acceptedAt: 900, captureToAcceptMs: 900, putToAcceptMs: null, fellBack: false, resultKind: "text", confirmed: true, reason: null };
+    expect(summarizeStarts([noPut], 1, settings)).toMatchObject({ acceptedOverBudget: 1, passes: false });
   });
 
   it("counts a start that threw against the fallback limit", () => {

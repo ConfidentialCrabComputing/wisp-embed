@@ -417,6 +417,9 @@ export async function runMemory(options: MemoryOptions): Promise<{ summary: Memo
         absorbedRuns.push(await calibrate(await unitOf(setup, `calibration-${repeat}-${run}`), holding));
       }
       const absorbed = Math.min(...absorbedRuns);
+      if (absorbed <= absorbedSlackChunks + 1) {
+        throw new Error(`The sockets absorb only ${absorbed} chunks, too few to hold audio behind them`);
+      }
       absorbedChunksPerRepeat.push(absorbed);
       options.print(`repeat ${repeat}: the sockets absorb ${absorbedRuns.join(", ")} chunks; each live dictation gets ${absorbed + heldChunks}`);
       await runRamp(service, processes, holding, repeat, 1, absorbed, deltaUnits);

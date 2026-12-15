@@ -27,6 +27,9 @@ export async function main(argv: string[], print: (text: string) => void): Promi
     throw new Error(dirtyHarnessMessage);
   }
   const rampsFlag = values.ramps?.split(",").map((ramp) => flagCount(ramp, "ramps", 0) ?? 0);
+  if (rampsFlag && new Set(rampsFlag).size < 2) {
+    throw new Error("--ramps needs at least two different ramps to fit a slope");
+  }
   const repeatsFlag = flagCount(values.repeats, "repeats");
   const { preregistration: rules, hash: sha256 } = loadReleasePreregistration(packageRoot);
   const startedAt = new Date();

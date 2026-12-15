@@ -49,7 +49,9 @@ const doneSchema = z.looseObject({
   usage: z.looseObject({ seconds: z.number(), cost: z.number() }),
 });
 
-const errorSchema = z.looseObject({ type: z.literal("error"), code: z.string(), message: z.string().default(""), usage: z.unknown() });
+const errorSchema = z.looseObject({ type: z.literal("error"), code: z.string(), message: z.string().default(""), usage: z.unknown().optional() });
+
+const expectedProvider = "tinfoil";
 
 const deltaSchema = z.looseObject({ type: z.literal("delta"), delta: z.string() });
 
@@ -109,6 +111,36 @@ export async function streamToProxy(target: ProxyTarget, chunks: AsyncIterable<B
       timings.headersAt = now();
       let pending = "";
       let statusBody = "";
+      const handleLine = (raw: string) => {
+        const line = raw.trim();
+        if (line === "") {
+          return;
+        }
+        const event = parseLine(line);
+        const delta = deltaSchema.safeParse(event);
+        if (delta.success) {
+          timings.firstDeltaAt ??= now();
+          deltas.push({ at: now(), length: delta.data.delta.length });
+          text += delta.data.delta;
+          onDelta?.(delta.data.delta);
+          return;
+        }
+        const done = doneSchema.safeParse(event);
+        if (done.success) {
+          timings.finalLineAt = now();
+          if (done.data.model !== target.model || done.data.provider !== expectedProvider || done.data.upstreamModel !== target.model) {
+            outcome = { kind: "error", code: "unexpectedRoute", message: `${done.data.provider}/${done.data.model}/${done.data.upstreamModel}`, usage: done.data.usage };
+            return;
+          }
+          outcome = { kind: "done", text: done.data.text, model: done.data.model, provider: done.data.provider, upstreamModel: done.data.upstreamModel, router: done.data.router, usage: done.data.usage };
+          return;
+        }
+        const failed = errorSchema.safeParse(event);
+        if (failed.success) {
+          timings.finalLineAt = now();
+          outcome = { kind: "error", code: failed.data.code, message: failed.data.message, usage: failed.data.usage };
+        }
+      };
       response.setEncoding("utf8");
       response.on("data", (piece: string) => {
         if (response.statusCode !== 200) {
@@ -118,37 +150,16 @@ export async function streamToProxy(target: ProxyTarget, chunks: AsyncIterable<B
         pending += piece;
         let newline = pending.indexOf("\n");
         while (newline >= 0) {
-          const line = pending.slice(0, newline).trim();
+          handleLine(pending.slice(0, newline));
           pending = pending.slice(newline + 1);
           newline = pending.indexOf("\n");
-          if (line === "") {
-            continue;
-          }
-          const event = parseLine(line);
-          const delta = deltaSchema.safeParse(event);
-          if (delta.success) {
-            timings.firstDeltaAt ??= now();
-            deltas.push({ at: now(), length: delta.data.delta.length });
-            text += delta.data.delta;
-            onDelta?.(delta.data.delta);
-            continue;
-          }
-          const done = doneSchema.safeParse(event);
-          if (done.success) {
-            timings.finalLineAt = now();
-            outcome = { kind: "done", text: done.data.text, model: done.data.model, provider: done.data.provider, upstreamModel: done.data.upstreamModel, router: done.data.router, usage: done.data.usage };
-            continue;
-          }
-          const failed = errorSchema.safeParse(event);
-          if (failed.success) {
-            timings.finalLineAt = now();
-            outcome = { kind: "error", code: failed.data.code, message: failed.data.message, usage: failed.data.usage };
-          }
         }
       });
       response.on("end", () => {
         timings.endAt = now();
-        if (response.statusCode !== 200) {
+        if (response.statusCode === 200) {
+          handleLine(pending);
+        } else {
           outcome = { kind: "status", status: response.statusCode ?? 0, body: statusBody };
         }
         outcome ??= { kind: "network", message: "The answer ended without a terminal line" };

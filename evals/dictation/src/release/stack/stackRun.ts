@@ -75,15 +75,28 @@ export async function openStack(proxy: StackProxy): Promise<OpenedStack> {
   const logs: ServiceLogRecord[] = [];
   const config = serviceConfig({ url: proxy.url } as FakeProxy, { proxyURL: proxy.url, proxyServiceCredential: proxy.credential, proxyAttestation: attestationOf(proxy), stallTimeoutMs: 30_000 });
   const service: RunningService = await startTestService(config, (record) => logs.push(record));
-  const page = await servePage(await pageBundle());
-  const organization = await createTestOrganization(service.url, "Realtime measures");
-  const key = organization.apiKey.key;
-  const assistant = await createTestAssistant(service.url, key, testDocument({ dictation: true, realtimeDictation: true, allowedOrigins: [page.origin] }));
+  let page: { server: Server; origin: string } | undefined;
+  let key: string;
+  let assistant: { assistantID: string };
+  try {
+    page = await servePage(await pageBundle());
+    const organization = await createTestOrganization(service.url, "Realtime measures");
+    key = organization.apiKey.key;
+    assistant = await createTestAssistant(service.url, key, testDocument({ dictation: true, realtimeDictation: true, allowedOrigins: [page.origin] }));
+  } catch (error) {
+    const opened = page;
+    if (opened) {
+      await new Promise<void>((resolve) => opened.server.close(() => resolve()));
+    }
+    await service.close();
+    throw error;
+  }
+  const served = page;
   const browsers: Browser[] = [];
   let mints = 0;
   return {
     serviceURL: service.url,
-    origin: page.origin,
+    origin: served.origin,
     assistantID: assistant.assistantID,
     logs,
     mints: () => mints,
@@ -100,7 +113,7 @@ export async function openStack(proxy: StackProxy): Promise<OpenedStack> {
           mints += 1;
           return mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID: assistant.assistantID, endUserID, promptVariables: { plan: "pro" } });
         });
-        await tab.goto(page.origin);
+        await tab.goto(served.origin);
         await tab.waitForFunction(() => typeof window.runDictation === "function");
         const running = tab.evaluate(async (argument) => window.runDictation(argument), { ...run, serviceURL: service.url, assistantID: assistant.assistantID });
         running.catch(() => undefined);
@@ -121,7 +134,7 @@ export async function openStack(proxy: StackProxy): Promise<OpenedStack> {
       for (const browser of browsers) {
         await browser.close();
       }
-      await new Promise<void>((resolve) => page.server.close(() => resolve()));
+      await new Promise<void>((resolve) => served.server.close(() => resolve()));
       await service.close();
     },
   };

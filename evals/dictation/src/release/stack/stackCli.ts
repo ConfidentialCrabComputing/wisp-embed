@@ -12,7 +12,7 @@ import { buildLongFixture } from "../longFixture.js";
 import type { ResultsContext } from "../results.js";
 import { append, close, flagCount, flagMinutes, open, percentText, verdictText } from "../results.js";
 import type { PageOutcome } from "./page.js";
-import { startTimes, summarizeStarts, wavFile } from "./stackMeasures.js";
+import { judgeDuration, startTimes, summarizeStarts, wavFile } from "./stackMeasures.js";
 import type { OpenedStack, StackProxy } from "./stackRun.js";
 import { openStack } from "./stackRun.js";
 
@@ -74,8 +74,8 @@ function handshakes(stack: OpenedStack): number {
   return stack.logs.filter((record) => "route" in record && record.route === "handshake").length;
 }
 
-async function withStack<T>(context: StackContext, work: (stack: OpenedStack) => Promise<T>): Promise<T> {
-  const stack = await context.open(stackProxy(context.env));
+async function withStack<T>(context: StackContext, proxy: StackProxy, work: (stack: OpenedStack) => Promise<T>): Promise<T> {
+  const stack = await context.open(proxy);
   try {
     return await work(stack);
   } finally {
@@ -85,9 +85,10 @@ async function withStack<T>(context: StackContext, work: (stack: OpenedStack) =>
 
 async function smoke(argv: string[], context: StackContext): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { label: { type: "string" } }, strict: true });
+  const proxy = stackProxy(context.env);
   const opened = open("stack-smoke", values.label, context, { route: "SDK → local service → wisp-proxy" });
   const { pcm } = await englishClips(context);
-  const outcome = await withStack(context, async (stack) => {
+  const outcome = await withStack(context, proxy, async (stack) => {
     const browser = await stack.launch(writeWav(sparseSpeech(pcm.slice(0, 2), 6)));
     return stack.run(browser, { endUserID: "smoke", language: "en-US", roomBytes: englishRoom, speakMs: 10_000, resultWaitMs: 30_000 }, 120_000);
   });
@@ -99,11 +100,12 @@ async function smoke(argv: string[], context: StackContext): Promise<number> {
 async function cold(argv: string[], context: StackContext): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { label: { type: "string" }, starts: { type: "string" } }, strict: true });
   const startsFlag = flagCount(values.starts, "starts");
+  const proxy = stackProxy(context.env);
   const opened = open("stack-cold", values.label, context, { route: "SDK → local service → wisp-proxy", note: "opportunistic cold starts: wisp-proxy's router cache is not reset" });
   const settings = opened.preregistration.coldStart;
   const starts = startsFlag ?? settings.starts;
   const { pcm } = await englishClips(context);
-  const samples = await withStack(context, async (stack) => {
+  const samples = await withStack(context, proxy, async (stack) => {
     const browser = await stack.launch(writeWav(sparseSpeech(pcm.slice(0, 1), 12)));
     const collected = [];
     for (let index = 0; index < starts; index += 1) {
@@ -128,12 +130,13 @@ async function cold(argv: string[], context: StackContext): Promise<number> {
     }
     return collected;
   });
-  const summary = summarizeStarts(samples, starts, settings);
+  const summary = { ...summarizeStarts(samples, starts, settings), preregistered: startsFlag === undefined };
   const lines = [
     "# Cold starts through the full stack",
     "",
     "Opportunistic: wisp-proxy's router cache and attestation are not reset between starts.",
     "",
+    `- Preregistered count of starts: ${summary.preregistered}`,
     `- Starts: ${summary.starts} of ${starts}, failed: ${summary.failed}, fallbacks to clip: ${summary.fallbacks}, failed or fallen back: ${percentText(summary.fallbackRate)}, limit ${(settings.maxFallbackRate * 100).toFixed(0)}%: ${verdictText(summary.passes)}`,
     `- Capture to acceptance: p50 ${summary.captureToAccept.p50} ms, p95 ${summary.captureToAccept.p95} ms, max ${summary.captureToAccept.max} ms (budget ${settings.captureToAcceptMaxMs} ms)`,
     `- Start PUT to acceptance: p50 ${summary.putToAccept.p50} ms, p95 ${summary.putToAccept.p95} ms, max ${summary.putToAccept.max} ms (budget ${settings.putToAcceptMaxMs} ms)`,
@@ -146,6 +149,7 @@ async function cold(argv: string[], context: StackContext): Promise<number> {
 async function longRun(command: "long-stack" | "soak", argv: string[], context: StackContext): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { label: { type: "string" }, minutes: { type: "string" } }, strict: true });
   const minutesFlag = flagMinutes(values.minutes);
+  const proxy = stackProxy(context.env);
   const opened = open(`stack-${command}`, values.label, context, { route: "SDK → local service → wisp-proxy" });
   const settings = opened.preregistration.fullStack;
   let minutes = settings.longMinutes;
@@ -162,7 +166,7 @@ async function longRun(command: "long-stack" | "soak", argv: string[], context: 
     microphone = fixture.pcm;
   }
   const startedAt = new Date().toISOString();
-  const { outcome, handshakeCount, mints } = await withStack(context, async (stack) => {
+  const { outcome, handshakeCount, mints } = await withStack(context, proxy, async (stack) => {
     const browser = await stack.launch(writeWav(microphone));
     const before = handshakes(stack);
     const ran = await stack.run(browser, { endUserID: command, language: "en", roomBytes: englishRoom, speakMs: minutes * 60_000, resultWaitMs: 60_000 }, minutes * 60_000 + 180_000);
@@ -177,17 +181,22 @@ async function longRun(command: "long-stack" | "soak", argv: string[], context: 
   }
   const record = { utc: { startedAt, endedAt: new Date().toISOString() }, plannedMinutes: minutes, capturedMinutes, stoppedByEndUser: stopAt !== null, handshakes: handshakeCount, sessionTokensMinted: mints, times, partialChanges: outcome.partialChanges, partialBytes: outcome.partialBytes, outcome };
   append(opened.directory, "samples.jsonl", record);
+  const verdict = judgeDuration(record, opened.preregistration.coldStart);
+  const preregistered = minutesFlag === undefined;
   const lines = [
     `# ${minutes}-minute dictation through the full stack (${command})`,
     "",
     `UTC window: ${record.utc.startedAt} to ${record.utc.endedAt}`,
+    "",
+    `Verdict: ${verdictText(verdict.passes)}; preregistered duration: ${preregistered}`,
+    ...verdict.reasons.map((reason) => `- ${reason}`),
     "",
     `- Outcome: ${outcomeLine(outcome)}`,
     `- Captured: ${capturedMinutes} min; stopped by the End User: ${record.stoppedByEndUser}`,
     `- Acceptance ${times.captureToAcceptMs} ms after capture; partial text changed ${outcome.partialChanges} times, last ${outcome.partialBytes} bytes`,
     `- Channel handshakes during the run: ${handshakeCount}; Session Tokens minted: ${mints}`,
   ];
-  close(opened, record, lines.join("\n") + "\n", context);
+  close(opened, { verdict, preregistered, ...record }, lines.join("\n") + "\n", context);
   return 0;
 }
 

@@ -90,6 +90,23 @@ describe("streamToProxy", () => {
     expect(refused.outcome.kind).toBe("network");
   });
 
+  it("reads a last line with no newline, refuses another route, and keeps an error line with no usage", async () => {
+    const target = { authorization: "Bearer x", model: "voxtral-mini-4b-realtime" };
+    let answer = JSON.stringify(done);
+    const url = await serve((request, response) => {
+      request.resume();
+      request.on("end", () => {
+        response.writeHead(200);
+        response.end(answer);
+      });
+    });
+    expect((await streamToProxy({ url, ...target }, chunks(1), () => performance.now())).outcome).toMatchObject({ kind: "done", text: "hello world" });
+    answer = `${JSON.stringify({ ...done, provider: "other" })}\n`;
+    expect((await streamToProxy({ url, ...target }, chunks(1), () => performance.now())).outcome).toMatchObject({ kind: "error", code: "unexpectedRoute", message: "other/voxtral-mini-4b-realtime/voxtral-mini-4b-realtime" });
+    answer = `${JSON.stringify({ type: "error", code: "upstreamClosed" })}\n`;
+    expect((await streamToProxy({ url, ...target }, chunks(1), () => performance.now())).outcome).toMatchObject({ kind: "error", code: "upstreamClosed", message: "" });
+  });
+
   it("waits for drain when the server reads slowly", async () => {
     const url = await serve((request, response) => {
       request.pause();
@@ -101,7 +118,7 @@ describe("streamToProxy", () => {
         });
       }, 200);
     });
-    const result = await streamToProxy({ url, authorization: "Bearer x", model: "m" }, chunks(400, 64_000), () => performance.now());
+    const result = await streamToProxy({ url, authorization: "Bearer x", model: "voxtral-mini-4b-realtime" }, chunks(400, 64_000), () => performance.now());
     expect(result.outcome.kind).toBe("done");
     expect(result.timings.drains).toBeGreaterThan(0);
   });

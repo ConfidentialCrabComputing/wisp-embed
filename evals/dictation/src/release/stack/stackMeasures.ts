@@ -87,7 +87,7 @@ export function summarizeStarts(samples: StartTimes[], planned: number, settings
   if (planned > 0) {
     fallbackRate = (fallbacks + failed) / planned;
   }
-  const overBudget = accepted.filter((sample) => (sample.putToAcceptMs ?? 0) > settings.putToAcceptMaxMs || (sample.captureToAcceptMs ?? 0) > settings.captureToAcceptMaxMs).length;
+  const overBudget = accepted.filter((sample) => sample.putToAcceptMs === null || sample.captureToAcceptMs === null || sample.putToAcceptMs > settings.putToAcceptMaxMs || sample.captureToAcceptMs > settings.captureToAcceptMaxMs).length;
   return {
     starts: samples.length,
     failed,
@@ -99,4 +99,34 @@ export function summarizeStarts(samples: StartTimes[], planned: number, settings
     unconfirmed: samples.filter((sample) => sample.confirmed === false).length,
     passes: fallbackRate !== null && fallbackRate <= settings.maxFallbackRate && overBudget === 0,
   };
+}
+
+export interface DurationRun {
+  times: StartTimes;
+  plannedMinutes: number;
+  capturedMinutes: number | null;
+  stoppedByEndUser: boolean;
+}
+
+/*
+ * A full-stack duration run passes when the dictation stayed realtime, was
+ * accepted within both budgets, captured the planned minutes until the End
+ * User stopped it, and ended on a confirmed text.
+ */
+export function judgeDuration(run: DurationRun, settings: ColdSettings): { passes: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  const { times } = run;
+  if (times.fellBack) {
+    reasons.push("fell back to a clip");
+  }
+  if (times.putToAcceptMs === null || times.captureToAcceptMs === null || times.putToAcceptMs > settings.putToAcceptMaxMs || times.captureToAcceptMs > settings.captureToAcceptMaxMs) {
+    reasons.push(`accepted ${times.putToAcceptMs} ms after the PUT and ${times.captureToAcceptMs} ms after capture, over a budget`);
+  }
+  if (!run.stoppedByEndUser || run.capturedMinutes === null || run.capturedMinutes < run.plannedMinutes) {
+    reasons.push(`captured ${run.capturedMinutes} of ${run.plannedMinutes} min before the end`);
+  }
+  if (times.resultKind !== "text" || times.confirmed !== true) {
+    reasons.push(`result ${times.resultKind}, confirmed ${times.confirmed}`);
+  }
+  return { passes: reasons.length === 0, reasons };
 }

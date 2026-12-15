@@ -258,6 +258,7 @@ describe("the Organization workspace", () => {
     fireEvent.click(screen.getByLabelText("Enable dictation"));
     const realtime = screen.getByLabelText("Realtime dictation") as HTMLInputElement;
     expect(realtime.checked).toBe(false);
+    expect(window.document.getElementById(realtime.getAttribute("aria-describedby") ?? "")?.textContent).toContain("does not attest");
     fireEvent.click(realtime);
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     await screen.findByText(
@@ -266,6 +267,15 @@ describe("the Organization workspace", () => {
     expect(writes(client, "PUT").map((request) => request.body)).toEqual([
       { ...document, dictation: true, realtimeDictation: true },
     ]);
+  });
+
+  it("keeps the saved realtime dictation when dictation is unchecked and checked again", async () => {
+    const client = service([assistant({ document: { ...document, dictation: true, realtimeDictation: true } })]);
+    renderWith(client);
+    fireEvent.click(await screen.findByText("Support"));
+    fireEvent.click(screen.getByLabelText("Enable dictation"));
+    fireEvent.click(screen.getByLabelText("Enable dictation"));
+    expect((screen.getByLabelText("Realtime dictation") as HTMLInputElement).checked).toBe(true);
   });
 
   it("still says why nothing was saved when the newer version cannot be read", async () => {

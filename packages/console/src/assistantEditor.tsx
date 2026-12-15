@@ -280,7 +280,8 @@ export function AssistantEditor({
                 ...draft,
                 dictation: event.target.checked,
                 realtimeDictation:
-                  event.target.checked && draft.realtimeDictation,
+                  event.target.checked &&
+                  assistant?.document.realtimeDictation === true,
               })
             }
           />

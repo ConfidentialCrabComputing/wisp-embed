@@ -41,9 +41,23 @@ const releaseSchema = z.looseObject({
     maxFallbackRate: z.number().nonnegative(),
   }),
   gateway: z.strictObject({ pausesMs: z.array(z.number().int().positive()), burstSeconds: z.number().positive() }),
+  memory: z.strictObject({
+    ramps: z.array(z.number().int().nonnegative()).min(2),
+    repeats: z.number().int().positive(),
+    chargedBytesPerDictation: z.number().int().positive(),
+    machineGigabytes: z.array(z.number().positive()).min(1),
+  }),
+  token: z.strictObject({
+    promptVariablesBytes: z.number().int().positive(),
+    chunksPerSecond: z.number().positive(),
+    catchUpInFlight: z.number().int().positive(),
+    smallUploadBytes: z.number().int().positive(),
+  }),
 });
 
 export type ReleasePreregistration = z.infer<typeof releaseSchema>;
+
+export type ReleaseRules = Pick<ReleasePreregistration, "memory" | "token">;
 
 export const releasePreregistrationFile = "preregistration-release.json";
 

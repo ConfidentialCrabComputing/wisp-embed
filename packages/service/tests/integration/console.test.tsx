@@ -103,6 +103,13 @@ describe("the Console against the service", () => {
     await waitFor(() =>
       expect(screen.getByRole("option", { name: /^Fake other/i })).toBeTruthy(),
     );
+    const listed = await call<{ assistants: { assistantID: string; document: { name: string } }[] }>(stack.service.url, "GET", "/v1/assistants", { key: stack.key });
+    expect(listed.status).toBe(200);
+    const staging = listed.body.assistants.find((each) => each.document.name === "dashboard-staging");
+    if (!staging) {
+      throw new Error("GET /v1/assistants does not list dashboard-staging");
+    }
+    expect(await screen.findByRole("button", { name: `Copy ${staging.assistantID}` })).toBeTruthy();
     change("Name", "console-edited");
     change("Model", "fake-other");
     change("Prompt template", `${promptMarker} for the {{plan}} plan.`);

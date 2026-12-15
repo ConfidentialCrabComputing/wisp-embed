@@ -4,7 +4,7 @@ import { inputLevel } from "./recorder.js";
 
 export interface PcmCapture {
   level: () => number;
-  finish: () => Promise<void>;
+  finish: () => Promise<boolean>;
   release: () => void;
 }
 
@@ -54,10 +54,12 @@ export function pcmCaptureSupported(): boolean {
  * position in the audio, not by when the page got it. finish() disconnects
  * the microphone, takes every frame the worklet still holds, and hands over
  * the last chunk padded with silence, or one chunk of silence when nothing
- * was captured; release() drops everything. Both stop the stream's tracks
- * and close the AudioContext. A setup that fails, an AudioContext that does
- * not run within a second included, closes the AudioContext and leaves the
- * tracks to the caller. An abort of the signal during setup closes the
+ * was captured. It resolves with true when the worklet confirmed that it
+ * handed over every frame within 500 ms, and with false otherwise; frames
+ * that come later are dropped. release() drops everything. Both stop the
+ * stream's tracks and close the AudioContext. A setup that fails, an
+ * AudioContext that does not run within a second included, closes the
+ * AudioContext and leaves the tracks to the caller. An abort of the signal during setup closes the
  * AudioContext at once, and the setup then fails.
  */
 export async function startPcmCapture(stream: MediaStream, onChunk: (bytes: Uint8Array, capturedAt: number) => void, signal?: AbortSignal): Promise<PcmCapture> {
@@ -98,7 +100,7 @@ export async function startPcmCapture(stream: MediaStream, onChunk: (bytes: Uint
   let level = 0;
   let chunks = 0;
   let flushed: (() => void) | undefined;
-  let finishing: Promise<void> | undefined;
+  let finishing: Promise<boolean> | undefined;
   const emit = (bytes: Uint8Array) => {
     chunks += 1;
     onChunk(bytes, startedAt + chunks * chunkMs);
@@ -128,21 +130,21 @@ export async function startPcmCapture(stream: MediaStream, onChunk: (bytes: Uint
       }
     }
   };
-  const finish = async () => {
+  const finish = async (): Promise<boolean> => {
     if (ended) {
-      return;
+      return false;
     }
     source.disconnect();
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, flushWaitMs);
+    const complete = await new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), flushWaitMs);
       flushed = () => {
         clearTimeout(timer);
-        resolve();
+        resolve(true);
       };
       node.port.postMessage("flush");
     });
     if (ended) {
-      return;
+      return false;
     }
     end();
     const last = chunker.finish();
@@ -151,6 +153,7 @@ export async function startPcmCapture(stream: MediaStream, onChunk: (bytes: Uint
     } else if (chunks === 0) {
       emit(new Uint8Array(chunkBytes));
     }
+    return complete;
   };
   source.connect(node);
   return {

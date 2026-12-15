@@ -4,11 +4,11 @@ export const resendAfterMs = 2_000;
 export const maxWaitMs = 10_000;
 const tickMs = 100;
 
-export type ChunkAnswer = "acknowledged" | "retry" | "failed";
+export type UploadFailure = "chunkRefused" | "channelFailed" | "dictationEnded" | "audioWaited";
 
-export type SendChunk = (index: number, bytes: Uint8Array, signal: AbortSignal) => Promise<ChunkAnswer>;
+export type ChunkAnswer = "acknowledged" | "retry" | Exclude<UploadFailure, "audioWaited">;
 
-export type UploadFailure = "chunkRefused" | "audioWaited";
+export type SendChunk = (index: number, bytes: Uint8Array, signal: AbortSignal, onSent: () => void) => Promise<ChunkAnswer>;
 
 export interface ChunkUploader {
   push: (bytes: Uint8Array, capturedAt: number) => void;
@@ -23,6 +23,7 @@ interface Chunk {
   firstSentAt?: number;
   lastSentAt?: number;
   requests: Set<AbortController>;
+  queued?: AbortController;
 }
 
 /*
@@ -31,15 +32,18 @@ interface Chunk {
  * once start() gives the sender, every
  * chunk not acknowledged goes out in index order, with at most 16 requests
  * in flight and never more than 32 indexes past the oldest chunk not yet
- * acknowledged. Every request under way counts toward the 16. A chunk with
- * no acknowledgement 2 seconds after it was sent goes again, and its earlier
- * requests go on: the first acknowledgement of an index counts and aborts
- * the other requests for it. When the 16 are taken and the oldest chunk is
- * due again, the request of the highest other index is aborted to make
- * room. The upload fails when a chunk is refused, when a chunk waits
- * unsent 10 seconds after its capture, or when a sent chunk has no
- * acknowledgement 10 seconds after its first send. drained() resolves with
- * the last index once every chunk pushed is acknowledged.
+ * acknowledged. Every request under way counts toward the 16. A request is
+ * sent when it leaves on the channel, and a chunk has at most one request
+ * that waits to leave. A chunk with no acknowledgement 2 seconds after it
+ * was sent, or after a request that did not leave ended, goes again, and
+ * its earlier requests go on: the first acknowledgement of an index counts
+ * and aborts the other requests for it. When the 16 are taken and the
+ * oldest chunk is due again, the request of the highest other index is
+ * aborted to make room. The upload fails with the failure a chunk answer
+ * gives, when a chunk waits unsent 10 seconds after its capture, or when a
+ * sent chunk has no acknowledgement 10 seconds after its first send.
+ * drained() resolves with the last index once every chunk pushed is
+ * acknowledged.
  */
 export function createChunkUploader(options: { now?: () => number; onFailed: (failure: UploadFailure) => void }): ChunkUploader {
   const now = options.now ?? (() => Date.now());
@@ -69,6 +73,9 @@ export function createChunkUploader(options: { now?: () => number; onFailed: (fa
   };
 
   const drop = (chunk: Chunk, request: AbortController) => {
+    if (chunk.queued === request) {
+      chunk.queued = undefined;
+    }
     if (chunk.requests.delete(request)) {
       inFlight -= 1;
     }
@@ -83,18 +90,27 @@ export function createChunkUploader(options: { now?: () => number; onFailed: (fa
 
   const sendOne = (index: number, chunk: Chunk, sender: SendChunk) => {
     const request = new AbortController();
-    const at = now();
     chunk.requests.add(request);
-    chunk.firstSentAt ??= at;
-    chunk.lastSentAt = at;
+    chunk.queued = request;
     inFlight += 1;
-    void sender(index, chunk.bytes, request.signal).then((answer) => {
+    const onSent = () => {
+      const at = now();
+      if (chunk.queued === request) {
+        chunk.queued = undefined;
+      }
+      chunk.firstSentAt ??= at;
+      chunk.lastSentAt = at;
+    };
+    void sender(index, chunk.bytes, request.signal, onSent).then((answer) => {
+      if (chunk.queued === request) {
+        chunk.lastSentAt = now();
+      }
       drop(chunk, request);
       if (closed || waiting.get(index) !== chunk) {
         return;
       }
-      if (answer === "failed") {
-        fail("chunkRefused");
+      if (answer !== "acknowledged" && answer !== "retry") {
+        fail(answer);
         return;
       }
       if (answer === "acknowledged") {
@@ -134,7 +150,7 @@ export function createChunkUploader(options: { now?: () => number; onFailed: (fa
       if (oldest === undefined || index > oldest + maxIndexesAhead) {
         return;
       }
-      const due = chunk.lastSentAt === undefined || at - chunk.lastSentAt >= resendAfterMs;
+      const due = !chunk.queued && (chunk.lastSentAt === undefined || at - chunk.lastSentAt >= resendAfterMs);
       if (due && inFlight >= maxInFlight && index === oldest) {
         makeRoom(oldest);
       }

@@ -46,7 +46,7 @@ describe("the PCM capture in a real browser", () => {
     const stream = await requestMicrophone();
     const chunks: Uint8Array[] = [];
     const capture = await startPcmCapture(stream, (chunk) => chunks.push(chunk));
-    await capture.finish();
+    expect(await capture.finish()).toBe(true);
     expect(chunks).toHaveLength(1);
     expect(peak(chunks[0] ?? new Uint8Array(0))).toBe(0);
   });

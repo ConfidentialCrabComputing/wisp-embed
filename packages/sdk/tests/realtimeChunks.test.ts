@@ -1,22 +1,35 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createChunkUploader } from "../src/realtimeChunks.js";
-import type { ChunkAnswer, UploadFailure } from "../src/realtimeChunks.js";
+import type { ChunkAnswer, SendChunk, UploadFailure } from "../src/realtimeChunks.js";
 
 interface Sent {
   index: number;
   signal: AbortSignal;
   answered: boolean;
+  leave: () => void;
   answer: (value: ChunkAnswer) => void;
 }
 
-function sender(): { sent: Sent[]; send: (index: number, bytes: Uint8Array, signal: AbortSignal) => Promise<ChunkAnswer> } {
+function sender(options: { leaves: boolean } = { leaves: true }): { sent: Sent[]; send: SendChunk } {
   const sent: Sent[] = [];
   return {
     sent,
-    send: (index, _bytes, signal) =>
+    send: (index, _bytes, signal, onSent) =>
       new Promise((resolve) => {
-        const request: Sent = { index, signal, answered: false, answer: (value) => ((request.answered = true), resolve(value)) };
+        const request: Sent = {
+          index,
+          signal,
+          answered: false,
+          leave: onSent,
+          answer: (value) => {
+            request.answered = true;
+            resolve(value);
+          },
+        };
         sent.push(request);
+        if (options.leaves) {
+          onSent();
+        }
       }),
   };
 }
@@ -107,8 +120,9 @@ describe("the chunk uploader of a realtime dictation", () => {
     let underWay = 0;
     let most = 0;
     uploader.start(
-      (_index, _bytes, signal) =>
+      (_index, _bytes, signal, onSent) =>
         new Promise((resolve) => {
+          onSent();
           underWay += 1;
           most = Math.max(most, underWay);
           const timer = setTimeout(() => {
@@ -199,6 +213,53 @@ describe("the chunk uploader of a realtime dictation", () => {
     expect(failures).toEqual(["audioWaited"]);
   });
 
+  it("starts the resend clock when a request leaves, with one request per index waiting to leave", async () => {
+    const failures: UploadFailure[] = [];
+    const uploader = createChunkUploader({ onFailed: (failure) => failures.push(failure) });
+    const { sent, send } = sender({ leaves: false });
+    uploader.start(send);
+    uploader.push(chunk, Date.now());
+    await vi.advanceTimersByTimeAsync(4_500);
+    expect(sent.map((request) => request.index)).toEqual([0]);
+    sent[0]?.leave();
+    await vi.advanceTimersByTimeAsync(1_900);
+    expect(sent).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(sent).toHaveLength(2);
+    sent[0]?.answer("acknowledged");
+    await expect(uploader.drained()).resolves.toBe(0);
+    expect(failures).toEqual([]);
+    uploader.close();
+  });
+
+  it("waits the resend window after a request that ended before it left, and fails when the chunk never leaves within 10 seconds of its capture", async () => {
+    const failures: UploadFailure[] = [];
+    const uploader = createChunkUploader({ onFailed: (failure) => failures.push(failure) });
+    const { sent, send } = sender({ leaves: false });
+    uploader.start(send);
+    uploader.push(chunk, Date.now());
+    sent[0]?.answer("retry");
+    await vi.advanceTimersByTimeAsync(1_900);
+    expect(sent).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(sent).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect([sent.length, failures]).toEqual([2, ["audioWaited"]]);
+  });
+
+  it("fails with the failure a chunk answer gives", async () => {
+    for (const failure of ["channelFailed", "dictationEnded"] as const) {
+      const failures: UploadFailure[] = [];
+      const uploader = createChunkUploader({ onFailed: (each) => failures.push(each) });
+      const { sent, send } = sender();
+      uploader.start(send);
+      uploader.push(chunk, Date.now());
+      sent[0]?.answer(failure);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(failures).toEqual([failure]);
+    }
+  });
+
   it("fails once on a refused chunk and sends nothing more", async () => {
     const failures: UploadFailure[] = [];
     const uploader = createChunkUploader({ onFailed: (failure) => failures.push(failure) });
@@ -206,7 +267,7 @@ describe("the chunk uploader of a realtime dictation", () => {
     uploader.start(send);
     uploader.push(chunk, Date.now());
     uploader.push(chunk, Date.now());
-    sent[0]?.answer("failed");
+    sent[0]?.answer("chunkRefused");
     await vi.advanceTimersByTimeAsync(0);
     expect(failures).toEqual(["chunkRefused"]);
     expect(sent[1]?.signal.aborted).toBe(true);

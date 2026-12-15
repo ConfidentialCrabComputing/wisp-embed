@@ -23,6 +23,7 @@ interface FakeService {
   send: (event: RealtimeEvent) => void;
   sendRaw: (frame: string) => void;
   stopAnswer: () => Response;
+  deleteAnswer: (init: RequestInit | undefined) => Response | Promise<Response>;
 }
 
 let client: AssistantClient | undefined;
@@ -35,8 +36,8 @@ afterEach(() => {
   microphone = undefined;
 });
 
-function serve(startAnswer: () => Response | Promise<Response>): FakeService {
-  const service: FakeService = { starts: [], deletes: [], chunks: [], stops: [], clips: [], eventReads: [], send: () => undefined, sendRaw: () => undefined, stopAnswer: () => new Response(null, { status: 204 }) };
+function serve(startAnswer: () => Response | Promise<Response>, tokens = getSessionToken): FakeService {
+  const service: FakeService = { starts: [], deletes: [], chunks: [], stops: [], clips: [], eventReads: [], send: () => undefined, sendRaw: () => undefined, stopAnswer: () => new Response(null, { status: 204 }), deleteAnswer: () => new Response(null, { status: 204 }) };
   const sent: RealtimeEvent[] = [];
   let push: ((event: RealtimeEvent) => void) | undefined;
   let pushRaw: ((frame: string) => void) | undefined;
@@ -91,12 +92,12 @@ function serve(startAnswer: () => Response | Promise<Response>): FakeService {
     const dictationID = path.split("/").at(-1) ?? "";
     if (method === "DELETE") {
       service.deletes.push(dictationID);
-      return new Response(null, { status: 204 });
+      return service.deleteAnswer(init);
     }
     service.starts.push({ dictationID, body: JSON.parse(new TextDecoder().decode(body)) });
     return startAnswer();
   };
-  client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken, fetch: sealedFetch(inner), verification: "off" });
+  client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken: tokens, fetch: sealedFetch(inner), verification: "off" });
   return service;
 }
 
@@ -119,7 +120,7 @@ describe("realtime dictation in the SDK", () => {
     microphone.emit(3_200 * 2 + 100);
     await vi.waitFor(() => expect(snapshot().partialText).toBe(""));
     expect(service.starts).toEqual([{ dictationID: expect.stringMatching(/^[0-9a-f-]{36}$/), body: { language: "fr", roomBytes: 16_384 } }]);
-    await vi.waitFor(() => expect(service.chunks.map((chunk) => chunk.index)).toEqual([0, 1]));
+    await vi.waitFor(() => expect(service.chunks.map((chunk) => chunk.index).sort((first, second) => first - second)).toEqual([0, 1]));
     service.send({ type: "partial", eventID: 1, offset: 0, text: "Bonjour" });
     await vi.waitFor(() => expect(snapshot().partialText).toBe("Bonjour"));
     expect(snapshot().state).toBe("recording");
@@ -211,6 +212,18 @@ describe("realtime dictation in the SDK", () => {
     }
   });
 
+  it("sends the stop but keeps the final text not confirmed, with captureIncomplete, when the AudioWorklet does not confirm its flush", async () => {
+    microphone = installFakeMicrophone({ bytes: webm, flushLost: true });
+    const service = serve(accepted);
+    await client?.dictation.start({ language: "en", roomBytes: 4_096 });
+    await vi.waitFor(() => expect(service.eventReads).toEqual([0]));
+    microphone.emit(3_200);
+    client?.dictation.stop();
+    await vi.waitFor(() => expect(service.stops).toEqual([{ lastIndex: 0 }]));
+    service.send({ type: "final", eventID: 1, text: "Bonjour", confirmed: true });
+    expect((await settled()).result).toEqual({ kind: "text", text: "Bonjour", confirmed: false, reason: "captureIncomplete" });
+  });
+
   it("stops capture on an idle event and sends the stop", async () => {
     microphone = installFakeMicrophone({ bytes: webm });
     const service = serve(accepted);
@@ -246,6 +259,62 @@ describe("realtime dictation in the SDK", () => {
     expect(snapshot()).toEqual({ state: "idle", level: 0 });
     await vi.waitFor(() => expect(service.deletes).toHaveLength(1));
     expect(microphone.stoppedTracks).toBe(2);
+  });
+
+  it("lets the DELETE of an accepted dictation reach the service on close(), and refuses new work at once", async () => {
+    microphone = installFakeMicrophone({ bytes: webm });
+    let answerDelete: () => void = () => undefined;
+    const service = serve(accepted);
+    service.deleteAnswer = () => new Promise((resolve) => (answerDelete = () => resolve(new Response(null, { status: 204 }))));
+    await client?.dictation.start({ language: "en", roomBytes: 4_096 });
+    await vi.waitFor(() => expect(snapshot().partialText).toBe(""));
+    const closing = client;
+    closing?.close();
+    expect(microphone.stoppedTracks).toBe(2);
+    await vi.waitFor(() => expect(service.deletes).toEqual([service.starts[0]?.dictationID]));
+    await expect(closing?.capabilities()).rejects.toThrow();
+    answerDelete();
+  });
+
+  it("aborts a DELETE still under way 2 seconds after close()", { timeout: 10_000 }, async () => {
+    microphone = installFakeMicrophone({ bytes: webm });
+    const service = serve(accepted);
+    let abortedAt = 0;
+    service.deleteAnswer = (init) =>
+      new Promise((_resolve, reject) =>
+        init?.signal?.addEventListener("abort", () => {
+          abortedAt = Date.now();
+          reject(new DOMException("aborted", "AbortError"));
+        }),
+      );
+    await client?.dictation.start({ language: "en", roomBytes: 4_096 });
+    await vi.waitFor(() => expect(snapshot().partialText).toBe(""));
+    const closedAt = Date.now();
+    client?.close();
+    await vi.waitFor(() => expect(abortedAt).toBeGreaterThan(0), { timeout: 5_000 });
+    expect(abortedAt - closedAt).toBeGreaterThanOrEqual(1_900);
+    expect(abortedAt - closedAt).toBeLessThan(3_000);
+  });
+
+  it("renews the Session Token and sends the DELETE again when cancel() meets tokenExpired", async () => {
+    microphone = installFakeMicrophone({ bytes: webm });
+    let renewals = 0;
+    const service = serve(accepted, async () => {
+      renewals += 1;
+      return { token: `wst_${renewals}`, expiresIn: 900 };
+    });
+    service.deleteAnswer = (init) => {
+      if (new Headers(init?.headers).get("authorization") === "Bearer wst_1") {
+        return Response.json({ error: "tokenExpired" }, { status: 401 });
+      }
+      return new Response(null, { status: 204 });
+    };
+    await client?.dictation.start({ language: "en", roomBytes: 4_096 });
+    await vi.waitFor(() => expect(snapshot().partialText).toBe(""));
+    client?.dictation.cancel();
+    const dictationID = service.starts[0]?.dictationID;
+    await vi.waitFor(() => expect(service.deletes).toEqual([dictationID, dictationID]));
+    expect(renewals).toBe(2);
   });
 
   it("sends the start again when its answer is lost, under the same dictation ID", async () => {

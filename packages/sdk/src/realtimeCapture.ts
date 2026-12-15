@@ -3,8 +3,8 @@ import { minRoomBytes, realtimeAcceptanceSchema, realtimeDictationPath, realtime
 import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
 import { pcmCaptureSupported, startPcmCapture } from "./pcmCapture.js";
 import { createChunkUploader } from "./realtimeChunks.js";
-import { discardBody, followRealtime, sendDelete } from "./realtimeSession.js";
-import type { RealtimeEnd, RealtimeSession, RealtimeTarget } from "./realtimeSession.js";
+import { discardBody, followAcceptedDictation, sendDelete } from "./acceptedDictation.js";
+import type { RealtimeEnd, AcceptedDictation, RealtimeTarget } from "./acceptedDictation.js";
 import { isResponse } from "./transport.js";
 
 export interface DictationStart {
@@ -12,7 +12,7 @@ export interface DictationStart {
   roomBytes: number;
 }
 
-export interface RealtimeRun {
+export interface RealtimeCapture {
   begin: () => void;
   level: () => number;
   stop: () => void;
@@ -93,14 +93,16 @@ async function requestAcceptance(target: RealtimeTarget, start: DictationStart, 
  * caller drops its clip and the kept chunks go out; otherwise the dictation
  * ID gets a DELETE, the chunks are dropped and onGiveUp hands the dictation
  * back to the clip, naming the abandoned ID. A stop ends the capture, takes
- * its last chunk and, once accepted, sends the stop. The answer is
+ * its last chunk and, once accepted, sends the stop. When the capture could
+ * not take every frame, the final text ends as a failure with
+ * captureIncomplete, so that it stays not confirmed. The answer is
  * undefined when the PCM capture cannot start or the signal aborts its
  * setup; the stream then stays live for the caller.
  */
-export async function prepareRealtime(target: Omit<RealtimeTarget, "dictationID">, stream: MediaStream, start: DictationStart, callbacks: RealtimeCallbacks, signal: AbortSignal): Promise<RealtimeRun | undefined> {
+export async function prepareRealtimeCapture(target: Omit<RealtimeTarget, "dictationID">, stream: MediaStream, start: DictationStart, callbacks: RealtimeCallbacks, signal: AbortSignal): Promise<RealtimeCapture | undefined> {
   const realtimeTarget: RealtimeTarget = { ...target, dictationID: crypto.randomUUID() };
-  let session: RealtimeSession | undefined;
-  const uploader = createChunkUploader({ onFailed: (failure) => session?.fail(failure) });
+  let acceptedDictation: AcceptedDictation | undefined;
+  const uploader = createChunkUploader({ onFailed: (failure) => acceptedDictation?.uploadFailed(failure) });
   const pcm = await startPcmCapture(stream, (bytes, capturedAt) => uploader.push(bytes, capturedAt), signal).catch(() => undefined);
   if (!pcm) {
     uploader.close();
@@ -111,15 +113,18 @@ export async function prepareRealtime(target: Omit<RealtimeTarget, "dictationID"
   let begun = false;
   let handedBack = false;
   let finishing: Promise<void> | undefined;
+  let captureComplete = true;
   const endCapture = () => {
     if (handedBack) {
       return;
     }
     if (!finishing) {
-      finishing = pcm.finish();
+      finishing = pcm.finish().then((complete) => {
+        captureComplete = complete;
+      });
       callbacks.onStopping();
     }
-    const running = session;
+    const running = acceptedDictation;
     if (running) {
       void finishing.then(() => running.stop());
     }
@@ -137,9 +142,13 @@ export async function prepareRealtime(target: Omit<RealtimeTarget, "dictationID"
       callbacks.onGiveUp(realtimeTarget.dictationID);
       return;
     }
-    session = followRealtime(realtimeTarget, acceptanceID, uploader, { onText: callbacks.onText, onStopNeeded: endCapture });
-    void session.ended.then((end) => {
+    acceptedDictation = followAcceptedDictation(realtimeTarget, acceptanceID, uploader, { onText: callbacks.onText, onStopNeeded: endCapture });
+    void acceptedDictation.ended.then((end) => {
       pcm.release();
+      if (end.kind === "final" && !captureComplete) {
+        callbacks.onEnd({ kind: "failed", text: end.text, reason: "captureIncomplete" });
+        return;
+      }
       callbacks.onEnd(end);
     });
     callbacks.onAccepted();
@@ -159,8 +168,8 @@ export async function prepareRealtime(target: Omit<RealtimeTarget, "dictationID"
         return;
       }
       pcm.release();
-      if (session) {
-        session.cancel();
+      if (acceptedDictation) {
+        acceptedDictation.cancel();
         return;
       }
       if (!pending.signal.aborted) {

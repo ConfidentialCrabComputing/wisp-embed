@@ -9,7 +9,7 @@ import type { PartialText } from "./realtimeText.js";
 import { isResponse } from "./transport.js";
 import type { Answer, Transport } from "./transport.js";
 
-export type RealtimeEndReason = RealtimeFailureReason | UploadFailure | "channelFailed" | "dictationExpired" | "dictationEnded" | "noCommit" | "noFinal" | "protocolError";
+export type RealtimeEndReason = RealtimeFailureReason | UploadFailure | "captureIncomplete" | "dictationExpired" | "noCommit" | "noFinal" | "protocolError";
 
 export type RealtimeEnd = { kind: "final"; text: string; confirmed: boolean } | { kind: "failed"; text: string; reason: RealtimeEndReason };
 
@@ -19,9 +19,9 @@ export interface RealtimeTarget {
   dictationID: string;
 }
 
-export interface RealtimeSession {
+export interface AcceptedDictation {
   stop: () => void;
-  fail: (reason: RealtimeEndReason) => void;
+  uploadFailed: (failure: UploadFailure) => void;
   cancel: () => void;
   ended: Promise<RealtimeEnd>;
 }
@@ -38,20 +38,6 @@ export function discardBody(answer: Answer): void {
   }
 }
 
-function chunkAnswerOf(answer: Answer): ChunkAnswer {
-  if (isResponse(answer)) {
-    discardBody(answer);
-    if (answer.ok) {
-      return "acknowledged";
-    }
-    return "failed";
-  }
-  if (lostAnswers.includes(answer.failure)) {
-    return "retry";
-  }
-  return "failed";
-}
-
 function refusalReason(answer: Answer): RealtimeEndReason | undefined {
   if (isResponse(answer)) {
     if (answer.status === 410) {
@@ -65,7 +51,7 @@ function refusalReason(answer: Answer): RealtimeEndReason | undefined {
   return "channelFailed";
 }
 
-async function endedAlready(answer: Answer): Promise<boolean> {
+async function isDictationEnded(answer: Answer): Promise<boolean> {
   if (!isResponse(answer) || answer.status !== 409) {
     return false;
   }
@@ -73,8 +59,26 @@ async function endedAlready(answer: Answer): Promise<boolean> {
   return realtimeRefusalSchema.safeParse(body).data?.error === "dictationEnded";
 }
 
+async function chunkAnswerOf(answer: Answer): Promise<ChunkAnswer> {
+  if (isResponse(answer) && answer.ok) {
+    discardBody(answer);
+    return "acknowledged";
+  }
+  if (isResponse(answer) && (await isDictationEnded(answer))) {
+    return "dictationEnded";
+  }
+  if (isResponse(answer)) {
+    discardBody(answer);
+    return "chunkRefused";
+  }
+  if (lostAnswers.includes(answer.failure)) {
+    return "retry";
+  }
+  return "channelFailed";
+}
+
 export function sendDelete(target: RealtimeTarget): void {
-  void target.transport.send(realtimeDictationPath(target.assistantID, target.dictationID), { method: "DELETE", observeStatus: false }).then(discardBody);
+  void target.transport.send(realtimeDictationPath(target.assistantID, target.dictationID), { method: "DELETE", observeStatus: false, cleanup: true }).then(discardBody);
 }
 
 /*
@@ -82,22 +86,27 @@ export function sendDelete(target: RealtimeTarget): void {
  * Failure). It starts the chunk uploader, and reads the event stream from
  * the last event applied, resumed after a stream that breaks: partial text
  * goes to onText, an idle or limit event asks the caller to stop capture.
+ *
  * stop() sends the stop with the last index once every chunk is
- * acknowledged, and fails when it has no acknowledgement 10 seconds after
- * it first left. The stop is not sent again once the commit event came,
- * and a resend under way is then aborted. A dictationEnded refusal after a
- * stop whose answer was lost counts as an acknowledgement, as the lost stop
- * may have reached the service; any other refusal ends the session. The
- * session fails with the partial text when the uploader
- * fails, a request is refused, a handshake fails, no commit event comes 30
- * seconds after the stop is acknowledged, or no final text comes 15 seconds
- * after the commit event. An event whose SSE id is not its ID, or a known
- * event that does not parse, is a protocol error; an event of an unknown
- * type is skipped. Every end sends a DELETE, which acknowledges a final
- * text and frees a failed dictation; cancel() sends one and ends nothing
- * else.
+ * acknowledged. It fails when the stop has not left 10 seconds after that,
+ * or has no acknowledgement 10 seconds after it first left. The stop is not
+ * sent again once the commit event came, and a resend under way is then
+ * aborted. A dictationEnded refusal after a stop whose answer was lost
+ * counts as an acknowledgement, as the lost stop may have reached the
+ * service; any other refusal ends the dictation.
+ *
+ * The dictation fails with the partial text when the uploader fails, a
+ * request is refused, a handshake fails, no commit event comes 30 seconds
+ * after the stop is acknowledged, or no final text comes 15 seconds after
+ * the commit event. A chunk refused with dictationEnded stops the capture
+ * and waits 15 seconds for the event that tells why, then fails with
+ * dictationEnded. An event whose ID is not a positive safe integer equal to
+ * its SSE id, or a known event that does not parse, is a protocol error; an
+ * event of an unknown type is skipped. Every end sends a DELETE, which
+ * acknowledges a final text and frees a failed dictation; cancel() sends
+ * one and ends nothing else.
  */
-export function followRealtime(target: RealtimeTarget, acceptanceID: string, uploader: ChunkUploader, callbacks: { onText: (text: string) => void; onStopNeeded: () => void }): RealtimeSession {
+export function followAcceptedDictation(target: RealtimeTarget, acceptanceID: string, uploader: ChunkUploader, callbacks: { onText: (text: string) => void; onStopNeeded: () => void }): AcceptedDictation {
   const { transport, assistantID, dictationID } = target;
   const closing = new AbortController();
   let partial: PartialText = { eventID: 0, text: "" };
@@ -105,6 +114,7 @@ export function followRealtime(target: RealtimeTarget, acceptanceID: string, upl
   let timer: ReturnType<typeof setTimeout> | undefined;
   let committed = false;
   let stopAttempt: AbortController | undefined;
+  let stopping = false;
   let settle: (end: RealtimeEnd) => void = () => undefined;
   const ended = new Promise<RealtimeEnd>((resolve) => {
     settle = resolve;
@@ -146,7 +156,7 @@ export function followRealtime(target: RealtimeTarget, acceptanceID: string, upl
   const readFrames = async (body: ReadableStream<Uint8Array>) => {
     for await (const frame of readSSE(body)) {
       const payload = parseJSON(frame.data);
-      if (!isRecord(payload) || typeof payload.eventID !== "number" || frame.eventID !== String(payload.eventID)) {
+      if (!isRecord(payload) || typeof payload.eventID !== "number" || !Number.isSafeInteger(payload.eventID) || payload.eventID < 1 || frame.eventID !== String(payload.eventID)) {
         fail("protocolError");
         return;
       }
@@ -191,6 +201,9 @@ export function followRealtime(target: RealtimeTarget, acceptanceID: string, upl
   const sendStop = async (lastIndex: number) => {
     let firstSent = false;
     let mayHaveStopped = false;
+    if (!committed) {
+      wait(maxWaitMs, "audioWaited");
+    }
     while (!closing.signal.aborted && !committed) {
       let sent = false;
       const onSent = () => {
@@ -204,7 +217,7 @@ export function followRealtime(target: RealtimeTarget, acceptanceID: string, upl
       stopAttempt = attempt;
       const answer = await transport.send(realtimeStopPath(assistantID, dictationID, acceptanceID), { method: "PUT", body: JSON.stringify({ lastIndex }), signal: AbortSignal.any([attempt.signal, closing.signal]), observeStatus: false, onSent });
       stopAttempt = undefined;
-      const acknowledged = (isResponse(answer) && answer.ok) || (mayHaveStopped && (await endedAlready(answer)));
+      const acknowledged = (isResponse(answer) && answer.ok) || (mayHaveStopped && (await isDictationEnded(answer)));
       if (closing.signal.aborted || committed) {
         discardBody(answer);
         return;
@@ -225,13 +238,24 @@ export function followRealtime(target: RealtimeTarget, acceptanceID: string, upl
     }
   };
 
-  uploader.start(async (index, bytes, signal) => {
-    const answer = await transport.send(realtimeChunkPath(assistantID, dictationID, acceptanceID, index), { method: "PUT", body: bytes, contentType: "application/octet-stream", signal: AbortSignal.any([signal, closing.signal]), observeStatus: false });
+  uploader.start(async (index, bytes, signal, onSent) => {
+    const answer = await transport.send(realtimeChunkPath(assistantID, dictationID, acceptanceID, index), { method: "PUT", body: bytes, contentType: "application/octet-stream", signal: AbortSignal.any([signal, closing.signal]), observeStatus: false, onSent });
     return chunkAnswerOf(answer);
   });
   void readEvents();
 
-  let stopping = false;
+  const uploadFailed = (failure: UploadFailure) => {
+    if (failure !== "dictationEnded") {
+      fail(failure);
+      return;
+    }
+    stopping = true;
+    if (!committed) {
+      wait(finalWaitMs, "dictationEnded");
+    }
+    callbacks.onStopNeeded();
+  };
+
   return {
     stop: () => {
       if (stopping) {
@@ -240,7 +264,7 @@ export function followRealtime(target: RealtimeTarget, acceptanceID: string, upl
       stopping = true;
       void uploader.drained().then((lastIndex) => sendStop(lastIndex));
     },
-    fail,
+    uploadFailed,
     cancel: () => {
       if (!closing.signal.aborted) {
         closing.abort();

@@ -1,9 +1,9 @@
 import { autoStopMs, dictationAnswerSchema, dictationPath, dictationRefusalSchema, dictationRetrySeconds, maxClipSeconds, minClipMs } from "@usewisp/embed-protocol/dictation";
 import type { DictationRefusal } from "@usewisp/embed-protocol/dictation";
 import { readCapabilities } from "./capabilities.js";
-import { prepareRealtime, realtimeStartOf } from "./realtimeDictation.js";
-import type { DictationStart, RealtimeRun } from "./realtimeDictation.js";
-import type { RealtimeEnd, RealtimeEndReason } from "./realtimeSession.js";
+import { prepareRealtimeCapture, realtimeStartOf } from "./realtimeCapture.js";
+import type { DictationStart, RealtimeCapture } from "./realtimeCapture.js";
+import type { RealtimeEnd, RealtimeEndReason } from "./acceptedDictation.js";
 import { recordingFormat, requestMicrophone, startRecording } from "./recorder.js";
 import type { Clip, Recording } from "./recorder.js";
 import { isResponse } from "./transport.js";
@@ -94,7 +94,7 @@ export function createDictation(transport: Transport, assistantID: string): Dict
   let generation = 0;
   let recording: Recording | undefined;
   let request: AbortController | undefined;
-  let realtime: RealtimeRun | undefined;
+  let realtime: RealtimeCapture | undefined;
   let setup: AbortController | undefined;
   let timers: ReturnType<typeof setTimeout>[] = [];
   const listeners = new Set<() => void>();
@@ -204,9 +204,9 @@ export function createDictation(transport: Transport, assistantID: string): Dict
         recording = undefined;
         void upload(mine, clip, replaces);
       };
-      let run: RealtimeRun | undefined;
+      let capture: RealtimeCapture | undefined;
       if (realtimeStart) {
-        run = await prepareRealtime({ transport, assistantID }, stream, realtimeStart, {
+        capture = await prepareRealtimeCapture({ transport, assistantID }, stream, realtimeStart, {
           onAccepted: () => {
             if (mine !== generation) {
               return;
@@ -241,20 +241,20 @@ export function createDictation(transport: Transport, assistantID: string): Dict
           },
         }, settingUp.signal);
         if (mine !== generation) {
-          run?.cancel();
+          capture?.cancel();
           stopTracks(stream);
           return;
         }
       }
       try {
         let clipStream = stream;
-        if (run) {
+        if (capture) {
           clipStream = stream.clone();
         }
         started = startRecording(clipStream, format);
       } catch {
-        run?.cancel();
-        if (run) {
+        capture?.cancel();
+        if (capture) {
           stopTracks(stream);
         }
         finish(mine, { kind: "refused", reason: "failed" });
@@ -265,8 +265,8 @@ export function createDictation(transport: Transport, assistantID: string): Dict
       setup = undefined;
       const autoStop = setTimeout(() => clipRecording.stop(), autoStopMs);
       timers.push(autoStop);
-      realtime = run;
-      if (run) {
+      realtime = capture;
+      if (capture) {
         outcome = "pending";
       }
       timers.push(setInterval(() => {
@@ -285,7 +285,7 @@ export function createDictation(transport: Transport, assistantID: string): Dict
         sendClip(clip);
       });
       publish({ state: "recording", level: 0 });
-      run?.begin();
+      capture?.begin();
     },
     stop: () => {
       realtime?.stop();

@@ -10,6 +10,7 @@ export interface FakeMicrophoneOptions {
   failRecorder?: boolean;
   failWorklet?: boolean;
   holdWorklet?: Promise<void>;
+  flushLost?: boolean;
   suspended?: boolean;
 }
 
@@ -33,7 +34,8 @@ export interface FakeMicrophone {
  * so a two-minute clip takes no real time. stopDelayMs delays the stop
  * event by that much clock time without delaying the test. The AudioWorklet
  * runs at 16 kHz and emit() hands its nodes that many samples of a tone;
- * its module loads once holdWorklet resolves.
+ * its module loads once holdWorklet resolves, and it never confirms a flush
+ * with flushLost.
  * A stream clone counts its stopped tracks with the stream's own.
  */
 export function installFakeMicrophone(initial: FakeMicrophoneOptions): FakeMicrophone {
@@ -79,7 +81,11 @@ export function installFakeMicrophone(initial: FakeMicrophoneOptions): FakeMicro
   };
   class FakeWorkletNode {
     port: WorkletPort = {
-      postMessage: () => queueMicrotask(() => this.port.onmessage?.({ data: "flushed" })),
+      postMessage: () => {
+        if (!options.flushLost) {
+          queueMicrotask(() => this.port.onmessage?.({ data: "flushed" }));
+        }
+      },
     };
     constructor() {
       state.worklets += 1;

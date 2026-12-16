@@ -144,13 +144,13 @@ describe("the DictationComposer of the dictation guide", () => {
     expect([new TextEncoder().encode(input.value).length, input.value.endsWith(" " + "é".repeat(49)), screen.getByText(/Part of the dictation may be missing/) !== null]).toEqual([maxMessageBytes - 1, true, true]);
   });
 
-  it("adds no separator when no dictated text fits in a full message", async () => {
+  it("adds no separator when no dictated text fits in the message", async () => {
     const service = realtimeService();
-    service.others.push(() => Response.json({ text: "merci" }));
+    service.others.push(() => Response.json({ text: "éé" }));
     microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
     render(<Page shown language="en" sent={[]} />, { wrapper: providerFor(service) });
     const input = screen.getByRole("textbox") as HTMLTextAreaElement;
-    const full = "a".repeat(maxMessageBytes);
+    const full = "a".repeat(maxMessageBytes - 2);
     fireEvent.change(input, { target: { value: full } });
     await dictate();
     expect([input.value === full, screen.getByText(/Part of the dictation may be missing/) !== null]).toEqual([true, true]);
@@ -249,5 +249,43 @@ describe("the DictationComposer of the dictation guide", () => {
     );
     await screen.findByText("loaded");
     expect(screen.queryByRole("button", { name: "Dictate" })).toBe(null);
+  });
+
+  it("turns Dictate off when the message has no room left", async () => {
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="fr" sent={[]} />, { wrapper: providerFor(realtimeService()) });
+    const dictateButton = (await screen.findByRole("button", { name: "Dictate" })) as HTMLButtonElement;
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "a".repeat(maxMessageBytes) } });
+    expect(dictateButton.disabled).toBe(true);
+  });
+
+  it("adds no space before text dictated in Japanese", async () => {
+    const service = realtimeService();
+    service.others.push(() => Response.json({ text: "こんにちは" }));
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="ja" sent={[]} />, { wrapper: providerFor(service) });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "メモ：" } });
+    await dictate();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("メモ：こんにちは");
+  });
+
+  it("asks the End User to check a text whose capture was incomplete, without saying the dictation stopped", async () => {
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]), flushLost: true });
+    render(<Page shown language="fr" sent={[]} />, { wrapper: providerFor(realtimeService("Bonjour", { type: "final", text: "Bonjour", confirmed: true })) });
+    await dictate();
+    await waitFor(() => expect(screen.getByText(/Part of the dictation may be missing/)).toBeTruthy());
+    expect([(screen.getByRole("textbox") as HTMLTextAreaElement).value, screen.queryByRole("alert")]).toEqual(["Bonjour", null]);
+  });
+
+  it("hides the refusal once the End User edits the text", async () => {
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]), grant: () => Promise.reject(new Error("denied")) });
+    render(<Page shown language="fr" sent={[]} />, { wrapper: providerFor(realtimeService()) });
+    const dictateButton = await screen.findByRole("button", { name: "Dictate" });
+    await act(async () => {
+      fireEvent.click(dictateButton);
+    });
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hello" } });
+    expect(screen.queryByRole("alert")).toBe(null);
   });
 });

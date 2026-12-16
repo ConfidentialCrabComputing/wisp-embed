@@ -219,19 +219,22 @@ export function useAttachedDocuments() {
 }
 
 const encoder = new TextEncoder();
-const segmenter = new Intl.Segmenter();
+const unspacedLanguage = /^(ja|zh)(-|$)/;
 
 function byteLength(text: string): number {
   return encoder.encode(text).length;
 }
 
-function needsSeparator(typed: string): boolean {
+function needsSeparator(typed: string, language: string): boolean {
+  if (unspacedLanguage.test(language)) {
+    return false;
+  }
   return typed !== "" && !/\s$/.test(typed);
 }
 
-function roomFor(typed: string): number {
+function roomFor(typed: string, language: string): number {
   let room = maxMessageBytes - byteLength(typed);
-  if (needsSeparator(typed)) {
+  if (needsSeparator(typed, language)) {
     room -= 1;
   }
   return room;
@@ -240,7 +243,7 @@ function roomFor(typed: string): number {
 function fitText(text: string, roomBytes: number): string {
   let fitted = "";
   let used = 0;
-  for (const { segment } of segmenter.segment(text)) {
+  for (const { segment } of new Intl.Segmenter().segment(text)) {
     used += byteLength(segment);
     if (used > roomBytes) {
       break;
@@ -250,8 +253,8 @@ function fitText(text: string, roomBytes: number): string {
   return fitted;
 }
 
-function appendText(typed: string, spoken: string): string {
-  if (needsSeparator(typed)) {
+function appendText(typed: string, spoken: string, language: string): string {
+  if (needsSeparator(typed, language)) {
     return `${typed} ${spoken}`;
   }
   return `${typed}${spoken}`;
@@ -263,11 +266,13 @@ export function DictationComposer(props: { language: string; send: (text: string
   const [typed, setTyped] = useState("");
   const [reviewed, setReviewed] = useState(true);
   const [sending, setSending] = useState(false);
-  const applied = useRef(dictation.result);
+  const result = dictation.result;
+  const applied = useRef(result);
+  const [dismissed, setDismissed] = useState(result);
   const active = dictation.status !== "idle";
+  const room = roomFor(typed, props.language);
 
   useLayoutEffect(() => {
-    const result = dictation.result;
     if (result === applied.current) {
       return;
     }
@@ -279,33 +284,35 @@ export function DictationComposer(props: { language: string; send: (text: string
     if (spoken === "") {
       return;
     }
-    const fitted = fitText(spoken, roomFor(typed));
+    const fitted = fitText(spoken, room);
     if (fitted !== "") {
-      setTyped(appendText(typed, fitted));
+      setTyped(appendText(typed, fitted, props.language));
     }
     if (!result.confirmed || fitted !== spoken) {
       setReviewed(false);
     }
-  }, [dictation.result, typed]);
+  }, [result, typed, room, props.language]);
 
   const toggle = async () => {
     if (dictation.status === "recording") {
       dictation.stop();
       return;
     }
-    await dictation.start({ language: props.language, roomBytes: roomFor(typed) });
+    await dictation.start({ language: props.language, roomBytes: room });
   };
 
   let shown = typed;
   if (active && dictation.partialText) {
-    shown = appendText(typed, dictation.partialText.trimStart());
+    shown = appendText(typed, dictation.partialText.trimStart(), props.language);
   }
   let notice = "";
-  if (dictation.result?.kind === "refused") {
-    notice = `Dictation refused (${dictation.result.reason})`;
-  }
-  if (dictation.result?.kind === "text" && dictation.result.reason) {
-    notice = `Dictation stopped (${dictation.result.reason})`;
+  if (result !== dismissed) {
+    if (result?.kind === "refused") {
+      notice = `Dictation refused (${result.reason})`;
+    }
+    if (result?.kind === "text" && result.reason && result.reason !== "captureIncomplete") {
+      notice = `Dictation stopped (${result.reason})`;
+    }
   }
   let microphone = "Dictate";
   if (dictation.status === "recording") {
@@ -315,6 +322,7 @@ export function DictationComposer(props: { language: string; send: (text: string
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const text = typed;
+    setDismissed(result);
     setSending(true);
     try {
       await props.send(text);
@@ -337,6 +345,7 @@ export function DictationComposer(props: { language: string; send: (text: string
         onChange={(event) => {
           setTyped(event.target.value);
           setReviewed(true);
+          setDismissed(result);
         }}
       />
       {notice !== "" && <p role="alert">{notice}</p>}
@@ -346,7 +355,7 @@ export function DictationComposer(props: { language: string; send: (text: string
         </p>
       )}
       {capabilities?.dictation && (
-        <button type="button" onClick={toggle} disabled={sending || dictation.status === "starting" || dictation.status === "transcribing"}>
+        <button type="button" onClick={toggle} disabled={sending || room <= 0 || dictation.status === "starting" || dictation.status === "transcribing"}>
           {microphone}
         </button>
       )}

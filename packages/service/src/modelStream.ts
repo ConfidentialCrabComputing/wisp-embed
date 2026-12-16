@@ -169,6 +169,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
   };
   try {
     restartStallTimer();
+    meter.requestedAt = performance.now();
     let opened: OpenedStream;
     try {
       opened = await openStream(call, request, controller.signal, restartStallTimer);
@@ -193,6 +194,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
           }
           metadataSeen = true;
           meter.started = true;
+          meter.providerID = opened.providerID;
           continue;
         }
         if (doneSeen) {
@@ -200,6 +202,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
         }
         if (event.data === "[DONE]") {
           doneSeen = true;
+          meter.endedAt = performance.now();
           continue;
         }
         const chunk = chunkSchema.safeParse(parseJSON(event.data));
@@ -209,6 +212,9 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
         meter.reported = reportedUsage(chunk.data.usage) ?? meter.reported;
         const choice = chunk.data.choices?.[0];
         const text = choice?.delta?.content ?? "";
+        if (meter.firstTokenAt === undefined && (text !== "" || (choice?.delta?.tool_calls?.length ?? 0) > 0)) {
+          meter.firstTokenAt = performance.now();
+        }
         answerBytes += Buffer.byteLength(text, "utf8") + drafts.add(choice?.delta?.tool_calls ?? []);
         meter.outputBytes = answerBytes;
         if (answerBytes > maxAnswerBytes) {

@@ -35,7 +35,7 @@ async function send(text: string): Promise<{ events: ConversationEvent[]; outcom
 }
 
 describe("a Turn from the SDK through the service to the model", () => {
-  it("streams numbered text deltas and exactly one completed event", async () => {
+  it("streams numbered text deltas and exactly one completed event, with the timings of the provider that answered", async () => {
     stack = await startStack();
     stack.fake.set({ deltas: ["Hello", " there", "!"] });
     const { events, outcome } = await send("Hi");
@@ -45,7 +45,7 @@ describe("a Turn from the SDK through the service to the model", () => {
       { seq: 2, kind: "text.delta", text: "Hello" },
       { seq: 3, kind: "text.delta", text: " there" },
       { seq: 4, kind: "text.delta", text: "!" },
-      { seq: 5, kind: "turn.completed" },
+      { seq: 5, kind: "turn.completed", timings: expect.objectContaining({ providerID: "fake-a", waitMs: expect.any(Number), firstTokenMs: expect.any(Number) }) },
     ]);
     expect(stack.logs).toEqual([{ route: "tunnel", status: 200, durationMs: expect.any(Number) }]);
   });
@@ -114,7 +114,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     stack.fake.set({ scenario });
     const { events, outcome } = await send("Hi");
     expect(outcome).toEqual({ status: "completed", text: "Hello world" });
-    expect(events.filter((event) => event.kind === "turn.completed" || event.kind === "turn.failed")).toEqual([{ seq: events.length, kind: "turn.completed" }]);
+    expect(events.filter((event) => event.kind === "turn.completed" || event.kind === "turn.failed")).toEqual([{ seq: events.length, kind: "turn.completed", timings: expect.objectContaining({ providerID: "fake-a" }) }]);
   });
 
   it("fails as unreachable once no evaluated provider can be reached", async () => {

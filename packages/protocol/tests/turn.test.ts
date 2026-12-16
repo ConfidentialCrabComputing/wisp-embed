@@ -43,6 +43,14 @@ describe("turn events", () => {
     expect(turnEventSchema.safeParse({ seq: 0, kind: "turn.completed" }).success).toBe(false);
   });
 
+  it("parses the timings of a Turn's end, and drops them when they are malformed", () => {
+    const timings = { providerID: "tinfoil", waitMs: 120, firstTokenMs: 640, outputTokensPerSecond: 85.5 };
+    expect(turnEventSchema.parse({ seq: 2, kind: "turn.completed", timings })).toEqual({ seq: 2, kind: "turn.completed", timings });
+    expect(turnEventSchema.parse({ seq: 2, kind: "turn.toolResultsRequired", timings: { providerID: "redpill", waitMs: 0 } })).toEqual({ seq: 2, kind: "turn.toolResultsRequired", timings: { providerID: "redpill", waitMs: 0 } });
+    expect(turnEventSchema.parse({ seq: 2, kind: "turn.completed", timings: { ...timings, waitMs: -1 } })).toEqual({ seq: 2, kind: "turn.completed" });
+    expect(turnEventSchema.parse({ seq: 2, kind: "turn.completed", timings: "fast" })).toEqual({ seq: 2, kind: "turn.completed" });
+  });
+
   it("parses a tool call, with its problem when it must not run, and the end of a round", () => {
     const call = { seq: 2, kind: "tool.call", callID: "c", name: "getBalance", arguments: { currency: "EUR" } };
     expect(turnEventSchema.parse(call)).toEqual(call);

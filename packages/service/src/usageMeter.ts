@@ -11,6 +11,10 @@ export interface UsageMeter {
   started: boolean;
   outputBytes: number;
   reported?: ReportedUsage;
+  providerID?: string;
+  requestedAt?: number;
+  firstTokenAt?: number;
+  endedAt?: number;
 }
 
 type MeteredUsage = Pick<UsageRecord, "inputTokens" | "cachedInputTokens" | "outputTokens" | "estimated">;

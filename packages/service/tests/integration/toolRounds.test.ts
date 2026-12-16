@@ -51,6 +51,7 @@ async function openRound(calls = twoCalls): Promise<string> {
   stack.fake.set({ responder: answering(calls) });
   const { frames } = await post({ message: { text: "Do it" }, createsConversation: true });
   expect(frames.map((frame) => frame.event.kind)).toEqual(["turn.started", ...calls.map(() => "tool.call"), "turn.toolResultsRequired"]);
+  expect(frames.at(-1)?.event).toMatchObject({ timings: { providerID: "fake-a", waitMs: expect.any(Number), firstTokenMs: expect.any(Number) } });
   return (frames[0]?.event as unknown as { turnID: string }).turnID;
 }
 

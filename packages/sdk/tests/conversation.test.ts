@@ -82,6 +82,14 @@ describe("a Conversation", () => {
     expect(init?.headers).toEqual({ authorization: "Bearer wst_test", "content-type": "application/json", accept: "text/event-stream" });
   });
 
+  it("passes the timings of the Turn's end to onEvent", async () => {
+    const timings = { providerID: "tinfoil", waitMs: 120, firstTokenMs: 640, outputTokensPerSecond: 85.5 };
+    const { conversation } = conversationAnswering(() => sse([started, event(2, { kind: "text.delta", text: "Hi" }), event(3, { kind: "turn.completed", timings })]));
+    const onEvent = vi.fn();
+    await conversation.sendMessage("Hello", { onEvent });
+    expect(onEvent.mock.calls.at(-1)?.[0]).toEqual({ seq: 3, kind: "turn.completed", timings });
+  });
+
   it("removes a prepared document from the Conversation it was uploaded to, even through another Conversation's handle", async () => {
     const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
     const documentID = "00000000-0000-4000-8000-000000000002";

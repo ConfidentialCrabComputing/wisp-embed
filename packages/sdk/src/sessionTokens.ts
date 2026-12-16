@@ -3,11 +3,12 @@ import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 
 export type GetSessionToken = () => Promise<SessionToken>;
 
+export type TokenResult = string | { cause: unknown } | undefined;
+
 export interface TokenKeeper {
-  usable: () => Promise<string | undefined>;
-  afterExpired: (rejected: string) => Promise<string | undefined>;
+  usable: () => Promise<TokenResult>;
+  afterExpired: (rejected: string) => Promise<TokenResult>;
   generation: () => number;
-  failure: () => unknown;
   close: () => void;
 }
 
@@ -21,28 +22,25 @@ const renewBeforeMs = 2 * 60 * 1000;
  * background tabs. Concurrent callers share one call to getSessionToken, and
  * a tokenExpired answer only drops the token if it is still the current one.
  * Each token received counts one more generation, so a channel verified
- * before it is not used after it; a failed renewal counts none, and keeps
- * what getSessionToken threw, the schema error of what it returned, or an
- * error for a token that expires too soon, until the next renewal. Once
- * closed it asks for no token at all.
+ * before it is not used after it; a failed renewal counts none, and gives
+ * its callers the cause: what getSessionToken threw, the schema error of what
+ * it returned, or an error for a token that expires too soon. Once closed it
+ * asks for no token at all and gives undefined.
  */
 export function createTokenKeeper(getSessionToken: GetSessionToken): TokenKeeper {
   let current: { token: string; renewAt: number } | undefined;
-  let pending: Promise<string | undefined> | undefined;
+  let pending: Promise<TokenResult> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   let generation = 0;
-  let failure: unknown;
 
-  const renew = async (): Promise<string | undefined> => {
+  const renew = async (): Promise<TokenResult> => {
     try {
       const fresh = sessionTokenSchema.parse(await getSessionToken());
-      failure = undefined;
       const renewAt = Date.now() + fresh.expiresIn * 1000 - renewBeforeMs;
       if (renewAt <= Date.now()) {
-        failure = new Error(`The Session Token expires in ${fresh.expiresIn} s, and the SDK needs more than ${renewBeforeMs / 1000} s`);
         current = undefined;
-        return undefined;
+        return { cause: new Error(`The Session Token expires in ${fresh.expiresIn} s, and the SDK needs more than ${renewBeforeMs / 1000} s`) };
       }
       current = { token: fresh.token, renewAt };
       generation += 1;
@@ -52,13 +50,12 @@ export function createTokenKeeper(getSessionToken: GetSessionToken): TokenKeeper
       }
       return fresh.token;
     } catch (error) {
-      failure = error ?? new Error("getSessionToken rejected without a value");
       current = undefined;
-      return undefined;
+      return { cause: error ?? new Error("getSessionToken rejected without a value") };
     }
   };
 
-  const fetchToken = (): Promise<string | undefined> => {
+  const fetchToken = (): Promise<TokenResult> => {
     if (closed) {
       return Promise.resolve(undefined);
     }
@@ -68,7 +65,7 @@ export function createTokenKeeper(getSessionToken: GetSessionToken): TokenKeeper
     return pending;
   };
 
-  const usable = async (): Promise<string | undefined> => {
+  const usable = async (): Promise<TokenResult> => {
     if (current && Date.now() < current.renewAt) {
       return current.token;
     }
@@ -84,7 +81,6 @@ export function createTokenKeeper(getSessionToken: GetSessionToken): TokenKeeper
       return usable();
     },
     generation: () => generation,
-    failure: () => failure,
     close: () => {
       closed = true;
       clearTimeout(timer);

@@ -155,6 +155,19 @@ describe("Session Tokens in the SDK", () => {
     expect(failure).toHaveProperty("cause", quota);
   });
 
+  it.each([
+    ["fails with its own error", () => Promise.reject(new Error("HTTP 503")), "rejected"],
+    ["succeeds", async () => ({ token: "wst_valid", expiresIn: 900 }), "fulfilled"],
+  ] as const)("keeps the Turn's own cause when another Conversation's renewal %s in between", async (_name, second, deletionStatus) => {
+    const quota = new Error("HTTP 429");
+    const getSessionToken = vi.fn<() => Promise<SessionToken>>().mockRejectedValueOnce(quota).mockImplementationOnce(second);
+    client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken, fetch: sealedFetch(async () => new Response(null, { status: 204 })), verification: "off" });
+    const [turn, deletion] = await Promise.allSettled([client.openConversation("a").sendMessage("Hi"), client.deleteConversation(client.openConversation("b").conversationID)]);
+    expect(getSessionToken).toHaveBeenCalledTimes(2);
+    expect(deletion.status).toBe(deletionStatus);
+    expect(turn).toEqual({ status: "fulfilled", value: { status: "failed", reason: "unauthenticated", cause: quota } });
+  });
+
   it("gives the schema error as the cause when getSessionToken returns something else than a token", async () => {
     client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken: async () => ({ token: "wst_x" }) as SessionToken, fetch: sealedFetch(vi.fn<typeof fetch>()), verification: "off" });
     const outcome = await client.openConversation("c").sendMessage("Hi");

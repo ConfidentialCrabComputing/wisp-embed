@@ -8,7 +8,7 @@ import type { ChannelStatus } from "./channel.js";
 import type { ChannelFailure } from "./channelFailure.js";
 import { parseJSON } from "./channelService.js";
 import { createTokenKeeper } from "./sessionTokens.js";
-import type { GetSessionToken } from "./sessionTokens.js";
+import type { GetSessionToken, TokenResult } from "./sessionTokens.js";
 
 export interface TransportOptions {
   serviceURL: string;
@@ -180,8 +180,8 @@ export function createTransport(options: TransportOptions): Transport & { close:
       if (failedForGood()) {
         return { failure: "attestationFailed" };
       }
-      if (!token) {
-        return { failure: "unauthenticated", cause: keeper.failure() };
+      if (typeof token !== "string") {
+        return withoutToken(token);
       }
       let answer = await attempt(token, path, init, body, signal);
       if (!isResponse(answer)) {
@@ -200,8 +200,8 @@ export function createTransport(options: TransportOptions): Transport & { close:
         if (failedForGood()) {
           return { failure: "attestationFailed" };
         }
-        if (!token) {
-          return { failure: "unauthenticated", cause: keeper.failure() };
+        if (typeof token !== "string") {
+          return withoutToken(token);
         }
         answer = await attempt(token, path, init, body, signal);
         if (!isResponse(answer)) {
@@ -252,6 +252,13 @@ export function createTransport(options: TransportOptions): Transport & { close:
     },
     statusFeed,
   };
+}
+
+function withoutToken(result: TokenResult): Failure {
+  if (typeof result === "object") {
+    return { failure: "unauthenticated", cause: result.cause };
+  }
+  return { failure: "unauthenticated" };
 }
 
 function causeOf(failure: Failure): unknown {

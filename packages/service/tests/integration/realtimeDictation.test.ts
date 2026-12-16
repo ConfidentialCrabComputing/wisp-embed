@@ -4,6 +4,8 @@ import { chunkBytes, realtimeChunkPath, realtimeDictationPath, realtimeEventsPat
 import { readSSE } from "@usewisp/embed-protocol/sse";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { installFakeMicrophone } from "../../../sdk/tests/helpers/fakeMicrophone.js";
+import type { FakeMicrophone } from "../../../sdk/tests/helpers/fakeMicrophone.js";
 import { call, testDocument } from "../helpers/api.js";
 import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
 import { databaseURL, startStack, waitFor } from "../helpers/stack.js";
@@ -13,6 +15,7 @@ const webmClip = new Uint8Array(readFileSync(new URL("../../../../evals/dictatio
 let stack: Stack;
 let database: pg.Pool;
 let token: string;
+let microphone: FakeMicrophone | undefined;
 
 beforeAll(() => {
   database = new pg.Pool({ connectionString: databaseURL, max: 2 });
@@ -23,6 +26,8 @@ afterAll(async () => {
 });
 
 afterEach(async () => {
+  microphone?.uninstall();
+  microphone = undefined;
   await stack.close();
 });
 
@@ -186,5 +191,37 @@ describe("realtime dictation through the encrypted channel", () => {
     const odd = send(realtimeChunkPath(stack.assistant.assistantID, dictationID, acceptanceID, 0), "PUT", new Uint8Array(100), token, "application/octet-stream");
     expect(await errorOf(odd)).toEqual([400, "invalidChunk"]);
     expect(await events(dictationID, acceptanceID)).toEqual([{ type: "failed", eventID: 1, reason: "invalidChunk" }]);
+  });
+
+  it("dictates in realtime from the SDK: partial text while capturing, then the final text once every chunk is in", { timeout: 60_000 }, async () => {
+    await stackWith({ dictation: true, realtimeDictation: true });
+    microphone = installFakeMicrophone({ bytes: webmClip });
+    const dictation = stack.client.dictation;
+    await dictation.start({ language: "fr-FR", roomBytes: 8_000 });
+    await waitFor(() => dictation.getSnapshot().partialText === "");
+    microphone.emit(16_000 * 2 + 1_000);
+    await waitFor(() => dictation.getSnapshot().partialText === "mot mot ");
+    expect(dictation.getSnapshot().state).toBe("recording");
+    dictation.stop();
+    await waitFor(() => dictation.getSnapshot().state === "idle");
+    expect(dictation.getSnapshot().result).toEqual({ kind: "text", text: "mot mot ", confirmed: true });
+    const [proxied] = stack.fake.realtime.calls;
+    expect(proxied?.bytes).toBe(11 * chunkBytes);
+    await waitFor(async () => (await database.query<{ seconds: string }>("SELECT seconds::text FROM usage_records WHERE assistant_id = $1 AND kind = 'dictation'", [stack.assistant.assistantID])).rows[0]?.seconds === "2.200");
+  });
+
+  it("goes on as a clip from the SDK, naming the abandoned ID, when wisp-proxy refuses the realtime start", { timeout: 60_000 }, async () => {
+    await stackWith({ dictation: true, realtimeDictation: true });
+    stack.fake.realtime.script = { ...stack.fake.realtime.script, refusal: { status: 503, code: "unverified" } };
+    microphone = installFakeMicrophone({ bytes: webmClip });
+    const dictation = stack.client.dictation;
+    await dictation.start({ language: "en", roomBytes: 8_000 });
+    await waitFor(() => stack.fake.realtime.calls.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(dictation.getSnapshot()).toMatchObject({ state: "recording" });
+    dictation.stop();
+    await waitFor(() => dictation.getSnapshot().state === "idle");
+    expect(dictation.getSnapshot().result).toMatchObject({ kind: "text", text: expect.stringMatching(/\w/), confirmed: true });
+    expect(dictation.getSnapshot().partialText).toBeUndefined();
   });
 });

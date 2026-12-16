@@ -26,6 +26,7 @@ export interface FakeService {
   others: Answer[];
   messageIDs: string[];
   dictation: boolean;
+  realtime?: Answer;
   capabilitiesHeld?: Promise<void>;
   capabilitiesFail?: boolean;
 }
@@ -44,6 +45,8 @@ function next(queue: Answer[], request: InnerRequest): Response | Promise<Respon
  * A scripted service behind the real sealed channel: capability reads are
  * always answered, Turns, Conversation reads and every other request take
  * the next answer of their own queue, and every Turn's message id is kept.
+ * With a realtime answer, the capabilities turn realtime on for French and
+ * every realtime dictation request goes to that answer.
  */
 export function fakeService(): FakeService {
   const service: FakeService = { fetch: fetch, requests: [], turns: [], reads: [], others: [], messageIDs: [], dictation: false };
@@ -55,7 +58,13 @@ export function fakeService(): FakeService {
       if (service.capabilitiesFail) {
         return Response.json({ error: "internalError" }, { status: 500 });
       }
+      if (service.realtime) {
+        return Response.json({ ...capabilities(service.dictation), realtimeDictation: true, realtimeLanguages: ["fr"] });
+      }
       return Response.json(capabilities(service.dictation));
+    }
+    if (service.realtime && request.path.includes("/realtime-dictations/")) {
+      return service.realtime(request);
     }
     if (request.method === "POST" && request.path.endsWith("/turns")) {
       service.messageIDs.push((JSON.parse(request.body) as { messageID: string }).messageID);

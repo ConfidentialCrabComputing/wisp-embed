@@ -1,23 +1,23 @@
 | Budget | Attempts | Answered | Length failures | Other failures | Median first text (ms) | Median answered (ms) | Output tokens |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 8192 | 8 | 5 | 3 | 0 | 46340 | 40198 | 40598 |
-| 16384 | 8 | 8 | 0 | 0 | 36682 | 52672 | 46862 |
+| 8192 | 8 | 6 | 2 | 0 | 41405 | 37622 | 39397 |
+| 16384 | 8 | 8 | 0 | 0 | 31541 | 49782 | 44967 |
 
 | Kind | Rep | Budget | Outcome | First text (ms) | Answered (ms) | Duration (ms) | Calls | Input tokens | Output tokens |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| longAnswer | 1 | 8192 | modelFailed/outputTokenLimit | 38495 | - | 95426 | 0 | 667 | 8192 |
-| longAnswer | 1 | 16384 | completed | 36685 | 119171 | 119171 | 0 | 667 | 10742 |
-| longAnswer | 2 | 8192 | modelFailed/outputTokenLimit | 31275 | - | 97633 | 0 | 667 | 8192 |
-| longAnswer | 2 | 16384 | completed | 38990 | 124777 | 124777 | 0 | 667 | 11139 |
-| manyCalls | 1 | 8192 | completed | - | 14879 | 14879 | 24 | 738 | 1379 |
-| manyCalls | 1 | 16384 | completed | 5133 | 15136 | 15136 | 24 | 738 | 1388 |
-| manyCalls | 2 | 8192 | completed | - | 14985 | 14985 | 24 | 738 | 1386 |
-| manyCalls | 2 | 16384 | completed | 4917 | 14854 | 14854 | 24 | 738 | 1381 |
-| reasoning | 1 | 8192 | completed | 46340 | 48713 | 48713 | 0 | 719 | 3966 |
-| reasoning | 1 | 16384 | completed | 33048 | 36216 | 36216 | 0 | 719 | 2840 |
-| reasoning | 2 | 8192 | completed | 37751 | 40198 | 40198 | 0 | 719 | 3115 |
-| reasoning | 2 | 16384 | completed | 36679 | 39080 | 39080 | 0 | 719 | 3109 |
-| longInput | 1 | 8192 | modelFailed/outputTokenLimit | 75840 | - | 81042 | 0 | 8686 | 8192 |
-| longInput | 1 | 16384 | completed | 87348 | 92342 | 92342 | 0 | 8686 | 9588 |
-| longInput | 2 | 8192 | completed | 56941 | 62341 | 62341 | 0 | 8686 | 6176 |
-| longInput | 2 | 16384 | completed | 60515 | 66264 | 66264 | 0 | 8686 | 6675 |
+| longAnswer | 1 | 8192 | modelFailed/outputTokenLimit | 34049 | - | 96032 | 0 | 667 | 8192 |
+| longAnswer | 1 | 16384 | completed | 24571 | 102011 | 102011 | 0 | 667 | 8969 |
+| longAnswer | 2 | 8192 | modelFailed/outputTokenLimit | 35293 | - | 94693 | 0 | 667 | 8192 |
+| longAnswer | 2 | 16384 | completed | 63161 | 142652 | 142652 | 0 | 667 | 13521 |
+| manyCalls | 1 | 8192 | completed | 4927 | 14661 | 14661 | 24 | 738 | 1398 |
+| manyCalls | 1 | 16384 | completed | 5011 | 14657 | 14657 | 24 | 738 | 1392 |
+| manyCalls | 2 | 8192 | completed | - | 14648 | 14648 | 24 | 738 | 1378 |
+| manyCalls | 2 | 16384 | completed | - | 14653 | 14653 | 24 | 738 | 1385 |
+| reasoning | 1 | 8192 | completed | 41405 | 45223 | 45223 | 0 | 720 | 4030 |
+| reasoning | 1 | 16384 | completed | 28594 | 32691 | 32691 | 0 | 720 | 2830 |
+| reasoning | 2 | 8192 | completed | 25593 | 30021 | 30021 | 0 | 720 | 2654 |
+| reasoning | 2 | 16384 | completed | 31541 | 35424 | 35424 | 0 | 720 | 3008 |
+| longInput | 1 | 8192 | completed | 51048 | 56721 | 56721 | 0 | 8686 | 5980 |
+| longInput | 1 | 16384 | completed | 58921 | 64143 | 64143 | 0 | 8686 | 6930 |
+| longInput | 2 | 8192 | completed | 65064 | 70506 | 70506 | 0 | 8686 | 7573 |
+| longInput | 2 | 16384 | completed | 58553 | 64140 | 64140 | 0 | 8686 | 6932 |

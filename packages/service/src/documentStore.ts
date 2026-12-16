@@ -125,9 +125,13 @@ export type Reservation =
  * Assistant, counted with the reservation, so neither parallel uploads nor
  * many Conversations get past the limit.
  */
+export async function lockEndUserDocuments(db: Queryable, scope: ConversationScope): Promise<void> {
+  await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`conversation_documents:${endUserKey(scope)}`]);
+}
+
 export async function reserveDocument(pool: pg.Pool, context: DocumentContext): Promise<Reservation> {
   return inTransaction(pool, async (client): Promise<Reservation> => {
-    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`conversation_documents:${endUserKey(context)}`]);
+    await lockEndUserDocuments(client, context);
     const existing = await client.query<{ content: Buffer | null }>(
       `SELECT d.content FROM conversation_documents d JOIN conversations c ON ${joinDocuments} WHERE ${joinedInScope} AND d.document_id = $5`,
       [...scopeParameters(context), context.conversationID, context.documentID],

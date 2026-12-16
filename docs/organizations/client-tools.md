@@ -87,7 +87,7 @@ A call with invalid arguments never reaches your handler: the model gets the lis
 
 The model may ask for several calls at once, up to 16. The page runs at most five handlers at the same time, in the order of the calls: the next call starts when a running call has its outcome. Each call's timeout starts when its handler starts, not when the round arrives. So a round of many slow calls takes longer than its slowest call: five confirmation cards that wait for the End User hold all five places. The page sends all results back in one step, in the order of the calls. Then the model answers, or asks for more: at most 8 such rounds for one message of the End User.
 
-A call that has no handler, or that the service refused, does not take one of the five places.
+A call that has no handler, or that the service refused, does not take one of the five places. A call that waits for its place has no outcome yet, like a running call: in `messages`, it shows as running until its handler returns.
 
 When the End User sends a new message during a round, the running handlers are stopped as described above. A call that waits for its place never starts: its outcome is `error`, "The tool was not run". The model then knows that nothing happened for that call. The page never runs a call again by itself.
 

@@ -132,8 +132,9 @@ describe("a round of more than five calls", () => {
   it("gives no place to a call with a problem or without a handler", async () => {
     const signals: AbortSignal[] = [];
     const calls = [toolCall("p", "tool", { problem: "unknownTool" }), toolCall("m", "missing"), ...["a", "b", "c", "d", "e"].map((callID) => toolCall(callID))];
-    startRound(calls, new Map([["tool", hanging(signals)]]), control());
+    const round = startRound(calls, new Map([["tool", hanging(signals)]]), control());
     expect(signals).toHaveLength(5);
+    round.cancel();
   });
 
   it("starts a queued call's timeout with its handler, not with the round", async () => {
@@ -194,6 +195,7 @@ describe("a round cancelled while calls wait", () => {
   });
 
   it("starts nothing more when it is cancelled before a freed place is filled", async () => {
+    vi.useFakeTimers();
     const gate = deferred<string>();
     const started: string[] = [];
     const handler: ToolHandler = (args) => {
@@ -206,28 +208,9 @@ describe("a round cancelled while calls wait", () => {
     const round = startRound(["a", "b", "c", "d", "e", "f"].map((callID) => toolCall(callID)), new Map([["tool", handler]]), control());
     gate.resolve("first");
     round.cancel();
-    await tick();
+    await vi.advanceTimersByTimeAsync(graceMs);
     expect(started).toEqual(["a", "b", "c", "d", "e"]);
     expect((await round.results)?.map((result) => result.outcome)).toEqual([{ status: "ok", result: "first" }, cancelled, cancelled, cancelled, cancelled, skipped]);
-  });
-
-  it("starts no later handler when a handler cancels the round as it starts", async () => {
-    const started: string[] = [];
-    const handler: ToolHandler = (args) => {
-      started.push(String(args.label));
-      if (args.label === "a") {
-        return "first";
-      }
-      if (args.label === "f") {
-        round.cancel();
-        return "sixth";
-      }
-      return new Promise(() => undefined);
-    };
-    const round = startRound(["a", "b", "c", "d", "e", "f", "g"].map((callID) => toolCall(callID)), new Map([["tool", handler]]), control());
-    await tick();
-    expect(started).toEqual(["a", "b", "c", "d", "e", "f"]);
-    expect((await round.results)?.map((result) => result.outcome)).toEqual([{ status: "ok", result: "first" }, cancelled, cancelled, cancelled, cancelled, { status: "ok", result: "sixth" }, skipped]);
   });
 
   it("stops a queued handler that cancels the round as it starts", async () => {

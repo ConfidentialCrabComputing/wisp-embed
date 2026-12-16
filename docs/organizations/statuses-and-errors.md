@@ -71,7 +71,7 @@ A `modelFailed` outcome can carry `detail`, which says what went wrong. In `mess
 | `usageMissing` | The model did not report its token usage, so the answer was not kept | Yes |
 | `outputTokenLimit` | The answer, or the model's reasoning before it, reached the model's output limit | Rarely. Ask for a shorter answer, or split the task |
 | `tooManyToolCalls` | The model asked for more than 16 Client Tool calls in one round, or for more calls after the 8 rounds of one message | Rarely. Split the task |
-| `toolCallsInvalid` | The model's Client Tool calls were malformed (a call without an ID or a name, two calls with one ID), or the Assistant has no Client Tools | Yes |
+| `toolCallsInvalid` | The model's Client Tool calls were malformed (a call without an ID or a name, two calls with one ID), or the Assistant has no Client Tools | Yes, for a malformed round. For an Assistant without Client Tools, remove the tools from its instructions or add them |
 | `answerTooLong` | The answer and its Client Tool calls passed 1 MB | No. Ask for a shorter answer |
 
 `detail` holds only these codes. It never holds the provider's error, the model's reasoning, the arguments of a call, or an ID. A failure stored by an older release, or read by an older SDK, has no `detail`. Treat a `detail` that you do not know as no `detail`. `{ reason: "modelFailed", detail: "streamBroken" }` is the model's stream, and `{ reason: "streamBroken" }` is the connection between the page and the service.

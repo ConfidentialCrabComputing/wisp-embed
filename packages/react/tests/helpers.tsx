@@ -29,6 +29,7 @@ export interface FakeService {
   realtime?: Answer;
   capabilitiesHeld?: Promise<void>;
   capabilitiesFail?: boolean;
+  messageBytes?: number;
 }
 
 export const capabilities = (dictation: boolean) => ({ maxMessageBytes: 16_384, images: { readable: true, mediaTypes: ["image/png"], maxImageBytes: 1_000_000, maxImagesPerMessage: 2 }, dictation });
@@ -59,7 +60,7 @@ export function fakeService(): FakeService {
         return Response.json({ error: "internalError" }, { status: 500 });
       }
       if (service.realtime) {
-        return Response.json({ ...capabilities(service.dictation), realtimeDictation: true, realtimeLanguages: ["fr"] });
+        return Response.json({ ...capabilities(service.dictation), maxMessageBytes: service.messageBytes ?? 16_384, realtimeDictation: true, realtimeLanguages: ["fr"] });
       }
       return Response.json(capabilities(service.dictation));
     }

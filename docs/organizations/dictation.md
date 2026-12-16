@@ -62,7 +62,7 @@ The component imports `useLayoutEffect`, `useRef` and `useState` from `react`, `
 
 ```tsx
 const encoder = new TextEncoder();
-const unspacedLanguage = /^(ja|zh|th|lo|km|my)(-|$)/;
+const unspacedScripts = ["Hans", "Hant", "Jpan", "Thai", "Laoo", "Khmr", "Mymr", "Tibt"];
 
 function byteLength(text: string): number {
   return encoder.encode(text).length;
@@ -77,14 +77,14 @@ function localeOf(language: string): string {
 }
 
 function needsSeparator(typed: string, language: string): boolean {
-  if (unspacedLanguage.test(language)) {
+  if (unspacedScripts.includes(new Intl.Locale(language).maximize().script ?? "")) {
     return false;
   }
   return typed !== "" && !/\s$/.test(typed);
 }
 
-function roomFor(typed: string, language: string): number {
-  let room = maxMessageBytes - byteLength(typed);
+function roomFor(typed: string, language: string, limit: number): number {
+  let room = limit - byteLength(typed);
   if (needsSeparator(typed, language)) {
     room -= 1;
   }
@@ -122,7 +122,8 @@ export function DictationComposer(props: { language: string; send: (text: string
   const [dismissed, setDismissed] = useState(result);
   const active = dictation.status !== "idle";
   const language = localeOf(props.language);
-  const room = roomFor(typed, language);
+  const limit = capabilities?.maxMessageBytes ?? maxMessageBytes;
+  const room = roomFor(typed, language, limit);
 
   useLayoutEffect(() => {
     if (result === applied.current) {
@@ -154,8 +155,9 @@ export function DictationComposer(props: { language: string; send: (text: string
   };
 
   let shown = typed;
-  if (active && dictation.partialText) {
-    shown = appendText(typed, dictation.partialText.trimStart(), language);
+  const partial = dictation.partialText?.trimStart() ?? "";
+  if (active && partial !== "") {
+    shown = appendText(typed, partial, language);
   }
   let notice = "";
   if (result !== dismissed) {
@@ -170,6 +172,11 @@ export function DictationComposer(props: { language: string; send: (text: string
   if (dictation.status === "recording") {
     microphone = "Stop";
   }
+
+  const confirm = () => {
+    setReviewed(true);
+    setDismissed(result);
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -203,7 +210,7 @@ export function DictationComposer(props: { language: string; send: (text: string
       {notice !== "" && <p role="alert">{notice}</p>}
       {!reviewed && (
         <p>
-          Part of the dictation may be missing. Check the text, then edit it or <button type="button" onClick={() => setReviewed(true)}>confirm it</button>.
+          Part of the dictation may be missing. Check the text, then edit it or <button type="button" onClick={confirm}>confirm it</button>.
         </p>
       )}
       {capabilities?.dictation && (
@@ -211,7 +218,7 @@ export function DictationComposer(props: { language: string; send: (text: string
           {microphone}
         </button>
       )}
-      <button type="submit" disabled={active || sending || !reviewed || typed === "" || byteLength(typed) > maxMessageBytes}>
+      <button type="submit" disabled={active || sending || !reviewed || typed === "" || byteLength(typed) > limit}>
         Send
       </button>
     </form>

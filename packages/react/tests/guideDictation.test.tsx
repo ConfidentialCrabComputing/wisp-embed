@@ -113,7 +113,7 @@ describe("the DictationComposer of the dictation guide", () => {
     microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
     const view = render(<Page shown language="fr" sent={[]} />, { wrapper: providerFor(service) });
     await dictate();
-    view.rerender(<Page shown language="en" sent={[]} />);
+    view.rerender(<Page shown language="it" sent={[]} />);
     await dictate();
     const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
     expect([(screen.getByRole("textbox") as HTMLTextAreaElement).value, send.disabled]).toEqual(["Bonjour merci", true]);
@@ -137,7 +137,7 @@ describe("the DictationComposer of the dictation guide", () => {
     const service = realtimeService();
     service.others.push(() => Response.json({ text: "merci ".repeat(30) }));
     microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
-    render(<Page shown language="en" sent={[]} />, { wrapper: providerFor(service) });
+    render(<Page shown language="it" sent={[]} />, { wrapper: providerFor(service) });
     const input = screen.getByRole("textbox") as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "a".repeat(maxMessageBytes - 100) } });
     await dictate();
@@ -148,7 +148,7 @@ describe("the DictationComposer of the dictation guide", () => {
     const service = realtimeService();
     service.others.push(() => Response.json({ text: "éé" }));
     microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
-    render(<Page shown language="en" sent={[]} />, { wrapper: providerFor(service) });
+    render(<Page shown language="it" sent={[]} />, { wrapper: providerFor(service) });
     const input = screen.getByRole("textbox") as HTMLTextAreaElement;
     const full = "a".repeat(maxMessageBytes - 2);
     fireEvent.change(input, { target: { value: full } });
@@ -177,7 +177,7 @@ describe("the DictationComposer of the dictation guide", () => {
     const service = realtimeService();
     service.others.push(() => Response.json({ text: family.repeat(2) }));
     microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
-    render(<Page shown language="en" sent={[]} />, { wrapper: providerFor(service) });
+    render(<Page shown language="it" sent={[]} />, { wrapper: providerFor(service) });
     const input = screen.getByRole("textbox") as HTMLTextAreaElement;
     const typed = "a".repeat(maxMessageBytes - 29);
     fireEvent.change(input, { target: { value: typed } });
@@ -198,7 +198,7 @@ describe("the DictationComposer of the dictation guide", () => {
     const service = realtimeService();
     service.others.push(() => Response.json({ text: " merci" }));
     microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
-    render(<Page shown language="en" sent={[]} />, { wrapper: providerFor(service) });
+    render(<Page shown language="it" sent={[]} />, { wrapper: providerFor(service) });
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Note:" } });
     await dictate();
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Note: merci");
@@ -226,7 +226,7 @@ describe("the DictationComposer of the dictation guide", () => {
     const service = realtimeService();
     service.others.push(() => Response.json({ text: full }));
     microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
-    render(<Page shown language="en" sent={[]} />, { wrapper: providerFor(service) });
+    render(<Page shown language="it" sent={[]} />, { wrapper: providerFor(service) });
     await dictate();
     expect([(screen.getByRole("textbox") as HTMLTextAreaElement).value === full, screen.queryByText(/Part of the dictation may be missing/)]).toEqual([true, null]);
   });
@@ -314,5 +314,52 @@ describe("the DictationComposer of the dictation guide", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "สวัสดี" } });
     await dictate();
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("สวัสดีครับ");
+  });
+
+  it("hides the stop notice once the End User confirms the text", async () => {
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="fr" sent={[]} />, { wrapper: providerFor(realtimeService("Bonjour", { type: "failed", reason: "providerFailed" })) });
+    await dictate();
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "confirm it" }));
+    expect(screen.queryByRole("alert")).toBe(null);
+  });
+
+  it("adds no space before text dictated in Cantonese", async () => {
+    const service = realtimeService();
+    service.others.push(() => Response.json({ text: "多謝" }));
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="yue-HK" sent={[]} />, { wrapper: providerFor(service) });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "你好" } });
+    await dictate();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("你好多謝");
+  });
+
+  it("shows no separator for a partial text of only spaces", async () => {
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="fr" sent={[]} />, { wrapper: providerFor(realtimeService(" ")) });
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "Note:" } });
+    const dictateButton = await screen.findByRole("button", { name: "Dictate" });
+    await act(async () => {
+      fireEvent.click(dictateButton);
+    });
+    await waitFor(() => expect(input.readOnly).toBe(true));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(input.value).toBe("Note:");
+  });
+
+  it("measures the room against the message limit the service gives", async () => {
+    const service = realtimeService();
+    service.messageBytes = 100;
+    service.others.push(() => Response.json({ text: "merci ".repeat(30) }));
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="it" sent={[]} />, { wrapper: providerFor(service) });
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "a".repeat(87) } });
+    await dictate();
+    expect(input.value).toBe(`${"a".repeat(87)} merci merci `);
   });
 });

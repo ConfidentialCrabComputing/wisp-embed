@@ -77,7 +77,7 @@ Every call ends with exactly one outcome, which the model reads:
 | `declined` | The handler threw `ToolDeclined` | Knows that nothing changed |
 | `timed_out` | The call passed its timeout | Does not claim success or failure. Offers to check |
 | `cancelled` | The End User sent a new message during the call | The same |
-| `interrupted` | The page was reloaded or closed during the call | The same |
+| `interrupted` | The page was reloaded or closed during the call, or while the call waited for its place | The same |
 
 After a timeout or a new message, your handler has two more seconds to return. A result that arrives in that time is kept.
 
@@ -87,7 +87,7 @@ A call with invalid arguments never reaches your handler: the model gets the lis
 
 The model may ask for several calls at once, up to 16. The page runs at most five handlers at the same time, in the order of the calls: the next call starts when a running call has its outcome. Each call's timeout starts when its handler starts, not when the round arrives. So a round of many slow calls takes longer than its slowest call: five confirmation cards that wait for the End User hold all five places. The page sends all results back in one step, in the order of the calls. Then the model answers, or asks for more: at most 8 such rounds for one message of the End User.
 
-A call that has no handler, or that the service refused, does not take one of the five places. A call that waits for its place has no outcome yet, like a running call: in `messages`, it shows as running until its handler returns.
+A call that has no handler, or that the service refused, does not take one of the five places. In `messages`, every call of a round shows as running until the results of the whole round arrive, so a call that waits for its place looks like a running call.
 
 When the End User sends a new message during a round, the running handlers are stopped as described above. A call that waits for its place never starts: its outcome is `error`, "The tool was not run". The model then knows that nothing happened for that call. The page never runs a call again by itself.
 

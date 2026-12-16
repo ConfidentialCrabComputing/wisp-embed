@@ -94,7 +94,7 @@ function tick(): Promise<void> {
 }
 
 describe("a round of more than five calls", () => {
-  it.each([1, 5, 6, 37, 64])("runs %i calls at most five at a time, in call order, each handler once, and answers in call order", async (count) => {
+  it.each([1, 5, 6, 16, 37, 64])("runs %i calls at most five at a time, in call order, each handler once, and answers in call order", async (count) => {
     const started: string[] = [];
     const gates = new Map<string, (value: string) => void>();
     let active = 0;
@@ -130,11 +130,14 @@ describe("a round of more than five calls", () => {
   });
 
   it("gives no place to a call with a problem or without a handler", async () => {
+    vi.useFakeTimers();
     const signals: AbortSignal[] = [];
     const calls = [toolCall("p", "tool", { problem: "unknownTool" }), toolCall("m", "missing"), ...["a", "b", "c", "d", "e"].map((callID) => toolCall(callID))];
     const round = startRound(calls, new Map([["tool", hanging(signals)]]), control());
     expect(signals).toHaveLength(5);
     round.cancel();
+    await vi.advanceTimersByTimeAsync(graceMs);
+    expect((await round.results)?.map((result) => result.outcome.status)).toEqual(["error", "error", "cancelled", "cancelled", "cancelled", "cancelled", "cancelled"]);
   });
 
   it("starts a queued call's timeout with its handler, not with the round", async () => {

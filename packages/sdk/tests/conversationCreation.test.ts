@@ -138,12 +138,12 @@ describe("a Conversation started in the SDK", () => {
     expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([true, undefined]);
   });
 
-  it("keeps a started Conversation creatable after its deletion failed", async () => {
-    const { client, bodies } = scripted([refused(503, "unavailable"), () => sse([started("t1"), ...completed("One")])]);
+  it("ends the handle even when its deletion fails: later sends no longer create the Conversation", async () => {
+    const { client, bodies } = scripted([refused(503, "unavailable"), refused(404, "conversationNotFound")]);
     const conversation = client.startConversation();
     await expect(conversation.delete()).rejects.toMatchObject({ httpStatus: 503 });
-    expect(await conversation.sendMessage("One")).toEqual({ status: "completed", text: "One" });
-    expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([true]);
+    expect(await conversation.sendMessage("One")).toMatchObject({ status: "failed", httpStatus: 404 });
+    expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([undefined]);
   });
 
   it("rejects a deletion that fails for another reason than a missing Conversation", async () => {

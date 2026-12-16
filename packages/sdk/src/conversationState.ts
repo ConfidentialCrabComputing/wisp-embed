@@ -17,7 +17,8 @@ export interface ConversationState extends Queue {
   needsCreation: boolean;
   pending: string[];
   documents: HeldDocuments;
-  preparations: Set<Promise<unknown>>;
+  documentWork: Set<Promise<unknown>>;
+  deleted: boolean;
   creating?: Promise<void>;
   creatingTurn?: CreatingTurn;
   storeCreation?: () => void;
@@ -66,7 +67,7 @@ export function claimCreation(state: ConversationState): () => void {
 }
 
 export function storedState(): ConversationState {
-  return { sendCount: 0, ticketCount: 0, needsCreation: false, pending: [], documents: heldDocuments(), preparations: new Set() };
+  return { sendCount: 0, ticketCount: 0, needsCreation: false, pending: [], documents: heldDocuments(), documentWork: new Set(), deleted: false };
 }
 
 export function startedState(contextualUpdates: string[]): ConversationState {

@@ -60,40 +60,38 @@ interface Target extends DeliveryTarget {
 type ToolCallsEntry = Extract<Entry, { kind: "toolCalls" }>;
 
 /*
- * Deletes a Conversation from the service once a creating Turn and every
- * document preparation that runs have settled, since an upload would store
- * the Conversation again. Sends stop creating it while the deletion runs.
- * They create it again only when the DELETE did not leave or the service
- * refused it with a code: a lost answer may hide a done deletion. The signal
- * also ends the wait. The caller then drops the prepared documents.
+ * Deletes a Conversation from the service once a creating Turn and its
+ * document work that runs (uploads, and sends with documents, which upload
+ * again an expired one) have settled, since an upload would store it again.
+ * From the start of the deletion, sends no longer create the Conversation and
+ * new document work is refused. The signal also ends the wait.
  */
-export async function deleteOnService(transport: Transport, assistantID: string, conversationID: string, state: ConversationState | undefined, signal?: AbortSignal): Promise<void> {
-  if (!state) {
-    await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "DELETE", signal }), 204);
-    return;
-  }
-  const needed = state.needsCreation;
+async function deleteOnService(transport: Transport, assistantID: string, conversationID: string, state: ConversationState, signal?: AbortSignal): Promise<void> {
   state.needsCreation = false;
-  try {
-    await abortable(settledWork(state), anySignal(transport.closing, signal));
-  } catch {
-    state.needsCreation = needed;
+  state.deleted = true;
+  await abortable(settledWork(state), anySignal(transport.closing, signal)).catch(() => {
     throw new RequestFailed("aborted");
-  }
-  try {
-    await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "DELETE", signal }), 204);
-  } catch (error) {
-    if (error instanceof RequestFailed && error.code !== undefined) {
-      state.needsCreation = needed;
-    }
-    throw error;
-  }
+  });
+  await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "DELETE", signal }), 204);
 }
 
 async function settledWork(state: ConversationState): Promise<void> {
   await creationSettled(state);
-  while (state.preparations.size > 0) {
-    await Promise.allSettled([...state.preparations]);
+  while (state.documentWork.size > 0) {
+    await Promise.allSettled([...state.documentWork]);
+  }
+}
+
+async function documentWork<T>(state: ConversationState, work: () => Promise<T>): Promise<T> {
+  if (state.deleted) {
+    throw new RequestFailed("aborted");
+  }
+  const running = work();
+  state.documentWork.add(running);
+  try {
+    return await running;
+  } finally {
+    state.documentWork.delete(running);
   }
 }
 
@@ -286,7 +284,6 @@ export function createConversationHandle(context: ConversationContext, conversat
         if (!(error instanceof RequestFailed && error.code === "conversationNotFound")) {
           throw error;
         }
-        state.needsCreation = false;
       }
       state.documents = heldDocuments();
     },
@@ -327,25 +324,24 @@ export function createConversationHandle(context: ConversationContext, conversat
     readImage: (sequence, position, signal) => readImageFile(transport, imagePath(assistantID, conversationID, sequence, position), signal),
     prepareDocument: async (file, name, signal) => {
       const stopped = anySignal(transport.closing, signal);
-      const preparation = readCapabilities(transport, assistantID, stopped).then((capabilities) => prepareDocument(documentTarget, state.documents, capabilities, file, name, stopped));
-      state.preparations.add(preparation);
-      try {
-        return await preparation;
-      } finally {
-        state.preparations.delete(preparation);
-      }
+      const capabilities = await readCapabilities(transport, assistantID, stopped);
+      return documentWork(state, () => prepareDocument(documentTarget, state.documents, capabilities, file, name, stopped));
     },
     removeDocument: (document, signal) => {
       context.conversations.get(document.conversationID.toLowerCase())?.documents.prepared.delete(document);
       return deleteDocument({ ...documentTarget, conversationID: document.conversationID }, document.documentID, signal);
     },
-    sendMessage: (text, options = {}) =>
-      sendWithDocuments(
-        documentTarget,
-        options.documents ?? [],
-        (documentIDs, accepted) => sendOnce(text, options, documentIDs, accepted),
-        anySignal(transport.closing, options.signal),
-      ),
+    sendMessage: (text, options = {}) => {
+      const documents = options.documents ?? [];
+      const send = () => sendWithDocuments(documentTarget, documents, (documentIDs, accepted) => sendOnce(text, options, documentIDs, accepted), anySignal(transport.closing, options.signal));
+      if (documents.length === 0) {
+        return send();
+      }
+      if (state.deleted) {
+        return Promise.resolve(aborted);
+      }
+      return documentWork(state, send);
+    },
   };
 
   function sendOnce(text: string, options: MessageOptions, documentIDs: string[], onStored: () => void): Promise<TurnOutcome> {

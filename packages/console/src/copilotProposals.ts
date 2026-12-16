@@ -138,7 +138,14 @@ export function proposedDocument(
     allowedOrigins: texts(args, "allowedOrigins") ?? base.allowedOrigins,
     dictation,
   };
-  if (dictation && base.realtimeDictation) {
+  let realtimeDictation = dictation && base.realtimeDictation === true;
+  if (
+    typeof args.realtimeDictation === "boolean" &&
+    args.realtimeDictation !== (base.realtimeDictation === true)
+  ) {
+    realtimeDictation = args.realtimeDictation;
+  }
+  if (realtimeDictation) {
     document.realtimeDictation = true;
   }
   return document;
@@ -219,6 +226,7 @@ function fieldsOf(
     "Allowed origins": listed(document.allowedOrigins),
     "Client Tools": visibleText(toolsSummary(document.clientTools)),
     Dictation: onOff(document.dictation),
+    "Realtime dictation": onOff(document.realtimeDictation === true),
   };
   const draft = toDraft(document);
   for (const name of limitNames) {

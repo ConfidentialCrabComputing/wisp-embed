@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { capabilitiesSchema } from "../src/capabilities.js";
 import { dictationPath } from "../src/dictation.js";
-import { realtimeChunkPath, realtimeDictationPath, realtimeEventSchema, realtimeEventsPath, realtimeLanguageOf, realtimeStartSchema, realtimeStopPath } from "../src/realtimeDictation.js";
+import { realtimeChunkPath, realtimeDictationPath, realtimeEventSchema, realtimeEventsPath, realtimeLanguageOf, realtimeLanguages, realtimeStartSchema, realtimeStopPath } from "../src/realtimeDictation.js";
 
 const baseCapabilities = { maxMessageBytes: 16384, images: { readable: false, mediaTypes: [], maxImageBytes: 0, maxImagesPerMessage: 0 }, dictation: true };
 
 describe("realtime dictation in the protocol", () => {
+  it("names the measured languages as primary subtags that the capabilities schema keeps", () => {
+    expect(realtimeLanguages).toEqual(["en", "ru", "de", "fr", "es", "ja"]);
+    expect(capabilitiesSchema.parse({ ...baseCapabilities, realtimeDictation: true, realtimeLanguages }).realtimeLanguages).toEqual(realtimeLanguages);
+  });
+
   it("reads a language tag as its lower-case primary subtag, with _ read as -", () => {
     expect(realtimeLanguageOf("fr-FR")).toBe("fr");
     expect(realtimeLanguageOf("fr_FR")).toBe("fr");

@@ -1,4 +1,4 @@
-import { chunkBytes, realtimeLanguageOf, realtimeStartSchema, realtimeStopSchema } from "@usewisp/embed-protocol/realtimeDictation";
+import { chunkBytes, realtimeLanguageOf, realtimeLanguages, realtimeStartSchema, realtimeStopSchema } from "@usewisp/embed-protocol/realtimeDictation";
 import type { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type pg from "pg";
@@ -14,7 +14,6 @@ import { clerkOrganizationOf } from "./organizations.js";
 import type { RealtimeDictations } from "./realtimeDictations.js";
 import { ownerOf } from "./realtimeOwner.js";
 import type { LiveCall } from "./realtimeOwner.js";
-import { realtimeLanguages } from "./realtimeLanguages.js";
 import type { Keyring } from "./rootKey.js";
 
 const dictationPath = "/v1/assistants/:assistantID/realtime-dictations/:dictationID";

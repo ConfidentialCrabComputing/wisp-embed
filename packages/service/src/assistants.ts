@@ -53,8 +53,23 @@ function sealAssistant(keyring: Keyring, organizationID: string, assistantID: st
   return sealJSON(keyring.organizationKey(organizationID), stored, assistantDocumentData(organizationID, assistantID));
 }
 
+/*
+ * A later release seals cancelOnDisconnect into the document while it is on.
+ * This release reads such a document with the setting dropped, so a rollback
+ * to it keeps every Assistant readable; it never seals the field itself.
+ */
+function withoutCancelOnDisconnect(document: unknown): unknown {
+  if (typeof document !== "object" || document === null || !("cancelOnDisconnect" in document) || typeof document.cancelOnDisconnect !== "boolean") {
+    return document;
+  }
+  const { cancelOnDisconnect: _dropped, ...rest } = document;
+  return rest;
+}
+
+const openedPayloadSchema = assistantPayloadSchema.extend({ document: z.preprocess(withoutCancelOnDisconnect, storedDocumentSchema) });
+
 function openAssistant(keyring: Keyring, row: AssistantRow): AssistantPayload {
-  return openJSON(keyring.organizationKey(row.organization_id), row.document, assistantDocumentData(row.organization_id, row.assistant_id), assistantPayloadSchema);
+  return openJSON(keyring.organizationKey(row.organization_id), row.document, assistantDocumentData(row.organization_id, row.assistant_id), openedPayloadSchema);
 }
 
 function toAssistant(keyring: Keyring, row: AssistantRow): StoredAssistant {

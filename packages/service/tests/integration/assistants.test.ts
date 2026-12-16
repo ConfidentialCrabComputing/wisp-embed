@@ -5,7 +5,7 @@ import { z } from "zod";
 import { storedDocumentSchema } from "../../src/assistantDocument.js";
 import { assistantDocumentData } from "../../src/recordData.js";
 import { createKeyring } from "../../src/rootKey.js";
-import { openJSON, StoredDataIntegrityError } from "../../src/sealedBox.js";
+import { openJSON, sealJSON, StoredDataIntegrityError } from "../../src/sealedBox.js";
 import { servicePrompt } from "../../src/servicePrompt.js";
 import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
@@ -99,6 +99,23 @@ describe("Assistant documents", () => {
     expect(await readEarlier(on.assistantID)).toThrow(StoredDataIntegrityError);
     expect((await call(stack.service.url, "PUT", itemPath(on.assistantID), { key: stack.key, body: testDocument({ dictation: true, realtimeDictation: false }) })).status).toBe(200);
     expect((await readEarlier(on.assistantID))().document).not.toHaveProperty("realtimeDictation");
+  });
+
+  it("reads a document that the release with Turn cancellation sealed with cancelOnDisconnect on, without the setting, and refuses the setting on write", async () => {
+    const keyring = createKeyring(rootKey);
+    const created = await createTestAssistant(stack.service.url, stack.key, testDocument({ name: "cancels" }));
+    const { rows } = await database.query<{ organization_id: string; document: Buffer }>("SELECT organization_id, document FROM assistants WHERE assistant_id = $1", [created.assistantID]);
+    const row = rows[0];
+    if (!row) {
+      throw new Error("The Assistant has no row");
+    }
+    const data = assistantDocumentData(row.organization_id, created.assistantID);
+    const payload = openJSON(keyring.organizationKey(row.organization_id), row.document, data, z.strictObject({ document: z.record(z.string(), z.unknown()), modelWithdrawal: z.unknown() }));
+    const later = sealJSON(keyring.organizationKey(row.organization_id), { ...payload, document: { ...payload.document, cancelOnDisconnect: true } }, data);
+    await database.query("UPDATE assistants SET document = $1 WHERE assistant_id = $2", [later, created.assistantID]);
+    const read = await call<TestAssistant>(stack.service.url, "GET", itemPath(created.assistantID), { key: stack.key });
+    expect([read.status, read.body.document.name, "cancelOnDisconnect" in read.body.document]).toEqual([200, "cancels", false]);
+    expect((await call(stack.service.url, "PUT", itemPath(created.assistantID), { key: stack.key, body: { ...testDocument({ name: "cancels" }), cancelOnDisconnect: true } })).status).toBe(400);
   });
 
   it("accepts a 32 KB template even when the client escapes every character", async () => {

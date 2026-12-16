@@ -133,6 +133,15 @@ export async function retrievedPassages(retriever: KnowledgeRetriever, admission
   }
 }
 
+/*
+ * An abort of the model call fails the Turn on the deadline, or as
+ * unavailable when it lands while the call connects. Only such a failure is
+ * the cancellation's; any other failure is the Turn's own and is kept.
+ */
+export function failedByAbort(failure: Extract<EntryContent, { kind: "turnFailed" }>): boolean {
+  return failure.detail === "turnDeadline" || failure.reason === "modelUnavailable";
+}
+
 function cancelledOutcome(failure: Extract<EntryContent, { kind: "turnFailed" }>): EntryContent {
   const outcome: Extract<EntryContent, { kind: "turnFailed" }> = { kind: "turnFailed", reason: "cancelled" };
   if (failure.partialText) {
@@ -330,7 +339,7 @@ export function registerTurnRoute(
       const stoppedByCancel = cancelled.aborted;
       let titleHold: number | undefined;
       const settlement = await runningTurns.exclusive(key, async () => {
-        if (stoppedByCancel && result.content.kind === "turnFailed") {
+        if (stoppedByCancel && result.content.kind === "turnFailed" && failedByAbort(result.content)) {
           result = { content: cancelledOutcome(result.content) };
         }
         if (firstExchange && result.content.kind === "assistantMessage") {

@@ -233,14 +233,15 @@ describe("stopping a reply", () => {
       },
     });
   });
-  it("sends no cancelled round when the cancel fails, and only stops waiting", async () => {
-    const { client, conversation, bodies } = scripted([
-      () => sse([started("t1"), toolCall, { kind: "turn.toolResultsRequired" }]),
-      async () => {
-        await new Promise((resolve) => setTimeout(resolve, 30));
-        return new Response(JSON.stringify({ error: "notFound" }), { status: 404, headers: { "content-type": "application/json" } });
-      },
-    ]);
+  it("sends the results of handlers that ran as an ordinary round when the cancel fails, and only stops waiting", async () => {
+    const answer = async (body: string) => {
+      if (body.includes("toolResults")) {
+        return heldStream([started("t2")], new Promise(() => undefined));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return new Response(JSON.stringify({ error: "notFound" }), { status: 404, headers: { "content-type": "application/json" } });
+    };
+    const { client, conversation, bodies } = scripted([() => sse([started("t1"), toolCall, { kind: "turn.toolResultsRequired" }]), answer, answer]);
     const running = gate();
     client.registerTool("getBalance", (_args, { signal }) => {
       running.open();
@@ -250,7 +251,10 @@ describe("stopping a reply", () => {
     await running.opened;
     expect(await conversation.stop()).toBe("local");
     expect(await sent).toMatchObject({ status: "failed", reason: "aborted" });
-    expect(bodies.some((body) => body.includes("toolResults"))).toBe(false);
+    const results = bodies.map((body) => JSON.parse(body || "{}")).find((body) => "toolResults" in body);
+    expect(results).toEqual({
+      toolResults: { turnID: "t1", results: [{ callID: "c1", outcome: { status: "cancelled", message: "The End User stopped the reply, so the handler was stopped. Whether the action happened is unknown." } }] },
+    });
   }, 10_000);
 
   it("aborts the document upload of another send while a reply runs", async () => {
@@ -403,5 +407,25 @@ describe("stopping a reply", () => {
     expect(await sent).toEqual({ status: "failed", reason: "cancelled" });
     expect(await stopping).toBe("cancelled");
     expect(urls.filter((url) => url.startsWith("POST") && url.endsWith("/turns"))).toHaveLength(1);
+  });
+  it("answers cancelled when the service will not run the Turn and its delivery then fails for another reason", async () => {
+    const cancelled = gate();
+    const answer = async (body: string) => {
+      if (body.includes('"message"')) {
+        await cancelled.opened;
+        return new Response(JSON.stringify({ error: "internalError" }), { status: 500, headers: { "content-type": "application/json" } });
+      }
+      if (body.includes("messageID")) {
+        setTimeout(cancelled.open, 10);
+        return json({ state: "notRunning" });
+      }
+      return json(record([]));
+    };
+    const { conversation } = scripted(Array(6).fill(answer));
+    const sending = gate();
+    const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "turn.sending" && void sending.open() });
+    await sending.opened;
+    expect(await conversation.stop()).toBe("cancelled");
+    expect((await sent).status).toBe("failed");
   });
 });

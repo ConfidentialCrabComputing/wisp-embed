@@ -174,7 +174,7 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
       request = { toolResults: { turnID: ended.turnID, results } };
       if (chain.stopped) {
         if (!(await chain.confirmed)) {
-          return aborted;
+          return handOver(target, request, onStored);
         }
         request = cancelledRound(ended.turnID, results);
       }
@@ -182,6 +182,22 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
   } finally {
     release();
   }
+}
+
+/*
+ * Sends the results of handlers that ran to a service that did not take the
+ * cancel, as an ordinary round, so an action that happened is not reported
+ * interrupted later, and stops waiting once the service has stored them.
+ */
+async function handOver(target: Target, request: TurnDraft, onStored?: () => void): Promise<TurnOutcome> {
+  const stored = new AbortController();
+  const onEvent = (event: ConversationEvent) => {
+    if (event.kind === "turn.started") {
+      stored.abort();
+    }
+  };
+  await deliverTurn(target, request, { signal: anySignal(target.transport.closing, stored.signal), onEvent }, () => undefined, onStored).catch(() => undefined);
+  return aborted;
 }
 
 async function inChain<T>(state: ConversationState, sendCount: number, work: (chain: Chain) => Promise<T>): Promise<T> {
@@ -290,10 +306,7 @@ export function createConversationHandle(context: ConversationContext, conversat
     if (!latest) {
       return "local";
     }
-    if (latest === "cancelled" || (outcome?.status === "failed" && outcome.reason === "cancelled")) {
-      return "cancelled";
-    }
-    if (outcome?.status === "failed" && outcome.reason === "aborted" && latest !== "finished") {
+    if (latest !== "finished" || (outcome?.status === "failed" && outcome.reason === "cancelled")) {
       return "cancelled";
     }
     return "finished";

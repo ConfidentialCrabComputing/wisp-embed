@@ -119,6 +119,7 @@ const environmentSchema = z.object({
   MAX_CHANNELS: z.coerce.number().int().positive().default(defaultChannelLimits.maxChannels),
   MAX_OPEN_RESPONSES: z.coerce.number().int().positive().default(defaultChannelLimits.maxOpenResponses),
   MAX_PENDING_UPLOADS: z.coerce.number().int().positive().default(defaultChannelLimits.maxPendingUploads),
+  MAX_SMALL_PENDING_UPLOADS: z.coerce.number().int().positive().default(defaultChannelLimits.maxSmallPendingUploads),
   HANDSHAKES_PER_SECOND: z.coerce.number().positive().default(defaultChannelLimits.handshakesPerSecond),
   HANDSHAKE_BURST: z.coerce.number().int().positive().default(defaultChannelLimits.handshakeBurst),
   MAX_PENDING_QUOTES: z.coerce.number().int().positive().default(defaultChannelLimits.maxPendingQuotes),
@@ -143,6 +144,7 @@ const environmentSchema = z.object({
   KNOWLEDGE_CACHE_BYTES: z.coerce.number().int().positive().default(512 * 1024 * 1024),
   TRANSCRIPTION_MODEL: transcriptionModel.default({ modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3" }),
   TRANSCRIPTION_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
+  REALTIME_TRANSCRIPTION_MODEL: transcriptionModel.default({ modelID: "voxtral-mini-4b-realtime", provider: "tinfoil", upstreamModel: "voxtral-mini-4b-realtime" }),
   MEMBER_JWT_ISSUER: z.url().refine(isSafeEndpoint, { message: "must be https (http only on loopback), without query, fragment or credentials" }).optional(),
   MEMBER_JWKS_URL: endpoint.optional(),
   MEMBER_JWT_AUDIENCE: z.string().min(1).optional(),
@@ -223,6 +225,7 @@ export interface ServiceConfig {
   knowledgeMinScore: number;
   knowledgeCacheBytes: number;
   transcription: TranscriptionSettings;
+  realtimeTranscription: TranscriptionModel;
   memberAuth?: { issuer: string; jwksURL: string; audience: string; origins: ReadonlySet<string>; operatorOrganizationID?: string };
   organizationRequestAttempts: OrganizationRequestAttempts;
   passkeys?: { rpID: string; origins: string[] };
@@ -264,6 +267,7 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
       maxChannels: values.MAX_CHANNELS,
       maxOpenResponses: values.MAX_OPEN_RESPONSES,
       maxPendingUploads: values.MAX_PENDING_UPLOADS,
+      maxSmallPendingUploads: values.MAX_SMALL_PENDING_UPLOADS,
       handshakesPerSecond: values.HANDSHAKES_PER_SECOND,
       handshakeBurst: values.HANDSHAKE_BURST,
       maxPendingQuotes: values.MAX_PENDING_QUOTES,
@@ -276,6 +280,7 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     knowledgeMinScore: values.KNOWLEDGE_MIN_SCORE,
     knowledgeCacheBytes: values.KNOWLEDGE_CACHE_BYTES,
     transcription: { ...values.TRANSCRIPTION_MODEL, timeoutMs: values.TRANSCRIPTION_TIMEOUT_MS },
+    realtimeTranscription: values.REALTIME_TRANSCRIPTION_MODEL,
   };
   if (values.SILENT_MODE === "on") {
     config.silent = true;

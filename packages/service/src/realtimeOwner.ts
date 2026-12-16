@@ -1,0 +1,75 @@
+import type { RealtimeRefusal } from "@usewisp/embed-protocol/realtimeDictation";
+import type { RealtimeEvents } from "./realtimeEvents.js";
+import type { RealtimeStream } from "./realtimeStream.js";
+import type { UsageScope } from "./usageLedger.js";
+
+export type StartAnswer = { kind: "accepted"; acceptanceID: string } | { kind: "refused"; refusal: RealtimeRefusal; retryAfterSeconds?: number };
+
+export interface AssistantSwitches {
+  dictation: boolean;
+  realtimeDictation: boolean;
+  allowedOrigins: readonly string[];
+}
+
+export interface AssistantVersion {
+  document: AssistantSwitches;
+  updatedAt: string;
+}
+
+export interface RealtimeAccess {
+  origins: readonly string[];
+  assistantUpdatedAt: string;
+}
+
+export interface RealtimeStartRequest {
+  scope: UsageScope;
+  dictationID: string;
+  language: string;
+  roomBytes: number;
+  assistant: AssistantVersion;
+  currentAssistant: () => Promise<AssistantVersion | undefined>;
+  clerkOrganizationID: () => Promise<string | undefined>;
+}
+
+export interface RealtimeOwner {
+  key: string;
+  place: string;
+  organizationID: string;
+}
+
+export interface LiveCall {
+  owner: RealtimeOwner;
+  acceptanceID: string;
+  origin: string | undefined;
+}
+
+export type RealtimeEntry =
+  | ({ state: "opening"; acceptanceID: string; place: string; abort: AbortController; answer: Promise<StartAnswer> } & RealtimeAccess)
+  | ({ state: "live"; acceptanceID: string; place: string; stream: RealtimeStream } & RealtimeAccess)
+  | ({ state: "ended"; acceptanceID: string | undefined; place: string; events: RealtimeEvents | undefined; expiresAt: number } & RealtimeAccess);
+
+export function ownerOf(scope: UsageScope, dictationID: string): RealtimeOwner {
+  const endUser = scope.endUserHash.toString("hex");
+  return { key: `${scope.organizationID}/${scope.assistantID}/${endUser}/${dictationID}`, place: `${scope.organizationID}/${endUser}`, organizationID: scope.organizationID };
+}
+
+/*
+ * The End Users with a dictation in progress in this process, clip or
+ * realtime, one place each.
+ */
+export function createPlaces() {
+  const taken = new Set<string>();
+  return {
+    has: (place: string) => taken.has(place),
+    take: (place: string) => {
+      if (taken.has(place)) {
+        return false;
+      }
+      taken.add(place);
+      return true;
+    },
+    release: (place: string) => {
+      taken.delete(place);
+    },
+  };
+}

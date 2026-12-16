@@ -1,3 +1,4 @@
+import { realtimeLanguages } from "@usewisp/embed-protocol/realtimeDictation";
 import {
   maxDocumentBytesCeiling,
   maxDocumentsPerMessageCeiling,
@@ -85,6 +86,10 @@ const assistantFields = {
       "The whole list of origins, each written https://host[:port], or http on localhost.",
   },
   dictation: { type: "boolean" },
+  realtimeDictation: {
+    type: "boolean",
+    description: `Shows the text while the End User speaks, only in the measured languages: ${realtimeLanguages.join(", ")}. It needs dictation on: turning dictation off turns it off, and turning it on for an Assistant whose dictation stays off is refused.`,
+  },
 };
 
 const proposalResult =

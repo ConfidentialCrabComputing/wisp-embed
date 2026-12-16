@@ -148,7 +148,31 @@ describe("UsageChart", () => {
     fireEvent.keyDown(surface, { key: "ArrowRight" });
     const tooltip = container.querySelector(".chart-tooltip");
     expect(tooltip?.textContent).toBe(
-      "Mon 2 February1,500tokens1,200input300output4 secdictation$0.75est. cost",
+      "Mon 2 February1,500tokens1,200input0cached input300output4 secdictation$0.75est. cost",
+    );
+  });
+
+  it("shows the cached input and the estimated calls of a bucket in the tooltip", () => {
+    const [first] = report.rows;
+    if (first === undefined) {
+      throw new Error("The report has no row");
+    }
+    const { container } = render(
+      <UsageChart
+        report={{
+          ...report,
+          rows: [{ ...first, cachedInputTokens: 800, estimatedRecords: 2 }],
+        }}
+      />,
+    );
+    const surface = container.querySelector(".recharts-surface");
+    if (!(surface instanceof SVGElement)) {
+      throw new Error("The chart has no surface");
+    }
+    fireEvent.focus(surface);
+    fireEvent.keyDown(surface, { key: "ArrowRight" });
+    expect(container.querySelector(".chart-tooltip")?.textContent).toBe(
+      "Mon 2 February1,500tokens1,200input800cached input300output4 secdictation$0.75est. cost2estimated calls",
     );
   });
 });

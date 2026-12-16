@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createReadingQueue, ReadingQueueFull, TooManyReadsOfEndUser } from "../src/documentQueue.js";
+import { createReadingQueue, readingConcurrencyOf, ReadingQueueFull, TooManyReadsOfEndUser } from "../src/documentQueue.js";
 
 function gate(): { open: () => void; wait: Promise<void> } {
   const opener: { open?: () => void } = {};
@@ -109,5 +109,18 @@ describe("the document reading queue", () => {
     blocker.open();
     await Promise.all(reads);
     await expect(other).resolves.toBe("read");
+  });
+});
+
+describe("the number of document readers", () => {
+  const gibibytes = 1024 ** 3;
+
+  it("takes one reader per CPU but one, while the readers take at most half of the memory, between two and four", () => {
+    expect(readingConcurrencyOf(4, 16 * gibibytes)).toBe(3);
+    expect(readingConcurrencyOf(8, 4 * gibibytes)).toBe(2);
+    expect(readingConcurrencyOf(8, 4.5 * gibibytes)).toBe(3);
+    expect(readingConcurrencyOf(32, 256 * gibibytes)).toBe(4);
+    expect(readingConcurrencyOf(1, 2 * gibibytes)).toBe(2);
+    expect(readingConcurrencyOf(2, 64 * gibibytes)).toBe(2);
   });
 });

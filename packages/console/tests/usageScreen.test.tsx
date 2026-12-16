@@ -149,16 +149,16 @@ describe("the usage screen", () => {
     const client = usageService();
     renderScreen(client);
     expect(await tableRows("Usage per Assistant")).toEqual([
-      "AssistantModelInput tokensOutput tokensTotal tokensDictationEst. cost",
-      "Deleted Assistant goneretired90101000 sec—",
-      "SupportFake Model1,5001501,6500 sec$1.50",
-      "SupportFake Other1,5001501,6500 sec$1.00",
-      "Supportwhisper00012 secNot priced",
+      "AssistantModelInput tokensCached inputOutput tokensTotal tokensDictationEst. cost",
+      "Deleted Assistant goneretired900101000 sec—",
+      "SupportFake Model1,50001501,6500 sec$1.50",
+      "SupportFake Other1,50001501,6500 sec$1.00",
+      "Supportwhisper000012 secNot priced",
     ]);
     expect(await tableRows("Usage per day")).toEqual([
-      "DayInput tokensOutput tokensTotal tokensDictationEst. cost",
-      "Mon 2 February1,0001001,10012 sec$1.00",
-      "Tue 3 February2,0902102,3000 sec≥ $1.50",
+      "DayInput tokensCached inputOutput tokensTotal tokensDictationEst. cost",
+      "Mon 2 February1,00001001,10012 sec$1.00",
+      "Tue 3 February2,09002102,3000 sec≥ $1.50",
     ]);
     expect(
       screen.getByRole("heading", { name: "Per Assistant and model" }),
@@ -182,7 +182,8 @@ describe("the usage screen", () => {
     expect(within(total).getByText("3,400")).toBeTruthy();
     expect(within(total).getByText("12 sec")).toBeTruthy();
     expect(within(total).getByText("≥ $2.50")).toBeTruthy();
-    expect(screen.queryByText(/cached/i)).toBeNull();
+    expect(within(total).getByText("0")).toBeTruthy();
+    expect(screen.queryByText(/estimated call/)).toBeNull();
     expect(
       client.requests.filter(isReport).map((request) => request.path),
     ).toEqual([
@@ -241,14 +242,14 @@ describe("the usage screen", () => {
       }),
     );
     expect(await tableRows("Usage per hour")).toEqual([
-      "HourInput tokensOutput tokensTotal tokensDictationEst. cost",
-      "Mon 2 February at 09:00300303300 sec$0.25",
-      "Mon 2 February at 14:00700707700 sec$0.75",
+      "HourInput tokensCached inputOutput tokensTotal tokensDictationEst. cost",
+      "Mon 2 February at 09:003000303300 sec$0.25",
+      "Mon 2 February at 14:007000707700 sec$0.75",
     ]);
     choose("Group by", "Week");
     expect(await tableRows("Usage per week")).toEqual([
-      "WeekInput tokensOutput tokensTotal tokensDictationEst. cost",
-      "Week of Mon 26 January 20261,0001001,1000 sec$1.00",
+      "WeekInput tokensCached inputOutput tokensTotal tokensDictationEst. cost",
+      "Week of Mon 26 January 20261,00001001,1000 sec$1.00",
     ]);
     choose("Group by", "Month");
     expect(screen.queryByRole("combobox", { name: "Month (UTC)" })).toBeNull();
@@ -257,8 +258,8 @@ describe("the usage screen", () => {
     ).toContain("2026");
     choose("Year (UTC)", "2025");
     expect(await tableRows("Usage per month")).toEqual([
-      "MonthInput tokensOutput tokensTotal tokensDictationEst. cost",
-      "February 2025202220 sec$0.50",
+      "MonthInput tokensCached inputOutput tokensTotal tokensDictationEst. cost",
+      "February 20252002220 sec$0.50",
     ]);
     expect(screen.getByLabelText("Period").textContent).toBe(
       "From 1 January 2025 to 31 December 2025 (UTC)",
@@ -317,8 +318,8 @@ describe("the usage screen", () => {
       }),
     );
     expect(await tableRows("Usage per day")).toEqual([
-      "DayInput tokensOutput tokensTotal tokensDictationEst. cost",
-      "Mon 2 February1011130 sec—",
+      "DayInput tokensCached inputOutput tokensTotal tokensDictationEst. cost",
+      "Mon 2 February10011130 sec—",
     ]);
     expect(
       within(screen.getByLabelText("Period total")).getByText("—"),
@@ -331,7 +332,7 @@ describe("the usage screen", () => {
       }),
     );
     expect(await tableRows("Usage per Assistant")).toContain(
-      "SupportFake Model101110 sec< $0.01",
+      "SupportFake Model1001110 sec< $0.01",
     );
     expect(
       within(screen.getByLabelText("Period total")).getByText("< $0.01"),
@@ -383,7 +384,7 @@ describe("the usage screen", () => {
     );
     choose(previous?.label ?? "");
     expect(await tableRows("Usage per day")).toContain(
-      "Mon 2 February1,0001001,10012 sec$1.00",
+      "Mon 2 February1,00001001,10012 sec$1.00",
     );
     expect(client.requests.filter(isReport).at(-1)?.path).toBe(
       `/v1/usage/report?from=${from}&to=${to}&granularity=day`,
@@ -713,6 +714,53 @@ describe("the usage screen", () => {
     expect(await screen.findByLabelText("Organization limit")).toBeTruthy();
   });
 
+  it("shows the cached input and the estimated calls of the period, of each day and of each Assistant and model", async () => {
+    renderScreen(
+      usageService({
+        ...report,
+        rows: [
+          {
+            ...row("2026-02-02", "a1", "fake-model", 1_000, 100, 1),
+            cachedInputTokens: 400,
+            records: 3,
+            estimatedRecords: 1,
+          },
+          {
+            ...row("2026-02-03", "a1", "fake-model", 500, 50, 0.5),
+            cachedInputTokens: 100,
+            records: 2,
+            estimatedRecords: 2,
+          },
+          {
+            ...row("2026-02-03", "a1", "fake-other", 1_500, 150, 1),
+            cachedInputTokens: 300,
+          },
+        ],
+      }),
+    );
+    expect(await tableRows("Usage per Assistant")).toEqual([
+      "AssistantModelInput tokensCached inputOutput tokensTotal tokensDictationEst. cost",
+      "SupportFake Model1,5005001501,650 includes 3 estimated calls0 sec$1.50",
+      "SupportFake Other1,5003001501,6500 sec$1.00",
+    ]);
+    expect(await tableRows("Usage per day")).toEqual([
+      "DayInput tokensCached inputOutput tokensTotal tokensDictationEst. cost",
+      "Mon 2 February1,0004001001,100 includes 1 estimated call0 sec$1.00",
+      "Tue 3 February2,0004002002,200 includes 2 estimated calls0 sec$1.50",
+    ]);
+    const total = screen.getByLabelText("Period total");
+    expect(
+      [...total.querySelectorAll("dt")].map((label) => label.textContent),
+    ).toEqual(["Tokens", "Cached input", "Dictation", "Est. cost"]);
+    expect(within(total).getByText("3,300")).toBeTruthy();
+    expect(within(total).getByText("800")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Includes 3 estimated calls. An estimated call ended without a usage report, so the service estimated its tokens.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("says when there is no usage in the month", async () => {
     renderScreen(usageService({ ...report, rows: [] }));
     expect(await screen.findAllByText("No usage in this period.")).toHaveLength(
@@ -730,6 +778,26 @@ describe("the usage screen", () => {
     const total = await screen.findByLabelText("Period total");
     expect(await within(total).findByText("Not priced")).toBeTruthy();
     expect(within(total).getByText("12 sec")).toBeTruthy();
+  });
+
+  it("shows clip and realtime dictation of one Assistant on the rows of their own models", async () => {
+    renderScreen(
+      usageService({
+        ...report,
+        rows: [
+          row("2026-02-02", "a1", "whisper-large-v3", 0, 0, 0, 12),
+          row("2026-02-02", "a1", "voxtral-mini-4b-realtime", 0, 0, 0, 95),
+        ],
+      }),
+    );
+    expect(await tableRows("Usage per Assistant")).toEqual([
+      expect.stringContaining("Assistant"),
+      expect.stringMatching(/^Supportvoxtral-mini-4b-realtime.*95 sec/),
+      expect.stringMatching(/^Supportwhisper-large-v3.*12 sec/),
+    ]);
+    expect(
+      screen.getByText(/Each dictation shows under the model that transcribed it/),
+    ).toBeTruthy();
   });
 
   it("explains a refusal and an unknown outcome of the limit and of the report, and reads this month when the limit fails", async () => {
@@ -795,6 +863,11 @@ describe("the usage screen", () => {
     );
     expect(screen.getByText("Loading usage…")).toBeTruthy();
     expect(screen.getByText("Loading usage report…")).toBeTruthy();
+    expect(
+      [...view.container.querySelectorAll(".period-grid dt")].map(
+        (label) => label.textContent,
+      ),
+    ).toEqual(["Tokens", "Cached input", "Dictation", "Est. cost"]);
     view.unmount();
     pending.resolve(json(200, usage));
     await new Promise((resolve) => setTimeout(resolve, 10));

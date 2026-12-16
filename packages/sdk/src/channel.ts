@@ -30,6 +30,7 @@ export interface ChannelRequest {
   headers: Record<string, string>;
   body?: Uint8Array | string;
   signal?: AbortSignal;
+  onSent?: () => void;
 }
 
 export interface Channel {
@@ -50,6 +51,8 @@ interface LiveChannel {
 
 const maxSends = 3;
 
+export const refreshAheadMs = 60_000;
+
 function payloadOf(request: ChannelRequest): Bytes {
   const headers = Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name.toLowerCase(), value]));
   let body = request.body ?? new Uint8Array(0);
@@ -63,7 +66,11 @@ function payloadOf(request: ChannelRequest): Bytes {
  * The client side of the encrypted channel (sections 8.2 and 9). Requests
  * that need a channel share one handshake; a caller's signal ends only its
  * own wait. A channel REFRESH old by the wall clock, or out of counters, is
- * never used again, and the first request after that opens a new one. A
+ * never used again, and the first request after that opens a new one. From
+ * one minute before that age, a request starts the next handshake in the
+ * background and still uses the current channel, which is retired once the
+ * next one is ready; a background handshake that fails is not tried again
+ * for that channel. A
  * failed verification stops the instance for good; a handshake that did not
  * complete fails the requests that waited, and a busy retry time refuses new
  * handshakes until it. counter_too_old, unknown_channel and bad_frame resend
@@ -86,6 +93,7 @@ export function createChannel(options: ChannelOptions): Channel {
   let handshaking: Promise<EstablishedChannel | HandshakeFailure> | undefined;
   let handshakeRetryAt: number | undefined;
   let attestationFailed = false;
+  let refreshedAheadFor: string | undefined;
 
   const stale = (channel: LiveChannel) => channel.retired || channel.generation < generation() || settings.now() - channel.createdAt >= refreshMs || channel.nextCounter > maxCounter;
 
@@ -125,6 +133,9 @@ export function createChannel(options: ChannelOptions): Channel {
       handshakeRetryAt = undefined;
       if (!("failure" in outcome)) {
         if (!closing.signal.aborted && startedFor >= generation()) {
+          if (current) {
+            retire(current);
+          }
           current = { ...outcome, generation: startedFor, nextCounter: 0, users: 0, retired: false };
         }
       } else if (outcome.failure === "attestationFailed") {
@@ -146,6 +157,11 @@ export function createChannel(options: ChannelOptions): Channel {
         retire(current);
       }
       if (current?.keys) {
+        if (!handshaking && refreshedAheadFor !== current.channelID && settings.now() - current.createdAt >= refreshMs - refreshAheadMs) {
+          refreshedAheadFor = current.channelID;
+          handshaking = startHandshake();
+          void handshaking.catch(() => undefined);
+        }
         return lease(current, current.keys);
       }
       if (handshakeRetryAt !== undefined && settings.now() < handshakeRetryAt) {
@@ -174,7 +190,7 @@ export function createChannel(options: ChannelOptions): Channel {
         if ("failure" in leased) {
           return leased;
         }
-        const outcome = await sendTunnel(settings, leased, payload, stop);
+        const outcome = await sendTunnel(settings, leased, payload, stop, request.onSent);
         if ("unsent" in outcome) {
           continue;
         }

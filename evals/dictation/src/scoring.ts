@@ -16,7 +16,7 @@ export function percentile(values: number[], fraction: number): number | null {
   return sorted[Math.max(1, Math.ceil(fraction * sorted.length)) - 1] ?? null;
 }
 
-function spread(rates: (number | null)[]): RateSummary {
+export function spread(rates: (number | null)[]): RateSummary {
   const present = rates.filter((rate): rate is number => rate !== null);
   if (present.length === 0) {
     return { mean: null, stddev: null, perRep: rates };
@@ -26,7 +26,7 @@ function spread(rates: (number | null)[]): RateSummary {
   return { mean, stddev: Math.sqrt(variance), perRep: rates };
 }
 
-function pooledRate(samples: AccuracySample[]): number | null {
+export function pooledRate(samples: Pick<AccuracySample, "errors" | "referenceLength">[]): number | null {
   const referenceLength = samples.reduce((sum, sample) => sum + sample.referenceLength, 0);
   if (referenceLength === 0) {
     return null;

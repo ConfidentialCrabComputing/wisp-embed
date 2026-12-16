@@ -1,3 +1,5 @@
+import { createFakeRealtime } from "./fakeRealtime.js";
+import type { FakeRealtime } from "./fakeRealtime.js";
 import { answerTranscription, defaultTranscriber } from "./fakeTranscription.js";
 import type { Transcriber, TranscriptionInput } from "./fakeTranscription.js";
 import { createServer } from "node:http";
@@ -39,6 +41,7 @@ export interface FakeProxy {
   url: string;
   requests: RecordedRequest[];
   transcriptions: TranscriptionInput[];
+  realtime: FakeRealtime;
   disconnects: () => number;
   set: (options: {
     scenario?: Scenario;
@@ -81,6 +84,7 @@ export function isTitleRequest(body: string): boolean {
 export async function startFakeProxy(): Promise<FakeProxy> {
   const requests: RecordedRequest[] = [];
   const transcriptions: TranscriptionInput[] = [];
+  const realtime = createFakeRealtime();
   let transcriber: Transcriber = defaultTranscriber;
   let scenario: Scenario = "reply";
   let deltas = ["Hello", " world"];
@@ -191,6 +195,10 @@ export async function startFakeProxy(): Promise<FakeProxy> {
   }
 
   const server = createServer((incoming, response) => {
+    if (incoming.url?.startsWith("/v1/audio/transcriptions/realtime")) {
+      realtime.handle(incoming, response);
+      return;
+    }
     const chunks: Buffer[] = [];
     incoming.on("data", (part: Buffer) => chunks.push(part));
     incoming.on("end", () => {
@@ -218,6 +226,7 @@ export async function startFakeProxy(): Promise<FakeProxy> {
     url,
     requests,
     transcriptions,
+    realtime,
     disconnects: () => disconnects,
     set(options) {
       scenario = options.scenario ?? scenario;

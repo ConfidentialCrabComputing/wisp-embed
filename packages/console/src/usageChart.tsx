@@ -6,6 +6,7 @@ import {
   bucketTick,
   costCell,
   count,
+  estimatedLabel,
   seconds,
 } from "./usageSums.js";
 import type { Granularity, PeriodRows, UsageSum } from "./usageSums.js";
@@ -52,10 +53,17 @@ function BucketTooltip({
   const figures = [
     { label: "tokens", value: count.format(point.tokens) },
     { label: "input", value: count.format(point.inputTokens) },
+    { label: "cached input", value: count.format(point.cachedInputTokens) },
     { label: "output", value: count.format(point.outputTokens) },
     { label: "dictation", value: seconds.format(point.dictatedSeconds) },
     { label: "est. cost", value: costCell(point) },
   ];
+  if (point.estimatedRecords > 0) {
+    figures.push({
+      label: estimatedLabel(point.estimatedRecords),
+      value: count.format(point.estimatedRecords),
+    });
+  }
   return (
     <div className="chart-tooltip">
       <p>{bucketLabel(point.key, granularity)}</p>

@@ -26,7 +26,7 @@ Five steps to a first answer in your product, then a sixth for the first Client 
 
 Until Wisp approves, the Console shows a waiting screen and the API key answers 403 `organizationPendingApproval`. After the approval, the key works with no action from you.
 
-Keep `enrollment-key.pem` safe and `recovery-key.pem` offline: [Create your Organization](organization.md) says what each one is for. The same page has the command-line way, for a team that does not want its keys made in a web page.
+Keep `enrollment-key.pem` safe and `recovery-key.pem` offline: [Create your Organization](organization.md) says what each one is for. The same page has the command-line way, for a team that does not want its keys made in a web page. An Organization made that way must be linked to the Console before its first Turn: until then, every Turn and dictation answers 403 `organizationNotLinked`.
 
 ## 2. Create an Assistant
 
@@ -43,22 +43,7 @@ In the Console, open **Assistants**, select **New Assistant**, and fill in:
 
 Keep the model that is selected, and select **Save Assistant**. [Assistants](assistants.md) explains every field.
 
-Your code needs the **Assistant ID**. The Console does not show it, so read it once from your backend:
-
-```ts
-import { createServerClient } from "@usewisp/embed-server/serverClient";
-
-const server = createServerClient({ serviceURL: "https://api.embed.usewisp.io", apiKey: process.env.WISP_EMBED_API_KEY ?? "" });
-const answer = await server.request({ method: "GET", path: "/v1/assistants" });
-if (!(answer instanceof Response)) {
-  throw new Error(answer.failure);
-}
-const { assistants } = await answer.json();
-for (const assistant of assistants) {
-  console.log(assistant.assistantID, assistant.document.name);
-}
-server.close();
-```
+Your code needs the **Assistant ID**. Once the Assistant is saved, the editor shows it under the Assistant's name: select **Copy** next to it. Your backend can also read it with `GET /v1/assistants`, through `server.request` as [Backend API](api.md#calling-the-api) shows.
 
 ## 3. Install the packages
 
@@ -101,7 +86,7 @@ export async function answerSessionTokenRequest(server: ServerClient, assistantI
 ```
 
 - Mount `answerSessionTokenRequest` behind your own authentication, for example at `POST /api/wisp/session-token`.
-- `server` is one `createServerClient(...)` for the whole process, as in step 2.
+- `server` is one client for the whole process: `createServerClient({ serviceURL: "https://api.embed.usewisp.io", apiKey: process.env.WISP_EMBED_API_KEY ?? "" })`, imported from `@usewisp/embed-server/serverClient`.
 - **`endUserID` and the Prompt Variables come from your session**, never from anything the browser sends. This is what keeps one user out of another's history.
 
 More in [Session Tokens](session-tokens.md).

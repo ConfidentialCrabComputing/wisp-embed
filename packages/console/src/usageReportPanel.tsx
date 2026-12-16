@@ -132,14 +132,16 @@ export const limitLabels = ["Monthly limit", "Used this month", "Remaining"];
 export function PendingStats({
   subject,
   labels,
+  className = "stat-grid",
 }: {
   subject: string;
   labels: string[];
+  className?: string;
 }) {
   return (
     <>
       <p className="visually-hidden">Loading {subject}…</p>
-      <dl className="stat-grid" aria-hidden="true">
+      <dl className={className} aria-hidden="true">
         {labels.map((label) => (
           <div className="stat-card" key={label}>
             <dt>{label}</dt>
@@ -157,7 +159,8 @@ function PendingReport() {
       <p className="period loading">Loading usage report…</p>
       <PendingStats
         subject="report totals"
-        labels={["Tokens", "Dictation", "Est. cost"]}
+        labels={["Tokens", "Cached input", "Dictation", "Est. cost"]}
+        className="stat-grid period-grid"
       />
       <div className="usage-chart usage-chart-pending" aria-hidden="true" />
     </>
@@ -308,9 +311,13 @@ export function UsageReportPanel({
         Hours, days and weeks cover a UTC month, and months cover a UTC year. A
         week starts on Monday and can begin before the month. Costs are
         estimates in USD, computed by the service at today&apos;s price of the
-        model that answered each call. A cost shows ≥ when some calls used a
-        model that is no longer offered, and — when none of its cost is known.
-        Dictation is counted in seconds and is not priced.
+        model that answered each call, with cached input at the cached rate.
+        Cached input is the part of the input tokens that the model read from
+        its cache: it is included in the input and the total tokens. A cost
+        shows ≥ when some calls used a model that is no longer offered, and —
+        when none of its cost is known. Dictation is counted in seconds and is
+        not priced. Each dictation shows under the model that transcribed it,
+        so realtime and clip dictation show on separate rows.
       </p>
       {loaded(
         reportOf(report, subject, period),

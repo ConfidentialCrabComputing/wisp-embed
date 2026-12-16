@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { documentSchemaFor } from "../src/assistantDocument.js";
+import { documentSchemaFor, storedDocumentSchema } from "../src/assistantDocument.js";
 import { unsupportedSchemaFeatures } from "../src/jsonSchema.js";
 import { loadCatalogue } from "../src/catalogue.js";
 import { testDocument } from "./helpers/api.js";
@@ -27,7 +27,16 @@ describe("the Assistant document", () => {
       ...testDocument(),
       limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2 * 1024 * 1024, imagesPerMessage: 5, documentBytes: 10 * 1024 * 1024, documentsPerMessage: 5 },
       clientTools: [],
+      realtimeDictation: false,
     });
+  });
+
+  it("keeps realtime dictation off by default and accepts it only with dictation on, in a new document and in a stored one", () => {
+    expect(issuesOf(testDocument({ dictation: true, realtimeDictation: true }))).toEqual([]);
+    expect(issuesOf(testDocument({ dictation: false, realtimeDictation: true }))).toEqual(["realtimeDictation: Realtime dictation needs dictation on"]);
+    const stored = { ...testDocument({ dictation: true }), model: catalogue.defaultModel.modelID, retentionMinutes: 60 };
+    expect(storedDocumentSchema.parse(stored).realtimeDictation).toBe(false);
+    expect(storedDocumentSchema.safeParse({ ...stored, dictation: false, realtimeDictation: true }).success).toBe(false);
   });
 
   it("refuses image limits whose images cannot all fit in one request", () => {

@@ -1,5 +1,7 @@
 # Dictation runs on a TEE transcription provider behind wisp-proxy, not in the Embed enclave
 
+Amended by ADR 0005: an Assistant can also turn on realtime dictation, which streams audio through wisp-proxy to Voxtral Mini 4B Realtime on Tinfoil, for a language the integrating page gives and only a measured one, with no time limit. On that path wisp-proxy attests Tinfoil's router only, not the model enclave, which is less than clip dictation, whose provider TEE wisp-proxy checks on every response, and more than the model providers of Conversations, which wisp-proxy does not verify, and the provider cost is metered per socket, not per second. A realtime start that is not accepted goes on as a clip dictation; after acceptance there is no fallback provider.
+
 Speech to text is sent through wisp-proxy to a transcription model served in a TEE (Whisper large v3 on RedPill by default), not run on the enclave's CPU. The Runtime transcribes voice messages locally with Parakeet TDT 0.6B v3, so a reader will expect the same here. We chose otherwise because the local model covers only 25 European languages and invents text on any other without an error, its CPU latency was unmeasured and would need an in-service queue, and audio can be given the same guarantee as text by sending it along the same attested path as chat requests.
 
 ## Considered Options

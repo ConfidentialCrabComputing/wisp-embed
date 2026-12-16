@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { imageMediaTypeSchema } from "./image.js";
+import { realtimeLanguagesSchema } from "./realtimeDictation.js";
 
 export const capabilitiesSchema = z.object({
   maxMessageBytes: z.int().positive(),
@@ -17,6 +18,8 @@ export const capabilitiesSchema = z.object({
     })
     .optional(),
   dictation: z.boolean(),
+  realtimeDictation: z.boolean().optional(),
+  realtimeLanguages: realtimeLanguagesSchema.optional(),
 });
 
 export type Capabilities = z.infer<typeof capabilitiesSchema>;

@@ -37,6 +37,8 @@ export interface RunningTurns {
 
 const forbiddenMs = 15 * 60 * 1000;
 
+const maxForbidden = 10_000;
+
 export const disconnectGraceMs = 5_000;
 
 export function runningKey(scope: ConversationScope, conversationID: string): string {
@@ -56,7 +58,8 @@ function endUserKey(scope: ConversationScope): string {
  * entry are forgotten once nothing holds, waits on or runs under it. A note
  * that is dropped undecided is decided failed. A message id cancelled before
  * its Turn arrived stays forbidden on its key for 15 minutes, the life of a
- * Session Token, in this process only.
+ * Session Token, in this process only. At most 10,000 message ids are kept:
+ * the oldest goes first, so the forbidden set stays bounded.
  */
 export function createRunningTurns(): RunningTurns {
   const notes = new Map<string, RunningNote>();
@@ -146,11 +149,14 @@ export function createRunningTurns(): RunningTurns {
     forbid: (key, messageID) => {
       const now = performance.now();
       for (const [entry, until] of forbiddenUntil) {
-        if (until <= now) {
-          forbiddenUntil.delete(entry);
+        if (until > now && forbiddenUntil.size < maxForbidden) {
+          break;
         }
+        forbiddenUntil.delete(entry);
       }
-      forbiddenUntil.set(`${key}/${messageID}`, now + forbiddenMs);
+      const entry = `${key}/${messageID}`;
+      forbiddenUntil.delete(entry);
+      forbiddenUntil.set(entry, now + forbiddenMs);
     },
     forbidden: (key, messageID) => (forbiddenUntil.get(`${key}/${messageID}`) ?? 0) > performance.now(),
     runningBefore: (note) => [...notes.values()].filter((other) => other.endUser === note.endUser && other.order < note.order).length,

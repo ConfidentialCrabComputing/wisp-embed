@@ -182,15 +182,15 @@ export function createConversationController(): ConversationController {
     read: (on) => guarded(() => on.capabilities(), undefined, true),
     show: (value) => show({ capabilities: value }),
   });
-  const stopRunning = (cancelRunning: boolean | undefined): Promise<unknown> | undefined => {
-    if (!cancelRunning || !session?.conversation) {
-      return undefined;
+  let leaving: Promise<unknown> | undefined;
+  const stopRunning = (cancelRunning: boolean | undefined) => {
+    if (cancelRunning && session?.conversation && running > 0) {
+      leaving = session.conversation.stop().catch(() => undefined);
     }
-    return session.conversation.stop().catch(() => undefined);
   };
   const controls: ConversationControls = {
     startSession: (options = {}) => {
-      const stopping = stopRunning(options.cancelRunning);
+      stopRunning(options.cancelRunning);
       ended();
       let conversationID: string = crypto.randomUUID();
       let kind: SessionKind = "started";
@@ -199,7 +199,7 @@ export function createConversationController(): ConversationController {
         kind = "reopened";
       }
       const next = newSession(conversationID, kind);
-      next.barrier = stopping;
+      next.barrier = leaving;
       session = next;
       loading = kind !== "started";
       show({ conversationID, messages: [], reply: "", isReplying: false });
@@ -209,7 +209,7 @@ export function createConversationController(): ConversationController {
       return conversationID;
     },
     endSession: (options = {}) => {
-      void stopRunning(options.cancelRunning);
+      stopRunning(options.cancelRunning);
       ended();
       show({ conversationID: undefined, messages: [], reply: "", isReplying: false });
     },

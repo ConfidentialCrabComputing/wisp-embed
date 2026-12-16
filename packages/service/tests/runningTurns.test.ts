@@ -79,4 +79,17 @@ describe("the running Turns of an instance", () => {
     expect(order).toEqual(["first", "second"]);
     expect(await running.shared("other", async () => "free")).toBe("free");
   });
+  it("forbids a message id on its key for 15 minutes and keeps at most 10,000, dropping the oldest first", () => {
+    const running = createRunningTurns();
+    const key = runningKey(scope("u"), "c");
+    running.forbid(key, "first");
+    expect([running.forbidden(key, "first"), running.forbidden(key, "other"), running.forbidden(runningKey(scope("v"), "c"), "first")]).toEqual([true, false, false]);
+    for (let index = 0; index < 10_000; index += 1) {
+      running.forbid(key, `m${index}`);
+    }
+    expect([running.forbidden(key, "first"), running.forbidden(key, "m0"), running.forbidden(key, "m9999")]).toEqual([false, true, true]);
+    running.forbid(key, "m0");
+    running.forbid(key, "last");
+    expect([running.forbidden(key, "m0"), running.forbidden(key, "m1"), running.forbidden(key, "last")]).toEqual([true, false, true]);
+  });
 });

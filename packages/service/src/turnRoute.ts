@@ -120,6 +120,9 @@ export async function retrievedPassages(retriever: KnowledgeRetriever, admission
   const timeUp = new Promise<KnowledgePassage[]>((resolve) => {
     timer = setTimeout(() => resolve([]), Math.max(0, deadline - performance.now()));
     cancelled.addEventListener("abort", () => resolve([]), { once: true });
+    if (cancelled.aborted) {
+      resolve([]);
+    }
   });
   try {
     return await Promise.race([retriever.retrieve(admission.claims.organizationID, admission.assistant.assistantID, admission.assistant.knowledgeRevision, entries, deadline), timeUp]);

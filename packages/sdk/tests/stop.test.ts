@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { imageFixtures } from "../../protocol/tests/fixtures/images.js";
-import { json, scripted, sentMessageID, sse, started, toolCall } from "./helpers/scripted.js";
+import { json, record, scripted, sentMessageID, sse, started, toolCall } from "./helpers/scripted.js";
 
 const capabilities = (cancellation: boolean) => () =>
   json({ maxMessageBytes: 16_384, images: { readable: true, mediaTypes: ["image/png"], maxImageBytes: 2_097_152, maxImagesPerMessage: 5 }, dictation: false, cancellation });
@@ -33,10 +33,80 @@ function heldStream(before: Record<string, unknown>[], held: Promise<void>, afte
 const cancelledFailure = { kind: "turn.failed", failure: { reason: "cancelled" } };
 
 describe("stopping a reply", () => {
-  it("answers idle with nothing running, and sends nothing", async () => {
-    const { conversation, urls } = scripted([]);
+  it("answers idle when nothing runs, here or on the service", async () => {
+    const { conversation, urls } = scripted([capabilities(true), () => json(record([]))]);
     expect(await conversation.stop()).toBe("idle");
-    expect(urls).toEqual([]);
+    expect(urls.map((url) => url.split(" ")[0])).toEqual(["GET", "GET"]);
+    const older = scripted([capabilities(false)]);
+    expect(await older.conversation.stop()).toBe("idle");
+    expect(older.urls).toHaveLength(1);
+  });
+
+  it("cancels the Turn the Conversation names running when nothing runs here, such as one another page sent", async () => {
+    const running = "6f1c2f9e-2a4b-4c1d-9e8f-0a1b2c3d4e5f";
+    const { conversation, urls } = scripted([capabilities(true), () => json(record([], running)), () => json({ state: "cancelled" })]);
+    expect(await conversation.stop()).toBe("cancelled");
+    expect(urls.at(-1)).toMatch(/POST .*\/turns\/cancel$/);
+    expect(sentMessageID()).toBe(running);
+  });
+
+  it("tries the cancel when the capabilities cannot be read", async () => {
+    const released = gate();
+    const { conversation } = scripted([
+      () => heldStream([started("t1"), { kind: "text.delta", text: "Half" }], released.opened, [cancelledFailure]),
+      () => new Response(JSON.stringify({ error: "internalError" }), { status: 500, headers: { "content-type": "application/json" } }),
+      () => {
+        released.open();
+        return json({ state: "cancelled" });
+      },
+    ]);
+    const reached = gate();
+    const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && void reached.open() });
+    await reached.opened;
+    expect(await conversation.stop()).toBe("cancelled");
+    expect(await sent).toMatchObject({ status: "failed", reason: "cancelled" });
+  });
+
+  it("does not close a stale round nor send the message again once stopped", async () => {
+    const refused = gate();
+    const { conversation, urls } = scripted([
+      async () => {
+        await refused.opened;
+        return new Response(JSON.stringify({ error: "toolResultsRequired" }), { status: 409, headers: { "content-type": "application/json" } });
+      },
+      capabilities(true),
+      () => {
+        refused.open();
+        return json({ state: "notRunning" });
+      },
+    ]);
+    const sent = conversation.sendMessage("Hi");
+    await vi.waitFor(() => expect(urls).toHaveLength(1));
+    expect(await conversation.stop()).toBe("cancelled");
+    expect(await sent).toEqual({ status: "failed", reason: "cancelled" });
+    expect(urls).toHaveLength(3);
+  });
+
+  it("never sends a message again after a Stop during the upload of its documents", async () => {
+    const uploading = gate();
+    const uploaded = gate();
+    const documentID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const { conversation, urls } = scripted([
+      () => new Response(JSON.stringify({ error: "documentNotFound" }), { status: 404, headers: { "content-type": "application/json" } }),
+      async () => {
+        uploading.open();
+        await uploaded.opened;
+        return new Response(JSON.stringify({ documentID, name: "notes.txt", mediaType: "text/plain", byteLength: 5, characters: 5, readable: true }), { status: 201, headers: { "content-type": "application/json" } });
+      },
+    ]);
+    const document = { conversationID: "c", file: new Blob(["notes"]), documentID, description: { documentID, name: "notes.txt", mediaType: "text/plain", byteLength: 5, characters: 5, readable: true }, sent: false };
+    const sent = conversation.sendMessage("Read this", { documents: [document] });
+    await uploading.opened;
+    const stopping = conversation.stop();
+    uploaded.open();
+    expect(await stopping).toBe("cancelled");
+    expect(await sent).toEqual({ status: "failed", reason: "cancelled" });
+    expect(urls.filter((url) => url.endsWith("/turns"))).toHaveLength(1);
   });
 
   it("only stops waiting when the service does not advertise cancellation", async () => {

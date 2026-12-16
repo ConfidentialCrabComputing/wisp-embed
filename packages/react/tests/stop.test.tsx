@@ -94,4 +94,38 @@ describe("stopping a reply", () => {
     expect(await next).toEqual({ status: "completed", text: "New" });
     expect(service.messageIDs).toHaveLength(2);
   });
+  it("holds the first send after endSession({cancelRunning}) and a new session until the reply is cancelled", async () => {
+    const service = fakeService();
+    service.cancellation = true;
+    const confirmed = gate();
+    service.turns.push(() => heldStream(frames([started("t1"), { kind: "text.delta", text: "Old" }, { kind: "turn.completed" }]), new Promise(() => undefined), 2));
+    service.others.push(async () => {
+      await confirmed.opened;
+      return json({ state: "cancelled" });
+    });
+    service.turns.push(() => sse([started("t2"), { kind: "text.delta", text: "New" }, { kind: "turn.completed" }]));
+    service.reads.push(() => json(record([])), () => json(record([])));
+    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
+    act(() => {
+      result.current.startSession();
+    });
+    act(() => {
+      void result.current.sendUserMessage("Old");
+    });
+    await waitFor(() => expect(result.current.reply).toBe("Old"));
+    act(() => {
+      result.current.endSession({ cancelRunning: true });
+      result.current.startSession();
+    });
+    let next: Promise<unknown> = Promise.resolve();
+    act(() => {
+      next = result.current.sendUserMessage("New");
+    });
+    await waitFor(() => expect(service.requests.some((request) => cancelPath.test(request.path))).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(service.messageIDs).toHaveLength(1);
+    confirmed.open();
+    expect(await next).toEqual({ status: "completed", text: "New" });
+    expect(service.messageIDs).toHaveLength(2);
+  });
 });

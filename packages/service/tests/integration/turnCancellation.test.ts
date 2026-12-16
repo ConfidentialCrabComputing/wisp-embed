@@ -167,6 +167,11 @@ describe("a Stop on a running Turn", () => {
     }
   });
 
+  it("refuses a cancellation body over 1 KB before reading it", async () => {
+    const refused = await call(stack.service.url, "POST", turnCancelPath(stack.assistant.assistantID, randomUUID()), { key: await stack.token(), body: { messageID: randomUUID(), padding: "x".repeat(2_048) } });
+    expect(refused).toMatchObject({ status: 413, body: { error: "payloadTooLarge" } });
+  });
+
   it("that names an older message never stops the Turn running now", async () => {
     stack.fake.set({ scenario: "reply", deltas: ["Done"] });
     const conversationID = randomUUID();
@@ -205,7 +210,7 @@ describe("a Client Tool round stopped in the browser", () => {
     const roundTurnID = /"turnID":"([^"]+)"/.exec(round)?.[1] ?? "";
     await useDocument({ clientTools, limits: { tokensPerEndUserPerDay: 1, concurrentTurnsPerEndUser: 1 } });
     const calls = modelRequests(stack.fake).length;
-    const results = { messageID: randomUUID(), toolResults: { turnID: roundTurnID, results: [{ callID: "c1", outcome: { status: "cancelled", message: "Stopped by the user" } }], cancelled: true } };
+    const results = { messageID: randomUUID(), toolResults: { turnID: roundTurnID, results: [{ callID: "c1", outcome: { status: "cancelled", message: "Stopped by the End User" } }], cancelled: true } };
     const text = await (await turn(conversationID, results)).text();
     expect([text.includes("turn.started"), text.includes('"reason":"cancelled"'), text.includes("turn.limit")]).toEqual([true, true, false]);
     expect(modelRequests(stack.fake).length).toBe(calls);

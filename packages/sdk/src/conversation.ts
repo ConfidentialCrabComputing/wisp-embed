@@ -248,10 +248,7 @@ export function createConversationHandle(context: ConversationContext, conversat
   const target: Target = { context, transport, state, path: turnPath(assistantID, conversationID), fetchRecord, cancel };
   const stopChain = async (chain: Chain): Promise<StopResult> => {
     const capabilities = await readCapabilities(transport, assistantID, transport.closing).catch(() => undefined);
-    if (!chain.outcome) {
-      return "idle";
-    }
-    if (!capabilities?.cancellation) {
+    if (capabilities && !capabilities.cancellation) {
       chain.local.abort();
       await chain.outcome;
       return "local";
@@ -263,13 +260,28 @@ export function createConversationHandle(context: ConversationContext, conversat
       confirmed = cancel(chain.messageID);
     }
     const outcome = await chain.outcome;
-    if (outcome.status === "failed" && outcome.reason === "cancelled") {
+    if (outcome?.status === "failed" && outcome.reason === "cancelled") {
       return "cancelled";
     }
-    if (outcome.status === "failed" && outcome.reason === "aborted" && (await confirmed) === "cancelled") {
+    if (outcome?.status === "failed" && outcome.reason === "aborted" && (await confirmed) === "cancelled") {
       return "cancelled";
     }
     return "finished";
+  };
+  const stopElsewhere = async (): Promise<StopResult> => {
+    const capabilities = await readCapabilities(transport, assistantID, transport.closing).catch(() => undefined);
+    if (!capabilities?.cancellation) {
+      return "idle";
+    }
+    const record = await fetchRecord(transport.closing).catch(() => undefined);
+    if (!record?.runningMessageID) {
+      return "idle";
+    }
+    const confirmed = await cancel(record.runningMessageID);
+    if (confirmed === "cancelled" || confirmed === "finished") {
+      return confirmed;
+    }
+    return "idle";
   };
   const documentTarget = { transport, assistantID, conversationID, uploads: context.uploads };
   const sendText = (request: TurnDraft, options: DeliveryOptions, chain: Chain, onStored: () => void): Promise<TurnOutcome> => {
@@ -280,6 +292,9 @@ export function createConversationHandle(context: ConversationContext, conversat
     const outcome = await converse(target, request, options, chain, "run", onStored);
     if (!isRefused(outcome, "toolResultsRequired")) {
       return outcome;
+    }
+    if (chain.stopped) {
+      return cancelledBeforeSending;
     }
     let closure: Awaited<ReturnType<typeof closeStaleRound>>;
     try {
@@ -296,6 +311,9 @@ export function createConversationHandle(context: ConversationContext, conversat
     if (!closure.closed || isRefused(closure.outcome)) {
       return closure.outcome;
     }
+    if (chain.stopped) {
+      return cancelledBeforeSending;
+    }
     return converse(target, request, options, chain, "run", onStored);
   };
   return {
@@ -307,16 +325,16 @@ export function createConversationHandle(context: ConversationContext, conversat
       state.pending.splice(0);
     },
     stop: () => {
-      state.stoppedThrough = state.ticketCount;
+      state.stops += 1;
       const chain = state.chain;
-      if (!chain && state.queuedSends > 0) {
-        return Promise.resolve(state.tail).then(() => "cancelled");
+      if (chain?.outcome) {
+        chain.stopping ??= stopChain(chain);
+        return chain.stopping;
       }
-      if (!chain) {
-        return Promise.resolve("idle");
+      if (state.sending.size > 0) {
+        return Promise.allSettled([...state.sending]).then(() => "cancelled");
       }
-      chain.stopping ??= stopChain(chain);
-      return chain.stopping;
+      return stopElsewhere();
     },
     read: async (signal) => {
       const record = await fetchRecord(signal);
@@ -361,16 +379,21 @@ export function createConversationHandle(context: ConversationContext, conversat
       context.conversations.get(document.conversationID.toLowerCase())?.documents.prepared.delete(document);
       return deleteDocument({ ...documentTarget, conversationID: document.conversationID }, document.documentID, signal);
     },
-    sendMessage: (text, options = {}) =>
-      sendWithDocuments(
+    sendMessage: (text, options = {}) => {
+      const stops = state.stops;
+      const sending = sendWithDocuments(
         documentTarget,
         options.documents ?? [],
-        (documentIDs, accepted) => sendOnce(text, options, documentIDs, accepted),
+        (documentIDs, accepted) => sendOnce(text, options, documentIDs, accepted, stops),
         anySignal(transport.closing, options.signal),
-      ),
+      );
+      state.sending.add(sending);
+      void sending.finally(() => state.sending.delete(sending)).catch(() => undefined);
+      return sending;
+    },
   };
 
-  function sendOnce(text: string, options: MessageOptions, documentIDs: string[], onStored: () => void): Promise<TurnOutcome> {
+  function sendOnce(text: string, options: MessageOptions, documentIDs: string[], onStored: () => void, stops: number): Promise<TurnOutcome> {
     let request: TurnDraft;
     try {
       request = { message: { text: checkedText(text) }, contextualUpdates: checkedContextualUpdates(options.contextualUpdates) };
@@ -385,7 +408,6 @@ export function createConversationHandle(context: ConversationContext, conversat
       state.ticketCount += 1;
     }
     const ticket = state.ticketCount;
-    state.queuedSends += 1;
     const supersede = (running: Chain | undefined) => {
       if (!stopped.aborted) {
         state.sendCount = Math.max(state.sendCount, ticket);
@@ -399,11 +421,10 @@ export function createConversationHandle(context: ConversationContext, conversat
       if (admitted) {
         ready = await admitted.catch(() => undefined);
       }
-      state.queuedSends -= 1;
       if (!ready || stopped.aborted) {
         return aborted;
       }
-      if (ticket <= state.stoppedThrough) {
+      if (stops !== state.stops) {
         return cancelledBeforeSending;
       }
       return inChain(state, ticket, (chain) => sendText(ready, options, chain, onStored));

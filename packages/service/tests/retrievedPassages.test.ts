@@ -22,6 +22,7 @@ describe("the passages of a Turn", () => {
     const passages = retrievedPassages(hanging, admission, [], performance.now() + 60_000, cancel.signal);
     cancel.abort();
     expect(await passages).toEqual([]);
+    expect(await retrievedPassages(hanging, admission, [], performance.now() + 60_000, cancel.signal)).toEqual([]);
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 });

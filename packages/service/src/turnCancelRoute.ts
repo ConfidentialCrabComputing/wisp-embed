@@ -13,6 +13,8 @@ import type { RunningTurns, TurnDecision } from "./runningTurns.js";
 
 const cancelRoute = "/v1/assistants/:assistantID/conversations/:conversationID/turns/cancel";
 
+const cancelBodyBytes = 1024;
+
 /*
  * Answers what became of the Turn a message id opened, from the stored
  * entries: cancelled or finished once its outcome is stored, not running
@@ -41,7 +43,7 @@ function storedState(entries: StoredEntry[], messageID: string): TurnCancelRespo
  */
 export function registerTurnCancelRoute(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; runningTurns: RunningTurns }): void {
   const { pool, runningTurns } = dependencies;
-  app.post(cancelRoute, requireSessionToken(http, dependencies), async (context) => {
+  app.post(cancelRoute, requireSessionToken(http, dependencies), http.limitBody(cancelBodyBytes), async (context) => {
     const { scope } = context.get("admission");
     const request = await http.readBody(context, turnCancelRequestSchema);
     if (request instanceof Response) {

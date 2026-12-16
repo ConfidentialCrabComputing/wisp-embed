@@ -21,8 +21,8 @@ export interface Chain {
 export interface ConversationState extends Queue {
   sendCount: number;
   ticketCount: number;
-  stoppedThrough: number;
-  queuedSends: number;
+  stops: number;
+  sending: Set<Promise<TurnOutcome>>;
   needsCreation: boolean;
   pending: string[];
   documents: HeldDocuments;
@@ -74,7 +74,7 @@ export function claimCreation(state: ConversationState): () => void {
 }
 
 export function storedState(): ConversationState {
-  return { sendCount: 0, ticketCount: 0, stoppedThrough: 0, queuedSends: 0, needsCreation: false, pending: [], documents: heldDocuments() };
+  return { sendCount: 0, ticketCount: 0, stops: 0, sending: new Set(), needsCreation: false, pending: [], documents: heldDocuments() };
 }
 
 export function startedState(contextualUpdates: string[]): ConversationState {

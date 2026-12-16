@@ -1,0 +1,13 @@
+{
+  "label": "release-token",
+  "measure": "token",
+  "gitCommit": "3b2b4d2bcd0985fb997e9aa65edd5d8e9fd5946e",
+  "dirty": false,
+  "preregistrationSha256": "c8bc4be0782b3fdb59d6cca9c2b442356958edf02e3e27e84a6e263fdaa1eccf",
+  "node": "v22.14.0",
+  "os": "Darwin 27.2.0 darwin arm64",
+  "cpuCount": 10,
+  "machineMemoryBytes": 34359738368,
+  "startedAt": "2026-12-15T17:05:41.076Z",
+  "endedAt": "2026-12-15T17:05:41.553Z"
+}

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "model": "voxtral-mini-4b-realtime",
+  "routerRepo": "tinfoilsh/confidential-model-router",
+  "comparator": "whisper",
+  "chunkMs": 250,
+  "reps": 3,
+  "latencyRuns": 10,
+  "sessionMarginMs": 15000,
+  "maxErrorRate": 0.2,
+  "russianMaxRate": 0.15,
+  "maxGapVsComparator": 0.05,
+  "endToDoneP95MaxMs": 1500,
+  "maxFailures": 1,
+  "bands": { "correctMax": 0.2, "garbageMin": 0.5 },
+  "missingFinalIdleMs": 60000
+}

@@ -16,6 +16,8 @@ export interface WidgetCase {
   welcomeTitle: string;
   welcomeText: string;
   placeholder: string;
+  /* The language the End User speaks, when the product knows it; realtime dictation needs it, and without it dictation records a clip. */
+  spokenLanguage?: string;
   /* A panel that is part of the page's layout instead of a launcher in the corner. */
   docked?: boolean;
   /* The dark theme, for a product whose page is dark. */

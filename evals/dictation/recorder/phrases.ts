@@ -14,7 +14,7 @@ export interface PhraseSpec {
   tags: string[];
 }
 
-const voices = {
+export const voices = {
   sarah: "EXAVITQu4vr4xnSDxMaL",
   george: "JBFqnCBsd6RMkjVDRZzb",
   charlie: "IKne3meq5aSn9XLyUdCD",
@@ -26,7 +26,7 @@ const voices = {
   will: "bIHbv24MWmeRgasZH58o",
 };
 
-type Voice = keyof typeof voices;
+export type Voice = keyof typeof voices;
 
 function phrases(language: Language, pool: Voice[], texts: [string, string[], string?][]): PhraseSpec[] {
   return texts.flatMap(([text, tags, reference], index) =>

@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
 import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
+import { maxMessageBytes } from "@usewisp/embed-protocol/turn";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
@@ -12,6 +13,7 @@ import type { Message, MessageImage } from "@usewisp/embed-react/conversationSto
 import { useConversation } from "@usewisp/embed-react/useConversation";
 import { useConversationControls } from "@usewisp/embed-react/useConversationControls";
 import { useConversationStatus } from "@usewisp/embed-react/useConversationStatus";
+import { useDictation } from "@usewisp/embed-react/useDictation";
 
 /*
  * The frontend snippets of the guides in docs/organizations, type-checked
@@ -231,4 +233,178 @@ export function useSideReading() {
       await side.delete().catch(() => undefined);
     }
   };
+}
+
+const encoder = new TextEncoder();
+const unspacedScripts = ["Hans", "Hant", "Jpan", "Thai", "Laoo", "Khmr", "Mymr", "Tibt"];
+
+function byteLength(text: string): number {
+  return encoder.encode(text).length;
+}
+
+function localeOf(language: string): string {
+  try {
+    return Intl.getCanonicalLocales(language.replaceAll("_", "-"))[0] ?? "und";
+  } catch {
+    return "und";
+  }
+}
+
+function needsSeparator(typed: string, language: string): boolean {
+  if (unspacedScripts.includes(new Intl.Locale(language).maximize().script ?? "")) {
+    return false;
+  }
+  return typed !== "" && !/\s$/.test(typed);
+}
+
+function roomFor(typed: string, language: string, limit: number): number {
+  let room = limit - byteLength(typed);
+  if (needsSeparator(typed, language)) {
+    room -= 1;
+  }
+  return room;
+}
+
+function fitSegments(text: string, roomBytes: number, segmenter: Intl.Segmenter): string {
+  let fitted = "";
+  let used = 0;
+  for (const { segment } of segmenter.segment(text)) {
+    used += byteLength(segment);
+    if (used > roomBytes) {
+      break;
+    }
+    fitted += segment;
+  }
+  return fitted;
+}
+
+function fitText(text: string, roomBytes: number, language: string): string {
+  const words = fitSegments(text, roomBytes, new Intl.Segmenter(language, { granularity: "word" }));
+  if (words !== "") {
+    return words;
+  }
+  return fitSegments(text, roomBytes, new Intl.Segmenter(language));
+}
+
+function appendText(typed: string, spoken: string, language: string): string {
+  if (needsSeparator(typed, language)) {
+    return `${typed} ${spoken}`;
+  }
+  return `${typed}${spoken}`;
+}
+
+export function DictationComposer(props: { language: string; send: (text: string) => Promise<boolean> }) {
+  const dictation = useDictation();
+  const { capabilities } = useConversation();
+  const [typed, setTyped] = useState("");
+  const [reviewed, setReviewed] = useState(true);
+  const [sending, setSending] = useState(false);
+  const result = dictation.result;
+  const applied = useRef(result);
+  const [dismissed, setDismissed] = useState(result);
+  const active = dictation.status !== "idle";
+  const language = localeOf(props.language);
+  const limit = capabilities?.maxMessageBytes ?? maxMessageBytes;
+  const room = roomFor(typed, language, limit);
+
+  useLayoutEffect(() => {
+    if (result === applied.current) {
+      return;
+    }
+    applied.current = result;
+    if (result?.kind !== "text") {
+      return;
+    }
+    const spoken = result.text.trimStart();
+    if (spoken === "") {
+      return;
+    }
+    const fitted = fitText(spoken, room, language);
+    if (fitted !== "") {
+      setTyped(appendText(typed, fitted, language));
+    }
+    if (!result.confirmed || fitted !== spoken) {
+      setReviewed(false);
+    }
+  }, [result, typed, room, language]);
+
+  const toggle = async () => {
+    if (dictation.status === "recording") {
+      dictation.stop();
+      return;
+    }
+    await dictation.start({ language: props.language, roomBytes: room });
+  };
+
+  let shown = typed;
+  const partial = dictation.partialText?.trimStart() ?? "";
+  if (active && partial !== "") {
+    shown = appendText(typed, partial, language);
+  }
+  let notice = "";
+  if (result !== dismissed) {
+    if (result?.kind === "refused") {
+      notice = `Dictation refused (${result.reason})`;
+    }
+    if (result?.kind === "text" && result.reason && result.reason !== "captureIncomplete") {
+      notice = `Dictation stopped (${result.reason})`;
+    }
+  }
+  let microphone = "Dictate";
+  if (dictation.status === "recording") {
+    microphone = "Stop";
+  }
+
+  const confirm = () => {
+    setReviewed(true);
+    setDismissed(result);
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const text = typed;
+    setDismissed(result);
+    setSending(true);
+    try {
+      const taken = await props.send(text);
+      if (taken) {
+        setTyped((current) => {
+          if (current === text) {
+            return "";
+          }
+          return current;
+        });
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit}>
+      <textarea
+        value={shown}
+        readOnly={active}
+        onChange={(event) => {
+          setTyped(event.target.value);
+          setReviewed(true);
+          setDismissed(result);
+        }}
+      />
+      {notice !== "" && <p role="alert">{notice}</p>}
+      {!reviewed && (
+        <p>
+          Part of the dictation may be missing. Check the text, then edit it or <button type="button" onClick={confirm}>confirm it</button>.
+        </p>
+      )}
+      {capabilities?.dictation && (
+        <button type="button" onClick={toggle} disabled={sending || room <= 0 || dictation.status === "starting" || dictation.status === "transcribing"}>
+          {microphone}
+        </button>
+      )}
+      <button type="submit" disabled={active || sending || !reviewed || typed === "" || byteLength(typed) > limit}>
+        Send
+      </button>
+    </form>
+  );
 }

@@ -120,6 +120,7 @@ const assistantDocumentSchema = z.strictObject({
     .max(50)
     .refine(isUnique, { message: "An origin is listed twice" }),
   dictation: z.boolean(),
+  realtimeDictation: z.boolean().default(false),
   clientTools: z
     .array(clientToolSchema)
     .max(128)
@@ -127,7 +128,9 @@ const assistantDocumentSchema = z.strictObject({
     .default([]),
 });
 
-export const storedDocumentSchema = assistantDocumentSchema.required({ model: true });
+const realtimeWithoutDictation = "Realtime dictation needs dictation on";
+
+export const storedDocumentSchema = assistantDocumentSchema.required({ model: true }).refine((document) => document.dictation || !document.realtimeDictation, { message: realtimeWithoutDictation, path: ["realtimeDictation"] });
 
 export type AssistantDocument = z.output<typeof storedDocumentSchema>;
 
@@ -136,6 +139,9 @@ export function documentSchemaFor(catalogue: Catalogue, purpose: "create" | "rep
     .superRefine((document, context) => {
       if (document.model === undefined && purpose === "replace") {
         context.addIssue({ code: "custom", message: "The model is required when replacing an Assistant", path: ["model"] });
+      }
+      if (document.realtimeDictation && !document.dictation) {
+        context.addIssue({ code: "custom", message: realtimeWithoutDictation, path: ["realtimeDictation"] });
       }
       if (document.model !== undefined && !catalogue.find(document.model)) {
         context.addIssue({ code: "custom", message: "The model is not in the catalogue", path: ["model"] });

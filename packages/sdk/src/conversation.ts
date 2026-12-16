@@ -63,16 +63,22 @@ type ToolCallsEntry = Extract<Entry, { kind: "toolCalls" }>;
  * Deletes a Conversation from the service once a creating Turn and its
  * document work that runs (uploads, and sends with documents, which upload
  * again an expired one) have settled, since an upload would store it again.
- * From the start of the deletion, sends no longer create the Conversation and
- * new document work is refused. The signal also ends the wait.
+ * From the start of the deletion, sends no longer create the Conversation.
+ * New document work is refused until the deletion fails. The signal also
+ * ends the wait.
  */
 async function deleteOnService(transport: Transport, assistantID: string, conversationID: string, state: ConversationState, signal?: AbortSignal): Promise<void> {
   state.needsCreation = false;
   state.deleted = true;
-  await abortable(settledWork(state), anySignal(transport.closing, signal)).catch(() => {
-    throw new RequestFailed("aborted");
-  });
-  await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "DELETE", signal }), 204);
+  try {
+    await abortable(settledWork(state), anySignal(transport.closing, signal)).catch(() => {
+      throw new RequestFailed("aborted");
+    });
+    await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "DELETE", signal }), 204);
+  } catch (error) {
+    state.deleted = false;
+    throw error;
+  }
 }
 
 async function settledWork(state: ConversationState): Promise<void> {
@@ -284,8 +290,9 @@ export function createConversationHandle(context: ConversationContext, conversat
         if (!(error instanceof RequestFailed && error.code === "conversationNotFound")) {
           throw error;
         }
+      } finally {
+        state.documents = heldDocuments();
       }
-      state.documents = heldDocuments();
     },
     read: async (signal) => {
       const record = await fetchRecord(signal);

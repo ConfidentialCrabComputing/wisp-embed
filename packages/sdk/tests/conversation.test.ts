@@ -115,6 +115,19 @@ describe("a Conversation", () => {
     expect(() => client.startConversation({ conversationID: chosen })).toThrow(RangeError);
   });
 
+  it("drops its documents when its deletion fails, and takes documents again through a handle opened later", async () => {
+    const { fetcher, client, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    fetcher.mockImplementation(async (url, init) => {
+      if (init?.method === "DELETE") {
+        return Response.json({ error: "unavailable" }, { status: 503 });
+      }
+      return oneDocumentPerMessage(url, init);
+    });
+    await conversation.prepareDocument(new Blob(["notes"]), "notes.txt");
+    await expect(conversation.delete()).rejects.toMatchObject({ httpStatus: 503 });
+    await expect(client.openConversation("c").prepareDocument(new Blob(["notes"]), "more.txt")).resolves.toMatchObject({ sent: false });
+  });
+
   it("waits for an upload that runs before it deletes, and refuses a preparation still reading capabilities", async () => {
     const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
     const gates = { upload: gate(), reading: gate(), uploadSeen: gate(), readingSeen: gate() };

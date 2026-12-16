@@ -1,0 +1,200 @@
+{
+  "verdict": {
+    "chunkMs": 200,
+    "passes": true,
+    "reasons": []
+  },
+  "planned": 143,
+  "summaries": {
+    "200": {
+      "languages": {
+        "en": {
+          "metric": "wer",
+          "samples": 20,
+          "mean": 0.05113636363636364,
+          "stddev": 0,
+          "perRep": [
+            0.05113636363636364
+          ]
+        },
+        "ru": {
+          "metric": "wer",
+          "samples": 20,
+          "mean": 0.043478260869565216,
+          "stddev": 0,
+          "perRep": [
+            0.043478260869565216
+          ]
+        },
+        "de": {
+          "metric": "wer",
+          "samples": 20,
+          "mean": 0.028169014084507043,
+          "stddev": 0,
+          "perRep": [
+            0.028169014084507043
+          ]
+        },
+        "fr": {
+          "metric": "wer",
+          "samples": 20,
+          "mean": 0.11875,
+          "stddev": 0,
+          "perRep": [
+            0.11875
+          ]
+        },
+        "es": {
+          "metric": "wer",
+          "samples": 20,
+          "mean": 0.02,
+          "stddev": 0,
+          "perRep": [
+            0.02
+          ]
+        },
+        "ja": {
+          "metric": "cer",
+          "samples": 20,
+          "mean": 0.16079295154185022,
+          "stddev": 0,
+          "perRep": [
+            0.16079295154185022
+          ]
+        }
+      },
+      "overallWer": {
+        "mean": 0.05352480417754569,
+        "stddev": 0,
+        "perRep": [
+          0.05352480417754569
+        ]
+      },
+      "hallucinations": {
+        "count": 0,
+        "samples": 3,
+        "clipIDs": []
+      },
+      "latency": {
+        "endToDone": {
+          "samples": 20,
+          "p50": 519,
+          "p95": 605
+        },
+        "connect": {
+          "samples": 20,
+          "p50": 598,
+          "p95": 642
+        },
+        "firstDelta": {
+          "samples": 20,
+          "p50": 1217,
+          "p95": 1237
+        }
+      },
+      "failures": {
+        "count": 0,
+        "planned": 143,
+        "byKind": {},
+        "warmups": 0,
+        "extra": 0
+      },
+      "extra": {}
+    },
+    "250": {
+      "languages": {
+        "en": {
+          "metric": "wer",
+          "samples": 20,
+          "mean": 0.05113636363636364,
+          "stddev": 0,
+          "perRep": [
+            0.05113636363636364
+          ]
+        },
+        "ru": {
+          "metric": "wer",
+          "samples": 20,
+          "mean": 0.043478260869565216,
+          "stddev": 0,
+          "perRep": [
+            0.043478260869565216
+          ]
+        },
+        "de": {
+          "metric": "wer",
+          "samples": 20,
+          "mean": 0.028169014084507043,
+          "stddev": 0,
+          "perRep": [
+            0.028169014084507043
+          ]
+        },
+        "fr": {
+          "metric": "wer",
+          "samples": 20,
+          "mean": 0.11875,
+          "stddev": 0,
+          "perRep": [
+            0.11875
+          ]
+        },
+        "es": {
+          "metric": "wer",
+          "samples": 20,
+          "mean": 0.02,
+          "stddev": 0,
+          "perRep": [
+            0.02
+          ]
+        },
+        "ja": {
+          "metric": "cer",
+          "samples": 20,
+          "mean": 0.16079295154185022,
+          "stddev": 0,
+          "perRep": [
+            0.16079295154185022
+          ]
+        }
+      },
+      "overallWer": {
+        "mean": 0.05352480417754569,
+        "stddev": 0,
+        "perRep": [
+          0.05352480417754569
+        ]
+      },
+      "hallucinations": {
+        "count": 0,
+        "samples": 3,
+        "clipIDs": []
+      },
+      "latency": {
+        "endToDone": {
+          "samples": 20,
+          "p50": 514,
+          "p95": 523
+        },
+        "connect": {
+          "samples": 20,
+          "p50": 598,
+          "p95": 633
+        },
+        "firstDelta": {
+          "samples": 20,
+          "p50": 1224,
+          "p95": 1259
+        }
+      },
+      "failures": {
+        "count": 0,
+        "planned": 143,
+        "byKind": {},
+        "warmups": 0,
+        "extra": 0
+      },
+      "extra": {}
+    }
+  }
+}

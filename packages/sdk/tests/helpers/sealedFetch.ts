@@ -100,7 +100,8 @@ export function sealedFetch(inner: typeof fetch, base = "https://embed.example")
     if (opened.body.length > 0) {
       innerBody = fromUTF8(opened.body);
     }
-    if ((head.headers["content-type"] ?? "").startsWith("audio/")) {
+    const contentType = head.headers["content-type"] ?? "";
+    if (contentType.startsWith("audio/") || contentType === "application/octet-stream") {
       innerBody = new Uint8Array(opened.body);
     }
     const answer = await inner(`${base}${head.path}`, { method: head.method, headers: head.headers, body: innerBody, signal: init?.signal });

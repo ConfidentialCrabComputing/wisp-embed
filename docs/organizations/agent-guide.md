@@ -509,13 +509,14 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 | `@usewisp/embed-react/useConversationStatus` | `useConversationStatus()` → `{ status, message?, retryAt? }` |
 | `@usewisp/embed-react/useConversationControls` | `useConversationControls()` → the actions of `useConversation()` only |
 | `@usewisp/embed-react/useConversationClientTool` | `useConversationClientTool(name, async (args, { signal }) => result)` |
-| `@usewisp/embed-react/useDictation` | `status`, `inputLevel`, `text`, `result`, `start()`, `stop()`, `cancel()` |
+| `@usewisp/embed-react/useDictation` | `status`, `inputLevel`, `text`, `partialText`, `capturing`, `confirmed`, `result`, `start({language, roomBytes}?)`, `stop()`, `cancel()` |
 | `@usewisp/embed-react/conversationStore` | The types `Message` and `MessageImage` |
 | `@usewisp/embed-sdk/toolRound` | `ToolDeclined` |
 | `@usewisp/embed-sdk/messageImages` | `InvalidMessage` |
 | `@usewisp/embed-sdk/messageDocuments` | `InvalidDocument`, the type `PreparedDocument` |
 | `@usewisp/embed-sdk/client` | `createAssistantClient(...)`, the framework-free client for a frontend without React |
 | `@usewisp/embed-protocol/sessionToken` | `sessionTokenSchema`, `SessionToken` (`{ token, expiresIn, expiresAt? }`) |
+| `@usewisp/embed-protocol/turn` | `maxMessageBytes`: the largest message, 16,384 UTF-8 bytes |
 
 Service URL: `https://api.embed.usewisp.io`.
 
@@ -540,9 +541,10 @@ Service URL: `https://api.embed.usewisp.io`.
 - `limits`: `tokensPerEndUserPerDay` 1 to 1,000,000,000 and `concurrentTurnsPerEndUser` 1 to 100 are required; `imageBytes` 1 byte to 10 MB (default 2 MB), `imagesPerMessage` 0 to 20 (default 5, 0 for none), `documentBytes` 1 byte to 25 MB (default 10 MB) and `documentsPerMessage` 0 to 10 (default 5, 0 for none) are optional; `imagesPerMessage` × `imageBytes` must stay within 16 MB once encoded, for example 5 × 2 MB or 1 × 10 MB.
 - `retentionMinutes`: 15 to 5,256,000. Never 0.
 - `allowedOrigins`: exact `https://host[:port]`, unique, at most 50; `http://` only on localhost.
+- `realtimeDictation`: optional, default `false`; `true` needs `dictation: true`. It shows the text while the End User speaks, in the measured languages only: see the [dictation guide](dictation.md#follow-the-text-live).
 - `clientTools`: at most 128. `name` 1 to 64 of `A-Za-z0-9_-`, unique in the Assistant; `description` 1 to 1,024 characters; `timeoutSeconds` 1 to 120 (default 30), and it must cover the user's confirmation.
 - `parameters`: a JSON Schema (draft 2020-12) with `type: "object"`, at most 16 KB and 64 levels deep. Refused: `$ref`, `$dynamicRef`, `$recursiveRef`, `$dynamicAnchor`, `$recursiveAnchor`, `uniqueItems`, `contains`, `patternProperties`, `unevaluatedProperties`, `$async`, and objects or arrays inside `const` or `enum`. `pattern` uses RE2: no backreferences, no lookarounds, write `\x{XXXX}` instead of `\uXXXX`; all patterns of the Assistant together compile to at most 50,000 RE2 instructions, and a counted repetition such as `{0,1000}` costs that many copies. `format` is not checked, and unknown keywords are ignored, so spell keywords correctly.
-- When a saved change takes effect: the prompt, model and tools from the next Turn, in running Conversations too; allowed origins and the dictation switch from the next browser request; retention at the next retention sweep, for existing Conversations too.
+- When a saved change takes effect: the prompt, model and tools from the next Turn, in running Conversations too; allowed origins and the dictation switches from the next browser request, and turning a dictation switch off ends running realtime dictations at once; retention at the next retention sweep, for existing Conversations too.
 
 ### Backend routes (through `server.request`, never plain HTTP)
 

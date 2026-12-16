@@ -1,10 +1,15 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { storedDocumentSchema } from "../../src/assistantDocument.js";
+import { assistantDocumentData } from "../../src/recordData.js";
+import { createKeyring } from "../../src/rootKey.js";
+import { openJSON, StoredDataIntegrityError } from "../../src/sealedBox.js";
 import { servicePrompt } from "../../src/servicePrompt.js";
 import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
-import { databaseURL, modelRequests, startStack } from "../helpers/stack.js";
+import { databaseURL, modelRequests, rootKey, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
@@ -40,7 +45,7 @@ describe("Assistant documents", () => {
       knowledgeRevision: 0,
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
-      document: { ...testDocument({ name: "dashboard-prod" }), limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2_097_152, imagesPerMessage: 5, documentBytes: 10_485_760, documentsPerMessage: 5 }, clientTools: [] },
+      document: { ...testDocument({ name: "dashboard-prod" }), limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2_097_152, imagesPerMessage: 5, documentBytes: 10_485_760, documentsPerMessage: 5 }, clientTools: [], realtimeDictation: false },
       modelWithdrawal: null,
     });
     expect(await call(stack.service.url, "GET", itemPath(created.assistantID), { key: stack.key })).toMatchObject({ status: 200, body: created });
@@ -73,6 +78,27 @@ describe("Assistant documents", () => {
     expect((await call(stack.service.url, "POST", "/v1/assistants", { key: stack.key, body: testDocument({ name: "a\u0000b" }) })).status).toBe(400);
     const unchanged = await call<TestAssistant>(stack.service.url, "GET", itemPath(stack.assistant.assistantID), { key: stack.key });
     expect(unchanged.body).toEqual(stack.assistant);
+  });
+
+  it("stores an Assistant with realtime dictation off in the form that the release before realtime dictation reads", async () => {
+    const { realtimeDictation: _added, ...earlierShape } = storedDocumentSchema.shape;
+    const earlierPayload = z.strictObject({ document: z.strictObject(earlierShape), modelWithdrawal: z.unknown() });
+    const keyring = createKeyring(rootKey);
+    const readEarlier = async (assistantID: string) => {
+      const { rows } = await database.query<{ organization_id: string; document: Buffer }>("SELECT organization_id, document FROM assistants WHERE assistant_id = $1", [assistantID]);
+      const row = rows[0];
+      if (!row) {
+        throw new Error("The Assistant has no row");
+      }
+      return () => openJSON(keyring.organizationKey(row.organization_id), row.document, assistantDocumentData(row.organization_id, assistantID), earlierPayload);
+    };
+    const off = await createTestAssistant(stack.service.url, stack.key, testDocument({ dictation: true }));
+    expect((await readEarlier(off.assistantID))().document).not.toHaveProperty("realtimeDictation");
+    expect((await call<TestAssistant>(stack.service.url, "GET", itemPath(off.assistantID), { key: stack.key })).body.document.realtimeDictation).toBe(false);
+    const on = await createTestAssistant(stack.service.url, stack.key, testDocument({ dictation: true, realtimeDictation: true }));
+    expect(await readEarlier(on.assistantID)).toThrow(StoredDataIntegrityError);
+    expect((await call(stack.service.url, "PUT", itemPath(on.assistantID), { key: stack.key, body: testDocument({ dictation: true, realtimeDictation: false }) })).status).toBe(200);
+    expect((await readEarlier(on.assistantID))().document).not.toHaveProperty("realtimeDictation");
   });
 
   it("accepts a 32 KB template even when the client escapes every character", async () => {

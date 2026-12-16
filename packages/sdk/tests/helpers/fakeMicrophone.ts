@@ -8,6 +8,10 @@ export interface FakeMicrophoneOptions {
   level?: number;
   grant?: () => Promise<void>;
   failRecorder?: boolean;
+  failWorklet?: boolean;
+  holdWorklet?: Promise<void>;
+  flushLost?: boolean;
+  suspended?: boolean;
 }
 
 export interface FakeMicrophone {
@@ -15,6 +19,9 @@ export interface FakeMicrophone {
   stoppedTracks: number;
   closedContexts: number;
   recorders: number;
+  worklets: number;
+  moduleLoads: number;
+  emit: (samples: number) => void;
   set: (options: Partial<FakeMicrophoneOptions>) => void;
   uninstall: () => void;
 }
@@ -25,7 +32,11 @@ export interface FakeMicrophone {
  * given clip bytes when it stops, and the clock read by performance.now()
  * moves forward by durationMs between the recorder's start and stop events,
  * so a two-minute clip takes no real time. stopDelayMs delays the stop
- * event by that much clock time without delaying the test.
+ * event by that much clock time without delaying the test. The AudioWorklet
+ * runs at 16 kHz and emit() hands its nodes that many samples of a tone;
+ * its module loads once holdWorklet resolves, and it never confirms a flush
+ * with flushLost.
+ * A stream clone counts its stopped tracks with the stream's own.
  */
 export function installFakeMicrophone(initial: FakeMicrophoneOptions): FakeMicrophone {
   const given = Object.fromEntries(Object.entries(initial).filter(([, value]) => value !== undefined));
@@ -38,6 +49,14 @@ export function installFakeMicrophone(initial: FakeMicrophoneOptions): FakeMicro
     stoppedTracks: 0,
     closedContexts: 0,
     recorders: 0,
+    worklets: 0,
+    moduleLoads: 0,
+    emit: (samples) => {
+      const tone = Float32Array.from({ length: samples }, (_, index) => 0.5 * Math.sin(index / 5));
+      for (const node of nodes) {
+        node.port.onmessage?.({ data: [[tone]] });
+      }
+    },
     set: (changes) => {
       options = { ...options, ...changes };
     },
@@ -46,7 +65,33 @@ export function installFakeMicrophone(initial: FakeMicrophoneOptions): FakeMicro
       vi.unstubAllGlobals();
     },
   };
-  const stream = () => ({ getTracks: () => [{ stop: () => (state.stoppedTracks += 1) }] });
+  type WorkletPort = { onmessage?: (event: { data: Float32Array[][] | "flushed" }) => void; postMessage: () => void };
+  const nodes: { port: WorkletPort }[] = [];
+  const stream = (): { getTracks: () => { stop: () => void }[]; clone: () => unknown } => {
+    let stopped = false;
+    const track = {
+      stop: () => {
+        if (!stopped) {
+          stopped = true;
+          state.stoppedTracks += 1;
+        }
+      },
+    };
+    return { getTracks: () => [track], clone: stream };
+  };
+  class FakeWorkletNode {
+    port: WorkletPort = {
+      postMessage: () => {
+        if (!options.flushLost) {
+          queueMicrotask(() => this.port.onmessage?.({ data: "flushed" }));
+        }
+      },
+    };
+    constructor() {
+      state.worklets += 1;
+      nodes.push(this);
+    }
+  }
   class FakeRecorder extends EventTarget {
     state: "inactive" | "recording" = "inactive";
     static isTypeSupported(mimeType: string): boolean {
@@ -77,12 +122,31 @@ export function installFakeMicrophone(initial: FakeMicrophoneOptions): FakeMicro
       }, 0);
     }
   }
-  class FakeAudioContext {
+  class FakeAudioContext extends EventTarget {
+    sampleRate = 16_000;
+    get state(): string {
+      if (options.suspended) {
+        return "suspended";
+      }
+      return "running";
+    }
+    resume(): Promise<void> {
+      return Promise.resolve();
+    }
+    audioWorklet = {
+      addModule: async () => {
+        state.moduleLoads += 1;
+        await options.holdWorklet;
+        if (options.failWorklet) {
+          throw new DOMException("blocked", "SecurityError");
+        }
+      },
+    };
     createAnalyser() {
       return { fftSize: 32, getFloatTimeDomainData: (samples: Float32Array) => samples.fill(options.level ?? 0) };
     }
     createMediaStreamSource() {
-      return { connect: () => undefined };
+      return { connect: () => undefined, disconnect: () => undefined };
     }
     close(): Promise<void> {
       state.closedContexts += 1;
@@ -91,6 +155,8 @@ export function installFakeMicrophone(initial: FakeMicrophoneOptions): FakeMicro
   }
   vi.stubGlobal("MediaRecorder", FakeRecorder);
   vi.stubGlobal("AudioContext", FakeAudioContext);
+  vi.stubGlobal("AudioWorkletNode", FakeWorkletNode);
+  vi.stubGlobal("URL", Object.assign(class extends URL {}, { createObjectURL: () => "blob:worklet", revokeObjectURL: () => undefined }));
   vi.stubGlobal("navigator", {
     mediaDevices: {
       getUserMedia: async () => {

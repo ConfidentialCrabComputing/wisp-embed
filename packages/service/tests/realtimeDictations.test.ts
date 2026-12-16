@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createRealtimeDictations } from "../src/realtimeDictations.js";
 import { ownerOf } from "../src/realtimeOwner.js";
 import type { AssistantSwitches, AssistantVersion } from "../src/realtimeOwner.js";
-import type { RealtimeDictations } from "../src/realtimeDictations.js";
+import type { RealtimeDependencies, RealtimeDictations } from "../src/realtimeDictations.js";
 import { createRealtimeMemory } from "../src/realtimeMemory.js";
 import { createFakeRealtime } from "./helpers/fakeRealtime.js";
 import type { FakeRealtime } from "./helpers/fakeRealtime.js";
@@ -25,7 +25,7 @@ interface Setup {
   holdOpening: { release: () => void; held: boolean; arrived?: boolean };
 }
 
-async function setup(openingMs?: number): Promise<Setup> {
+async function setup(openingMs?: number, overrides: Partial<RealtimeDependencies> = {}): Promise<Setup> {
   const fake = createFakeRealtime();
   const holdOpening: Setup["holdOpening"] = { held: false, release: () => undefined };
   server = createServer((incoming, response) => {
@@ -42,9 +42,11 @@ async function setup(openingMs?: number): Promise<Setup> {
     proxy: { proxyURL: `http://127.0.0.1:${port}`, stallTimeoutMs: 1, authorization: "Bearer s", cacheKeySecret: randomBytes(32), assertProxyAttested: () => undefined, liveStreamTrusted: () => trust.trusted },
     model,
     ledger: { run: (work) => work({ query: (_text: string, values: unknown[] = []) => Promise.resolve({ rows: [{ rowID: values[4] }], rowCount: 1 }) } as unknown as pg.PoolClient), close: () => Promise.resolve() },
+    corrections: { correct: () => Promise.resolve() },
     memory: (onEvict) => createRealtimeMemory(1024 ** 3, onEvict),
     takeStart: () => undefined,
     openingMs,
+    ...overrides,
   });
   return { fake, registry, trust, holdOpening };
 }
@@ -148,6 +150,41 @@ describe("the realtime dictations of the process", () => {
     const throwing = { ...request(dictationID), clerkOrganizationID: () => Promise.resolve("org\nbroken") };
     expect(await dictations.start(throwing)).toEqual({ kind: "refused", refusal: "dictationUnavailable" });
     expect((await dictations.start(request(randomUUID()))).kind).toBe("accepted");
+  });
+
+  it("charges a start refused for want of memory once, whatever PUT and DELETE calls follow for its ID, and still charges an unseen DELETE", async () => {
+    let taken = 0;
+    const { registry: dictations } = await setup(undefined, {
+      memory: (onEvict) => createRealtimeMemory(0, onEvict),
+      takeStart: () => {
+        taken += 1;
+        return undefined;
+      },
+    });
+    const refused = randomUUID();
+    expect(await dictations.start(request(refused))).toEqual({ kind: "refused", refusal: "realtimeFull" });
+    expect(await dictations.start(request(refused))).toEqual({ kind: "refused", refusal: "dictationEnded" });
+    expect(dictations.end(ownerOf(scope, refused), true)).toBeUndefined();
+    expect(dictations.end(ownerOf(scope, refused), true)).toBeUndefined();
+    expect(taken).toBe(1);
+    expect(dictations.end(ownerOf(scope, randomUUID()), true)).toBeUndefined();
+    expect(taken).toBe(2);
+  });
+
+  it("charges a start whose opening failed once, whatever PUT and DELETE calls follow for its ID", async () => {
+    let taken = 0;
+    const { registry: dictations } = await setup(undefined, {
+      takeStart: () => {
+        taken += 1;
+        return undefined;
+      },
+    });
+    const failed = randomUUID();
+    const throwing = { ...request(failed), clerkOrganizationID: () => Promise.resolve("org\nbroken") };
+    expect(await dictations.start(throwing)).toEqual({ kind: "refused", refusal: "dictationUnavailable" });
+    expect(await dictations.start(request(failed))).toEqual({ kind: "refused", refusal: "dictationEnded" });
+    expect(dictations.end(ownerOf(scope, failed), true)).toBeUndefined();
+    expect(taken).toBe(1);
   });
 
   it("keeps at most 16 marks per End User", async () => {

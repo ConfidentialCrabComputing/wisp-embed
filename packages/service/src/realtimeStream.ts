@@ -65,8 +65,9 @@ interface Waiting {
  * the stop's last index is forwarded the audio ends, which commits, and the
  * done text, cut at a word boundary to the room, is the final text, not
  * confirmed when the cut dropped words. The check of wisp-proxy must still
- * trust the stream right before each chunk goes out, the commit and the final
- * text, or the stream fails as proxyDistrusted. tick() runs the clocks.
+ * trust the stream right before each chunk goes out, each partial text, the
+ * commit and the final text, or the stream fails as proxyDistrusted. tick()
+ * runs the clocks.
  */
 export function startRealtimeStream(options: StreamOptions): RealtimeStream {
   const { upstream, ledger, language, roomBytes, now } = options;
@@ -236,6 +237,9 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
   const delta = (text: string) => {
     if (phase === "ended" || text === "") {
       return;
+    }
+    if (!options.trusted()) {
+      return fail("proxyDistrusted");
     }
     const roomLeft = roomBytes + textSlackBytes - utf8Length(rawText);
     if (roomLeft > 0) {

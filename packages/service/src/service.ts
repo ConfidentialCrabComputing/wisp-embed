@@ -1,5 +1,6 @@
 import { createLedgerConnections } from "./ledgerConnections.js";
 import { createRealtimeDictations } from "./realtimeDictations.js";
+import { createLedgerCorrections } from "./realtimeLedger.js";
 import { createRealtimeMemory, machineMemory } from "./realtimeMemory.js";
 import { createStartLimits, defaultStartRates } from "./realtimeStartLimits.js";
 import { serve } from "@hono/node-server";
@@ -52,8 +53,8 @@ export interface RunningService {
 /*
  * Starts the service behind its encrypted channel: the application router is
  * private and only the handshake and tunnel routes listen, so the router logs
- * nothing and every log record is the channel's own, the retention sweep's or
- * the proxy attestation's.
+ * nothing and every log record is the channel's own, the retention sweep's,
+ * the proxy attestation's or the realtime ledger corrections'.
  * Tests pass their own quote source; everywhere else dstack produces quotes.
  * The first check of wisp-proxy's attestation is awaited, within its
  * timeout, before listening; the service listens whatever its outcome, and
@@ -91,6 +92,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     proxy: { ...proxy, liveStreamTrusted: proxyAttestation.liveStreamTrusted },
     model: config.realtimeTranscription,
     ledger: ledgerConnections,
+    corrections: createLedgerCorrections(ledgerConnections, log),
     memory: (onEvict) => createRealtimeMemory(machineMemory(), onEvict),
     takeStart: startLimits.take,
   });

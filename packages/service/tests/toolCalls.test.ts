@@ -89,7 +89,8 @@ describe("streamed tool calls", () => {
     expect(failureOf(() => finished([[{ index: 0, id: "x", type: "custom", function: { name: "refund" } }]]))).toBe(invalid);
     expect(failureOf(() => finished([[{ index: 0, id: "x", type: "", function: { name: "refund" } }]]))).toBe(invalid);
     expect(failureOf(() => finished([[{ index: 0, id: "x", type: null, function: { name: "refund" } }]]))).toBeUndefined();
-    expect(failureOf(() => finished([[{ index: 16, id: "x", function: { name: "refund" } }]]))).toBe("modelFailed:tooManyToolCalls");
+    expect(failureOf(() => finished([[{ index: 16, id: "x", function: { name: "refund" } }]]))).toBe(invalid);
+    expect(failureOf(() => finished([Array.from({ length: 17 }, (_, index) => ({ index, id: `c${index}`, function: { name: "refund" } }))]))).toBe("modelFailed:tooManyToolCalls");
     expect(failureOf(() => finished([[{ index: 15, id: "x".repeat(256), function: { name: "refund" } }]]))).toBeUndefined();
   });
 

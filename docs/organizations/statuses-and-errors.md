@@ -67,7 +67,7 @@ A `modelFailed` outcome can carry `detail`, which says what went wrong. In `mess
 | `turnDeadline` | The Turn passed its 5 minutes | Yes. A shorter request helps more |
 | `streamBroken` | The model's stream broke before its end | Yes |
 | `streamIncomplete` | The model's stream ended without its end marker, or announced Client Tool calls and sent none | Yes |
-| `responseInvalid` | The model's response was not in the expected format | Yes |
+| `responseInvalid` | The model's response was not in the expected format, or the provider ended it for another reason, such as its content filter | Often. A content filter can block the same request again |
 | `usageMissing` | The model did not report its token usage, so the answer was not kept | Yes |
 | `outputTokenLimit` | The answer, or the model's reasoning before it, reached the model's output limit | Rarely. Ask for a shorter answer, or split the task |
 | `tooManyToolCalls` | The model asked for more than 16 Client Tool calls in one round, or for more calls after the 8 rounds of one message | Rarely. Split the task |

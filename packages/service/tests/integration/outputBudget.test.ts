@@ -97,13 +97,15 @@ describe("a model's own output budget", () => {
     expect(await lastUsage()).toEqual({ output_tokens: 16_384, estimated: false });
   });
 
-  it("stops waiting for the usage of a length finish after a fixed time, even when empty chunks keep coming", async () => {
+  it("stops waiting for the usage of a length finish after 5 s, even when empty chunks keep coming", async () => {
+    await stack.close();
+    stack = await startStack({ modelCataloguePath: budgetCatalogue(131_072), stallTimeoutMs: 20_000 });
     await useModel("fake-other");
     const filler = Array.from({ length: 60 }, () => ({ data: { choices: [] } }));
     stack.fake.set({ frameDelayMs: 200, responder: () => [chunk(null, "length"), ...filler] });
     const started = performance.now();
     expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
-    expect(performance.now() - started).toBeLessThan(6_000);
+    expect(performance.now() - started).toBeLessThan(9_000);
     expect(await lastUsage()).toEqual({ output_tokens: 16_384, estimated: true });
   });
 

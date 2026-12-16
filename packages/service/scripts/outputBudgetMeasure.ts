@@ -228,11 +228,11 @@ async function main(): Promise<void> {
   if (!out) {
     throw new Error("--out is required");
   }
-  const budgets = positiveIntegers(values.budgets, "--budgets");
   mkdirSync(out, { recursive: true });
   if (values.from) {
     const recorded = readFileSync(values.from, "utf8").trim().split("\n").map((line) => JSON.parse(line) as Attempt);
-    writeFileSync(join(out, "summary.md"), `${summary(recorded, budgets)}\n`);
+    const recordedBudgets = [...new Set(recorded.map((entry) => entry.budget))];
+    writeFileSync(join(out, "summary.md"), `${summary(recorded, recordedBudgets)}\n`);
     return;
   }
   const catalogue = loadCatalogue(fileURLToPath(new URL("../catalogue.json", import.meta.url)));
@@ -240,6 +240,7 @@ async function main(): Promise<void> {
   if (!model) {
     throw new Error(`${values.model} is not in the catalogue`);
   }
+  const budgets = positiveIntegers(values.budgets, "--budgets");
   const [reps = 1] = positiveIntegers(values.reps, "--reps");
   const proxy = {
     proxyURL: requireProxyURL(),

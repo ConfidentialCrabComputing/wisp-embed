@@ -119,18 +119,19 @@ describe("Session Tokens in the SDK", () => {
     }
   });
 
-  it("keeps what getSessionToken rejected with as the cause of the failed outcome and of the refused request, until its next answer", async () => {
+  it("gives the error of the last call to getSessionToken as the cause of the failed outcome and of the refused request", async () => {
     const quota = new Error("The backend answered HTTP 429");
+    const outage = new Error("The backend answered HTTP 503");
     const getSessionToken = vi
       .fn<() => Promise<SessionToken>>()
       .mockRejectedValueOnce(quota)
-      .mockRejectedValueOnce(quota)
+      .mockRejectedValueOnce(outage)
       .mockResolvedValueOnce({ token: "wst_short", expiresIn: 60 })
       .mockResolvedValueOnce({ token: "wst_ok", expiresIn: 900 });
     client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken, fetch: sealedFetch(vi.fn<typeof fetch>(async () => completed())), verification: "off" });
     const conversation = client.openConversation("c");
     expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", cause: quota });
-    await expect(client.listConversations()).rejects.toMatchObject({ reason: "unauthenticated", cause: quota });
+    await expect(client.listConversations()).rejects.toMatchObject({ reason: "unauthenticated", cause: outage });
     expect(new RequestFailed("refused", 409, "turnInProgress")).not.toHaveProperty("cause");
     expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", cause: new Error("The Session Token expires in 60 s, and the SDK needs more than 120 s") });
     expect(await conversation.sendMessage("Hi")).toEqual({ status: "completed", text: "" });

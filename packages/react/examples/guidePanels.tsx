@@ -248,10 +248,10 @@ function roomFor(typed: string, language: string, limit: number): number {
   return room;
 }
 
-function fitText(text: string, roomBytes: number, language: string): string {
+function fitSegments(text: string, roomBytes: number, segmenter: Intl.Segmenter): string {
   let fitted = "";
   let used = 0;
-  for (const { segment } of new Intl.Segmenter(language, { granularity: "word" }).segment(text)) {
+  for (const { segment } of segmenter.segment(text)) {
     used += byteLength(segment);
     if (used > roomBytes) {
       break;
@@ -259,6 +259,14 @@ function fitText(text: string, roomBytes: number, language: string): string {
     fitted += segment;
   }
   return fitted;
+}
+
+function fitText(text: string, roomBytes: number, language: string): string {
+  const words = fitSegments(text, roomBytes, new Intl.Segmenter(language, { granularity: "word" }));
+  if (words !== "") {
+    return words;
+  }
+  return fitSegments(text, roomBytes, new Intl.Segmenter(language));
 }
 
 function appendText(typed: string, spoken: string, language: string): string {

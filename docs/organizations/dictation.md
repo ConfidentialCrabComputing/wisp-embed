@@ -56,7 +56,7 @@ This snippet replaces the draft with the transcript. To add the transcript to ty
 
 ## Follow the text live
 
-`start({ language, roomBytes })` starts a realtime dictation when all of these are true: the Assistant has realtime dictation on, the browser can capture raw audio, `language` is a measured language (`fr-CA` counts as `fr`), and `roomBytes` is at least 2,048. Otherwise it records a clip, with no error. `roomBytes` is the room left in the message in UTF-8 bytes, at most 16,384. A clip transcript does not respect `roomBytes`: cut it to the room at a word boundary, as `fitText` does below.
+`start({ language, roomBytes })` starts a realtime dictation when all of these are true: the Assistant has realtime dictation on, the browser can capture raw audio, `language` is a measured language (`fr-CA` counts as `fr`), and `roomBytes` is at least 2,048. Otherwise it records a clip, with no error. A browser that cannot record a clip refuses with `unsupported`, even when it can capture raw audio. `roomBytes` is the room left in the message in UTF-8 bytes, at most 16,384. A clip transcript does not respect `roomBytes`: cut it to the room at a word boundary, or between characters when not even the first word fits, as `fitText` does below.
 
 The component imports `useLayoutEffect`, `useRef` and `useState` from `react`, `FormEvent` from `react` as a type, `useDictation` from `@usewisp/embed-react/useDictation`, `useConversation` from `@usewisp/embed-react/useConversation`, and `maxMessageBytes` from `@usewisp/embed-protocol/turn`. The separator space follows the script of `language`: none for Chinese, Japanese, Thai, Lao, Khmer, Burmese or Tibetan. `fitText` needs `Intl.Segmenter`, which every major browser has since April 2024 (Firefox 125). Mount one composer per `ConversationProvider`: the dictation is shared, so a second composer appends the same text. `send` shows its own errors, never rejects, and resolves to `true` only when the service took the message. A message refused by a limit (`status: "limit"`) stays in the input.
 
@@ -91,10 +91,10 @@ function roomFor(typed: string, language: string, limit: number): number {
   return room;
 }
 
-function fitText(text: string, roomBytes: number, language: string): string {
+function fitSegments(text: string, roomBytes: number, segmenter: Intl.Segmenter): string {
   let fitted = "";
   let used = 0;
-  for (const { segment } of new Intl.Segmenter(language, { granularity: "word" }).segment(text)) {
+  for (const { segment } of segmenter.segment(text)) {
     used += byteLength(segment);
     if (used > roomBytes) {
       break;
@@ -102,6 +102,14 @@ function fitText(text: string, roomBytes: number, language: string): string {
     fitted += segment;
   }
   return fitted;
+}
+
+function fitText(text: string, roomBytes: number, language: string): string {
+  const words = fitSegments(text, roomBytes, new Intl.Segmenter(language, { granularity: "word" }));
+  if (words !== "") {
+    return words;
+  }
+  return fitSegments(text, roomBytes, new Intl.Segmenter(language));
 }
 
 function appendText(typed: string, spoken: string, language: string): string {

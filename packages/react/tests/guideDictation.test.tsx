@@ -376,4 +376,16 @@ describe("the DictationComposer of the dictation guide", () => {
     });
     expect(input.value).toBe("Bonjour");
   });
+
+  it("cuts the first word between graphemes when no whole word fits", async () => {
+    const service = realtimeService();
+    service.others.push(() => Response.json({ text: "Wunderbar" }));
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="it" sent={[]} />, { wrapper: providerFor(service) });
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    const typed = "a".repeat(maxMessageBytes - 7);
+    fireEvent.change(input, { target: { value: typed } });
+    await dictate();
+    expect([input.value === `${typed} Wunder`, screen.getByText(/Part of the dictation may be missing/) !== null]).toEqual([true, true]);
+  });
 });

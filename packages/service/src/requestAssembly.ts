@@ -193,15 +193,16 @@ function contextualUpdateBlock(update: StoredContextualUpdate): string {
 }
 
 /*
- * The per-request block, never stored: the current time, the Prompt Variable
+ * The per-request block, never stored: the current time, which a whole tool
+ * chain takes from the End User message that opens it, the Prompt Variable
  * values of the Session Token this Turn was sent with, the Knowledge Base
  * passages retrieved for it, labelled with their file and heading path, in
  * one third-party frame, and the latest Contextual Updates as third-party
  * data. Every value is sanitized so none can close the block or forge a
  * frame.
  */
-function tailBlock(contextualUpdates: StoredContextualUpdate[], document: AssistantDocument, promptVariables: Record<string, string>, now: Date, passages: KnowledgePassage[]): ModelMessage {
-  const parts = [`Current time: ${utcSecond(now.toISOString())}`];
+function tailBlock(contextualUpdates: StoredContextualUpdate[], document: AssistantDocument, promptVariables: Record<string, string>, currentTime: string, passages: KnowledgePassage[]): ModelMessage {
+  const parts = [`Current time: ${utcSecond(currentTime)}`];
   if (document.prompt.variables.length > 0) {
     const resolved = Object.fromEntries(document.prompt.variables.map((name) => [name, sanitizeUntrustedText(variableValue(promptVariables, name))]));
     parts.push(`Prompt Variables of this conversation, as JSON: ${JSON.stringify(resolved)}`);
@@ -281,9 +282,12 @@ export function assembleRequest(
   const system: ModelMessage = { role: "system", content: `${servicePrompt}\n\n${document.prompt.template}` };
   const prefixBytes = serializedBytes(system) + serializedBytes(wireTools(document.clientTools)) + requestFramingBytes;
   const bare = replay(snapshot.entries, snapshot.turnID, snapshot.images, { records: new Map(), bytes: new Map() });
-  const currentIndex = Math.max(0, bare.findLastIndex((replayed) => replayed.fromEndUser));
+  const openingIndex = bare.findLastIndex((replayed) => replayed.fromEndUser);
+  const currentIndex = Math.max(0, openingIndex);
   const current = bare.slice(currentIndex);
-  const fullTail = tailBlock(snapshot.contextualUpdates, document, promptVariables, now, passages);
+  const openingSequence = bare[openingIndex]?.sequence;
+  const currentTime = snapshot.entries.find((entry) => entry.sequence === openingSequence)?.createdAt ?? now.toISOString();
+  const fullTail = tailBlock(snapshot.contextualUpdates, document, promptVariables, currentTime, passages);
   const usedBytes = prefixBytes + serializedBytes(fullTail) + current.reduce((total, replayed) => total + replayed.weight, 0);
   const historyBytes = bare
     .slice(0, currentIndex)
@@ -297,7 +301,7 @@ export function assembleRequest(
   const units = transcript.map((replayed) => ({ sequence: replayed.sequence, bytes: replayed.weight, boundary: replayed.fromEndUser }));
   const carriesDocuments = currentSequence !== undefined && (snapshot.documents.get(currentSequence)?.length ?? 0) > 0;
   for (let passageCount = passages.length; passageCount >= 0; passageCount -= 1) {
-    const tail = tailBlock(snapshot.contextualUpdates, document, promptVariables, now, passages.slice(0, passageCount));
+    const tail = tailBlock(snapshot.contextualUpdates, document, promptVariables, currentTime, passages.slice(0, passageCount));
     const fixedBytes = prefixBytes + serializedBytes(tail);
     const historyStart = fittingHistoryStart(units, fixedBytes, budget, snapshot.historyStart);
     if (historyStart !== undefined) {

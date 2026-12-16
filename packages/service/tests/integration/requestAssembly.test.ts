@@ -55,15 +55,16 @@ describe("the model request", () => {
     expect(tailBlock(secondRequest)).toContain('{"plan":"enterprise"}');
   });
 
-  it("gives every End User message and tool result its stored time, answers none, and the per-request block the current time", async () => {
+  it("gives every End User message and tool result its stored time, answers none, and the per-request block the time of the End User message that opens the tool chain", async () => {
     stack = await withTools();
     stack.fake.set({ responder: answering([{ callID: "c1", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
-    stack.client.registerTool("getBalance", () => ({ balance: 42 }));
-    const startedAt = new Date(Math.floor(Date.now() / 1000) * 1000);
+    stack.client.registerTool("getBalance", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
+      return { balance: 42 };
+    });
     await stack.conversation.sendMessage("Balance?");
     stack.fake.set({ responder: () => textReply("You are welcome") });
     await stack.conversation.sendMessage("Thanks");
-    const finishedAt = new Date();
     const { entries } = await stack.conversation.read();
     const stamp = (index: number) => `[${entries[index]?.createdAt.slice(0, 19)}Z]`;
     const last = requestBodies(stack.fake).at(-1);
@@ -71,9 +72,11 @@ describe("the model request", () => {
     expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "assistantMessage", "endUserMessage", "assistantMessage"]);
     expect(entries[3]).toMatchObject({ kind: "assistantMessage", text: 'Read: {"status":"ok","result":{"balance":42}}' });
     expect(timed).toEqual([stamp(0), "", stamp(2), 'Read: {"status":"ok","', stamp(4)]);
-    const current = new Date(/Current time: (\S+)/.exec(tailBlock(last))?.[1] ?? "");
-    expect(current.getTime()).toBeGreaterThanOrEqual(startedAt.getTime());
-    expect(current.getTime()).toBeLessThanOrEqual(finishedAt.getTime());
+    const [opening, results] = requestBodies(stack.fake);
+    expect(stamp(2)).not.toBe(stamp(0));
+    expect(tailBlock(opening)).toContain(`Current time: ${stamp(0).slice(1, -1)}`);
+    expect(results?.messages.slice(0, opening?.messages.length)).toEqual(opening?.messages);
+    expect(tailBlock(last)).toContain(`Current time: ${stamp(4).slice(1, -1)}`);
   });
 
   it("frames tool results and Contextual Updates so a forged tag in them, or in a message or a variable, cannot close a frame or forge the block", async () => {

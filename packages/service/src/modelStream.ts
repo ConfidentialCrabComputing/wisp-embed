@@ -259,7 +259,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
       throw new TurnFailure("modelFailed", "usageMissing");
     }
     const calls = drafts.finish(new Map(request.tools.map((tool) => [tool.name, tool])));
-    if (calls.reduce((total, call) => total + Buffer.byteLength(JSON.stringify({ callID: call.callID, name: call.name, arguments: call.arguments }), "utf8"), textBytes) > maxAnswerBytes) {
+    if (calls.reduce((total, call) => total + Buffer.byteLength(call.callID + call.name + JSON.stringify(call.arguments), "utf8"), textBytes) > maxAnswerBytes) {
       throw new TurnFailure("modelFailed", "answerTooLong");
     }
     return calls;

@@ -238,7 +238,7 @@ describe("the model's tool calls", () => {
   });
 
   it("of 16 calls whose arguments fill the 1 MB answer reach this SDK whole, run every handler and store every result", async () => {
-    const written = (index: number, fill: number) => Buffer.byteLength(JSON.stringify({ callID: `c${index}`, name: "getBalance", arguments: { currency: `${"x".repeat(fill)}${index}` } }));
+    const written = (index: number, fill: number) => Buffer.byteLength(`c${index}getBalance${JSON.stringify({ currency: `${"x".repeat(fill)}${index}` })}`);
     const fill = Math.floor((1024 * 1024 - Array.from({ length: 16 }, (_, index) => written(index, 0)).reduce((total, bytes) => total + bytes, 0)) / 16);
     const calls = Array.from({ length: 16 }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: ['{"currency":"', "x".repeat(fill), `${index}"}`] }));
     stack.fake.set({ responder: answering(calls) });

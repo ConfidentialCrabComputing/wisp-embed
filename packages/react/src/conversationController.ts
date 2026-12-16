@@ -257,8 +257,12 @@ export function createConversationController(): ConversationController {
     },
     getID: () => session?.conversationID ?? "",
     startSideConversation: async (options = {}) => {
-      const { on } = await attachedClient();
-      return on.startConversation({ contextualUpdates: options.contextualUpdates });
+      for (;;) {
+        const { on, from } = await attachedClient();
+        if (from === attachment) {
+          return on.startConversation({ contextualUpdates: options.contextualUpdates });
+        }
+      }
     },
   };
   return {

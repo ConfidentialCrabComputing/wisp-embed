@@ -9,6 +9,7 @@ import { fakeService, frames, gate, heldStream, providerFor } from "./helpers.js
 import type { FakeService } from "./helpers.js";
 import { switchable } from "./sessionHelpers.js";
 
+const clientOptions = { serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken: async () => ({ token: "wst_test", expiresIn: 900 }), verification: "off" as const };
 const completed = (text: string) => [{ kind: "text.delta", text }, { kind: "turn.completed" }];
 
 function countHandshakes(service: FakeService): () => number {
@@ -75,10 +76,34 @@ describe("a side Conversation", () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(settled).toBe(false);
-    const detach = controller.attach({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken: async () => ({ token: "wst_test", expiresIn: 900 }), fetch: service.fetch, verification: "off" });
+    const detach = controller.attach({ ...clientOptions, fetch: service.fetch });
     const side = await pending;
     expect(await side.sendMessage("Read this")).toEqual({ status: "completed", text: "Side answer" });
     detach();
+  });
+
+  it("rejects with aborted when the provider's client closes while the start is settling", async () => {
+    const service = fakeService();
+    const controller = createConversationController();
+    const detach = controller.attach({ ...clientOptions, fetch: service.fetch });
+    const starting = controller.controls.startSideConversation();
+    await Promise.resolve();
+    detach();
+    await expect(starting).rejects.toEqual(new RequestFailed("aborted"));
+  });
+
+  it("starts on the next client when the provider replaces its client while the start is settling", async () => {
+    const first = fakeService();
+    const second = fakeService();
+    second.turns.push(() => sse([started("t1"), ...completed("On the next client")]));
+    const controller = createConversationController();
+    const detach = controller.attach({ ...clientOptions, fetch: first.fetch });
+    const starting = controller.controls.startSideConversation();
+    await Promise.resolve();
+    detach();
+    controller.attach({ ...clientOptions, fetch: second.fetch });
+    expect(await (await starting).sendMessage("Read this")).toEqual({ status: "completed", text: "On the next client" });
+    expect(turnPaths(first)).toEqual([]);
   });
 
   it("rejects with aborted once the provider has unmounted, and its started Conversation ends with the provider's client", async () => {

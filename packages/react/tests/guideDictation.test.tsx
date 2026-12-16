@@ -133,15 +133,15 @@ describe("the DictationComposer of the dictation guide", () => {
     expect([sent, (screen.getByRole("textbox") as HTMLTextAreaElement).value]).toEqual([["Bonjour"], ""]);
   });
 
-  it("cuts a clip transcript to the room left in the message and asks the End User to check it", async () => {
+  it("cuts a clip transcript at a word boundary to the room left in the message and asks the End User to check it", async () => {
     const service = realtimeService();
-    service.others.push(() => Response.json({ text: "é".repeat(80) }));
+    service.others.push(() => Response.json({ text: "merci ".repeat(30) }));
     microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
     render(<Page shown language="en" sent={[]} />, { wrapper: providerFor(service) });
     const input = screen.getByRole("textbox") as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "a".repeat(maxMessageBytes - 100) } });
     await dictate();
-    expect([new TextEncoder().encode(input.value).length, input.value.endsWith(" " + "é".repeat(49)), screen.getByText(/Part of the dictation may be missing/) !== null]).toEqual([maxMessageBytes - 1, true, true]);
+    expect([input.value === `${"a".repeat(maxMessageBytes - 100)} ${"merci ".repeat(16)}`, screen.getByText(/Part of the dictation may be missing/) !== null]).toEqual([true, true]);
   });
 
   it("adds no separator when no dictated text fits in the message", async () => {
@@ -263,7 +263,7 @@ describe("the DictationComposer of the dictation guide", () => {
     const service = realtimeService();
     service.others.push(() => Response.json({ text: "こんにちは" }));
     microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
-    render(<Page shown language="ja" sent={[]} />, { wrapper: providerFor(service) });
+    render(<Page shown language="ja_JP" sent={[]} />, { wrapper: providerFor(service) });
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "メモ：" } });
     await dictate();
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("メモ：こんにちは");
@@ -287,5 +287,12 @@ describe("the DictationComposer of the dictation guide", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hello" } });
     expect(screen.queryByRole("alert")).toBe(null);
+  });
+
+  it("turns Send off when the typed text is longer than a message", async () => {
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="fr" sent={[]} />, { wrapper: providerFor(realtimeService()) });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "a".repeat(maxMessageBytes + 1) } });
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

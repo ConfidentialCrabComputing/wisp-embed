@@ -43,7 +43,7 @@ const dictate = async () => {
 | `text` | The transcript, once it is back. A new `start()` clears it |
 | `partialText` | The text so far of a realtime dictation, while it runs. `undefined` for a clip |
 | `capturing` | `true` while the microphone records, for a clip too |
-| `confirmed` | `false` when the text of a realtime dictation can miss words: cut at the room, or kept after a failure. `true` otherwise |
+| `confirmed` | `false` when the text of a realtime dictation can miss words: cut at the room, kept after a failure, or made while the browser missed part of the audio (`captureIncomplete`). `true` otherwise |
 | `result` | `{ kind: "text", text, confirmed, reason? }`, or `{ kind: "refused", reason, retryAt? }` |
 | `start()` | Asks for the microphone and records a clip |
 | `start({ language, roomBytes })` | Asks for a realtime dictation, or records a clip when realtime is not possible |
@@ -54,13 +54,13 @@ const dictate = async () => {
 
 ## Follow the text live
 
-`start({ language, roomBytes })` starts a realtime dictation when all of these are true: the Assistant has realtime dictation on, the browser can capture raw audio, `language` is a measured language (`fr-CA` counts as `fr`), and `roomBytes` is at least 2,048. Otherwise it records a clip, with no error. `roomBytes` is the room left in the message in UTF-8 bytes, at most 16,384. A clip transcript does not respect `roomBytes`: cut it to the room, as `fitText` does below.
+`start({ language, roomBytes })` starts a realtime dictation when all of these are true: the Assistant has realtime dictation on, the browser can capture raw audio, `language` is a measured language (`fr-CA` counts as `fr`), and `roomBytes` is at least 2,048. Otherwise it records a clip, with no error. `roomBytes` is the room left in the message in UTF-8 bytes, at most 16,384. A clip transcript does not respect `roomBytes`: cut it to the room at a word boundary, as `fitText` does below.
 
 The component imports `useLayoutEffect`, `useRef` and `useState` from `react`, `FormEvent` from `react` as a type, `useDictation` from `@usewisp/embed-react/useDictation`, `useConversation` from `@usewisp/embed-react/useConversation`, and `maxMessageBytes` from `@usewisp/embed-protocol/turn`. Mount one composer per `ConversationProvider`: the dictation is shared, so a second composer appends the same text. `send` shows its own errors and never rejects.
 
 ```tsx
 const encoder = new TextEncoder();
-const unspacedLanguage = /^(ja|zh)(-|$)/;
+const unspacedLanguage = /^(ja|zh)(-|$)/i;
 
 function byteLength(text: string): number {
   return encoder.encode(text).length;
@@ -81,10 +81,10 @@ function roomFor(typed: string, language: string): number {
   return room;
 }
 
-function fitText(text: string, roomBytes: number): string {
+function fitText(text: string, roomBytes: number, language: string): string {
   let fitted = "";
   let used = 0;
-  for (const { segment } of new Intl.Segmenter().segment(text)) {
+  for (const { segment } of new Intl.Segmenter(language, { granularity: "word" }).segment(text)) {
     used += byteLength(segment);
     if (used > roomBytes) {
       break;
@@ -111,7 +111,8 @@ export function DictationComposer(props: { language: string; send: (text: string
   const applied = useRef(result);
   const [dismissed, setDismissed] = useState(result);
   const active = dictation.status !== "idle";
-  const room = roomFor(typed, props.language);
+  const language = props.language.replaceAll("_", "-");
+  const room = roomFor(typed, language);
 
   useLayoutEffect(() => {
     if (result === applied.current) {
@@ -125,26 +126,26 @@ export function DictationComposer(props: { language: string; send: (text: string
     if (spoken === "") {
       return;
     }
-    const fitted = fitText(spoken, room);
+    const fitted = fitText(spoken, room, language);
     if (fitted !== "") {
-      setTyped(appendText(typed, fitted, props.language));
+      setTyped(appendText(typed, fitted, language));
     }
     if (!result.confirmed || fitted !== spoken) {
       setReviewed(false);
     }
-  }, [result, typed, room, props.language]);
+  }, [result, typed, room, language]);
 
   const toggle = async () => {
     if (dictation.status === "recording") {
       dictation.stop();
       return;
     }
-    await dictation.start({ language: props.language, roomBytes: room });
+    await dictation.start({ language, roomBytes: room });
   };
 
   let shown = typed;
   if (active && dictation.partialText) {
-    shown = appendText(typed, dictation.partialText.trimStart(), props.language);
+    shown = appendText(typed, dictation.partialText.trimStart(), language);
   }
   let notice = "";
   if (result !== dismissed) {
@@ -200,7 +201,7 @@ export function DictationComposer(props: { language: string; send: (text: string
           {microphone}
         </button>
       )}
-      <button type="submit" disabled={active || sending || !reviewed || typed === ""}>
+      <button type="submit" disabled={active || sending || !reviewed || typed === "" || byteLength(typed) > maxMessageBytes}>
         Send
       </button>
     </form>

@@ -219,7 +219,7 @@ export function useAttachedDocuments() {
 }
 
 const encoder = new TextEncoder();
-const unspacedLanguage = /^(ja|zh)(-|$)/;
+const unspacedLanguage = /^(ja|zh)(-|$)/i;
 
 function byteLength(text: string): number {
   return encoder.encode(text).length;
@@ -240,10 +240,10 @@ function roomFor(typed: string, language: string): number {
   return room;
 }
 
-function fitText(text: string, roomBytes: number): string {
+function fitText(text: string, roomBytes: number, language: string): string {
   let fitted = "";
   let used = 0;
-  for (const { segment } of new Intl.Segmenter().segment(text)) {
+  for (const { segment } of new Intl.Segmenter(language, { granularity: "word" }).segment(text)) {
     used += byteLength(segment);
     if (used > roomBytes) {
       break;
@@ -270,7 +270,8 @@ export function DictationComposer(props: { language: string; send: (text: string
   const applied = useRef(result);
   const [dismissed, setDismissed] = useState(result);
   const active = dictation.status !== "idle";
-  const room = roomFor(typed, props.language);
+  const language = props.language.replaceAll("_", "-");
+  const room = roomFor(typed, language);
 
   useLayoutEffect(() => {
     if (result === applied.current) {
@@ -284,26 +285,26 @@ export function DictationComposer(props: { language: string; send: (text: string
     if (spoken === "") {
       return;
     }
-    const fitted = fitText(spoken, room);
+    const fitted = fitText(spoken, room, language);
     if (fitted !== "") {
-      setTyped(appendText(typed, fitted, props.language));
+      setTyped(appendText(typed, fitted, language));
     }
     if (!result.confirmed || fitted !== spoken) {
       setReviewed(false);
     }
-  }, [result, typed, room, props.language]);
+  }, [result, typed, room, language]);
 
   const toggle = async () => {
     if (dictation.status === "recording") {
       dictation.stop();
       return;
     }
-    await dictation.start({ language: props.language, roomBytes: room });
+    await dictation.start({ language, roomBytes: room });
   };
 
   let shown = typed;
   if (active && dictation.partialText) {
-    shown = appendText(typed, dictation.partialText.trimStart(), props.language);
+    shown = appendText(typed, dictation.partialText.trimStart(), language);
   }
   let notice = "";
   if (result !== dismissed) {
@@ -359,7 +360,7 @@ export function DictationComposer(props: { language: string; send: (text: string
           {microphone}
         </button>
       )}
-      <button type="submit" disabled={active || sending || !reviewed || typed === ""}>
+      <button type="submit" disabled={active || sending || !reviewed || typed === "" || byteLength(typed) > maxMessageBytes}>
         Send
       </button>
     </form>

@@ -2,28 +2,10 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { generatedSpecs, phraseSpecs } from "./phrases.js";
 import type { GeneratedSpec, PhraseSpec } from "./phrases.js";
-import { sampleRate, wavDirectory, wavHeaderBytes } from "./settings.js";
+import { sampleRate, wavDirectory } from "./settings.js";
+import { wavFile } from "./wav.js";
 
 const generatedSeconds = 5;
-
-function wavFile(samples: Float32Array): Buffer {
-  const data = Buffer.alloc(samples.length * 2);
-  samples.forEach((sample, index) => data.writeInt16LE(Math.round(Math.max(-1, Math.min(1, sample)) * 32767), index * 2));
-  const header = Buffer.alloc(wavHeaderBytes);
-  header.write("RIFF", 0);
-  header.writeUInt32LE(36 + data.length, 4);
-  header.write("WAVEfmt ", 8);
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(1, 22);
-  header.writeUInt32LE(sampleRate, 24);
-  header.writeUInt32LE(sampleRate * 2, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write("data", 36);
-  header.writeUInt32LE(data.length, 40);
-  return Buffer.concat([header, data]);
-}
 
 function generatedSamples(spec: GeneratedSpec): Float32Array {
   const samples = new Float32Array(sampleRate * generatedSeconds);
@@ -63,11 +45,11 @@ async function main(): Promise<void> {
   for (const spec of phraseSpecs) {
     const file = path.join(wavDirectory, `${spec.clipID}.wav`);
     if (!existsSync(file)) {
-      writeFileSync(file, wavFile(await speech(spec, apiKey)));
+      writeFileSync(file, wavFile(await speech(spec, apiKey), sampleRate));
     }
   }
   for (const spec of generatedSpecs) {
-    writeFileSync(path.join(wavDirectory, `${spec.clipID}.wav`), wavFile(generatedSamples(spec)));
+    writeFileSync(path.join(wavDirectory, `${spec.clipID}.wav`), wavFile(generatedSamples(spec), sampleRate));
   }
   console.log(`Synthesized ${phraseSpecs.length + generatedSpecs.length} clips into ${wavDirectory}`);
 }

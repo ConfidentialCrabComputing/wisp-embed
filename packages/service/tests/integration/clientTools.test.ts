@@ -54,6 +54,27 @@ describe("a Client Tool round trip", () => {
     expect(entries[2]).toMatchObject({ results: [{ callID: "call_1", outcome: { status: "ok", result: { balance: 42 } } }] });
   });
 
+  it("runs a round of 16 calls at most five at a time, in call order, and answers it with one results Turn in call order", async () => {
+    const calls = Array.from({ length: 16 }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: [`{"currency":"C${index}"}`] }));
+    stack.fake.set({ responder: answering(calls) });
+    const order: string[] = [];
+    let active = 0;
+    let peak = 0;
+    stack.client.registerTool("getBalance", async (args) => {
+      order.push(String(args.currency));
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 20 + (order.length % 3) * 15));
+      active -= 1;
+      return { currency: args.currency };
+    });
+    expect(await stack.conversation.sendMessage("Check every account")).toMatchObject({ status: "completed" });
+    expect([peak, order]).toEqual([5, calls.map((_, index) => `C${index}`)]);
+    const { entries } = await stack.conversation.read();
+    expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "assistantMessage"]);
+    expect(entries[2]?.kind === "toolResults" && entries[2].results).toEqual(calls.map((call, index) => ({ callID: call.callID, outcome: { status: "ok", result: { currency: `C${index}` } } })));
+  });
+
   it("sends a thrown error as an error result, its message bounded to 32 KB", async () => {
     stack.fake.set({ responder: answering([{ callID: "a", name: "refund", parts: ["{}"] }, { callID: "b", name: "createPaymentLink", parts: ['{"amount":5}'] }]) });
     stack.client.registerTool("refund", () => {

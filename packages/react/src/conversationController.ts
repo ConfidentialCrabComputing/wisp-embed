@@ -185,7 +185,13 @@ export function createConversationController(): ConversationController {
   let leaving: Promise<unknown> | undefined;
   const stopRunning = (cancelRunning: boolean | undefined) => {
     if (cancelRunning && session?.conversation && running > 0) {
-      leaving = session.conversation.stop().catch(() => undefined);
+      const stopping = session.conversation.stop().catch(() => undefined);
+      leaving = stopping;
+      void stopping.then(() => {
+        if (leaving === stopping) {
+          leaving = undefined;
+        }
+      });
     }
   };
   const controls: ConversationControls = {

@@ -190,17 +190,23 @@ type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance
 /*
  * Admits a Turn under its Conversation's running lock. A Conversation that
  * already runs a Turn refuses it as busy, unless the Conversation is missing
- * and the Turn could not create it, which is not found. A message id
- * cancelled before it arrived is forbidden. Otherwise the Turn is
+ * and the Turn could not create it, which is not found. A message Turn
+ * whose id was cancelled before it arrived is forbidden; a results Turn
+ * with such an id closes its round as cancelled, so its results are kept.
+ * Otherwise the Turn is
  * noted running before anything is stored, then accepted; any refusal or
  * failure of the acceptance drops that note, and only that one.
  */
-async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScope, conversationID: string, input: TurnInput, settings: (note: RunningNote) => TurnSettings): Promise<Admitted> {
+async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScope, conversationID: string, sent: TurnInput, settings: (note: RunningNote) => TurnSettings): Promise<Admitted> {
   const key = runningKey(scope, conversationID);
-  const creates = input.createsConversation && input.kind === "message";
+  const creates = sent.createsConversation && sent.kind === "message";
   return runningTurns.exclusive(key, async (): Promise<Admitted> => {
+    let input = sent;
     if (runningTurns.forbidden(key, input.messageID)) {
-      return { state: "forbidden" };
+      if (input.kind === "message") {
+        return { state: "forbidden" };
+      }
+      input = { ...input, cancelled: true };
     }
     if (runningTurns.note(key)) {
       if (!creates && !(await conversationExists(pool, scope, conversationID))) {

@@ -40,6 +40,7 @@ describe("stopping a reply", () => {
 
   it("answers idle with nothing running, and only stops waiting locally when the service cannot cancel", async () => {
     const service = fakeService();
+    service.others.push(() => Response.json({ error: "notFound" }, { status: 404 }));
     service.turns.push(() => heldStream(frames([started("t1"), { kind: "text.delta", text: "Half" }, { kind: "turn.completed" }]), new Promise(() => undefined), 2));
     service.reads.push(() => json(record([])));
     const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
@@ -58,7 +59,7 @@ describe("stopping a reply", () => {
     });
     expect(stopped).toBe("local");
     expect(await sent).toMatchObject({ status: "failed", reason: "aborted" });
-    expect(service.requests.some((request) => cancelPath.test(request.path))).toBe(false);
+    expect(service.requests.filter((request) => cancelPath.test(request.path))).toHaveLength(1);
   });
 
   it("holds the first send of a new session until the previous reply is cancelled", async () => {

@@ -12,7 +12,7 @@ import { deleteDocument, prepareDocument, sendWithDocuments, uploadSlots } from 
 import type { PreparedDocument, UploadSlots } from "./messageDocuments.js";
 import { checkedText, imageMessage, readImageFile } from "./messageImages.js";
 import { inConversationOrder } from "./sendQueue.js";
-import { interruptedResults, notRunAfterStop, notRunWhileClosing } from "./toolOutcomes.js";
+import { interruptedResults, notRunAfterStop, notRunWhileClosing, problemOutcome } from "./toolOutcomes.js";
 import { startRound } from "./toolRound.js";
 import type { ToolHandler } from "./toolRound.js";
 import { anySignal, expectOK, parsed, RequestFailed } from "./transport.js";
@@ -84,6 +84,13 @@ async function resultsFor(target: Target, calls: ToolCall[], options: DeliveryOp
   }
 }
 
+function stoppedCallOutcome(call: ToolCall): ToolResult["outcome"] {
+  if (call.problem) {
+    return problemOutcome(call.problem, call.violations);
+  }
+  return notRunAfterStop();
+}
+
 function cancelledRound(turnID: string, results: ToolResult[]): TurnDraft {
   return { toolResults: { turnID, results, cancelled: true } };
 }
@@ -142,7 +149,7 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
       own(ended.turnID);
       recovered = ended.recovered;
       if (chain.stopped) {
-        request = cancelledRound(ended.turnID, ended.calls.map((call) => ({ callID: call.callID, outcome: notRunAfterStop() })));
+        request = cancelledRound(ended.turnID, ended.calls.map((call) => ({ callID: call.callID, outcome: stoppedCallOutcome(call) })));
         continue;
       }
       if (ended.recovered) {
@@ -247,32 +254,27 @@ export function createConversationHandle(context: ConversationContext, conversat
   };
   const target: Target = { context, transport, state, path: turnPath(assistantID, conversationID), fetchRecord, cancel };
   const stopChain = async (chain: Chain): Promise<StopResult> => {
-    const capabilities = await readCapabilities(transport, assistantID, transport.closing).catch(() => undefined);
-    if (capabilities && !capabilities.cancellation) {
+    chain.stopped = true;
+    chain.round?.stop();
+    let confirmed: TurnCancelResponse["state"] | undefined = "notRunning";
+    if (chain.messageID) {
+      confirmed = await cancel(chain.messageID);
+    }
+    if (!confirmed) {
       chain.local.abort();
       await chain.outcome;
       return "local";
-    }
-    chain.stopped = true;
-    chain.round?.stop();
-    let confirmed: Promise<TurnCancelResponse["state"] | undefined> = Promise.resolve(undefined);
-    if (chain.messageID) {
-      confirmed = cancel(chain.messageID);
     }
     const outcome = await chain.outcome;
     if (outcome?.status === "failed" && outcome.reason === "cancelled") {
       return "cancelled";
     }
-    if (outcome?.status === "failed" && outcome.reason === "aborted" && (await confirmed) === "cancelled") {
+    if (outcome?.status === "failed" && outcome.reason === "aborted" && confirmed !== "finished") {
       return "cancelled";
     }
     return "finished";
   };
   const stopElsewhere = async (): Promise<StopResult> => {
-    const capabilities = await readCapabilities(transport, assistantID, transport.closing).catch(() => undefined);
-    if (!capabilities?.cancellation) {
-      return "idle";
-    }
     const record = await fetchRecord(transport.closing).catch(() => undefined);
     if (!record?.runningMessageID) {
       return "idle";
@@ -332,7 +334,10 @@ export function createConversationHandle(context: ConversationContext, conversat
         return chain.stopping;
       }
       if (state.sending.size > 0) {
-        return Promise.allSettled([...state.sending]).then(() => "cancelled");
+        for (const halt of state.sending.values()) {
+          halt.abort();
+        }
+        return Promise.allSettled([...state.sending.keys()]).then(() => "cancelled");
       }
       return stopElsewhere();
     },
@@ -381,13 +386,20 @@ export function createConversationHandle(context: ConversationContext, conversat
     },
     sendMessage: (text, options = {}) => {
       const stops = state.stops;
+      const halt = new AbortController();
+      const halting = { ...options, signal: anySignal(options.signal, halt.signal) };
       const sending = sendWithDocuments(
         documentTarget,
         options.documents ?? [],
-        (documentIDs, accepted) => sendOnce(text, options, documentIDs, accepted, stops),
-        anySignal(transport.closing, options.signal),
-      );
-      state.sending.add(sending);
+        (documentIDs, accepted) => sendOnce(text, halting, documentIDs, accepted, stops),
+        anySignal(transport.closing, halting.signal),
+      ).then((outcome) => {
+        if (halt.signal.aborted && outcome.status === "failed" && outcome.reason === "aborted") {
+          return cancelledBeforeSending;
+        }
+        return outcome;
+      });
+      state.sending.set(sending, halt);
       void sending.finally(() => state.sending.delete(sending)).catch(() => undefined);
       return sending;
     },
@@ -421,11 +433,11 @@ export function createConversationHandle(context: ConversationContext, conversat
       if (admitted) {
         ready = await admitted.catch(() => undefined);
       }
-      if (!ready || stopped.aborted) {
-        return aborted;
-      }
       if (stops !== state.stops) {
         return cancelledBeforeSending;
+      }
+      if (!ready || stopped.aborted) {
+        return aborted;
       }
       return inChain(state, ticket, (chain) => sendText(ready, options, chain, onStored));
     });

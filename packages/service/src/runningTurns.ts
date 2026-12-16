@@ -37,12 +37,21 @@ export interface RunningTurns {
 
 const forbiddenMs = 15 * 60 * 1000;
 
-const maxForbidden = 10_000;
+const maxForbiddenPerEndUser = 100;
+
+interface Forbidden {
+  until: number;
+  messageIDs: Map<string, number>;
+}
 
 export const disconnectGraceMs = 5_000;
 
 export function runningKey(scope: ConversationScope, conversationID: string): string {
   return `${endUserKey(scope)}/${conversationID}`;
+}
+
+function endUserOfKey(key: string): string {
+  return key.slice(0, key.lastIndexOf("/"));
 }
 
 function endUserKey(scope: ConversationScope): string {
@@ -58,13 +67,13 @@ function endUserKey(scope: ConversationScope): string {
  * entry are forgotten once nothing holds, waits on or runs under it. A note
  * that is dropped undecided is decided failed. A message id cancelled before
  * its Turn arrived stays forbidden on its key for 15 minutes, the life of a
- * Session Token, in this process only. At most 10,000 message ids are kept:
- * the oldest goes first, so the forbidden set stays bounded.
+ * Session Token, in this process only. Each End User keeps at most 100 such
+ * ids, the oldest going first, so one End User cannot push out another's.
  */
 export function createRunningTurns(): RunningTurns {
   const notes = new Map<string, RunningNote>();
   const locks = new Map<string, KeyLock>();
-  const forbiddenUntil = new Map<string, number>();
+  const forbiddenByEndUser = new Map<string, Forbidden>();
   let reserved = 0;
   const lockOf = (key: string): KeyLock => {
     let lock = locks.get(key);
@@ -148,17 +157,28 @@ export function createRunningTurns(): RunningTurns {
     },
     forbid: (key, messageID) => {
       const now = performance.now();
-      for (const [entry, until] of forbiddenUntil) {
-        if (until > now && forbiddenUntil.size < maxForbidden) {
+      for (const [endUser, held] of forbiddenByEndUser) {
+        if (held.until > now) {
           break;
         }
-        forbiddenUntil.delete(entry);
+        forbiddenByEndUser.delete(endUser);
+      }
+      const endUser = endUserOfKey(key);
+      const held = forbiddenByEndUser.get(endUser) ?? { until: 0, messageIDs: new Map<string, number>() };
+      forbiddenByEndUser.delete(endUser);
+      held.until = now + forbiddenMs;
+      forbiddenByEndUser.set(endUser, held);
+      for (const [entry, until] of held.messageIDs) {
+        if (until > now && held.messageIDs.size < maxForbiddenPerEndUser) {
+          break;
+        }
+        held.messageIDs.delete(entry);
       }
       const entry = `${key}/${messageID}`;
-      forbiddenUntil.delete(entry);
-      forbiddenUntil.set(entry, now + forbiddenMs);
+      held.messageIDs.delete(entry);
+      held.messageIDs.set(entry, held.until);
     },
-    forbidden: (key, messageID) => (forbiddenUntil.get(`${key}/${messageID}`) ?? 0) > performance.now(),
+    forbidden: (key, messageID) => (forbiddenByEndUser.get(endUserOfKey(key))?.messageIDs.get(`${key}/${messageID}`) ?? 0) > performance.now(),
     runningBefore: (note) => [...notes.values()].filter((other) => other.endUser === note.endUser && other.order < note.order).length,
   };
 }

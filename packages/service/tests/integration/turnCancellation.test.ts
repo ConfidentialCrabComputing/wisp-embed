@@ -219,6 +219,23 @@ describe("a Client Tool round stopped in the browser", () => {
     const { rows } = await database.query("SELECT 1 FROM usage_holds WHERE turn_id = $1", [/"turnID":"([^"]+)"/.exec(text)?.[1] ?? randomUUID()]);
     expect(rows).toEqual([]);
   });
+
+  it("keeps the results of a results Turn whose message id was cancelled before it arrived, and closes the round as cancelled", async () => {
+    stack.fake.set({ responder: () => toolCallReply([{ callID: "c1", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
+    await useDocument({ clientTools });
+    const conversationID = randomUUID();
+    const round = await (await turn(conversationID, message("Balance?"))).text();
+    const roundTurnID = /"turnID":"([^"]+)"/.exec(round)?.[1] ?? "";
+    const calls = modelRequests(stack.fake).length;
+    const results = { messageID: randomUUID(), toolResults: { turnID: roundTurnID, results: [{ callID: "c1", outcome: { status: "ok", result: { balance: 42 } } }] } };
+    expect((await cancel(conversationID, results.messageID)).body).toEqual({ state: "notRunning" });
+    const text = await (await turn(conversationID, results)).text();
+    expect([text.includes("turn.started"), text.includes('"reason":"cancelled"')]).toEqual([true, true]);
+    expect(modelRequests(stack.fake).length).toBe(calls);
+    const { entries } = (await read(conversationID)).body;
+    expect(kinds(entries)).toEqual(["endUserMessage", "toolCalls", "toolResults", ["turnFailed", "cancelled", null]]);
+    expect(entries[2]).toMatchObject({ results: [{ callID: "c1", outcome: { status: "ok", result: { balance: 42 } } }] });
+  });
 });
 
 describe("an Assistant that cancels on disconnect", () => {

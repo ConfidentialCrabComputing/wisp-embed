@@ -80,7 +80,7 @@ describe("streamed tool calls", () => {
     expect(drafts.finish(new Map([["broken", { parameters: { type: "object", properties: { a: { $ref: "#/$defs/missing" } } }, timeoutSeconds: 5 }]]))).toEqual([{ callID: "c0", name: "broken", arguments: {}, problem: "invalidArguments", violations: [], timeoutSeconds: 5 }]);
   });
 
-  it("refuse the whole round for a missing, repeated or overlong id, a missing name, another type or more than 16 calls", () => {
+  it("refuse the whole round for a missing, repeated or overlong id, a missing name or another type, and apart for more than 16 calls", () => {
     const invalid = "modelFailed:toolCallsInvalid";
     expect(failureOf(() => finished([[{ index: 0, function: { name: "refund", arguments: "{}" } }]]))).toBe(invalid);
     expect(failureOf(() => finished([[{ index: 0, id: "x", function: { arguments: "{}" } }]]))).toBe(invalid);
@@ -89,7 +89,7 @@ describe("streamed tool calls", () => {
     expect(failureOf(() => finished([[{ index: 0, id: "x", type: "custom", function: { name: "refund" } }]]))).toBe(invalid);
     expect(failureOf(() => finished([[{ index: 0, id: "x", type: "", function: { name: "refund" } }]]))).toBe(invalid);
     expect(failureOf(() => finished([[{ index: 0, id: "x", type: null, function: { name: "refund" } }]]))).toBeUndefined();
-    expect(failureOf(() => finished([[{ index: 16, id: "x", function: { name: "refund" } }]]))).toBe(invalid);
+    expect(failureOf(() => finished([[{ index: 16, id: "x", function: { name: "refund" } }]]))).toBe("modelFailed:tooManyToolCalls");
     expect(failureOf(() => finished([[{ index: 15, id: "x".repeat(256), function: { name: "refund" } }]]))).toBeUndefined();
   });
 

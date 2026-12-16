@@ -105,8 +105,10 @@ describe("a Conversation", () => {
   });
 
   it("reports a failed Turn whose reason a newer service added as a model failure", async () => {
-    const { conversation } = conversationAnswering(() => sse([started, event(2, { kind: "turn.failed", failure: { reason: "brandNew" } })]));
-    expect(await conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "modelFailed" });
+    const { conversation } = conversationAnswering(() => sse([started, event(2, { kind: "turn.failed", failure: { reason: "brandNew", detail: "brandNew" } })]));
+    expect(await conversation.sendMessage("Hello")).toStrictEqual({ status: "failed", reason: "modelFailed" });
+    const other = conversationAnswering(() => sse([started, event(2, { kind: "turn.failed", failure: { reason: "modelUnavailable", detail: "stalled" } })]));
+    expect(await other.conversation.sendMessage("Hello")).toStrictEqual({ status: "failed", reason: "modelUnavailable" });
   });
 
   it("treats broken numbering, a mismatched id, bad JSON or a malformed known event as a protocol error", async () => {

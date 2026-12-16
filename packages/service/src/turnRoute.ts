@@ -46,7 +46,7 @@ const resultFramingBytes = 1024;
 const maxTurnBodyBytes = maxCallsPerRound * (maxToolResultBytes + resultFramingBytes) + maxContextualUpdatesJSONBytes;
 const imageFramingBytes = 64;
 const knowledgeBaseUnavailable: Answer = { result: { content: { kind: "turnFailed", reason: "knowledgeBaseUnavailable" } }, usage: [] };
-const deadlinePassed: Answer = { result: { content: { kind: "turnFailed", reason: "modelFailed" } }, usage: [] };
+const deadlinePassed: Answer = { result: { content: { kind: "turnFailed", reason: "modelFailed", detail: "turnDeadline" } }, usage: [] };
 
 function turnBodyBytes(limits: AssistantLimits): number {
   return maxTurnBodyBytes + limits.imagesPerMessage * (base64Length(limits.imageBytes) + imageFramingBytes);

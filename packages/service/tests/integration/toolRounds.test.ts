@@ -201,13 +201,13 @@ describe("the model's tool calls", () => {
     const handler = vi.fn(() => "ran");
     stack.client.registerTool("getBalance", handler);
     stack.fake.set({ responder: () => toolCallReply([{ callID: "x", name: "getBalance", parts: ['{"currency":"EUR"}'] }], "length") });
-    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
     expect(handler).not.toHaveBeenCalled();
     stack.fake.set({ responder: () => toolCallReply([], "tool_calls", "Calling nothing") });
-    expect(await stack.conversation.sendMessage("Empty round")).toMatchObject({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("Empty round")).toMatchObject({ status: "failed", reason: "modelFailed", detail: "streamIncomplete" });
     const half = JSON.stringify({ currency: "x".repeat(600_000) });
     stack.fake.set({ responder: () => toolCallReply([{ callID: "big", name: "getBalance", parts: [half.slice(0, 300_000), half.slice(300_000)] }], "tool_calls", "y".repeat(500_000)) });
-    expect(await stack.conversation.sendMessage("Too much")).toMatchObject({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("Too much")).toMatchObject({ status: "failed", reason: "modelFailed", detail: "answerTooLong" });
     stack.fake.set({
       responder: (request) => {
         if (request.messages.at(-1)?.role === "tool") {
@@ -220,12 +220,26 @@ describe("the model's tool calls", () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
+  it("fail the whole round before any call reaches the browser for a 17th call or a malformed round, each with its own detail", async () => {
+    const handler = vi.fn(() => "ran");
+    stack.client.registerTool("getBalance", handler);
+    const seventeen = Array.from({ length: 17 }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: ['{"currency":"EUR"}'] }));
+    stack.fake.set({ responder: () => toolCallReply(seventeen, "tool_calls", "Checking") });
+    const events: string[] = [];
+    expect(await stack.conversation.sendMessage("Many", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", detail: "tooManyToolCalls", partialText: "Checking" });
+    stack.fake.set({ responder: () => toolCallReply([{ callID: "same", name: "getBalance", parts: ["{}"] }, { callID: "same", name: "getBalance", parts: ["{}"] }]) });
+    expect(await stack.conversation.sendMessage("Twice", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", detail: "toolCallsInvalid" });
+    expect([handler.mock.calls.length, events.includes("tool.call")]).toEqual([0, false]);
+    const { entries } = await stack.conversation.read();
+    expect(entries.filter((entry) => entry.kind === "turnFailed").map((entry) => entry.kind === "turnFailed" && entry.detail)).toEqual(["tooManyToolCalls", "toolCallsInvalid"]);
+  });
+
   it("fail the Turn, leaving no round open, when they come while tools are forbidden or the Assistant has none", async () => {
     stack.fake.set({ responder: () => toolCallReply([{ callID: "loop", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
     stack.client.registerTool("getBalance", () => 1);
-    expect(await stack.conversation.sendMessage("Loop")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("Loop")).toEqual({ status: "failed", reason: "modelFailed", detail: "tooManyToolCalls" });
     await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument() });
-    expect(await stack.conversation.sendMessage("No tools")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("No tools")).toEqual({ status: "failed", reason: "modelFailed", detail: "toolCallsInvalid" });
     expect(requestBodies(stack.fake).at(-1)?.tools).toBeUndefined();
     stack.fake.set({ responder: () => textReply("Back") });
     expect(await stack.conversation.sendMessage("Hello")).toEqual({ status: "completed", text: "Back" });

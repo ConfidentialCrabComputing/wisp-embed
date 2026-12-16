@@ -82,7 +82,10 @@ export function createCallDrafts(): CallDrafts {
     add: (deltas) => {
       let added = 0;
       for (const delta of deltas) {
-        if (delta.index >= maxCallsPerRound || (delta.type ?? "function") !== "function") {
+        if (delta.index >= maxCallsPerRound) {
+          throw new TurnFailure("modelFailed", "tooManyToolCalls");
+        }
+        if ((delta.type ?? "function") !== "function") {
           throw invalidRound();
         }
         const draft = drafts.get(delta.index) ?? { callID: "", name: "", argumentsText: "" };

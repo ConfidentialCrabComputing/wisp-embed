@@ -1,13 +1,13 @@
 import { readSSE } from "@usewisp/embed-protocol/sse";
 import { knownKinds, sequencedEventSchema, turnEventSchema } from "@usewisp/embed-protocol/turn";
-import type { LimitScope, StartedTurn, StreamFailureReason, ToolCall, ToolResult, TurnEvent } from "@usewisp/embed-protocol/turn";
+import type { LimitScope, ModelFailureDetail, StartedTurn, StreamFailureReason, ToolCall, ToolResult, TurnEvent } from "@usewisp/embed-protocol/turn";
 import { parseJSON } from "./channelService.js";
 import { failureFromError, RequestFailed } from "./transport.js";
 import type { LocalFailureReason } from "./transport.js";
 
 export type TurnOutcome =
   | { status: "completed"; text: string }
-  | { status: "failed"; reason: StreamFailureReason | LocalFailureReason; httpStatus?: number; code?: string; retryAt?: string; partialText?: string }
+  | { status: "failed"; reason: StreamFailureReason | LocalFailureReason; detail?: ModelFailureDetail; httpStatus?: number; code?: string; retryAt?: string; partialText?: string }
   | { status: "limit"; scope: LimitScope; retryAt: string };
 
 export type TurnEnd = TurnOutcome | { status: "toolResultsRequired"; turnID: string; calls: ToolCall[]; recovered?: true };
@@ -118,6 +118,9 @@ export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((even
       }
       if (event.data.kind === "turn.failed") {
         const failed: TurnOutcome = { status: "failed", reason: event.data.failure.reason };
+        if (failed.reason === "modelFailed" && event.data.failure.detail) {
+          failed.detail = event.data.failure.detail;
+        }
         if (text !== "") {
           failed.partialText = text;
         }

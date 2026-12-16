@@ -16,6 +16,13 @@ describe("conversation contract", () => {
     expect(conversationRecordSchema.safeParse({ conversationID: "c", title: null, createdAt: "x", lastMessageAt: null, runningMessageID: null, entries: [] }).success).toBe(true);
   });
 
+  it("reads the detail of a failed Turn, and an old entry or an unknown detail as the reason alone", () => {
+    const base = { sequence: 1, turnID: "t", createdAt: "2026-11-17T12:00:00.000Z", kind: "turnFailed", reason: "modelFailed" };
+    expect(entrySchema.parse({ ...base, detail: "stalled", partialText: "Half" })).toEqual({ ...base, detail: "stalled", partialText: "Half" });
+    expect(entrySchema.parse({ ...base, detail: "brandNew" })).toEqual(base);
+    expect(entrySchema.parse(base)).toEqual(base);
+  });
+
   it("skips entries of a kind it does not know, and still refuses a malformed known one", () => {
     const base = { sequence: 1, turnID: "t", createdAt: "2026-11-17T12:00:00.000Z" };
     const record = { conversationID: "c", title: null, createdAt: "x", lastMessageAt: null, runningMessageID: null };

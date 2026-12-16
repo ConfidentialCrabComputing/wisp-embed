@@ -2,7 +2,7 @@ import type { DocumentDescription } from "@usewisp/embed-protocol/document";
 import type { ConversationRecord, Entry } from "@usewisp/embed-protocol/conversation";
 import type { SentChain, Session } from "./conversationTypes.js";
 import type { ToolOutcome } from "@usewisp/embed-protocol/toolResult";
-import type { ToolCall, ToolResult } from "@usewisp/embed-protocol/turn";
+import type { ModelFailureDetail, ToolCall, ToolResult } from "@usewisp/embed-protocol/turn";
 
 export interface MessageImage {
   mediaType: string;
@@ -19,7 +19,7 @@ export interface ToolCard {
   outcome?: ToolOutcome;
 }
 
-interface Stamp {
+export interface Stamp {
   key: string;
   turnID?: string;
   messageID?: string;
@@ -28,10 +28,18 @@ interface Stamp {
 
 export type Message =
   | (Stamp & { role: "user"; text: string; images: MessageImage[]; documents: DocumentDescription[] })
-  | (Stamp & { role: "assistant"; text: string; failure?: string })
+  | (Stamp & { role: "assistant"; text: string; failure?: string; failureDetail?: ModelFailureDetail })
   | (Stamp & { role: "tools"; text: string; calls: ToolCard[]; outstanding: boolean });
 
 export type ToolsMessage = Extract<Message, { role: "tools" }>;
+
+export function failedAnswer(stamp: Stamp, text: string, failure: string, detail: ModelFailureDetail | undefined): Message {
+  const message: Message = { ...stamp, role: "assistant", text, failure };
+  if (failure === "modelFailed" && detail) {
+    message.failureDetail = detail;
+  }
+  return message;
+}
 
 export function answerKey(messageKey: string): string {
   return `${messageKey}:answer`;
@@ -82,7 +90,7 @@ function messageOf(entry: Entry, aliases: ReadonlyMap<string, string>): Message 
     return { ...stampOf(entry, answerKey(messageKey(entry, aliases, `turn:${entry.turnID}`))), role: "assistant", text: entry.text };
   }
   if (entry.kind === "turnFailed") {
-    return { ...stampOf(entry, answerKey(messageKey(entry, aliases, `turn:${entry.turnID}`))), role: "assistant", text: entry.partialText ?? "", failure: entry.reason };
+    return failedAnswer(stampOf(entry, answerKey(messageKey(entry, aliases, `turn:${entry.turnID}`))), entry.partialText ?? "", entry.reason, entry.detail);
   }
   if (entry.kind === "toolCalls") {
     return { ...stampOf(entry, callsKey(entry.turnID)), role: "tools", text: entry.text, calls: cardsOf(entry.calls), outstanding: entry.outstanding };

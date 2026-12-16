@@ -84,6 +84,7 @@ export function startedState(contextualUpdates: string[]): ConversationState {
 export function deliver(state: ConversationState, draft: TurnDraft): Delivery {
   const pending = [...state.pending];
   const ready = outgoingTurn(state, { ...draft, messageID: crypto.randomUUID() }, pending);
+  const pendingCount = pending.length;
   let ended: () => void = () => undefined;
   if (ready.createsConversation) {
     state.creating = new Promise<void>((resolve) => {
@@ -92,7 +93,7 @@ export function deliver(state: ConversationState, draft: TurnDraft): Delivery {
   }
   const stored = () => {
     state.needsCreation = false;
-    state.pending.splice(0, pending.length);
+    state.pending.splice(0, pendingCount);
     state.creatingTurn?.settle();
     ended();
   };

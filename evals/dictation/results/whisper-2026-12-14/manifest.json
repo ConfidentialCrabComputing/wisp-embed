@@ -1,0 +1,22 @@
+{
+  "label": "whisper-2026-12-14",
+  "createdAt": "2026-12-14T10:32:01.548Z",
+  "client": "proxy",
+  "model": "whisper",
+  "endpoint": "https://366d10efa0f7d2af57676742b79af3c069d730c9.dstack-pha-prod9.phala.network",
+  "headerNames": [
+    "X-Wisp-Proxy-Auth"
+  ],
+  "location": "phala-prod9",
+  "routeVersion": "wisp-proxy-v1.0.42",
+  "timeoutMs": 30000,
+  "accuracyAttempts": 3,
+  "reps": 3,
+  "latencyRuns": 10,
+  "datasetHash": "80fcfce2f9bc42c3313fe51c54891dfa6c84760bc144f95be3930a72bc92ea83",
+  "normalizationVersion": 1,
+  "preregistrationHash": "d7641804ab7da2dbdbe5d059c2d7201efd001f42ca414ca84d44990e4b28dd24",
+  "synthetic": true,
+  "gitCommit": "1945fd9cc2f30d22584b13695133994ae532ac1a",
+  "harnessHash": "e4d1b1598f7fa70b943b56486434fb2279ac40a242e671b9c04ab113b3b0d565"
+}

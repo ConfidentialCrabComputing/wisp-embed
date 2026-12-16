@@ -17,7 +17,7 @@ An Assistant is one configured assistant of your product. It holds everything th
 | [Limits](usage-and-limits.md) | Tokens per End User per day, Turns at once, image size and count |
 | [Retention](conversations.md#retention) | How long a Conversation is kept after its last message |
 | [Allowed origins](#allowed-origins) | The sites that may use this Assistant |
-| [Dictation](dictation.md) | On or off |
+| [Dictation](dictation.md) | On or off, and realtime dictation on or off |
 
 ## Create an Assistant
 
@@ -117,7 +117,7 @@ To change a prompt: change the staging Assistant, try it, then make the same cha
 | What changed | When it applies |
 |---|---|
 | Prompt, model, Client Tools | From the next Turn, in running Conversations too |
-| Allowed origins, dictation | From the next request of the browser |
+| Allowed origins, dictation, realtime dictation | From the next request of the browser. Turning dictation or realtime dictation off also ends the running realtime dictations of the Assistant |
 | Retention | Within about a minute, for existing Conversations too |
 | Limits | From the next Turn |
 

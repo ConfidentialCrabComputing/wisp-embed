@@ -1,0 +1,83 @@
+{
+  "caps": {
+    "promptVariablesBytes": 8192,
+    "externalIDCharacters": 256,
+    "overCapStatuses": {
+      "promptVariables": 400,
+      "endUserID": 400,
+      "usageGroupID": 400
+    }
+  },
+  "cases": [
+    {
+      "name": "longest",
+      "endUserIDCharacters": 256,
+      "endUserIDJSONBytes": 1538,
+      "usageGroupIDJSONBytes": 1538,
+      "promptVariablesBytes": 8192,
+      "sizes": {
+        "tokenBytes": 15338,
+        "innerRequestBytes": 22042,
+        "paddedBytes": 32768,
+        "frameBytes": 32788
+      },
+      "sealedFrameBytes": 32788,
+      "httpBodyBytes": [
+        32788
+      ],
+      "outerStatuses": [
+        200
+      ],
+      "startStatus": 200,
+      "chunkStatus": 204
+    },
+    {
+      "name": "short",
+      "endUserIDCharacters": 13,
+      "endUserIDJSONBytes": 15,
+      "usageGroupIDJSONBytes": 0,
+      "promptVariablesBytes": 14,
+      "sizes": {
+        "tokenBytes": 331,
+        "innerRequestBytes": 7035,
+        "paddedBytes": 8192,
+        "frameBytes": 8212
+      },
+      "sealedFrameBytes": 8212,
+      "httpBodyBytes": [
+        8212
+      ],
+      "outerStatuses": [
+        200
+      ],
+      "startStatus": 200,
+      "chunkStatus": 204
+    }
+  ],
+  "bandwidth": {
+    "longest": {
+      "chunksPerSecond": 5,
+      "bytesPerSecond": 163940,
+      "bitsPerSecond": 1311520,
+      "audioBytesPerSecond": 32000,
+      "overheadRatio": 5.123125,
+      "catchUpInFlight": 16,
+      "inFlightBytes": 524608
+    },
+    "short": {
+      "chunksPerSecond": 5,
+      "bytesPerSecond": 41060,
+      "bitsPerSecond": 328480,
+      "audioBytesPerSecond": 32000,
+      "overheadRatio": 1.283125,
+      "catchUpInFlight": 16,
+      "inFlightBytes": 131392
+    }
+  },
+  "smallUploadBytes": 65536,
+  "smallUploadBytesInCode": 65536,
+  "underSmallUpload": true,
+  "matchesSDK": true,
+  "accepted": true,
+  "verdict": "pass"
+}

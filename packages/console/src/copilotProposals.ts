@@ -128,7 +128,7 @@ export function proposedDocument(
   if (typeof args.dictation === "boolean") {
     dictation = args.dictation;
   }
-  return {
+  const document: AssistantDocument = {
     name: text(args, "name")?.trim() ?? base.name,
     prompt: { template, variables: promptVariables(template) },
     model: text(args, "model") ?? base.model,
@@ -138,6 +138,17 @@ export function proposedDocument(
     allowedOrigins: texts(args, "allowedOrigins") ?? base.allowedOrigins,
     dictation,
   };
+  let realtimeDictation = dictation && base.realtimeDictation === true;
+  if (
+    typeof args.realtimeDictation === "boolean" &&
+    args.realtimeDictation !== (base.realtimeDictation === true)
+  ) {
+    realtimeDictation = args.realtimeDictation;
+  }
+  if (realtimeDictation) {
+    document.realtimeDictation = true;
+  }
+  return document;
 }
 
 function toolsSummary(clientTools: ClientTool[]): string {
@@ -215,6 +226,7 @@ function fieldsOf(
     "Allowed origins": listed(document.allowedOrigins),
     "Client Tools": visibleText(toolsSummary(document.clientTools)),
     Dictation: onOff(document.dictation),
+    "Realtime dictation": onOff(document.realtimeDictation === true),
   };
   const draft = toDraft(document);
   for (const name of limitNames) {

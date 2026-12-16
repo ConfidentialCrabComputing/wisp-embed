@@ -2,6 +2,7 @@ import { defaultOrganizationRequestAttempts } from "../../src/organizationReques
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { unusedRealtime } from "../helpers/routes.js";
 import { createApp } from "../../src/app.js";
 import { loadCatalogue } from "../../src/catalogue.js";
 import { createPool, requestPoolOptions } from "../../src/database.js";
@@ -94,6 +95,7 @@ describe("the inner request", () => {
       passkeys: undefined,
       organizationRequestAttempts: defaultOrganizationRequestAttempts,
       log: () => undefined,
+      realtime: unusedRealtime(),
     });
     harness = await startHarness({ inner: app });
     try {

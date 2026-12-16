@@ -1,3 +1,8 @@
+import { createLedgerConnections } from "./ledgerConnections.js";
+import { createRealtimeDictations } from "./realtimeDictations.js";
+import { createLedgerCorrections } from "./realtimeLedger.js";
+import { createRealtimeMemory, machineMemory } from "./realtimeMemory.js";
+import { createStartLimits, defaultStartRates } from "./realtimeStartLimits.js";
 import { serve } from "@hono/node-server";
 import type { AddressInfo } from "node:net";
 import { verifierPurpose } from "./apiKeys.js";
@@ -20,6 +25,8 @@ import { startProxyAttestation } from "./proxyAttestation.js";
 import type { ProxyAttestation } from "./proxyAttestation.js";
 import { dstackQuoteSource } from "./quoteSource.js";
 import type { QuoteSource } from "./quoteSource.js";
+import type { DocumentReader } from "./documentChild.js";
+import { machineReadingConcurrency } from "./documentQueue.js";
 import { startRetentionSweeps, sweepPoolOptions } from "./retentionSweep.js";
 import { createKeyring, deriveKey, resolveRootKey } from "./rootKey.js";
 import { copilotEndUserPurpose } from "./copilotRoutes.js";
@@ -30,27 +37,30 @@ import { createMemberAuthSettings } from "./memberTokens.js";
 
 function startProxyAttestationUnlessOff(config: ServiceConfig, log: ServiceLogSink): ProxyAttestation {
   if (config.proxyAttestation === "off") {
-    return { firstCycle: Promise.resolve(), assertProxyAttested: () => undefined, stop: () => undefined };
+    return { firstCycle: Promise.resolve(), assertProxyAttested: () => undefined, liveStreamTrusted: () => true, stop: () => undefined };
   }
   return startProxyAttestation(config.proxyURL, config.proxyAttestation, log);
 }
 
+const ledgerPoolSize = 4;
+
 export interface RunningService {
   url: string;
+  documentReaders: number;
   close: () => Promise<void>;
 }
 
 /*
  * Starts the service behind its encrypted channel: the application router is
  * private and only the handshake and tunnel routes listen, so the router logs
- * nothing and every log record is the channel's own, the retention sweep's or
- * the proxy attestation's.
+ * nothing and every log record is the channel's own, the retention sweep's,
+ * the proxy attestation's or the realtime ledger corrections'.
  * Tests pass their own quote source; everywhere else dstack produces quotes.
  * The first check of wisp-proxy's attestation is awaited, within its
  * timeout, before listening; the service listens whatever its outcome, and
  * model calls fail until the gate opens.
  */
-export async function startService(config: ServiceConfig, log: ServiceLogSink = stderrSink, options: { quoteSource?: QuoteSource; onInnerRequest?: (request: Request) => void } = {}): Promise<RunningService> {
+export async function startService(config: ServiceConfig, log: ServiceLogSink = stderrSink, options: { quoteSource?: QuoteSource; onInnerRequest?: (request: Request) => void; readDocument?: DocumentReader } = {}): Promise<RunningService> {
   const catalogue = loadCatalogue(config.modelCataloguePath);
   const rootKey = await resolveRootKey(config.rootKey);
   const keyring = createKeyring(rootKey);
@@ -75,6 +85,18 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
   const embedder = new OnnxEmbedder(config.embeddingModelDirectory);
   const knowledgeIndexer = startKnowledgeIndexer(indexerPool, keyring, isolatedProcessor(config.embeddingModelDirectory), log);
   const knowledgeRetriever = createKnowledgeRetriever(createKnowledgeCache(knowledgePool, keyring, embedder.model, config.knowledgeCacheBytes), embedder, config.knowledgeMinScore);
+  const proxy = { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, authorization: `Bearer ${config.proxyServiceCredential}`, cacheKeySecret: deriveKey(rootKey, cacheKeyPurpose), assertProxyAttested: proxyAttestation.assertProxyAttested };
+  const ledgerConnections = createLedgerConnections(config.databaseURL, ledgerPoolSize);
+  const startLimits = createStartLimits(defaultStartRates);
+  const realtime = createRealtimeDictations({
+    proxy: { ...proxy, liveStreamTrusted: proxyAttestation.liveStreamTrusted },
+    model: config.realtimeTranscription,
+    ledger: ledgerConnections,
+    corrections: createLedgerCorrections(ledgerConnections, log),
+    memory: (onEvict) => createRealtimeMemory(machineMemory(), onEvict),
+    takeStart: startLimits.take,
+  });
+  const documentReaders = machineReadingConcurrency();
   const innerApp = createApp({
     pool,
     verifierKey: deriveKey(rootKey, verifierPurpose),
@@ -91,8 +113,11 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     memberAuth: config.memberAuth && createMemberAuthSettings(config.memberAuth, deriveKey(rootKey, organizationBindingPurpose)),
     passkeys: config.passkeys && { ...config.passkeys, bindingKey: deriveKey(rootKey, enrollmentBindingPurpose) },
     copilot: config.copilot && { ...config.copilot, endUserKey: deriveKey(rootKey, copilotEndUserPurpose) },
-    proxy: { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, authorization: `Bearer ${config.proxyServiceCredential}`, cacheKeySecret: deriveKey(rootKey, cacheKeyPurpose), assertProxyAttested: proxyAttestation.assertProxyAttested },
+    proxy,
+    realtime,
     organizationRequestAttempts: config.organizationRequestAttempts,
+    readDocument: options.readDocument,
+    readingConcurrency: documentReaders,
   });
   const routes = createChannelRoutes(innerApp, { quoteSource: options.quoteSource ?? dstackQuoteSource(config.dstackEndpoint), log, onInnerRequest: options.onInnerRequest, limits: config.channelLimits });
   const server = serve({ fetch: routes.fetch, hostname: config.host, port: config.port });
@@ -103,6 +128,8 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     });
   } catch {
     proxyAttestation.stop();
+    await realtime.close();
+    await ledgerConnections.close();
     await knowledgeIndexer.stop();
     await indexerPool.end();
     await knowledgePool.end();
@@ -114,7 +141,9 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
   const sweeps = startRetentionSweeps(sweepPool, keyring, config.retentionSweepMs, log);
   return {
     url: `http://${config.host}:${address.port}`,
+    documentReaders,
     close: async () => {
+      await realtime.close();
       proxyAttestation.stop();
       const sweepsStopped = sweeps.stop();
       await new Promise<void>((resolve) => {
@@ -129,6 +158,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
       await indexerPool.end();
       await knowledgePool.end();
       await sweepPool.end();
+      await ledgerConnections.close();
       await pool.end();
     },
   };

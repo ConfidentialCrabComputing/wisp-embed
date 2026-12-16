@@ -6,7 +6,7 @@ coverage/
 evals/dictation/recorder/.work/
 .vitest-attachments/
 __screenshots__/
-packages/service/models/
+packages/service/models
 dist/
 .vercel/
 packages/docs/build/

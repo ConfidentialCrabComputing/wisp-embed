@@ -7,6 +7,7 @@ export interface TokenKeeper {
   usable: () => Promise<string | undefined>;
   afterExpired: (rejected: string) => Promise<string | undefined>;
   generation: () => number;
+  failure: () => unknown;
   close: () => void;
 }
 
@@ -20,8 +21,9 @@ const renewBeforeMs = 2 * 60 * 1000;
  * background tabs. Concurrent callers share one call to getSessionToken, and
  * a tokenExpired answer only drops the token if it is still the current one.
  * Each token received counts one more generation, so a channel verified
- * before it is not used after it; a failed renewal counts none. Once closed
- * it asks for no token at all.
+ * before it is not used after it; a failed renewal counts none, and keeps
+ * what getSessionToken threw, or the schema error of what it returned, until
+ * the next renewal. Once closed it asks for no token at all.
  */
 export function createTokenKeeper(getSessionToken: GetSessionToken): TokenKeeper {
   let current: { token: string; renewAt: number } | undefined;
@@ -29,10 +31,12 @@ export function createTokenKeeper(getSessionToken: GetSessionToken): TokenKeeper
   let timer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   let generation = 0;
+  let failure: unknown;
 
   const renew = async (): Promise<string | undefined> => {
     try {
       const fresh = sessionTokenSchema.parse(await getSessionToken());
+      failure = undefined;
       const renewAt = Date.now() + fresh.expiresIn * 1000 - renewBeforeMs;
       if (renewAt <= Date.now()) {
         current = undefined;
@@ -45,7 +49,8 @@ export function createTokenKeeper(getSessionToken: GetSessionToken): TokenKeeper
         timer = setTimeout(() => void fetchToken(), renewAt - Date.now());
       }
       return fresh.token;
-    } catch {
+    } catch (error) {
+      failure = error;
       current = undefined;
       return undefined;
     }
@@ -77,6 +82,7 @@ export function createTokenKeeper(getSessionToken: GetSessionToken): TokenKeeper
       return usable();
     },
     generation: () => generation,
+    failure: () => failure,
     close: () => {
       closed = true;
       clearTimeout(timer);

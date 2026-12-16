@@ -7,7 +7,7 @@ import type { LocalFailureReason } from "./transport.js";
 
 export type TurnOutcome =
   | { status: "completed"; text: string }
-  | { status: "failed"; reason: StreamFailureReason | LocalFailureReason; httpStatus?: number; code?: string; retryAt?: string; partialText?: string }
+  | { status: "failed"; reason: StreamFailureReason | LocalFailureReason; httpStatus?: number; code?: string; retryAt?: string; partialText?: string; cause?: unknown }
   | { status: "limit"; scope: LimitScope; retryAt: string };
 
 export type TurnEnd = TurnOutcome | { status: "toolResultsRequired"; turnID: string; calls: ToolCall[]; recovered?: true };
@@ -30,6 +30,9 @@ export function failedOutcome(failure: RequestFailed): TurnOutcome {
   }
   if (failure.retryAt !== undefined) {
     outcome.retryAt = failure.retryAt;
+  }
+  if (failure.cause !== undefined) {
+    outcome.cause = failure.cause;
   }
   return outcome;
 }

@@ -1,4 +1,4 @@
-import { resultBytesPerCall, serializeToolOutcome, toolResultCutNote } from "@usewisp/embed-protocol/toolResult";
+import { cutNote, resultBytesPerCall, serializeToolOutcome } from "@usewisp/embed-protocol/toolResult";
 import type { ToolOutcome } from "@usewisp/embed-protocol/toolResult";
 import type { AssistantDocument } from "./assistantDocument.js";
 import { estimatedTokens, fittingHistoryStart, imageWeight, nextHistoryStart } from "./contextWindow.js";
@@ -116,7 +116,7 @@ function modelVisibleOutcome(outcome: ToolOutcome, maxBytes: number): ToolOutcom
 function toolContent(time: string, outcome: ToolOutcome, maxBytes: number): string {
   const parts = [timeMarker(time), frameThirdParty(serializeToolOutcome(modelVisibleOutcome(outcome, maxBytes)))];
   if (outcome.note) {
-    parts.push(toolResultCutNote.replace("32 KB", `${Math.floor(maxBytes / 1024)} KB`));
+    parts.push(cutNote(maxBytes));
   }
   return parts.join("\n");
 }

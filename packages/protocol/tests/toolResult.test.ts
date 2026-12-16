@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boundedToolOutcome, jsonObjectSchema, maxToolResultBytes, resultBytesPerCall, serializeToolOutcome, toolOutcomeSchema, toolResultCutNote } from "../src/toolResult.js";
+import { boundedToolOutcome, cutNote, jsonObjectSchema, maxToolResultBytes, resultBytesPerCall, serializeToolOutcome, toolOutcomeSchema, toolResultCutNote } from "../src/toolResult.js";
 import type { ToolOutcome } from "../src/toolResult.js";
 
 const strictUTF8 = new TextDecoder("utf-8", { fatal: true });
@@ -27,6 +27,10 @@ describe("the share of one result in a round", () => {
     const cut = serializeToolOutcome(outcome, resultBytesPerCall(64));
     expect([bytes(cut) <= 8_192, bytes(cut) > 8_100, (JSON.parse(cut) as { note: string }).note]).toEqual([true, true, toolResultCutNote]);
     expect(serializeToolOutcome(boundedToolOutcome(outcome, 8_192), 8_192)).toBe(cut);
+  });
+
+  it("gives the model a cut note that names the share, which is the stored note at 32 KB", () => {
+    expect([cutNote(maxToolResultBytes), cutNote(resultBytesPerCall(37)), cutNote(resultBytesPerCall(64))]).toEqual([toolResultCutNote, toolResultCutNote.replace("32 KB", "13 KB"), toolResultCutNote.replace("32 KB", "8 KB")]);
   });
 });
 

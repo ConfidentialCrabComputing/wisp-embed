@@ -101,7 +101,7 @@ From `@usewisp/embed-react/useConversation`, inside the provider.
 | `readImage(sequence, position)` | Reads one stored image |
 | `endSession()` | Closes the open Conversation in the page. It stays stored |
 | `getID()` | The open Conversation's ID, or an empty string |
-| `startSideConversation({ contextualUpdates? })` | Starts another Conversation on the same connection and resolves with it. The open session, `messages` and the callbacks do not change. See [Side Conversations](#side-conversations) |
+| `startSideConversation({ contextualUpdates? })` | Starts another Conversation on the same connection and resolves with it. The open session, `messages`, `onMessage` and `onError` do not see it. See [Side Conversations](#side-conversations) |
 
 Start a session before the first send: `sendUserMessage`, `sendContextualUpdate` and `prepareDocument` throw without one.
 
@@ -115,9 +115,9 @@ It resolves with the [JavaScript SDK](javascript-sdk.md#the-client)'s `Conversat
 - `status` and `onStatusChange` follow the shared connection, so a side Turn that meets a [limit](usage-and-limits.md) or an unavailable service changes them too.
 - Its Turns count toward the End User's usage and concurrent-Turn limits like any other Turn.
 - It runs the provider's [Client Tools](client-tools.md). A handler cannot tell a side Turn from a Turn of the open Conversation.
-- When the provider opens a new connection (remount, or a different `serviceURL`, `assistantID` or `fetch`), the side Conversation stops: `sendMessage` resolves a failed outcome with `aborted`. Start a new one.
+- When the provider opens a new connection (remount, or a different `serviceURL`, `assistantID`, `fetch` or `verification`), the side Conversation stops: `sendMessage` resolves a failed outcome with `aborted`. Start a new one.
 
-The first upload or message stores the side Conversation like any other. Delete it when you no longer need it:
+The first upload or message stores the side Conversation like any other. Delete it when its Turn completes: the service and the page then forget it. A side Conversation that you do not delete stays in the End User's history until the Assistant's retention removes it. `deleteConversation` is an action of the provider: when it fails, it sets `status` to `error` and calls `onError`.
 
 ```tsx
 export function useSideReading() {
@@ -125,15 +125,12 @@ export function useSideReading() {
   return async (file: File): Promise<string> => {
     const side = await startSideConversation();
     const document = await side.prepareDocument(file, file.name);
-    try {
-      const outcome = await side.sendMessage("List the amounts in this document.", { documents: [document] });
-      if (outcome.status !== "completed") {
-        throw new Error(`The Turn ended ${outcome.status}`);
-      }
-      return outcome.text;
-    } finally {
-      await deleteConversation(side.conversationID);
+    const outcome = await side.sendMessage("List the amounts in this document.", { documents: [document] });
+    if (outcome.status !== "completed") {
+      throw new Error(`The Turn ended ${outcome.status}`);
     }
+    await deleteConversation(side.conversationID);
+    return outcome.text;
   };
 }
 ```

@@ -18,7 +18,7 @@ const detailLabels: Record<string, string> = {
   outputTokenLimit:
     "The answer reached the model's length limit. Ask for a shorter answer.",
   tooManyToolCalls:
-    "This needed too many actions at once. Split it into smaller steps.",
+    "This needed too many tool actions. Split it into smaller steps.",
   answerTooLong: "The answer was too long. Ask for a shorter answer.",
 };
 

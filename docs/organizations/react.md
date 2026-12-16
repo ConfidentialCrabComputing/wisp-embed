@@ -111,7 +111,7 @@ Each item of `messages` has a stable `key` and a `role`:
 | `role` | Fields | What it is |
 |---|---|---|
 | `"user"` | `text`, `images`, `documents` | A message of the End User. `documents` holds the description of each attached document |
-| `"assistant"` | `text`, `failure?`, `failureDetail?` | An answer. A failed Turn keeps the text streamed before the failure, with `failure` set to its reason and, for `modelFailed`, `failureDetail` set to [its detail](statuses-and-errors.md#why-the-model-failed) |
+| `"assistant"` | `text`, `failure?` | An answer. A failed Turn keeps the text streamed before the failure, with `failure` set to its reason |
 | `"tools"` | `text`, `calls`, `outstanding` | A round of Client Tool calls, with each call's name, arguments and outcome. See [Client Tools](client-tools.md#show-the-calls) |
 
 While an answer streams, show `reply` after the messages. When it ends, the answer is in `messages` and `reply` is empty.
@@ -121,7 +121,7 @@ While an answer streams, show `reply` after the messages. When it ends, the answ
 | Outcome | Meaning |
 |---|---|
 | `{ status: "completed", text }` | The answer |
-| `{ status: "failed", reason, detail?, partialText? }` | The Turn failed. See [the reasons](statuses-and-errors.md#when-a-turn-fails) and [the details](statuses-and-errors.md#why-the-model-failed) |
+| `{ status: "failed", reason, partialText? }` | The Turn failed. See [the reasons](statuses-and-errors.md#when-a-turn-fails) |
 | `{ status: "limit", scope, retryAt }` | A [limit](usage-and-limits.md) was reached |
 
 ## Render replies safely

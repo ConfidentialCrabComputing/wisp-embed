@@ -87,7 +87,7 @@ From `@usewisp/embed-react/useConversation`, inside the provider.
 | `isReplying` | `true` from a send until its answer ends |
 | `status`, `retryAt`, `message` | See [Statuses and errors](statuses-and-errors.md) |
 | `conversationID` | The open Conversation, or `undefined` |
-| `capabilities` | What this Assistant accepts: message size, [images](images.md), [documents](documents.md), [dictation](dictation.md) |
+| `capabilities` | What this Assistant accepts: message size, [images](images.md), [documents](documents.md), [dictation](dictation.md), and realtime dictation with its languages (`realtimeDictation`, `realtimeLanguages`) |
 
 | Action | What it does |
 |---|---|

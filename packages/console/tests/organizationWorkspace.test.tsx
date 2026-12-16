@@ -242,6 +242,42 @@ describe("the Organization workspace", () => {
     ]);
   });
 
+  it("offers realtime dictation only with dictation on, says what it opts into, and saves it", async () => {
+    const client = service([assistant({ document: { ...document, dictation: false } })]);
+    renderWith(client);
+    fireEvent.click(await screen.findByText("Support"));
+    expect(screen.queryByLabelText("Realtime dictation")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Enable dictation"));
+    expect(
+      screen.getByText(
+        "Shows the text while the End User speaks, in English, Russian, German, French, Spanish, and Japanese. Audio goes through Tinfoil's router, which wisp-proxy attests, to a model enclave that wisp-proxy does not attest. Once the service accepts a realtime dictation, it does not fall back to a clip.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Realtime dictation"));
+    fireEvent.click(screen.getByLabelText("Enable dictation"));
+    fireEvent.click(screen.getByLabelText("Enable dictation"));
+    const realtime = screen.getByLabelText("Realtime dictation") as HTMLInputElement;
+    expect(realtime.checked).toBe(false);
+    expect(window.document.getElementById(realtime.getAttribute("aria-describedby") ?? "")?.textContent).toContain("does not attest");
+    fireEvent.click(realtime);
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await screen.findByText(
+      "Saved Support. The next Turn uses this configuration.",
+    );
+    expect(writes(client, "PUT").map((request) => request.body)).toEqual([
+      { ...document, dictation: true, realtimeDictation: true },
+    ]);
+  });
+
+  it("keeps the saved realtime dictation when dictation is unchecked and checked again", async () => {
+    const client = service([assistant({ document: { ...document, dictation: true, realtimeDictation: true } })]);
+    renderWith(client);
+    fireEvent.click(await screen.findByText("Support"));
+    fireEvent.click(screen.getByLabelText("Enable dictation"));
+    fireEvent.click(screen.getByLabelText("Enable dictation"));
+    expect((screen.getByLabelText("Realtime dictation") as HTMLInputElement).checked).toBe(true);
+  });
+
   it("still says why nothing was saved when the newer version cannot be read", async () => {
     const client = service([assistant()], (request) => {
       if (request.method === "PUT") {

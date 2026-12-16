@@ -22,6 +22,7 @@
     "./document": "./src/document.ts",
     "./capabilities": "./src/capabilities.ts",
     "./dictation": "./src/dictation.ts",
+    "./realtimeDictation": "./src/realtimeDictation.ts",
     "./imageHeader": "./src/imageHeader.ts",
     "./channelConstants": "./src/channelConstants.ts",
     "./channelBytes": "./src/channelBytes.ts",
@@ -95,6 +96,10 @@
       "./dictation": {
         "types": "./dist/dictation.d.ts",
         "default": "./dist/dictation.js"
+      },
+      "./realtimeDictation": {
+        "types": "./dist/realtimeDictation.d.ts",
+        "default": "./dist/realtimeDictation.js"
       },
       "./imageHeader": {
         "types": "./dist/imageHeader.d.ts",
@@ -180,6 +185,9 @@
         ],
         "dictation": [
           "dist/dictation.d.ts"
+        ],
+        "realtimeDictation": [
+          "dist/realtimeDictation.d.ts"
         ],
         "imageHeader": [
           "dist/imageHeader.d.ts"

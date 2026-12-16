@@ -159,9 +159,10 @@ export function OperatorUsageScreen({ api }: { api: OperatorAPI }) {
       </div>
       <p className="helper-text">
         Tokens and dictation counted by the service per Organization, Assistant
-        and model. A record is one model call or one dictation; an estimated
-        record is a call that ended without a usage report, whose tokens the
-        service estimated.
+        and model. A record is one model call, one clip dictation, or the part
+        of a realtime dictation in one clock hour; an estimated record is a
+        call that ended without a usage report, whose tokens the service
+        estimated.
       </p>
       {namesMissing && (
         <p className="error" role="alert">

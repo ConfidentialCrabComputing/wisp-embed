@@ -68,6 +68,7 @@ function draft(overrides: Partial<AssistantDocument>): AssistantDocument {
     retentionMinutes: 60,
     allowedOrigins: [],
     dictation: false,
+    realtimeDictation: false,
     clientTools: [],
     ...overrides,
   };

@@ -1,5 +1,4 @@
 import { normalize, referenceVariants, units } from "./normalization.js";
-import type { ClipLanguage } from "./normalization.js";
 
 export interface ClipScore {
   normalizedReference: string;
@@ -26,7 +25,7 @@ export function editDistance(reference: string[], hypothesis: string[]): number 
   return previous[hypothesis.length] ?? 0;
 }
 
-export function scoreClip(reference: string, hypothesis: string, language: ClipLanguage): ClipScore {
+export function scoreClip(reference: string, hypothesis: string, language: string): ClipScore {
   const normalizedHypothesis = normalize(hypothesis, language);
   const hypothesisUnits = units(normalizedHypothesis, language);
   const variants = referenceVariants(reference).map((variant) => {

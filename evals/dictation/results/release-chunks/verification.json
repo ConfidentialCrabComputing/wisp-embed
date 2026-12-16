@@ -1,0 +1,31 @@
+{
+  "verification": {
+    "host": "inference.tinfoil.sh",
+    "steps": [
+      {
+        "layer": "envelope",
+        "status": "passed"
+      },
+      {
+        "layer": "provenance",
+        "status": "passed"
+      },
+      {
+        "layer": "quote",
+        "status": "passed"
+      },
+      {
+        "layer": "policy",
+        "status": "passed"
+      }
+    ],
+    "configRepo": "tinfoilsh/confidential-model-router",
+    "codeTag": "v0.0.188",
+    "codeDigest": "3e39cabdaeab8006793bc65ea748bdd97f024580bd2e5b199f36e0734d3a60fd",
+    "platform": "sev-snp",
+    "freshnessExpiresAt": "2026-12-21T23:49:10Z",
+    "verifiedAt": "2026-12-15T15:39:38.361Z",
+    "verifier": "@tinfoilsh/verifier 2.1.0"
+  },
+  "verifyMs": 961
+}

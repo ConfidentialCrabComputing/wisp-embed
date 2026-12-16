@@ -1,0 +1,200 @@
+{
+  "label": "verdict-2026-12-14c",
+  "createdAt": "2026-12-14T12:07:08.398Z",
+  "gitCommit": "8485ff74c32dbc52c7b2c3972daf50e646dc1cb2",
+  "realtime": "voxtral-realtime-2026-12-14c",
+  "comparator": "whisper-2026-12-14",
+  "outcome": "proceed to an opt-in implementation",
+  "reasons": [
+    "every base language passes accuracy, latency and reliability"
+  ],
+  "provisional": true,
+  "languages": [
+    {
+      "language": "en",
+      "realtime": 0.05113636363636364,
+      "comparator": 0.03409090909090909,
+      "passes": true
+    },
+    {
+      "language": "ru",
+      "realtime": 0.043478260869565216,
+      "comparator": 0.014492753623188406,
+      "passes": true
+    },
+    {
+      "language": "de",
+      "realtime": 0.028169014084507043,
+      "comparator": 0,
+      "passes": true
+    },
+    {
+      "language": "fr",
+      "realtime": 0.11874999999999998,
+      "comparator": 0.075,
+      "passes": true
+    },
+    {
+      "language": "es",
+      "realtime": 0.02,
+      "comparator": 0.05333333333333334,
+      "passes": true
+    },
+    {
+      "language": "ja",
+      "realtime": 0.16079295154185022,
+      "comparator": 0.15418502202643172,
+      "passes": true
+    }
+  ],
+  "endToDoneP95": 574,
+  "failures": 0,
+  "summary": {
+    "languages": {
+      "en": {
+        "metric": "wer",
+        "samples": 60,
+        "mean": 0.05113636363636364,
+        "stddev": 0,
+        "perRep": [
+          0.05113636363636364,
+          0.05113636363636364,
+          0.05113636363636364
+        ]
+      },
+      "ru": {
+        "metric": "wer",
+        "samples": 60,
+        "mean": 0.043478260869565216,
+        "stddev": 0,
+        "perRep": [
+          0.043478260869565216,
+          0.043478260869565216,
+          0.043478260869565216
+        ]
+      },
+      "de": {
+        "metric": "wer",
+        "samples": 60,
+        "mean": 0.028169014084507043,
+        "stddev": 0,
+        "perRep": [
+          0.028169014084507043,
+          0.028169014084507043,
+          0.028169014084507043
+        ]
+      },
+      "fr": {
+        "metric": "wer",
+        "samples": 60,
+        "mean": 0.11874999999999998,
+        "stddev": 1.3877787807814457e-17,
+        "perRep": [
+          0.11875,
+          0.11875,
+          0.11875
+        ]
+      },
+      "es": {
+        "metric": "wer",
+        "samples": 60,
+        "mean": 0.02,
+        "stddev": 0,
+        "perRep": [
+          0.02,
+          0.02,
+          0.02
+        ]
+      },
+      "ja": {
+        "metric": "cer",
+        "samples": 60,
+        "mean": 0.16079295154185022,
+        "stddev": 0,
+        "perRep": [
+          0.16079295154185022,
+          0.16079295154185022,
+          0.16079295154185022
+        ]
+      }
+    },
+    "overallWer": {
+      "mean": 0.05352480417754569,
+      "stddev": 0,
+      "perRep": [
+        0.05352480417754569,
+        0.05352480417754569,
+        0.05352480417754569
+      ]
+    },
+    "hallucinations": {
+      "count": 0,
+      "samples": 9,
+      "clipIDs": []
+    },
+    "latency": {
+      "endToDone": {
+        "samples": 20,
+        "p50": 458,
+        "p95": 574
+      },
+      "connect": {
+        "samples": 20,
+        "p50": 460,
+        "p95": 522
+      },
+      "firstDelta": {
+        "samples": 20,
+        "p50": 1169,
+        "p95": 1225
+      }
+    },
+    "failures": {
+      "count": 0,
+      "planned": 569,
+      "byKind": {},
+      "warmups": 0,
+      "extra": 0
+    },
+    "extra": {
+      "pl": {
+        "samples": 60,
+        "rate": 0.8732394366197183,
+        "bands": {
+          "empty": 9,
+          "correct": 3,
+          "partial": 9,
+          "garbage": 39
+        }
+      },
+      "tr": {
+        "samples": 60,
+        "rate": 0.8985507246376812,
+        "bands": {
+          "empty": 6,
+          "correct": 3,
+          "partial": 3,
+          "garbage": 48
+        }
+      },
+      "vi": {
+        "samples": 60,
+        "rate": 0.9951456310679612,
+        "bands": {
+          "empty": 3,
+          "correct": 0,
+          "partial": 0,
+          "garbage": 57
+        }
+      }
+    }
+  },
+  "files": {
+    "realtime/manifest.json": "3bf2271119eaa3eda739a65452af8c909dadd8bcfd6717d606463d4990d0826e",
+    "realtime/samples.jsonl": "a14355e93259cbe6943b71fae28c002e335f5faa97d2508f66007aebd37769cd",
+    "realtime/errors.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "comparator/manifest.json": "17eb042ea4c0231233d74bc6c40b89ce9df5498205abf52b769c182c449b0669",
+    "comparator/samples.jsonl": "59a1a361343b5c4612a45fa720129f097d9094b7c10b834dd90466b5b195016b",
+    "comparator/errors.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

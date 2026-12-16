@@ -339,6 +339,23 @@ describe("a realtime dictation stream", () => {
     ]);
   });
 
+  it("fails as proxyDistrusted without keeping partial text that arrives once the check stops trusting it, live or on resume", async () => {
+    const f = fixture();
+    await steadyChunks(f, 0, 1);
+    const live = readSSE(f.stream.events.stream(0).body as ReadableStream<Uint8Array>);
+    f.trust.trusted = false;
+    f.stream.delta("Bonjour");
+    await settle();
+    f.stream.events.close();
+    const seen: unknown[] = [];
+    for await (const event of live) {
+      seen.push(JSON.parse(event.data));
+    }
+    const failed = [{ type: "failed", eventID: 1, reason: "proxyDistrusted" }];
+    expect(seen).toEqual(failed);
+    expect(await events(f)).toEqual(failed);
+  });
+
   it("ends without an event when cancelled", async () => {
     const f = fixture();
     f.stream.chunk(0, audio());

@@ -39,6 +39,10 @@ Every fixed bound of the service. The usage limits that you set yourself are in 
 | Image data per message | At most 16 MB once encoded: `imagesPerMessage` × `imageBytes` must fit, for example 5 × 2 MB or 1 × 10 MB |
 | Dictation clip | 0.5 seconds to 2 minutes, at most 4 MB |
 | Dictations at once per End User | 1 |
+| Room of a realtime dictation | 2,048 to 16,384 bytes of UTF-8. Below 2,048, the dictation is a clip |
+| End of a realtime dictation | About 35 seconds after the last new text, or when its text nears the room |
+| Realtime starts | 6 in a row per End User, then 1 every 10 seconds; 120 in a row per Organization, then 2 a second; 600 in a row for all Organizations, then 10 a second |
+| Live realtime dictations | 1.7 MB each from a quarter of the service's memory, one Organization at most an eighth of it: see [Capacity](dictation.md#capacity) |
 
 ## Documents
 

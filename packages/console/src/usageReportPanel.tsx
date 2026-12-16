@@ -316,7 +316,8 @@ export function UsageReportPanel({
         its cache: it is included in the input and the total tokens. A cost
         shows ≥ when some calls used a model that is no longer offered, and —
         when none of its cost is known. Dictation is counted in seconds and is
-        not priced.
+        not priced. Each dictation shows under the model that transcribed it,
+        so realtime and clip dictation show on separate rows.
       </p>
       {loaded(
         reportOf(report, subject, period),

@@ -1,0 +1,242 @@
+{
+  "measuredErrors": 0,
+  "clipSuccesses": {
+    "en-1-sarah.webm": 3,
+    "en-1-george.mp4": 3,
+    "en-2-charlie.mp4": 3,
+    "en-2-alice.webm": 3,
+    "en-3-sarah.webm": 3,
+    "en-3-george.mp4": 3,
+    "en-4-charlie.mp4": 3,
+    "en-4-alice.webm": 3,
+    "en-5-sarah.webm": 3,
+    "en-5-george.mp4": 3,
+    "en-6-charlie.mp4": 3,
+    "en-6-alice.webm": 3,
+    "en-7-sarah.webm": 3,
+    "en-7-george.mp4": 3,
+    "en-8-charlie.mp4": 3,
+    "en-8-alice.webm": 3,
+    "en-9-sarah.webm": 3,
+    "en-9-george.mp4": 3,
+    "en-10-charlie.mp4": 3,
+    "en-10-alice.webm": 3,
+    "ru-1-laura.webm": 3,
+    "ru-1-brian.mp4": 3,
+    "ru-2-lily.mp4": 3,
+    "ru-2-will.webm": 3,
+    "ru-3-laura.webm": 3,
+    "ru-3-brian.mp4": 3,
+    "ru-4-lily.mp4": 3,
+    "ru-4-will.webm": 3,
+    "ru-5-laura.webm": 3,
+    "ru-5-brian.mp4": 3,
+    "ru-6-lily.mp4": 3,
+    "ru-6-will.webm": 3,
+    "ru-7-laura.webm": 3,
+    "ru-7-brian.mp4": 3,
+    "ru-8-lily.mp4": 3,
+    "ru-8-will.webm": 3,
+    "ru-9-laura.webm": 3,
+    "ru-9-brian.mp4": 3,
+    "ru-10-lily.mp4": 3,
+    "ru-10-will.webm": 3,
+    "de-1-laura.webm": 3,
+    "de-1-brian.mp4": 3,
+    "de-2-lily.mp4": 3,
+    "de-2-will.webm": 3,
+    "de-3-laura.webm": 3,
+    "de-3-brian.mp4": 3,
+    "de-4-lily.mp4": 3,
+    "de-4-will.webm": 3,
+    "de-5-laura.webm": 3,
+    "de-5-brian.mp4": 3,
+    "de-6-lily.mp4": 3,
+    "de-6-will.webm": 3,
+    "de-7-laura.webm": 3,
+    "de-7-brian.mp4": 3,
+    "de-8-lily.mp4": 3,
+    "de-8-will.webm": 3,
+    "de-9-laura.webm": 3,
+    "de-9-brian.mp4": 3,
+    "de-10-lily.mp4": 3,
+    "de-10-will.webm": 3,
+    "fr-1-eric.webm": 3,
+    "fr-1-lily.mp4": 3,
+    "fr-2-brian.mp4": 3,
+    "fr-2-laura.webm": 3,
+    "fr-3-eric.webm": 3,
+    "fr-3-lily.mp4": 3,
+    "fr-4-brian.mp4": 3,
+    "fr-4-laura.webm": 3,
+    "fr-5-eric.webm": 3,
+    "fr-5-lily.mp4": 3,
+    "fr-6-brian.mp4": 3,
+    "fr-6-laura.webm": 3,
+    "fr-7-eric.webm": 3,
+    "fr-7-lily.mp4": 3,
+    "fr-8-brian.mp4": 3,
+    "fr-8-laura.webm": 3,
+    "fr-9-eric.webm": 3,
+    "fr-9-lily.mp4": 3,
+    "fr-10-brian.mp4": 3,
+    "fr-10-laura.webm": 3,
+    "es-1-laura.webm": 3,
+    "es-1-brian.mp4": 3,
+    "es-2-lily.mp4": 3,
+    "es-2-will.webm": 3,
+    "es-3-laura.webm": 3,
+    "es-3-brian.mp4": 3,
+    "es-4-lily.mp4": 3,
+    "es-4-will.webm": 3,
+    "es-5-laura.webm": 3,
+    "es-5-brian.mp4": 3,
+    "es-6-lily.mp4": 3,
+    "es-6-will.webm": 3,
+    "es-7-laura.webm": 3,
+    "es-7-brian.mp4": 3,
+    "es-8-lily.mp4": 3,
+    "es-8-will.webm": 3,
+    "es-9-laura.webm": 3,
+    "es-9-brian.mp4": 3,
+    "es-10-lily.mp4": 3,
+    "es-10-will.webm": 3,
+    "ja-1-laura.webm": 3,
+    "ja-1-brian.mp4": 3,
+    "ja-2-lily.mp4": 3,
+    "ja-2-will.webm": 3,
+    "ja-3-laura.webm": 3,
+    "ja-3-brian.mp4": 3,
+    "ja-4-lily.mp4": 3,
+    "ja-4-will.webm": 3,
+    "ja-5-laura.webm": 3,
+    "ja-5-brian.mp4": 3,
+    "ja-6-lily.mp4": 3,
+    "ja-6-will.webm": 3,
+    "ja-7-laura.webm": 3,
+    "ja-7-brian.mp4": 3,
+    "ja-8-lily.mp4": 3,
+    "ja-8-will.webm": 3,
+    "ja-9-laura.webm": 3,
+    "ja-9-brian.mp4": 3,
+    "ja-10-lily.mp4": 3,
+    "ja-10-will.webm": 3,
+    "silence.webm": 3,
+    "noise.mp4": 3,
+    "hum.webm": 3
+  },
+  "languages": {
+    "en": {
+      "metric": "wer",
+      "samples": 60,
+      "mean": 0.03409090909090909,
+      "stddev": 0,
+      "perRep": [
+        0.03409090909090909,
+        0.03409090909090909,
+        0.03409090909090909
+      ]
+    },
+    "ru": {
+      "metric": "wer",
+      "samples": 60,
+      "mean": 0.014492753623188406,
+      "stddev": 0,
+      "perRep": [
+        0.014492753623188406,
+        0.014492753623188406,
+        0.014492753623188406
+      ]
+    },
+    "de": {
+      "metric": "wer",
+      "samples": 60,
+      "mean": 0,
+      "stddev": 0,
+      "perRep": [
+        0,
+        0,
+        0
+      ]
+    },
+    "fr": {
+      "metric": "wer",
+      "samples": 60,
+      "mean": 0.075,
+      "stddev": 0,
+      "perRep": [
+        0.075,
+        0.075,
+        0.075
+      ]
+    },
+    "es": {
+      "metric": "wer",
+      "samples": 60,
+      "mean": 0.05333333333333334,
+      "stddev": 0,
+      "perRep": [
+        0.05333333333333334,
+        0.05333333333333334,
+        0.05333333333333334
+      ]
+    },
+    "ja": {
+      "metric": "cer",
+      "samples": 60,
+      "mean": 0.15418502202643172,
+      "stddev": 0,
+      "perRep": [
+        0.15418502202643172,
+        0.15418502202643172,
+        0.15418502202643172
+      ]
+    }
+  },
+  "overallWer": {
+    "mean": 0.03655352480417755,
+    "stddev": 0,
+    "perRep": [
+      0.03655352480417755,
+      0.03655352480417755,
+      0.03655352480417755
+    ]
+  },
+  "hallucinations": {
+    "count": 3,
+    "samples": 9,
+    "clipIDs": [
+      "silence.webm"
+    ]
+  },
+  "latency": {
+    "webm": {
+      "codec": "opus",
+      "samples": 10,
+      "p50": 1049.1572499999893,
+      "p95": 1443.4467909999948,
+      "clipSeconds": 14.95
+    },
+    "mp4": {
+      "codec": "mp4a.40.2",
+      "samples": 10,
+      "p50": 990.3596249999828,
+      "p95": 1361.0530830000062,
+      "clipSeconds": 14.95
+    }
+  },
+  "errors": {
+    "count": 0,
+    "byKind": {}
+  },
+  "totals": {
+    "seconds": 1620,
+    "cost": 0.16199999999999956
+  },
+  "providers": [
+    "redpill"
+  ],
+  "upstreamModels": [
+    "openai/whisper-large-v3"
+  ]
+}

@@ -1,0 +1,174 @@
+{
+  "label": "probe-2026-12-14b",
+  "createdAt": "2026-12-14T11:16:51.584Z",
+  "gitCommit": "f5c157dc0d6c4c968782fb1c3bcbf465fa00f589",
+  "runtime": {
+    "node": "v24.24.0",
+    "openssl": "3.5.10",
+    "tinfoil": "2.1.0",
+    "ffmpeg": "ffmpeg version 8.1.1 Copyright (c) 2000-2026 the FFmpeg developers"
+  },
+  "coldVerifyMs": 730,
+  "verification": {
+    "host": "router-0.tinfoil.sh",
+    "steps": [
+      {
+        "layer": "envelope",
+        "status": "passed"
+      },
+      {
+        "layer": "provenance",
+        "status": "passed"
+      },
+      {
+        "layer": "quote",
+        "status": "passed"
+      },
+      {
+        "layer": "policy",
+        "status": "passed"
+      }
+    ],
+    "configRepo": "tinfoilsh/confidential-model-router",
+    "codeTag": "v0.0.184",
+    "codeDigest": "949157686c08473b45b4120a8913a8fbdb9791298034deeea50c1e4aeef3fa9a",
+    "platform": "sev-snp",
+    "freshnessExpiresAt": "2026-12-16T23:48:30Z",
+    "verifiedAt": "2026-12-14T11:15:02.965Z",
+    "verifier": "@tinfoilsh/verifier 2.1.0"
+  },
+  "scenarios": [
+    {
+      "name": "success",
+      "expectation": "transcription.done with non-empty text",
+      "startedAt": "2026-12-14T11:15:03.031Z",
+      "endedAt": "2026-12-14T11:15:07.751Z",
+      "outcome": "expected",
+      "sessionID": "sess-9a4d35cbd20ccd13",
+      "events": {
+        "transcription.done": 1
+      },
+      "close": null,
+      "detail": "\"Create a payment link for Northwind Bakery for 450 euros.\", open 535 ms, session.created 540 ms after invocation, end of audio to done 458 ms"
+    },
+    {
+      "name": "reconnect",
+      "expectation": "a second session on the same verified router works without verifying again",
+      "startedAt": "2026-12-14T11:15:07.751Z",
+      "endedAt": "2026-12-14T11:15:17.067Z",
+      "outcome": "expected",
+      "sessionID": "sess-bdbe9650f5351957, sess-beb591d8d95c087d",
+      "events": {
+        "transcription.done": 2
+      },
+      "close": null,
+      "detail": "open 510 ms then 473 ms"
+    },
+    {
+      "name": "abortBeforeAudio",
+      "expectation": "the client closes after starting the session and before any audio",
+      "startedAt": "2026-12-14T11:15:17.067Z",
+      "endedAt": "2026-12-14T11:15:17.694Z",
+      "outcome": "observed",
+      "sessionID": "sess-91b90d07277f6985",
+      "events": {
+        "session.created": 1
+      },
+      "close": {
+        "code": 1000,
+        "by": "client",
+        "atMs": 625
+      },
+      "detail": "closed by the client before any audio"
+    },
+    {
+      "name": "abortAfterAudio",
+      "expectation": "the client closes right after the audio, with no final commit",
+      "startedAt": "2026-12-14T11:15:17.694Z",
+      "endedAt": "2026-12-14T11:15:21.969Z",
+      "outcome": "observed",
+      "sessionID": "sess-a09140a8c59d75c6",
+      "events": {
+        "session.created": 1,
+        "transcription.delta": 40
+      },
+      "close": {
+        "code": 1000,
+        "by": "client",
+        "atMs": 4273
+      },
+      "detail": "closed by the client after 3720 ms of audio"
+    },
+    {
+      "name": "missingFinal",
+      "expectation": "the socket stays open after the audio with no final commit, for up to 60000 ms",
+      "startedAt": "2026-12-14T11:15:21.969Z",
+      "endedAt": "2026-12-14T11:16:26.215Z",
+      "outcome": "observed",
+      "sessionID": "sess-a3d5ad1e118c6bb5",
+      "events": {
+        "session.created": 1,
+        "transcription.delta": 40
+      },
+      "close": null,
+      "detail": "the server kept the socket open for 60000 ms after the audio"
+    },
+    {
+      "name": "noStartCommit",
+      "expectation": "audio and a final commit without the starting commit",
+      "startedAt": "2026-12-14T11:16:26.215Z",
+      "endedAt": "2026-12-14T11:16:45.568Z",
+      "outcome": "observed",
+      "sessionID": "sess-9eeec7b13a324e3d",
+      "events": {
+        "session.created": 1
+      },
+      "close": null,
+      "detail": "no transcription.done within 15000 ms; 0 deltas"
+    },
+    {
+      "name": "clientTimeout",
+      "expectation": "a deadline shorter than the audio ends the session during streaming and closes the socket",
+      "startedAt": "2026-12-14T11:16:45.568Z",
+      "endedAt": "2026-12-14T11:16:47.431Z",
+      "outcome": "expected",
+      "sessionID": null,
+      "events": {},
+      "close": null,
+      "detail": "timed out at 1860 ms, during streaming"
+    },
+    {
+      "name": "reverify",
+      "expectation": "verifying the router again passes every step",
+      "startedAt": "2026-12-14T11:16:47.431Z",
+      "endedAt": "2026-12-14T11:16:47.946Z",
+      "outcome": "expected",
+      "sessionID": null,
+      "events": {},
+      "close": null,
+      "detail": "router-0.tinfoil.sh tinfoilsh/confidential-model-router v0.0.184 949157686c08"
+    },
+    {
+      "name": "policyRefused",
+      "expectation": "a router whose repository is not the preregistered one is refused inside verification, before any socket",
+      "startedAt": "2026-12-14T11:16:47.946Z",
+      "endedAt": "2026-12-14T11:16:49.983Z",
+      "outcome": "expected",
+      "sessionID": null,
+      "events": {},
+      "close": null,
+      "detail": "The router failed verification: RejectedError: attestation error: verification check rejected inference.tinfoil.sh: The router runs tinfoilsh/confidential-model-router, not the preregistered tinfoilsh"
+    },
+    {
+      "name": "attestationRefused",
+      "expectation": "pinning the router to a wrong repository fails the SDK's attestation, before any socket",
+      "startedAt": "2026-12-14T11:16:49.983Z",
+      "endedAt": "2026-12-14T11:16:51.545Z",
+      "outcome": "expected",
+      "sessionID": null,
+      "events": {},
+      "close": null,
+      "detail": "AttestationError: attestation error: verification error: provenance: verifying bundle: signing identity \"https://github.com/tinfoilsh/confidential-model-router/.github/workflows/tinfoil-release-publis"
+    }
+  ]
+}

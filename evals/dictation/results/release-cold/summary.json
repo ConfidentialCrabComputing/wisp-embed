@@ -1,0 +1,18 @@
+{
+  "starts": 60,
+  "fallbacks": 0,
+  "fallbackRate": 0,
+  "acceptedOverBudget": 0,
+  "captureToAccept": {
+    "p50": 839,
+    "p95": 984,
+    "max": 1863
+  },
+  "putToAccept": {
+    "p50": 839,
+    "p95": 984,
+    "max": 1863
+  },
+  "unconfirmed": 0,
+  "passes": true
+}

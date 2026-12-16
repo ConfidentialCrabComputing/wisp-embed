@@ -1,0 +1,13 @@
+{
+  "label": "release-memory-2026-12-15b",
+  "measure": "memory",
+  "gitCommit": "e091d87e11158f0a1d304ce5757843906c81797d",
+  "dirty": true,
+  "preregistrationSha256": "c8bc4be0782b3fdb59d6cca9c2b442356958edf02e3e27e84a6e263fdaa1eccf",
+  "node": "v22.14.0",
+  "os": "Darwin 27.2.0 darwin arm64",
+  "cpuCount": 10,
+  "machineMemoryBytes": 34359738368,
+  "startedAt": "2026-12-15T15:51:19.617Z",
+  "endedAt": "2026-12-15T15:53:04.337Z"
+}

@@ -9,6 +9,7 @@ import type { KeyAccess } from "./authentication.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
+import type { RealtimeDictations } from "./realtimeDictations.js";
 import type { Keyring } from "./rootKey.js";
 
 const collectionRoute = "/v1/assistants";
@@ -17,7 +18,7 @@ const ifUpdatedAtSchema = z.iso.datetime().optional();
 const itemRoute = "/v1/assistants/:assistantID";
 const maxDocumentBytes = 256 * 1024;
 
-export function registerAssistantRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; catalogue: Catalogue; memberAuth: MemberAuthSettings | undefined }): void {
+export function registerAssistantRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; catalogue: Catalogue; memberAuth: MemberAuthSettings | undefined; realtime: Pick<RealtimeDictations, "assistantChanged"> }): void {
   const { pool, verifierKey, keyring } = dependencies;
   const createSchema = documentSchemaFor(dependencies.catalogue, "create");
   const replaceSchema = documentSchemaFor(dependencies.catalogue, "replace");
@@ -70,10 +71,17 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     if (!assistant) {
       return http.fail(context, 404, "assistantNotFound");
     }
+    dependencies.realtime.assistantChanged(context.get("principal").organizationID, assistant.assistantID, assistant);
     return http.reply(context, 200, assistant);
   });
   app.delete(itemRoute, requireAccess("anyKey"), async (context) => {
-    const deleted = await withAssistantID(context, (assistantID) => deleteAssistant(pool, context.get("principal"), assistantID));
+    const deleted = await withAssistantID(context, async (assistantID) => {
+      const found = await deleteAssistant(pool, context.get("principal"), assistantID);
+      if (found) {
+        dependencies.realtime.assistantChanged(context.get("principal").organizationID, assistantID, undefined);
+      }
+      return found;
+    });
     if (!deleted) {
       return http.fail(context, 404, "assistantNotFound");
     }

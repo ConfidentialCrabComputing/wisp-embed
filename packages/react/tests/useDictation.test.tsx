@@ -1,4 +1,5 @@
-import { act, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
+import { sseFrame } from "@usewisp/embed-protocol/sse";
 import { useEffect } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { installFakeMicrophone } from "../../sdk/tests/helpers/fakeMicrophone.js";
@@ -119,5 +120,83 @@ describe("useDictation", () => {
     }
     render(<AutoStart />, { wrapper: providerFor(service, { strict: true }) });
     await waitFor(() => expect(status).toBe("recording"));
+  });
+
+  it("records a clip when onClick={start} passes its click event, even with realtime on", async () => {
+    const service = fakeService();
+    service.dictation = true;
+    service.others.push(() => Response.json({ text: "from the clip" }));
+    const realtime: string[] = [];
+    service.realtime = (request) => {
+      realtime.push(request.path);
+      return new Response(null, { status: 204 });
+    };
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    let status = "";
+    function Button() {
+      const dictation = useDictation();
+      status = dictation.status;
+      return (
+        <>
+          <button type="button" onClick={dictation.start}>
+            Dictate
+          </button>
+          <button type="button" onClick={dictation.stop}>
+            Stop
+          </button>
+          <output>{dictation.text}</output>
+        </>
+      );
+    }
+    const view = render(<Button />, { wrapper: providerFor(service) });
+    fireEvent.click(view.getByText("Dictate"));
+    await waitFor(() => expect(status).toBe("recording"));
+    fireEvent.click(view.getByText("Stop"));
+    await waitFor(() => expect(view.getByText("from the clip")).toBeTruthy());
+    expect(realtime).toEqual([]);
+  });
+
+  it("passes the language and the room, shows the partial text while capturing, and keeps a cut final text not confirmed", async () => {
+    const service = fakeService();
+    service.dictation = true;
+    let finalReady: () => void = () => undefined;
+    const final = new Promise<void>((resolve) => (finalReady = resolve));
+    const starts: string[] = [];
+    service.realtime = (request) => {
+      if (request.path.endsWith("/events")) {
+        const encoder = new TextEncoder();
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start: async (controller) => {
+              controller.enqueue(encoder.encode(sseFrame("1", JSON.stringify({ type: "partial", eventID: 1, offset: 0, text: "Bonjour" }))));
+              await final;
+              controller.enqueue(encoder.encode(sseFrame("2", JSON.stringify({ type: "final", eventID: 2, text: "Bonjour", confirmed: false }))));
+              controller.close();
+            },
+          }),
+          { headers: { "content-type": "text/event-stream" } },
+        );
+      }
+      if (request.path.endsWith("/stop")) {
+        finalReady();
+      }
+      if (request.method === "PUT" && /realtime-dictations\/[^/]+$/.test(request.path)) {
+        starts.push(request.body);
+        return Response.json({ acceptanceID: "7b0c6a52-8f4e-4a8e-9a43-0d5f3f6b2c11" });
+      }
+      return new Response(null, { status: 204 });
+    };
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page second={false} />, { wrapper: providerFor(service) });
+    await act(async () => {
+      await seen.first?.start({ language: "fr-CA", roomBytes: 3_000 });
+    });
+    await waitFor(() => expect(seen.first?.partialText).toBe("Bonjour"));
+    expect([seen.first?.capturing, starts]).toEqual([true, [JSON.stringify({ language: "fr", roomBytes: 3_000 })]]);
+    act(() => {
+      seen.first?.stop();
+    });
+    await waitFor(() => expect(seen.first?.status).toBe("idle"));
+    expect([seen.first?.text, seen.first?.confirmed, seen.first?.capturing]).toEqual(["Bonjour", false, false]);
   });
 });

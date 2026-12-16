@@ -33,13 +33,15 @@ export function isResponse(answer: Answer): answer is Response {
 
 export interface SendInit {
   method: string;
-  body?: string | Blob;
+  body?: string | Blob | Uint8Array;
   contentType?: string;
   accept?: string;
   headers?: Record<string, string>;
   signal?: AbortSignal;
   resendAfterRenewal?: false;
   observeStatus?: false;
+  onSent?: () => void;
+  cleanup?: true;
 }
 
 export interface Transport {
@@ -48,6 +50,8 @@ export interface Transport {
   status: () => ChannelStatus;
   statusFeed: StatusFeed;
 }
+
+const cleanupWaitMs = 2_000;
 
 export class RequestFailed extends Error {
   constructor(
@@ -105,9 +109,12 @@ async function unauthorizedKind(response: Response): Promise<"tokenExpired" | "o
  * service answers tokenExpired and sending the request again with it, unless
  * the caller resends nothing after a renewal: it then gets that answer once
  * the fresh token is in hand. The caller's signal and close() end every
- * wait, the token's included, as aborted. A channel is never used after a
- * newer token arrived. Once a verification failed nothing more leaves, not
- * even a renewal. The answer is the inner response, or why there is none.
+ * wait, the token's included, as aborted, except for a cleanup request:
+ * close() gives the cleanup requests under way 2 seconds to finish, a token
+ * renewal included, before it closes the channel. A channel is never used
+ * after a newer token arrived. Once a verification failed nothing more
+ * leaves, not even a renewal. The answer is the inner response, or why
+ * there is none.
  */
 export function createTransport(options: TransportOptions): Transport & { close: () => void } {
   const keeper = createTokenKeeper(options.getSessionToken);
@@ -118,21 +125,32 @@ export function createTransport(options: TransportOptions): Transport & { close:
   };
   const channel = createChannel({ serviceURL: options.serviceURL, verification: options.verification, fetch: options.fetch, generation: keeper.generation, onAttestationFailed: attestationFailed });
   const closing = new AbortController();
+  const cleanupClosing = new AbortController();
+  const cleanups = new Set<Promise<Answer>>();
   const failedForGood = () => channel.status() === "attestationFailed";
+  const closeChannel = () => {
+    cleanupClosing.abort();
+    keeper.close();
+    channel.close();
+  };
   const attempt = async (token: string, path: string, init: Parameters<Transport["send"]>[1], body: Uint8Array | string | undefined, signal: AbortSignal): Promise<Answer> => {
     const headers: Record<string, string> = { ...init.headers, authorization: `Bearer ${token}`, accept: init.accept ?? "application/json" };
     if (body !== undefined) {
       headers["content-type"] = init.contentType ?? "application/json";
     }
     try {
-      return await channel.request({ method: init.method, path, headers, body, signal });
+      return await channel.request({ method: init.method, path, headers, body, signal, onSent: init.onSent });
     } catch {
       return { failure: "aborted" };
     }
   };
   const unobserved: Omit<Transport, "statusFeed"> & { close: () => void } = {
     send: async (path, init) => {
-      const signal = anySignal(closing.signal, init.signal);
+      let closedBy = closing.signal;
+      if (init.cleanup) {
+        closedBy = cleanupClosing.signal;
+      }
+      const signal = anySignal(closedBy, init.signal);
       const stopped = new Promise<undefined>((resolve) => signal.addEventListener("abort", () => resolve(undefined), { once: true }));
       const unlessStopped = <T>(work: Promise<T>): Promise<T | undefined> => Promise.race([work, stopped]);
       if (signal.aborted) {
@@ -192,18 +210,32 @@ export function createTransport(options: TransportOptions): Transport & { close:
     status: channel.status,
     close: () => {
       closing.abort();
-      keeper.close();
-      channel.close();
+      if (cleanups.size === 0) {
+        closeChannel();
+        return;
+      }
+      const giveUp = setTimeout(() => cleanupClosing.abort(), cleanupWaitMs);
+      void Promise.allSettled(cleanups).then(() => {
+        clearTimeout(giveUp);
+        closeChannel();
+      });
     },
+  };
+  const tracked = (init: SendInit, answer: Promise<Answer>): Promise<Answer> => {
+    if (init.cleanup) {
+      cleanups.add(answer);
+      void answer.finally(() => cleanups.delete(answer)).catch(() => undefined);
+    }
+    return answer;
   };
   return {
     ...unobserved,
     send: async (path, init) => {
       if (init.observeStatus === false) {
-        return unobserved.send(path, init);
+        return tracked(init, unobserved.send(path, init));
       }
       const token = statusFeed.begin();
-      const answer = await unobserved.send(path, init);
+      const answer = await tracked(init, unobserved.send(path, init));
       if (!isResponse(answer) || !answer.ok || !answer.body) {
         statusFeed.observe(token, answerStatus(answer, Date.now()));
         return answer;

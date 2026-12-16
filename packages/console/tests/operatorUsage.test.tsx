@@ -84,6 +84,11 @@ describe("the Operator usage", () => {
       "4 (1 estimated)",
     ]);
     expect(cellsOf(2)[0]).toBe("gone");
+    expect(
+      screen.getByText(
+        /A record is one model call, one clip dictation, or the part of a realtime dictation in one clock hour/,
+      ),
+    ).toBeTruthy();
     expect(cellsOf(3)).toEqual([
       "Northbook",
       "a3",

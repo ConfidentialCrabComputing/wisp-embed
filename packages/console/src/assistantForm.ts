@@ -21,6 +21,7 @@ export interface AssistantDocument {
   retentionMinutes: number;
   allowedOrigins: string[];
   dictation: boolean;
+  realtimeDictation?: boolean;
 }
 
 export interface Assistant {
@@ -69,6 +70,7 @@ export interface Draft {
   retentionMinutes: string;
   allowedOrigins: string;
   dictation: boolean;
+  realtimeDictation: boolean;
 }
 
 export type FieldErrors = Record<string, string>;
@@ -104,6 +106,7 @@ export function emptyDraft(model: string): Draft {
     retentionMinutes: "60",
     allowedOrigins: "",
     dictation: false,
+    realtimeDictation: false,
   };
 }
 
@@ -140,6 +143,7 @@ export function toDraft(document: AssistantDocument): Draft {
     retentionMinutes: String(document.retentionMinutes),
     allowedOrigins: document.allowedOrigins.join("\n"),
     dictation: document.dictation,
+    realtimeDictation: document.realtimeDictation ?? false,
   };
 }
 
@@ -281,6 +285,9 @@ export function toDocument(draft: Draft): {
       .filter(Boolean),
     dictation: draft.dictation,
   };
+  if (draft.dictation && draft.realtimeDictation) {
+    document.realtimeDictation = true;
+  }
   if (document.limits.documentBytes === defaultDocumentBytes) {
     delete document.limits.documentBytes;
   }

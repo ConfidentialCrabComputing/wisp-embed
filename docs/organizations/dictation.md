@@ -58,7 +58,7 @@ This snippet replaces the draft with the transcript. To add the transcript to ty
 
 `start({ language, roomBytes })` starts a realtime dictation when all of these are true: the Assistant has realtime dictation on, the browser can capture raw audio, `language` is a measured language (`fr-CA` counts as `fr`), and `roomBytes` is at least 2,048. Otherwise it records a clip, with no error. `roomBytes` is the room left in the message in UTF-8 bytes, at most 16,384. A clip transcript does not respect `roomBytes`: cut it to the room at a word boundary, as `fitText` does below.
 
-The component imports `useLayoutEffect`, `useRef` and `useState` from `react`, `FormEvent` from `react` as a type, `useDictation` from `@usewisp/embed-react/useDictation`, `useConversation` from `@usewisp/embed-react/useConversation`, and `maxMessageBytes` from `@usewisp/embed-protocol/turn`. `fitText` needs `Intl.Segmenter`, which every major browser has since April 2024 (Firefox 125). Mount one composer per `ConversationProvider`: the dictation is shared, so a second composer appends the same text. `send` shows its own errors and never rejects.
+The component imports `useLayoutEffect`, `useRef` and `useState` from `react`, `FormEvent` from `react` as a type, `useDictation` from `@usewisp/embed-react/useDictation`, `useConversation` from `@usewisp/embed-react/useConversation`, and `maxMessageBytes` from `@usewisp/embed-protocol/turn`. The separator space follows the script of `language`: none for Chinese, Japanese, Thai, Lao, Khmer, Burmese or Tibetan. `fitText` needs `Intl.Segmenter`, which every major browser has since April 2024 (Firefox 125). Mount one composer per `ConversationProvider`: the dictation is shared, so a second composer appends the same text. `send` shows its own errors, never rejects, and resolves to `true` only when the service took the message. A message refused by a limit (`status: "limit"`) stays in the input.
 
 ```tsx
 const encoder = new TextEncoder();
@@ -111,7 +111,7 @@ function appendText(typed: string, spoken: string, language: string): string {
   return `${typed}${spoken}`;
 }
 
-export function DictationComposer(props: { language: string; send: (text: string) => Promise<void> }) {
+export function DictationComposer(props: { language: string; send: (text: string) => Promise<boolean> }) {
   const dictation = useDictation();
   const { capabilities } = useConversation();
   const [typed, setTyped] = useState("");
@@ -184,13 +184,15 @@ export function DictationComposer(props: { language: string; send: (text: string
     setDismissed(result);
     setSending(true);
     try {
-      await props.send(text);
-      setTyped((current) => {
-        if (current === text) {
-          return "";
-        }
-        return current;
-      });
+      const taken = await props.send(text);
+      if (taken) {
+        setTyped((current) => {
+          if (current === text) {
+            return "";
+          }
+          return current;
+        });
+      }
     } finally {
       setSending(false);
     }
@@ -240,8 +242,10 @@ When the service has no room for another realtime dictation, when its provider i
 
 | `reason` on a text result | Meaning |
 |---|---|
-| `providerFailed`, `proxyDistrusted`, `heldAudioFull`, `forwardingStalled`, `shuttingDown`, `assistantChanged` | The service or the provider stopped the dictation |
-| `channelFailed`, `chunkRefused`, `audioWaited`, `noAudio`, `noChunk`, `gapNotFilled` | The audio did not reach the service in time |
+| `providerFailed`, `proxyDistrusted`, `heldAudioFull`, `forwardingStalled`, `ledgerFailed`, `shuttingDown`, `assistantChanged` | The service or the provider stopped the dictation |
+| `channelFailed`, `chunkRefused`, `audioWaited`, `noAudio`, `noChunk`, `gapNotFilled`, `noStop` | The audio or the stop did not reach the service in time |
+| `invalidChunk`, `chunkTooFarAhead`, `invalidStop`, `protocolError` | The browser and the service did not agree on the audio or the events |
+| `dictationEnded`, `dictationExpired`, `noCommit`, `noFinal` | The service ended the dictation, or did not send its final text in time |
 | `captureIncomplete` | The browser missed part of the audio. The text is the final text |
 | Any other value | The dictation ended before its final text |
 

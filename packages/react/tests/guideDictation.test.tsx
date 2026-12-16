@@ -24,6 +24,7 @@ function Page(props: { shown: boolean; language: string; sent: string[] }) {
       language={props.language}
       send={async (text) => {
         props.sent.push(text);
+        return true;
       }}
     />
   );
@@ -81,6 +82,7 @@ describe("the DictationComposer of the dictation guide", () => {
         language="fr"
         send={async (text) => {
           sent.push(text);
+          return true;
         }}
       />,
       { wrapper: providerFor(realtimeService()) },
@@ -157,9 +159,9 @@ describe("the DictationComposer of the dictation guide", () => {
   });
 
   it("turns Dictate off while a message is being sent", async () => {
-    let delivered: () => void = () => undefined;
+    let delivered: (taken: boolean) => void = () => undefined;
     microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
-    render(<DictationComposer language="fr" send={() => new Promise<void>((resolve) => (delivered = resolve))} />, { wrapper: providerFor(realtimeService()) });
+    render(<DictationComposer language="fr" send={() => new Promise<boolean>((resolve) => (delivered = resolve))} />, { wrapper: providerFor(realtimeService()) });
     const dictateButton = (await screen.findByRole("button", { name: "Dictate" })) as HTMLButtonElement;
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Bonjour" } });
     await act(async () => {
@@ -167,7 +169,7 @@ describe("the DictationComposer of the dictation guide", () => {
     });
     expect(dictateButton.disabled).toBe(true);
     await act(async () => {
-      delivered();
+      delivered(true);
     });
     expect([dictateButton.disabled, (screen.getByRole("textbox") as HTMLTextAreaElement).value]).toEqual([false, ""]);
   });
@@ -337,18 +339,19 @@ describe("the DictationComposer of the dictation guide", () => {
 
   it("shows no separator for a partial text of only spaces", async () => {
     microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
-    render(<Page shown language="fr" sent={[]} />, { wrapper: providerFor(realtimeService(" ")) });
+    const service = realtimeService(" ");
+    render(<Page shown language="fr" sent={[]} />, { wrapper: providerFor(service) });
     const input = screen.getByRole("textbox") as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "Note:" } });
     const dictateButton = await screen.findByRole("button", { name: "Dictate" });
     await act(async () => {
       fireEvent.click(dictateButton);
     });
-    await waitFor(() => expect(input.readOnly).toBe(true));
+    await waitFor(() => expect(service.requests.some((request) => request.path.endsWith("/events"))).toBe(true));
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(input.value).toBe("Note:");
+    expect([input.readOnly, input.value]).toEqual([true, "Note:"]);
   });
 
   it("measures the room against the message limit the service gives", async () => {
@@ -361,5 +364,16 @@ describe("the DictationComposer of the dictation guide", () => {
     fireEvent.change(input, { target: { value: "a".repeat(87) } });
     await dictate();
     expect(input.value).toBe(`${"a".repeat(87)} merci merci `);
+  });
+
+  it("keeps the draft when the service does not take the message", async () => {
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<DictationComposer language="fr" send={async () => false} />, { wrapper: providerFor(realtimeService()) });
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "Bonjour" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    });
+    expect(input.value).toBe("Bonjour");
   });
 });

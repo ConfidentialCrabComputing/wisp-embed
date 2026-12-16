@@ -268,7 +268,7 @@ function appendText(typed: string, spoken: string, language: string): string {
   return `${typed}${spoken}`;
 }
 
-export function DictationComposer(props: { language: string; send: (text: string) => Promise<void> }) {
+export function DictationComposer(props: { language: string; send: (text: string) => Promise<boolean> }) {
   const dictation = useDictation();
   const { capabilities } = useConversation();
   const [typed, setTyped] = useState("");
@@ -341,13 +341,15 @@ export function DictationComposer(props: { language: string; send: (text: string
     setDismissed(result);
     setSending(true);
     try {
-      await props.send(text);
-      setTyped((current) => {
-        if (current === text) {
-          return "";
-        }
-        return current;
-      });
+      const taken = await props.send(text);
+      if (taken) {
+        setTyped((current) => {
+          if (current === text) {
+            return "";
+          }
+          return current;
+        });
+      }
     } finally {
       setSending(false);
     }

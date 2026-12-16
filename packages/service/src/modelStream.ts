@@ -139,7 +139,9 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
  * when tools were offered; a reply without calls needs stop. A reply that
  * stops on length fails outputTokenLimit whatever follows, but only once the
  * usage or [DONE] arrives, so the usage chunk sent after the finish is metered
- * and nothing after the finish counts as text or calls. Text and calls
+ * and nothing after the finish counts as text or calls. Only usage on the
+ * finish chunk or after it counts for such a reply; an earlier report is
+ * partial. Text and calls
  * together stay within 1 MB, and the provider must report its usage. Every
  * failure before then, including a stall longer than stallTimeoutMs, becomes
  * a TurnFailure with a fixed outcome. The meter records, whatever happens,
@@ -239,6 +241,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
           if (choice.finish_reason === "length") {
             lengthSeen = true;
             meter.minimumOutputTokens = request.maxOutputTokens;
+            meter.reported = reportedUsage(chunk.data.usage);
             if (meter.reported) {
               break;
             }

@@ -100,6 +100,14 @@ function requireProxyURL(): string {
   return proxyURL;
 }
 
+function positiveIntegers(value: string, option: string): number[] {
+  const numbers = value.split(",").map(Number);
+  if (numbers.some((number) => !Number.isInteger(number) || number < 1)) {
+    throw new Error(`${option} takes positive integers`);
+  }
+  return numbers;
+}
+
 function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
@@ -147,10 +155,10 @@ async function attempt(
     calls = step.value.length;
     answeredMs = Math.round(performance.now() - started);
   } catch (error) {
-    if (!(error instanceof TurnFailure)) {
-      throw error;
+    outcome = `error/${String(error)}`;
+    if (error instanceof TurnFailure) {
+      outcome = `${error.reason}/${error.outcome}`;
     }
-    outcome = `${error.reason}/${error.outcome}`;
   }
   return {
     kind: workload.kind,
@@ -220,7 +228,8 @@ async function main(): Promise<void> {
   if (!out) {
     throw new Error("--out is required");
   }
-  const budgets = values.budgets.split(",").map(Number);
+  const budgets = positiveIntegers(values.budgets, "--budgets");
+  mkdirSync(out, { recursive: true });
   if (values.from) {
     const recorded = readFileSync(values.from, "utf8").trim().split("\n").map((line) => JSON.parse(line) as Attempt);
     writeFileSync(join(out, "summary.md"), `${summary(recorded, budgets)}\n`);
@@ -231,7 +240,7 @@ async function main(): Promise<void> {
   if (!model) {
     throw new Error(`${values.model} is not in the catalogue`);
   }
-  const reps = Number(values.reps);
+  const [reps = 1] = positiveIntegers(values.reps, "--reps");
   const proxy = {
     proxyURL: requireProxyURL(),
     assertProxyAttested: () => undefined,
@@ -255,7 +264,6 @@ async function main(): Promise<void> {
   const attempts = await Promise.all(
     plan.map((entry) => attempt(entry.workload, entry.rep, entry.budget, call)),
   );
-  mkdirSync(out, { recursive: true });
   writeFileSync(
     join(out, "attempts.jsonl"),
     attempts.map((entry) => JSON.stringify(entry)).join("\n") + "\n",

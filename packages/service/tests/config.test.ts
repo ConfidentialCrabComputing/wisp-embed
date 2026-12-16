@@ -21,7 +21,7 @@ describe("parseConfig", () => {
       turnMaxMs: 300000,
       retentionSweepMs: 60000,
       organizationRequestAttempts: { perSecond: 2, burst: 10, maxPendingQuotes: 2 },
-      channelLimits: { maxChannels: 10000, maxOpenResponses: 2000, maxPendingUploads: 64, handshakesPerSecond: 10, handshakeBurst: 30, maxPendingQuotes: 16 },
+      channelLimits: { maxChannels: 10000, maxOpenResponses: 4000, maxPendingUploads: 64, maxSmallPendingUploads: 512, handshakesPerSecond: 10, handshakeBurst: 30, maxPendingQuotes: 16 },
       dstackEndpoint: undefined,
       rootKey: Buffer.alloc(32, 0xab),
       operatorToken: undefined,
@@ -36,7 +36,10 @@ describe("parseConfig", () => {
       knowledgeMinScore: 0.82,
       knowledgeCacheBytes: 536_870_912,
       transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 30_000 },
+      realtimeTranscription: { modelID: "voxtral-mini-4b-realtime", provider: "tinfoil", upstreamModel: "voxtral-mini-4b-realtime" },
     });
+    expect(parseConfig({ ...environment, REALTIME_TRANSCRIPTION_MODEL: "rt, tinfoil, upstream-rt" })).toMatchObject({ realtimeTranscription: { modelID: "rt", provider: "tinfoil", upstreamModel: "upstream-rt" } });
+    expect(() => parseConfig({ ...environment, REALTIME_TRANSCRIPTION_MODEL: "rt,tinfoil" })).toThrow();
     expect(parseConfig({ ...environment, TRANSCRIPTION_MODEL: "voxtral, redpill, mistralai/voxtral-small-24b-2507", TRANSCRIPTION_TIMEOUT_MS: "10000" })).toMatchObject({
       transcription: { modelID: "voxtral", provider: "redpill", upstreamModel: "mistralai/voxtral-small-24b-2507", timeoutMs: 10_000 },
     });
@@ -47,10 +50,10 @@ describe("parseConfig", () => {
     expect(() => parseConfig({ ...environment, KNOWLEDGE_MIN_SCORE: "1.5" })).toThrow();
     expect(() => parseConfig({ ...environment, KNOWLEDGE_CACHE_BYTES: "0" })).toThrow();
     expect(parseConfig({ ...environment, PROXY_URL: "http://127.0.0.1:9000", PORT: "0", STALL_TIMEOUT_MS: "500" })).toMatchObject({ proxyURL: "http://127.0.0.1:9000", port: 0, stallTimeoutMs: 500 });
-    const channel = { MAX_CHANNELS: "5", MAX_OPEN_RESPONSES: "4", MAX_PENDING_UPLOADS: "3", HANDSHAKES_PER_SECOND: "0.5", HANDSHAKE_BURST: "3", MAX_PENDING_QUOTES: "2", DSTACK_ENDPOINT: "/var/run/dstack.sock" };
+    const channel = { MAX_CHANNELS: "5", MAX_OPEN_RESPONSES: "4", MAX_PENDING_UPLOADS: "3", MAX_SMALL_PENDING_UPLOADS: "7", HANDSHAKES_PER_SECOND: "0.5", HANDSHAKE_BURST: "3", MAX_PENDING_QUOTES: "2", DSTACK_ENDPOINT: "/var/run/dstack.sock" };
     expect(parseConfig({ ...environment, ...channel })).toMatchObject({
       organizationRequestAttempts: { perSecond: 2, burst: 10, maxPendingQuotes: 2 },
-      channelLimits: { maxChannels: 5, maxOpenResponses: 4, maxPendingUploads: 3, handshakesPerSecond: 0.5, handshakeBurst: 3, maxPendingQuotes: 2 },
+      channelLimits: { maxChannels: 5, maxOpenResponses: 4, maxPendingUploads: 3, maxSmallPendingUploads: 7, handshakesPerSecond: 0.5, handshakeBurst: 3, maxPendingQuotes: 2 },
       dstackEndpoint: "/var/run/dstack.sock",
     });
     const operatorToken = "o".repeat(32);

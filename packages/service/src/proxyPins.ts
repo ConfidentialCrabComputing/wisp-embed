@@ -63,9 +63,5 @@ export async function fetchProxyPins(pinsURL: string, publicKey: string, floor: 
   if (document.version < floor) {
     throw new ProxyCheckFailure("pinsRollback");
   }
-  const sets = document.pinSets.filter((set) => set.active);
-  if (sets.length === 0) {
-    throw new ProxyCheckFailure("pinsInvalid");
-  }
-  return { sets, version: document.version };
+  return { sets: document.pinSets.filter((set) => set.active), version: document.version };
 }

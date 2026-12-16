@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import type { ConversationStatus } from "@usewisp/embed-react/conversationStatus";
 import { useConversation } from "@usewisp/embed-react/useConversation";
 import { useDictation } from "@usewisp/embed-react/useDictation";
 import { DictationButton } from "./dictationButton.js";
+import { draftAfterDictation, roomBytesLeft, withDictated } from "./dictationDraft.js";
+import type { DictatedText, DraftBase } from "./dictationDraft.js";
 import { HistoryList } from "./historyList.js";
 import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
 import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
@@ -62,7 +64,11 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
   const pendingReading = reading.filter((item) => item.conversationID === conversationID).map((item) => item.name);
   const [problem, setProblem] = useState<string>();
   const widgetCase = useWidgetCase();
-  const transcribing = useDictation().status === "transcribing";
+  const dictationStatus = useDictation().status;
+  const transcribing = dictationStatus === "transcribing";
+  const [unconfirmedWarning, setUnconfirmedWarning] = useState<string>();
+  const dictationBase = useRef<DraftBase>({ text: "" });
+  const maxMessageBytes = capabilities?.maxMessageBytes ?? 0;
   let placeholder = widgetCase.placeholder;
   if (transcribing) {
     placeholder = "Transcribing your recording…";
@@ -75,9 +81,30 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
     }
   }, [conversationID, startSession]);
 
+  const dictationStarts = () => {
+    dictationBase.current = { text: draft, warning: unconfirmedWarning };
+  };
+
+  const showPartialText = useCallback((text: string) => {
+    setDraft(withDictated(dictationBase.current.text, text));
+  }, []);
+
+  const dictated = useCallback((result: DictatedText) => {
+    const update = draftAfterDictation(dictationBase.current, result, maxMessageBytes);
+    setDraft(update.text);
+    setUnconfirmedWarning(update.warning);
+    if (update.problem) {
+      setProblem(update.problem);
+    }
+  }, [maxMessageBytes]);
+
+  const keepDictatedText = () => {
+    setUnconfirmedWarning(undefined);
+  };
+
   const send = (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || isReplying || pendingReading.length > 0) {
+    if (!trimmed || isReplying || pendingReading.length > 0 || unconfirmedWarning !== undefined || dictationStatus !== "idle") {
       return;
     }
     const attached = images;
@@ -218,6 +245,14 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
         </div>
       )}
       {problem && <div className="wisp-composer-problem">{problem}</div>}
+      {unconfirmedWarning && (
+        <div className="wisp-composer-problem">
+          {unconfirmedWarning}
+          <button type="button" className="wisp-composer-keep" onClick={keepDictatedText}>
+            Keep this text
+          </button>
+        </div>
+      )}
       <PendingImages files={images} onChange={attach} />
       <PendingDocuments documents={pendingDocuments} reading={pendingReading} onRemove={dropDocument} />
       <form className="wisp-composer" onSubmit={submit}>
@@ -227,17 +262,20 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
           value={draft}
           rows={1}
           placeholder={placeholder}
-          readOnly={transcribing}
+          readOnly={dictationStatus !== "idle"}
           aria-busy={transcribing}
           aria-label="Message"
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            keepDictatedText();
+          }}
           onKeyDown={onKeyDown}
         />
-        {capabilities?.dictation !== false && <DictationButton ready={capabilities !== undefined} onText={setDraft} />}
+        {capabilities?.dictation !== false && <DictationButton ready={capabilities !== undefined} spokenLanguage={widgetCase.spokenLanguage} roomBytes={roomBytesLeft(draft, maxMessageBytes)} onStart={dictationStarts} onPartialText={showPartialText} onText={dictated} />}
         <button
           type="submit"
           className="wisp-send"
-          disabled={!draft.trim() || isReplying || pendingReading.length > 0}
+          disabled={!draft.trim() || isReplying || pendingReading.length > 0 || unconfirmedWarning !== undefined || dictationStatus !== "idle"}
           aria-label="Send"
         >
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

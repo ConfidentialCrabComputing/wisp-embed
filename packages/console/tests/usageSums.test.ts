@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { UsageReport } from "../src/managementAPI.js";
-import { bucketKeys, bucketSums, bucketTick } from "../src/usageSums.js";
+import {
+  bucketKeys,
+  bucketSums,
+  bucketTick,
+  estimatedCalls,
+  sumBy,
+} from "../src/usageSums.js";
 
 type Row = UsageReport["rows"][number];
 
@@ -73,6 +79,21 @@ describe("usage buckets", () => {
       ["2026-02-03", 0, 0],
       ["2026-02-09", 7, 0],
     ]);
+  });
+
+  it("adds up the cached input and the estimated records, and names the estimated calls", () => {
+    const sums = sumBy(
+      [
+        { ...row("2026-02-02", 100, 0.5), cachedInputTokens: 40, estimatedRecords: 1 },
+        { ...row("2026-02-02", 50, 0.25), cachedInputTokens: 10, estimatedRecords: 2 },
+      ],
+      (entry) => entry.bucket,
+    );
+    expect(sums.map((sum) => [sum.cachedInputTokens, sum.estimatedRecords])).toEqual([[50, 3]]);
+    const empty = bucketSums({ from: "2026-02-01", to: "2026-02-01", granularity: "day", rows: [] });
+    expect(empty.map((sum) => [sum.cachedInputTokens, sum.estimatedRecords])).toEqual([[0, 0]]);
+    expect(estimatedCalls(1)).toBe("1 estimated call");
+    expect(estimatedCalls(1_200)).toBe("1,200 estimated calls");
   });
 
   it("writes short axis labels", () => {

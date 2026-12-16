@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CopyID } from "./copyID.js";
 import { RefreshButton } from "./refresh.js";
 import { emptyTool, promptVariables } from "./assistantForm.js";
 import type {
@@ -11,6 +12,7 @@ import type {
 import { Field } from "./formField.js";
 import { formatDateTime } from "./formatting.js";
 import { modelLabel, priceLabel, regionLabel } from "./modelLabels.js";
+import { RealtimeDictationField } from "./realtimeDictationField.js";
 import { ToolEditor } from "./toolEditor.js";
 
 export interface AssistantEditorProps {
@@ -113,6 +115,12 @@ export function AssistantEditor({
           </button>
         </div>
       </div>
+      {assistant && (
+        <p className="id-line assistant-id">
+          <span>Assistant ID</span>
+          <CopyID key={assistant.assistantID} value={assistant.assistantID} />
+        </p>
+      )}
       <fieldset className="form-body" disabled={saving}>
         {assistant && (
           <WithdrawalNotice assistant={assistant} models={models} />
@@ -274,9 +282,24 @@ export function AssistantEditor({
           <input
             type="checkbox"
             checked={draft.dictation}
-            onChange={(event) => set("dictation", event.target.checked)}
+            onChange={(event) =>
+              onChange({
+                ...draft,
+                dictation: event.target.checked,
+                realtimeDictation:
+                  event.target.checked &&
+                  assistant?.document.realtimeDictation === true,
+              })
+            }
           />
         </Field>
+        {draft.dictation && (
+          <RealtimeDictationField
+            checked={draft.realtimeDictation}
+            error={errors.realtimeDictation}
+            onChange={(checked) => set("realtimeDictation", checked)}
+          />
+        )}
       </fieldset>
     </form>
   );

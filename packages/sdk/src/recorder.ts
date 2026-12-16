@@ -44,6 +44,10 @@ function rootMeanSquare(samples: Float32Array): number {
   return Math.sqrt(sum / Math.max(1, samples.length));
 }
 
+export function inputLevel(samples: Float32Array): number {
+  return Math.min(1, rootMeanSquare(samples) * levelGain);
+}
+
 /*
  * Records one clip from a granted stream: MediaRecorder in the chosen
  * format, an AnalyserNode for the input level, and the clip's duration from
@@ -104,7 +108,7 @@ function recordWith(stream: MediaStream, format: RecordingFormat, created: (audi
   return {
     level: () => {
       analyser.getFloatTimeDomainData(samples);
-      return Math.min(1, rootMeanSquare(samples) * levelGain);
+      return inputLevel(samples);
     },
     stopped,
     stop: () => {

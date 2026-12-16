@@ -14,6 +14,8 @@ import type { Environment } from "./http.js";
 import type { KnowledgeIndexer } from "./knowledgeIndexer.js";
 import type { KnowledgeRetriever } from "./knowledgeRetrieval.js";
 import { registerDictationRoute } from "./dictationRoute.js";
+import type { RealtimeDictations } from "./realtimeDictations.js";
+import { registerRealtimeDictationRoutes } from "./realtimeDictationRoutes.js";
 import { registerEnrollmentRoutes } from "./enrollmentRoutes.js";
 import type { TranscriptionSettings } from "./config.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
@@ -57,6 +59,8 @@ export interface AppDependencies {
   organizationRequestAttempts: OrganizationRequestAttempts;
   log: ServiceLogSink;
   readDocument?: DocumentReader;
+  realtime: RealtimeDictations;
+  readingConcurrency?: number;
 }
 
 export function createApp(dependencies: AppDependencies): Hono<Environment> {
@@ -76,12 +80,13 @@ export function createApp(dependencies: AppDependencies): Hono<Environment> {
   registerErasureRoutes(app, http, dependencies);
   registerTurnRoute(app, http, { ...dependencies, runningTurns });
   registerCapabilitiesRoute(app, http, dependencies);
-  registerDocumentRoutes(app, http, { ...dependencies, readDocument: dependencies.readDocument ?? isolatedDocumentReader(), readingQueue: createReadingQueue() });
+  registerDocumentRoutes(app, http, { ...dependencies, readDocument: dependencies.readDocument ?? isolatedDocumentReader(), readingQueue: createReadingQueue(dependencies.readingConcurrency) });
   registerUsageRoutes(app, http, dependencies);
   registerUsageGroupRoutes(app, http, dependencies);
   registerOrganizationRoute(app, http, dependencies);
   registerKnowledgeRoutes(app, http, dependencies);
   registerDictationRoute(app, http, dependencies);
+  registerRealtimeDictationRoutes(app, http, dependencies);
   app.notFound((context) => http.fail(context, 404, "routeNotFound"));
   app.onError((error, context) => {
     if (error instanceof StoredDataIntegrityError) {

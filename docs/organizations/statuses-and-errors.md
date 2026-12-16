@@ -87,7 +87,7 @@ The codes of dictation are on the [Dictation](dictation.md#refusals) page, and t
 
 **The model never calls my tool.** Make the description say when to use it. Check that the component with `useConversationClientTool` is mounted: without a handler, the model gets an error instead of a result.
 
-**The Assistant ignores the Knowledge Base.** Check that the file is **Indexed**, and that it is in the Assistant of this environment. When no passage fits the question well enough, the model gets none.
+**The Assistant ignores the Knowledge Base.** Check that the file is **Indexed** with at least one passage, and that it is in the Assistant of this environment. A file that shows **No usable text** has no passage: upload its text instead. When no passage fits the question well enough, the model gets none.
 
 **One user sees another user's history.** The provider needs `key={endUserID}`, and the End User ID must come from your backend's session. See [Session Tokens](session-tokens.md#the-rules).
 

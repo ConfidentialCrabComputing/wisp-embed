@@ -51,7 +51,7 @@ function groupService(override: Handler = () => undefined): FakeClient {
       return json(200, { month: "2026-02", groups: [changed] });
     }
     if (request.path === "/v1/usage-groups/report") {
-      return json(200, { from: body.from, to: body.to, granularity: body.granularity, rows: [reportRow(body.usageGroupIDs?.[0] ?? "", 1_200)] });
+      return json(200, { from: body.from, to: body.to, granularity: body.granularity, rows: [{ ...reportRow(body.usageGroupIDs?.[0] ?? "", 1_200), cachedInputTokens: 300, records: 2, estimatedRecords: 1 }] });
     }
     return json(404, { error: "routeNotFound" });
   });
@@ -116,6 +116,9 @@ describe("the usage groups on the Usage screen", () => {
     expect(screen.getByRole("button", { name: "Show" }).textContent).toBe("Group:  Cabinet Dupont ");
     const table = await screen.findByRole("table", { name: "Usage per Assistant" });
     expect(await within(table).findByText("1,200")).toBeTruthy();
+    expect(within(table).getAllByRole("row").map((entry) => entry.textContent)).toContain("SupportFake Model1,200300101,210 includes 1 estimated call0 sec$0.25");
+    expect(within(screen.getByLabelText("Period total")).getByText("300")).toBeTruthy();
+    expect(screen.getByText(/^Includes 1 estimated call\. An estimated call ended without a usage report/)).toBeTruthy();
     expect(sent(client, "/v1/usage-groups/read")).toEqual([{ method: "POST", body: { usageGroupIDs: [" Cabinet Dupont "] } }]);
     expect(sent(client, "/v1/usage-groups/report")).toEqual([{ method: "POST", body: { from: "2026-02-01", to: "2026-02-28", granularity: "day", usageGroupIDs: [" Cabinet Dupont "] } }]);
   });

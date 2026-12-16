@@ -9,6 +9,7 @@ import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import { defaultChannelLimits } from "../../src/channelRoutes.js";
 import { defaultEmbeddingModelDirectory } from "../../src/config.js";
 import type { ServiceConfig } from "../../src/config.js";
+import type { DocumentReader } from "../../src/documentChild.js";
 import type { ServiceLogRecord, ServiceLogSink } from "../../src/log.js";
 import { organizationBinding } from "../../src/memberTokens.js";
 import { organizationBindingPurpose } from "../../src/organizations.js";
@@ -86,6 +87,7 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     knowledgeMinScore: 0.82,
     knowledgeCacheBytes: 512 * 1024 * 1024,
     transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 5_000 },
+    realtimeTranscription: { modelID: "voxtral-mini-4b-realtime", provider: "tinfoil", upstreamModel: "voxtral-mini-4b-realtime" },
     passkeys: { rpID: passkeyRPID, origins: [consoleOrigin] },
     ...overrides,
   };
@@ -107,8 +109,8 @@ export async function linkClerkOrganization(organizationID: string, binding?: Bu
   return clerkOrganizationID;
 }
 
-export function startTestService(config: ServiceConfig, log: ServiceLogSink = () => undefined, onInnerRequest?: (request: Request) => void): Promise<RunningService> {
-  return startService(config, log, { quoteSource: fakeQuoteSource(), onInnerRequest });
+export function startTestService(config: ServiceConfig, log: ServiceLogSink = () => undefined, onInnerRequest?: (request: Request) => void, readDocument?: DocumentReader): Promise<RunningService> {
+  return startService(config, log, { quoteSource: fakeQuoteSource(), onInnerRequest, readDocument });
 }
 
 export function postTurn(serviceURL: string, path: string, body: string, token: string, headers: Record<string, string> = {}): Promise<Response> {
@@ -138,7 +140,7 @@ export function rawFrames(body: string): RawFrame[] {
     });
 }
 
-export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: ServiceLogSink): Promise<Stack> {
+export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: ServiceLogSink, options: { readDocument?: DocumentReader } = {}): Promise<Stack> {
   const fake = await startFakeProxy();
   const logs: ServiceLogRecord[] = [];
   const collect: ServiceLogSink = (record) => {
@@ -149,7 +151,7 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: S
   const innerRequests: Stack["innerRequests"] = [];
   const service = await startTestService(serviceConfig(fake, overrides), log ?? collect, (request) => {
     innerRequests.push({ method: request.method, path: new URL(request.url).pathname });
-  });
+  }, options.readDocument);
   const organization = await createTestOrganization(service.url);
   const key = organization.apiKey.key;
   const assistant = await createTestAssistant(service.url, key);

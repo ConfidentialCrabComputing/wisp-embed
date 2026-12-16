@@ -75,7 +75,7 @@ describe("dictation in the SDK", () => {
     await client?.dictation.start();
     await vi.waitFor(() => expect(seen.some((snapshot) => snapshot.state === "recording" && snapshot.level > 0)).toBe(true));
     client?.dictation.stop();
-    expect((await settled()).result).toEqual({ kind: "text", text: "Create a payment link." });
+    expect((await settled()).result).toEqual({ kind: "text", text: "Create a payment link.", confirmed: true });
     expect([...new Set(seen.map((snapshot) => snapshot.state))]).toEqual(["starting", "recording", "transcribing", "idle"]);
     expect(seen.filter((snapshot) => snapshot.state !== "idle").every((snapshot) => snapshot.result === undefined)).toBe(true);
     expect(received).toEqual([{ path: "/v1/assistants/a/dictations", contentType: "audio/webm", bytes: webm }]);
@@ -85,7 +85,7 @@ describe("dictation in the SDK", () => {
   it("records MP4 where WebM is not supported", async () => {
     microphone = installFakeMicrophone({ bytes: mp4, mimeTypes: ["audio/mp4"] });
     const { received } = serve(true, () => Response.json({ text: "ok" }));
-    expect((await recordAndStop()).result).toEqual({ kind: "text", text: "ok" });
+    expect((await recordAndStop()).result).toEqual({ kind: "text", text: "ok", confirmed: true });
     expect(received.map((request) => [request.contentType, request.bytes.length])).toEqual([["audio/mp4", mp4.length]]);
   });
 
@@ -121,7 +121,7 @@ describe("dictation in the SDK", () => {
     await vi.waitFor(() => expect(client?.dictation.getSnapshot().state).toBe("recording"));
     await vi.advanceTimersByTimeAsync(autoStopMs);
     vi.useRealTimers();
-    expect((await settled()).result).toEqual({ kind: "text", text: "long" });
+    expect((await settled()).result).toEqual({ kind: "text", text: "long", confirmed: true });
     expect(received).toHaveLength(1);
   });
 
@@ -200,7 +200,7 @@ describe("dictation in the SDK", () => {
     client?.dictation.subscribe(() => {
       throw new Error("a broken subscriber");
     });
-    expect((await recordAndStop()).result).toEqual({ kind: "text", text: "still works" });
+    expect((await recordAndStop()).result).toEqual({ kind: "text", text: "still works", confirmed: true });
     expect(microphone.stoppedTracks).toBe(1);
   });
 

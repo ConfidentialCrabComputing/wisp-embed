@@ -4,6 +4,7 @@ import type { TranscriptionModel } from "./config.js";
 import type { LedgerConnections } from "./ledgerConnections.js";
 import type { ProxySettings } from "./modelStream.js";
 import { createDictationLedger } from "./realtimeLedger.js";
+import type { LedgerCorrections } from "./realtimeLedger.js";
 import type { RealtimeMemory } from "./realtimeMemory.js";
 import { createPlaces, ownerOf } from "./realtimeOwner.js";
 import type { AssistantVersion, RealtimeAccess, RealtimeEntry, RealtimeOwner, RealtimeStartRequest, StartAnswer } from "./realtimeOwner.js";
@@ -17,6 +18,7 @@ export interface RealtimeDependencies {
   proxy: ProxySettings & { liveStreamTrusted: () => boolean };
   model: TranscriptionModel;
   ledger: LedgerConnections;
+  corrections: LedgerCorrections;
   memory: (onEvict: (key: string) => void) => RealtimeMemory;
   takeStart: (organizationID: string, place: string) => number | undefined;
   now?: () => number;
@@ -54,7 +56,10 @@ export function liveDictationBytes(roomBytes: number): number {
  * The dictation ends if the Assistant no longer allows realtime dictation. When an
  * Assistant is deleted, its dictations end and drop the results they keep. An
  * opening reads the Assistant again once it is registered and applies that
- * read to itself only, so a change that raced the start reaches it.
+ * read to itself only, so a change that raced the start reaches it. A start
+ * that took from the start limits and then ends without an acceptance, for
+ * want of memory or because its opening failed, leaves a mark, so a repeated
+ * PUT or the SDK's DELETE for that ID takes nothing more.
  */
 export function createRealtimeDictations(dependencies: RealtimeDependencies) {
   const now = dependencies.now ?? Date.now;
@@ -95,9 +100,9 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
 
   const giveUp = (owner: RealtimeOwner, acceptanceID: string): StartAnswer => {
     if (isOwnOpening(owner, acceptanceID)) {
-      entries.delete(owner.key);
       places.release(owner.place);
       memory.release(owner.key);
+      markEnded(owner.key, owner.place, acceptanceID, undefined, noAccess);
     }
     return { kind: "refused", refusal: "dictationUnavailable" };
   };
@@ -143,7 +148,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     if (opening.kind !== "accepted" || !dependencies.proxy.liveStreamTrusted()) {
       return giveUp(owner, acceptanceID);
     }
-    const ledger = createDictationLedger(dependencies.ledger, { scope: request.scope, modelID: dependencies.model.modelID, dictationKey: owner.key, acceptanceID });
+    const ledger = createDictationLedger(dependencies.ledger, dependencies.corrections, { scope: request.scope, modelID: dependencies.model.modelID, dictationKey: owner.key, acceptanceID });
     const stream = startRealtimeStream({
       upstream: opening.upstream,
       ledger,
@@ -182,6 +187,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       return Promise.resolve({ kind: "refused", refusal: "tooManyStarts", retryAfterSeconds });
     }
     if (!memory.admitLive(owner.organizationID, owner.key, liveDictationBytes(request.roomBytes))) {
+      markEnded(owner.key, owner.place, undefined, undefined, noAccess);
       return Promise.resolve({ kind: "refused", refusal: "realtimeFull" });
     }
     places.take(owner.place);

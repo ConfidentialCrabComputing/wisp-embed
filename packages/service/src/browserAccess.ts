@@ -62,3 +62,21 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
     await next();
   };
 }
+
+/*
+ * Admits a request that continues a realtime dictation from its Session Token
+ * alone, without the database: the dictation it names was admitted in full
+ * at its start, and the caller checks that the token's End User owns it and
+ * that the origin is one the Assistant allowed then. An expired or stale
+ * token is answered tokenExpired so that the SDK asks for a new one.
+ */
+export function sessionTokenScope(http: Http, context: AppContext, dependencies: { sessionTokenKey: Buffer; keyring: Keyring }): UsageScope | Response {
+  const verification = verifySessionToken(dependencies.sessionTokenKey, presentedToken(context), Math.floor(Date.now() / 1000));
+  if (verification.state === "invalid" || verification.claims.assistantID !== parseUUID(context.req.param("assistantID") ?? "")) {
+    return http.fail(context, 401, "unauthenticated");
+  }
+  if (verification.state !== "valid") {
+    return http.fail(context, 401, tokenExpired);
+  }
+  return usageScope(dependencies.keyring, verification.claims);
+}

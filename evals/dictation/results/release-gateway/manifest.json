@@ -1,0 +1,17 @@
+{
+  "label": "release-gateway",
+  "command": "gateway",
+  "createdAt": "2026-12-15T17:02:15.756Z",
+  "gitCommit": "3b2b4d2bcd0985fb997e9aa65edd5d8e9fd5946e",
+  "gitDirty": false,
+  "preregistrationHash": "c8bc4be0782b3fdb59d6cca9c2b442356958edf02e3e27e84a6e263fdaa1eccf",
+  "runtime": {
+    "node": "v22.14.0",
+    "openssl": "3.0.15+quic",
+    "ffmpeg": "ffmpeg version 8.1.1 Copyright (c) 2000-2026 the FFmpeg developers",
+    "platform": "darwin"
+  },
+  "route": "wisp-proxy",
+  "proxyHost": "366d10efa0f7d2af57676742b79af3c069d730c9.dstack-pha-prod9.phala.network",
+  "endedAt": "2026-12-15T17:04:19.911Z"
+}

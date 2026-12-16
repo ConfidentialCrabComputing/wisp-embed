@@ -48,12 +48,13 @@ function rejectionOutcome(response: Response, text: string, arrivedAt: number): 
 }
 
 /*
- * Seals one request under the lease's counter and posts it to the tunnel.
+ * Seals one request under the lease's counter and posts it to the tunnel,
+ * calling onSent just before the post, once the lease is still usable.
  * The lease is released once the response has ended, which for an event
  * stream is after the caller's body ends. The stop signal (caller or close)
  * aborts the outer request and rejects with its reason.
  */
-export async function sendTunnel(settings: ServiceSettings, lease: TunnelLease, payload: Bytes, stop: AbortSignal): Promise<TunnelOutcome> {
+export async function sendTunnel(settings: ServiceSettings, lease: TunnelLease, payload: Bytes, stop: AbortSignal, onSent?: () => void): Promise<TunnelOutcome> {
   const outer = new AbortController();
   const signal = AbortSignal.any([outer.signal, stop]);
   let response: Response;
@@ -63,6 +64,7 @@ export async function sendTunnel(settings: ServiceSettings, lease: TunnelLease, 
       lease.release();
       return { unsent: true };
     }
+    onSent?.();
     response = await abortable(settings.fetch(`${settings.origin}${tunnelPathPrefix}${lease.channelID}`, outerRequest("application/octet-stream", frame, signal)), signal);
   } catch {
     lease.release();

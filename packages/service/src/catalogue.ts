@@ -12,12 +12,15 @@ const providerSchema = z.strictObject({
   rates: z.strictObject({ inputPerMillion: rateSchema, cachedInputPerMillion: rateSchema.nullable(), outputPerMillion: rateSchema }),
 });
 
+const outputTokensSchema = z.int().min(256).max(65_536);
+
 const modelSchema = z.strictObject({
   modelID: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, { message: "A model id is letters, digits, dots, dashes and underscores" }),
   label: z.string().min(1).max(60),
   default: z.boolean(),
   images: z.boolean(),
   contextTokens: z.int().min(16_384),
+  outputTokens: outputTokensSchema.optional(),
   providers: z
     .array(providerSchema)
     .min(1)
@@ -27,7 +30,7 @@ const modelSchema = z.strictObject({
 const catalogueSchema = z
   .strictObject({
     verdict: z.string().min(1),
-    outputTokens: z.int().min(256).max(65_536),
+    outputTokens: outputTokensSchema,
     models: z.array(modelSchema).min(1),
   })
   .superRefine((catalogue, context) => {
@@ -37,12 +40,14 @@ const catalogueSchema = z
     if (catalogue.models.filter((model) => model.default).length !== 1) {
       context.addIssue({ code: "custom", message: "Exactly one model must be the default", path: ["models"] });
     }
-    if (catalogue.models.some((model) => model.contextTokens <= catalogue.outputTokens)) {
-      context.addIssue({ code: "custom", message: "Every model's context must be larger than outputTokens", path: ["models"] });
-    }
+    catalogue.models.forEach((model, index) => {
+      if (model.contextTokens <= (model.outputTokens ?? catalogue.outputTokens)) {
+        context.addIssue({ code: "custom", message: `The context of ${model.modelID} must be larger than its outputTokens`, path: ["models", index, "contextTokens"] });
+      }
+    });
   });
 
-export type CatalogueModel = z.output<typeof modelSchema>;
+export type CatalogueModel = z.output<typeof modelSchema> & { outputTokens: number };
 
 export interface Catalogue {
   outputTokens: number;
@@ -66,7 +71,8 @@ export function parseCatalogue(value: unknown): Catalogue {
     const issues = parsed.error.issues.map((issue) => `${issue.path.join(".") || "catalogue"}: ${issue.message}`);
     throw new Error(`The model catalogue is invalid: ${issues.join("; ")}`);
   }
-  const { models, outputTokens } = parsed.data;
+  const { outputTokens } = parsed.data;
+  const models = parsed.data.models.map((model) => ({ ...model, outputTokens: model.outputTokens ?? outputTokens }));
   const byID = new Map(models.map((model) => [model.modelID, model]));
   const [defaultModel] = models.filter((model) => model.default);
   if (!defaultModel) {

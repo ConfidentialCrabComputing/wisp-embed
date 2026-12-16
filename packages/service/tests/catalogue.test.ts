@@ -22,6 +22,12 @@ describe("the model catalogue", () => {
     expect(catalogue.find("fake-a:fixed:fake-model")).toBeUndefined();
   });
 
+  it("gives each model its own outputTokens, else the catalogue's, and keeps it out of the public listing", () => {
+    const catalogue = parseCatalogue(withModels([first, { ...second, outputTokens: 16_384 }]));
+    expect([catalogue.outputTokens, catalogue.find("fake-model")?.outputTokens, catalogue.find("fake-other")?.outputTokens]).toEqual([4096, 4096, 16_384]);
+    expect(Object.keys(publicModel(catalogue.models[1] ?? catalogue.defaultModel))).not.toContain("outputTokens");
+  });
+
   it("publishes one price per model, the highest of its providers, and every provider's region", () => {
     expect(loadCatalogue(fixtureCataloguePath).models.map(publicModel)).toEqual([
       {
@@ -61,7 +67,11 @@ describe("the model catalogue", () => {
       [{ ...fixture, outputTokens: 0 }, "outputTokens: Too small"],
       [withModels([{ ...first, contextTokens: 1000 }]), "models.0.contextTokens: Too small"],
       [withModels([{ ...first, contextTokens: undefined }]), "models.0.contextTokens: Invalid input"],
-      [{ ...fixture, outputTokens: 65_536, models: [{ ...first, contextTokens: 65_536 }] }, "models: Every model's context must be larger than outputTokens"],
+      [{ ...fixture, outputTokens: 65_536, models: [{ ...first, contextTokens: 65_536 }] }, "models.0.contextTokens: The context of fake-model must be larger than its outputTokens"],
+      [withModels([first, { ...second, contextTokens: 32_768, outputTokens: 32_768 }]), "models.1.contextTokens: The context of fake-other must be larger than its outputTokens"],
+      [withModels([{ ...first, outputTokens: 255 }]), "models.0.outputTokens: Too small"],
+      [withModels([{ ...first, outputTokens: 65_537 }]), "models.0.outputTokens: Too big"],
+      [withModels([{ ...first, outputTokens: 1000.5 }]), "models.0.outputTokens: Invalid input"],
       ["not an object", "catalogue: Invalid input"],
     ];
     for (const [value, message] of invalid) {

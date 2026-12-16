@@ -73,6 +73,17 @@ describe("the committed production catalogue", () => {
     }
   });
 
+  it("answers within the evaluated output tokens on every model but Kimi K3.1 Pro, which always reasons and gets 16,384", () => {
+    const evaluated = Object.fromEntries(catalogue.models.map((model) => [model.modelID, baseline.settings.maxTokens]));
+    expect(Object.fromEntries(catalogue.models.map((model) => [model.modelID, model.outputTokens]))).toEqual({ ...evaluated, "kimi-k3-1-pro": 16_384 });
+    const measured = readFileSync(fileURLToPath(new URL("../../../evals/chat/results/output-budget-2026-12-16/attempts.jsonl", import.meta.url)), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { budget: number; outcome: string })
+      .filter((attempt) => attempt.budget === 16_384);
+    expect([measured.length, measured.filter((attempt) => attempt.outcome !== "completed").length]).toEqual([8, 0]);
+  });
+
   it("claims image support only when every evaluated provider of the model reads images", () => {
     for (const model of catalogue.models) {
       const capabilities = model.providers.map(

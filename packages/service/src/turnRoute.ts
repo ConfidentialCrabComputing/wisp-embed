@@ -200,7 +200,7 @@ export function registerTurnRoute(
     if (documentCount > document.limits.documentsPerMessage) {
       return http.invalid(context, [{ path: "message.documents", message: `A message carries at most ${document.limits.documentsPerMessage} documents` }]);
     }
-    const budget = { contextTokens: model.contextTokens, outputTokens: catalogue.outputTokens };
+    const budget = { contextTokens: model.contextTokens, outputTokens: model.outputTokens };
     const now = new Date();
     const assembleWith =
       (snapshot: ConversationSnapshot, passages: KnowledgePassage[]): AssembleFrom =>

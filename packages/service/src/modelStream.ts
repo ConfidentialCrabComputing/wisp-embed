@@ -136,7 +136,10 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
  * reason and [DONE], after which the stream is read to its end so the proxy
  * does not see a disconnect; a break or stall after both no longer fails the
  * reply. Calls count only with the finish reason tool_calls or stop, and only
- * when tools were offered; a reply without calls needs stop. Text and calls
+ * when tools were offered; a reply without calls needs stop. A reply that
+ * stops on length fails outputTokenLimit whatever follows, but only after the
+ * rest of the stream, so the usage chunk sent after the finish is metered and
+ * nothing after the finish counts as text or calls. Text and calls
  * together stay within 1 MB, and the provider must report its usage. Every
  * failure before then, including a stall longer than stallTimeoutMs, becomes
  * a TurnFailure with a fixed outcome. The meter records, whatever happens,
@@ -178,6 +181,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
     }
     let metadataSeen = false;
     let finishReason: string | undefined;
+    let lengthSeen = false;
     let doneSeen = false;
     let answerBytes = 0;
     let textBytes = 0;
@@ -209,6 +213,9 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
           throw new TurnFailure("modelFailed", "streamMalformed");
         }
         meter.reported = reportedUsage(chunk.data.usage) ?? meter.reported;
+        if (lengthSeen) {
+          continue;
+        }
         const choice = chunk.data.choices?.[0];
         const text = choice?.delta?.content ?? "";
         textBytes += Buffer.byteLength(text, "utf8");
@@ -224,7 +231,9 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
         }
         if (choice?.finish_reason) {
           if (choice.finish_reason === "length") {
-            throw new TurnFailure("modelFailed", "outputTokenLimit");
+            lengthSeen = true;
+            meter.minimumOutputTokens = request.maxOutputTokens;
+            continue;
           }
           if (choice.finish_reason !== "stop" && choice.finish_reason !== "tool_calls") {
             throw new TurnFailure("modelFailed", "finishInvalid");
@@ -233,6 +242,9 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
         }
       }
     } catch (error) {
+      if (lengthSeen) {
+        throw new TurnFailure("modelFailed", "outputTokenLimit");
+      }
       if (error instanceof TurnFailure) {
         throw error;
       }
@@ -242,6 +254,9 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
     }
     if (!metadataSeen) {
       throw new TurnFailure("modelFailed", "metadataInvalid");
+    }
+    if (lengthSeen) {
+      throw new TurnFailure("modelFailed", "outputTokenLimit");
     }
     if (!finishReason || !doneSeen) {
       throw attributeFailure(new TurnFailure("modelFailed", "streamIncomplete"));

@@ -49,7 +49,7 @@ A later success clears `error`, `unavailable` and `limit`. Only a page reload, o
 | `knowledgeBaseUnavailable` | The Knowledge Base could not be read | Try again in a moment |
 | `conversationDeleted` | The Conversation was deleted during the Turn | Start a new Conversation |
 | `refused` | The service refused the request. `code` and `httpStatus` say why: see [the codes](#refusal-codes) | Depends on the code |
-| `unauthenticated` | The SDK could not get a usable Session Token. When `getSessionToken` threw, returned something else than a token, or returned a token that expires in 120 s or less, `cause` holds the error | Check your token route |
+| `unauthenticated` | The SDK could not get a usable Session Token. When `getSessionToken` threw or rejected, returned something else than a token, or returned a token that expires in 120 s or less, `cause` holds the error | Check your token route |
 | `channelFailed`, `busy`, `responseLost`, `streamBroken`, `requestRejected` | A connection problem. The status becomes `unavailable` | Try again in a moment |
 | `aborted`, `interrupted` | The page closed the session, or the Turn ended with nothing stored | Send again |
 

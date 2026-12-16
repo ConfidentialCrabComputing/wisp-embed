@@ -52,7 +52,7 @@ export function createTokenKeeper(getSessionToken: GetSessionToken): TokenKeeper
       }
       return fresh.token;
     } catch (error) {
-      failure = error;
+      failure = error ?? new Error("getSessionToken rejected without a value");
       current = undefined;
       return undefined;
     }

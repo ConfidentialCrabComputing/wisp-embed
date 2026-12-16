@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 import { createAssistantClient } from "../src/client.js";
 import { createTokenKeeper } from "../src/sessionTokens.js";
+import { RequestFailed } from "../src/transport.js";
 import type { AssistantClient } from "../src/client.js";
 import { sealedFetch } from "./helpers/sealedFetch.js";
 import { advance } from "./helpers/realTime.js";
@@ -100,6 +101,9 @@ describe("Session Tokens in the SDK", () => {
       async () => {
         throw new Error("backend down");
       },
+      async () => {
+        throw undefined;
+      },
       async () => ({ token: "wst_x" }),
       async () => ({ token: "wst_x", expiresIn: 60 }),
       async () => ({ token: "wst_x", expiresIn: 2 ** 31 }),
@@ -109,7 +113,7 @@ describe("Session Tokens in the SDK", () => {
     for (const getSessionToken of failing) {
       const fetcher = vi.fn<typeof fetch>();
       const refused = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken: getSessionToken as () => Promise<SessionToken>, fetch: sealedFetch(fetcher), verification: "off" });
-      expect(await refused.openConversation("c").sendMessage("Hi")).toMatchObject({ status: "failed", reason: "unauthenticated" });
+      expect(await refused.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", cause: expect.any(Error) });
       expect(fetcher).not.toHaveBeenCalled();
       refused.close();
     }
@@ -127,6 +131,7 @@ describe("Session Tokens in the SDK", () => {
     const conversation = client.openConversation("c");
     expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", cause: quota });
     await expect(client.listConversations()).rejects.toMatchObject({ reason: "unauthenticated", cause: quota });
+    expect(new RequestFailed("refused", 409, "turnInProgress")).not.toHaveProperty("cause");
     expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", cause: new Error("The Session Token expires in 60 s, and the SDK needs more than 120 s") });
     expect(await conversation.sendMessage("Hi")).toEqual({ status: "completed", text: "" });
   });

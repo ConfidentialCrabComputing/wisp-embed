@@ -57,8 +57,15 @@ export class RequestFailed extends Error {
     readonly retryAt?: string,
     cause?: unknown,
   ) {
-    super(reason, { cause });
+    super(reason, errorOptions(cause));
   }
+}
+
+function errorOptions(cause: unknown): ErrorOptions | undefined {
+  if (cause === undefined) {
+    return undefined;
+  }
+  return { cause };
 }
 
 function errorCodeOf(text: string): string | undefined {

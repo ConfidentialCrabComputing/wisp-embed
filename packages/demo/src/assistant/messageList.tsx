@@ -12,7 +12,23 @@ const failureLabels: Record<string, string> = {
   interrupted: "This answer was interrupted.",
 };
 
-function failureLabel(reason: string): string {
+const detailLabels: Record<string, string> = {
+  stalled: "The model stopped responding. Try again.",
+  turnDeadline: "The answer took too long. Try again with a shorter request.",
+  outputTokenLimit:
+    "The answer reached the model's length limit. Ask for a shorter answer.",
+  tooManyToolCalls:
+    "This needed too many tool actions. Split it into smaller steps.",
+  answerTooLong: "The answer was too long. Ask for a shorter answer.",
+};
+
+function failureLabel(reason: string, detail: string | undefined): string {
+  if (detail && detailLabels[detail]) {
+    return detailLabels[detail];
+  }
+  if (detail) {
+    return `This answer failed (${reason}, ${detail}).`;
+  }
   return failureLabels[reason] ?? `This answer failed (${reason}).`;
 }
 
@@ -43,7 +59,9 @@ function MessageView({ message }: { message: Message }) {
     <div className="wisp-message wisp-message-assistant">
       <RichText text={message.text} />
       {message.failure && (
-        <div className="wisp-failure">{failureLabel(message.failure)}</div>
+        <div className="wisp-failure">
+          {failureLabel(message.failure, message.failureDetail)}
+        </div>
       )}
     </div>
   );

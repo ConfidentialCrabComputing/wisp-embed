@@ -67,6 +67,20 @@ describe("turn events", () => {
     expect(turnEventSchema.parse(call)).not.toHaveProperty("problem");
   });
 
+  it("keeps a known failure detail, and drops an unknown or missing one without failing the event", () => {
+    const failed = (failure: object) => turnEventSchema.parse({ seq: 3, kind: "turn.failed", failure });
+    expect(failed({ reason: "modelFailed", detail: "outputTokenLimit" })).toEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelFailed", detail: "outputTokenLimit" } });
+    expect(failed({ reason: "modelFailed", detail: "brandNew" })).toEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelFailed" } });
+    expect(failed({ reason: "modelFailed", detail: 7 })).toEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelFailed" } });
+    expect(failed({ reason: "modelFailed" })).toEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelFailed" } });
+  });
+
+  it("drops a detail sent with another reason, a reason a newer service added included", () => {
+    const failed = (failure: object) => turnEventSchema.parse({ seq: 3, kind: "turn.failed", failure });
+    expect(failed({ reason: "modelUnavailable", detail: "stalled" })).toStrictEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelUnavailable" } });
+    expect(failed({ reason: "brandNew", detail: "stalled" })).toStrictEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelFailed" } });
+  });
+
   it("keeps the Assistant id a single path segment", () => {
     expect(turnPath("a/b c", "d/e")).toBe("/v1/assistants/a%2Fb%20c/conversations/d%2Fe/turns");
   });

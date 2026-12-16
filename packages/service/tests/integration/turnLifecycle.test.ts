@@ -134,14 +134,14 @@ describe("bounds of a Turn", () => {
     const short = await startStack({ turnMaxMs: 150 });
     try {
       short.fake.set({ frameDelayMs: 100 });
-      expect(await short.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelFailed" });
+      expect(await short.conversation.sendMessage("Hi")).toMatchObject({ status: "failed", reason: "modelFailed", detail: "turnDeadline" });
     } finally {
       await short.close();
     }
     stack.fake.set({ deltas: ["é".repeat(300_000), "é".repeat(300_000)] });
-    expect(await stack.conversation.sendMessage("Long")).toMatchObject({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("Long")).toMatchObject({ status: "failed", reason: "modelFailed", detail: "answerTooLong" });
     stack.fake.set({ scenario: "lengthLimited", deltas: ["Half an"] });
-    expect(await stack.conversation.sendMessage("Cut")).toMatchObject({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit", partialText: "Half an" });
     expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "turnFailed", "endUserMessage", "turnFailed"]);
   });
 });

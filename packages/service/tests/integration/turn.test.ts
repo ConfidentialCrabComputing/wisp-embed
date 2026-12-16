@@ -8,6 +8,7 @@ import { deriveKey } from "../../src/rootKey.js";
 import { servicePrompt } from "../../src/servicePrompt.js";
 import { createTestAssistant } from "../helpers/api.js";
 import { isTitleRequest, serviceCredential } from "../helpers/fakeProxy.js";
+import { errorMarker } from "../helpers/fakeStreams.js";
 import type { Scenario } from "../helpers/fakeStreams.js";
 import { memberAuthConfig } from "../helpers/memberTokens.js";
 import { createConversationFor, linkClerkOrganization, modelRequests, postTurn, rawFrames, rootKey, serviceConfig, startStack, startTestService, waitFor } from "../helpers/stack.js";
@@ -85,28 +86,56 @@ describe("a Turn from the SDK through the service to the model", () => {
     ]);
   });
 
-  const failures: [Scenario, string][] = [
-    ["unavailable", "modelUnavailable"],
-    ["html", "modelUnavailable"],
-    ["noMetadata", "modelFailed"],
-    ["badMetadata", "modelFailed"],
-    ["partialMetadata", "modelFailed"],
-    ["otherModel", "modelMismatch"],
-    ["malformedChunk", "modelFailed"],
-    ["inBandError", "modelFailed"],
-    ["dropMidStream", "modelFailed"],
-    ["stall", "modelFailed"],
-    ["noFinish", "modelFailed"],
-    ["noDone", "modelFailed"],
+  const failures: [Scenario, { reason: string; detail?: string }][] = [
+    ["unavailable", { reason: "modelUnavailable" }],
+    ["html", { reason: "modelUnavailable" }],
+    ["noMetadata", { reason: "modelFailed", detail: "responseInvalid" }],
+    ["badMetadata", { reason: "modelFailed", detail: "responseInvalid" }],
+    ["partialMetadata", { reason: "modelFailed", detail: "responseInvalid" }],
+    ["otherModel", { reason: "modelMismatch" }],
+    ["malformedChunk", { reason: "modelFailed", detail: "responseInvalid" }],
+    ["inBandError", { reason: "modelFailed", detail: "responseInvalid" }],
+    ["dropMidStream", { reason: "modelFailed", detail: "streamBroken" }],
+    ["stall", { reason: "modelFailed", detail: "stalled" }],
+    ["noFinish", { reason: "modelFailed", detail: "streamIncomplete" }],
+    ["noDone", { reason: "modelFailed", detail: "streamIncomplete" }],
+    ["lengthLimited", { reason: "modelFailed", detail: "outputTokenLimit" }],
+    ["noUsage", { reason: "modelFailed", detail: "usageMissing" }],
   ];
 
-  it.each(failures)("ends a %s model call with one failed event (%s)", async (scenario, reason) => {
+  it.each(failures)("ends a %s model call with one failed event (%o), whose detail is stored and holds nothing of the provider", async (scenario, failure) => {
     stack = await startStack();
     stack.fake.set({ scenario });
     const { events, outcome: result } = await send("Hi");
-    expect(result).toMatchObject({ status: "failed", reason });
+    const { partialText: _partialText, ...ended } = result as { partialText?: string };
+    expect(ended).toStrictEqual({ status: "failed", ...failure });
     const terminals = events.filter((event) => event.kind === "turn.completed" || event.kind === "turn.failed");
-    expect(terminals).toEqual([{ seq: events.length, kind: "turn.failed", failure: { reason } }]);
+    expect(terminals).toStrictEqual([{ seq: events.length, kind: "turn.failed", failure }]);
+    expect(JSON.stringify(events)).not.toContain(errorMarker);
+    const stored = await stack.conversation.read();
+    expect(stored.entries.at(-1)).toMatchObject({ kind: "turnFailed", ...failure });
+    expect(JSON.stringify(stored)).not.toContain(errorMarker);
+  });
+
+  it("names a length finish after reasoning with no visible text, and keeps the detail when the Turn is read back after its response was lost", async () => {
+    stack = await startStack();
+    const reasoning = { data: { choices: [{ index: 0, delta: { content: null, reasoning_content: `thinking ${errorMarker}` }, finish_reason: null }] } };
+    stack.fake.set({ responder: () => [reasoning, reasoning, { data: { choices: [{ index: 0, delta: { content: null }, finish_reason: "length" }] } }] });
+    const { events, outcome } = await send("Think");
+    expect(outcome).toStrictEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
+    expect(events.filter((event) => event.kind === "text.delta")).toEqual([]);
+    expect(JSON.stringify(events)).not.toContain(errorMarker);
+    const stored = (await stack.conversation.read()).entries.at(-1);
+    expect(stored).toMatchObject({ kind: "turnFailed", reason: "modelFailed", detail: "outputTokenLimit" });
+    expect(stored).not.toHaveProperty("partialText");
+    expect(JSON.stringify(stored)).not.toContain(errorMarker);
+  });
+
+  it("names a finish reason it does not know an invalid response, keeping the text before it", async () => {
+    stack = await startStack();
+    stack.fake.set({ responder: () => [{ data: { choices: [{ index: 0, delta: { content: "Some" }, finish_reason: null }] } }, { data: { choices: [{ index: 0, delta: {}, finish_reason: "content_filter" }] } }] });
+    const { outcome } = await send("Filtered");
+    expect(outcome).toStrictEqual({ status: "failed", reason: "modelFailed", detail: "responseInvalid", partialText: "Some" });
   });
 
   it.each<Scenario>(["dropAfterDone", "holdAfterDone"])("completes a reply whose stream breaks or lingers after [DONE] (%s)", async (scenario) => {

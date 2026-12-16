@@ -220,8 +220,11 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
           restartStallTimer();
         }
         if (choice?.finish_reason) {
+          if (choice.finish_reason === "length") {
+            throw new TurnFailure("modelFailed", "outputTokenLimit");
+          }
           if (choice.finish_reason !== "stop" && choice.finish_reason !== "tool_calls") {
-            throw new TurnFailure("modelFailed", "streamIncomplete");
+            throw new TurnFailure("modelFailed", "finishInvalid");
           }
           finishReason = choice.finish_reason;
         }
@@ -243,8 +246,11 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
     if (drafts.count() === 0 && finishReason !== "stop") {
       throw new TurnFailure("modelFailed", "streamIncomplete");
     }
-    if (drafts.count() > 0 && (request.tools.length === 0 || request.toolsDisabled)) {
+    if (drafts.count() > 0 && request.tools.length === 0) {
       throw new TurnFailure("modelFailed", "toolCallsInvalid");
+    }
+    if (drafts.count() > 0 && request.toolsDisabled) {
+      throw new TurnFailure("modelFailed", "tooManyToolCalls");
     }
     if (!meter.reported) {
       throw new TurnFailure("modelFailed", "usageMissing");

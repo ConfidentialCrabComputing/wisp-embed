@@ -280,6 +280,7 @@ An End User can start 6 realtime dictations in a row, then one every 10 seconds;
 | `clipTooLong` | Over 2 minutes |
 | `dictationInProgress` | Another dictation of the same End User, clip or realtime, is running |
 | `busy` | Try again at `retryAt` |
+| `organizationNotLinked` | The Organization is not linked to the Console. See [Members and passkeys](members.md#link-the-console-to-an-organization-made-with-the-command-line) |
 | `invalidClip`, `dictationUnavailable`, `failed` | The clip could not be transcribed. The End User can try again or type |
 
 ## Good to know

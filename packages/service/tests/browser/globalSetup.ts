@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { createServerClient } from "@usewisp/embed-server/serverClient";
 import type { TestProject } from "vitest/node";
 import { defaultChannelLimits } from "../../src/channelRoutes.js";
-import { createTestOrganization, testDocument } from "../helpers/api.js";
+import { createTestOrganization, testDocument, newClerkOrganizationID } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
 import { serviceConfig, startTestService } from "../helpers/stack.js";
 import { markers } from "./markers.js";
@@ -101,7 +101,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const forwarder = recordingForwarder(service.url, exchanges);
   const serviceURL = `http://localhost:${await listen(forwarder)}`;
   process.env.WISP_FORWARDER_URL = serviceURL;
-  const apiKey = (await createTestOrganization(service.url, "Browser")).apiKey.key;
+  const apiKey = (await createTestOrganization(service.url, "Browser", newClerkOrganizationID())).apiKey.key;
   const server = createServerClient({ serviceURL, apiKey, verification: "off" });
   const backend = backendServer(async (path, body) => {
     if (path === "/setup") {

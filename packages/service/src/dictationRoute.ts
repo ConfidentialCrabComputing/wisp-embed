@@ -32,13 +32,14 @@ function clipMediaType(header: string | undefined): ClipMediaType | undefined {
  * Transcribes one dictated clip for an End User of an Assistant with
  * dictation on: refused before its body is read when dictation is off, then
  * checked for its media type, size, container signature and a duration read
- * from its timestamps, all before the proxy is called. One dictation, clip or
- * realtime, runs at a time per End User of an Organization in this process;
- * a clip that replaces a realtime start that was not accepted names it, and
- * once the clip passes these checks, that realtime dictation ends and keeps
- * its mark. Billed seconds are
- * recorded in the ledger before any text is returned; audio and text stay in
- * this request's memory.
+ * from its timestamps, then refused when the Organization has no verified
+ * Clerk link (502 when the lookup fails), all before the proxy is called.
+ * One dictation, clip or realtime, runs at a time per End User of an
+ * Organization in this process; a clip that replaces a realtime start that
+ * was not accepted names it, and once the clip passes these checks, that
+ * realtime dictation ends and keeps its mark. Billed seconds are recorded in
+ * the ledger before any text is returned; audio and text stay in this
+ * request's memory.
  */
 export function registerDictationRoute(
   app: Hono<Environment>,
@@ -77,6 +78,13 @@ export function registerDictationRoute(
     if (seconds > maxClipSeconds) {
       return http.fail(context, 413, "clipTooLong");
     }
+    const organization = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((clerkOrganizationID) => ({ clerkOrganizationID })), recordAttempts, recordRetryMs);
+    if (!organization) {
+      return http.fail(context, 502, "dictationUnavailable");
+    }
+    if (organization.clerkOrganizationID === undefined) {
+      return http.fail(context, 403, "organizationNotLinked");
+    }
     if (replacedID) {
       dependencies.realtime.end(ownerOf(scope, replacedID), false);
     }
@@ -86,10 +94,6 @@ export function registerDictationRoute(
     }
     try {
       const dictationID = randomUUID();
-      const organization = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((clerkOrganizationID) => ({ clerkOrganizationID })), recordAttempts, recordRetryMs);
-      if (!organization) {
-        return http.fail(context, 502, "dictationUnavailable");
-      }
       const result = await transcribe(dependencies.proxy, dependencies.transcription, { mediaType, bytes: new Uint8Array(bytes) }, context.req.raw.signal, organization.clerkOrganizationID);
       if (result.kind === "busy") {
         context.header("retry-after", String(result.retryAfterSeconds));

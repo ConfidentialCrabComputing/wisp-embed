@@ -17,7 +17,8 @@ import { sweepRoute } from "../../src/retentionSweep.js";
 import { deriveKey } from "../../src/rootKey.js";
 import { startService } from "../../src/service.js";
 import type { RunningService } from "../../src/service.js";
-import { createTestAssistant, createTestOrganization, operatorToken } from "./api.js";
+import { createTestAssistant, createTestOrganization, newClerkOrganizationID, operatorToken } from "./api.js";
+import { memberAuthConfig } from "./memberTokens.js";
 import { fakeQuoteSource } from "./fakeEnclave.js";
 import type { TestAssistant, TestOrganization } from "./api.js";
 import { isTitleRequest, serviceCredential, startFakeProxy } from "./fakeProxy.js";
@@ -87,16 +88,26 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     knowledgeMinScore: 0.82,
     knowledgeCacheBytes: 512 * 1024 * 1024,
     transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 5_000 },
+    memberAuth: memberAuthConfig("http://127.0.0.1:1/jwks"),
     realtimeTranscription: { modelID: "voxtral-mini-4b-realtime", provider: "tinfoil", upstreamModel: "voxtral-mini-4b-realtime" },
     passkeys: { rpID: passkeyRPID, origins: [consoleOrigin] },
     ...overrides,
   };
 }
 
-export async function linkClerkOrganization(organizationID: string, binding?: Buffer): Promise<string> {
-  const clerkOrganizationID = `org_${randomBytes(12).toString("hex")}`;
+export async function unlinkClerkOrganization(organizationID: string, url = databaseURL): Promise<void> {
+  const database = new pg.Pool({ connectionString: url, max: 1 });
+  try {
+    await database.query("UPDATE organizations SET clerk_organization_id = NULL, clerk_binding = NULL WHERE organization_id = $1", [organizationID]);
+  } finally {
+    await database.end();
+  }
+}
+
+export async function linkClerkOrganization(organizationID: string, binding?: Buffer, url = databaseURL): Promise<string> {
+  const clerkOrganizationID = newClerkOrganizationID();
   const bindingKey = deriveKey(rootKey, organizationBindingPurpose);
-  const database = new pg.Pool({ connectionString: databaseURL, max: 1 });
+  const database = new pg.Pool({ connectionString: url, max: 1 });
   try {
     await database.query("UPDATE organizations SET clerk_organization_id = $2, clerk_binding = $3 WHERE organization_id = $1", [
       organizationID,
@@ -153,6 +164,7 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: S
     innerRequests.push({ method: request.method, path: new URL(request.url).pathname });
   }, options.readDocument);
   const organization = await createTestOrganization(service.url);
+  await linkClerkOrganization(organization.organizationID, undefined, overrides.databaseURL ?? databaseURL);
   const key = organization.apiKey.key;
   const assistant = await createTestAssistant(service.url, key);
   logs.length = 0;

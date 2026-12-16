@@ -70,7 +70,7 @@ Two things to know:
 
 ## Link the Console to an Organization made with the command line
 
-An Organization created in the Console is linked already. One created with `init` is not: link it once.
+An Organization created in the Console is linked already. One created with `init` is not: link it once, before its first Turn. Until then, every Turn and dictation answers 403 `organizationNotLinked`.
 
 **In the Console.** Sign in, and select **Already set up Wisp with the CLI? Link it**. Enter a name, then the Wisp Organization ID from `.wisp-embed/organization.json`, then sign with a passkey or the enrollment key file. The Console shows both IDs before it links them, and approves you as the first Member.
 

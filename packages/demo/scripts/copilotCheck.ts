@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { copilotMarker } from "../../console/src/copilotAssistant.js";
 import { pageSuggestions } from "../../console/src/copilotSuggestions.js";
-import { copilotAssistant, copilotOrganization } from "./copilotProvision.js";
+import { copilotAssistant, copilotLink } from "./copilotProvision.js";
 import { copilotResponder } from "./copilotResponder.js";
 import type { ChatRequest } from "../../service/tests/helpers/tools.js";
 
@@ -212,11 +212,13 @@ assert.match(
   /could not run listAPIKeys/,
 );
 
-assert.equal(
-  "clerkOrganizationID" in copilotOrganization("key"),
-  false,
-  "Wisp's own Organization has no Clerk link",
+assert.deepEqual(
+  copilotLink("org_copilot", "user_member"),
+  { clerkOrganizationID: "org_copilot", memberUserID: "user_member" },
+  "Wisp's own Organization is linked to the Copilot's Clerk Organization",
 );
+assert.equal(copilotLink("", "user_member"), undefined);
+assert.equal(copilotLink("org_copilot", ""), undefined);
 const copilot = copilotAssistant(origin, false);
 interface Parameters {
   required?: string[];

@@ -10,7 +10,7 @@ import { createTestAssistant } from "../helpers/api.js";
 import { isTitleRequest, serviceCredential } from "../helpers/fakeProxy.js";
 import type { Scenario } from "../helpers/fakeStreams.js";
 import { memberAuthConfig } from "../helpers/memberTokens.js";
-import { createConversationFor, linkClerkOrganization, modelRequests, postTurn, rawFrames, rootKey, serviceConfig, startStack, startTestService, waitFor } from "../helpers/stack.js";
+import { createConversationFor, linkClerkOrganization, modelRequests, postTurn, rawFrames, rootKey, serviceConfig, startStack, startTestService, unlinkClerkOrganization, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { serviceFetch } from "../helpers/sealed.js";
 
@@ -146,29 +146,24 @@ describe("a Turn from the SDK through the service to the model", () => {
     ]);
   });
 
-  it("names the Organization on Turn and title calls only by a Clerk organization ID whose binding verifies", async () => {
+  it("refuses a Turn unless the Organization's Clerk link verifies, then names it on Turn and title calls", async () => {
     stack = await startStack({ memberAuth: memberAuthConfig("http://127.0.0.1:1/jwks") });
-    const exchange = async (text: string, titles: number) => {
-      expect(await stack?.client.startConversation().sendMessage(text)).toMatchObject({ status: "completed" });
-      await waitFor(async () => (stack?.fake.requests.filter((request) => isTitleRequest(request.body)).length ?? 0) === titles);
-    };
-    await exchange("No Clerk organization", 1);
+    await unlinkClerkOrganization(stack.organization.organizationID);
+    expect(await stack.client.startConversation().sendMessage("No Clerk organization")).toMatchObject({ status: "failed", reason: "refused", httpStatus: 403, code: "organizationNotLinked" });
     await linkClerkOrganization(stack.organization.organizationID, randomBytes(32));
-    await exchange("Wrong binding", 2);
+    expect(await stack.client.startConversation().sendMessage("Wrong binding")).toMatchObject({ status: "failed", reason: "refused", httpStatus: 403, code: "organizationNotLinked" });
+    expect(modelRequests(stack.fake)).toEqual([]);
     const clerkOrganizationID = await linkClerkOrganization(stack.organization.organizationID);
-    await exchange("Bound", 3);
+    expect(await stack.client.startConversation().sendMessage("Bound")).toMatchObject({ status: "completed" });
+    await waitFor(() => stack?.fake.requests.some((request) => isTitleRequest(request.body)) ?? false);
     const chats = stack.fake.requests.filter((request) => request.path === "/v1/chat/completions").map((request) => [isTitleRequest(request.body), request.headers["x-wisp-org"]]);
     expect(chats).toEqual([
-      [false, undefined],
-      [true, undefined],
-      [false, undefined],
-      [true, undefined],
       [false, clerkOrganizationID],
       [true, clerkOrganizationID],
     ]);
   });
 
-  it("sends the Turn without X-Wisp-Org when the Clerk organization lookup fails on every attempt", async () => {
+  it("refuses the Turn, calling no model, when the Clerk organization lookup fails on every attempt", async () => {
     stack = await startStack({ memberAuth: memberAuthConfig("http://127.0.0.1:1/jwks") });
     await linkClerkOrganization(stack.organization.organizationID);
     const query = pg.Pool.prototype.query;
@@ -180,10 +175,15 @@ describe("a Turn from the SDK through the service to the model", () => {
       }
       return Reflect.apply(query, this, args);
     } as pg.Pool["query"]);
-    expect((await send("Hi")).outcome).toMatchObject({ status: "completed" });
+    expect((await send("Hi")).outcome).toMatchObject({ status: "failed", reason: "refused", httpStatus: 503, code: "organizationUnavailable" });
     expect(lookups).toBe(3);
-    const turnCalls = stack.fake.requests.filter((request) => request.path === "/v1/chat/completions" && !isTitleRequest(request.body));
-    expect(turnCalls.map((request) => [request.authValid, request.headers["x-wisp-org"]])).toEqual([[true, undefined]]);
+    expect(modelRequests(stack.fake)).toEqual([]);
+  });
+
+  it("refuses every Turn when Member sign-in is not configured, since no Organization can be linked", async () => {
+    stack = await startStack({ memberAuth: undefined });
+    expect((await send("Hi")).outcome).toMatchObject({ status: "failed", reason: "refused", httpStatus: 403, code: "organizationNotLinked" });
+    expect(modelRequests(stack.fake)).toEqual([]);
   });
 
   it("fails Turns modelUnavailable when the proxy refuses the service credential", async () => {

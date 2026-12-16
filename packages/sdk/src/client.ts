@@ -74,7 +74,7 @@ export function createAssistantClient(options: ClientOptions): AssistantClient {
         await creationSettled(state);
       }
       await expectOK(await transport.send(conversationPath(options.assistantID, conversationID), { method: "DELETE" }), 204);
-      context.conversations.delete(conversationID.toLowerCase());
+      state?.documents.prepared.clear();
     },
     registerTool: (name, handler) => {
       handlers.set(name, handler);

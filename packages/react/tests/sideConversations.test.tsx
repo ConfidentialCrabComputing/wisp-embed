@@ -26,7 +26,7 @@ function countHandshakes(service: FakeService): () => number {
 const turnPaths = (service: FakeService) => service.requests.filter((request) => request.method === "POST" && request.path.endsWith("/turns")).map((request) => request.path);
 
 describe("a side Conversation", () => {
-  it("runs on the provider's channel and leaves the open session, its messages and its callbacks as they were", async () => {
+  it("runs on the provider's channel and leaves the open Conversation, its messages and its callbacks as they were", async () => {
     const service = fakeService();
     const handshakes = countHandshakes(service);
     service.turns.push(() => sse([started("t1"), ...completed("Main answer")]));
@@ -55,7 +55,7 @@ describe("a side Conversation", () => {
     expect(handshakes()).toBe(1);
   });
 
-  it("starts without an open session and opens none", async () => {
+  it("starts when no Conversation is open and opens none", async () => {
     const service = fakeService();
     service.turns.push(() => sse([started("t1"), ...completed("Side answer")]));
     const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
@@ -110,7 +110,7 @@ describe("a side Conversation", () => {
     expect(result.current.messages).toEqual([]);
   });
 
-  it("runs at the same time as a Turn of the open session, and neither cancels the other", async () => {
+  it("runs at the same time as a Turn of the open Conversation, and neither cancels the other", async () => {
     const service = fakeService();
     const held = gate();
     service.turns.push(() => heldStream(frames([started("t1"), { kind: "text.delta", text: "Main " }, { kind: "text.delta", text: "answer" }, { kind: "turn.completed" }]), held.opened, 2));
@@ -134,7 +134,7 @@ describe("a side Conversation", () => {
     });
   });
 
-  it("is deleted through deleteConversation without ending the open session", async () => {
+  it("is deleted through deleteConversation without ending the open Conversation", async () => {
     const service = fakeService();
     service.turns.push(() => sse([started("t1"), ...completed("Side answer")]));
     service.others.push(() => new Response(null, { status: 204 }));

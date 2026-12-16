@@ -225,7 +225,7 @@ export function useSideReading() {
     if (outcome.status !== "completed") {
       throw new Error(`The Turn ended ${outcome.status}`);
     }
-    await deleteConversation(side.conversationID);
+    await deleteConversation(side.conversationID).catch(() => undefined);
     return outcome.text;
   };
 }

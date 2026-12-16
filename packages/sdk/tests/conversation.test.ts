@@ -43,8 +43,24 @@ function conversationAnswering(response: () => Response | Promise<Response>) {
   const fetcher = vi.fn<typeof fetch>(async () => response());
   const client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a b", getSessionToken, fetch: sealedFetch(fetcher), verification: "off" });
   opened.push(client);
-  return { fetcher, conversation: client.openConversation("c") };
+  return { fetcher, client, conversation: client.openConversation("c") };
 }
+
+const oneDocumentPerMessage: typeof fetch = async (url, init) => {
+  if (String(url).endsWith("/capabilities")) {
+    return Response.json({
+      maxMessageBytes: 16_384,
+      images: { readable: true, mediaTypes: ["image/png"], maxImageBytes: 1024, maxImagesPerMessage: 1 },
+      documents: { mediaTypes: ["text/plain"], maxDocumentBytes: 1024, maxDocumentsPerMessage: 1 },
+      dictation: false,
+    });
+  }
+  if (init?.method === "DELETE") {
+    return new Response(null, { status: 204 });
+  }
+  const documentID = String(url).split("/").at(-1) ?? "";
+  return Response.json({ documentID, name: "notes.txt", mediaType: "text/plain", byteLength: 5, characters: 5, readable: true }, { status: 201 });
+};
 
 describe("a Conversation", () => {
   it("posts the message to the Assistant's Turn route and reports events until completed", async () => {
@@ -76,25 +92,23 @@ describe("a Conversation", () => {
 
   it("frees a document's place in the message once it is removed", async () => {
     const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
-    fetcher.mockImplementation(async (url, init) => {
-      if (String(url).endsWith("/capabilities")) {
-        return Response.json({
-          maxMessageBytes: 16_384,
-          images: { readable: true, mediaTypes: ["image/png"], maxImageBytes: 1024, maxImagesPerMessage: 1 },
-          documents: { mediaTypes: ["text/plain"], maxDocumentBytes: 1024, maxDocumentsPerMessage: 1 },
-          dictation: false,
-        });
-      }
-      if (init?.method === "DELETE") {
-        return new Response(null, { status: 204 });
-      }
-      const documentID = String(url).split("/").at(-1) ?? "";
-      return Response.json({ documentID, name: "notes.txt", mediaType: "text/plain", byteLength: 5, characters: 5, readable: true }, { status: 201 });
-    });
+    fetcher.mockImplementation(oneDocumentPerMessage);
     const notes = await conversation.prepareDocument(new Blob(["notes"]), "notes.txt");
     await expect(conversation.prepareDocument(new Blob(["notes"]), "more.txt")).rejects.toEqual(new InvalidDocument("tooManyDocuments"));
     await conversation.removeDocument(notes);
     await expect(conversation.prepareDocument(new Blob(["notes"]), "more.txt")).resolves.toMatchObject({ sent: false });
+  });
+
+  it("drops the prepared documents of a deleted Conversation and still refuses its id for a new Conversation", async () => {
+    const { fetcher, client, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    fetcher.mockImplementation(oneDocumentPerMessage);
+    await conversation.prepareDocument(new Blob(["notes"]), "notes.txt");
+    await client.deleteConversation("C");
+    await expect(conversation.prepareDocument(new Blob(["notes"]), "more.txt")).resolves.toMatchObject({ sent: false });
+    const chosen = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    client.startConversation({ conversationID: chosen });
+    await client.deleteConversation(chosen);
+    expect(() => client.startConversation({ conversationID: chosen })).toThrow(RangeError);
   });
 
   it("reports a failed Turn with its reason and skips unknown kinds", async () => {

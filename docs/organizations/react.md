@@ -101,7 +101,7 @@ From `@usewisp/embed-react/useConversation`, inside the provider.
 | `readImage(sequence, position)` | Reads one stored image |
 | `endSession()` | Closes the open Conversation in the page. It stays stored |
 | `getID()` | The open Conversation's ID, or an empty string |
-| `startSideConversation({ contextualUpdates? })` | Starts another Conversation on the same connection and resolves with it. The open session, `messages`, `onMessage` and `onError` do not see it. See [Side Conversations](#side-conversations) |
+| `startSideConversation({ contextualUpdates? })` | Starts another Conversation on the same connection and resolves with it. The open Conversation, `messages`, `onMessage` and `onError` do not see it. See [Side Conversations](#side-conversations) |
 
 Start a session before the first send: `sendUserMessage`, `sendContextualUpdate` and `prepareDocument` throw without one.
 
@@ -117,7 +117,7 @@ It resolves with the [JavaScript SDK](javascript-sdk.md#the-client)'s `Conversat
 - It runs the provider's [Client Tools](client-tools.md). A handler cannot tell a side Turn from a Turn of the open Conversation.
 - When the provider opens a new connection (remount, or a different `serviceURL`, `assistantID`, `fetch` or `verification`), the side Conversation stops: `sendMessage` resolves a failed outcome with `aborted`. Start a new one.
 
-The first upload or message stores the side Conversation like any other. Delete it when its Turn completes: the service and the page then forget it. A side Conversation that you do not delete stays in the End User's history until the Assistant's retention removes it. `deleteConversation` is an action of the provider: when it fails, it sets `status` to `error` and calls `onError`.
+The first upload or message stores the side Conversation like any other. Delete it when its Turn completes. A side Conversation that you do not delete stays in the End User's history until the Assistant's retention removes it. `deleteConversation` is an action of the provider: when it fails, it sets `status` to `error` and calls `onError`, so the example below ignores its rejection.
 
 ```tsx
 export function useSideReading() {
@@ -129,7 +129,7 @@ export function useSideReading() {
     if (outcome.status !== "completed") {
       throw new Error(`The Turn ended ${outcome.status}`);
     }
-    await deleteConversation(side.conversationID);
+    await deleteConversation(side.conversationID).catch(() => undefined);
     return outcome.text;
   };
 }

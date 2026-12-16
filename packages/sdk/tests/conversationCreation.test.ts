@@ -126,23 +126,6 @@ describe("a Conversation started in the SDK", () => {
     expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([true, undefined, undefined]);
   });
 
-  it("forgets the local state of a deleted Conversation, so its id can start again", async () => {
-    const { client } = scripted([() => sse([started("t1"), ...completed("One")]), noContent]);
-    const chosen = "0f8fad5b-d9cb-469f-a165-70867728950e";
-    await client.startConversation({ conversationID: chosen }).sendMessage("One");
-    expect(() => client.startConversation({ conversationID: chosen })).toThrow(RangeError);
-    await client.deleteConversation(chosen.toUpperCase());
-    expect(client.startConversation({ conversationID: chosen }).conversationID).toBe(chosen);
-  });
-
-  it("keeps a Conversation whose deletion failed", async () => {
-    const { client } = scripted([() => sse([started("t1"), ...completed("One")]), refused(503, "unavailable")]);
-    const chosen = "0f8fad5b-d9cb-469f-a165-70867728950e";
-    await client.startConversation({ conversationID: chosen }).sendMessage("One");
-    await expect(client.deleteConversation(chosen)).rejects.toMatchObject({ httpStatus: 503 });
-    expect(() => client.startConversation({ conversationID: chosen })).toThrow(RangeError);
-  });
-
   it("sends the results Turn of a round without the creation claim its started message Turn already used", async () => {
     const { client, bodies } = scripted([() => sse([started("t1"), toolCall, roundEnd]), () => sse([started("t2"), ...completed("Done")])]);
     client.registerTool("getBalance", () => ({ balance: 1 }));

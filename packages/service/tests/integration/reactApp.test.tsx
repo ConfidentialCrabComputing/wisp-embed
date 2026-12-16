@@ -134,7 +134,7 @@ describe("a React app on the hooks", () => {
     expect(called).toHaveLength(1);
   });
 
-  it("reads a document in a side Conversation on the provider's channel, apart from the open session", { timeout: 60_000 }, async () => {
+  it("reads a document in a side Conversation on the provider's channel, apart from the open Conversation", { timeout: 60_000 }, async () => {
     let handshakes = 0;
     renderApp((input, init) => {
       if (String(input).endsWith("/v1/handshake")) {

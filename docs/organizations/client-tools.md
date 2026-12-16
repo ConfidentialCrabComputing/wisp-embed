@@ -85,13 +85,13 @@ A call with invalid arguments never reaches your handler: the model gets the lis
 
 ## Rounds
 
-The model may ask for several calls at once, up to 16. The page runs at most five handlers at the same time, in the order of the calls: the next call starts when a running call has its outcome. Each call's timeout starts when its handler starts, not when the round arrives. So a round of many slow calls takes longer than its slowest call: five confirmation cards that wait for the End User hold all five places. The page sends all results back in one step, in the order of the calls. Then the model answers, or asks for more: at most 8 such rounds for one message of the End User.
+The model may ask for several calls at once, up to 16. The page runs at most five handlers of one round at the same time, in the order of the calls: the next call starts when a running call has its outcome. Each call's timeout starts when its handler starts, not when the round arrives. So a round of many slow calls takes longer than its slowest call: five confirmation cards that wait for the End User hold all five places. Do not make a handler wait for another call of the same round: the sixth call does not start before one of the first five has its outcome. The page sends all results back in one step, in the order of the calls. Then the model answers, or asks for more: at most 8 such rounds for one message of the End User.
 
 A call that has no handler, or that the service refused, does not take one of the five places. In `messages`, every call of a round shows as running until the results of the whole round arrive, so a call that waits for its place looks like a running call.
 
 When the End User sends a new message during a round, the running handlers are stopped as described above. A call that waits for its place never starts: its outcome is `error`, "The tool was not run". The model then knows that nothing happened for that call. The page never runs a call again by itself.
 
-The limit counts the calls that the page waits for. A handler that ignores its `signal` can keep running after its call times out or is stopped, and its place goes to the next call two seconds after the stop. Stop your work when the signal aborts, so that no more than five handlers of one round work at the same time.
+The limit counts the calls that the page waits for. A handler that ignores its `signal` can keep running after its call is stopped. After a timeout, its place goes to the next call two seconds later. Stop your work when the signal aborts, so that no more than five handlers of one round work at the same time.
 
 ## Show the calls
 

@@ -93,7 +93,7 @@ function tick(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-describe("a round of more than five calls", () => {
+describe("a round that runs at most five calls at a time", () => {
   it.each([1, 5, 6, 16, 37, 64])("runs %i calls at most five at a time, in call order, each handler once, and answers in call order", async (count) => {
     const started: string[] = [];
     const gates = new Map<string, (value: string) => void>();

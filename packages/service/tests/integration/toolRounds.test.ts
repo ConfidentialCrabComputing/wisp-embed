@@ -238,6 +238,20 @@ describe("the model's tool calls", () => {
     expect(toolContents(requestBodies(stack.fake).at(-1))).toHaveLength(count);
   });
 
+  it("of 64 calls whose arguments fill the 1 MB answer reach this SDK whole, run every handler and store every result", async () => {
+    const calls = Array.from({ length: 64 }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: ['{"currency":"', "x".repeat(16_330), `${index}"}`] }));
+    stack.fake.set({ responder: answering(calls) });
+    const handled: string[] = [];
+    stack.client.registerTool("getBalance", (args) => {
+      handled.push(String(args.currency).slice(16_330));
+      return "ok";
+    });
+    await stack.conversation.sendMessage("Every account");
+    expect(handled.sort()).toEqual(calls.map((_, index) => String(index)).sort());
+    const stored = (await stack.conversation.read()).entries.find((entry) => entry.kind === "toolResults");
+    expect(stored?.kind === "toolResults" && stored.results.length).toBe(64);
+  });
+
   it("fail the whole round before any call reaches the browser for a 65th call or a malformed round, each with its own detail", async () => {
     const handler = vi.fn(() => "ran");
     stack.client.registerTool("getBalance", handler);

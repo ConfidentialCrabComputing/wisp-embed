@@ -1,7 +1,7 @@
 import { sseFrame } from "@usewisp/embed-protocol/sse";
 import type { LimitScope, ModelFailureDetail, StreamFailureReason, ToolCall } from "@usewisp/embed-protocol/turn";
 
-const maxQueuedBytes = 1024 * 1024;
+const maxQueuedBytes = 2 * 1024 * 1024;
 
 export type UnsequencedEvent =
   | { kind: "turn.started"; turnID: string }
@@ -19,7 +19,8 @@ const encoder = new TextEncoder();
 /*
  * Answers with a server-sent event stream fed by produce, without ever making
  * produce wait for the browser: frames are queued in order, and a browser that
- * leaves or lets more than 1 MB pile up is detached. The Turn itself carries
+ * leaves or lets more than 2 MB pile up is detached, room for a whole 1 MB
+ * answer and the framing of its calls' events. The Turn itself carries
  * on, so its outcome is stored whatever happens to the connection.
  */
 export function sseResponse(produce: (send: Send) => Promise<void>): Response {

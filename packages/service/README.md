@@ -419,7 +419,7 @@ The service calls wisp-proxy only while the proxy's attestation is verified, wit
   - A Conversation deleted during its Turn, by the retention sweep or by the End User, stores nothing more, and its stream ends with `turn.failed` `conversationDeleted`.
   - Entries stored with the former lease, including `turnFailed` `turnExpired`, still read as before.
 - **Disconnects:**
-  - The model call runs on, bounded by `TURN_MAX`, after the browser leaves. A browser that lets more than 1 MB pile up is detached the same way.
+  - The model call runs on, bounded by `TURN_MAX`, after the browser leaves. A browser that lets more than 2 MB pile up is detached the same way: a whole 1 MB answer and the events of its 64 calls fit.
   - There is no stream resume. The SDK reads the Conversation and waits while it names the Turn running, then shows what it stored.
 - **Model request:** built from the stored Conversation alone, in one deterministic path (`src/requestAssembly.ts`).
   - **Prefix**, the same bytes for every End User of the Assistant: one system message, the service's own instructions joined before the unexpanded template, and the Assistant's Client Tools as `function` tools in stored order. No Prompt Variable, Contextual Update or other End User data is in it.

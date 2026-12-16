@@ -1,5 +1,5 @@
 import { jsonObjectSchema } from "@usewisp/embed-protocol/toolResult";
-import { maxCallIDLength, maxCallsPerRound } from "@usewisp/embed-protocol/turn";
+import { maxCallIDLength } from "@usewisp/embed-protocol/turn";
 import type { ToolCall } from "@usewisp/embed-protocol/turn";
 import { z } from "zod";
 import { argumentsCheck } from "./jsonSchema.js";
@@ -68,7 +68,7 @@ function finishCall(draft: DraftCall, definition: ToolDefinition | undefined, ch
  * Assembles the tool calls of one streamed answer as the chat evaluation does:
  * fragments of each index's id, name and arguments are joined in order, and
  * calls keep the order of their indices. A round is refused whole when it has
- * more than 16 distinct indices, a call with an empty
+ * more distinct indices than callsPerRound, a call with an empty
  * or overlong id, an empty name or another type than "function", or two calls
  * with one id. A call that names no tool of the Assistant, whose arguments
  * are not a JSON object of at most 64 levels, or whose arguments break its
@@ -77,13 +77,13 @@ function finishCall(draft: DraftCall, definition: ToolDefinition | undefined, ch
  * runs; malformed arguments become empty ones. A call to a defined tool
  * carries that tool's timeout.
  */
-export function createCallDrafts(): CallDrafts {
+export function createCallDrafts(callsPerRound: number): CallDrafts {
   const drafts = new Map<number, DraftCall>();
   return {
     add: (deltas) => {
       let added = 0;
       for (const delta of deltas) {
-        if (!drafts.has(delta.index) && drafts.size >= maxCallsPerRound) {
+        if (!drafts.has(delta.index) && drafts.size >= callsPerRound) {
           throw new TurnFailure("modelFailed", "tooManyToolCalls");
         }
         if ((delta.type ?? "function") !== "function") {

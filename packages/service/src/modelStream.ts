@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { readSSE } from "@usewisp/embed-protocol/sse";
+import { legacyCallsPerRound } from "@usewisp/embed-protocol/turn";
 import type { ToolCall } from "@usewisp/embed-protocol/turn";
 import { z } from "zod";
 import type { CatalogueModel } from "./catalogue.js";
@@ -179,7 +180,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
     let finishReason: string | undefined;
     let doneSeen = false;
     let answerBytes = 0;
-    const drafts = createCallDrafts();
+    const drafts = createCallDrafts(request.callsPerRound ?? legacyCallsPerRound);
     try {
       for await (const event of readSSE(opened.body)) {
         restartStallTimer();

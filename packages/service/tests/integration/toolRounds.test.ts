@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { conversationPath } from "@usewisp/embed-protocol/conversation";
+import { toolResultCutNote } from "@usewisp/embed-protocol/toolResult";
 import { turnPath } from "@usewisp/embed-protocol/turn";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -220,18 +221,64 @@ describe("the model's tool calls", () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
-  it("fail the whole round before any call reaches the browser for a 17th call or a malformed round, each with its own detail", async () => {
+  it.each([16, 17, 37, 64])("of %i streamed calls reach this SDK whole, run each handler once and are answered in call order", async (count) => {
+    const calls = Array.from({ length: count }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: ['{"currency":', `"C${index}"}`] }));
+    stack.fake.set({ responder: answering(calls) });
+    const handled: string[] = [];
+    stack.client.registerTool("getBalance", (args) => {
+      handled.push(String(args.currency));
+      return { currency: args.currency };
+    });
+    const events: string[] = [];
+    expect(await stack.conversation.sendMessage("Every account", { onEvent: (event) => events.push(event.kind) })).toMatchObject({ status: "completed" });
+    expect([events.filter((kind) => kind === "tool.call").length, [...handled].sort()]).toEqual([count, calls.map((_, index) => `C${index}`).sort()]);
+    const { entries } = await stack.conversation.read();
+    const stored = entries.find((entry) => entry.kind === "toolResults");
+    expect(stored?.kind === "toolResults" && stored.results.map((result) => [result.callID, result.outcome])).toEqual(calls.map((call, index) => [call.callID, { status: "ok", result: { currency: `C${index}` } }]));
+    expect(toolContents(requestBodies(stack.fake).at(-1))).toHaveLength(count);
+  });
+
+  it("fail the whole round before any call reaches the browser for a 65th call or a malformed round, each with its own detail", async () => {
     const handler = vi.fn(() => "ran");
     stack.client.registerTool("getBalance", handler);
-    const seventeen = Array.from({ length: 17 }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: ['{"currency":"EUR"}'] }));
-    stack.fake.set({ responder: () => toolCallReply(seventeen, "tool_calls", "Checking") });
+    const many = (count: number) => Array.from({ length: count }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: ['{"currency":', '"EUR"}'] }));
+    stack.fake.set({ responder: () => toolCallReply(many(65), "tool_calls", "Checking") });
     const events: string[] = [];
     expect(await stack.conversation.sendMessage("Many", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", detail: "tooManyToolCalls", partialText: "Checking" });
     stack.fake.set({ responder: () => toolCallReply([{ callID: "same", name: "getBalance", parts: ["{}"] }, { callID: "same", name: "getBalance", parts: ["{}"] }]) });
     expect(await stack.conversation.sendMessage("Twice", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", detail: "toolCallsInvalid" });
+    stack.fake.set({ responder: () => toolCallReply([...many(63), { callID: "c0", name: "getBalance", parts: ["{}"] }]) });
+    expect(await stack.conversation.sendMessage("Last repeats", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", detail: "toolCallsInvalid" });
     expect([handler.mock.calls.length, events.includes("tool.call")]).toEqual([0, false]);
     const { entries } = await stack.conversation.read();
-    expect(entries.filter((entry) => entry.kind === "turnFailed").map((entry) => entry.kind === "turnFailed" && entry.detail)).toEqual(["tooManyToolCalls", "toolCallsInvalid"]);
+    expect(entries.map((entry) => entry.kind === "turnFailed" && entry.detail).filter(Boolean)).toEqual(["tooManyToolCalls", "toolCallsInvalid", "toolCallsInvalid"]);
+    expect(entries.some((entry) => entry.kind === "toolCalls")).toBe(false);
+  });
+
+  it("hold at most 16 calls for a client that does not declare 64, as an older SDK that runs every handler at once", async () => {
+    const calls = Array.from({ length: 17 }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: ['{"currency":"EUR"}'] }));
+    stack.fake.set({ responder: () => toolCallReply(calls) });
+    const kinds = async (headers: Record<string, string>, createsConversation?: true) => {
+      const response = await postTurn(stack.service.url, path(), JSON.stringify({ message: { text: "Many" }, createsConversation }), await stack.token(), headers);
+      return rawFrames(await response.text()).map((frame) => frame.event.kind);
+    };
+    const refused = ["turn.started", "turn.failed"];
+    expect(await kinds({}, true)).toEqual(refused);
+    for (const declared of ["16", "63", "64junk", "64, 64", "-64", "99999999"]) {
+      expect([declared, await kinds({ "x-wisp-max-calls-per-round": declared })]).toEqual([declared, refused]);
+    }
+    expect(await kinds({ "x-wisp-max-calls-per-round": "128" })).toEqual(["turn.started", ...calls.map(() => "tool.call"), "turn.toolResultsRequired"]);
+  });
+
+  it("store 64 results that do not fit the model's context, and fail the Turn contextTooLong without calling the model again", async () => {
+    const calls = Array.from({ length: 64 }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: [`{"currency":"C${index}"}`] }));
+    stack.fake.set({ responder: answering(calls) });
+    stack.client.registerTool("getBalance", () => "r".repeat(40_000));
+    expect(await stack.conversation.sendMessage("Everything")).toEqual({ status: "failed", reason: "contextTooLong" });
+    expect(modelRequests(stack.fake)).toHaveLength(1);
+    const { entries } = await stack.conversation.read();
+    expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "turnFailed"]);
+    expect(entries[2]?.kind === "toolResults" && entries[2].results.map((result) => result.outcome.note)).toEqual(calls.map(() => toolResultCutNote));
   });
 
   it("fail the Turn, leaving no round open, when they come while tools are forbidden or the Assistant has none", async () => {

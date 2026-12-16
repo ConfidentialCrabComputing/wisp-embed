@@ -145,8 +145,8 @@ describe("an image in a message", () => {
   it("limits a Turn's body by the Assistant's image limits", async () => {
     const { assistantID, conversation } = await assistantWith({ imagesPerMessage: 0 });
     const token = (await mintSessionToken({ serviceURL: stack.service.url, apiKey: stack.key, assistantID, endUserID })).token;
-    expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "x".repeat(800_000), await stack.token())).status).toBe(400);
-    expect((await postTurn(stack.service.url, turnPath(assistantID, conversation.conversationID), "x".repeat(800_000), token)).status).toBe(413);
+    expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "x".repeat(2_500_000), await stack.token())).status).toBe(400);
+    expect((await postTurn(stack.service.url, turnPath(assistantID, conversation.conversationID), "x".repeat(2_500_000), token)).status).toBe(413);
   });
 });
 

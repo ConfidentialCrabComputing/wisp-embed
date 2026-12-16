@@ -63,17 +63,17 @@ type ToolCallsEntry = Extract<Entry, { kind: "toolCalls" }>;
  * Deletes a Conversation from the service once a creating Turn, the send that
  * runs and its document work (uploads, and sends with documents, which upload
  * again an expired one) have settled, since an upload would store it again.
- * A Conversation the service does not hold counts as deleted. Sends no longer
- * create the Conversation. A failed or aborted deletion drops only the sent
- * documents, so a running upload still counts.
+ * A Conversation the service does not hold counts as deleted. Once that work
+ * has settled, sends no longer create the Conversation. A failed or aborted
+ * deletion drops only the sent documents, so a running upload still counts.
  */
 async function deleteOnService(transport: Transport, assistantID: string, conversationID: string, state: ConversationState, signal?: AbortSignal): Promise<void> {
-  state.needsCreation = false;
-  state.pending.splice(0);
   try {
     await abortable(settledWork(state), anySignal(transport.closing, signal)).catch(() => {
       throw new RequestFailed("aborted");
     });
+    state.needsCreation = false;
+    state.pending.splice(0);
     await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "DELETE", signal }), 204).catch((error: unknown) => {
       if (!(error instanceof RequestFailed && error.code === "conversationNotFound")) {
         throw error;
@@ -256,6 +256,11 @@ export function createConversationHandle(context: ConversationContext, conversat
   };
   const target: Target = { context, transport, state, path: turnPath(assistantID, conversationID), fetchRecord };
   let ended = false;
+  const refuseEnded = () => {
+    if (ended) {
+      throw new RequestFailed("aborted");
+    }
+  };
   const documentTarget = { transport, assistantID, conversationID, uploads: context.uploads };
   const sendText = async (request: TurnDraft, options: DeliveryOptions, chain: Chain, onStored: () => void): Promise<TurnOutcome> => {
     const outcome = await converse(target, request, options, chain, "run", onStored);
@@ -312,9 +317,7 @@ export function createConversationHandle(context: ConversationContext, conversat
       });
     },
     addContextualUpdate: async (text, signal) => {
-      if (ended) {
-        throw new RequestFailed("aborted");
-      }
+      refuseEnded();
       const body = JSON.stringify({ contextualUpdates: checkedContextualUpdates([text]) });
       const stopped = anySignal(transport.closing, signal);
       await inConversationOrder(state, stopped, async () => {
@@ -330,11 +333,10 @@ export function createConversationHandle(context: ConversationContext, conversat
     },
     readImage: (sequence, position, signal) => readImageFile(transport, imagePath(assistantID, conversationID, sequence, position), signal),
     prepareDocument: async (file, name, signal) => {
+      refuseEnded();
       const stopped = anySignal(transport.closing, signal);
       const capabilities = await readCapabilities(transport, assistantID, stopped);
-      if (ended) {
-        throw new RequestFailed("aborted");
-      }
+      refuseEnded();
       return documentWork(state, () => prepareDocument(documentTarget, state.documents, capabilities, file, name, stopped));
     },
     removeDocument: (document, signal) => {

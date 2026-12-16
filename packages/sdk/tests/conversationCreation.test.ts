@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { imageFixtures } from "../../protocol/tests/fixtures/images.js";
 import { json, record, scripted, sse, started, toolCall } from "./helpers/scripted.js";
 
 const completed = (text: string) => [{ kind: "text.delta", text }, { kind: "turn.completed" }];
@@ -136,6 +137,17 @@ describe("a Conversation started in the SDK", () => {
     expect(await unstored.sendMessage("Later")).toEqual({ status: "failed", reason: "aborted" });
     expect(urls.filter((url) => url.startsWith("DELETE")).map((url) => url.split("/").at(-1))).toEqual([stored.conversationID, unstored.conversationID]);
     expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([true]);
+  });
+
+  it("lets a send with an image asked for before its deletion create the Conversation with its Contextual Updates", async () => {
+    const capabilities = () => json({ maxMessageBytes: 16_384, images: { readable: true, mediaTypes: ["image/png"], maxImageBytes: 2_097_152, maxImagesPerMessage: 5 }, dictation: false });
+    const { client, bodies, urls } = scripted([capabilities, () => sse([started("t1"), ...completed("One")]), noContent]);
+    const conversation = client.startConversation({ contextualUpdates: ["Opened the form"] });
+    const sending = conversation.sendMessage("One", { images: [new Blob([Uint8Array.from(imageFixtures.png)], { type: "image/png" })] });
+    await conversation.delete();
+    expect(await sending).toMatchObject({ status: "completed" });
+    expect(sent(bodies.filter((body) => body !== ""))).toMatchObject([{ createsConversation: true, contextualUpdates: ["Opened the form"] }]);
+    expect(urls.at(-1)).toMatch(/^DELETE /);
   });
 
   it("ends the handle even when its deletion fails, and deletes on a second call", async () => {

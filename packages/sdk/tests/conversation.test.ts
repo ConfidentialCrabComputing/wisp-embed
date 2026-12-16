@@ -178,8 +178,11 @@ describe("a Conversation", () => {
     const sending = conversation.sendMessage("Hello");
     await turnSeen.opened;
     const deleting = conversation.delete();
+    const callsBefore = fetcher.mock.calls.length;
     expect(await conversation.sendMessage("Later")).toEqual({ status: "failed", reason: "aborted" });
     await expect(conversation.addContextualUpdate("Later")).rejects.toEqual(new RequestFailed("aborted"));
+    await expect(conversation.prepareDocument(new Blob(["notes"]), "notes.txt")).rejects.toEqual(new RequestFailed("aborted"));
+    expect(fetcher.mock.calls.length).toBe(callsBefore);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(fetcher.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
     turn.open();

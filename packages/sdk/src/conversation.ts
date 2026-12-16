@@ -309,8 +309,8 @@ export function createConversationHandle(context: ConversationContext, conversat
         return inChain(state, state.sendCount, async (chain) => {
           const closure = await closeStaleRound(target, chain, { signal });
           if (closure && !closure.closed && closure.outcome.status === "failed" && isLocal(closure.outcome.reason)) {
-            const { reason, httpStatus, code, retryAt } = closure.outcome;
-            throw new RequestFailed(reason, httpStatus, code, retryAt);
+            const { reason, httpStatus, code, retryAt, cause } = closure.outcome;
+            throw new RequestFailed(reason, httpStatus, code, retryAt, cause);
           }
           return fetchRecord(signal, false);
         });

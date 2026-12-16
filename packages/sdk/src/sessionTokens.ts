@@ -22,8 +22,9 @@ const renewBeforeMs = 2 * 60 * 1000;
  * a tokenExpired answer only drops the token if it is still the current one.
  * Each token received counts one more generation, so a channel verified
  * before it is not used after it; a failed renewal counts none, and keeps
- * what getSessionToken threw, or the schema error of what it returned, until
- * the next renewal. Once closed it asks for no token at all.
+ * what getSessionToken threw, the schema error of what it returned, or an
+ * error for a token that expires too soon, until the next renewal. Once
+ * closed it asks for no token at all.
  */
 export function createTokenKeeper(getSessionToken: GetSessionToken): TokenKeeper {
   let current: { token: string; renewAt: number } | undefined;
@@ -39,6 +40,7 @@ export function createTokenKeeper(getSessionToken: GetSessionToken): TokenKeeper
       failure = undefined;
       const renewAt = Date.now() + fresh.expiresIn * 1000 - renewBeforeMs;
       if (renewAt <= Date.now()) {
+        failure = new Error(`The Session Token expires in ${fresh.expiresIn} s, and the SDK needs more than ${renewBeforeMs / 1000} s`);
         current = undefined;
         return undefined;
       }

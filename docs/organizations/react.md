@@ -155,7 +155,7 @@ While an answer streams, show `reply` after the messages. When it ends, the answ
 | Outcome | Meaning |
 |---|---|
 | `{ status: "completed", text }` | The answer |
-| `{ status: "failed", reason, partialText? }` | The Turn failed. See [the reasons](statuses-and-errors.md#when-a-turn-fails) |
+| `{ status: "failed", reason, partialText?, cause? }` | The Turn failed. See [the reasons](statuses-and-errors.md#when-a-turn-fails). `cause` is set on an `unauthenticated` that `getSessionToken` caused |
 | `{ status: "limit", scope, retryAt }` | A [limit](usage-and-limits.md) was reached |
 
 ## Render replies safely

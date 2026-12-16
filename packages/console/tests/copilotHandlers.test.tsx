@@ -144,6 +144,7 @@ describe("the Copilot's Client Tools", () => {
         promptTemplate: prompt.template,
         ...limits,
         realtimeDictation: false,
+        cancelOnDisconnect: false,
       },
     });
     expect(navigate).toHaveBeenCalledWith({

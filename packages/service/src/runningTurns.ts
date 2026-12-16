@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { ConversationScope } from "./entryCodec.js";
 
+export type TurnDecision = "cancelled" | "finished" | "failed";
+
 export interface RunningNote {
   noteID: string;
   messageID: string;
@@ -9,6 +11,10 @@ export interface RunningNote {
   reservedAt: number;
   order: number;
   endUser: string;
+  cancel: AbortController;
+  decided: Promise<TurnDecision>;
+  decide: (decision: TurnDecision) => void;
+  leaseUntil?: number;
 }
 
 interface KeyLock {
@@ -25,7 +31,13 @@ export interface RunningTurns {
   reserve: (key: string, scope: ConversationScope, turn: { messageID: string; creates: boolean }) => RunningNote;
   drop: (key: string, noteID: string) => void;
   runningBefore: (note: RunningNote) => number;
+  forbid: (key: string, messageID: string) => void;
+  forbidden: (key: string, messageID: string) => boolean;
 }
+
+const forbiddenMs = 15 * 60 * 1000;
+
+export const disconnectGraceMs = 5_000;
 
 export function runningKey(scope: ConversationScope, conversationID: string): string {
   return `${endUserKey(scope)}/${conversationID}`;
@@ -41,11 +53,15 @@ function endUserKey(scope: ConversationScope): string {
  * writer-preferring read/write lock per key: reads share it, while setting
  * or dropping a note and storing what a Turn writes take it alone, and a
  * waiting writer goes before readers that arrive after it. A key's lock and
- * entry are forgotten once nothing holds, waits on or runs under it.
+ * entry are forgotten once nothing holds, waits on or runs under it. A note
+ * that is dropped undecided is decided failed. A message id cancelled before
+ * its Turn arrived stays forbidden on its key for 15 minutes, the life of a
+ * Session Token, in this process only.
  */
 export function createRunningTurns(): RunningTurns {
   const notes = new Map<string, RunningNote>();
   const locks = new Map<string, KeyLock>();
+  const forbiddenUntil = new Map<string, number>();
   let reserved = 0;
   const lockOf = (key: string): KeyLock => {
     let lock = locks.get(key);
@@ -112,15 +128,31 @@ export function createRunningTurns(): RunningTurns {
     note: (key) => notes.get(key),
     reserve: (key, scope, turn) => {
       reserved += 1;
-      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope) };
+      let decide: (decision: TurnDecision) => void = () => undefined;
+      const decided = new Promise<TurnDecision>((resolve) => {
+        decide = resolve;
+      });
+      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), cancel: new AbortController(), decided, decide };
       notes.set(key, note);
       return note;
     },
     drop: (key, noteID) => {
-      if (notes.get(key)?.noteID === noteID) {
+      const note = notes.get(key);
+      if (note?.noteID === noteID) {
         notes.delete(key);
+        note.decide("failed");
       }
     },
+    forbid: (key, messageID) => {
+      const now = performance.now();
+      for (const [entry, until] of forbiddenUntil) {
+        if (until <= now) {
+          forbiddenUntil.delete(entry);
+        }
+      }
+      forbiddenUntil.set(`${key}/${messageID}`, now + forbiddenMs);
+    },
+    forbidden: (key, messageID) => (forbiddenUntil.get(`${key}/${messageID}`) ?? 0) > performance.now(),
     runningBefore: (note) => [...notes.values()].filter((other) => other.endUser === note.endUser && other.order < note.order).length,
   };
 }

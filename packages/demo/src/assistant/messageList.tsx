@@ -10,6 +10,7 @@ const failureLabels: Record<string, string> = {
     "The model is unavailable right now. Try again in a moment.",
   conversationDeleted: "This conversation was deleted.",
   interrupted: "This answer was interrupted.",
+  cancelled: "You stopped this answer.",
 };
 
 const detailLabels: Record<string, string> = {

@@ -45,7 +45,7 @@ describe("Assistant documents", () => {
       knowledgeRevision: 0,
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
-      document: { ...testDocument({ name: "dashboard-prod" }), limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2_097_152, imagesPerMessage: 5, documentBytes: 10_485_760, documentsPerMessage: 5 }, clientTools: [], realtimeDictation: false },
+      document: { ...testDocument({ name: "dashboard-prod" }), limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2_097_152, imagesPerMessage: 5, documentBytes: 10_485_760, documentsPerMessage: 5 }, clientTools: [], realtimeDictation: false, cancelOnDisconnect: false },
       modelWithdrawal: null,
     });
     expect(await call(stack.service.url, "GET", itemPath(created.assistantID), { key: stack.key })).toMatchObject({ status: 200, body: created });
@@ -99,6 +99,26 @@ describe("Assistant documents", () => {
     expect(await readEarlier(on.assistantID)).toThrow(StoredDataIntegrityError);
     expect((await call(stack.service.url, "PUT", itemPath(on.assistantID), { key: stack.key, body: testDocument({ dictation: true, realtimeDictation: false }) })).status).toBe(200);
     expect((await readEarlier(on.assistantID))().document).not.toHaveProperty("realtimeDictation");
+  });
+
+  it("stores an Assistant that keeps replies after a disconnect in the form that the release before the setting reads", async () => {
+    const { cancelOnDisconnect: _added, ...earlierShape } = storedDocumentSchema.shape;
+    const earlierPayload = z.strictObject({ document: z.strictObject(earlierShape), modelWithdrawal: z.unknown() });
+    const keyring = createKeyring(rootKey);
+    const readEarlier = async (assistantID: string) => {
+      const { rows } = await database.query<{ organization_id: string; document: Buffer }>("SELECT organization_id, document FROM assistants WHERE assistant_id = $1", [assistantID]);
+      const row = rows[0];
+      if (!row) {
+        throw new Error("The Assistant has no row");
+      }
+      return () => openJSON(keyring.organizationKey(row.organization_id), row.document, assistantDocumentData(row.organization_id, assistantID), earlierPayload);
+    };
+    const off = await createTestAssistant(stack.service.url, stack.key, testDocument({}));
+    expect((await readEarlier(off.assistantID))().document).not.toHaveProperty("cancelOnDisconnect");
+    expect((await call<TestAssistant>(stack.service.url, "GET", itemPath(off.assistantID), { key: stack.key })).body.document.cancelOnDisconnect).toBe(false);
+    const on = await createTestAssistant(stack.service.url, stack.key, testDocument({ cancelOnDisconnect: true }));
+    expect(await readEarlier(on.assistantID)).toThrow(StoredDataIntegrityError);
+    expect((await call<TestAssistant>(stack.service.url, "GET", itemPath(on.assistantID), { key: stack.key })).body.document.cancelOnDisconnect).toBe(true);
   });
 
   it("accepts a 32 KB template even when the client escapes every character", async () => {

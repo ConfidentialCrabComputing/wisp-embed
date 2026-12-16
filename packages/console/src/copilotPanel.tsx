@@ -57,6 +57,7 @@ const failureLabels: Record<string, string> = {
   conversationDeleted:
     "This Conversation was deleted. Select New conversation to start another one.",
   interrupted: "This answer was interrupted.",
+  cancelled: "You stopped this answer.",
 };
 
 export function failureLabel(reason: string): string {

@@ -53,6 +53,7 @@ export function closeSession(target: Session | undefined): void {
 }
 
 export async function readyConversation(target: Session, current: () => boolean): Promise<{ target: Session; conversation: Conversation }> {
+  await target.barrier;
   for (;;) {
     const ready = target.ready;
     await ready;

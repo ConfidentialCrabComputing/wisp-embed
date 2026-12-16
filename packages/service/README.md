@@ -393,6 +393,7 @@ Everything an Organization or an End User writes is sealed inside the service be
   - Deleting a Conversation does not open it, so erasure always works. Anyone who can write the database can delete rows anyway.
 - **Migration:** `004` refuses to run on a database that already holds an Organization, since SQL cannot seal plaintext. Recreate a local database instead.
 - **Rollback before realtime dictation:** an Assistant document is sealed without `realtimeDictation` while it is off, so a release from before realtime dictation still reads it. That release refuses, with `storedDataIntegrity`, a document sealed with realtime dictation on. Before you roll back to it, turn realtime dictation off on each such Assistant: replace its document with `realtimeDictation: false` (`PUT /v1/assistants/{assistantID}`, or the Console switch). The service seals it again without the field.
+- **Rollback before cancellation:** an Assistant document is sealed without `cancelOnDisconnect` while it is off, so a release from before cancellation still reads it. That release refuses a document sealed with it on, and every stored `turnFailed` `cancelled` entry, with `storedDataIntegrity`. Before you roll back, turn `cancelOnDisconnect` off on each Assistant; once a Turn was cancelled, do not roll back.
 - **Production root:** ticket 30 supplies it from the on-chain KMS.
 
 ## wisp-proxy's attestation
@@ -421,7 +422,15 @@ The service calls wisp-proxy only while the proxy's attestation is verified, wit
   - Entries stored with the former lease, including `turnFailed` `turnExpired`, still read as before.
 - **Disconnects:**
   - The model call runs on, bounded by `TURN_MAX`, after the browser leaves. A browser that lets more than 2 MB pile up is detached the same way: the `tool.call` events of a whole 1 MB answer, sent at once when it ends, fit.
+  - With the Assistant's `cancelOnDisconnect` on (off by default), a browser that closes the stream starts a lease of 5 seconds on the model Turn. Each read of the Conversation that names the Turn running renews it; when the lease runs out, the Turn is cancelled as a Stop would cancel it. A browser detached for backpressure starts no lease. A round waiting for its results holds no Turn, so it has no lease.
   - There is no stream resume. The SDK reads the Conversation and waits while it names the Turn running, then shows what it stored.
+- **Cancellation** (`src/turnCancelRoute.ts`): `POST /v1/assistants/{assistantID}/conversations/{conversationID}/turns/cancel` with `{"messageID"}` and the Session Token. The capabilities say `cancellation: true`.
+  - A running Turn with that message id is aborted under the Conversation's lock. The answer waits for its settlement, which decides: `{"state": "cancelled"}` when the cancellation came first, `{"state": "finished"}` when the outcome was already decided. A settlement that fails answers 500 `settlementFailed`.
+  - A cancelled Turn stores `turnFailed` `cancelled` with the text streamed so far as `partialText`, and its stream ends with `turn.failed` `cancelled`. It emits no `tool.call` and stores no round. Its model call is metered once, as for any Turn that stopped early, and its hold is released at once, so the next Turn gets in.
+  - With no running Turn of that id, the answer comes from the stored entries: `cancelled`, `finished`, or `notRunning`. A `notRunning` message id is forbidden in the instance's memory for 15 minutes: a Turn that arrives later with it gets 409 `turnCancelled` and stores nothing. This is best effort: a restart, or another instance, forgets it.
+  - A cancellation never touches a Turn with another message id.
+  - A results Turn with `"cancelled": true` closes its round: its results are stored, then `turnFailed` `cancelled`, with no model call, no limit check and no hold.
+  - **Rollback:** an image before cancellation refuses to read a stored `turnFailed` `cancelled`. Do not roll the service back once such entries are stored.
 - **Model request:** built from the stored Conversation alone, in one deterministic path (`src/requestAssembly.ts`).
   - **Prefix**, the same bytes for every End User of the Assistant: one system message, the service's own instructions joined before the unexpanded template, and the Assistant's Client Tools as `function` tools in stored order. No Prompt Variable, Contextual Update or other End User data is in it.
   - **History**, oldest first, from the history start: each End User message whose Turn was answered (by text or by calls) and the current one, each answer, and each round of calls as the assistant's `tool_calls` followed by one `tool` message per result in call order. A round and its results stay together even when the Turn after them failed.
@@ -472,7 +481,7 @@ The service calls wisp-proxy only while the proxy's attestation is verified, wit
   - `turn.started {turnID}` comes first.
   - Then `text.delta` events.
   - Then, for a round, one `tool.call {callID, name, arguments, problem?, violations?, timeoutSeconds?}` per call.
-  - Then exactly one terminal event: `turn.completed`, `turn.toolResultsRequired`, or `turn.failed` with `failure.reason` set to `modelUnavailable`, `modelMismatch`, `modelFailed`, `contextTooLong`, `knowledgeBaseUnavailable` or `conversationDeleted`.
+  - Then exactly one terminal event: `turn.completed`, `turn.toolResultsRequired`, or `turn.failed` with `failure.reason` set to `modelUnavailable`, `modelMismatch`, `modelFailed`, `contextTooLong`, `knowledgeBaseUnavailable`, `conversationDeleted` or `cancelled`.
   - A `modelFailed` failure carries `failure.detail` when its cause is known (`modelFailureDetails` in `packages/protocol/src/turn.ts`): `stalled` (`STALL_TIMEOUT_MS`), `turnDeadline` (`TURN_MAX`, the Knowledge Base wait included), `streamBroken`, `streamIncomplete` (no finish reason or `[DONE]`, or a `tool_calls` finish without calls), `responseInvalid` (bad metadata, a malformed chunk, an unknown finish reason), `usageMissing`, `outputTokenLimit` (a `length` finish), `tooManyToolCalls`, `toolCallsInvalid` and `answerTooLong`. The detail is stored in the sealed `turnFailed` entry and read back with the Conversation; an older entry has none. It is an allowlisted code only, never the provider's body, reasoning, arguments or ids, and like every outcome inside a seal it is not logged.
   - A Turn refused by a limit is only `turn.limit` (see Limits below).
 - A body not sent as `application/json` gets a 415 and an invalid body a 400, both before any stream opens.

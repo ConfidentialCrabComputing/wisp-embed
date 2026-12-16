@@ -388,7 +388,7 @@ Everything an Organization or an End User writes is sealed inside the service be
   - an API key name: the Organization and key id;
   - an API key's creator: the Organization and key id, under its own purpose;
   - a Knowledge Base file's metadata, content, passages and vectors: the Organization, Assistant and file, each under its own purpose. Passages must also match the clear passage count, the vectors' length and the model.
-- **Refusal:** a record that fails authentication, has another version or length, or opens to content of the wrong shape answers 500 `{error: "storedDataIntegrity"}`. Never 404, never a plaintext fallback, and nothing more in the answer or the logs. A record moved to another position, Conversation, End User, Assistant, Organization or purpose is refused this way.
+- **Refusal:** a record that fails authentication, has another version or length, or opens to content of the wrong shape answers 500 `{error: "storedDataIntegrity"}`. Never 404, never a plaintext fallback, and nothing more in the answer or the logs. One field is tolerant on purpose: an unknown `detail` of a `turnFailed` entry opens as no detail, so this release still reads the details that a later release adds after a rollback. A record moved to another position, Conversation, End User, Assistant, Organization or purpose is refused this way.
   - At boot, the model reconciliation skips an Assistant that fails this check, so the service still starts; every read of it is refused.
   - Deleting a Conversation does not open it, so erasure always works. Anyone who can write the database can delete rows anyway.
 - **Migration:** `004` refuses to run on a database that already holds an Organization, since SQL cannot seal plaintext. Recreate a local database instead.

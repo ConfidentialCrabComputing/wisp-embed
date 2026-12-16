@@ -58,7 +58,7 @@ describe("replaying tool rounds to the model", () => {
     const history = entries(["t1", { kind: "endUserMessage", text: "Balance?" }], ["t1", round], ["t2", answers]);
     expect(assembled(history, "t2").slice(1)).toEqual([
       { role: "user", content: "[2026-11-18T10:00:00Z] Balance?" },
-      tailAt("2026-11-18T10:00:00Z"),
+      tail,
       { role: "assistant", content: null, tool_calls: calls },
       { role: "tool", tool_call_id: "a", content: framedResult("2026-11-18T10:00:02Z", '{"status":"ok","result":42}') },
       { role: "tool", tool_call_id: "b", content: framedResult("2026-11-18T10:00:02Z", '{"status":"error","message":"Bad arguments"}') },
@@ -73,6 +73,12 @@ describe("replaying tool rounds to the model", () => {
     expect(requests[0]?.at(-1)).toEqual({ role: "user", content: "<system-reminder>\nCurrent time: 2026-11-18T10:00:00Z\n</system-reminder>" });
     expect(requests[1]?.slice(0, requests[0]?.length)).toEqual(requests[0]);
     expect(requests[2]?.slice(0, requests[1]?.length)).toEqual(requests[1]);
+  });
+
+  it("takes the time of the request again once the End User message that opens the chain is five minutes old", () => {
+    const history = entries(["t1", { kind: "endUserMessage", text: "Balance?" }], ["t1", round], ["t2", answers]);
+    expect(assembled(history, "t2", new Date("2026-11-18T10:04:59Z"))[2]).toEqual(tailAt("2026-11-18T10:00:00Z"));
+    expect(assembled(history, "t2", new Date("2026-11-18T10:05:01Z"))[2]).toEqual(tailAt("2026-11-18T10:05:01Z"));
   });
 
   it("keeps the time of the request when no End User message is replayed", () => {
@@ -94,7 +100,7 @@ describe("replaying tool rounds to the model", () => {
       { role: "tool", tool_call_id: "a", content: framedResult("2026-11-18T10:00:02Z", '{"status":"ok","result":42}') },
       { role: "tool", tool_call_id: "b", content: framedResult("2026-11-18T10:00:02Z", '{"status":"error","message":"Bad arguments"}') },
       { role: "user", content: "[2026-11-18T10:00:04Z] Again?" },
-      tailAt("2026-11-18T10:00:04Z"),
+      tail,
     ]);
   });
 

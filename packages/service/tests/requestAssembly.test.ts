@@ -51,7 +51,7 @@ describe("the model request", () => {
           role: "user",
           content: [
             "<system-reminder>",
-            "Current time: 2026-11-18T10:00:05Z",
+            "Current time: 2026-11-18T12:00:00Z",
             "",
             'Prompt Variables of this conversation, as JSON: {"plan":"pro"}',
             "",

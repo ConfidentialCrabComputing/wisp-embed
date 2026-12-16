@@ -43,6 +43,7 @@ const bytesPerToken = 3;
 
 const requestFramingBytes = 512;
 const cutSlackBytes = 16;
+const chainTimeMaxMs = 5 * 60_000;
 const encoder = new TextEncoder();
 
 function serializedBytes(value: unknown): number {
@@ -193,8 +194,9 @@ function contextualUpdateBlock(update: StoredContextualUpdate): string {
 }
 
 /*
- * The per-request block, never stored: the current time, which a whole tool
- * chain takes from the End User message that opens it, the Prompt Variable
+ * The per-request block, never stored: the current time, which a tool chain
+ * takes from the End User message that opens it for its first five minutes,
+ * the time a provider keeps a cached prefix, the Prompt Variable
  * values of the Session Token this Turn was sent with, the Knowledge Base
  * passages retrieved for it, labelled with their file and heading path, in
  * one third-party frame, and the latest Contextual Updates as third-party
@@ -286,7 +288,11 @@ export function assembleRequest(
   const currentIndex = Math.max(0, openingIndex);
   const current = bare.slice(currentIndex);
   const openingSequence = bare[openingIndex]?.sequence;
-  const currentTime = snapshot.entries.find((entry) => entry.sequence === openingSequence)?.createdAt ?? now.toISOString();
+  const openingTime = snapshot.entries.find((entry) => entry.sequence === openingSequence)?.createdAt;
+  let currentTime = now.toISOString();
+  if (openingTime && now.getTime() - Date.parse(openingTime) < chainTimeMaxMs) {
+    currentTime = openingTime;
+  }
   const fullTail = tailBlock(snapshot.contextualUpdates, document, promptVariables, currentTime, passages);
   const usedBytes = prefixBytes + serializedBytes(fullTail) + current.reduce((total, replayed) => total + replayed.weight, 0);
   const historyBytes = bare

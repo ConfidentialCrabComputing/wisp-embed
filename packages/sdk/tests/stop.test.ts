@@ -279,4 +279,63 @@ describe("stopping a reply", () => {
     expect(await stopping).toBe("cancelled");
     expect(await sent).toMatchObject({ status: "failed", reason: "cancelled" });
   });
+  it("cancels the Turn when a Stop comes from the handler of its turn.sending event", async () => {
+    const released = gate();
+    const answer = (body: string) => {
+      if (body.includes('"message"')) {
+        return heldStream([started("t1")], released.opened, [cancelledFailure]);
+      }
+      released.open();
+      return json({ state: "cancelled" });
+    };
+    const { conversation, urls } = scripted([answer, answer]);
+    let stopping: Promise<string> = Promise.resolve("");
+    const sent = conversation.sendMessage("Hi", {
+      onEvent: (event) => {
+        if (event.kind === "turn.sending") {
+          stopping = conversation.stop();
+        }
+      },
+    });
+    expect(await sent).toMatchObject({ status: "failed", reason: "cancelled" });
+    expect(await stopping).toBe("cancelled");
+    expect(urls.filter((url) => url.endsWith("/turns/cancel"))).toHaveLength(1);
+  });
+
+  it("stops locally when the cancel of a Turn sent again after a Stop fails", async () => {
+    let tokens = 0;
+    const renewing = gate();
+    const renewed = gate();
+    const cancels: string[] = [];
+    let turns = 0;
+    const answer = async (body: string) => {
+      if (!body.includes('"message"')) {
+        cancels.push(body);
+        if (cancels.length === 1) {
+          return json({ state: "notRunning" });
+        }
+        return new Response(JSON.stringify({ error: "settlementFailed" }), { status: 500, headers: { "content-type": "application/json" } });
+      }
+      turns += 1;
+      if (turns === 1) {
+        return new Response(JSON.stringify({ error: "tokenExpired" }), { status: 401, headers: { "content-type": "application/json" } });
+      }
+      return heldStream([started("t2"), { kind: "text.delta", text: "Half" }], new Promise(() => undefined));
+    };
+    const { conversation } = scripted(Array(4).fill(answer), async () => {
+      tokens += 1;
+      if (tokens > 1) {
+        renewing.open();
+        await renewed.opened;
+      }
+      return { token: `wst_${tokens}`, expiresIn: 900 };
+    });
+    const sent = conversation.sendMessage("Hi");
+    await renewing.opened;
+    const stopping = conversation.stop();
+    renewed.open();
+    expect(await stopping).toBe("local");
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted" });
+    expect(cancels).toHaveLength(2);
+  }, 10_000);
 });

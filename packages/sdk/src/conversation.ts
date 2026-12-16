@@ -131,7 +131,13 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
       if (event.kind === "turn.sending") {
         chain.messageID = event.messageID;
         if (chain.stopped && !request.toolResults?.cancelled) {
-          void target.cancel(event.messageID);
+          const confirming = target.cancel(event.messageID);
+          chain.confirmed = confirming;
+          void confirming.then((state) => {
+            if (!state) {
+              chain.local.abort();
+            }
+          });
         }
       }
       options.onEvent?.(event);
@@ -273,10 +279,14 @@ export function createConversationHandle(context: ConversationContext, conversat
       return "local";
     }
     const outcome = await chain.outcome;
+    const latest = await chain.confirmed;
+    if (!latest) {
+      return "local";
+    }
     if (outcome?.status === "failed" && outcome.reason === "cancelled") {
       return "cancelled";
     }
-    if (outcome?.status === "failed" && outcome.reason === "aborted" && confirmed !== "finished") {
+    if (outcome?.status === "failed" && outcome.reason === "aborted" && latest !== "finished") {
       return "cancelled";
     }
     return "finished";
@@ -294,7 +304,11 @@ export function createConversationHandle(context: ConversationContext, conversat
   };
   const documentTarget = { transport, assistantID, conversationID, uploads: context.uploads };
   const sendText = (request: TurnDraft, options: DeliveryOptions, chain: Chain, onStored: () => void): Promise<TurnOutcome> => {
-    chain.outcome = sendInChain(request, { ...options, signal: anySignal(options.signal, chain.local.signal) }, chain, onStored);
+    let settle: (outcome: Promise<TurnOutcome>) => void = () => undefined;
+    chain.outcome = new Promise<TurnOutcome>((resolve) => {
+      settle = resolve;
+    });
+    settle(sendInChain(request, { ...options, signal: anySignal(options.signal, chain.local.signal) }, chain, onStored));
     return chain.outcome;
   };
   const sendInChain = async (request: TurnDraft, options: DeliveryOptions, chain: Chain, onStored: () => void): Promise<TurnOutcome> => {

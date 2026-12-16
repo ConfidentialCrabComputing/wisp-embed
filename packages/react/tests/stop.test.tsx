@@ -181,4 +181,22 @@ describe("stopping a reply", () => {
     });
     await waitFor(() => expect(service.requests.some((request) => request.body.includes('"cancelled":true'))).toBe(true), { timeout: 5_000 });
   }, 10_000);
+  it("leaves an idle session with cancelRunning without a request, so a Turn another page runs keeps running", async () => {
+    const service = fakeService();
+    service.cancellation = true;
+    service.turns.push(() => sse([started("t1"), { kind: "text.delta", text: "Done" }, { kind: "turn.completed" }]));
+    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
+    act(() => {
+      result.current.startSession();
+    });
+    await act(async () => {
+      await result.current.sendUserMessage("Hi");
+    });
+    const before = service.requests.length;
+    act(() => {
+      result.current.startSession({ cancelRunning: true });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(service.requests.slice(before).filter((request) => request.method === "POST" || request.path.includes("/conversations/"))).toEqual([]);
+  });
 });

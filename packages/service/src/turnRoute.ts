@@ -299,11 +299,6 @@ export function registerTurnRoute(
     const drop = () => runningTurns.exclusive(key, async () => runningTurns.drop(key, note.noteID));
     const cancelled = note.cancel.signal;
     const produce = async (send: Send): Promise<void> => {
-      const live: Send = (event) => {
-        if (!cancelled.aborted) {
-          send(event);
-        }
-      };
       const clerkOrganizationID = await withRetries(() => clerkOrganizationOf(pool, scope.organizationID, dependencies.memberAuth), settleAttempts, settleRetryMs);
       const call = { proxy: dependencies.proxy, model, assistantID: admission.assistant.assistantID, clerkOrganizationID };
       const remainingMs = Math.max(0, Math.floor(dependencies.turnMaxMs - (performance.now() - note.reservedAt)));
@@ -323,15 +318,16 @@ export function registerTurnRoute(
       } else if (passages) {
         const assembleFrom = assembleWith(accepted, passages);
         const turnCall = { ...call, proxy: withDeadline(call.proxy, deadline) };
-        answer = await answerWithinContext(turnCall, assembleFrom(accepted.historyStart, passages.length, 1), assembleFrom, modelRequest, live, signal);
+        answer = await answerWithinContext(turnCall, assembleFrom(accepted.historyStart, passages.length, 1), assembleFrom, modelRequest, send, signal);
       }
       const { historyStart } = answer;
       const usage = answer.usage.map((metered) => ({ turnID: accepted.turnID, kind: "turn" as const, modelID: model.modelID, ...metered }));
       const exchange = { question: since.question, answer: "" };
       let result = answer.result;
+      const stoppedByCancel = cancelled.aborted;
       let titleHold: number | undefined;
       const settlement = await runningTurns.exclusive(key, async () => {
-        if (cancelled.aborted && result.content.kind === "turnFailed") {
+        if (stoppedByCancel && result.content.kind === "turnFailed") {
           result = { content: cancelledOutcome(result.content) };
         }
         if (firstExchange && result.content.kind === "assistantMessage") {

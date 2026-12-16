@@ -156,6 +156,9 @@ export function startRound(calls: ToolCall[], handlers: ReadonlyMap<string, Tool
       }
       const run = runCall(next.call, next.handler, control);
       activeRuns.add(run);
+      if (ended) {
+        run.stop("cancelled");
+      }
       void run.outcome.then((outcome) => {
         activeRuns.delete(run);
         next.settle(outcome);

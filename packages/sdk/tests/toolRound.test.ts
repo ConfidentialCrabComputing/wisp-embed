@@ -230,6 +230,25 @@ describe("a round cancelled while calls wait", () => {
     expect((await round.results)?.map((result) => result.outcome)).toEqual([{ status: "ok", result: "first" }, cancelled, cancelled, cancelled, cancelled, { status: "ok", result: "sixth" }, skipped]);
   });
 
+  it("stops a queued handler that cancels the round as it starts", async () => {
+    vi.useFakeTimers();
+    const signals: AbortSignal[] = [];
+    const handler: ToolHandler = (args, { signal }) => {
+      if (args.label === "a") {
+        return "first";
+      }
+      signals.push(signal);
+      if (args.label === "f") {
+        round.cancel();
+      }
+      return new Promise(() => undefined);
+    };
+    const round = startRound(["a", "b", "c", "d", "e", "f", "g"].map((callID) => toolCall(callID)), new Map([["tool", handler]]), control());
+    await vi.advanceTimersByTimeAsync(graceMs);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true, true, true, true]);
+    expect((await round.results)?.map((result) => result.outcome)).toEqual([{ status: "ok", result: "first" }, cancelled, cancelled, cancelled, cancelled, cancelled, skipped]);
+  });
+
   it("starts no queued handler once the client closes", async () => {
     vi.useFakeTimers();
     const closing = new AbortController();

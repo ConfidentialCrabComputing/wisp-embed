@@ -85,7 +85,7 @@ A call with invalid arguments never reaches your handler: the model gets the lis
 
 ## Rounds
 
-The model may ask for several calls at once, up to 16. The page runs at most five handlers at the same time, in the order of the calls: the next call starts when a running call has its outcome. Each call's timeout starts when its handler starts, not when the round arrives. The page sends all results back in one step, in the order of the calls. Then the model answers, or asks for more: at most 8 such rounds for one message of the End User.
+The model may ask for several calls at once, up to 16. The page runs at most five handlers at the same time, in the order of the calls: the next call starts when a running call has its outcome. Each call's timeout starts when its handler starts, not when the round arrives. So a round of many slow calls takes longer than its slowest call: five confirmation cards that wait for the End User hold all five places. The page sends all results back in one step, in the order of the calls. Then the model answers, or asks for more: at most 8 such rounds for one message of the End User.
 
 A call that has no handler, or that the service refused, does not take one of the five places.
 

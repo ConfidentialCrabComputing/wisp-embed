@@ -91,7 +91,7 @@ describe("a Client Tool round trip", () => {
     expect(long.endsWith(`</third-party-content>\n${toolResultCutNote}`)).toBe(true);
   });
 
-  it("runs every call of a round at once and returns them together in call order, from interleaved argument deltas", async () => {
+  it("runs the three calls of a round together and returns them in call order, from interleaved argument deltas", async () => {
     const calls = [
       { callID: "slow", name: "getBalance", parts: ['{"curr', 'ency":"', 'EUR"}'] },
       { callID: "fast", name: "getBalance", parts: ['{"currency"', ':"USD"}'] },

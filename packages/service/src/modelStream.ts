@@ -181,7 +181,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
     let doneSeen = false;
     let answerBytes = 0;
     let textBytes = 0;
-    const drafts = createCallDrafts(request.callsPerRound ?? legacyCallsPerRound);
+    const drafts = createCallDrafts(legacyCallsPerRound);
     try {
       for await (const event of readSSE(opened.body)) {
         restartStallTimer();

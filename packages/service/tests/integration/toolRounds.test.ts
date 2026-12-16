@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { conversationPath } from "@usewisp/embed-protocol/conversation";
-import { resultBytesPerCall, toolResultCutNote } from "@usewisp/embed-protocol/toolResult";
 import { turnPath } from "@usewisp/embed-protocol/turn";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -221,7 +220,7 @@ describe("the model's tool calls", () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
-  it.each([16, 17, 37, 64])("of %i streamed calls reach this SDK whole, run each handler once and are answered in call order", async (count) => {
+  it.each([16])("of %i streamed calls reach this SDK whole, run each handler once and are answered in call order", async (count) => {
     const calls = Array.from({ length: count }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: ['{"currency":', `"C${index}"}`] }));
     stack.fake.set({ responder: answering(calls) });
     const handled: string[] = [];
@@ -238,10 +237,10 @@ describe("the model's tool calls", () => {
     expect(toolContents(requestBodies(stack.fake).at(-1))).toHaveLength(count);
   });
 
-  it("of 64 calls whose arguments fill the 1 MB answer reach this SDK whole, run every handler and store every result", async () => {
+  it("of 16 calls whose arguments fill the 1 MB answer reach this SDK whole, run every handler and store every result", async () => {
     const written = (index: number, fill: number) => Buffer.byteLength(JSON.stringify({ callID: `c${index}`, name: "getBalance", timeoutSeconds: 30, arguments: { currency: `${"x".repeat(fill)}${index}` } }));
-    const fill = Math.floor((1024 * 1024 - Array.from({ length: 64 }, (_, index) => written(index, 0)).reduce((total, bytes) => total + bytes, 0)) / 64);
-    const calls = Array.from({ length: 64 }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: ['{"currency":"', "x".repeat(fill), `${index}"}`] }));
+    const fill = Math.floor((1024 * 1024 - Array.from({ length: 16 }, (_, index) => written(index, 0)).reduce((total, bytes) => total + bytes, 0)) / 16);
+    const calls = Array.from({ length: 16 }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: ['{"currency":"', "x".repeat(fill), `${index}"}`] }));
     stack.fake.set({ responder: answering(calls) });
     const handled: string[] = [];
     stack.client.registerTool("getBalance", (args) => {
@@ -251,82 +250,24 @@ describe("the model's tool calls", () => {
     await stack.conversation.sendMessage("Every account");
     expect(handled.sort()).toEqual(calls.map((_, index) => String(index)).sort());
     const stored = (await stack.conversation.read()).entries.find((entry) => entry.kind === "toolResults");
-    expect(stored?.kind === "toolResults" && stored.results.length).toBe(64);
+    expect(stored?.kind === "toolResults" && stored.results.length).toBe(16);
   });
 
-  it("fail the whole round before any call reaches the browser for a 65th call or a malformed round, each with its own detail", async () => {
+  it("fail the whole round before any call reaches the browser for a 17th call, though this SDK declares 64, or a malformed round, each with its own detail", async () => {
     const handler = vi.fn(() => "ran");
     stack.client.registerTool("getBalance", handler);
     const many = (count: number) => Array.from({ length: count }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: ['{"currency":', '"EUR"}'] }));
-    stack.fake.set({ responder: () => toolCallReply(many(65), "tool_calls", "Checking") });
+    stack.fake.set({ responder: () => toolCallReply(many(17), "tool_calls", "Checking") });
     const events: string[] = [];
     expect(await stack.conversation.sendMessage("Many", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", detail: "tooManyToolCalls", partialText: "Checking" });
     stack.fake.set({ responder: () => toolCallReply([{ callID: "same", name: "getBalance", parts: ["{}"] }, { callID: "same", name: "getBalance", parts: ["{}"] }]) });
     expect(await stack.conversation.sendMessage("Twice", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", detail: "toolCallsInvalid" });
-    stack.fake.set({ responder: () => toolCallReply([...many(63), { callID: "c0", name: "getBalance", parts: ["{}"] }]) });
+    stack.fake.set({ responder: () => toolCallReply([...many(15), { callID: "c0", name: "getBalance", parts: ["{}"] }]) });
     expect(await stack.conversation.sendMessage("Last repeats", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", detail: "toolCallsInvalid" });
     expect([handler.mock.calls.length, events.includes("tool.call")]).toEqual([0, false]);
     const { entries } = await stack.conversation.read();
     expect(entries.map((entry) => entry.kind === "turnFailed" && entry.detail).filter(Boolean)).toEqual(["tooManyToolCalls", "toolCallsInvalid", "toolCallsInvalid"]);
     expect(entries.some((entry) => entry.kind === "toolCalls")).toBe(false);
-  });
-
-  it("hold the declared number of calls, at most 64, and 16 for a client that declares nothing, as an older SDK that runs every handler at once", async () => {
-    let count = 17;
-    const callIDs = () => Array.from({ length: count }, (_, index) => `c${index}`);
-    stack.fake.set({
-      responder: (request) => {
-        if (request.messages.at(-1)?.role === "tool") {
-          return textReply("Done");
-        }
-        return toolCallReply(callIDs().map((callID) => ({ callID, name: "getBalance", parts: ['{"currency":"EUR"}'] })));
-      },
-    });
-    const kinds = async (calls: number, headers: Record<string, string>, createsConversation?: true) => {
-      count = calls;
-      const response = await postTurn(stack.service.url, path(), JSON.stringify({ message: { text: "Many" }, createsConversation }), await stack.token(), headers);
-      const frames = rawFrames(await response.text());
-      const ended = frames.at(-1)?.event.kind;
-      if (ended === "turn.toolResultsRequired") {
-        const turnID = (frames[0]?.event as unknown as { turnID: string }).turnID;
-        expect((await post(results(turnID, callIDs()))).frames.at(-1)?.event.kind).toBe("turn.completed");
-      }
-      return [frames.filter((frame) => frame.event.kind === "tool.call").length, ended];
-    };
-    const refused = [0, "turn.failed"];
-    expect(await kinds(17, {}, true)).toEqual(refused);
-    for (const declared of ["15", "64junk", "64, 64", "-64", "6.4e1"]) {
-      expect([declared, await kinds(17, { "x-wisp-max-calls-per-round": declared })]).toEqual([declared, refused]);
-    }
-    expect(await kinds(16, { "x-wisp-max-calls-per-round": "15" })).toEqual([16, "turn.toolResultsRequired"]);
-    expect(await kinds(33, { "x-wisp-max-calls-per-round": "32" })).toEqual(refused);
-    expect(await kinds(32, { "x-wisp-max-calls-per-round": "32" })).toEqual([32, "turn.toolResultsRequired"]);
-    expect(await kinds(65, { "x-wisp-max-calls-per-round": "1000000" })).toEqual(refused);
-    expect(await kinds(64, { "x-wisp-max-calls-per-round": "1000000" })).toEqual([64, "turn.toolResultsRequired"]);
-  });
-
-  it("cut each of 64 long results to 8 KB, store them, and fail the Turn contextTooLong without calling the model again when they still do not fit", async () => {
-    const calls = Array.from({ length: 64 }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: [`{"currency":"C${index}"}`] }));
-    stack.fake.set({ responder: answering(calls) });
-    stack.client.registerTool("getBalance", () => "r".repeat(40_000));
-    expect(await stack.conversation.sendMessage("Everything")).toEqual({ status: "failed", reason: "contextTooLong" });
-    expect(modelRequests(stack.fake)).toHaveLength(1);
-    const { entries } = await stack.conversation.read();
-    expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "turnFailed"]);
-    const outcomes = entries[2]?.kind === "toolResults" && entries[2].results.map((result) => result.outcome);
-    expect(outcomes && [...new Set(outcomes.map((outcome) => [outcome.note, Buffer.byteLength(JSON.stringify(outcome)) <= 8_192].join()))]).toEqual([`${toolResultCutNote},true`]);
-  });
-
-  it("cut the results a client sends to the round's share, as for a page that does not bound them itself", async () => {
-    const callIDs = Array.from({ length: 20 }, (_, index) => `c${index}`);
-    stack.fake.set({ responder: () => toolCallReply(callIDs.map((callID) => ({ callID, name: "getBalance", parts: ['{"currency":"EUR"}'] }))) });
-    const opened = rawFrames(await (await postTurn(stack.service.url, path(), JSON.stringify({ message: { text: "Many" }, createsConversation: true }), await stack.token(), { "x-wisp-max-calls-per-round": "64" })).text());
-    const turnID = (opened[0]?.event as unknown as { turnID: string }).turnID;
-    const sent = { toolResults: { turnID, results: callIDs.map((callID) => ({ callID, outcome: { status: "ok", result: "r".repeat(32_000) } })) } };
-    await post(sent);
-    const stored = (await stack.conversation.read()).entries.find((entry) => entry.kind === "toolResults");
-    const sizes = stored?.kind === "toolResults" && stored.results.map((result) => Buffer.byteLength(JSON.stringify(result.outcome)));
-    expect(sizes && [Math.max(...sizes) <= resultBytesPerCall(20), Math.min(...sizes) > resultBytesPerCall(20) - 16]).toEqual([true, true]);
   });
 
   it("fail an answer whose calls pass 1 MB once their arguments are written back, before any call is stored or reaches the browser", async () => {

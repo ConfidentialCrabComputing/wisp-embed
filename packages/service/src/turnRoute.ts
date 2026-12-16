@@ -1,6 +1,6 @@
 import { maxContextualUpdatesJSONBytes } from "@usewisp/embed-protocol/contextualUpdate";
 import { boundedToolOutcome, maxRoundResultBytes, resultBytesPerCall } from "@usewisp/embed-protocol/toolResult";
-import { legacyCallsPerRound, maxCallsPerRound, maxCallsPerRoundHeader, turnRequestSchema } from "@usewisp/embed-protocol/turn";
+import { maxCallsPerRound, turnRequestSchema } from "@usewisp/embed-protocol/turn";
 import type { TurnRequest } from "@usewisp/embed-protocol/turn";
 import type { Hono, MiddlewareHandler } from "hono";
 import type pg from "pg";
@@ -47,19 +47,6 @@ const maxTurnBodyBytes = maxRoundResultBytes + maxCallsPerRound * resultFramingB
 const imageFramingBytes = 64;
 const knowledgeBaseUnavailable: Answer = { result: { content: { kind: "turnFailed", reason: "knowledgeBaseUnavailable" } }, usage: [] };
 const deadlinePassed: Answer = { result: { content: { kind: "turnFailed", reason: "modelFailed", detail: "turnDeadline" } }, usage: [] };
-
-/*
- * Answers how many calls one round may hold for the client that sent the
- * Turn: the integer it declares in the header, at most 64, as an SDK that runs
- * at most five handlers at once declares 64, and 16 when it declares nothing
- * or less, as an older SDK that runs every handler of a round at once.
- */
-function callsPerRound(declared: string | undefined): number {
-  if (declared === undefined || !/^[0-9]+$/.test(declared) || Number(declared) < legacyCallsPerRound) {
-    return legacyCallsPerRound;
-  }
-  return Math.min(Number(declared), maxCallsPerRound);
-}
 
 function turnBodyBytes(limits: AssistantLimits): number {
   return maxTurnBodyBytes + limits.imagesPerMessage * (base64Length(limits.imageBytes) + imageFramingBytes);
@@ -239,7 +226,7 @@ export function registerTurnRoute(
       const signal = AbortSignal.timeout(remainingMs);
       const deadline = performance.now() + remainingMs;
       const since = sinceLastMessage(entries);
-      const modelRequest = { tools: document.clientTools, toolsDisabled: since.toolRounds >= maxToolRounds, maxOutputTokens: budget.outputTokens, callsPerRound: callsPerRound(context.req.header(maxCallsPerRoundHeader)) };
+      const modelRequest = { tools: document.clientTools, toolsDisabled: since.toolRounds >= maxToolRounds, maxOutputTokens: budget.outputTokens };
       const firstExchange = !entries.some((entry) => entry.content.kind === "assistantMessage");
       send({ kind: "turn.started", turnID: accepted.turnID });
       let passages: KnowledgePassage[] | undefined = [];

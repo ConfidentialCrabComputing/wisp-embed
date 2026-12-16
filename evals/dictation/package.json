@@ -5,6 +5,9 @@
   "scripts": {
     "eval": "tsx --env-file-if-exists=.env src/cli.ts",
     "realtime": "tsx --env-file-if-exists=../../.env --env-file-if-exists=.env src/realtime/cli.ts",
+    "release": "tsx --env-file-if-exists=../../.env --env-file-if-exists=.env src/release/cli.ts",
+    "release:stack": "tsx --env-file-if-exists=../../.env --env-file-if-exists=.env src/release/stack/stackCli.ts",
+    "release:service": "tsx src/release/serviceCli.ts",
     "realtime:demo": "tsx --env-file-if-exists=../../.env --env-file-if-exists=.env realtime-demo/server.ts",
     "synthesize": "tsx --env-file-if-exists=.env recorder/synthesize.ts",
     "synthesize:extra": "tsx --env-file-if-exists=../../.env --env-file-if-exists=.env recorder/synthesizeExtra.ts",
@@ -24,6 +27,7 @@
     "@types/node": "^22.19.0",
     "@types/ws": "8.18.1",
     "@vitest/coverage-v8": "^4.1.12",
+    "esbuild": "0.28.2",
     "playwright": "1.60.0",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",

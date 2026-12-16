@@ -141,7 +141,7 @@ describe("a Conversation", () => {
   });
 
   it("keeps counting an upload that runs when its deletion is aborted", async () => {
-    const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    const { fetcher, client, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
     const upload = gate();
     const uploadSeen = gate();
     fetcher.mockImplementation(async (url, init) => {
@@ -159,10 +159,11 @@ describe("a Conversation", () => {
     await expect(deleting).rejects.toEqual(new RequestFailed("aborted"));
     upload.open();
     await uploading;
-    await expect(conversation.prepareDocument(new Blob(["notes"]), "more.txt")).rejects.toEqual(new InvalidDocument("tooManyDocuments"));
+    await expect(conversation.prepareDocument(new Blob(["notes"]), "more.txt")).rejects.toEqual(new RequestFailed("aborted"));
+    await expect(client.openConversation("c").prepareDocument(new Blob(["notes"]), "more.txt")).rejects.toEqual(new InvalidDocument("tooManyDocuments"));
   });
 
-  it("waits for a send without documents that runs before it deletes", async () => {
+  it("waits for a send without documents that runs before it deletes, and refuses sends from its call on", async () => {
     const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
     const turn = gate();
     const turnSeen = gate();
@@ -177,6 +178,8 @@ describe("a Conversation", () => {
     const sending = conversation.sendMessage("Hello");
     await turnSeen.opened;
     const deleting = conversation.delete();
+    expect(await conversation.sendMessage("Later")).toEqual({ status: "failed", reason: "aborted" });
+    await expect(conversation.addContextualUpdate("Later")).rejects.toEqual(new RequestFailed("aborted"));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(fetcher.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
     turn.open();

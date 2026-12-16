@@ -127,30 +127,31 @@ describe("a Conversation started in the SDK", () => {
   });
 
   it("deletes itself after its creating Turn, and resolves for a started Conversation that nothing stored", async () => {
-    const { client, bodies, urls } = scripted([() => sse([started("t1"), ...completed("One")]), noContent, refused(404, "conversationNotFound"), refused(404, "conversationNotFound")]);
+    const { client, bodies, urls } = scripted([() => sse([started("t1"), ...completed("One")]), noContent, refused(404, "conversationNotFound")]);
     const stored = client.startConversation();
     await stored.sendMessage("One");
     await stored.delete();
     const unstored = client.startConversation();
     await unstored.delete();
-    expect(await unstored.sendMessage("Later")).toMatchObject({ status: "failed", httpStatus: 404 });
+    expect(await unstored.sendMessage("Later")).toEqual({ status: "failed", reason: "aborted" });
     expect(urls.filter((url) => url.startsWith("DELETE")).map((url) => url.split("/").at(-1))).toEqual([stored.conversationID, unstored.conversationID]);
-    expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([true, undefined]);
+    expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([true]);
   });
 
-  it("ends the handle even when its deletion fails: later sends no longer create the Conversation", async () => {
-    const { client, bodies } = scripted([refused(503, "unavailable"), refused(404, "conversationNotFound")]);
+  it("ends the handle even when its deletion fails, and deletes on a second call", async () => {
+    const { client, urls } = scripted([refused(503, "unavailable"), noContent]);
     const conversation = client.startConversation();
     await expect(conversation.delete()).rejects.toMatchObject({ httpStatus: 503 });
-    expect(await conversation.sendMessage("One")).toMatchObject({ status: "failed", httpStatus: 404 });
-    expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([undefined]);
+    expect(await conversation.sendMessage("One")).toEqual({ status: "failed", reason: "aborted" });
+    await conversation.delete();
+    expect(urls.map((url) => url.split(" ")[0])).toEqual(["DELETE", "DELETE"]);
   });
 
-  it("drops the Contextual Updates a started Conversation kept, so a later one is stored at once", async () => {
+  it("drops the Contextual Updates a started Conversation kept, so a handle opened later stores one at once", async () => {
     const { client, urls } = scripted([refused(503, "unavailable"), noContent]);
     const conversation = client.startConversation({ contextualUpdates: ["Opened the form"] });
     await expect(conversation.delete()).rejects.toMatchObject({ httpStatus: 503 });
-    await conversation.addContextualUpdate("Filled the amount");
+    await client.openConversation(conversation.conversationID).addContextualUpdate("Filled the amount");
     expect(urls.at(-1)).toMatch(/^POST .*\/contextual-updates$/);
   });
 

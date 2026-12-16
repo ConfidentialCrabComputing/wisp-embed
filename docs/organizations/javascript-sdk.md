@@ -51,7 +51,7 @@ export async function askOnce(assistantID: string, question: string, lookUpOrder
 | `conversation.addContextualUpdate(text)` | [Page context](page-context.md) | `sendContextualUpdate` |
 | `conversation.read()` | The stored Conversation with its entries | `messages` |
 | `conversation.readImage(sequence, position)` | One stored image | `readImage` |
-| `conversation.delete(signal?)` | Waits for the send and the uploads that run, deletes this Conversation and drops its documents from the page. It resolves when nothing stored the Conversation. Do not use the Conversation after it. `client.deleteConversation(id)` does not wait for document work | `side.delete()` for a [side Conversation](react.md#side-conversations) |
+| `conversation.delete(signal?)` | Waits for the send and the uploads that run, deletes this Conversation and drops its documents from the page. It resolves when nothing stored the Conversation. From its call, even when it fails, the handle refuses messages, documents and Contextual Updates; call it again to retry. `client.deleteConversation(id)` does not wait for document work | `side.delete()` for a [side Conversation](react.md#side-conversations) |
 | `client.listConversations({ cursor? })`, `client.deleteConversation(id)` | [History](conversations.md) | The same names |
 | `client.registerTool(name, handler)`, `client.unregisterTool(name)` | [Client Tools](client-tools.md) | `useConversationClientTool` |
 | `client.capabilities()` | What the Assistant accepts | `capabilities` |

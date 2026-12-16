@@ -122,7 +122,7 @@ export function installFakeMicrophone(initial: FakeMicrophoneOptions): FakeMicro
       }, 0);
     }
   }
-  class FakeAudioContext {
+  class FakeAudioContext extends EventTarget {
     sampleRate = 16_000;
     get state(): string {
       if (options.suspended) {

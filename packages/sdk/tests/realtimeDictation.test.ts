@@ -30,6 +30,7 @@ let client: AssistantClient | undefined;
 let microphone: FakeMicrophone | undefined;
 
 afterEach(() => {
+  vi.useRealTimers();
   client?.close();
   client = undefined;
   microphone?.uninstall();
@@ -163,6 +164,26 @@ describe("realtime dictation in the SDK", () => {
     refuse();
     expect((await settled()).result).toEqual({ kind: "text", text: "from the clip", confirmed: true });
     expect(service.clips).toEqual([`?replaces=${service.starts[0]?.dictationID ?? ""}`]);
+  });
+
+  it.each([3_500, 5_500, 11_000])("gives up a start whose acceptance comes %i ms late on the clock while the timers are late, sends no audio and no stop, and goes on as a clip", async (delayMs) => {
+    microphone = installFakeMicrophone({ bytes: webm });
+    let accept: () => void = () => undefined;
+    const service = serve(() => new Promise((resolve) => (accept = () => resolve(accepted()))));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await client?.dictation.start({ language: "fr", roomBytes: 4_096 });
+    await vi.waitFor(() => expect(service.starts).toHaveLength(1));
+    microphone.emit(3_200);
+    vi.setSystemTime(Date.now() + delayMs);
+    accept();
+    await vi.waitFor(() => expect(service.deletes).toHaveLength(1));
+    client?.dictation.stop();
+    expect((await settled()).result).toEqual({ kind: "text", text: "from the clip", confirmed: true });
+    const dictationID = service.starts[0]?.dictationID ?? "";
+    expect(service.deletes).toEqual([dictationID]);
+    expect(service.clips).toEqual([`?replaces=${dictationID}`]);
+    expect(service.chunks).toEqual([]);
+    expect(service.stops).toEqual([]);
   });
 
   it("records a plain clip without a language, with a language not in the list, with too little room, or when the AudioWorklet cannot load", async () => {

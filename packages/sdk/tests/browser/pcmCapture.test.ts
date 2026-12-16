@@ -1,5 +1,5 @@
 import { chunkBytes } from "@usewisp/embed-protocol/realtimeDictation";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { pcmCaptureSupported, startPcmCapture } from "../../src/pcmCapture.js";
 import { requestMicrophone } from "../../src/recorder.js";
 
@@ -13,6 +13,10 @@ function peak(chunk: Uint8Array): number {
 }
 
 describe("the PCM capture in a real browser", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("cuts the fake microphone into 200 ms chunks of 16 kHz PCM16, pads the last one and stops its tracks", async () => {
     expect(pcmCaptureSupported()).toBe(true);
     const stream = await requestMicrophone();
@@ -28,7 +32,7 @@ describe("the PCM capture in a real browser", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
       levels.push(capture.level());
     }
-    await capture.finish();
+    expect(await capture.finish()).toBe(true);
     const elapsedMs = performance.now() - startedAt;
     expect(chunks.every((chunk) => chunk.byteLength === chunkBytes)).toBe(true);
     expect(chunks.length).toBeGreaterThanOrEqual(4);
@@ -40,6 +44,23 @@ describe("the PCM capture in a real browser", () => {
     const count = chunks.length;
     await capture.finish();
     expect(chunks).toHaveLength(count);
+  });
+
+  it("reports an incomplete capture when the AudioContext stopped running during it, even after a flush the worklet confirmed", async () => {
+    const sources = vi.spyOn(AudioContext.prototype, "createMediaStreamSource");
+    const stream = await requestMicrophone();
+    const chunks: Uint8Array[] = [];
+    const capture = await startPcmCapture(stream, (chunk) => chunks.push(chunk));
+    const audio = sources.mock.results[0]?.value.context as AudioContext;
+    await vi.waitUntil(() => chunks.length >= 2, { timeout: 5_000 });
+    await audio.suspend();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const paused = chunks.length;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(chunks).toHaveLength(paused);
+    await audio.resume();
+    await vi.waitUntil(() => chunks.length > paused, { timeout: 5_000 });
+    expect(await capture.finish()).toBe(false);
   });
 
   it("gives one chunk of silence when finished before any audio", async () => {

@@ -266,11 +266,15 @@ export function DictationComposer(props: { language: string; send: (text: string
     if (result?.kind !== "text") {
       return;
     }
-    const fitted = fitText(result.text, roomFor(typed));
+    const spoken = result.text.trimStart();
+    if (spoken === "") {
+      return;
+    }
+    const fitted = fitText(spoken, roomFor(typed));
     if (fitted !== "") {
       setTyped(appendText(typed, fitted));
     }
-    if (!result.confirmed || fitted !== result.text) {
+    if (!result.confirmed || fitted !== spoken) {
       setReviewed(false);
     }
   }, [dictation.result, typed]);
@@ -285,7 +289,11 @@ export function DictationComposer(props: { language: string; send: (text: string
 
   let shown = typed;
   if (active && dictation.partialText) {
-    shown = appendText(typed, dictation.partialText);
+    shown = appendText(typed, dictation.partialText.trimStart());
+  }
+  let refusal = "";
+  if (dictation.result?.kind === "refused") {
+    refusal = dictation.result.reason;
   }
   let microphone = "Dictate";
   if (dictation.status === "recording") {
@@ -319,6 +327,7 @@ export function DictationComposer(props: { language: string; send: (text: string
           setReviewed(true);
         }}
       />
+      {refusal !== "" && <p role="alert">Dictation refused ({refusal})</p>}
       {!reviewed && (
         <p>
           Part of the dictation may be missing. Check the text, then edit it or <button type="button" onClick={() => setReviewed(true)}>confirm it</button>.

@@ -39,7 +39,7 @@ async function dictate(): Promise<void> {
   await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).readOnly).toBe(false));
 }
 
-function realtimeService() {
+function realtimeService(text = "Bonjour") {
   const service = fakeService();
   service.dictation = true;
   let finalReady: () => void = () => undefined;
@@ -50,9 +50,9 @@ function realtimeService() {
       return new Response(
         new ReadableStream<Uint8Array>({
           start: async (controller) => {
-            controller.enqueue(encoder.encode(sseFrame("1", JSON.stringify({ type: "partial", eventID: 1, offset: 0, text: "Bonjour" }))));
+            controller.enqueue(encoder.encode(sseFrame("1", JSON.stringify({ type: "partial", eventID: 1, offset: 0, text }))));
             await final;
-            controller.enqueue(encoder.encode(sseFrame("2", JSON.stringify({ type: "final", eventID: 2, text: "Bonjour", confirmed: false }))));
+            controller.enqueue(encoder.encode(sseFrame("2", JSON.stringify({ type: "final", eventID: 2, text, confirmed: false }))));
             controller.close();
           },
         }),
@@ -180,5 +180,33 @@ describe("the DictationComposer of the dictation guide", () => {
     fireEvent.change(input, { target: { value: typed } });
     await dictate();
     expect(input.value === `${typed} ${family}`).toBe(true);
+  });
+
+  it("keeps Send on when a realtime dictation ends with no text", async () => {
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="fr" sent={[]} />, { wrapper: providerFor(realtimeService("")) });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hello" } });
+    await dictate();
+    const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
+    expect([(screen.getByRole("textbox") as HTMLTextAreaElement).value, send.disabled, screen.queryByText(/Part of the dictation may be missing/)]).toEqual(["Hello", false, null]);
+  });
+
+  it("drops the leading space of a dictated text", async () => {
+    const service = realtimeService();
+    service.others.push(() => Response.json({ text: " merci" }));
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="en" sent={[]} />, { wrapper: providerFor(service) });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Note:" } });
+    await dictate();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Note: merci");
+  });
+
+  it("tells the End User when the dictation is refused", async () => {
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]), grant: () => Promise.reject(new Error("denied")) });
+    render(<Page shown language="fr" sent={[]} />, { wrapper: providerFor(realtimeService()) });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+    });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Dictation refused (microphoneDenied)"));
   });
 });

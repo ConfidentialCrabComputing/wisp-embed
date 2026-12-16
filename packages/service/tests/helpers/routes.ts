@@ -15,6 +15,7 @@ export function unusedRealtime(): RealtimeDictations {
     proxy: { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1, authorization: "", cacheKeySecret: randomBytes(32), assertProxyAttested: () => undefined, liveStreamTrusted: () => true },
     model: { modelID: "m", provider: "p", upstreamModel: "u" },
     ledger: { run: () => Promise.reject(new Error("no ledger")), close: () => Promise.resolve() },
+    corrections: { correct: () => Promise.resolve() },
     memory: (onEvict) => createRealtimeMemory(0, onEvict),
     takeStart: () => undefined,
   });

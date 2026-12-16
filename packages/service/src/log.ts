@@ -136,7 +136,12 @@ export interface DocumentReadLogRecord {
 
 export type DocumentReadLogSink = (record: DocumentReadLogRecord) => void;
 
-export type ServiceLogRecord = LogRecord | ChannelLogRecord | OperatorLogRecord | DocumentReadLogRecord;
+export interface LedgerCorrectionLogRecord {
+  route: "ledgerCorrection";
+  waiting: number;
+}
+
+export type ServiceLogRecord = LogRecord | ChannelLogRecord | OperatorLogRecord | DocumentReadLogRecord | LedgerCorrectionLogRecord;
 
 export type ServiceLogSink = (record: ServiceLogRecord) => void;
 

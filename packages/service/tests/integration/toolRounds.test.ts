@@ -264,10 +264,10 @@ describe("the model's tool calls", () => {
     };
     const refused = ["turn.started", "turn.failed"];
     expect(await kinds({}, true)).toEqual(refused);
-    for (const declared of ["16", "63", "64junk", "64, 64", "-64", "99999999"]) {
+    for (const declared of ["16", "63", "64junk", "64, 64", "-64", "6.4e1"]) {
       expect([declared, await kinds({ "x-wisp-max-calls-per-round": declared })]).toEqual([declared, refused]);
     }
-    expect(await kinds({ "x-wisp-max-calls-per-round": "128" })).toEqual(["turn.started", ...calls.map(() => "tool.call"), "turn.toolResultsRequired"]);
+    expect(await kinds({ "x-wisp-max-calls-per-round": "1000000" })).toEqual(["turn.started", ...calls.map(() => "tool.call"), "turn.toolResultsRequired"]);
   });
 
   it("store 64 results that do not fit the model's context, and fail the Turn contextTooLong without calling the model again", async () => {

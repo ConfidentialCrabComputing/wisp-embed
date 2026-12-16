@@ -55,7 +55,7 @@ const deadlinePassed: Answer = { result: { content: { kind: "turnFailed", reason
  * runs every handler of a round at once.
  */
 function callsPerRound(declared: string | undefined): number {
-  if (declared === undefined || !/^[0-9]{1,6}$/.test(declared) || Number(declared) < maxCallsPerRound) {
+  if (declared === undefined || !/^[0-9]+$/.test(declared) || Number(declared) < maxCallsPerRound) {
     return legacyCallsPerRound;
   }
   return maxCallsPerRound;

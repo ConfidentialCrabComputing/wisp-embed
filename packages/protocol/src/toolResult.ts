@@ -69,10 +69,6 @@ function cut(status: ToolOutcome["status"], field: "result" | "message", text: s
   return envelope(text.slice(0, end));
 }
 
-/*
- * Answers the cut note the model reads for a result cut at maxBytes. At 32 KB
- * it is the stored note, toolResultCutNote.
- */
 export function cutNote(maxBytes: number): string {
   return `This result was longer than ${Math.floor(maxBytes / 1024)} KB and was cut. Ask for a narrower query.`;
 }

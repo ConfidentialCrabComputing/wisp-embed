@@ -29,7 +29,7 @@ function readJSON<T>(relativePath: string): T {
   return JSON.parse(readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8")) as T;
 }
 
-const committed = readJSON<{ verdict: string }>("../catalogue.json");
+const committed = readJSON<{ verdict: string; outputTokens: number }>("../catalogue.json");
 const verdict = readJSON<Verdict>(`../../../${committed.verdict}`);
 const evaluatedCatalogue = readJSON<EvaluatedCatalogue>(`../../../${committed.verdict.replace(/verdict\.json$/, "catalogue.json")}`);
 const baseline = readJSON<{ settings: { maxTokens: number } }>(`../../../evals/chat/${verdict.baseline}/manifest.json`);
@@ -66,7 +66,7 @@ describe("the committed production catalogue", () => {
 
   it("names the latest verdict, answers within the evaluated output tokens and gives each model the smallest context of its providers", () => {
     expect(committed.verdict).toBe("evals/chat/results/catalogue-2026-11-19/verdict.json");
-    expect(catalogue.outputTokens).toBe(baseline.settings.maxTokens);
+    expect(committed.outputTokens).toBe(baseline.settings.maxTokens);
     for (const model of catalogue.models) {
       const contexts = model.providers.map((provider) => evaluatedCatalogue.providers.find((entry) => entry.id === provider.providerID)?.models.find((entry) => entry.id === model.modelID)?.contextLength ?? 0);
       expect(model.contextTokens).toBe(Math.min(...contexts));

@@ -137,9 +137,9 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
  * does not see a disconnect; a break or stall after both no longer fails the
  * reply. Calls count only with the finish reason tool_calls or stop, and only
  * when tools were offered; a reply without calls needs stop. A reply that
- * stops on length fails outputTokenLimit whatever follows, but only after the
- * rest of the stream, so the usage chunk sent after the finish is metered and
- * nothing after the finish counts as text or calls. Text and calls
+ * stops on length fails outputTokenLimit whatever follows, but only once the
+ * usage or [DONE] arrives, so the usage chunk sent after the finish is metered
+ * and nothing after the finish counts as text or calls. Text and calls
  * together stay within 1 MB, and the provider must report its usage. Every
  * failure before then, including a stall longer than stallTimeoutMs, becomes
  * a TurnFailure with a fixed outcome. The meter records, whatever happens,
@@ -206,6 +206,9 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
         }
         if (event.data === "[DONE]") {
           doneSeen = true;
+          if (lengthSeen) {
+            break;
+          }
           continue;
         }
         const chunk = chunkSchema.safeParse(parseJSON(event.data));
@@ -213,6 +216,9 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
           throw new TurnFailure("modelFailed", "streamMalformed");
         }
         meter.reported = reportedUsage(chunk.data.usage) ?? meter.reported;
+        if (lengthSeen && meter.reported) {
+          break;
+        }
         if (lengthSeen) {
           continue;
         }
@@ -233,6 +239,9 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
           if (choice.finish_reason === "length") {
             lengthSeen = true;
             meter.minimumOutputTokens = request.maxOutputTokens;
+            if (meter.reported) {
+              break;
+            }
             continue;
           }
           if (choice.finish_reason !== "stop" && choice.finish_reason !== "tool_calls") {

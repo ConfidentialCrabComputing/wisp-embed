@@ -50,7 +50,6 @@ const catalogueSchema = z
 export type CatalogueModel = z.output<typeof modelSchema> & { outputTokens: number };
 
 export interface Catalogue {
-  outputTokens: number;
   models: CatalogueModel[];
   defaultModel: CatalogueModel;
   find: (modelID: string) => CatalogueModel | undefined;
@@ -78,7 +77,7 @@ export function parseCatalogue(value: unknown): Catalogue {
   if (!defaultModel) {
     throw new Error("The model catalogue is invalid: models: Exactly one model must be the default");
   }
-  return { outputTokens, models, defaultModel, find: (modelID) => byID.get(modelID) };
+  return { models, defaultModel, find: (modelID) => byID.get(modelID) };
 }
 
 export function loadCatalogue(path: string): Catalogue {

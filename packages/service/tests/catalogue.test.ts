@@ -17,14 +17,14 @@ describe("the model catalogue", () => {
     const catalogue = loadCatalogue(fixtureCataloguePath);
     expect(catalogue.defaultModel.modelID).toBe("fake-model");
     expect(catalogue.defaultModel.contextTokens).toBe(131072);
-    expect(catalogue.outputTokens).toBe(4096);
+    expect(catalogue.defaultModel.outputTokens).toBe(4096);
     expect(catalogue.find("fake-other")?.label).toBe("Fake Other");
     expect(catalogue.find("fake-a:fixed:fake-model")).toBeUndefined();
   });
 
   it("gives each model its own outputTokens, else the catalogue's, and keeps it out of the public listing", () => {
     const catalogue = parseCatalogue(withModels([first, { ...second, outputTokens: 16_384 }]));
-    expect([catalogue.outputTokens, catalogue.find("fake-model")?.outputTokens, catalogue.find("fake-other")?.outputTokens]).toEqual([4096, 4096, 16_384]);
+    expect([catalogue.find("fake-model")?.outputTokens, catalogue.find("fake-other")?.outputTokens]).toEqual([4096, 16_384]);
     expect(Object.keys(publicModel(catalogue.models[1] ?? catalogue.defaultModel))).not.toContain("outputTokens");
   });
 

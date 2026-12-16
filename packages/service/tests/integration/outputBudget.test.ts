@@ -84,6 +84,17 @@ describe("a model's own output budget", () => {
     expect(await lastUsage()).toEqual({ output_tokens: 16_384, estimated: false });
   });
 
+  it("fails a length finish as soon as its usage arrives, without reading the rest of the stream", async () => {
+    await useModel("fake-other");
+    const usage = { data: { choices: [], usage: { prompt_tokens: 900, completion_tokens: 16_384 } } };
+    const filler = Array.from({ length: 60 }, () => ({ data: { choices: [] } }));
+    stack.fake.set({ frameDelayMs: 100, responder: () => [chunk(null, "length"), usage, ...filler] });
+    const started = performance.now();
+    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
+    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(await lastUsage()).toEqual({ output_tokens: 16_384, estimated: false });
+  });
+
   it("meters a length finish with no usage, or a broken stream after it, as the whole output budget, and still names outputTokenLimit", async () => {
     await useModel("fake-other");
     const reasoning = { data: { choices: [{ index: 0, delta: { content: null, reasoning_content: "thinking" }, finish_reason: null }] } };

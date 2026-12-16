@@ -1,7 +1,7 @@
 | Budget | Attempts | Answered | Length failures | Other failures | Median first text (ms) | Median answered (ms) | Output tokens |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 8192 | 8 | 5 | 3 | 0 | 46340 | 40198 | 40598 |
-| 16384 | 8 | 8 | 0 | 0 | 36679 | 39080 | 46862 |
+| 16384 | 8 | 8 | 0 | 0 | 36682 | 52672 | 46862 |
 
 | Kind | Rep | Budget | Outcome | First text (ms) | Answered (ms) | Duration (ms) | Calls | Input tokens | Output tokens |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

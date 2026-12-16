@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import type { ClientTool } from "../src/assistantDocument.js";
 import { loadCatalogue } from "../src/catalogue.js";
@@ -33,6 +34,7 @@ interface Attempt {
 const { values } = parseArgs({
   options: {
     out: { type: "string" },
+    from: { type: "string" },
     reps: { type: "string", default: "2" },
     model: { type: "string", default: "kimi-k3-1-pro" },
     budgets: { type: "string", default: "8192,16384" },
@@ -89,6 +91,14 @@ const workloads: Workload[] = [
     tools: [],
   },
 ];
+
+function requireProxyURL(): string {
+  const proxyURL = requireEnv("PROXY_URL");
+  if (new URL(proxyURL).protocol !== "https:") {
+    throw new Error("PROXY_URL must be an https URL");
+  }
+  return proxyURL;
+}
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -162,7 +172,12 @@ function median(numbers: number[]): number | null {
   if (sorted.length === 0) {
     return null;
   }
-  return sorted[Math.floor((sorted.length - 1) / 2)] ?? null;
+  const upper = sorted[Math.floor(sorted.length / 2)] ?? 0;
+  if (sorted.length % 2 === 1) {
+    return upper;
+  }
+  const lower = sorted[sorted.length / 2 - 1] ?? 0;
+  return Math.round((lower + upper) / 2);
 }
 
 function summary(attempts: Attempt[], budgets: number[]): string {
@@ -205,17 +220,20 @@ async function main(): Promise<void> {
   if (!out) {
     throw new Error("--out is required");
   }
-  const catalogue = loadCatalogue(
-    new URL("../catalogue.json", import.meta.url).pathname,
-  );
+  const budgets = values.budgets.split(",").map(Number);
+  if (values.from) {
+    const recorded = readFileSync(values.from, "utf8").trim().split("\n").map((line) => JSON.parse(line) as Attempt);
+    writeFileSync(join(out, "summary.md"), `${summary(recorded, budgets)}\n`);
+    return;
+  }
+  const catalogue = loadCatalogue(fileURLToPath(new URL("../catalogue.json", import.meta.url)));
   const model = catalogue.find(values.model);
   if (!model) {
     throw new Error(`${values.model} is not in the catalogue`);
   }
-  const budgets = values.budgets.split(",").map(Number);
   const reps = Number(values.reps);
   const proxy = {
-    proxyURL: requireEnv("PROXY_URL"),
+    proxyURL: requireProxyURL(),
     assertProxyAttested: () => undefined,
     stallTimeoutMs,
     authorization: `Bearer ${requireEnv("PROXY_SERVICE_CREDENTIAL")}`,

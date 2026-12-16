@@ -35,7 +35,7 @@ export type ToolsMessage = Extract<Message, { role: "tools" }>;
 
 export function failedAnswer(stamp: Stamp, text: string, failure: string, detail: ModelFailureDetail | undefined): Message {
   const message: Message = { ...stamp, role: "assistant", text, failure };
-  if (failure === "modelFailed" && detail) {
+  if (detail) {
     message.failureDetail = detail;
   }
   return message;

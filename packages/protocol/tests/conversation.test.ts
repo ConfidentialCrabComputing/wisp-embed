@@ -21,6 +21,8 @@ describe("conversation contract", () => {
     expect(entrySchema.parse({ ...base, detail: "stalled", partialText: "Half" })).toEqual({ ...base, detail: "stalled", partialText: "Half" });
     expect(entrySchema.parse({ ...base, detail: "brandNew" })).toEqual(base);
     expect(entrySchema.parse(base)).toEqual(base);
+    expect(entrySchema.parse({ ...base, reason: "modelUnavailable", detail: "stalled" })).toStrictEqual({ ...base, reason: "modelUnavailable" });
+    expect(entrySchema.parse({ ...base, reason: "brandNew", detail: "stalled" })).toStrictEqual(base);
   });
 
   it("skips entries of a kind it does not know, and still refuses a malformed known one", () => {

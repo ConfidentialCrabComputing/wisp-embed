@@ -75,6 +75,12 @@ describe("turn events", () => {
     expect(failed({ reason: "modelFailed" })).toEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelFailed" } });
   });
 
+  it("drops a detail sent with another reason, a reason a newer service added included", () => {
+    const failed = (failure: object) => turnEventSchema.parse({ seq: 3, kind: "turn.failed", failure });
+    expect(failed({ reason: "modelUnavailable", detail: "stalled" })).toStrictEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelUnavailable" } });
+    expect(failed({ reason: "brandNew", detail: "stalled" })).toStrictEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelFailed" } });
+  });
+
   it("keeps the Assistant id a single path segment", () => {
     expect(turnPath("a/b c", "d/e")).toBe("/v1/assistants/a%2Fb%20c/conversations/d%2Fe/turns");
   });

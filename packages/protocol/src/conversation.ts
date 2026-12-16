@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { documentDescriptionSchema } from "./document.js";
 import { imageReferenceSchema } from "./image.js";
-import { modelFailureDetailSchema, receivedToolCallSchema, toolResultSchema, turnFailureReasons } from "./turn.js";
+import { modelFailureDetailSchema, receivedToolCallSchema, toolResultSchema, turnFailureReasons, withoutForeignDetail } from "./turn.js";
 
 const conversationSummarySchema = z.object({
   conversationID: z.string().min(1),
@@ -19,7 +19,7 @@ export type ConversationPage = z.infer<typeof conversationPageSchema>;
 
 const entryBase = { sequence: z.int().positive(), turnID: z.string().min(1), messageID: z.uuid().optional(), createdAt: z.string() };
 
-export const entrySchema = z.discriminatedUnion("kind", [
+const entryUnion = z.discriminatedUnion("kind", [
   z.object({ ...entryBase, kind: z.literal("endUserMessage"), text: z.string(), images: z.array(imageReferenceSchema).min(1).optional(), documents: z.array(documentDescriptionSchema).min(1).optional() }),
   z.object({ ...entryBase, kind: z.literal("assistantMessage"), text: z.string() }),
   z.object({ ...entryBase, kind: z.literal("turnFailed"), reason: z.enum(turnFailureReasons).catch("modelFailed"), detail: modelFailureDetailSchema, partialText: z.string().min(1).optional() }),
@@ -27,9 +27,11 @@ export const entrySchema = z.discriminatedUnion("kind", [
   z.object({ ...entryBase, kind: z.literal("toolResults"), results: z.array(toolResultSchema).min(1) }),
 ]);
 
+export const entrySchema = z.preprocess(withoutForeignDetail, entryUnion);
+
 export type Entry = z.infer<typeof entrySchema>;
 
-const entryKinds: readonly unknown[] = entrySchema.options.map((option) => option.shape.kind.value);
+const entryKinds: readonly unknown[] = entryUnion.options.map((option) => option.shape.kind.value);
 
 /*
  * The service only ever adds values. A client maps an unknown failure reason to "modelFailed",

@@ -118,7 +118,7 @@ export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((even
       }
       if (event.data.kind === "turn.failed") {
         const failed: TurnOutcome = { status: "failed", reason: event.data.failure.reason };
-        if (failed.reason === "modelFailed" && event.data.failure.detail) {
+        if (event.data.failure.detail) {
           failed.detail = event.data.failure.detail;
         }
         if (text !== "") {

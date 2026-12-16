@@ -5,7 +5,8 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { LedgerClosed, createLedgerConnections } from "../../src/ledgerConnections.js";
 import type { LedgerConnections } from "../../src/ledgerConnections.js";
-import { createDictationLedger } from "../../src/realtimeLedger.js";
+import { createDictationLedger, createLedgerCorrections } from "../../src/realtimeLedger.js";
+import type { DictationLedger, LedgerIdentity } from "../../src/realtimeLedger.js";
 import type { UsageScope } from "../../src/usageLedger.js";
 import { databaseURL } from "../helpers/stack.js";
 
@@ -27,8 +28,12 @@ afterAll(async () => {
   await database.end();
 });
 
+function dictationLedger(ledgerConnections: LedgerConnections, identity: LedgerIdentity, now?: () => number): DictationLedger {
+  return createDictationLedger(ledgerConnections, createLedgerCorrections(ledgerConnections, () => undefined), identity, now);
+}
+
 function ledgerFor(now?: () => number) {
-  return createDictationLedger(connections, { scope, modelID: "voxtral-mini-4b-realtime", dictationKey: randomUUID(), acceptanceID: randomUUID() }, now);
+  return dictationLedger(connections, { scope, modelID: "voxtral-mini-4b-realtime", dictationKey: randomUUID(), acceptanceID: randomUUID() }, now);
 }
 
 async function rowsOf(): Promise<{ seconds: string; model_id: string; created_hour: boolean }[]> {
@@ -151,7 +156,7 @@ describe("the ledger of a realtime dictation", () => {
       await blocker.query("BEGIN");
       await blocker.query("SELECT 1 FROM organizations WHERE organization_id = $1 FOR UPDATE", [scope.organizationID]);
       const blockerPID = (await blocker.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]?.pid;
-      const ledger = createDictationLedger(proxied, { scope, modelID: "voxtral-mini-4b-realtime", dictationKey: randomUUID(), acceptanceID: randomUUID() });
+      const ledger = dictationLedger(proxied, { scope, modelID: "voxtral-mini-4b-realtime", dictationKey: randomUUID(), acceptanceID: randomUUID() });
       const reserving = ledger.reserve(1_000).catch((error: unknown) => error);
       await vi.waitFor(async () => {
         const { rowCount } = await database.query("SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [blockerPID]);

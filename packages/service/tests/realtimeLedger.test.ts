@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
 import type pg from "pg";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LedgerClosed } from "../src/ledgerConnections.js";
 import type { LedgerConnections } from "../src/ledgerConnections.js";
-import { createDictationLedger, secondsText } from "../src/realtimeLedger.js";
+import { createDictationLedger, createLedgerCorrections, secondsText } from "../src/realtimeLedger.js";
+import type { DictationLedger, LedgerIdentity } from "../src/realtimeLedger.js";
 
 interface Statement {
   text: string;
@@ -12,6 +13,10 @@ interface Statement {
 
 const hourMs = 3_600_000;
 const scope = { organizationID: "o", assistantID: "a", endUserHash: randomBytes(32), endUserKey: randomBytes(32), usageGroupHash: null };
+
+function dictationLedger(connections: LedgerConnections, identity: LedgerIdentity, now?: () => number): DictationLedger {
+  return createDictationLedger(connections, createLedgerCorrections(connections, () => undefined), identity, now);
+}
 
 function fakeConnections(databaseHour: () => number, statements: Statement[], failures: { count: number } = { count: 0 }): LedgerConnections {
   return {
@@ -48,6 +53,10 @@ function closings(statements: Statement[]): [string, string][] {
 }
 
 describe("the hourly rows of a realtime dictation", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("writes milliseconds exactly", () => {
     expect([secondsText(0), secondsText(1_400), secondsText(61_005)]).toEqual(["0.000", "1.400", "61.005"]);
   });
@@ -55,7 +64,7 @@ describe("the hourly rows of a realtime dictation", () => {
   it("starts a new row in a new hour, counts audio in the hour of its reservation and closes each row with its exact total", async () => {
     const statements: Statement[] = [];
     let hour = 10 * hourMs;
-    const ledger = createDictationLedger(fakeConnections(() => hour, statements), { scope, modelID: "m", dictationKey: "k", acceptanceID: "x" }, () => hour + 1_000);
+    const ledger = dictationLedger(fakeConnections(() => hour, statements), { scope, modelID: "m", dictationKey: "k", acceptanceID: "x" }, () => hour + 1_000);
     await ledger.reserve(2_000);
     await ledger.reserve(5_000);
     hour += hourMs;
@@ -83,7 +92,7 @@ describe("the hourly rows of a realtime dictation", () => {
     const statements: Statement[] = [];
     let clock = 0;
     const failures = { count: 2 };
-    const ledger = createDictationLedger(fakeConnections(() => 0, statements, failures), { scope, modelID: "m", dictationKey: "k", acceptanceID: "x" }, () => (clock += 250));
+    const ledger = dictationLedger(fakeConnections(() => 0, statements, failures), { scope, modelID: "m", dictationKey: "k", acceptanceID: "x" }, () => (clock += 250));
     await ledger.reserve(1_000);
     expect(reservations(statements)).toHaveLength(3);
     failures.count = 1_000;
@@ -92,12 +101,33 @@ describe("the hourly rows of a realtime dictation", () => {
     expect(statements.length - before).toBeGreaterThan(2);
   });
 
+  it("gives up a reservation whose tries all time out within 5 seconds, each try timed out by the time left", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    const timeouts: number[] = [];
+    const timingOut: LedgerConnections = {
+      run: async (_work, timeoutMs) => {
+        timeouts.push(timeoutMs);
+        await new Promise((resolve) => setTimeout(resolve, timeoutMs));
+        throw new Error("timed out");
+      },
+      close: () => Promise.resolve(),
+    };
+    const ledger = dictationLedger(timingOut, { scope, modelID: "m", dictationKey: "k", acceptanceID: "x" }, Date.now);
+    const started = Date.now();
+    let rejectedAt = 0;
+    const outcome = expect(ledger.reserve(1_000).finally(() => (rejectedAt = Date.now()))).rejects.toThrow("timed out");
+    await vi.advanceTimersByTimeAsync(10_000);
+    await outcome;
+    expect(timeouts).toEqual([2_000, 2_000, 600]);
+    expect(rejectedAt - started).toBe(5_000);
+  });
+
   it("sets to 0 at the end every row a failed reservation may have written, and stops a closing once the pool is closed", async () => {
     const statements: Statement[] = [];
     let clock = 0;
     const failures = { count: 1_000 };
     const identity = { scope, modelID: "m", dictationKey: "k", acceptanceID: "x" };
-    const ledger = createDictationLedger(fakeConnections(() => 0, statements, failures), identity, () => (clock += 1_000));
+    const ledger = dictationLedger(fakeConnections(() => 0, statements, failures), identity, () => (clock += 1_000));
     await expect(ledger.reserve(1_000)).rejects.toThrow("refused");
     failures.count = 0;
     const candidates = new Set(statements.filter((statement) => statement.text.startsWith("WITH")).flatMap((statement) => [1, 4, 7].map((index) => String(statement.values[index]))));
@@ -112,18 +142,59 @@ describe("the hourly rows of a realtime dictation", () => {
       },
       close: () => Promise.resolve(),
     };
-    const stopping = createDictationLedger(closed, identity, () => (clock += 1_000));
+    const stopping = dictationLedger(closed, identity, () => (clock += 1_000));
     await expect(stopping.reserve(1_000)).rejects.toThrow("closed");
     await stopping.close(0);
     expect(attempts).toBeLessThan(10);
+  });
+
+  it("keeps the exact totals that closings could not write and tries them again, one at a time, until the database is back", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const statements: Statement[] = [];
+    const failures = { count: 0 };
+    const hour = 10 * hourMs;
+    const inner = fakeConnections(() => hour, statements, failures);
+    let running = 0;
+    let mostRunning = 0;
+    const slow: LedgerConnections = {
+      ...inner,
+      run: async (work, timeoutMs, onGivenUp) => {
+        running += 1;
+        mostRunning = Math.max(mostRunning, running);
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          return await inner.run(work, timeoutMs, onGivenUp);
+        } finally {
+          running -= 1;
+        }
+      },
+    };
+    const waiting: number[] = [];
+    const corrections = createLedgerCorrections(slow, (record) => waiting.push(record.waiting));
+    const ledgers = ["x", "y"].map((acceptanceID) => createDictationLedger(slow, corrections, { scope, modelID: "m", dictationKey: "k", acceptanceID }, () => hour + 1_000));
+    const reserving = Promise.all(ledgers.map((ledger) => ledger.reserve(1_000)));
+    await vi.advanceTimersByTimeAsync(100);
+    await reserving;
+    failures.count = 1_000;
+    const closing = Promise.all(ledgers.map((ledger) => ledger.close(200)));
+    await vi.advanceTimersByTimeAsync(100);
+    mostRunning = 0;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(waiting.at(-1)).toBe(2);
+    failures.count = 0;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await closing;
+    expect(closings(statements).slice(-2).map(([, seconds]) => seconds)).toEqual(["0.200", "0.200"]);
+    expect(mostRunning).toBe(1);
+    expect(waiting).toEqual([1, 2, 1, 0]);
   });
 
   it("gives each dictation its own row IDs, even for the same dictation and hour", async () => {
     const first: Statement[] = [];
     const second: Statement[] = [];
     const identity = { scope, modelID: "m", dictationKey: "k", acceptanceID: "x" };
-    await createDictationLedger(fakeConnections(() => 0, first), identity, () => 0).reserve(1_000);
-    await createDictationLedger(fakeConnections(() => 0, second), identity, () => 0).reserve(1_000);
+    await dictationLedger(fakeConnections(() => 0, first), identity, () => 0).reserve(1_000);
+    await dictationLedger(fakeConnections(() => 0, second), identity, () => 0).reserve(1_000);
     expect(first[0]?.values[4]).not.toBe(second[0]?.values[4]);
     expect(String(first[0]?.values[4])).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
@@ -140,7 +211,7 @@ describe("the hourly rows of a realtime dictation", () => {
       await gate;
       return inner.run(work, timeoutMs, onGivenUp);
     } };
-    const ledger = createDictationLedger(gated, { scope, modelID: "m", dictationKey: "k", acceptanceID: "x" }, () => hour + 1_000);
+    const ledger = dictationLedger(gated, { scope, modelID: "m", dictationKey: "k", acceptanceID: "x" }, () => hour + 1_000);
     const reserving = ledger.reserve(5_000);
     const closing = ledger.close(1_000);
     release();

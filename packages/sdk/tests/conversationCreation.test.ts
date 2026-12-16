@@ -146,6 +146,14 @@ describe("a Conversation started in the SDK", () => {
     expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([undefined]);
   });
 
+  it("drops the Contextual Updates a started Conversation kept, so a later one is stored at once", async () => {
+    const { client, urls } = scripted([refused(503, "unavailable"), noContent]);
+    const conversation = client.startConversation({ contextualUpdates: ["Opened the form"] });
+    await expect(conversation.delete()).rejects.toMatchObject({ httpStatus: 503 });
+    await conversation.addContextualUpdate("Filled the amount");
+    expect(urls.at(-1)).toMatch(/^POST .*\/contextual-updates$/);
+  });
+
   it("rejects a deletion that fails for another reason than a missing Conversation", async () => {
     const { client } = scripted([refused(503, "unavailable")]);
     await expect(client.startConversation().delete()).rejects.toMatchObject({ httpStatus: 503, code: "unavailable" });

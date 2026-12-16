@@ -98,12 +98,16 @@ export function heldDocuments(): HeldDocuments {
   return { uploading: 0, prepared: new Set() };
 }
 
-function heldCount(held: HeldDocuments): number {
+export function dropSentDocuments(held: HeldDocuments): void {
   for (const document of held.prepared) {
     if (document.sent) {
       held.prepared.delete(document);
     }
   }
+}
+
+function heldCount(held: HeldDocuments): number {
+  dropSentDocuments(held);
   return held.uploading + held.prepared.size;
 }
 

@@ -9,7 +9,7 @@ import { abortable } from "./channelService.js";
 import { checkedContextualUpdates, keptContextualUpdates } from "./contextualUpdates.js";
 import { confirmStored, creationSettled, storedState } from "./conversationState.js";
 import type { Chain, ConversationState, TurnDraft } from "./conversationState.js";
-import { deleteDocument, heldDocuments, prepareDocument, sendWithDocuments, uploadSlots } from "./messageDocuments.js";
+import { deleteDocument, dropSentDocuments, heldDocuments, prepareDocument, sendWithDocuments, uploadSlots } from "./messageDocuments.js";
 import type { PreparedDocument, UploadSlots } from "./messageDocuments.js";
 import { checkedText, imageMessage, readImageFile } from "./messageImages.js";
 import { inConversationOrder } from "./sendQueue.js";
@@ -60,29 +60,38 @@ interface Target extends DeliveryTarget {
 type ToolCallsEntry = Extract<Entry, { kind: "toolCalls" }>;
 
 /*
- * Deletes a Conversation from the service once a creating Turn and its
- * document work that runs (uploads, and sends with documents, which upload
+ * Deletes a Conversation from the service once a creating Turn, the send that
+ * runs and its document work (uploads, and sends with documents, which upload
  * again an expired one) have settled, since an upload would store it again.
- * From the start of the deletion, sends no longer create the Conversation.
- * New document work is refused until the deletion fails. The signal also
- * ends the wait.
+ * A Conversation the service does not hold counts as deleted. From the start,
+ * sends no longer create the Conversation and new document work is refused.
+ * A failed or aborted deletion ends the refusal and drops only the sent
+ * documents, so a running upload still counts.
  */
 async function deleteOnService(transport: Transport, assistantID: string, conversationID: string, state: ConversationState, signal?: AbortSignal): Promise<void> {
   state.needsCreation = false;
+  state.pending.splice(0);
   state.deleted = true;
   try {
     await abortable(settledWork(state), anySignal(transport.closing, signal)).catch(() => {
       throw new RequestFailed("aborted");
     });
-    await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "DELETE", signal }), 204);
+    await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "DELETE", signal }), 204).catch((error: unknown) => {
+      if (!(error instanceof RequestFailed && error.code === "conversationNotFound")) {
+        throw error;
+      }
+    });
   } catch (error) {
     state.deleted = false;
+    dropSentDocuments(state.documents);
     throw error;
   }
+  state.documents = heldDocuments();
 }
 
 async function settledWork(state: ConversationState): Promise<void> {
   await creationSettled(state);
+  await state.tail;
   while (state.documentWork.size > 0) {
     await Promise.allSettled([...state.documentWork]);
   }
@@ -283,17 +292,7 @@ export function createConversationHandle(context: ConversationContext, conversat
       state.needsCreation = false;
       state.pending.splice(0);
     },
-    delete: async (signal) => {
-      try {
-        await deleteOnService(transport, assistantID, conversationID, state, signal);
-      } catch (error) {
-        if (!(error instanceof RequestFailed && error.code === "conversationNotFound")) {
-          throw error;
-        }
-      } finally {
-        state.documents = heldDocuments();
-      }
-    },
+    delete: (signal) => deleteOnService(transport, assistantID, conversationID, state, signal),
     read: async (signal) => {
       const record = await fetchRecord(signal);
       if (!staleRound(record, context)) {

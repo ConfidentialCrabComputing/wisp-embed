@@ -36,6 +36,8 @@ const dictate = async () => {
 
 `useDictation` comes from `@usewisp/embed-react/useDictation`.
 
+This snippet replaces the draft with the transcript. To add the transcript to typed text and cut it to the room of the message, use the composer of [Follow the text live](#follow-the-text-live).
+
 | Value | Meaning |
 |---|---|
 | `status` | `idle`, `starting`, `recording` or `transcribing` |
@@ -60,10 +62,18 @@ The component imports `useLayoutEffect`, `useRef` and `useState` from `react`, `
 
 ```tsx
 const encoder = new TextEncoder();
-const unspacedLanguage = /^(ja|zh)(-|$)/i;
+const unspacedLanguage = /^(ja|zh|th|lo|km|my)(-|$)/;
 
 function byteLength(text: string): number {
   return encoder.encode(text).length;
+}
+
+function localeOf(language: string): string {
+  try {
+    return Intl.getCanonicalLocales(language.replaceAll("_", "-"))[0] ?? "und";
+  } catch {
+    return "und";
+  }
 }
 
 function needsSeparator(typed: string, language: string): boolean {
@@ -111,7 +121,7 @@ export function DictationComposer(props: { language: string; send: (text: string
   const applied = useRef(result);
   const [dismissed, setDismissed] = useState(result);
   const active = dictation.status !== "idle";
-  const language = props.language.replaceAll("_", "-");
+  const language = localeOf(props.language);
   const room = roomFor(typed, language);
 
   useLayoutEffect(() => {
@@ -140,7 +150,7 @@ export function DictationComposer(props: { language: string; send: (text: string
       dictation.stop();
       return;
     }
-    await dictation.start({ language, roomBytes: room });
+    await dictation.start({ language: props.language, roomBytes: room });
   };
 
   let shown = typed;

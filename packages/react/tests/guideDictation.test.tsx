@@ -295,4 +295,24 @@ describe("the DictationComposer of the dictation guide", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "a".repeat(maxMessageBytes + 1) } });
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("appends a clip transcript when the language is not a valid tag", async () => {
+    const service = realtimeService();
+    service.others.push(() => Response.json({ text: "merci" }));
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="" sent={[]} />, { wrapper: providerFor(service) });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Note:" } });
+    await dictate();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Note: merci");
+  });
+
+  it("adds no space before text dictated in Thai", async () => {
+    const service = realtimeService();
+    service.others.push(() => Response.json({ text: "ครับ" }));
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="th" sent={[]} />, { wrapper: providerFor(service) });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "สวัสดี" } });
+    await dictate();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("สวัสดีครับ");
+  });
 });

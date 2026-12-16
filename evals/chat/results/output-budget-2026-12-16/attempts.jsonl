@@ -1,0 +1,16 @@
+{"kind":"longAnswer","rep":1,"budget":8192,"outcome":"modelFailed/outputTokenLimit","firstTextMs":38495,"answeredMs":null,"durationMs":95426,"calls":0,"textBytes":30493,"inputTokens":667,"outputTokens":8192}
+{"kind":"longAnswer","rep":1,"budget":16384,"outcome":"completed","firstTextMs":36685,"answeredMs":119171,"durationMs":119171,"calls":0,"textBytes":46311,"inputTokens":667,"outputTokens":10742}
+{"kind":"longAnswer","rep":2,"budget":8192,"outcome":"modelFailed/outputTokenLimit","firstTextMs":31275,"answeredMs":null,"durationMs":97633,"calls":0,"textBytes":34634,"inputTokens":667,"outputTokens":8192}
+{"kind":"longAnswer","rep":2,"budget":16384,"outcome":"completed","firstTextMs":38990,"answeredMs":124777,"durationMs":124777,"calls":0,"textBytes":48868,"inputTokens":667,"outputTokens":11139}
+{"kind":"manyCalls","rep":1,"budget":8192,"outcome":"completed","firstTextMs":null,"answeredMs":14879,"durationMs":14879,"calls":24,"textBytes":0,"inputTokens":738,"outputTokens":1379}
+{"kind":"manyCalls","rep":1,"budget":16384,"outcome":"completed","firstTextMs":5133,"answeredMs":15136,"durationMs":15136,"calls":24,"textBytes":121,"inputTokens":738,"outputTokens":1388}
+{"kind":"manyCalls","rep":2,"budget":8192,"outcome":"completed","firstTextMs":null,"answeredMs":14985,"durationMs":14985,"calls":24,"textBytes":0,"inputTokens":738,"outputTokens":1386}
+{"kind":"manyCalls","rep":2,"budget":16384,"outcome":"completed","firstTextMs":4917,"answeredMs":14854,"durationMs":14854,"calls":24,"textBytes":127,"inputTokens":738,"outputTokens":1381}
+{"kind":"reasoning","rep":1,"budget":8192,"outcome":"completed","firstTextMs":46340,"answeredMs":48713,"durationMs":48713,"calls":0,"textBytes":1148,"inputTokens":719,"outputTokens":3966}
+{"kind":"reasoning","rep":1,"budget":16384,"outcome":"completed","firstTextMs":33048,"answeredMs":36216,"durationMs":36216,"calls":0,"textBytes":1324,"inputTokens":719,"outputTokens":2840}
+{"kind":"reasoning","rep":2,"budget":8192,"outcome":"completed","firstTextMs":37751,"answeredMs":40198,"durationMs":40198,"calls":0,"textBytes":1087,"inputTokens":719,"outputTokens":3115}
+{"kind":"reasoning","rep":2,"budget":16384,"outcome":"completed","firstTextMs":36679,"answeredMs":39080,"durationMs":39080,"calls":0,"textBytes":1107,"inputTokens":719,"outputTokens":3109}
+{"kind":"longInput","rep":1,"budget":8192,"outcome":"modelFailed/outputTokenLimit","firstTextMs":75840,"answeredMs":null,"durationMs":81042,"calls":0,"textBytes":2027,"inputTokens":8686,"outputTokens":8192}
+{"kind":"longInput","rep":1,"budget":16384,"outcome":"completed","firstTextMs":87348,"answeredMs":92342,"durationMs":92342,"calls":0,"textBytes":2233,"inputTokens":8686,"outputTokens":9588}
+{"kind":"longInput","rep":2,"budget":8192,"outcome":"completed","firstTextMs":56941,"answeredMs":62341,"durationMs":62341,"calls":0,"textBytes":2063,"inputTokens":8686,"outputTokens":6176}
+{"kind":"longInput","rep":2,"budget":16384,"outcome":"completed","firstTextMs":60515,"answeredMs":66264,"durationMs":66264,"calls":0,"textBytes":2121,"inputTokens":8686,"outputTokens":6675}

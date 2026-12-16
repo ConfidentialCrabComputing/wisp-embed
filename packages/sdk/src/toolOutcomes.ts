@@ -29,7 +29,7 @@ export function uncertain(status: UncertainStatus): ToolOutcome {
 }
 
 export function skipped(): ToolOutcome {
-  return failed("The tool was not run: the End User sent a new message before it started.");
+  return failed("The tool was not run: the End User sent a new message before it started. Do not call it again before you read that message.");
 }
 
 export function notRunWhileClosing(): ToolOutcome {

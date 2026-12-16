@@ -595,7 +595,7 @@ Organization requests, the Console link, Member decisions, key approval and enro
 
 - A message is at most 16 KB of text.
 - A Turn lasts at most 5 minutes.
-- One message gets at most 8 rounds of Client Tool calls, with at most 16 calls in a round. A tool result over 32 KB is cut.
+- One message gets at most 8 rounds of Client Tool calls, with at most 16 calls in a round. The page runs at most five handlers of one round at the same time, in call order, so a handler must not wait for another call of the same round. A tool result over 32 KB is cut.
 - An image is at most 10 MB (2 MB by default), and a message holds at most 20 (5 by default).
 - A document is at most 25 MB (10 MB by default), and a message holds at most 10 (5 by default). An End User has at most 20 documents that no message took per Assistant, and each one is deleted after 15 minutes. The model reads at most 2 MB of documents in one request, the newest messages first.
 - A Contextual Update is at most 4 KB, and the model sees the latest 10.

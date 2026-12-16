@@ -140,6 +140,24 @@ describe("a round that runs at most five calls at a time", () => {
     expect((await round.results)?.map((result) => result.outcome.status)).toEqual(["error", "error", "cancelled", "cancelled", "cancelled", "cancelled", "cancelled"]);
   });
 
+  it("runs a queued call with the handler registered when it starts, and answers it unhandled once its tool is unregistered", async () => {
+    const gate = deferred<string>();
+    const handlers = new Map<string, ToolHandler>([
+      ["slow", () => gate.promise],
+      ["moved", () => "old handler"],
+      ["gone", () => "never"],
+    ]);
+    const calls = [...["a", "b", "c", "d", "e"].map((callID) => toolCall(callID, "slow")), toolCall("f", "moved"), toolCall("g", "gone")];
+    const round = startRound(calls, handlers, control());
+    handlers.set("moved", () => "new handler");
+    handlers.delete("gone");
+    gate.resolve("slow");
+    expect((await round.results)?.slice(5).map((result) => result.outcome)).toEqual([
+      { status: "ok", result: "new handler" },
+      { status: "error", message: "The tool was not run: no handler is registered for it in this page." },
+    ]);
+  });
+
   it("starts a queued call's timeout with its handler, not with the round", async () => {
     vi.useFakeTimers();
     const startedAt: number[] = [];

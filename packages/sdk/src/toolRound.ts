@@ -37,8 +37,11 @@ interface CallRun {
 
 interface QueuedCall {
   call: ToolCall;
-  handler: ToolHandler;
   settle: (outcome: ToolOutcome) => void;
+}
+
+function unhandled(): ToolOutcome {
+  return failed("The tool was not run: no handler is registered for it in this page.");
 }
 
 /*
@@ -125,7 +128,7 @@ function runCall(call: ToolCall, handler: ToolHandler, control: RoundControl): C
  * Runs the calls of one round, at most five handlers at once, in call order,
  * and gathers one final result per call, in call order, each cut to 32 KB. A
  * call waits in the queue until a running call reaches its final outcome, and
- * its timeout starts with its handler. A call the service marked with a
+ * its timeout starts with its handler, the one registered when it starts. A call the service marked with a
  * problem, or one with no registered handler, never runs a handler, takes no
  * place and gets an error result. Once the round is cancelled, its chain
  * superseded by a newer message or its client closing, no queued handler
@@ -154,7 +157,12 @@ export function startRound(calls: ToolCall[], handlers: ReadonlyMap<string, Tool
         drain();
         return;
       }
-      const run = runCall(next.call, next.handler, control);
+      const handler = handlers.get(next.call.name);
+      if (!handler) {
+        next.settle(unhandled());
+        continue;
+      }
+      const run = runCall(next.call, handler, control);
       activeRuns.add(run);
       if (ended) {
         run.stop("cancelled");
@@ -167,14 +175,13 @@ export function startRound(calls: ToolCall[], handlers: ReadonlyMap<string, Tool
     }
   };
   const outcomeFor = (call: ToolCall): Promise<ToolOutcome> => {
-    const handler = handlers.get(call.name);
     if (call.problem) {
       return Promise.resolve(problemOutcome(call.problem, call.violations));
     }
-    if (!handler) {
-      return Promise.resolve(failed("The tool was not run: no handler is registered for it in this page."));
+    if (!handlers.has(call.name)) {
+      return Promise.resolve(unhandled());
     }
-    return new Promise((settle) => queue.push({ call, handler, settle }));
+    return new Promise((settle) => queue.push({ call, settle }));
   };
   const outcomes = calls.map((call) => ({ callID: call.callID, outcome: outcomeFor(call) }));
   const stopped = new Promise<undefined>((resolve) => {

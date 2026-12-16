@@ -22,6 +22,8 @@ import type { DeliveryOptions, DeliveryTarget, Read } from "./turnDelivery.js";
 import { aborted, cancelledBeforeSending, failedOutcome, failedSendOutcome } from "./turnStream.js";
 import type { ConversationEvent, TurnOutcome } from "./turnStream.js";
 
+const stopSettleMs = 5_000;
+
 export interface MessageOptions extends DeliveryOptions {
   contextualUpdates?: string[];
   images?: Blob[];
@@ -216,6 +218,9 @@ async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOp
   if (!round) {
     return undefined;
   }
+  if (chain.stopped) {
+    return { outcome: cancelledBeforeSending, closed: false };
+  }
   let closed = false;
   const onEvent = (event: ConversationEvent) => {
     if (event.kind === "turn.started") {
@@ -258,7 +263,7 @@ export function createConversationHandle(context: ConversationContext, conversat
   };
   const cancel = async (messageID: string): Promise<TurnCancelResponse["state"] | undefined> => {
     try {
-      const response = await expectOK(await transport.send(turnCancelPath(assistantID, conversationID), { method: "POST", body: JSON.stringify({ messageID }), signal: transport.closing }), 200);
+      const response = await expectOK(await transport.send(turnCancelPath(assistantID, conversationID), { method: "POST", body: JSON.stringify({ messageID }), signal: transport.closing, observeStatus: false }), 200);
       return (await parsed(response, turnCancelResponseSchema)).state;
     } catch {
       return undefined;
@@ -278,12 +283,14 @@ export function createConversationHandle(context: ConversationContext, conversat
       await chain.outcome;
       return "local";
     }
+    const unsettled = setTimeout(() => chain.local.abort(), stopSettleMs);
     const outcome = await chain.outcome;
+    clearTimeout(unsettled);
     const latest = await chain.confirmed;
     if (!latest) {
       return "local";
     }
-    if (outcome?.status === "failed" && outcome.reason === "cancelled") {
+    if (latest === "cancelled" || (outcome?.status === "failed" && outcome.reason === "cancelled")) {
       return "cancelled";
     }
     if (outcome?.status === "failed" && outcome.reason === "aborted" && latest !== "finished") {
@@ -363,7 +370,12 @@ export function createConversationHandle(context: ConversationContext, conversat
         for (const halt of state.sending.values()) {
           halt.abort();
         }
-        return Promise.allSettled([...state.sending.keys()]).then(() => "cancelled");
+        return Promise.allSettled([...state.sending.keys()]).then((settled) => {
+          if (settled.some((sent) => sent.status === "fulfilled" && sent.value.status === "failed" && sent.value.reason === "cancelled")) {
+            return "cancelled";
+          }
+          return "finished";
+        });
       }
       return stopElsewhere();
     },

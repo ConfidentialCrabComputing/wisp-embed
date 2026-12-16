@@ -93,7 +93,7 @@ const assistantFields = {
   cancelOnDisconnect: {
     type: "boolean",
     description:
-      "Stops a reply 5 seconds after the End User's page closes or reloads, unless the page picks it up again within that time. Off keeps the reply running so the page can recover it.",
+      "Stops a reply 5 seconds after the End User's page stops following it (the page closes, reloads or leaves the Conversation), unless the page picks it up again within that time. Off keeps the reply running so the page can recover it.",
   },
 };
 

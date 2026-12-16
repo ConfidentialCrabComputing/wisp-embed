@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { imageFixtures } from "../../protocol/tests/fixtures/images.js";
-import { json, record, scripted, sentMessageID, sse, started, toolCall } from "./helpers/scripted.js";
+import { entry, json, record, scripted, sentMessageID, sse, started, storedCall, toolCall } from "./helpers/scripted.js";
 
 const capabilities = (cancellation: boolean) => () =>
   json({ maxMessageBytes: 16_384, images: { readable: true, mediaTypes: ["image/png"], maxImageBytes: 2_097_152, maxImagesPerMessage: 5 }, dictation: false, cancellation });
@@ -71,9 +71,9 @@ describe("stopping a reply", () => {
         return new Response(JSON.stringify({ error: "toolResultsRequired" }), { status: 409, headers: { "content-type": "application/json" } });
       },
       () => {
-          refused.open();
-          return json({ state: "notRunning" });
-        },
+        refused.open();
+        return json({ state: "notRunning" });
+      },
     ]);
     const sent = conversation.sendMessage("Hi");
     await vi.waitFor(() => expect(urls).toHaveLength(1));
@@ -101,7 +101,7 @@ describe("stopping a reply", () => {
     expect(urls.filter((url) => url.endsWith("/turns"))).toHaveLength(1);
   });
 
-  it("only stops waiting when the service does not advertise cancellation, whatever its cancel route answers", async () => {
+  it("only stops waiting when the cancel route answers 404, as on a service without cancellation", async () => {
     const notFound = () => new Response(JSON.stringify({ error: "notFound" }), { status: 404, headers: { "content-type": "application/json" } });
     const { conversation, urls } = scripted([() => heldStream([started("t1"), { kind: "text.delta", text: "Half" }], new Promise(() => undefined)), notFound]);
     const reached = gate();
@@ -117,9 +117,9 @@ describe("stopping a reply", () => {
     const { conversation, urls, bodies } = scripted([
       () => heldStream([started("t1"), { kind: "text.delta", text: "Half" }], released.opened, [cancelledFailure]),
       () => {
-          released.open();
-          return json({ state: "cancelled" });
-        },
+        released.open();
+        return json({ state: "cancelled" });
+      },
     ]);
     const reached = gate();
     const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && void reached.open() });
@@ -141,9 +141,9 @@ describe("stopping a reply", () => {
     const { conversation } = scripted([
       () => heldStream([started("t1"), { kind: "text.delta", text: "Done" }], released.opened, [{ kind: "turn.completed" }]),
       () => {
-          released.open();
-          return json({ state: "finished" });
-        },
+        released.open();
+        return json({ state: "finished" });
+      },
     ]);
     const reached = gate();
     const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && void reached.open() });
@@ -338,4 +338,70 @@ describe("stopping a reply", () => {
     expect(await sent).toMatchObject({ status: "failed", reason: "aborted" });
     expect(cancels).toHaveLength(2);
   }, 10_000);
+  it("answers cancelled when the service confirms the cancel, even if the stream broke", async () => {
+    const broken = gate();
+    const answer = (body: string) => {
+      if (body.includes('"message"')) {
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            async start(controller) {
+              controller.enqueue(new TextEncoder().encode(frame(started("t1"), 1)));
+              await broken.opened;
+              controller.error(new Error("network"));
+            },
+          }),
+          { headers: { "content-type": "text/event-stream" } },
+        );
+      }
+      if (body.includes("messageID")) {
+        broken.open();
+        return json({ state: "cancelled" });
+      }
+      return new Response(JSON.stringify({ error: "internalError" }), { status: 500, headers: { "content-type": "application/json" } });
+    };
+    const { conversation } = scripted(Array(6).fill(answer));
+    const reached = gate();
+    const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "turn.started" && void reached.open() });
+    await reached.opened;
+    expect(await conversation.stop()).toBe("cancelled");
+    expect((await sent).status).toBe("failed");
+  });
+  it("stops waiting for a stream that does not end 5 s after the service confirmed the cancel", async () => {
+    const answer = (body: string) => {
+      if (body.includes('"message"')) {
+        return heldStream([started("t1"), { kind: "text.delta", text: "Half" }], new Promise(() => undefined));
+      }
+      return json({ state: "cancelled" });
+    };
+    const { conversation } = scripted([answer, answer]);
+    const reached = gate();
+    const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && void reached.open() });
+    await reached.opened;
+    const startedAt = Date.now();
+    expect(await conversation.stop()).toBe("cancelled");
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(4_900);
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted" });
+  }, 15_000);
+
+  it("does not close a stale round when the Stop lands during its read", async () => {
+    const reading = gate();
+    const read = gate();
+    const staleRecord = record([entry(1, "t0", { kind: "toolCalls", text: "", calls: [storedCall], outstanding: true })]);
+    const { conversation, urls } = scripted([
+      () => new Response(JSON.stringify({ error: "toolResultsRequired" }), { status: 409, headers: { "content-type": "application/json" } }),
+      async () => {
+        reading.open();
+        await read.opened;
+        return json(staleRecord);
+      },
+      () => json({ state: "notRunning" }),
+    ]);
+    const sent = conversation.sendMessage("Hi");
+    await reading.opened;
+    const stopping = conversation.stop();
+    read.open();
+    expect(await sent).toEqual({ status: "failed", reason: "cancelled" });
+    expect(await stopping).toBe("cancelled");
+    expect(urls.filter((url) => url.startsWith("POST") && url.endsWith("/turns"))).toHaveLength(1);
+  });
 });

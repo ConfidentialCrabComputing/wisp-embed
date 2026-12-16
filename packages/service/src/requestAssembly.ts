@@ -1,4 +1,4 @@
-import { maxToolResultBytes, serializeToolOutcome } from "@usewisp/embed-protocol/toolResult";
+import { resultBytesPerCall, serializeToolOutcome, toolResultCutNote } from "@usewisp/embed-protocol/toolResult";
 import type { ToolOutcome } from "@usewisp/embed-protocol/toolResult";
 import type { AssistantDocument } from "./assistantDocument.js";
 import { estimatedTokens, fittingHistoryStart, imageWeight, nextHistoryStart } from "./contextWindow.js";
@@ -100,24 +100,23 @@ function sanitizedCutResult(serialized: string): string {
 
 /*
  * The outcome as the model reads it, without its note and sanitized. A result
- * counts as cut only when it carries the cut note and fills the 32 KB within
- * a few bytes, as every cut does, so a note a browser adds to a short result
- * does not make its text read as escapes.
+ * counts as cut only when it carries the cut note and fills its share of the
+ * round (maxBytes) within a few bytes, as every cut does, so a note a browser
+ * adds to a short result does not make its text read as escapes.
  */
-function modelVisibleOutcome(outcome: ToolOutcome): ToolOutcome {
+function modelVisibleOutcome(outcome: ToolOutcome, maxBytes: number): ToolOutcome {
   const { note, ...rest } = outcome;
-  const cut = note !== undefined && encoder.encode(JSON.stringify(outcome)).byteLength > maxToolResultBytes - cutSlackBytes;
+  const cut = note !== undefined && encoder.encode(JSON.stringify(outcome)).byteLength > maxBytes - cutSlackBytes;
   if (cut && rest.status === "ok" && typeof rest.result === "string") {
     return { ...rest, result: sanitizedCutResult(rest.result) };
   }
   return sanitizedJSON(rest) as ToolOutcome;
 }
 
-function toolContent(time: string, outcome: ToolOutcome): string {
-  const { note } = outcome;
-  const parts = [timeMarker(time), frameThirdParty(serializeToolOutcome(modelVisibleOutcome(outcome)))];
-  if (note) {
-    parts.push(note);
+function toolContent(time: string, outcome: ToolOutcome, maxBytes: number): string {
+  const parts = [timeMarker(time), frameThirdParty(serializeToolOutcome(modelVisibleOutcome(outcome, maxBytes)))];
+  if (outcome.note) {
+    parts.push(toolResultCutNote.replace("32 KB", `${Math.floor(maxBytes / 1024)} KB`));
   }
   return parts.join("\n");
 }
@@ -243,8 +242,9 @@ function replay(entries: StoredEntry[], currentTurnID: string, images: Map<numbe
       push(sequence, false, { role: "assistant", content: sanitizeUntrustedText(content.text) || null, tool_calls: calls });
     }
     if (content.kind === "toolResults" && entries[index - 1]?.content.kind === "toolCalls") {
+      const share = resultBytesPerCall(content.results.length);
       for (const result of content.results) {
-        push(sequence, false, { role: "tool", tool_call_id: result.callID, content: toolContent(createdAt, result.outcome) });
+        push(sequence, false, { role: "tool", tool_call_id: result.callID, content: toolContent(createdAt, result.outcome, share) });
       }
     }
   }

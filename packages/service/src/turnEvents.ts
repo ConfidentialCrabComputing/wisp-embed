@@ -19,9 +19,10 @@ const encoder = new TextEncoder();
 /*
  * Answers with a server-sent event stream fed by produce, without ever making
  * produce wait for the browser: frames are queued in order, and a browser that
- * leaves or lets more than 2 MB pile up is detached, room for a whole 1 MB
- * answer and the framing of its calls' events. The Turn itself carries
- * on, so its outcome is stored whatever happens to the connection.
+ * leaves or lets more than 2 MB pile up is detached, room for the tool.call
+ * events of a whole 1 MB answer, which all leave at once when it ends. The
+ * Turn itself carries on, so its outcome is stored whatever happens to the
+ * connection.
  */
 export function sseResponse(produce: (send: Send) => Promise<void>): Response {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>({}, new ByteLengthQueuingStrategy({ highWaterMark: maxQueuedBytes }));

@@ -1,7 +1,7 @@
 import { boundedToolOutcome, toolResultCutNote } from "@usewisp/embed-protocol/toolResult";
 import { describe, expect, it } from "vitest";
 import type { AssistantDocument } from "../src/assistantDocument.js";
-import type { StoredEntry } from "../src/conversations.js";
+import type { StoredContextualUpdate, StoredEntry } from "../src/conversations.js";
 import type { EntryContent } from "../src/entryCodec.js";
 import { assembleRequest } from "../src/requestAssembly.js";
 import { testDocument } from "./helpers/api.js";
@@ -14,8 +14,8 @@ function entries(...contents: [string, EntryContent][]): StoredEntry[] {
   return contents.map(([turnID, content], index) => ({ sequence: index + 1, turnID, createdAt: `2026-11-18T10:00:0${index}.250Z`, content }));
 }
 
-function assembled(history: StoredEntry[], turnID: string, at = now) {
-  return assembleRequest({ turnID, entries: history, contextualUpdates: [], historyStart: 0, images: new Map(), documents: new Map() }, document, {}, at, budget)?.messages ?? [];
+function assembled(history: StoredEntry[], turnID: string, at = now, contextualUpdates: StoredContextualUpdate[] = []) {
+  return assembleRequest({ turnID, entries: history, contextualUpdates, historyStart: 0, images: new Map(), documents: new Map() }, document, {}, at, budget)?.messages ?? [];
 }
 
 function lastContent(messages: ReturnType<typeof assembled>): string {
@@ -79,6 +79,15 @@ describe("replaying tool rounds to the model", () => {
     const history = entries(["t1", { kind: "endUserMessage", text: "Balance?" }], ["t1", round], ["t2", answers]);
     expect(assembled(history, "t2", new Date("2026-11-18T10:04:59Z"))[2]).toEqual(tailAt("2026-11-18T10:00:00Z"));
     expect(assembled(history, "t2", new Date("2026-11-18T10:05:01Z"))[2]).toEqual(tailAt("2026-11-18T10:05:01Z"));
+  });
+
+  it("takes the time of the request when a Contextual Update is newer than the End User message that opens the chain", () => {
+    const history = entries(["t1", { kind: "endUserMessage", text: "Balance?" }], ["t1", round], ["t2", answers]);
+    const older = { createdAt: "2026-11-18T09:59:00.000Z", text: "On the invoices page" };
+    const newer = { createdAt: "2026-11-18T10:00:30.000Z", text: "On the payments page" };
+    const at = new Date("2026-11-18T10:01:00Z");
+    expect(String(assembled(history, "t2", at, [older])[2]?.content)).toContain("Current time: 2026-11-18T10:00:00Z");
+    expect(String(assembled(history, "t2", at, [older, newer])[2]?.content)).toContain("Current time: 2026-11-18T10:01:00Z");
   });
 
   it("keeps the time of the request when no End User message is replayed", () => {

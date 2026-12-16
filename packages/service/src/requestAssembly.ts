@@ -195,8 +195,9 @@ function contextualUpdateBlock(update: StoredContextualUpdate): string {
 
 /*
  * The per-request block, never stored: the current time, which a tool chain
- * takes from the End User message that opens it for its first five minutes,
- * the time a provider keeps a cached prefix, the Prompt Variable
+ * takes from the End User message that opens it, so that a provider can
+ * cache the chain's earlier rounds, while that message is less than five
+ * minutes old and no Contextual Update is newer, the Prompt Variable
  * values of the Session Token this Turn was sent with, the Knowledge Base
  * passages retrieved for it, labelled with their file and heading path, in
  * one third-party frame, and the latest Contextual Updates as third-party
@@ -290,7 +291,7 @@ export function assembleRequest(
   const openingSequence = bare[openingIndex]?.sequence;
   const openingTime = snapshot.entries.find((entry) => entry.sequence === openingSequence)?.createdAt;
   let currentTime = now.toISOString();
-  if (openingTime && now.getTime() - Date.parse(openingTime) < chainTimeMaxMs) {
+  if (openingTime && now.getTime() - Date.parse(openingTime) < chainTimeMaxMs && snapshot.contextualUpdates.every((update) => update.createdAt <= openingTime)) {
     currentTime = openingTime;
   }
   const fullTail = tailBlock(snapshot.contextualUpdates, document, promptVariables, currentTime, passages);

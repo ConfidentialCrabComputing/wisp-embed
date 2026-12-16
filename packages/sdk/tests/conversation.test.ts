@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAssistantClient } from "../src/client.js";
 import type { AssistantClient } from "../src/client.js";
 import { InvalidDocument } from "../src/messageDocuments.js";
+import { RequestFailed } from "../src/transport.js";
 import { sealedFetch } from "./helpers/sealedFetch.js";
 
 const opened: AssistantClient[] = [];
@@ -111,30 +112,56 @@ describe("a Conversation", () => {
     expect(() => client.startConversation({ conversationID: chosen })).toThrow(RangeError);
   });
 
-  it("drops its prepared documents on delete, and gives no place to an upload that ends after the deletion", async () => {
+  it("waits for a document preparation that runs before it deletes, then drops the prepared documents", async () => {
     const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    let uploadSeen: () => void = () => undefined;
-    const uploading = new Promise<void>((resolve) => {
-      uploadSeen = resolve;
+    let reading: () => void = () => undefined;
+    const readingCapabilities = new Promise<void>((resolve) => {
+      reading = resolve;
     });
     fetcher.mockImplementation(async (url, init) => {
-      if (init?.method === "PUT") {
-        uploadSeen();
+      if (String(url).endsWith("/capabilities")) {
+        reading();
         await held;
       }
       return oneDocumentPerMessage(url, init);
     });
-    const late = conversation.prepareDocument(new Blob(["notes"]), "notes.txt");
-    await uploading;
-    await conversation.delete();
+    const preparing = conversation.prepareDocument(new Blob(["notes"]), "notes.txt");
+    await readingCapabilities;
+    const deleting = conversation.delete();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const methods = () => fetcher.mock.calls.map(([, init]) => init?.method ?? "GET");
+    expect(methods()).toEqual(["GET"]);
     release();
-    await late;
-    expect(fetcher.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(true);
+    await preparing;
+    await deleting;
+    expect(methods()).toEqual(["GET", "PUT", "DELETE"]);
     await expect(conversation.prepareDocument(new Blob(["notes"]), "more.txt")).resolves.toMatchObject({ sent: false });
+  });
+
+  it("stops waiting with aborted when the signal of delete aborts, and sends no DELETE", async () => {
+    const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    let reading: () => void = () => undefined;
+    const readingCapabilities = new Promise<void>((resolve) => {
+      reading = resolve;
+    });
+    fetcher.mockImplementation(async (url, init) => {
+      if (String(url).endsWith("/capabilities")) {
+        reading();
+        await new Promise(() => undefined);
+      }
+      return oneDocumentPerMessage(url, init);
+    });
+    void conversation.prepareDocument(new Blob(["notes"]), "notes.txt").catch(() => undefined);
+    await readingCapabilities;
+    const controller = new AbortController();
+    const deleting = conversation.delete(controller.signal);
+    controller.abort();
+    await expect(deleting).rejects.toEqual(new RequestFailed("aborted"));
+    expect(fetcher.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
   });
 
   it("reports a failed Turn with its reason and skips unknown kinds", async () => {

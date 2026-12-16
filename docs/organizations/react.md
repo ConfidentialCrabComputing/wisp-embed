@@ -117,7 +117,7 @@ It resolves with the [JavaScript SDK](javascript-sdk.md#the-client)'s `Conversat
 - It runs the provider's [Client Tools](client-tools.md). A handler cannot tell a side Turn from a Turn of the open Conversation.
 - When the provider opens a new connection (remount, or a different `serviceURL`, `assistantID`, `fetch` or `verification`), the side Conversation stops: `sendMessage` resolves a failed outcome with `aborted`. Start a new one.
 
-The first upload or message stores the side Conversation like any other. When you no longer need it, call `side.delete()`. It waits for a creation that runs, deletes the side Conversation from the service, and drops its documents from the page. It resolves when nothing stored the side Conversation. A failed deletion rejects, sets no `error` status and calls no `onError`. A side Conversation that you do not delete stays in the End User's history until the Assistant's retention removes it.
+The first upload or message stores the side Conversation like any other. When you no longer need it, call `side.delete()`. It waits for a creation and for the document uploads that run, deletes the side Conversation from the service, and drops its documents from the page. It resolves when nothing stored the side Conversation. A failed deletion rejects, sets no `error` status and calls no `onError`. The example below ignores a failed deletion, so that it does not hide the outcome of the Turn. A side Conversation that you do not delete stays in the End User's history until the Assistant's retention removes it.
 
 ```tsx
 export function useSideReading() {
@@ -132,7 +132,7 @@ export function useSideReading() {
       }
       return outcome.text;
     } finally {
-      await side.delete();
+      await side.delete().catch(() => undefined);
     }
   };
 }

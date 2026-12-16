@@ -138,6 +138,14 @@ describe("a Conversation started in the SDK", () => {
     expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([true, undefined]);
   });
 
+  it("keeps a started Conversation creatable after its deletion failed", async () => {
+    const { client, bodies } = scripted([refused(503, "unavailable"), () => sse([started("t1"), ...completed("One")])]);
+    const conversation = client.startConversation();
+    await expect(conversation.delete()).rejects.toMatchObject({ httpStatus: 503 });
+    expect(await conversation.sendMessage("One")).toEqual({ status: "completed", text: "One" });
+    expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([true]);
+  });
+
   it("rejects a deletion that fails for another reason than a missing Conversation", async () => {
     const { client } = scripted([refused(503, "unavailable")]);
     await expect(client.startConversation().delete()).rejects.toMatchObject({ httpStatus: 503, code: "unavailable" });

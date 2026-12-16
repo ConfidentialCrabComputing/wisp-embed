@@ -5,6 +5,7 @@ import { imagePath } from "@usewisp/embed-protocol/image";
 import { streamFailureReasons, turnPath } from "@usewisp/embed-protocol/turn";
 import type { StreamFailureReason, ToolCall, ToolResult } from "@usewisp/embed-protocol/turn";
 import { readCapabilities } from "./capabilities.js";
+import { abortable } from "./channelService.js";
 import { checkedContextualUpdates, keptContextualUpdates } from "./contextualUpdates.js";
 import { confirmStored, creationSettled, storedState } from "./conversationState.js";
 import type { Chain, ConversationState, TurnDraft } from "./conversationState.js";
@@ -59,16 +60,41 @@ interface Target extends DeliveryTarget {
 type ToolCallsEntry = Extract<Entry, { kind: "toolCalls" }>;
 
 /*
- * Deletes a Conversation from the service once a creating Turn that runs has
- * settled, and stops later sends from creating it again. The caller then
- * drops the prepared documents of the state.
+ * Deletes a Conversation from the service once a creating Turn and every
+ * document preparation that runs have settled, since an upload would store
+ * the Conversation again. Sends stop creating it while the deletion runs.
+ * They create it again only when the DELETE did not leave or the service
+ * refused it with a code: a lost answer may hide a done deletion. The signal
+ * also ends the wait. The caller then drops the prepared documents.
  */
 export async function deleteOnService(transport: Transport, assistantID: string, conversationID: string, state: ConversationState | undefined, signal?: AbortSignal): Promise<void> {
-  if (state) {
-    state.needsCreation = false;
-    await creationSettled(state);
+  if (!state) {
+    await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "DELETE", signal }), 204);
+    return;
   }
-  await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "DELETE", signal }), 204);
+  const needed = state.needsCreation;
+  state.needsCreation = false;
+  try {
+    await abortable(settledWork(state), anySignal(transport.closing, signal));
+  } catch {
+    state.needsCreation = needed;
+    throw new RequestFailed("aborted");
+  }
+  try {
+    await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "DELETE", signal }), 204);
+  } catch (error) {
+    if (error instanceof RequestFailed && error.code !== undefined) {
+      state.needsCreation = needed;
+    }
+    throw error;
+  }
+}
+
+async function settledWork(state: ConversationState): Promise<void> {
+  await creationSettled(state);
+  while (state.preparations.size > 0) {
+    await Promise.allSettled([...state.preparations]);
+  }
 }
 
 type Handling = "run" | "decline";
@@ -260,6 +286,7 @@ export function createConversationHandle(context: ConversationContext, conversat
         if (!(error instanceof RequestFailed && error.code === "conversationNotFound")) {
           throw error;
         }
+        state.needsCreation = false;
       }
       state.documents = heldDocuments();
     },
@@ -300,7 +327,13 @@ export function createConversationHandle(context: ConversationContext, conversat
     readImage: (sequence, position, signal) => readImageFile(transport, imagePath(assistantID, conversationID, sequence, position), signal),
     prepareDocument: async (file, name, signal) => {
       const stopped = anySignal(transport.closing, signal);
-      return prepareDocument(documentTarget, state.documents, await readCapabilities(transport, assistantID, stopped), file, name, stopped);
+      const preparation = readCapabilities(transport, assistantID, stopped).then((capabilities) => prepareDocument(documentTarget, state.documents, capabilities, file, name, stopped));
+      state.preparations.add(preparation);
+      try {
+        return await preparation;
+      } finally {
+        state.preparations.delete(preparation);
+      }
     },
     removeDocument: (document, signal) => {
       context.conversations.get(document.conversationID.toLowerCase())?.documents.prepared.delete(document);

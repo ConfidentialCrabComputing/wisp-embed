@@ -228,7 +228,7 @@ export function useSideReading() {
       }
       return outcome.text;
     } finally {
-      await side.delete();
+      await side.delete().catch(() => undefined);
     }
   };
 }

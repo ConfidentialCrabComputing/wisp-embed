@@ -180,6 +180,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
     let finishReason: string | undefined;
     let doneSeen = false;
     let answerBytes = 0;
+    let textBytes = 0;
     const drafts = createCallDrafts(request.callsPerRound ?? legacyCallsPerRound);
     try {
       for await (const event of readSSE(opened.body)) {
@@ -210,6 +211,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
         meter.reported = reportedUsage(chunk.data.usage) ?? meter.reported;
         const choice = chunk.data.choices?.[0];
         const text = choice?.delta?.content ?? "";
+        textBytes += Buffer.byteLength(text, "utf8");
         answerBytes += Buffer.byteLength(text, "utf8") + drafts.add(choice?.delta?.tool_calls ?? []);
         meter.outputBytes = answerBytes;
         if (answerBytes > maxAnswerBytes) {
@@ -256,7 +258,11 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
     if (!meter.reported) {
       throw new TurnFailure("modelFailed", "usageMissing");
     }
-    return drafts.finish(new Map(request.tools.map((tool) => [tool.name, tool])));
+    const calls = drafts.finish(new Map(request.tools.map((tool) => [tool.name, tool])));
+    if (calls.reduce((total, call) => total + Buffer.byteLength(JSON.stringify(call), "utf8"), textBytes) > maxAnswerBytes) {
+      throw new TurnFailure("modelFailed", "answerTooLong");
+    }
+    return calls;
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", abort);

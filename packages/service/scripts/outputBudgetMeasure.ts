@@ -82,7 +82,7 @@ const workloads: Workload[] = [
   {
     kind: "reasoning",
     prompt:
-      "Five accountants (Ada, Ben, Cleo, Dev, Eva) each close exactly one of five client files (Atlas, Birch, Cobalt, Dune, Ember) on a different weekday from Monday to Friday. Ada works before Ben but after the one who closes Cobalt. Dune is closed on Wednesday. Eva closes her file the day after Cleo. Ben does not close Atlas or Ember. The Friday file starts with a letter later in the alphabet than the Monday file. Cleo does not work on Monday. Dev closes Birch. Give the full assignment, then prove it is the only one.",
+      "Five accountants (Ada, Ben, Cleo, Dev, Eva) each close exactly one of five client files (Atlas, Birch, Cobalt, Dune, Ember) on a different weekday from Monday to Friday. Ada works before Ben but after the one who closes Cobalt. Dune is closed on Wednesday. Eva closes her file the day after Cleo. Ben does not close Atlas or Ember. The Friday file starts with a letter later in the alphabet than the Monday file. Cleo does not work on Monday. Cleo closes Atlas. Give the full assignment, then prove it is the only one.",
     tools: [],
   },
   {

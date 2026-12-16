@@ -85,14 +85,26 @@ describe("a model's own output budget", () => {
   });
 
   it("fails a length finish as soon as its usage arrives, without reading the rest of the stream", async () => {
+    await stack.close();
+    stack = await startStack({ modelCataloguePath: budgetCatalogue(131_072), stallTimeoutMs: 20_000 });
     await useModel("fake-other");
     const usage = { data: { choices: [], usage: { prompt_tokens: 900, completion_tokens: 16_384 } } };
     const filler = Array.from({ length: 60 }, () => ({ data: { choices: [] } }));
     stack.fake.set({ frameDelayMs: 200, responder: () => [chunk(null, "length"), usage, ...filler] });
     const started = performance.now();
     expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
-    expect(performance.now() - started).toBeLessThan(6_000);
+    expect(performance.now() - started).toBeLessThan(3_000);
     expect(await lastUsage()).toEqual({ output_tokens: 16_384, estimated: false });
+  });
+
+  it("stops waiting for the usage of a length finish after a fixed time, even when empty chunks keep coming", async () => {
+    await useModel("fake-other");
+    const filler = Array.from({ length: 60 }, () => ({ data: { choices: [] } }));
+    stack.fake.set({ frameDelayMs: 200, responder: () => [chunk(null, "length"), ...filler] });
+    const started = performance.now();
+    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
+    expect(performance.now() - started).toBeLessThan(6_000);
+    expect(await lastUsage()).toEqual({ output_tokens: 16_384, estimated: true });
   });
 
   it("meters the usage sent with or after a length finish, not a partial report sent before it", async () => {

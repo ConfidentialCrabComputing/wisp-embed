@@ -138,15 +138,17 @@ describe("replaying tool rounds to the model", () => {
     expect(content.endsWith("\nThis result was longer than 8 KB and was cut. Ask for a narrower query.")).toBe(true);
   });
 
-  it("reads a short result as plain text even when a browser adds the cut note to it", () => {
+  it("reads a short result as plain text, with no cut note for the model, even when a browser adds the cut note to it", () => {
     const noted: EntryContent = { kind: "toolResults", results: [{ callID: "a", outcome: { status: "ok", result: "C:\\bin\\reports", note: toolResultCutNote } }] };
     const history = entries(["t1", { kind: "endUserMessage", text: "Path?" }], ["t1", { ...round, calls: [round.calls[0] ?? { callID: "a", name: "x", arguments: {} }] }], ["t2", noted]);
-    expect(assembled(history, "t2").at(-1)?.content).toBe(framedResult("2026-11-18T10:00:02Z", '{"status":"ok","result":"C:\\\\bin\\\\reports"}', `\n${toolResultCutNote}`));
+    expect(assembled(history, "t2").at(-1)?.content).toBe(framedResult("2026-11-18T10:00:02Z", '{"status":"ok","result":"C:\\\\bin\\\\reports"}'));
   });
 
   it("puts the service's cut note after the frame, never inside it", () => {
-    const cut: EntryContent = { kind: "toolResults", results: [{ callID: "a", outcome: { status: "ok", result: '{"rows":[', note: toolResultCutNote } }] };
+    const cut: EntryContent = { kind: "toolResults", results: [{ callID: "a", outcome: boundedToolOutcome({ status: "ok", result: { rows: "r".repeat(40_000) } }) }] };
     const history = entries(["t1", { kind: "endUserMessage", text: "All rows" }], ["t1", { ...round, calls: [round.calls[0] ?? { callID: "a", name: "x", arguments: {} }] }], ["t2", cut]);
-    expect(assembled(history, "t2").at(-1)).toEqual({ role: "tool", tool_call_id: "a", content: framedResult("2026-11-18T10:00:02Z", '{"status":"ok","result":"{\\"rows\\":["}', `\n${toolResultCutNote}`) });
+    const content = lastContent(assembled(history, "t2"));
+    expect(content.endsWith(`\n</third-party-content>\n${toolResultCutNote}`)).toBe(true);
+    expect(content.split(toolResultCutNote)).toHaveLength(2);
   });
 });

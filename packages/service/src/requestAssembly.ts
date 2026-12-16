@@ -99,14 +99,17 @@ function sanitizedCutResult(serialized: string): string {
 }
 
 /*
- * The outcome as the model reads it, without its note and sanitized. A result
- * counts as cut only when it carries the cut note and fills its share of the
- * round (maxBytes) within a few bytes, as every cut does, so a note a browser
- * adds to a short result does not make its text read as escapes.
+ * Answers whether a result was cut: it carries the cut note and fills its
+ * share of the round (maxBytes) within a few bytes, as every cut does, so a
+ * note a browser adds to a short result neither makes its text read as
+ * escapes nor reaches the model.
  */
-function modelVisibleOutcome(outcome: ToolOutcome, maxBytes: number): ToolOutcome {
-  const { note, ...rest } = outcome;
-  const cut = note !== undefined && encoder.encode(JSON.stringify(outcome)).byteLength > maxBytes - cutSlackBytes;
+function wasCut(outcome: ToolOutcome, maxBytes: number): boolean {
+  return outcome.note !== undefined && encoder.encode(JSON.stringify(outcome)).byteLength > maxBytes - cutSlackBytes;
+}
+
+function modelVisibleOutcome(outcome: ToolOutcome, cut: boolean): ToolOutcome {
+  const { note: _note, ...rest } = outcome;
   if (cut && rest.status === "ok" && typeof rest.result === "string") {
     return { ...rest, result: sanitizedCutResult(rest.result) };
   }
@@ -114,8 +117,9 @@ function modelVisibleOutcome(outcome: ToolOutcome, maxBytes: number): ToolOutcom
 }
 
 function toolContent(time: string, outcome: ToolOutcome, maxBytes: number): string {
-  const parts = [timeMarker(time), frameThirdParty(serializeToolOutcome(modelVisibleOutcome(outcome, maxBytes)))];
-  if (outcome.note) {
+  const cut = wasCut(outcome, maxBytes);
+  const parts = [timeMarker(time), frameThirdParty(serializeToolOutcome(modelVisibleOutcome(outcome, cut)))];
+  if (cut) {
     parts.push(cutNote(maxBytes));
   }
   return parts.join("\n");

@@ -84,7 +84,7 @@ async function resultsFor(target: Target, calls: ToolCall[], options: DeliveryOp
  * Sends a Turn, then, while a Turn ends on Client Tool calls, answers them
  * with one results Turn for the whole round, until a Turn completes or fails.
  * With "run", the handlers run (a newer message on this Conversation stops
- * them, or answers a later round cancelled without running them); with
+ * them, or answers a later round not run, without running them); with
  * "decline", no handler runs. A round recovered from history instead of a
  * live stream is answered interrupted without running anything; rounds the
  * live answer to that ends on follow the chain's handling. A refused results Turn, such as a round another page

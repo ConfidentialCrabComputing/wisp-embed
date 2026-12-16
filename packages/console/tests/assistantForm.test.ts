@@ -35,6 +35,12 @@ describe("drafts", () => {
     expect(toDocument({ ...draft, documentsPerMessage: "0" }).document.limits).toEqual({ ...older, documentsPerMessage: 0 });
   });
 
+  it("keep realtime dictation through a save, and drop it with dictation off, since the service refuses that pair", () => {
+    const realtime = { ...document, dictation: true, realtimeDictation: true };
+    expect(toDocument(toDraft(realtime)).document.realtimeDictation).toBe(true);
+    expect(toDocument({ ...toDraft(realtime), dictation: false }).document).not.toHaveProperty("realtimeDictation");
+  });
+
   it("start empty with the given model and a usable tool skeleton", () => {
     const draft = {
       ...emptyDraft("fake-model"),
@@ -145,6 +151,7 @@ describe("service issues", () => {
       ["limits.imagesPerMessage", "imagesPerMessage"],
       ["retentionMinutes", "retentionMinutes"],
       ["dictation", "dictation"],
+      ["realtimeDictation", "realtimeDictation"],
       ["allowedOrigins.1", "allowedOrigins"],
       ["allowedOrigins", "allowedOrigins"],
       ["clientTools.3.parameters", "clientTools.3.parameters"],

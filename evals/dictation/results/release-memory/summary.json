@@ -1,0 +1,177 @@
+{
+  "preregistered": true,
+  "ramps": [
+    0,
+    25,
+    50,
+    100
+  ],
+  "repeats": 3,
+  "language": "ru",
+  "roomBytes": 16384,
+  "heldChunksPerDictation": 110,
+  "heldBytesPerDictation": 704000,
+  "unheldBytes": 256000,
+  "absorbedChunksPerRepeat": [
+    135,
+    135,
+    135
+  ],
+  "textUnitsPerDictation": 15104,
+  "textBytesAsHeld": 30208,
+  "charged": {
+    "perLiveDictation": 992768,
+    "perLiveDictationFromCode": 992768,
+    "keptResult": 30208,
+    "perUnit": 1022976
+  },
+  "fits": {
+    "rss": {
+      "all": {
+        "slope": 1607675.5794017885,
+        "intercept": 212655617.73666355
+      },
+      "perRepeat": [
+        {
+          "slope": 1874760.873409243,
+          "intercept": 214051610.23442733
+        },
+        {
+          "slope": 1633288.192,
+          "intercept": 207788441.6
+        },
+        {
+          "slope": 1605819.2457142856,
+          "intercept": 207208448
+        }
+      ]
+    },
+    "heapExternalArrayBuffers": {
+      "all": {
+        "slope": 1767423.975254394,
+        "intercept": 39491793.21507862
+      },
+      "perRepeat": [
+        {
+          "slope": 1842487.0545880776,
+          "intercept": 38062339.13965171
+        },
+        {
+          "slope": 1774645.464,
+          "intercept": 38862438.2
+        },
+        {
+          "slope": 1747890.808,
+          "intercept": 39874877.400000006
+        }
+      ]
+    },
+    "heapExternal": {
+      "all": {
+        "slope": 980467.983888375,
+        "intercept": 39101136.87835337
+      },
+      "perRepeat": [
+        {
+          "slope": 1044431.9574681849,
+          "intercept": 38035579.504688546
+        },
+        {
+          "slope": 982794.2822857143,
+          "intercept": 38547264.4
+        },
+        {
+          "slope": 969240.28,
+          "intercept": 39223066
+        }
+      ]
+    },
+    "openFiles": {
+      "all": {
+        "slope": 2.9823465926611163,
+        "intercept": 36.60514955288312
+      },
+      "perRepeat": [
+        {
+          "slope": 3.4701942397856667,
+          "intercept": 32.129269926322834
+        },
+        {
+          "slope": 2.9417142857142857,
+          "intercept": 32.80000000000001
+        },
+        {
+          "slope": 2.9931428571428573,
+          "intercept": 31.799999999999983
+        }
+      ]
+    }
+  },
+  "verdict": "incomplete",
+  "incompleteSamples": 1,
+  "capacities": [
+    {
+      "machineGigabytes": 4,
+      "shareBytes": 1073741824,
+      "partBytes": 134217728,
+      "perService": 1081,
+      "perOrganization": 135
+    },
+    {
+      "machineGigabytes": 8,
+      "shareBytes": 2147483648,
+      "partBytes": 268435456,
+      "perService": 2163,
+      "perOrganization": 270
+    },
+    {
+      "machineGigabytes": 16,
+      "shareBytes": 4294967296,
+      "partBytes": 536870912,
+      "perService": 4326,
+      "perOrganization": 540
+    }
+  ],
+  "otherLimits": [
+    {
+      "name": "MAX_OPEN_RESPONSES, steady",
+      "value": "4000",
+      "dictations": 4000,
+      "note": "each live dictation keeps its event stream open, one open response"
+    },
+    {
+      "name": "MAX_OPEN_RESPONSES, all in catch-up",
+      "value": "4000",
+      "dictations": 235,
+      "note": "event stream plus 16 chunk requests in flight; past it the tunnel answers busy"
+    },
+    {
+      "name": "MAX_SMALL_PENDING_UPLOADS, all in catch-up",
+      "value": "512 bodies of at most 65536 bytes",
+      "dictations": 32,
+      "note": "16 chunk bodies read at once per dictation in catch-up; a chunk frame over 65536 bytes would queue with the 64 large uploads instead"
+    },
+    {
+      "name": "ledger pool",
+      "value": "4 connections",
+      "note": "one ledger write a second per live dictation: at most 4 x 1000 / (write ms) dictations"
+    },
+    {
+      "name": "starts per End User",
+      "value": "burst 6, 0.1/s",
+      "note": "one live dictation per End User in any case"
+    },
+    {
+      "name": "starts per Organization",
+      "value": "burst 120, 2/s",
+      "dictations": 120,
+      "note": "starts past the burst come at the sustained rate"
+    },
+    {
+      "name": "starts per service (provider)",
+      "value": "burst 600, 10/s",
+      "dictations": 600,
+      "note": "starts past the burst come at the sustained rate"
+    }
+  ]
+}

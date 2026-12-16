@@ -1,0 +1,17 @@
+{
+  "label": "release-cold",
+  "command": "stack-cold",
+  "createdAt": "2026-12-15T15:53:21.884Z",
+  "gitCommit": "e091d87e11158f0a1d304ce5757843906c81797d",
+  "gitDirty": false,
+  "preregistrationHash": "c8bc4be0782b3fdb59d6cca9c2b442356958edf02e3e27e84a6e263fdaa1eccf",
+  "runtime": {
+    "node": "v22.14.0",
+    "openssl": "3.0.15+quic",
+    "ffmpeg": "ffmpeg version 8.1.1 Copyright (c) 2000-2026 the FFmpeg developers",
+    "platform": "darwin"
+  },
+  "route": "SDK → local service → wisp-proxy",
+  "note": "opportunistic cold starts: wisp-proxy's router cache is not reset",
+  "endedAt": "2026-12-15T16:52:30.885Z"
+}

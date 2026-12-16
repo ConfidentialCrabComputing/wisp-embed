@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "issue": 180,
+  "model": "voxtral-mini-4b-realtime",
+  "routerRepo": "tinfoilsh/confidential-model-router",
+  "chunks": {
+    "chunkMs": [200, 250],
+    "reps": 1,
+    "latencyRuns": 10,
+    "sessionMarginMs": 15000,
+    "maxErrorRate": 0.2,
+    "russianMaxRate": 0.15,
+    "endToDoneP95MaxMs": 1500,
+    "maxGapVs250": 0.05,
+    "maxFailures": 1
+  },
+  "long": {
+    "languages": ["en", "ru", "de", "fr", "es", "ja"],
+    "targetReferenceBytes": 15360,
+    "silenceBetweenClipsMs": 1000,
+    "windowMs": 120000,
+    "maxErrorRate": 0.2,
+    "russianMaxRate": 0.15,
+    "maxGapVsShortClips": 0.05,
+    "endToDoneMaxMs": 3000,
+    "retryBeforeSocket": 1,
+    "parallel": 6
+  },
+  "fullStack": {
+    "longMinutes": 16,
+    "soakMinutes": 120,
+    "soakSpeechEverySeconds": 15
+  },
+  "coldStart": {
+    "starts": 60,
+    "spacingSeconds": 60,
+    "startsPerEndUser": 5,
+    "putToAcceptMaxMs": 3000,
+    "captureToAcceptMaxMs": 5000,
+    "maxFallbackRate": 0.1
+  },
+  "gateway": {
+    "pausesMs": [25000, 32000],
+    "burstSeconds": 60
+  },
+  "memory": {
+    "ramps": [0, 25, 50, 100],
+    "repeats": 3,
+    "chargedBytesPerDictation": 992768,
+    "machineGigabytes": [4, 8, 16]
+  },
+  "token": {
+    "promptVariablesBytes": 8192,
+    "chunksPerSecond": 5,
+    "catchUpInFlight": 16,
+    "smallUploadBytes": 65536
+  }
+}

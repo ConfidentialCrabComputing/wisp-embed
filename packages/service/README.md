@@ -280,7 +280,7 @@ Every browser route below takes `Authorization: Bearer wst_…`. It reaches only
 | Route | Answer |
 |---|---|
 | `GET /v1/assistants/{assistantID}/conversations?cursor=` | `{conversations: [{conversationID, title, createdAt, lastMessageAt}], nextCursor?}` |
-| `GET /v1/assistants/{assistantID}/conversations/{conversationID}` | `{conversationID, title, createdAt, lastMessageAt, runningMessageID, entries}`; each entry carries the `messageID` of the Turn that wrote it (absent on entries stored before message ids), and a `turnFailed` may carry `partialText` |
+| `GET /v1/assistants/{assistantID}/conversations/{conversationID}` | `{conversationID, title, createdAt, lastMessageAt, runningMessageID, entries}`; each entry carries the `messageID` of the Turn that wrote it (absent on entries stored before message ids), and a `turnFailed` may carry `detail` and `partialText` |
 | `DELETE /v1/assistants/{assistantID}/conversations/{conversationID}` | 204 |
 | `POST /v1/assistants/{assistantID}/conversations/{conversationID}/turns` | the Turn, as server-sent events |
 | `POST /v1/assistants/{assistantID}/conversations/{conversationID}/contextual-updates`, body `{contextualUpdates}` | 204 |
@@ -294,7 +294,7 @@ Every browser route below takes `Authorization: Bearer wst_…`. It reaches only
   - A Conversation with no message yet is left out.
   - The listing is not a snapshot: a Conversation that gets a new message while you page moves to the top, so refresh from the first page.
 - **Entries:** in order, each with its `sequence`, `turnID` and `createdAt`. A partial answer is never stored.
-  - `endUserMessage {text, images?: [{mediaType, byteLength}], documents?: [{documentID, name, mediaType, byteLength, pageCount?, characters, readable}]}`, `assistantMessage {text}` and `turnFailed {reason}`. A document is described, never its text.
+  - `endUserMessage {text, images?: [{mediaType, byteLength}], documents?: [{documentID, name, mediaType, byteLength, pageCount?, characters, readable}]}`, `assistantMessage {text}` and `turnFailed {reason, detail?}`. A document is described, never its text.
   - `toolCalls {text, calls: [{callID, name, arguments, problem?, violations?, timeoutSeconds?}], outstanding}`: a Turn that ended on Client Tool calls, with any text the model wrote before them. `outstanding` is true while the round still waits for its results, so a UI can rebuild its cards.
   - `toolResults {results: [{callID, outcome}]}`: the results Turn that answered the round right before it, in call order, each exactly as the model read it.
 - **Contextual Updates:** text the browser adds that the model reads as data and never answers: 1 to 10 non-empty texts of at most 4 KB of UTF-8 each, on creation, beside either kind of Turn, or through their own route, which calls no model. Over 4 KB, more than 10 or empty gets 400, and nothing is stored.

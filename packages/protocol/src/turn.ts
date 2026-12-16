@@ -6,7 +6,11 @@ import { jsonObjectSchema, toolOutcomeSchema } from "./toolResult.js";
 
 export const maxMessageBytes = 16 * 1024;
 
-export const maxCallsPerRound = 16;
+export const maxCallsPerRound = 64;
+
+export const legacyCallsPerRound = 16;
+
+export const maxCallsPerRoundHeader = "x-wisp-max-calls-per-round";
 
 export const maxCallIDLength = 256;
 

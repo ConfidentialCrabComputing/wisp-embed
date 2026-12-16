@@ -258,7 +258,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     const message = JSON.stringify({ message: { text: "Hi" } });
     expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), message, await stack.token(), { "content-type": "text/plain" })).status).toBe(415);
     expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), message, await stack.token(), { "content-type": "application/jsonp" })).status).toBe(415);
-    const huge = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "x".repeat(15_000_000), await stack.token());
+    const huge = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "x".repeat(20_000_000), await stack.token());
     expect(huge.status).toBe(413);
     const unknownRoute = await serviceFetch(`${stack.service.url}/v1/other`);
     expect(unknownRoute.status).toBe(404);

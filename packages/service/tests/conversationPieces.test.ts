@@ -80,6 +80,22 @@ describe("the entry codec", () => {
       expect(() => openEntry(context, sealJSON(scope.endUserKey, invalid, entryData(context)))).toThrow(StoredDataIntegrityError);
     }
   });
+
+  it("reads a round and its results of 16 or 64 calls, and refuses 65", () => {
+    const entries = (count: number) => {
+      const callIDs = Array.from({ length: count }, (_, index) => `c${index}`);
+      return [
+        { turnID, content: { kind: "toolCalls", text: "", calls: callIDs.map((callID) => ({ callID, name: "getBalance", arguments: {} })) } },
+        { turnID, content: { kind: "toolResults", results: callIDs.map((callID) => ({ callID, outcome: { status: "ok", result: callID } })) } },
+      ];
+    };
+    for (const entry of [...entries(16), ...entries(64)]) {
+      expect(openEntry(context, sealJSON(scope.endUserKey, entry, entryData(context)))).toEqual(entry);
+    }
+    for (const entry of entries(65)) {
+      expect(() => openEntry(context, sealJSON(scope.endUserKey, entry, entryData(context)))).toThrow(StoredDataIntegrityError);
+    }
+  });
 });
 
 describe("the service prompt", () => {

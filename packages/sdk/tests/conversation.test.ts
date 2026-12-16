@@ -61,7 +61,7 @@ describe("a Conversation", () => {
     expect(url).toBe("https://embed.example/v1/assistants/a%20b/conversations/c/turns");
     expect(init?.method).toBe("POST");
     expect(JSON.parse(String(init?.body))).toEqual({ messageID: expect.stringMatching(/^[0-9a-f-]{36}$/), message: { text: "Hello" } });
-    expect(init?.headers).toEqual({ authorization: "Bearer wst_test", "content-type": "application/json", accept: "text/event-stream" });
+    expect(init?.headers).toEqual({ authorization: "Bearer wst_test", "content-type": "application/json", accept: "text/event-stream", "x-wisp-max-calls-per-round": "64" });
   });
 
   it("removes a prepared document from the Conversation it was uploaded to, even through another Conversation's handle", async () => {

@@ -1,5 +1,5 @@
 import { maxContextualUpdatesJSONBytes } from "@usewisp/embed-protocol/contextualUpdate";
-import { boundedToolOutcome, maxToolResultBytes } from "@usewisp/embed-protocol/toolResult";
+import { boundedToolOutcome, maxRoundResultBytes, resultBytesPerCall } from "@usewisp/embed-protocol/toolResult";
 import { maxCallsPerRound, turnRequestSchema } from "@usewisp/embed-protocol/turn";
 import type { TurnRequest } from "@usewisp/embed-protocol/turn";
 import type { Hono, MiddlewareHandler } from "hono";
@@ -42,8 +42,8 @@ import type { Acceptance, ConversationSnapshot, PreparedRequest, TurnInput, Turn
 const turnRoute = "/v1/assistants/:assistantID/conversations/:conversationID/turns";
 const settlementRoute = "turn settlement";
 const settlementMarginSeconds = 60;
-const resultFramingBytes = 1024;
-const maxTurnBodyBytes = maxCallsPerRound * (maxToolResultBytes + resultFramingBytes) + maxContextualUpdatesJSONBytes;
+const resultFramingBytes = 2048;
+const maxTurnBodyBytes = maxRoundResultBytes + maxCallsPerRound * resultFramingBytes + maxContextualUpdatesJSONBytes;
 const imageFramingBytes = 64;
 const knowledgeBaseUnavailable: Answer = { result: { content: { kind: "turnFailed", reason: "knowledgeBaseUnavailable" } }, usage: [] };
 const deadlinePassed: Answer = { result: { content: { kind: "turnFailed", reason: "modelFailed", detail: "turnDeadline" } }, usage: [] };
@@ -56,7 +56,8 @@ function turnInput(request: TurnRequest, images: CheckedImage[]): TurnInput {
   const contextualUpdates = request.contextualUpdates ?? [];
   const shared = { messageID: request.messageID, contextualUpdates, createsConversation: request.createsConversation ?? false };
   if (request.toolResults) {
-    const results = request.toolResults.results.map((result) => ({ callID: result.callID, outcome: boundedToolOutcome(result.outcome) }));
+    const share = resultBytesPerCall(request.toolResults.results.length);
+    const results = request.toolResults.results.map((result) => ({ callID: result.callID, outcome: boundedToolOutcome(result.outcome, share) }));
     return { kind: "results", roundTurnID: request.toolResults.turnID, results, ...shared };
   }
   const text = request.message?.text ?? "";

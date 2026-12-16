@@ -1,4 +1,4 @@
-import { boundedToolOutcome } from "@usewisp/embed-protocol/toolResult";
+import { boundedToolOutcome, resultBytesPerCall } from "@usewisp/embed-protocol/toolResult";
 import type { ToolOutcome, UncertainStatus } from "@usewisp/embed-protocol/toolResult";
 import type { ToolCall, ToolResult } from "@usewisp/embed-protocol/turn";
 import { declined, declinedMessage, failed, messageOf, problemOutcome, skipped, succeeded, uncertain } from "./toolOutcomes.js";
@@ -126,7 +126,8 @@ function runCall(call: ToolCall, handler: ToolHandler, control: RoundControl): C
 
 /*
  * Runs the calls of one round, at most five handlers at once, in call order,
- * and gathers one final result per call, in call order, each cut to 32 KB. A
+ * and gathers one final result per call, in call order, each cut to its share
+ * of the round (32 KB, less past 16 calls, so that the round stays in 512 KB). A
  * call waits in the queue until a running call reaches its final outcome, and
  * its timeout starts with its handler, the one registered when it starts. A call the service marked with a
  * problem, or one with no registered handler, never runs a handler, takes no
@@ -196,7 +197,8 @@ export function startRound(calls: ToolCall[], handlers: ReadonlyMap<string, Tool
     }
   });
   pump();
-  const gathered = Promise.all(outcomes.map(async ({ callID, outcome }) => ({ callID, outcome: boundedToolOutcome(await outcome) })));
+  const share = resultBytesPerCall(calls.length);
+  const gathered = Promise.all(outcomes.map(async ({ callID, outcome }) => ({ callID, outcome: boundedToolOutcome(await outcome, share) })));
   return {
     results: Promise.race([gathered, stopped]),
     cancel: () => {

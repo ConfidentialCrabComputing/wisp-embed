@@ -1,4 +1,4 @@
-import { maxToolResultBytes, toolResultCutNote } from "@usewisp/embed-protocol/toolResult";
+import { maxToolResultBytes, resultBytesPerCall, toolResultCutNote } from "@usewisp/embed-protocol/toolResult";
 import type { ToolCall } from "@usewisp/embed-protocol/turn";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { graceMs, startRound, ToolDeclined } from "../src/toolRound.js";
@@ -127,6 +127,16 @@ describe("a round that runs at most five calls at a time", () => {
     const results = (await round.results) ?? [];
     expect([started, peak]).toEqual([calls.map((call) => call.callID), Math.min(count, 5)]);
     expect(results.map((result) => [result.callID, result.outcome])).toEqual(calls.map((call) => [call.callID, { status: "ok", result: `done ${call.callID}` }]));
+  });
+
+  it("cuts each result to its share of the round: 32 KB up to 16 calls, 8 KB in a round of 64", async () => {
+    const handler: ToolHandler = () => "r".repeat(20_000);
+    const sizes = async (count: number) => {
+      const results = (await startRound(Array.from({ length: count }, (_, index) => toolCall(`c${index}`)), new Map([["tool", handler]]), control()).results) ?? [];
+      return [...new Set(results.map((result) => [new TextEncoder().encode(JSON.stringify(result.outcome)).byteLength <= resultBytesPerCall(count), "note" in result.outcome].join()))];
+    };
+    expect(await sizes(16)).toEqual(["true,false"]);
+    expect(await sizes(64)).toEqual(["true,true"]);
   });
 
   it("gives no place to a call with a problem or without a handler", async () => {

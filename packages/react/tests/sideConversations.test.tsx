@@ -159,20 +159,26 @@ describe("a side Conversation", () => {
     });
   });
 
-  it("is deleted through deleteConversation without ending the open Conversation", async () => {
+  it("deletes itself without ending the open Conversation, and its refused deletion sets no error status and calls no onError", async () => {
     const service = fakeService();
     service.turns.push(() => sse([started("t1"), ...completed("Side answer")]));
     service.others.push(() => new Response(null, { status: 204 }));
-    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
+    service.others.push(() => Response.json({ error: "turnInProgress" }, { status: 409 }));
+    const onError = vi.fn();
+    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service, { onError }) });
     let mainID = "";
     act(() => {
       mainID = result.current.startSession();
     });
     const side = await act(() => result.current.startSideConversation());
     await act(() => side.sendMessage("Read this"));
-    await act(() => result.current.deleteConversation(side.conversationID));
+    await act(() => side.delete());
     expect(service.requests.at(-1)).toMatchObject({ method: "DELETE", path: expect.stringContaining(side.conversationID) });
-    expect([result.current.getID(), result.current.status]).toEqual([mainID, "connected"]);
+    const failing = await act(() => result.current.startSideConversation());
+    await act(async () => {
+      await expect(failing.delete()).rejects.toMatchObject({ httpStatus: 409, code: "turnInProgress" });
+    });
+    expect([result.current.getID(), result.current.status, onError.mock.calls]).toEqual([mainID, "connected", []]);
   });
 
   it("shows its limit in the provider's status, which follows the shared connection, without calling onError or changing the messages", async () => {

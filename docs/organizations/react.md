@@ -111,28 +111,28 @@ Use a side Conversation for work that the open Conversation must not carry, such
 
 It resolves with the [JavaScript SDK](javascript-sdk.md#the-client)'s `Conversation`: send with `sendMessage`, attach documents with `prepareDocument`. It waits for the provider's connection, and rejects with `aborted` after the provider unmounts.
 
-- Its messages and replies are not in `messages`, and its outcomes and failures do not call `onMessage` or `onError`. Only its deletion through `deleteConversation` calls `onError` and sets `status` to `error`.
+- Its messages and replies are not in `messages`, and its outcomes and failures do not call `onMessage` or `onError`.
 - `status` and `onStatusChange` follow the shared connection, so a side Turn that meets a [limit](usage-and-limits.md) or an unavailable service changes them too.
 - Its Turns count toward the End User's usage and concurrent-Turn limits like any other Turn.
 - It runs the provider's [Client Tools](client-tools.md). A handler cannot tell a side Turn from a Turn of the open Conversation.
 - When the provider opens a new connection (remount, or a different `serviceURL`, `assistantID`, `fetch` or `verification`), the side Conversation stops: `sendMessage` resolves a failed outcome with `aborted`. Start a new one.
 
-The first upload or message stores the side Conversation like any other. Delete it when you no longer need it. A side Conversation that you do not delete stays in the End User's history until the Assistant's retention removes it. `deleteConversation` is an action of the provider: when it fails, it sets `status` to `error` and calls `onError`. It fails with `conversationNotFound` for a side Conversation that nothing stored yet, so delete only after the first upload or message. The example below deletes after the upload, whatever the outcome of the Turn, and ignores a failed deletion so that it does not hide the outcome of the Turn.
+The first upload or message stores the side Conversation like any other. When you no longer need it, call `side.delete()`. It waits for a creation that runs, deletes the side Conversation from the service, and drops its documents from the page. It resolves when nothing stored the side Conversation. A failed deletion rejects, sets no `error` status and calls no `onError`. A side Conversation that you do not delete stays in the End User's history until the Assistant's retention removes it.
 
 ```tsx
 export function useSideReading() {
-  const { startSideConversation, deleteConversation } = useConversationControls();
+  const { startSideConversation } = useConversationControls();
   return async (file: File): Promise<string> => {
     const side = await startSideConversation();
-    const document = await side.prepareDocument(file, file.name);
     try {
+      const document = await side.prepareDocument(file, file.name);
       const outcome = await side.sendMessage("List the amounts in this document.", { documents: [document] });
       if (outcome.status !== "completed") {
         throw new Error(`The Turn ended ${outcome.status}`);
       }
       return outcome.text;
     } finally {
-      await deleteConversation(side.conversationID).catch(() => undefined);
+      await side.delete();
     }
   };
 }

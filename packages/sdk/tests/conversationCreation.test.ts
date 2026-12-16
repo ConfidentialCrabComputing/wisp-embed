@@ -126,6 +126,23 @@ describe("a Conversation started in the SDK", () => {
     expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([true, undefined, undefined]);
   });
 
+  it("deletes itself after its creating Turn, and resolves for a started Conversation that nothing stored", async () => {
+    const { client, bodies, urls } = scripted([() => sse([started("t1"), ...completed("One")]), noContent, refused(404, "conversationNotFound"), refused(404, "conversationNotFound")]);
+    const stored = client.startConversation();
+    await stored.sendMessage("One");
+    await stored.delete();
+    const unstored = client.startConversation();
+    await unstored.delete();
+    expect(await unstored.sendMessage("Later")).toMatchObject({ status: "failed", httpStatus: 404 });
+    expect(urls.filter((url) => url.startsWith("DELETE")).map((url) => url.split("/").at(-1))).toEqual([stored.conversationID, unstored.conversationID]);
+    expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([true, undefined]);
+  });
+
+  it("rejects a deletion that fails for another reason than a missing Conversation", async () => {
+    const { client } = scripted([refused(503, "unavailable")]);
+    await expect(client.startConversation().delete()).rejects.toMatchObject({ httpStatus: 503, code: "unavailable" });
+  });
+
   it("sends the results Turn of a round without the creation claim its started message Turn already used", async () => {
     const { client, bodies } = scripted([() => sse([started("t1"), toolCall, roundEnd]), () => sse([started("t2"), ...completed("Done")])]);
     client.registerTool("getBalance", () => ({ balance: 1 }));

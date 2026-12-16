@@ -111,6 +111,32 @@ describe("a Conversation", () => {
     expect(() => client.startConversation({ conversationID: chosen })).toThrow(RangeError);
   });
 
+  it("drops its prepared documents on delete, and gives no place to an upload that ends after the deletion", async () => {
+    const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let uploadSeen: () => void = () => undefined;
+    const uploading = new Promise<void>((resolve) => {
+      uploadSeen = resolve;
+    });
+    fetcher.mockImplementation(async (url, init) => {
+      if (init?.method === "PUT") {
+        uploadSeen();
+        await held;
+      }
+      return oneDocumentPerMessage(url, init);
+    });
+    const late = conversation.prepareDocument(new Blob(["notes"]), "notes.txt");
+    await uploading;
+    await conversation.delete();
+    release();
+    await late;
+    expect(fetcher.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(true);
+    await expect(conversation.prepareDocument(new Blob(["notes"]), "more.txt")).resolves.toMatchObject({ sent: false });
+  });
+
   it("reports a failed Turn with its reason and skips unknown kinds", async () => {
     const { conversation } = conversationAnswering(() =>
       sse([started, event(2, { kind: "tool.progress", name: "x" }), event(3, { kind: "turn.failed", failure: { reason: "modelFailed" } })]),

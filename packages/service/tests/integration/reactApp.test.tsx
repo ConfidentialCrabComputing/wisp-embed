@@ -166,6 +166,10 @@ describe("a React app on the hooks", () => {
     expect(texts().some((text) => text?.includes("invoice"))).toBe(false);
     expect(controls?.getID()).toBe(mainID);
     expect(side.conversationID).not.toBe(mainID);
+    await side.delete();
+    const listed = await act(async () => (await controls?.listConversations())?.conversations.map((conversation) => conversation.conversationID));
+    expect(listed).toEqual([mainID]);
+    await (await act(async () => controls?.startSideConversation()))?.delete();
     expect(handshakes).toBe(1);
   });
 });

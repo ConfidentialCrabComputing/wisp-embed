@@ -8,7 +8,7 @@ import { readCapabilities } from "./capabilities.js";
 import { checkedContextualUpdates, keptContextualUpdates } from "./contextualUpdates.js";
 import { confirmStored, creationSettled, storedState } from "./conversationState.js";
 import type { Chain, ConversationState, TurnDraft } from "./conversationState.js";
-import { deleteDocument, prepareDocument, sendWithDocuments, uploadSlots } from "./messageDocuments.js";
+import { deleteDocument, heldDocuments, prepareDocument, sendWithDocuments, uploadSlots } from "./messageDocuments.js";
 import type { PreparedDocument, UploadSlots } from "./messageDocuments.js";
 import { checkedText, imageMessage, readImageFile } from "./messageImages.js";
 import { inConversationOrder } from "./sendQueue.js";
@@ -39,6 +39,7 @@ export interface Conversation {
   removeDocument: (document: PreparedDocument, signal?: AbortSignal) => Promise<void>;
   creationSettled: () => Promise<void>;
   abandon: () => void;
+  delete: (signal?: AbortSignal) => Promise<void>;
 }
 
 
@@ -56,6 +57,19 @@ interface Target extends DeliveryTarget {
 }
 
 type ToolCallsEntry = Extract<Entry, { kind: "toolCalls" }>;
+
+/*
+ * Deletes a Conversation from the service once a creating Turn that runs has
+ * settled, and stops later sends from creating it again. The caller then
+ * drops the prepared documents of the state.
+ */
+export async function deleteOnService(transport: Transport, assistantID: string, conversationID: string, state: ConversationState | undefined, signal?: AbortSignal): Promise<void> {
+  if (state) {
+    state.needsCreation = false;
+    await creationSettled(state);
+  }
+  await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "DELETE", signal }), 204);
+}
 
 type Handling = "run" | "decline";
 
@@ -238,6 +252,16 @@ export function createConversationHandle(context: ConversationContext, conversat
     abandon: () => {
       state.needsCreation = false;
       state.pending.splice(0);
+    },
+    delete: async (signal) => {
+      try {
+        await deleteOnService(transport, assistantID, conversationID, state, signal);
+      } catch (error) {
+        if (!(error instanceof RequestFailed && error.code === "conversationNotFound")) {
+          throw error;
+        }
+      }
+      state.documents = heldDocuments();
     },
     read: async (signal) => {
       const record = await fetchRecord(signal);

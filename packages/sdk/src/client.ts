@@ -1,10 +1,11 @@
 import type { ClientStatus } from "./clientStatus.js";
-import { conversationPageSchema, conversationPath, conversationsPath } from "@usewisp/embed-protocol/conversation";
+import { conversationPageSchema, conversationsPath } from "@usewisp/embed-protocol/conversation";
 import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
 import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
 import { readCapabilities } from "./capabilities.js";
-import { createConversationContext, createConversationHandle } from "./conversation.js";
-import { creationSettled, startedState } from "./conversationState.js";
+import { createConversationContext, createConversationHandle, deleteOnService } from "./conversation.js";
+import { heldDocuments } from "./messageDocuments.js";
+import { startedState } from "./conversationState.js";
 import { createDictation } from "./dictation.js";
 import type { Dictation } from "./dictation.js";
 import type { Conversation } from "./conversation.js";
@@ -69,12 +70,10 @@ export function createAssistantClient(options: ClientOptions): AssistantClient {
     },
     deleteConversation: async (conversationID) => {
       const state = context.conversations.get(conversationID.toLowerCase());
+      await deleteOnService(transport, options.assistantID, conversationID, state);
       if (state) {
-        state.needsCreation = false;
-        await creationSettled(state);
+        state.documents = heldDocuments();
       }
-      await expectOK(await transport.send(conversationPath(options.assistantID, conversationID), { method: "DELETE" }), 204);
-      state?.documents.prepared.clear();
     },
     registerTool: (name, handler) => {
       handlers.set(name, handler);

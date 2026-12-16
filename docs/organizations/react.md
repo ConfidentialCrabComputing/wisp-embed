@@ -111,13 +111,13 @@ Use a side Conversation for work that the open Conversation must not carry, such
 
 It resolves with the [JavaScript SDK](javascript-sdk.md#the-client)'s `Conversation`: send with `sendMessage`, attach documents with `prepareDocument`. It waits for the provider's connection, and rejects with `aborted` after the provider unmounts.
 
-- Its messages and replies are not in `messages`, and its outcomes and failures do not call `onMessage` or `onError`. Only its deletion through `deleteConversation` reports to `status` and `onError`.
+- Its messages and replies are not in `messages`, and its outcomes and failures do not call `onMessage` or `onError`. Only its deletion through `deleteConversation` calls `onError` and sets `status` to `error`.
 - `status` and `onStatusChange` follow the shared connection, so a side Turn that meets a [limit](usage-and-limits.md) or an unavailable service changes them too.
 - Its Turns count toward the End User's usage and concurrent-Turn limits like any other Turn.
 - It runs the provider's [Client Tools](client-tools.md). A handler cannot tell a side Turn from a Turn of the open Conversation.
 - When the provider opens a new connection (remount, or a different `serviceURL`, `assistantID`, `fetch` or `verification`), the side Conversation stops: `sendMessage` resolves a failed outcome with `aborted`. Start a new one.
 
-The first upload or message stores the side Conversation like any other. Delete it when you no longer need it. A side Conversation that you do not delete stays in the End User's history until the Assistant's retention removes it. `deleteConversation` is an action of the provider: when it fails, it sets `status` to `error` and calls `onError`. It fails with `conversationNotFound` for a side Conversation that nothing stored yet, so delete only after the first upload or message. The example below deletes after the upload, whatever the outcome of the Turn, and ignores the rejection of the deletion because `onError` already reports it.
+The first upload or message stores the side Conversation like any other. Delete it when you no longer need it. A side Conversation that you do not delete stays in the End User's history until the Assistant's retention removes it. `deleteConversation` is an action of the provider: when it fails, it sets `status` to `error` and calls `onError`. It fails with `conversationNotFound` for a side Conversation that nothing stored yet, so delete only after the first upload or message. The example below deletes after the upload, whatever the outcome of the Turn, and ignores a failed deletion so that it does not hide the outcome of the Turn.
 
 ```tsx
 export function useSideReading() {

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useConversation } from "../src/useConversation.js";
 import { sseFrame } from "@usewisp/embed-protocol/sse";
 import { afterEach, describe, expect, it } from "vitest";
 import { installFakeMicrophone } from "../../sdk/tests/helpers/fakeMicrophone.js";
@@ -29,8 +30,9 @@ function Page(props: { shown: boolean; language: string; sent: string[] }) {
 }
 
 async function dictate(): Promise<void> {
+  const button = await screen.findByRole("button", { name: "Dictate" });
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+    fireEvent.click(button);
   });
   await waitFor(() => expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy());
   await act(async () => {
@@ -39,7 +41,7 @@ async function dictate(): Promise<void> {
   await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).readOnly).toBe(false));
 }
 
-function realtimeService(text = "Bonjour") {
+function realtimeService(text = "Bonjour", ending: Record<string, unknown> = { type: "final", text, confirmed: false }) {
   const service = fakeService();
   service.dictation = true;
   let finalReady: () => void = () => undefined;
@@ -52,7 +54,7 @@ function realtimeService(text = "Bonjour") {
           start: async (controller) => {
             controller.enqueue(encoder.encode(sseFrame("1", JSON.stringify({ type: "partial", eventID: 1, offset: 0, text }))));
             await final;
-            controller.enqueue(encoder.encode(sseFrame("2", JSON.stringify({ type: "final", eventID: 2, text, confirmed: false }))));
+            controller.enqueue(encoder.encode(sseFrame("2", JSON.stringify({ ...ending, eventID: 2 }))));
             controller.close();
           },
         }),
@@ -86,8 +88,9 @@ describe("the DictationComposer of the dictation guide", () => {
     const input = screen.getByRole("textbox") as HTMLTextAreaElement;
     const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
     fireEvent.change(input, { target: { value: "Note:" } });
+    const dictateButton = await screen.findByRole("button", { name: "Dictate" });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+      fireEvent.click(dictateButton);
     });
     await waitFor(() => expect(input.value).toBe("Note: Bonjour"));
     expect([input.readOnly, send.disabled]).toEqual([true, true]);
@@ -157,7 +160,7 @@ describe("the DictationComposer of the dictation guide", () => {
     let delivered: () => void = () => undefined;
     microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
     render(<DictationComposer language="fr" send={() => new Promise<void>((resolve) => (delivered = resolve))} />, { wrapper: providerFor(realtimeService()) });
-    const dictateButton = screen.getByRole("button", { name: "Dictate" }) as HTMLButtonElement;
+    const dictateButton = (await screen.findByRole("button", { name: "Dictate" })) as HTMLButtonElement;
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Bonjour" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -204,9 +207,47 @@ describe("the DictationComposer of the dictation guide", () => {
   it("tells the End User when the dictation is refused", async () => {
     microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]), grant: () => Promise.reject(new Error("denied")) });
     render(<Page shown language="fr" sent={[]} />, { wrapper: providerFor(realtimeService()) });
+    const dictateButton = await screen.findByRole("button", { name: "Dictate" });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+      fireEvent.click(dictateButton);
     });
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Dictation refused (microphoneDenied)"));
+  });
+
+  it("tells the End User when a realtime dictation fails before any text", async () => {
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="fr" sent={[]} />, { wrapper: providerFor(realtimeService("", { type: "failed", reason: "providerFailed" })) });
+    await dictate();
+    expect(screen.getByRole("alert").textContent).toBe("Dictation stopped (providerFailed)");
+  });
+
+  it("keeps a full message of dictated text whole when the input is empty", async () => {
+    const full = "a".repeat(maxMessageBytes);
+    const service = realtimeService();
+    service.others.push(() => Response.json({ text: full }));
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="en" sent={[]} />, { wrapper: providerFor(service) });
+    await dictate();
+    expect([(screen.getByRole("textbox") as HTMLTextAreaElement).value === full, screen.queryByText(/Part of the dictation may be missing/)]).toEqual([true, null]);
+  });
+
+  it("shows no Dictate button when the Assistant has dictation off", async () => {
+    function Loaded() {
+      if (!useConversation().capabilities) {
+        return null;
+      }
+      return <p>loaded</p>;
+    }
+    const service = realtimeService();
+    service.dictation = false;
+    render(
+      <>
+        <Loaded />
+        <Page shown language="fr" sent={[]} />
+      </>,
+      { wrapper: providerFor(service) },
+    );
+    await screen.findByText("loaded");
+    expect(screen.queryByRole("button", { name: "Dictate" })).toBe(null);
   });
 });

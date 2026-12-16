@@ -56,7 +56,7 @@ const dictate = async () => {
 
 `start({ language, roomBytes })` starts a realtime dictation when all of these are true: the Assistant has realtime dictation on, the browser can capture raw audio, `language` is a measured language (`fr-CA` counts as `fr`), and `roomBytes` is at least 2,048. Otherwise it records a clip, with no error. `roomBytes` is the room left in the message in UTF-8 bytes, at most 16,384. A clip transcript does not respect `roomBytes`: cut it to the room, as `fitText` does below.
 
-The component imports `useLayoutEffect`, `useRef` and `useState` from `react`, `FormEvent` from `react` as a type, `useDictation` from `@usewisp/embed-react/useDictation`, and `maxMessageBytes` from `@usewisp/embed-protocol/turn`. Mount one composer per `ConversationProvider`: the dictation is shared, so a second composer appends the same text. `send` shows its own errors and never rejects.
+The component imports `useLayoutEffect`, `useRef` and `useState` from `react`, `FormEvent` from `react` as a type, `useDictation` from `@usewisp/embed-react/useDictation`, `useConversation` from `@usewisp/embed-react/useConversation`, and `maxMessageBytes` from `@usewisp/embed-protocol/turn`. Mount one composer per `ConversationProvider`: the dictation is shared, so a second composer appends the same text. `send` shows its own errors and never rejects.
 
 ```tsx
 const encoder = new TextEncoder();
@@ -66,8 +66,16 @@ function byteLength(text: string): number {
   return encoder.encode(text).length;
 }
 
+function needsSeparator(typed: string): boolean {
+  return typed !== "" && !/\s$/.test(typed);
+}
+
 function roomFor(typed: string): number {
-  return maxMessageBytes - byteLength(typed) - 1;
+  let room = maxMessageBytes - byteLength(typed);
+  if (needsSeparator(typed)) {
+    room -= 1;
+  }
+  return room;
 }
 
 function fitText(text: string, roomBytes: number): string {
@@ -84,14 +92,15 @@ function fitText(text: string, roomBytes: number): string {
 }
 
 function appendText(typed: string, spoken: string): string {
-  if (typed === "" || /\s$/.test(typed)) {
-    return `${typed}${spoken}`;
+  if (needsSeparator(typed)) {
+    return `${typed} ${spoken}`;
   }
-  return `${typed} ${spoken}`;
+  return `${typed}${spoken}`;
 }
 
 export function DictationComposer(props: { language: string; send: (text: string) => Promise<void> }) {
   const dictation = useDictation();
+  const { capabilities } = useConversation();
   const [typed, setTyped] = useState("");
   const [reviewed, setReviewed] = useState(true);
   const [sending, setSending] = useState(false);
@@ -132,9 +141,12 @@ export function DictationComposer(props: { language: string; send: (text: string
   if (active && dictation.partialText) {
     shown = appendText(typed, dictation.partialText.trimStart());
   }
-  let refusal = "";
+  let notice = "";
   if (dictation.result?.kind === "refused") {
-    refusal = dictation.result.reason;
+    notice = `Dictation refused (${dictation.result.reason})`;
+  }
+  if (dictation.result?.kind === "text" && dictation.result.reason) {
+    notice = `Dictation stopped (${dictation.result.reason})`;
   }
   let microphone = "Dictate";
   if (dictation.status === "recording") {
@@ -168,15 +180,17 @@ export function DictationComposer(props: { language: string; send: (text: string
           setReviewed(true);
         }}
       />
-      {refusal !== "" && <p role="alert">Dictation refused ({refusal})</p>}
+      {notice !== "" && <p role="alert">{notice}</p>}
       {!reviewed && (
         <p>
           Part of the dictation may be missing. Check the text, then edit it or <button type="button" onClick={() => setReviewed(true)}>confirm it</button>.
         </p>
       )}
-      <button type="button" onClick={toggle} disabled={sending || dictation.status === "starting" || dictation.status === "transcribing"}>
-        {microphone}
-      </button>
+      {capabilities?.dictation && (
+        <button type="button" onClick={toggle} disabled={sending || dictation.status === "starting" || dictation.status === "transcribing"}>
+          {microphone}
+        </button>
+      )}
       <button type="submit" disabled={active || sending || !reviewed || typed === ""}>
         Send
       </button>
@@ -191,7 +205,7 @@ The page has three duties:
 - **Keep the input read-only** while `status` is not `idle`. The text of a realtime dictation replaces itself as the model hears more.
 - **Keep Send off while the text is not confirmed**, until the End User edits it or confirms it. `confirmed` stays `false` on the result: the page keeps its own state, as above.
 
-The composer shows the `reason` of a refusal as it is. Give the End User a message for each `reason` of [Refusals](#refusals) instead.
+The composer shows the `reason` of a refusal or of a failure as it is. Give the End User a message for each `reason` instead: see the table below and [Refusals](#refusals).
 
 A realtime dictation has no fixed time limit. It ends when the End User stops it, about 35 seconds after the last new text, or when its text nears `roomBytes`. When the final text does not fit, it is cut at a word boundary and `confirmed` is `false`. Recording stops in these cases as if the page had called `stop()`.
 

@@ -225,8 +225,16 @@ function byteLength(text: string): number {
   return encoder.encode(text).length;
 }
 
+function needsSeparator(typed: string): boolean {
+  return typed !== "" && !/\s$/.test(typed);
+}
+
 function roomFor(typed: string): number {
-  return maxMessageBytes - byteLength(typed) - 1;
+  let room = maxMessageBytes - byteLength(typed);
+  if (needsSeparator(typed)) {
+    room -= 1;
+  }
+  return room;
 }
 
 function fitText(text: string, roomBytes: number): string {
@@ -243,14 +251,15 @@ function fitText(text: string, roomBytes: number): string {
 }
 
 function appendText(typed: string, spoken: string): string {
-  if (typed === "" || /\s$/.test(typed)) {
-    return `${typed}${spoken}`;
+  if (needsSeparator(typed)) {
+    return `${typed} ${spoken}`;
   }
-  return `${typed} ${spoken}`;
+  return `${typed}${spoken}`;
 }
 
 export function DictationComposer(props: { language: string; send: (text: string) => Promise<void> }) {
   const dictation = useDictation();
+  const { capabilities } = useConversation();
   const [typed, setTyped] = useState("");
   const [reviewed, setReviewed] = useState(true);
   const [sending, setSending] = useState(false);
@@ -291,9 +300,12 @@ export function DictationComposer(props: { language: string; send: (text: string
   if (active && dictation.partialText) {
     shown = appendText(typed, dictation.partialText.trimStart());
   }
-  let refusal = "";
+  let notice = "";
   if (dictation.result?.kind === "refused") {
-    refusal = dictation.result.reason;
+    notice = `Dictation refused (${dictation.result.reason})`;
+  }
+  if (dictation.result?.kind === "text" && dictation.result.reason) {
+    notice = `Dictation stopped (${dictation.result.reason})`;
   }
   let microphone = "Dictate";
   if (dictation.status === "recording") {
@@ -327,15 +339,17 @@ export function DictationComposer(props: { language: string; send: (text: string
           setReviewed(true);
         }}
       />
-      {refusal !== "" && <p role="alert">Dictation refused ({refusal})</p>}
+      {notice !== "" && <p role="alert">{notice}</p>}
       {!reviewed && (
         <p>
           Part of the dictation may be missing. Check the text, then edit it or <button type="button" onClick={() => setReviewed(true)}>confirm it</button>.
         </p>
       )}
-      <button type="button" onClick={toggle} disabled={sending || dictation.status === "starting" || dictation.status === "transcribing"}>
-        {microphone}
-      </button>
+      {capabilities?.dictation && (
+        <button type="button" onClick={toggle} disabled={sending || dictation.status === "starting" || dictation.status === "transcribing"}>
+          {microphone}
+        </button>
+      )}
       <button type="submit" disabled={active || sending || !reviewed || typed === ""}>
         Send
       </button>

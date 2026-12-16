@@ -42,7 +42,7 @@ import type { Acceptance, ConversationSnapshot, PreparedRequest, TurnInput, Turn
 const turnRoute = "/v1/assistants/:assistantID/conversations/:conversationID/turns";
 const settlementRoute = "turn settlement";
 const settlementMarginSeconds = 60;
-const resultFramingBytes = 1024;
+const resultFramingBytes = 2048;
 const maxTurnBodyBytes = maxCallsPerRound * (maxToolResultBytes + resultFramingBytes) + maxContextualUpdatesJSONBytes;
 const imageFramingBytes = 64;
 const knowledgeBaseUnavailable: Answer = { result: { content: { kind: "turnFailed", reason: "knowledgeBaseUnavailable" } }, usage: [] };

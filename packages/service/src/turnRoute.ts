@@ -302,7 +302,9 @@ export function registerTurnRoute(
       const clerkOrganizationID = await withRetries(() => clerkOrganizationOf(pool, scope.organizationID, dependencies.memberAuth), settleAttempts, settleRetryMs);
       const call = { proxy: dependencies.proxy, model, assistantID: admission.assistant.assistantID, clerkOrganizationID };
       const remainingMs = Math.max(0, Math.floor(dependencies.turnMaxMs - (performance.now() - note.reservedAt)));
-      const signal = AbortSignal.any([AbortSignal.timeout(remainingMs), cancelled]);
+      const turnDeadline = new AbortController();
+      const deadlineTimer = setTimeout(() => turnDeadline.abort(), remainingMs);
+      const signal = AbortSignal.any([turnDeadline.signal, cancelled]);
       const deadline = performance.now() + remainingMs;
       const since = sinceLastMessage(entries);
       const modelRequest = { tools: document.clientTools, toolsDisabled: since.toolRounds >= maxToolRounds, maxOutputTokens: budget.outputTokens, callsPerRound: callsPerRound(context.req.header(maxCallsPerRoundHeader)) };
@@ -320,6 +322,7 @@ export function registerTurnRoute(
         const turnCall = { ...call, proxy: withDeadline(call.proxy, deadline) };
         answer = await answerWithinContext(turnCall, assembleFrom(accepted.historyStart, passages.length, 1), assembleFrom, modelRequest, send, signal);
       }
+      clearTimeout(deadlineTimer);
       const { historyStart } = answer;
       const usage = answer.usage.map((metered) => ({ turnID: accepted.turnID, kind: "turn" as const, modelID: model.modelID, ...metered }));
       const exchange = { question: since.question, answer: "" };

@@ -40,6 +40,10 @@ export function dictationRetrySeconds(header: string | null, arrivedAt: number):
   return seconds;
 }
 
-export function dictationPath(assistantID: string): string {
-  return `/v1/assistants/${encodeURIComponent(assistantID)}/dictations`;
+export function dictationPath(assistantID: string, replaces?: string): string {
+  const path = `/v1/assistants/${encodeURIComponent(assistantID)}/dictations`;
+  if (replaces === undefined) {
+    return path;
+  }
+  return `${path}?replaces=${encodeURIComponent(replaces)}`;
 }

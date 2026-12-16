@@ -14,6 +14,7 @@ const draftFields: Record<string, string> = {
   "limits.documentsPerMessage": "documentsPerMessage",
   retentionMinutes: "retentionMinutes",
   dictation: "dictation",
+  realtimeDictation: "realtimeDictation",
 };
 
 export function fieldOf(path: string): string {

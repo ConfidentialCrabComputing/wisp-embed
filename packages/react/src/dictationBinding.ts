@@ -1,12 +1,12 @@
 import type { AssistantClient } from "@usewisp/embed-sdk/client";
-import type { DictationResult, DictationSnapshot } from "@usewisp/embed-sdk/dictation";
+import type { DictationResult, DictationSnapshot, DictationStart } from "@usewisp/embed-sdk/dictation";
 
 export interface DictationBinding {
   attach: (client: AssistantClient) => void;
   detach: () => void;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => DictationSnapshot;
-  start: (owner: object) => Promise<DictationResult | undefined>;
+  start: (owner: object, options?: DictationStart) => Promise<DictationResult | undefined>;
   stop: () => void;
   cancel: () => void;
   release: (owner: object) => void;
@@ -24,7 +24,7 @@ export function createDictationBinding(): DictationBinding {
   let client: AssistantClient | undefined;
   let owner: object | undefined;
   let unsubscribe: () => void = () => undefined;
-  let queued: { owner: object; done: (result: DictationResult | undefined) => void } | undefined;
+  let queued: { owner: object; options?: DictationStart; done: (result: DictationResult | undefined) => void } | undefined;
   const listeners = new Set<() => void>();
   const publish = () => {
     for (const listener of [...listeners]) {
@@ -32,15 +32,15 @@ export function createDictationBinding(): DictationBinding {
     }
   };
   const getSnapshot = () => client?.dictation.getSnapshot() ?? idleDictation;
-  const start = async (starter: object): Promise<DictationResult | undefined> => {
+  const start = async (starter: object, options?: DictationStart): Promise<DictationResult | undefined> => {
     if (!client) {
       queued?.done(undefined);
       return new Promise((resolve) => {
-        queued = { owner: starter, done: resolve };
+        queued = { owner: starter, options, done: resolve };
       });
     }
     const idle = getSnapshot().state === "idle";
-    const starting = client.dictation.start();
+    const starting = client.dictation.start(options);
     if (idle && getSnapshot().state !== "idle") {
       owner = starter;
     }
@@ -59,7 +59,7 @@ export function createDictationBinding(): DictationBinding {
       const waiting = queued;
       queued = undefined;
       if (waiting) {
-        void start(waiting.owner).then(waiting.done);
+        void start(waiting.owner, waiting.options).then(waiting.done);
       }
     },
     detach: () => {

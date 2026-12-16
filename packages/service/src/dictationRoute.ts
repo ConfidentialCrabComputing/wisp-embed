@@ -9,8 +9,11 @@ import { clipSeconds, hasClipSignature } from "./clipDuration.js";
 import { withRetries } from "./database.js";
 import type { Environment, Http } from "./http.js";
 import type { ProxySettings } from "./modelStream.js";
+import { parseUUID } from "./fieldSchemas.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
 import { clerkOrganizationOf } from "./organizations.js";
+import type { RealtimeDictations } from "./realtimeDictations.js";
+import { ownerOf } from "./realtimeOwner.js";
 import type { Keyring } from "./rootKey.js";
 import { transcribe } from "./transcription.js";
 import type { TranscriptionSettings } from "./config.js";
@@ -29,21 +32,29 @@ function clipMediaType(header: string | undefined): ClipMediaType | undefined {
  * Transcribes one dictated clip for an End User of an Assistant with
  * dictation on: refused before its body is read when dictation is off, then
  * checked for its media type, size, container signature and a duration read
- * from its timestamps, all before the proxy is called. One dictation runs at
- * a time per End User of an Organization in this process. Billed seconds are
+ * from its timestamps, all before the proxy is called. One dictation, clip or
+ * realtime, runs at a time per End User of an Organization in this process;
+ * a clip that replaces a realtime start that was not accepted names it, and
+ * once the clip passes these checks, that realtime dictation ends and keeps
+ * its mark. Billed seconds are
  * recorded in the ledger before any text is returned; audio and text stay in
  * this request's memory.
  */
 export function registerDictationRoute(
   app: Hono<Environment>,
   http: Http,
-  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; proxy: ProxySettings; transcription: TranscriptionSettings; memberAuth: MemberAuthSettings | undefined },
+  dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; proxy: ProxySettings; transcription: TranscriptionSettings; memberAuth: MemberAuthSettings | undefined; realtime: RealtimeDictations },
 ): void {
-  const running = new Set<string>();
+  const { places } = dependencies.realtime;
   app.post(dictationRoute, requireSessionToken(http, dependencies), async (context) => {
     const { assistant, scope } = context.get("admission");
     if (!assistant.document.dictation) {
       return http.fail(context, 403, "dictationOff");
+    }
+    const replaces = context.req.query("replaces");
+    const replacedID = parseUUID(replaces ?? "");
+    if (replaces !== undefined && !replacedID) {
+      return http.invalid(context, [{ path: "replaces", message: "replaces is the ID of a realtime dictation" }]);
     }
     const mediaType = clipMediaType(context.req.header("content-type"));
     if (!mediaType) {
@@ -66,11 +77,13 @@ export function registerDictationRoute(
     if (seconds > maxClipSeconds) {
       return http.fail(context, 413, "clipTooLong");
     }
-    const key = `${scope.organizationID}/${scope.endUserHash.toString("hex")}`;
-    if (running.has(key)) {
+    if (replacedID) {
+      dependencies.realtime.end(ownerOf(scope, replacedID), false);
+    }
+    const key = ownerOf(scope, "").place;
+    if (!places.take(key)) {
       return http.fail(context, 409, "dictationInProgress");
     }
-    running.add(key);
     try {
       const dictationID = randomUUID();
       const organization = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((clerkOrganizationID) => ({ clerkOrganizationID })), recordAttempts, recordRetryMs);
@@ -100,7 +113,7 @@ export function registerDictationRoute(
       }
       return http.reply(context, 200, { text: result.text });
     } finally {
-      running.delete(key);
+      places.release(key);
     }
   });
 }

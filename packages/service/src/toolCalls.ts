@@ -66,8 +66,9 @@ function finishCall(draft: DraftCall, definition: ToolDefinition | undefined, ch
 
 /*
  * Assembles the tool calls of one streamed answer as the chat evaluation does:
- * fragments of each index's id, name and arguments are joined in order. A
- * round is refused whole when it has more than 16 calls, a call with an empty
+ * fragments of each index's id, name and arguments are joined in order, and
+ * calls keep the order of their indices. A round is refused whole when it has
+ * more than 16 distinct indices, a call with an empty
  * or overlong id, an empty name or another type than "function", or two calls
  * with one id. A call that names no tool of the Assistant, whose arguments
  * are not a JSON object of at most 64 levels, or whose arguments break its
@@ -85,7 +86,7 @@ export function createCallDrafts(): CallDrafts {
         if (!drafts.has(delta.index) && drafts.size >= maxCallsPerRound) {
           throw new TurnFailure("modelFailed", "tooManyToolCalls");
         }
-        if (delta.index >= maxCallsPerRound || (delta.type ?? "function") !== "function") {
+        if ((delta.type ?? "function") !== "function") {
           throw invalidRound();
         }
         const draft = drafts.get(delta.index) ?? { callID: "", name: "", argumentsText: "" };

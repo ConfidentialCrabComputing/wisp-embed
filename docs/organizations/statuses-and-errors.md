@@ -68,7 +68,7 @@ A `modelFailed` outcome can carry `detail`, which says what went wrong. In `mess
 | `streamBroken` | The model's stream broke before its end | Yes |
 | `streamIncomplete` | The model's stream ended without its end marker, or announced Client Tool calls and sent none | Yes |
 | `responseInvalid` | The model's response was not in the expected format: an error from the provider in the stream, or an unknown end, such as the provider's content filter | Usually. A content filter can block the same request again |
-| `usageMissing` | The model did not report its token usage, so the answer was not kept | Yes |
+| `usageMissing` | The model did not report its token usage. The text it sent stays as unfinished text, not as an answer | Yes |
 | `outputTokenLimit` | The answer, or the model's reasoning before it, reached the model's output limit | Rarely. Ask for a shorter answer, or split the task |
 | `tooManyToolCalls` | The model asked for more than 16 Client Tool calls in one round, or for more calls after the 8 rounds of one message | Rarely. Split the task |
 | `toolCallsInvalid` | The model's Client Tool calls were malformed (a call without an ID or a name, two calls with one ID), or the Assistant has no Client Tools | Yes, for a malformed round. For an Assistant without Client Tools, remove the tools from its instructions or add them |

@@ -128,6 +128,7 @@ export interface LockedConversation {
   title: Buffer;
   historyStart: Buffer | null;
   awaitsFirstMessage: boolean;
+  lastMessageAt: string | null;
 }
 
 const awaitsFirstMessageCondition = "opened_by_upload AND last_message_at IS NULL";
@@ -142,16 +143,16 @@ export async function lockConversation(db: Queryable, scope: ConversationScope, 
   if (!row) {
     return undefined;
   }
-  return { conversationKey: row.conversation_key, title: row.title, historyStart: row.history_start, awaitsFirstMessage: awaitsFirstMessageOf(row) };
+  return { conversationKey: row.conversation_key, title: row.title, historyStart: row.history_start, awaitsFirstMessage: awaitsFirstMessageOf(row), lastMessageAt: row.position };
 }
 
 export async function setHistoryStart(db: Queryable, scope: ConversationScope, conversationID: string, sealed: Buffer): Promise<void> {
   await db.query(`UPDATE conversations SET history_start = $5 WHERE ${conversationInScope}`, [...scopeParameters(scope), conversationID, sealed]);
 }
 
-export async function appendContextualUpdates(db: Queryable, scope: ConversationScope, conversationID: string, texts: string[]): Promise<void> {
+export async function appendContextualUpdates(db: Queryable, scope: ConversationScope, conversationID: string, texts: string[]): Promise<number> {
   if (texts.length === 0) {
-    return;
+    return 0;
   }
   const { next } = insertedRow(
     await db.query<{ next: number }>(
@@ -171,6 +172,7 @@ export async function appendContextualUpdates(db: Queryable, scope: Conversation
       ),
     );
   }
+  return next;
 }
 
 export async function latestContextualUpdates(db: Queryable, scope: ConversationScope, conversationID: string): Promise<StoredContextualUpdate[]> {
@@ -265,8 +267,13 @@ export async function deleteConversation(db: Queryable, scope: ConversationScope
   return rowCount === 1;
 }
 
-export async function stampAccepted(db: Queryable, scope: ConversationScope, conversationID: string, title: Buffer): Promise<void> {
-  await db.query(`UPDATE conversations SET last_message_at = now(), title = $5 WHERE ${conversationInScope}`, [...scopeParameters(scope), conversationID, title]);
+export async function stampAccepted(db: Queryable, scope: ConversationScope, conversationID: string, title: Buffer): Promise<string> {
+  const stamped = await db.query<{ stamped: string }>(`UPDATE conversations SET last_message_at = now(), title = $5 WHERE ${conversationInScope} RETURNING last_message_at::text AS stamped`, [
+    ...scopeParameters(scope),
+    conversationID,
+    title,
+  ]);
+  return insertedRow(stamped).stamped;
 }
 
 export async function stampLastMessage(db: Queryable, scope: ConversationScope, conversationID: string): Promise<void> {

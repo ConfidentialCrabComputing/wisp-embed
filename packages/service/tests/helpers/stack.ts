@@ -145,6 +145,7 @@ export function rawFrames(body: string): RawFrame[] {
   return body
     .trim()
     .split("\n\n")
+    .filter((frame) => !frame.startsWith(":"))
     .map((frame) => {
       const [eventIDLine = "", dataLine = ""] = frame.split("\n");
       return { eventID: eventIDLine.slice("id: ".length), event: JSON.parse(dataLine.slice("data: ".length)) as RawFrame["event"] };

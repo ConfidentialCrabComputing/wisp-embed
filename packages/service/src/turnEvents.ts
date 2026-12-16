@@ -20,7 +20,8 @@ const encoder = new TextEncoder();
  * Answers with a server-sent event stream fed by produce, without ever making
  * produce wait for the browser: frames are queued in order, and a browser that
  * leaves or lets more than 1 MB pile up is detached. The Turn itself carries
- * on, so its outcome is stored whatever happens to the connection.
+ * on, so its outcome is stored whatever happens to the connection. A comment
+ * line goes out first, so the headers leave before the first event.
  */
 export function sseResponse(produce: (send: Send) => Promise<void>): Response {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>({}, new ByteLengthQueuingStrategy({ highWaterMark: maxQueuedBytes }));
@@ -44,6 +45,7 @@ export function sseResponse(produce: (send: Send) => Promise<void>): Response {
       detach();
     }
   };
+  void writer.write(encoder.encode(":\n\n")).catch(detach);
   void produce(send)
     .catch(() => undefined)
     .finally(() => {

@@ -31,7 +31,7 @@ The refused message is not stored and uses no tokens. The send resolves with `{ 
 | `scope` | Which limit | `retryAt` |
 |---|---|---|
 | `endUserDay` | Tokens per End User per day | The next UTC midnight |
-| `organizationMonth` | The Organization's monthly tokens | The start of the next UTC month |
+| `organizationMonth` | The Organization's monthly tokens, or its Wisp billing allowance | The start of the next UTC month, or when the allowance renews |
 | `usageGroupMonth` | The monthly tokens of the token's usage group | The start of the next UTC month |
 | `concurrentTurns` | Concurrent Turns per End User | Five seconds later |
 

@@ -1,0 +1,66 @@
+import type pg from "pg";
+import { entriesOf, lockConversation } from "./conversations.js";
+import type { StoredConversation } from "./conversations.js";
+import { insertedRow, inTransaction } from "./database.js";
+import type { ConversationScope } from "./entryCodec.js";
+import { releaseHold, utcBounds } from "./usageLedger.js";
+
+export interface Opening {
+  turnID: string;
+  kind: "message" | "results";
+  sequence: number;
+  inserted: boolean;
+  title: { before: Buffer; stamped: Buffer };
+  lastMessageAt: { before: string | null; stamped: string };
+  updates: { first: number; count: number };
+}
+
+const holdsNothingElse = `NOT EXISTS (SELECT 1 FROM conversation_entries e WHERE e.conversation_key = $1)
+  AND NOT EXISTS (SELECT 1 FROM conversation_documents d WHERE d.conversation_key = $1)
+  AND NOT EXISTS (SELECT 1 FROM contextual_updates u WHERE u.conversation_key = $1)`;
+
+/*
+ * Takes back, in one transaction under the Conversation's row lock, what
+ * admitting a message Turn stored, so the Turn ends as a limit that stored
+ * nothing: its hold, the documents it sent (ready again), its entry and its
+ * images, its Contextual Updates, then its title and last message time where
+ * nothing changed them since. A Conversation it inserted is deleted when it
+ * holds nothing else, or else left as a document upload leaves one: absent
+ * until a message is stored. A results Turn keeps its results, as at a
+ * limit. Undoing again, or a Turn whose entry is gone, changes nothing more.
+ * Returns when to retry, by the database clock the ledger uses: resetsAt
+ * when it is in the future, else the start of the next UTC month.
+ */
+export async function undoTurn(pool: pg.Pool, scope: ConversationScope, conversation: StoredConversation, opening: Opening, resetsAt: string | undefined): Promise<string> {
+  return inTransaction(pool, async (client): Promise<string> => {
+    const retryRow = await client.query<{ retry: Date }>(`SELECT CASE WHEN $1::timestamptz > now() THEN $1::timestamptz ELSE b.month_end END AS retry FROM (${utcBounds}) b`, [resetsAt ?? null]);
+    const retryAt = insertedRow(retryRow).retry.toISOString();
+    await releaseHold(client, opening.turnID);
+    const locked = await lockConversation(client, scope, conversation.conversationID);
+    if (opening.kind === "results" || locked?.conversationKey !== conversation.conversationKey) {
+      return retryAt;
+    }
+    const entry = (await entriesOf(client, scope, conversation.conversationID)).find((stored) => stored.sequence === opening.sequence);
+    if (entry?.turnID !== opening.turnID) {
+      return retryAt;
+    }
+    const key = conversation.conversationKey;
+    await client.query("UPDATE conversation_documents SET state = 'ready', sequence = NULL, position = NULL WHERE conversation_key = $1 AND sequence = $2", [key, opening.sequence]);
+    await client.query("DELETE FROM conversation_entries WHERE conversation_key = $1 AND sequence = $2", [key, opening.sequence]);
+    await client.query("DELETE FROM contextual_updates WHERE conversation_key = $1 AND sequence >= $2 AND sequence < $3", [key, opening.updates.first, opening.updates.first + opening.updates.count]);
+    if (opening.inserted) {
+      const deleted = await client.query(`DELETE FROM conversations WHERE conversation_key = $1 AND ${holdsNothingElse}`, [key]);
+      if (deleted.rowCount === 1) {
+        return retryAt;
+      }
+      await client.query("UPDATE conversations SET opened_by_upload = true WHERE conversation_key = $1", [key]);
+    }
+    await client.query(
+      `UPDATE conversations SET title = CASE WHEN title = $2 THEN $3 ELSE title END,
+              last_message_at = CASE WHEN last_message_at = $4::timestamptz THEN $5::timestamptz ELSE last_message_at END
+        WHERE conversation_key = $1`,
+      [key, opening.title.stamped, opening.title.before, opening.lastMessageAt.stamped, opening.lastMessageAt.before],
+    );
+    return retryAt;
+  });
+}

@@ -4,13 +4,13 @@ export const languages = ["en", "ru", "de", "fr", "es", "ja"] as const;
 export type Language = (typeof languages)[number];
 export type ClipLanguage = Language | "none";
 
-const characterLanguages: readonly ClipLanguage[] = ["ja"];
+const characterLanguages: readonly string[] = ["ja"];
 
-export function usesCharacters(language: ClipLanguage): boolean {
+export function usesCharacters(language: string): boolean {
   return characterLanguages.includes(language);
 }
 
-export function normalize(text: string, language: ClipLanguage): string {
+export function normalize(text: string, language: string): string {
   let locale = "en";
   if (language !== "none") {
     locale = language;
@@ -27,7 +27,7 @@ export function normalize(text: string, language: ClipLanguage): string {
   return folded.replace(/\s+/g, " ");
 }
 
-export function units(normalized: string, language: ClipLanguage): string[] {
+export function units(normalized: string, language: string): string[] {
   if (normalized === "") {
     return [];
   }

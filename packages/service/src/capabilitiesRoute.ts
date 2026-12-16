@@ -1,6 +1,7 @@
 import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
 import { documentMediaTypes } from "@usewisp/embed-protocol/documentKind";
 import { imageMediaTypes } from "@usewisp/embed-protocol/imageHeader";
+import { realtimeLanguages } from "@usewisp/embed-protocol/realtimeDictation";
 import { maxMessageBytes } from "@usewisp/embed-protocol/turn";
 import type { Hono } from "hono";
 import type pg from "pg";
@@ -15,7 +16,7 @@ const capabilitiesRoute = "/v1/assistants/:assistantID/capabilities";
 export function registerCapabilitiesRoute(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; catalogue: Catalogue }): void {
   const { catalogue } = dependencies;
   app.get(capabilitiesRoute, requireSessionToken(http, dependencies), (context) => {
-    const { model, limits, dictation } = context.get("admission").assistant.document;
+    const { model, limits, dictation, realtimeDictation } = context.get("admission").assistant.document;
     const readable = (catalogue.find(model) ?? catalogue.defaultModel).images;
     let maxImagesPerMessage = 0;
     if (readable) {
@@ -23,6 +24,10 @@ export function registerCapabilitiesRoute(app: Hono<Environment>, http: Http, de
     }
     const documents = { mediaTypes: [...documentMediaTypes], maxDocumentBytes: limits.documentBytes, maxDocumentsPerMessage: limits.documentsPerMessage };
     const body: Capabilities = { maxMessageBytes, images: { readable, mediaTypes: [...imageMediaTypes], maxImageBytes: limits.imageBytes, maxImagesPerMessage }, documents, dictation };
+    if (dictation && realtimeDictation) {
+      body.realtimeDictation = true;
+      body.realtimeLanguages = [...realtimeLanguages];
+    }
     return http.reply(context, 200, body);
   });
 }

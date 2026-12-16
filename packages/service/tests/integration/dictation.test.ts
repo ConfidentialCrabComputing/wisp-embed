@@ -103,8 +103,8 @@ describe("dictation end to end", () => {
   it("sends WebM and MP4 clips to the proxy unchanged under the configured model, returns the text and records the seconds", { timeout: 60_000 }, async () => {
     stack = await startStack();
     await withDictation(true);
-    expect(await dictate(webmClip)).toEqual({ kind: "text", text: "Create a payment link for Northwind Bakery." });
-    expect(await dictate(mp4Clip, ["audio/mp4"])).toEqual({ kind: "text", text: "Create a payment link for Northwind Bakery." });
+    expect(await dictate(webmClip)).toEqual({ kind: "text", text: "Create a payment link for Northwind Bakery.", confirmed: true });
+    expect(await dictate(mp4Clip, ["audio/mp4"])).toEqual({ kind: "text", text: "Create a payment link for Northwind Bakery.", confirmed: true });
     expect(stack.fake.transcriptions.map((input) => [input.model, input.mediaType, input.fields, Buffer.compare(input.bytes, Buffer.from(sent[input.mediaType] ?? new Uint8Array(0)))])).toEqual([
       ["whisper-large-v3", "audio/webm", ["model", "file"], 0],
       ["whisper-large-v3", "audio/mp4", ["model", "file"], 0],

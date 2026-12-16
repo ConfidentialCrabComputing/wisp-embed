@@ -121,7 +121,7 @@ Clip dictation, the default:
 - There is no fallback provider: when the provider is down, dictation fails and the End User types.
 - The transcript comes back to the page, not into the Conversation. It becomes Conversation content only when the End User sends it as a message. A model can invent text on silence or noise; showing the transcript before sending is the guard.
 
-Realtime dictation, when the Organization turns it on for an Assistant and the page gives a measured language (English, Russian, German, French, Spanish or Japanese):
+Realtime dictation, when the Organization turns it on for an Assistant and the page gives a measured language (English, Russian, German, French, Spanish or Japanese), enough room in the message and a browser that captures raw audio ([all the conditions](dictation.md#follow-the-text-live)):
 
 - The audio goes in 200 ms chunks, each an encrypted request to the Embed service, which streams them to wisp-proxy and on to Tinfoil. The text comes back while the End User speaks. Audio and text are never stored or logged; the ledger records only the seconds.
 - wisp-proxy verifies Tinfoil's router, not the model enclave behind it (see [Who processes a Conversation](#who-processes-a-conversation)).

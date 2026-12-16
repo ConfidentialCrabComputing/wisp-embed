@@ -43,7 +43,7 @@ export async function askOnce(assistantID: string, question: string, lookUpOrder
 | Call | What it does | In React |
 |---|---|---|
 | `createAssistantClient({ serviceURL, assistantID, getSessionToken })` | One client for one End User | `ConversationProvider` |
-| `client.startConversation({ contextualUpdates? })` | A new Conversation. It sends nothing | `startSession()` |
+| `client.startConversation({ contextualUpdates? })` | A new Conversation. It sends nothing | `startSession()`, or `startSideConversation()` for a [side Conversation](react.md#side-conversations) on the provider's client |
 | `client.openConversation(id)` | A stored Conversation | `startSession({ conversationID })` |
 | `conversation.sendMessage(text, { images?, documents?, onEvent?, signal? })` | Sends a message and resolves with the outcome. `onEvent` gets `text.delta` events while the answer streams | `sendUserMessage` |
 | `conversation.prepareDocument(file, name, signal?)` | Checks one document, uploads it before the message and resolves with a prepared document. See [Documents](documents.md) | `prepareDocument` |

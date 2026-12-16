@@ -256,6 +256,10 @@ export function createConversationController(): ConversationController {
       return guarded(() => conversation.readImage(sequence, position, target.abort.signal), target);
     },
     getID: () => session?.conversationID ?? "",
+    startSideConversation: async (options = {}) => {
+      const { on } = await attachedClient();
+      return on.startConversation({ contextualUpdates: options.contextualUpdates });
+    },
   };
   return {
     subscribe: (listener) => {

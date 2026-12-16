@@ -14,6 +14,7 @@ export interface ReactAppProps {
   getSessionToken: ClientOptions["getSessionToken"];
   handler: ToolHandler;
   onControls: (controls: ConversationControls) => void;
+  fetch?: typeof fetch;
 }
 
 function Card({ message }: { message: Message }) {
@@ -64,7 +65,7 @@ function Chat({ handler, onControls }: Pick<ReactAppProps, "handler" | "onContro
 
 export function ReactApp(props: ReactAppProps) {
   return (
-    <ConversationProvider serviceURL={props.serviceURL} assistantID={props.assistantID} getSessionToken={props.getSessionToken} verification="off">
+    <ConversationProvider serviceURL={props.serviceURL} assistantID={props.assistantID} getSessionToken={props.getSessionToken} fetch={props.fetch} verification="off">
       <Chat handler={props.handler} onControls={props.onControls} />
     </ConversationProvider>
   );

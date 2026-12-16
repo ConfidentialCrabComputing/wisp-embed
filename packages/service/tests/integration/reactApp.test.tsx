@@ -7,7 +7,7 @@ import { installFakeMicrophone } from "../../../sdk/tests/helpers/fakeMicrophone
 import type { FakeMicrophone } from "../../../sdk/tests/helpers/fakeMicrophone.js";
 import { call, testDocument } from "../helpers/api.js";
 import { ReactApp } from "../helpers/reactApp.js";
-import { startStack, tokenSource } from "../helpers/stack.js";
+import { modelRequests, startStack, tokenSource } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { clientTools, lastQuestion, textReply, toolCallReply, toolContents } from "../helpers/tools.js";
 import type { ChatRequest } from "../helpers/tools.js";
@@ -42,9 +42,10 @@ function scriptedModel(request: ChatRequest): ReturnType<typeof textReply> {
   return textReply(`Answer to ${lastQuestion(request)}`);
 }
 
-function renderApp() {
+function renderApp(fetcher?: typeof fetch) {
   return render(
     <ReactApp
+      fetch={fetcher}
       serviceURL={stack.service.url}
       assistantID={stack.assistant.assistantID}
       getSessionToken={tokenSource(stack.service.url, stack.key, stack.assistant.assistantID)}
@@ -131,5 +132,40 @@ describe("a React app on the hooks", () => {
     });
     await eventually(() => expect(cards()).toEqual(["createPaymentLink: ok", "createPaymentLink: interrupted"]));
     expect(called).toHaveLength(1);
+  });
+
+  it("reads a document in a side Conversation on the provider's channel, apart from the open session", { timeout: 60_000 }, async () => {
+    let handshakes = 0;
+    renderApp((input, init) => {
+      if (String(input).endsWith("/v1/handshake")) {
+        handshakes += 1;
+      }
+      return fetch(input, init);
+    });
+    await eventually(() => expect(controls).toBeDefined());
+    let mainID = "";
+    act(() => {
+      mainID = controls?.startSession() ?? "";
+    });
+    send("Hello");
+    await eventually(() => expect(texts()).toContain("Answer to Hello"));
+    const side = await act(async () => {
+      const opened = await controls?.startSideConversation();
+      if (!opened) {
+        throw new Error("no side Conversation");
+      }
+      return opened;
+    });
+    const invoice = await side.prepareDocument(new Blob(["Invoice 2026-118: 4 hours of design at 90 EUR"], { type: "text/plain" }), "invoice.txt");
+    expect(await side.sendMessage("Read the invoice", { documents: [invoice] })).toMatchObject({ status: "completed", text: expect.stringContaining("Invoice 2026-118") });
+    send("Next");
+    await eventually(() => expect(texts()).toContain("Answer to Next"));
+    const prompts = modelRequests(stack.fake).map((request) => request.body);
+    expect(prompts.filter((prompt) => prompt.includes("Invoice 2026-118"))).toHaveLength(1);
+    expect(prompts.at(-1)).not.toContain("Read the invoice");
+    expect(texts().some((text) => text?.includes("invoice"))).toBe(false);
+    expect(controls?.getID()).toBe(mainID);
+    expect(side.conversationID).not.toBe(mainID);
+    expect(handshakes).toBe(1);
   });
 });

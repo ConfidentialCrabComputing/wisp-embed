@@ -215,3 +215,20 @@ export function useAttachedDocuments() {
   };
   return { documents, attach, remove, send };
 }
+
+export function useSideReading() {
+  const { startSideConversation, deleteConversation } = useConversationControls();
+  return async (file: File): Promise<string> => {
+    const side = await startSideConversation();
+    const document = await side.prepareDocument(file, file.name);
+    try {
+      const outcome = await side.sendMessage("List the amounts in this document.", { documents: [document] });
+      if (outcome.status !== "completed") {
+        throw new Error(`The Turn ended ${outcome.status}`);
+      }
+      return outcome.text;
+    } finally {
+      await deleteConversation(side.conversationID);
+    }
+  };
+}

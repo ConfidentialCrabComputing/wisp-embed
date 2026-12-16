@@ -101,8 +101,42 @@ From `@usewisp/embed-react/useConversation`, inside the provider.
 | `readImage(sequence, position)` | Reads one stored image |
 | `endSession()` | Closes the open Conversation in the page. It stays stored |
 | `getID()` | The open Conversation's ID, or an empty string |
+| `startSideConversation({ contextualUpdates? })` | Starts another Conversation on the same connection and resolves with it. The open session, `messages` and the callbacks do not change. See [Side Conversations](#side-conversations) |
 
 Start a session before the first send: `sendUserMessage`, `sendContextualUpdate` and `prepareDocument` throw without one.
+
+## Side Conversations
+
+Use a side Conversation for work that the open Conversation must not carry, such as reading a long document once. `startSideConversation()` starts it on the provider's connection: there is no second client, so no second handshake and no second check of the service.
+
+It resolves with the [JavaScript SDK](javascript-sdk.md#the-client)'s `Conversation`: send with `sendMessage`, attach documents with `prepareDocument`. It waits for the provider's connection, and rejects with `aborted` after the provider unmounts.
+
+- Its messages and replies are not in `messages`, and its outcomes and failures do not call `onMessage` or `onError`.
+- `status` and `onStatusChange` follow the shared connection, so a side Turn that meets a [limit](usage-and-limits.md) or an unavailable service changes them too.
+- Its Turns count toward the End User's usage and concurrent-Turn limits like any other Turn.
+- It runs the provider's [Client Tools](client-tools.md). A handler cannot tell a side Turn from a Turn of the open Conversation.
+- When the provider opens a new connection (remount, or a different `serviceURL`, `assistantID` or `fetch`), the side Conversation stops: `sendMessage` resolves a failed outcome with `aborted`. Start a new one.
+
+The first upload or message stores the side Conversation like any other. Delete it when you no longer need it:
+
+```tsx
+export function useSideReading() {
+  const { startSideConversation, deleteConversation } = useConversationControls();
+  return async (file: File): Promise<string> => {
+    const side = await startSideConversation();
+    const document = await side.prepareDocument(file, file.name);
+    try {
+      const outcome = await side.sendMessage("List the amounts in this document.", { documents: [document] });
+      if (outcome.status !== "completed") {
+        throw new Error(`The Turn ended ${outcome.status}`);
+      }
+      return outcome.text;
+    } finally {
+      await deleteConversation(side.conversationID);
+    }
+  };
+}
+```
 
 ## Messages
 

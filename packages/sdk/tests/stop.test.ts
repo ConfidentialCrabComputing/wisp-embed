@@ -233,4 +233,50 @@ describe("stopping a reply", () => {
       },
     });
   });
+  it("sends no cancelled round when the cancel fails, and only stops waiting", async () => {
+    const { client, conversation, bodies } = scripted([
+      () => sse([started("t1"), toolCall, { kind: "turn.toolResultsRequired" }]),
+      async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        return new Response(JSON.stringify({ error: "notFound" }), { status: 404, headers: { "content-type": "application/json" } });
+      },
+    ]);
+    const running = gate();
+    client.registerTool("getBalance", (_args, { signal }) => {
+      running.open();
+      return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("stopped"))));
+    });
+    const sent = conversation.sendMessage("Balance?");
+    await running.opened;
+    expect(await conversation.stop()).toBe("local");
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted" });
+    expect(bodies.some((body) => body.includes("toolResults"))).toBe(false);
+  }, 10_000);
+
+  it("aborts the document upload of another send while a reply runs", async () => {
+    const uploading = gate();
+    const reached = gate();
+    const documentID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const { conversation } = scripted([
+      () => new Response(JSON.stringify({ error: "documentNotFound" }), { status: 404, headers: { "content-type": "application/json" } }),
+      async () => {
+        uploading.open();
+        await new Promise(() => undefined);
+        return json({});
+      },
+      () => heldStream([started("t1"), { kind: "text.delta", text: "Half" }], reached.opened, [cancelledFailure]),
+      () => json({ state: "cancelled" }),
+    ]);
+    const document = { conversationID: "c", file: new Blob(["notes"]), documentID, description: { documentID, name: "notes.txt", mediaType: "text/plain", byteLength: 5, characters: 5, readable: true }, sent: false };
+    const withDocument = conversation.sendMessage("Read this", { documents: [document] });
+    await uploading.opened;
+    const typing = gate();
+    const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && void typing.open() });
+    await typing.opened;
+    const stopping = conversation.stop();
+    expect(await withDocument).toEqual({ status: "failed", reason: "cancelled" });
+    reached.open();
+    expect(await stopping).toBe("cancelled");
+    expect(await sent).toMatchObject({ status: "failed", reason: "cancelled" });
+  });
 });

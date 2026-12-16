@@ -1,5 +1,5 @@
 import { maxContextualUpdatesPerRequest } from "@usewisp/embed-protocol/contextualUpdate";
-import type { TurnRequest } from "@usewisp/embed-protocol/turn";
+import type { TurnCancelResponse, TurnRequest } from "@usewisp/embed-protocol/turn";
 import { keptContextualUpdates } from "./contextualUpdates.js";
 import { heldDocuments } from "./messageDocuments.js";
 import type { HeldDocuments } from "./messageDocuments.js";
@@ -13,7 +13,9 @@ export interface Chain {
   round?: Round;
   local: AbortController;
   messageID?: string;
+  halt?: AbortController;
   stopped?: true;
+  confirmed?: Promise<TurnCancelResponse["state"] | undefined>;
   stopping?: Promise<StopResult>;
   outcome?: Promise<TurnOutcome>;
 }

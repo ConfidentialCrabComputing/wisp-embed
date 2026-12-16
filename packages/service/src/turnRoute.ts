@@ -133,17 +133,10 @@ export async function retrievedPassages(retriever: KnowledgeRetriever, admission
   }
 }
 
-function cancelledOutcome(content: EntryContent): EntryContent {
+function cancelledOutcome(failure: Extract<EntryContent, { kind: "turnFailed" }>): EntryContent {
   const outcome: Extract<EntryContent, { kind: "turnFailed" }> = { kind: "turnFailed", reason: "cancelled" };
-  let partialText = "";
-  if (content.kind === "assistantMessage" || content.kind === "toolCalls") {
-    partialText = content.text;
-  }
-  if (content.kind === "turnFailed") {
-    partialText = content.partialText ?? "";
-  }
-  if (partialText) {
-    outcome.partialText = partialText;
+  if (failure.partialText) {
+    outcome.partialText = failure.partialText;
   }
   return outcome;
 }
@@ -338,7 +331,7 @@ export function registerTurnRoute(
       let result = answer.result;
       let titleHold: number | undefined;
       const settlement = await runningTurns.exclusive(key, async () => {
-        if (cancelled.aborted) {
+        if (cancelled.aborted && result.content.kind === "turnFailed") {
           result = { content: cancelledOutcome(result.content) };
         }
         if (firstExchange && result.content.kind === "assistantMessage") {
@@ -347,7 +340,7 @@ export function registerTurnRoute(
         }
         const settle = () => settleTurn(pool, scope, conversation, turn, { outcome: result.content, usage, movedStart: movedStart(accepted, historyStart), titleHold });
         const stored = await withRetries(settle, settleAttempts, settleRetryMs);
-        note.decide(decisionOf(stored, cancelled.aborted));
+        note.decide(decisionOf(stored, result.content.kind === "turnFailed" && result.content.reason === "cancelled"));
         runningTurns.drop(key, note.noteID);
         return stored;
       });

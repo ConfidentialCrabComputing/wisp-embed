@@ -149,6 +149,9 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
       own(ended.turnID);
       recovered = ended.recovered;
       if (chain.stopped) {
+        if (!(await chain.confirmed)) {
+          return aborted;
+        }
         request = cancelledRound(ended.turnID, ended.calls.map((call) => ({ callID: call.callID, outcome: stoppedCallOutcome(call) })));
         continue;
       }
@@ -162,6 +165,9 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
       }
       request = { toolResults: { turnID: ended.turnID, results } };
       if (chain.stopped) {
+        if (!(await chain.confirmed)) {
+          return aborted;
+        }
         request = cancelledRound(ended.turnID, results);
       }
     }
@@ -256,10 +262,11 @@ export function createConversationHandle(context: ConversationContext, conversat
   const stopChain = async (chain: Chain): Promise<StopResult> => {
     chain.stopped = true;
     chain.round?.stop();
-    let confirmed: TurnCancelResponse["state"] | undefined = "notRunning";
+    chain.confirmed = Promise.resolve("notRunning");
     if (chain.messageID) {
-      confirmed = await cancel(chain.messageID);
+      chain.confirmed = cancel(chain.messageID);
     }
+    const confirmed = await chain.confirmed;
     if (!confirmed) {
       chain.local.abort();
       await chain.outcome;
@@ -330,6 +337,11 @@ export function createConversationHandle(context: ConversationContext, conversat
       state.stops += 1;
       const chain = state.chain;
       if (chain?.outcome) {
+        for (const halt of state.sending.values()) {
+          if (halt !== chain.halt) {
+            halt.abort();
+          }
+        }
         chain.stopping ??= stopChain(chain);
         return chain.stopping;
       }
@@ -391,7 +403,7 @@ export function createConversationHandle(context: ConversationContext, conversat
       const sending = sendWithDocuments(
         documentTarget,
         options.documents ?? [],
-        (documentIDs, accepted) => sendOnce(text, halting, documentIDs, accepted, stops),
+        (documentIDs, accepted) => sendOnce(text, halting, documentIDs, accepted, stops, halt),
         anySignal(transport.closing, halting.signal),
       ).then((outcome) => {
         if (halt.signal.aborted && outcome.status === "failed" && outcome.reason === "aborted") {
@@ -405,7 +417,7 @@ export function createConversationHandle(context: ConversationContext, conversat
     },
   };
 
-  function sendOnce(text: string, options: MessageOptions, documentIDs: string[], onStored: () => void, stops: number): Promise<TurnOutcome> {
+  function sendOnce(text: string, options: MessageOptions, documentIDs: string[], onStored: () => void, stops: number, halt: AbortController): Promise<TurnOutcome> {
     let request: TurnDraft;
     try {
       request = { message: { text: checkedText(text) }, contextualUpdates: checkedContextualUpdates(options.contextualUpdates) };
@@ -439,7 +451,10 @@ export function createConversationHandle(context: ConversationContext, conversat
       if (!ready || stopped.aborted) {
         return aborted;
       }
-      return inChain(state, ticket, (chain) => sendText(ready, options, chain, onStored));
+      return inChain(state, ticket, (chain) => {
+        chain.halt = halt;
+        return sendText(ready, options, chain, onStored);
+      });
     });
     if (!admitted) {
       supersede(active);

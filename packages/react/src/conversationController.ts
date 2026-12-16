@@ -125,8 +125,13 @@ export function createConversationController(): ConversationController {
     failed: (error) => setSessionError(describeFailure(error), error),
     running: (change) => host.running(change),
   });
-  const ended = () => {
-    closeSession(session);
+  const ended = (stopping?: Promise<unknown>) => {
+    const closing = session;
+    if (stopping) {
+      void stopping.then(() => closeSession(closing));
+    } else {
+      closeSession(closing);
+    }
     session = undefined;
     loading = false;
     running = 0;
@@ -183,21 +188,23 @@ export function createConversationController(): ConversationController {
     show: (value) => show({ capabilities: value }),
   });
   let leaving: Promise<unknown> | undefined;
-  const stopRunning = (cancelRunning: boolean | undefined) => {
-    if (cancelRunning && session?.conversation && running > 0) {
-      const stopping = session.conversation.stop().catch(() => undefined);
-      leaving = stopping;
-      void stopping.then(() => {
-        if (leaving === stopping) {
-          leaving = undefined;
-        }
-      });
+  const stopRunning = (cancelRunning: boolean | undefined): Promise<unknown> | undefined => {
+    if (!cancelRunning || !session?.conversation) {
+      return undefined;
     }
+    const stopping = session.conversation.stop().catch(() => undefined);
+    const barrier = Promise.all([leaving, stopping]);
+    leaving = barrier;
+    void barrier.then(() => {
+      if (leaving === barrier) {
+        leaving = undefined;
+      }
+    });
+    return stopping;
   };
   const controls: ConversationControls = {
     startSession: (options = {}) => {
-      stopRunning(options.cancelRunning);
-      ended();
+      ended(stopRunning(options.cancelRunning));
       let conversationID: string = crypto.randomUUID();
       let kind: SessionKind = "started";
       if (options.conversationID !== undefined) {
@@ -215,8 +222,7 @@ export function createConversationController(): ConversationController {
       return conversationID;
     },
     endSession: (options = {}) => {
-      stopRunning(options.cancelRunning);
-      ended();
+      ended(stopRunning(options.cancelRunning));
       show({ conversationID: undefined, messages: [], reply: "", isReplying: false });
     },
     stop: async () => {

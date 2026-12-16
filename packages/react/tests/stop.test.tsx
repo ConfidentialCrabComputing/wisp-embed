@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { json, record, sse, started } from "../../sdk/tests/helpers/scripted.js";
 import { useConversation } from "../src/useConversation.js";
+import { useConversationClientTool } from "../src/useConversationClientTool.js";
 import { fakeService, frames, gate, heldStream, providerFor } from "./helpers.js";
 
 const cancelPath = /\/turns\/cancel$/;
@@ -66,7 +67,7 @@ describe("stopping a reply", () => {
     const service = fakeService();
     service.cancellation = true;
     const confirmed = gate();
-    service.turns.push(() => heldStream(frames([started("t1"), { kind: "text.delta", text: "Old" }, { kind: "turn.completed" }]), new Promise(() => undefined), 2));
+    service.turns.push(() => heldStream(frames([started("t1"), { kind: "text.delta", text: "Old" }, { kind: "turn.failed", failure: { reason: "cancelled" } }]), confirmed.opened, 2));
     service.others.push(async () => {
       await confirmed.opened;
       return json({ state: "cancelled" });
@@ -99,7 +100,7 @@ describe("stopping a reply", () => {
     const service = fakeService();
     service.cancellation = true;
     const confirmed = gate();
-    service.turns.push(() => heldStream(frames([started("t1"), { kind: "text.delta", text: "Old" }, { kind: "turn.completed" }]), new Promise(() => undefined), 2));
+    service.turns.push(() => heldStream(frames([started("t1"), { kind: "text.delta", text: "Old" }, { kind: "turn.failed", failure: { reason: "cancelled" } }]), confirmed.opened, 2));
     service.others.push(async () => {
       await confirmed.opened;
       return json({ state: "cancelled" });
@@ -129,4 +130,55 @@ describe("stopping a reply", () => {
     expect(await next).toEqual({ status: "completed", text: "New" });
     expect(service.messageIDs).toHaveLength(2);
   });
+  it("cancels the Turn a reopened Conversation runs when it is left during its first read", async () => {
+    const service = fakeService();
+    service.cancellation = true;
+    const running = "6f1c2f9e-2a4b-4c1d-9e8f-0a1b2c3d4e5f";
+    const loaded = gate();
+    service.reads.push(async () => {
+      await loaded.opened;
+      return json(record([], running));
+    });
+    service.reads.push(() => json(record([], running)));
+    service.others.push(() => json({ state: "cancelled" }));
+    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
+    act(() => {
+      result.current.startSession({ conversationID: "0f8fad5b-d9cb-469f-a165-70867728950e" });
+    });
+    await waitFor(() => expect(service.requests.some((request) => request.method === "GET" && request.path.includes("0f8fad5b"))).toBe(true));
+    act(() => {
+      result.current.startSession({ cancelRunning: true });
+    });
+    await waitFor(() => expect(service.requests.some((request) => cancelPath.test(request.path) && JSON.parse(request.body).messageID === running)).toBe(true));
+    loaded.open();
+  });
+  it("closes a Client Tool round as cancelled when the End User switches Conversation during it", async () => {
+    const service = fakeService();
+    service.cancellation = true;
+    service.turns.push(() => sse([started("t1"), { kind: "tool.call", callID: "c1", name: "getBalance", arguments: {} }, { kind: "turn.toolResultsRequired" }]));
+    service.others.push(() => json({ state: "finished" }));
+    service.turns.push(() => sse([started("t2"), { kind: "turn.failed", failure: { reason: "cancelled" } }]));
+    const running = gate();
+    const { result } = renderHook(
+      () => {
+        useConversationClientTool("getBalance", () => {
+          running.open();
+          return new Promise(() => undefined);
+        });
+        return useConversation();
+      },
+      { wrapper: providerFor(service) },
+    );
+    act(() => {
+      result.current.startSession();
+    });
+    act(() => {
+      void result.current.sendUserMessage("Balance?");
+    });
+    await running.opened;
+    act(() => {
+      result.current.startSession({ cancelRunning: true });
+    });
+    await waitFor(() => expect(service.requests.some((request) => request.body.includes('"cancelled":true'))).toBe(true), { timeout: 5_000 });
+  }, 10_000);
 });

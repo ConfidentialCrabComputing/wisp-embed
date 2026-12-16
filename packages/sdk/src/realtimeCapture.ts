@@ -52,19 +52,26 @@ export function realtimeStartOf(capabilities: Capabilities, options: DictationSt
  * Asks the service to accept a realtime dictation with its idempotent start,
  * sent again when its answer is lost. It gives up 3 seconds after the first
  * start left on a ready channel, or 5 seconds after capture started, the
- * channel's handshake included, whichever comes first. The answer is the
- * acceptance ID, or undefined on a refusal, a failure or a deadline.
+ * channel's handshake included, whichever comes first. The clock decides
+ * too, before each try and once the answer is read, so an answer that comes
+ * after the deadline is not taken even when the timers fire late. The answer
+ * is the acceptance ID, or undefined on a refusal, a failure or a deadline.
  */
 async function requestAcceptance(target: RealtimeTarget, start: DictationStart, captureStartedAt: number, signal: AbortSignal): Promise<string | undefined> {
   const expired = new AbortController();
-  const captureTimer = setTimeout(() => expired.abort(), Math.max(0, captureStartedAt + captureWaitMs - Date.now()));
+  let deadline = captureStartedAt + captureWaitMs;
+  const captureTimer = setTimeout(() => expired.abort(), Math.max(0, deadline - Date.now()));
   let sentTimer: ReturnType<typeof setTimeout> | undefined;
   const onSent = () => {
-    sentTimer ??= setTimeout(() => expired.abort(), startWaitMs);
+    if (sentTimer === undefined) {
+      deadline = Math.min(deadline, Date.now() + startWaitMs);
+      sentTimer = setTimeout(() => expired.abort(), startWaitMs);
+    }
   };
   const stop = AbortSignal.any([signal, expired.signal]);
+  const late = () => stop.aborted || Date.now() >= deadline;
   try {
-    while (!stop.aborted) {
+    while (!late()) {
       const answer = await target.transport.send(realtimeDictationPath(target.assistantID, target.dictationID), { method: "PUT", body: JSON.stringify(start), signal: stop, observeStatus: false, onSent });
       if (isResponse(answer)) {
         if (answer.status !== 200) {
@@ -72,6 +79,9 @@ async function requestAcceptance(target: RealtimeTarget, start: DictationStart, 
           return undefined;
         }
         const body: unknown = await answer.json().catch(() => undefined);
+        if (late()) {
+          return undefined;
+        }
         return realtimeAcceptanceSchema.safeParse(body).data?.acceptanceID;
       }
       if (answer.failure !== "responseLost" && answer.failure !== "streamBroken") {

@@ -55,9 +55,10 @@ export function pcmCaptureSupported(): boolean {
  * the microphone, takes every frame the worklet still holds, and hands over
  * the last chunk padded with silence, or one chunk of silence when nothing
  * was captured. It resolves with true when the worklet confirmed that it
- * handed over every frame within 500 ms, and with false otherwise; frames
- * that come later are dropped. release() drops everything. Both stop the
- * stream's tracks and close the AudioContext. A setup that fails, an
+ * handed over every frame within 500 ms and the AudioContext never stopped
+ * running during capture, and with false otherwise; frames that come later
+ * are dropped. release() drops everything. Both stop the stream's tracks and
+ * close the AudioContext. A setup that fails, an
  * AudioContext that does not run within a second included, closes the
  * AudioContext and leaves the tracks to the caller. An abort of the signal during setup closes the
  * AudioContext at once, and the setup then fails.
@@ -97,6 +98,7 @@ export async function startPcmCapture(stream: MediaStream, onChunk: (bytes: Uint
   const resample = createResampler(audio.sampleRate);
   const chunker = createChunker();
   let ended = false;
+  let interrupted = false;
   let level = 0;
   let chunks = 0;
   let flushed: (() => void) | undefined;
@@ -105,9 +107,15 @@ export async function startPcmCapture(stream: MediaStream, onChunk: (bytes: Uint
     chunks += 1;
     onChunk(bytes, startedAt + chunks * chunkMs);
   };
+  const noteInterruption = () => {
+    if (audio.state !== "running") {
+      interrupted = true;
+    }
+  };
   const end = () => {
     ended = true;
     flushed = undefined;
+    audio.removeEventListener("statechange", noteInterruption);
     source.disconnect();
     for (const track of stream.getTracks()) {
       track.stop();
@@ -153,8 +161,9 @@ export async function startPcmCapture(stream: MediaStream, onChunk: (bytes: Uint
     } else if (chunks === 0) {
       emit(new Uint8Array(chunkBytes));
     }
-    return complete;
+    return complete && !interrupted;
   };
+  audio.addEventListener("statechange", noteInterruption);
   source.connect(node);
   return {
     level: () => level,

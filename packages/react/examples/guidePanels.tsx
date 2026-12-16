@@ -219,6 +219,7 @@ export function useAttachedDocuments() {
 }
 
 const encoder = new TextEncoder();
+const segmenter = new Intl.Segmenter();
 
 function byteLength(text: string): number {
   return encoder.encode(text).length;
@@ -231,12 +232,12 @@ function roomFor(typed: string): number {
 function fitText(text: string, roomBytes: number): string {
   let fitted = "";
   let used = 0;
-  for (const character of text) {
-    used += byteLength(character);
+  for (const { segment } of segmenter.segment(text)) {
+    used += byteLength(segment);
     if (used > roomBytes) {
       break;
     }
-    fitted += character;
+    fitted += segment;
   }
   return fitted;
 }
@@ -323,7 +324,7 @@ export function DictationComposer(props: { language: string; send: (text: string
           Part of the dictation may be missing. Check the text, then edit it or <button type="button" onClick={() => setReviewed(true)}>confirm it</button>.
         </p>
       )}
-      <button type="button" onClick={toggle} disabled={dictation.status === "starting" || dictation.status === "transcribing"}>
+      <button type="button" onClick={toggle} disabled={sending || dictation.status === "starting" || dictation.status === "transcribing"}>
         {microphone}
       </button>
       <button type="submit" disabled={active || sending || !reviewed || typed === ""}>

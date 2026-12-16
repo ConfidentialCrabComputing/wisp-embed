@@ -1,5 +1,5 @@
 ---
-description: "Let users speak instead of type: turn dictation on, record a clip or follow the text live with useDictation, and handle each refusal."
+description: "Let End Users speak instead of type: turn dictation on, record a clip or follow the text live with useDictation, and handle each refusal."
 sidebar_label: "Dictation"
 ---
 
@@ -60,6 +60,7 @@ The component imports `useLayoutEffect`, `useRef` and `useState` from `react`, `
 
 ```tsx
 const encoder = new TextEncoder();
+const segmenter = new Intl.Segmenter();
 
 function byteLength(text: string): number {
   return encoder.encode(text).length;
@@ -72,12 +73,12 @@ function roomFor(typed: string): number {
 function fitText(text: string, roomBytes: number): string {
   let fitted = "";
   let used = 0;
-  for (const character of text) {
-    used += byteLength(character);
+  for (const { segment } of segmenter.segment(text)) {
+    used += byteLength(segment);
     if (used > roomBytes) {
       break;
     }
-    fitted += character;
+    fitted += segment;
   }
   return fitted;
 }
@@ -164,7 +165,7 @@ export function DictationComposer(props: { language: string; send: (text: string
           Part of the dictation may be missing. Check the text, then edit it or <button type="button" onClick={() => setReviewed(true)}>confirm it</button>.
         </p>
       )}
-      <button type="button" onClick={toggle} disabled={dictation.status === "starting" || dictation.status === "transcribing"}>
+      <button type="button" onClick={toggle} disabled={sending || dictation.status === "starting" || dictation.status === "transcribing"}>
         {microphone}
       </button>
       <button type="submit" disabled={active || sending || !reviewed || typed === ""}>
@@ -194,9 +195,9 @@ When the service has no room for another realtime dictation, when its provider i
 
 ### Capacity
 
-Live realtime dictations and their kept texts get a quarter of the service's memory, and one Organization at most an eighth of that quarter. Each counts 1.7 MB at the largest room. These are ceilings, not measured concurrency: other limits of the service can bind first.
+Live realtime dictations and their kept texts get a quarter of the service's memory: the memory limit of its container when one is set, else the memory of the machine. One Organization gets at most an eighth of that quarter. Each counts 1.7 MB at the largest room. These are ceilings, not measured concurrency: other limits of the service can bind first.
 
-| Machine memory | Live realtime dictations | Of one Organization |
+| Memory | Live realtime dictations | Of one Organization |
 |---|---|---|
 | 4 GiB | 631 | 78 |
 | 8 GiB | 1,263 | 157 |

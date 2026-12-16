@@ -152,4 +152,33 @@ describe("the DictationComposer of the dictation guide", () => {
     await dictate();
     expect([input.value === full, screen.getByText(/Part of the dictation may be missing/) !== null]).toEqual([true, true]);
   });
+
+  it("turns Dictate off while a message is being sent", async () => {
+    let delivered: () => void = () => undefined;
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<DictationComposer language="fr" send={() => new Promise<void>((resolve) => (delivered = resolve))} />, { wrapper: providerFor(realtimeService()) });
+    const dictateButton = screen.getByRole("button", { name: "Dictate" }) as HTMLButtonElement;
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Bonjour" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    });
+    expect(dictateButton.disabled).toBe(true);
+    await act(async () => {
+      delivered();
+    });
+    expect([dictateButton.disabled, (screen.getByRole("textbox") as HTMLTextAreaElement).value]).toEqual([false, ""]);
+  });
+
+  it("cuts a clip transcript between graphemes, never inside one", async () => {
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    const service = realtimeService();
+    service.others.push(() => Response.json({ text: family.repeat(2) }));
+    microphone = installFakeMicrophone({ bytes: new Uint8Array([1, 2, 3]) });
+    render(<Page shown language="en" sent={[]} />, { wrapper: providerFor(service) });
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    const typed = "a".repeat(maxMessageBytes - 29);
+    fireEvent.change(input, { target: { value: typed } });
+    await dictate();
+    expect(input.value === `${typed} ${family}`).toBe(true);
+  });
 });

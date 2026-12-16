@@ -50,15 +50,15 @@ const deadlinePassed: Answer = { result: { content: { kind: "turnFailed", reason
 
 /*
  * Answers how many calls one round may hold for the client that sent the
- * Turn: 64 when it declares at least 64 in the header, as an SDK that runs at
- * most five handlers at once does, and 16 otherwise, for an older SDK that
- * runs every handler of a round at once.
+ * Turn: the integer it declares in the header, at most 64, as an SDK that runs
+ * at most five handlers at once declares 64, and 16 when it declares nothing
+ * or less, as an older SDK that runs every handler of a round at once.
  */
 function callsPerRound(declared: string | undefined): number {
-  if (declared === undefined || !/^[0-9]+$/.test(declared) || Number(declared) < maxCallsPerRound) {
+  if (declared === undefined || !/^[0-9]+$/.test(declared) || Number(declared) < legacyCallsPerRound) {
     return legacyCallsPerRound;
   }
-  return maxCallsPerRound;
+  return Math.min(Number(declared), maxCallsPerRound);
 }
 
 function turnBodyBytes(limits: AssistantLimits): number {

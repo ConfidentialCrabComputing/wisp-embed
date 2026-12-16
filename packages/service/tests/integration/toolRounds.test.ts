@@ -255,19 +255,38 @@ describe("the model's tool calls", () => {
     expect(entries.some((entry) => entry.kind === "toolCalls")).toBe(false);
   });
 
-  it("hold at most 16 calls for a client that does not declare 64, as an older SDK that runs every handler at once", async () => {
-    const calls = Array.from({ length: 17 }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: ['{"currency":"EUR"}'] }));
-    stack.fake.set({ responder: () => toolCallReply(calls) });
-    const kinds = async (headers: Record<string, string>, createsConversation?: true) => {
+  it("hold the declared number of calls, at most 64, and 16 for a client that declares nothing, as an older SDK that runs every handler at once", async () => {
+    let count = 17;
+    const callIDs = () => Array.from({ length: count }, (_, index) => `c${index}`);
+    stack.fake.set({
+      responder: (request) => {
+        if (request.messages.at(-1)?.role === "tool") {
+          return textReply("Done");
+        }
+        return toolCallReply(callIDs().map((callID) => ({ callID, name: "getBalance", parts: ['{"currency":"EUR"}'] })));
+      },
+    });
+    const kinds = async (calls: number, headers: Record<string, string>, createsConversation?: true) => {
+      count = calls;
       const response = await postTurn(stack.service.url, path(), JSON.stringify({ message: { text: "Many" }, createsConversation }), await stack.token(), headers);
-      return rawFrames(await response.text()).map((frame) => frame.event.kind);
+      const frames = rawFrames(await response.text());
+      const ended = frames.at(-1)?.event.kind;
+      if (ended === "turn.toolResultsRequired") {
+        const turnID = (frames[0]?.event as unknown as { turnID: string }).turnID;
+        expect((await post(results(turnID, callIDs()))).frames.at(-1)?.event.kind).toBe("turn.completed");
+      }
+      return [frames.filter((frame) => frame.event.kind === "tool.call").length, ended];
     };
-    const refused = ["turn.started", "turn.failed"];
-    expect(await kinds({}, true)).toEqual(refused);
-    for (const declared of ["16", "63", "64junk", "64, 64", "-64", "6.4e1"]) {
-      expect([declared, await kinds({ "x-wisp-max-calls-per-round": declared })]).toEqual([declared, refused]);
+    const refused = [0, "turn.failed"];
+    expect(await kinds(17, {}, true)).toEqual(refused);
+    for (const declared of ["15", "64junk", "64, 64", "-64", "6.4e1"]) {
+      expect([declared, await kinds(17, { "x-wisp-max-calls-per-round": declared })]).toEqual([declared, refused]);
     }
-    expect(await kinds({ "x-wisp-max-calls-per-round": "1000000" })).toEqual(["turn.started", ...calls.map(() => "tool.call"), "turn.toolResultsRequired"]);
+    expect(await kinds(16, { "x-wisp-max-calls-per-round": "15" })).toEqual([16, "turn.toolResultsRequired"]);
+    expect(await kinds(33, { "x-wisp-max-calls-per-round": "32" })).toEqual(refused);
+    expect(await kinds(32, { "x-wisp-max-calls-per-round": "32" })).toEqual([32, "turn.toolResultsRequired"]);
+    expect(await kinds(65, { "x-wisp-max-calls-per-round": "1000000" })).toEqual(refused);
+    expect(await kinds(64, { "x-wisp-max-calls-per-round": "1000000" })).toEqual([64, "turn.toolResultsRequired"]);
   });
 
   it("store 64 results that do not fit the model's context, and fail the Turn contextTooLong without calling the model again", async () => {

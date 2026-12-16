@@ -14,7 +14,7 @@ export interface UsageMeter {
   providerID?: string;
   requestedAt?: number;
   firstTokenAt?: number;
-  endedAt?: number;
+  lastTokenAt?: number;
 }
 
 type MeteredUsage = Pick<UsageRecord, "inputTokens" | "cachedInputTokens" | "outputTokens" | "estimated">;

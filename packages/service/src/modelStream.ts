@@ -32,13 +32,15 @@ const maxAnswerBytes = 1024 * 1024;
 
 const metadataSchema = z.looseObject({ resolved_provider: z.string(), resolved_model: z.string() });
 
+const deltaSchema = z.looseObject({ content: z.string().nullish(), tool_calls: z.array(toolCallDeltaSchema).nullish() });
+
 const chunkSchema = z.looseObject({
   error: z.never().optional(),
   usage: z.unknown().optional(),
   choices: z
     .array(
       z.looseObject({
-        delta: z.looseObject({ content: z.string().nullish(), tool_calls: z.array(toolCallDeltaSchema).nullish() }).nullish(),
+        delta: deltaSchema.nullish(),
         finish_reason: z.string().nullish(),
       }),
     )
@@ -51,6 +53,14 @@ function parseJSON(text: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+function carriesOutput(delta: z.infer<typeof deltaSchema> | null | undefined): boolean {
+  if (!delta) {
+    return false;
+  }
+  const reasoning = [delta.reasoning_content, delta.reasoning].some((value) => typeof value === "string" && value !== "");
+  return Boolean(delta.content) || (delta.tool_calls?.length ?? 0) > 0 || reasoning;
 }
 
 function isEventStream(response: Response): boolean {
@@ -169,10 +179,13 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
   };
   try {
     restartStallTimer();
-    meter.requestedAt = performance.now();
     let opened: OpenedStream;
+    const onAttempt = () => {
+      meter.requestedAt = performance.now();
+      restartStallTimer();
+    };
     try {
-      opened = await openStream(call, request, controller.signal, restartStallTimer);
+      opened = await openStream(call, request, controller.signal, onAttempt);
     } catch (error) {
       throw attributeFailure(error as TurnFailure);
     }
@@ -202,7 +215,6 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
         }
         if (event.data === "[DONE]") {
           doneSeen = true;
-          meter.endedAt = performance.now();
           continue;
         }
         const chunk = chunkSchema.safeParse(parseJSON(event.data));
@@ -212,8 +224,9 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
         meter.reported = reportedUsage(chunk.data.usage) ?? meter.reported;
         const choice = chunk.data.choices?.[0];
         const text = choice?.delta?.content ?? "";
-        if (meter.firstTokenAt === undefined && (text !== "" || (choice?.delta?.tool_calls?.length ?? 0) > 0)) {
-          meter.firstTokenAt = performance.now();
+        if (carriesOutput(choice?.delta)) {
+          meter.lastTokenAt = performance.now();
+          meter.firstTokenAt ??= meter.lastTokenAt;
         }
         answerBytes += Buffer.byteLength(text, "utf8") + drafts.add(choice?.delta?.tool_calls ?? []);
         meter.outputBytes = answerBytes;

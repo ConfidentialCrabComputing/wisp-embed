@@ -13,6 +13,7 @@ import { memberAuthConfig } from "../helpers/memberTokens.js";
 import { createConversationFor, linkClerkOrganization, modelRequests, postTurn, rawFrames, rootKey, serviceConfig, startStack, startTestService, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { serviceFetch } from "../helpers/sealed.js";
+import { textReply } from "../helpers/tools.js";
 
 let stack: Stack | undefined;
 
@@ -107,6 +108,15 @@ describe("a Turn from the SDK through the service to the model", () => {
     expect(result).toMatchObject({ status: "failed", reason });
     const terminals = events.filter((event) => event.kind === "turn.completed" || event.kind === "turn.failed");
     expect(terminals).toEqual([{ seq: events.length, kind: "turn.failed", failure: { reason } }]);
+  });
+
+  it("starts the first token at the first reasoning delta, so the speed covers the reasoning tokens the provider counts", async () => {
+    stack = await startStack();
+    const reasoning = (text: string) => ({ data: { choices: [{ index: 0, delta: { reasoning_content: text }, finish_reason: null }] } });
+    stack.fake.set({ frameDelayMs: 150, responder: () => [reasoning("Let me"), reasoning(" think."), ...textReply("Hi")] });
+    const { events, outcome } = await send("Hi");
+    expect(outcome).toEqual({ status: "completed", text: "Hi" });
+    expect(events.at(-1)).toMatchObject({ kind: "turn.completed", timings: { providerID: "fake-a", outputTokensPerSecond: expect.any(Number) } });
   });
 
   it.each<Scenario>(["dropAfterDone", "holdAfterDone"])("completes a reply whose stream breaks or lingers after [DONE] (%s)", async (scenario) => {

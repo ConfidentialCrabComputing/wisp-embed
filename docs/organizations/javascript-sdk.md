@@ -81,7 +81,7 @@ The React package keeps the list of messages, the streaming reply and the status
 - Create a new client when the signed-in user changes, and close the old one.
 - Send one message at a time per Conversation. A second one waits for the first answer.
 
-The outcomes, the failure reasons and the statuses are the same as in [Statuses and errors](statuses-and-errors.md).
+The outcomes, the failure reasons and the statuses are the same as in [Statuses and errors](statuses-and-errors.md). The connection status of the client is `ok`, `limit`, `unavailable` or `attestationFailed`.
 
 ## Timings of a Turn
 
@@ -90,8 +90,8 @@ When a model call answered the Turn, its `turn.completed` event, and the `turn.t
 | Field | Meaning |
 | --- | --- |
 | `providerID` | The provider that answered, for example `tinfoil`. |
-| `waitMs` | The time from the service accepting the Turn to the model request that answered. It includes the Knowledge Base search and a request sent again after a context overflow. |
-| `firstTokenMs` | The time from that model request to the first text or tool call. Absent when the answer has neither. |
-| `outputTokensPerSecond` | The output tokens that the provider reported, divided by the time from the first token to the end of the answer. Absent when that time is under 100 ms, for example when a tool call arrives in one piece. |
+| `waitMs` | The time from the service admitting the Turn to the request sent to the provider that answered. It includes storing the message, the Knowledge Base search, a provider that failed before it, and a first request that the provider refused as too long. |
+| `firstTokenMs` | The time from that request to the first reasoning, text or tool call. Absent when the answer has none of them. |
+| `outputTokensPerSecond` | The output tokens that the provider reported, divided by the time from the first token to the last one. Absent when that time is under 100 ms, for example when a tool call arrives in one piece. |
 
-The service does not store these values or write them to its logs. A failed Turn has no `timings`. An older service sends none. The connection status of the client is `ok`, `limit`, `unavailable` or `attestationFailed`.
+The service does not store these values or write them to its logs. A failed Turn has no `timings`. An older service sends none.

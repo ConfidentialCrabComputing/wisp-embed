@@ -164,7 +164,9 @@ export function AssistantPanel({ verified, onClose }: { verified: boolean; onClo
   };
 
   const open = (target: string) => {
-    startSession({ conversationID: target, cancelRunning: true });
+    if (target !== conversationID) {
+      startSession({ conversationID: target, cancelRunning: true });
+    }
     setView("chat");
   };
 

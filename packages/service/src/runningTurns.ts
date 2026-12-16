@@ -168,14 +168,14 @@ export function createRunningTurns(): RunningTurns {
       forbiddenByEndUser.delete(endUser);
       held.until = now + forbiddenMs;
       forbiddenByEndUser.set(endUser, held);
-      for (const [entry, until] of held.messageIDs) {
+      const entry = `${key}/${messageID}`;
+      held.messageIDs.delete(entry);
+      for (const [oldest, until] of held.messageIDs) {
         if (until > now && held.messageIDs.size < maxForbiddenPerEndUser) {
           break;
         }
-        held.messageIDs.delete(entry);
+        held.messageIDs.delete(oldest);
       }
-      const entry = `${key}/${messageID}`;
-      held.messageIDs.delete(entry);
       held.messageIDs.set(entry, held.until);
     },
     forbidden: (key, messageID) => (forbiddenByEndUser.get(endUserOfKey(key))?.messageIDs.get(`${key}/${messageID}`) ?? 0) > performance.now(),

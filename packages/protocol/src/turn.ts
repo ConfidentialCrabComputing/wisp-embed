@@ -150,6 +150,6 @@ export type TurnCancelRequest = z.infer<typeof turnCancelRequestSchema>;
 
 export const turnCancelStates = ["cancelled", "finished", "notRunning"] as const;
 
-export const turnCancelResponseSchema = z.object({ state: z.enum(turnCancelStates) });
+export const turnCancelResponseSchema = z.object({ state: z.enum(turnCancelStates).catch("finished") });
 
 export type TurnCancelResponse = z.infer<typeof turnCancelResponseSchema>;

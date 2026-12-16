@@ -131,6 +131,7 @@ export function createSessionLoader(host: LoaderHost): { openOn: (on: AssistantC
     }
   };
   const refresh = async (target: Session, on: AssistantClient, conversation: Conversation) => {
+    await target.barrier;
     const revision = target.revision;
     let waitMs = pollMs;
     while (host.current(target, on)) {

@@ -95,6 +95,16 @@ describe("the running Turns of an instance", () => {
     expect([running.forbidden(key, "m0"), running.forbidden(key, "m1"), running.forbidden(key, "last")]).toEqual([true, false, true]);
   });
 
+  it("keeps the oldest forbidden message id when a forbidden one comes again on a full End User", () => {
+    const running = createRunningTurns();
+    const key = runningKey(scope("u"), "c");
+    for (let index = 0; index < 100; index += 1) {
+      running.forbid(key, `n${index}`);
+    }
+    running.forbid(key, "n50");
+    expect([running.forbidden(key, "n0"), running.forbidden(key, "n50")]).toEqual([true, true]);
+  });
+
   it("forgets the forbidden message ids of an End User 15 minutes after the last one", () => {
     vi.useFakeTimers();
     try {

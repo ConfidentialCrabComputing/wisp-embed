@@ -199,4 +199,32 @@ describe("stopping a reply", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(service.requests.slice(before).filter((request) => request.method === "POST" || request.path.includes("/conversations/"))).toEqual([]);
   });
+  it("reads a reopened Conversation only once the reply it switched from is cancelled", async () => {
+    const service = fakeService();
+    service.cancellation = true;
+    const confirmed = gate();
+    service.turns.push(() => heldStream(frames([started("t1"), { kind: "text.delta", text: "Old" }, { kind: "turn.failed", failure: { reason: "cancelled" } }]), confirmed.opened, 2));
+    service.others.push(async () => {
+      await confirmed.opened;
+      return json({ state: "cancelled" });
+    });
+    service.reads.push(() => json(record([])));
+    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
+    act(() => {
+      result.current.startSession();
+    });
+    act(() => {
+      void result.current.sendUserMessage("Old");
+    });
+    await waitFor(() => expect(result.current.reply).toBe("Old"));
+    act(() => {
+      result.current.startSession({ conversationID: "0f8fad5b-d9cb-469f-a165-70867728950e", cancelRunning: true });
+    });
+    const reopened = () => service.requests.some((request) => request.method === "GET" && request.path.includes("0f8fad5b"));
+    await waitFor(() => expect(service.requests.some((request) => cancelPath.test(request.path))).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(reopened()).toBe(false);
+    confirmed.open();
+    await waitFor(() => expect(reopened()).toBe(true));
+  });
 });

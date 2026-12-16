@@ -81,6 +81,12 @@ describe("a proposed Assistant document", () => {
     });
   });
 
+  it("keeps realtime dictation through a change, and drops it when the change turns dictation off", () => {
+    const realtime = { ...document, dictation: true, realtimeDictation: true };
+    expect(proposedDocument(realtime, { name: "Renamed" }).realtimeDictation).toBe(true);
+    expect(proposedDocument(realtime, { dictation: false })).not.toHaveProperty("realtimeDictation");
+  });
+
   it("gives the Console's own field errors and refuses a model not offered", () => {
     const wrong = proposedDocument(document, {
       name: "",

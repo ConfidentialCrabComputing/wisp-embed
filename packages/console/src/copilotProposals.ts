@@ -128,7 +128,7 @@ export function proposedDocument(
   if (typeof args.dictation === "boolean") {
     dictation = args.dictation;
   }
-  return {
+  const document: AssistantDocument = {
     name: text(args, "name")?.trim() ?? base.name,
     prompt: { template, variables: promptVariables(template) },
     model: text(args, "model") ?? base.model,
@@ -138,6 +138,10 @@ export function proposedDocument(
     allowedOrigins: texts(args, "allowedOrigins") ?? base.allowedOrigins,
     dictation,
   };
+  if (dictation && base.realtimeDictation) {
+    document.realtimeDictation = true;
+  }
+  return document;
 }
 
 function toolsSummary(clientTools: ClientTool[]): string {

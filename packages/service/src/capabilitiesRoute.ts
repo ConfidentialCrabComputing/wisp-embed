@@ -8,6 +8,7 @@ import { requireSessionToken } from "./browserAccess.js";
 import type { Catalogue } from "./catalogue.js";
 import type { Environment, Http } from "./http.js";
 import { imagesWithinBudget } from "./imageCheck.js";
+import { realtimeLanguages } from "./realtimeLanguages.js";
 import type { Keyring } from "./rootKey.js";
 
 const capabilitiesRoute = "/v1/assistants/:assistantID/capabilities";
@@ -15,7 +16,7 @@ const capabilitiesRoute = "/v1/assistants/:assistantID/capabilities";
 export function registerCapabilitiesRoute(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; catalogue: Catalogue }): void {
   const { catalogue } = dependencies;
   app.get(capabilitiesRoute, requireSessionToken(http, dependencies), (context) => {
-    const { model, limits, dictation } = context.get("admission").assistant.document;
+    const { model, limits, dictation, realtimeDictation } = context.get("admission").assistant.document;
     const readable = (catalogue.find(model) ?? catalogue.defaultModel).images;
     let maxImagesPerMessage = 0;
     if (readable) {
@@ -23,6 +24,10 @@ export function registerCapabilitiesRoute(app: Hono<Environment>, http: Http, de
     }
     const documents = { mediaTypes: [...documentMediaTypes], maxDocumentBytes: limits.documentBytes, maxDocumentsPerMessage: limits.documentsPerMessage };
     const body: Capabilities = { maxMessageBytes, images: { readable, mediaTypes: [...imageMediaTypes], maxImageBytes: limits.imageBytes, maxImagesPerMessage }, documents, dictation };
+    if (dictation && realtimeDictation) {
+      body.realtimeDictation = true;
+      body.realtimeLanguages = [...realtimeLanguages];
+    }
     return http.reply(context, 200, body);
   });
 }

@@ -15,6 +15,7 @@ import { loadedDocumentMessages } from "./documentSelection.js";
 import { shownImageMessages } from "./imageSelection.js";
 import type { AssembledRequest } from "./requestAssembly.js";
 import type { LiveTurns } from "./runningTurns.js";
+import { titleHoldSeconds } from "./titles.js";
 import { exceedsAssistantBudget, reachedLimit } from "./turnLimits.js";
 import type { AdmissionRefusal, LimitHit, TurnLimits } from "./turnLimits.js";
 import { placeHold, recordUsage, releaseHold } from "./usageLedger.js";
@@ -229,11 +230,12 @@ function settledBefore(entries: StoredEntry[], turnID: string): boolean {
  * Stores, in one transaction under the Conversation's row lock, a Turn's
  * usage in place of its hold, then its outcome, carrying the Turn's message
  * id, the history start it moved to if any, and stamps the last message
- * time. The usage is stored whatever happened to the Conversation. A
+ * time; a Turn whose exchange will be titled keeps a hold for the title
+ * call. The usage is stored whatever happened to the Conversation. A
  * deleted Conversation stores nothing more; a Turn whose outcome is already
  * stored, by an attempt whose commit went unacknowledged, is stored.
  */
-export async function settleTurn(pool: pg.Pool, scope: UsageScope, conversation: StoredConversation, turn: EntryTurn, settlement: { outcome: EntryContent; usage: UsageRecord[]; movedStart?: number }): Promise<Settlement> {
+export async function settleTurn(pool: pg.Pool, scope: UsageScope, conversation: StoredConversation, turn: EntryTurn, settlement: { outcome: EntryContent; usage: UsageRecord[]; movedStart?: number; titleHold?: number }): Promise<Settlement> {
   const { conversationID } = conversation;
   return inTransaction(pool, async (client) => {
     let locked = await lockConversation(client, scope, conversationID);
@@ -253,6 +255,9 @@ export async function settleTurn(pool: pg.Pool, scope: UsageScope, conversation:
       await setHistoryStart(client, scope, conversationID, sealHistoryStart({ ...scope, conversationID }, settlement.movedStart));
     }
     await stampLastMessage(client, scope, conversationID);
+    if (settlement.titleHold !== undefined) {
+      await placeHold(client, scope, turn.turnID, settlement.titleHold, titleHoldSeconds);
+    }
     return "stored";
   });
 }

@@ -22,7 +22,7 @@ const maxReplyCharacters = 400;
 const maxTitleCharacters = 80;
 const maxProvisionalCharacters = 60;
 const titleOutputTokens = 128;
-const titleHoldSeconds = 120;
+export const titleHoldSeconds = 120;
 
 function firstLine(text: string): string {
   return text.trim().split("\n")[0] ?? "";
@@ -57,18 +57,20 @@ export function titleHoldTokens(exchange: { question: string; answer: string }):
 }
 
 /*
- * Holds the title call's estimate for a settled Turn. For an Assistant that
- * caps its tokens, the hold is taken under the Organization's admission lock
- * and only when it fits what the caps leave; otherwise nothing is held and
- * the answer is false.
+ * Holds the title call's estimate for a settled Turn of an Assistant that
+ * caps its tokens, under the Organization's admission lock and only when it
+ * fits what the caps leave; otherwise nothing is held and the answer is
+ * false. A hold already taken for the Turn, by an attempt whose commit went
+ * unacknowledged, answers true.
  */
 export async function reserveTitle(pool: pg.Pool, scope: UsageScope, turnID: string, tokens: number, limits: TurnLimits): Promise<boolean> {
   return inTransaction(pool, async (client) => {
-    if (capsAssistantTokens(limits)) {
-      await lockAdmissions(client, scope.organizationID);
-      if (!fitsAssistantCaps(await usageWindows(client, scope, true), limits, tokens)) {
-        return false;
-      }
+    if ((await client.query("SELECT 1 FROM usage_holds WHERE turn_id = $1", [turnID])).rows.length > 0) {
+      return true;
+    }
+    await lockAdmissions(client, scope.organizationID);
+    if (!fitsAssistantCaps(await usageWindows(client, scope, true), limits, tokens)) {
+      return false;
     }
     await placeHold(client, scope, turnID, tokens, titleHoldSeconds);
     return true;
@@ -78,8 +80,9 @@ export async function reserveTitle(pool: pg.Pool, scope: UsageScope, turnID: str
 /*
  * Names a Conversation after its first completed exchange, in the background:
  * a short model call through the same pinned providers, bounded in time and
- * size, under a hold it takes first. No call is made, and the provisional
- * title stays, when the Assistant's caps leave no room for that hold or the
+ * size, under the hold its Turn left for it, or, for an Assistant that caps
+ * its tokens, under a hold it takes first. No call is made, and the
+ * provisional title stays, when the caps leave no room for that hold or the
  * database cannot take it. The provisional title also stays when the call
  * fails, answers nothing or answers too much, and a title already replaced
  * or a deleted Conversation is left alone. The call's usage takes the place
@@ -95,9 +98,11 @@ export async function titleConversation(
   limits: TurnLimits,
   log: LogSink,
 ): Promise<void> {
-  const reserved = await withRetries(() => reserveTitle(pool, scope, source.turnID, titleHoldTokens(exchange), limits), usageAttempts, usageRetryMs);
-  if (!reserved) {
-    return;
+  if (capsAssistantTokens(limits)) {
+    const reserved = await withRetries(() => reserveTitle(pool, scope, source.turnID, titleHoldTokens(exchange), limits), usageAttempts, usageRetryMs);
+    if (!reserved) {
+      return;
+    }
   }
   const meter = createMeter();
   const messages = titleMessages(exchange);

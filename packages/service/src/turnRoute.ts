@@ -27,7 +27,8 @@ import { assembleRequest } from "./requestAssembly.js";
 import type { Keyring } from "./rootKey.js";
 import { withRetries } from "./database.js";
 import type { LogSink, Outcome } from "./log.js";
-import { provisionalTitle, titleConversation } from "./titles.js";
+import { provisionalTitle, titleConversation, titleHoldTokens } from "./titles.js";
+import { capsAssistantTokens } from "./turnLimits.js";
 import { answerWithinContext, turnEnding } from "./turnAnswer.js";
 import type { Answer, AssembleFrom } from "./turnAnswer.js";
 import { sseResponse } from "./turnEvents.js";
@@ -348,6 +349,7 @@ export function registerTurnRoute(
       let result = answer.result;
       const stoppedByCancel = cancelled.aborted;
       let titled = false;
+      let titleHold: number | undefined;
       const settlement = await runningTurns.exclusive(key, async () => {
         if (stoppedByCancel && result.content.kind === "turnFailed" && failedByAbort(result.content)) {
           result = { content: cancelledOutcome(result.content) };
@@ -355,8 +357,11 @@ export function registerTurnRoute(
         if (firstExchange && result.content.kind === "assistantMessage") {
           exchange.answer = result.content.text;
           titled = true;
+          if (!capsAssistantTokens(document.limits)) {
+            titleHold = titleHoldTokens(exchange);
+          }
         }
-        const settle = () => settleTurn(pool, scope, conversation, turn, { outcome: result.content, usage, movedStart: movedStart(accepted, historyStart) });
+        const settle = () => settleTurn(pool, scope, conversation, turn, { outcome: result.content, usage, movedStart: movedStart(accepted, historyStart), titleHold });
         const stored = await withRetries(settle, settleAttempts, settleRetryMs);
         note.decide(decisionOf(stored, result.content.kind === "turnFailed" && result.content.reason === "cancelled"));
         runningTurns.drop(key, note.noteID);

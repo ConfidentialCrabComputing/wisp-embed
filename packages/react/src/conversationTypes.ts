@@ -38,6 +38,7 @@ export interface ConversationControls {
   deleteConversation: (conversationID: string) => Promise<void>;
   readImage: (sequence: number, position: number) => Promise<Blob>;
   getID: () => string;
+  startSideConversation: (options?: { contextualUpdates?: string[] }) => Promise<Conversation>;
 }
 
 export type SessionKind = "started" | "creating" | "reopened" | "stored";

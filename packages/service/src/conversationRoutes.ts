@@ -8,6 +8,8 @@ import { readImage } from "./conversationImages.js";
 import { deleteConversation, listConversations, readConversation, storeContextualUpdates } from "./conversations.js";
 import type { ConversationListing, ConversationRecord, ListPosition, StoredEntry } from "./conversations.js";
 import { cursorIssue, decodeCursor, encodeCursor, isDataException } from "./cursors.js";
+import { inTransaction } from "./database.js";
+import { lockEndUserDocuments } from "./documentStore.js";
 import { parseUUID, uuidSchema } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
@@ -58,6 +60,20 @@ function publicRecord(record: ConversationRecord, runningMessageID: string | nul
  * named by that Turn and dated by its acceptance. Reading a Turn whose
  * browser left renews its lease, as the read is that browser recovering it.
  */
+/*
+ * Deletes one of the End User's Conversations once a Turn being admitted on
+ * it and a document being reserved in it are stored, so neither brings the
+ * Conversation back after the deletion answers.
+ */
+async function deleteSettled(pool: pg.Pool, runningTurns: RunningTurns, scope: ConversationScope, conversationID: string): Promise<boolean> {
+  return runningTurns.exclusive(runningKey(scope, conversationID), () =>
+    inTransaction(pool, async (client) => {
+      await lockEndUserDocuments(client, scope);
+      return deleteConversation(client, scope, conversationID);
+    }),
+  );
+}
+
 async function readWithRunning(pool: pg.Pool, runningTurns: RunningTurns, scope: ConversationScope, conversationID: string): Promise<PublicConversation | undefined> {
   const key = runningKey(scope, conversationID);
   return runningTurns.shared(key, async () => {
@@ -120,7 +136,7 @@ export function registerConversationRoutes(app: Hono<Environment>, http: Http, d
     const conversationID = parseUUID(context.req.param("conversationID"));
     let deleted = false;
     if (conversationID) {
-      deleted = await deleteConversation(pool, context.get("admission").scope, conversationID);
+      deleted = await deleteSettled(pool, runningTurns, context.get("admission").scope, conversationID);
     }
     if (!deleted) {
       return http.fail(context, 404, "conversationNotFound");

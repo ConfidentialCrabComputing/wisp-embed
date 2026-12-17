@@ -28,6 +28,7 @@ export interface ConversationState extends Queue {
   needsCreation: boolean;
   pending: string[];
   documents: HeldDocuments;
+  documentWork: Set<Promise<unknown>>;
   creating?: Promise<void>;
   creatingTurn?: CreatingTurn;
   storeCreation?: () => void;
@@ -76,7 +77,7 @@ export function claimCreation(state: ConversationState): () => void {
 }
 
 export function storedState(): ConversationState {
-  return { sendCount: 0, ticketCount: 0, stops: 0, sending: new Map(), needsCreation: false, pending: [], documents: heldDocuments() };
+  return { sendCount: 0, ticketCount: 0, stops: 0, sending: new Map(), needsCreation: false, pending: [], documents: heldDocuments(), documentWork: new Set() };
 }
 
 export function startedState(contextualUpdates: string[]): ConversationState {
@@ -94,6 +95,7 @@ export function startedState(contextualUpdates: string[]): ConversationState {
 export function deliver(state: ConversationState, draft: TurnDraft): Delivery {
   const pending = [...state.pending];
   const ready = outgoingTurn(state, { ...draft, messageID: crypto.randomUUID() }, pending);
+  const pendingCount = pending.length;
   let ended: () => void = () => undefined;
   if (ready.createsConversation) {
     state.creating = new Promise<void>((resolve) => {
@@ -102,7 +104,7 @@ export function deliver(state: ConversationState, draft: TurnDraft): Delivery {
   }
   const stored = () => {
     state.needsCreation = false;
-    state.pending.splice(0, pending.length);
+    state.pending.splice(0, pendingCount);
     state.creatingTurn?.settle();
     ended();
   };

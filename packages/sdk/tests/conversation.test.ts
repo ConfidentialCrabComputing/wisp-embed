@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAssistantClient } from "../src/client.js";
 import type { AssistantClient } from "../src/client.js";
 import { InvalidDocument } from "../src/messageDocuments.js";
+import { RequestFailed } from "../src/transport.js";
+import { gate } from "./helpers/channelHarness.js";
 import { sealedFetch } from "./helpers/sealedFetch.js";
 
 const opened: AssistantClient[] = [];
@@ -43,8 +45,24 @@ function conversationAnswering(response: () => Response | Promise<Response>) {
   const fetcher = vi.fn<typeof fetch>(async () => response());
   const client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a b", getSessionToken, fetch: sealedFetch(fetcher), verification: "off" });
   opened.push(client);
-  return { fetcher, conversation: client.openConversation("c") };
+  return { fetcher, client, conversation: client.openConversation("c") };
 }
+
+const oneDocumentPerMessage: typeof fetch = async (url, init) => {
+  if (String(url).endsWith("/capabilities")) {
+    return Response.json({
+      maxMessageBytes: 16_384,
+      images: { readable: true, mediaTypes: ["image/png"], maxImageBytes: 1024, maxImagesPerMessage: 1 },
+      documents: { mediaTypes: ["text/plain"], maxDocumentBytes: 1024, maxDocumentsPerMessage: 1 },
+      dictation: false,
+    });
+  }
+  if (init?.method === "DELETE") {
+    return new Response(null, { status: 204 });
+  }
+  const documentID = String(url).split("/").at(-1) ?? "";
+  return Response.json({ documentID, name: "notes.txt", mediaType: "text/plain", byteLength: 5, characters: 5, readable: true }, { status: 201 });
+};
 
 describe("a Conversation", () => {
   it("posts the message to the Assistant's Turn route and reports events until completed", async () => {
@@ -76,25 +94,179 @@ describe("a Conversation", () => {
 
   it("frees a document's place in the message once it is removed", async () => {
     const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
-    fetcher.mockImplementation(async (url, init) => {
-      if (String(url).endsWith("/capabilities")) {
-        return Response.json({
-          maxMessageBytes: 16_384,
-          images: { readable: true, mediaTypes: ["image/png"], maxImageBytes: 1024, maxImagesPerMessage: 1 },
-          documents: { mediaTypes: ["text/plain"], maxDocumentBytes: 1024, maxDocumentsPerMessage: 1 },
-          dictation: false,
-        });
-      }
-      if (init?.method === "DELETE") {
-        return new Response(null, { status: 204 });
-      }
-      const documentID = String(url).split("/").at(-1) ?? "";
-      return Response.json({ documentID, name: "notes.txt", mediaType: "text/plain", byteLength: 5, characters: 5, readable: true }, { status: 201 });
-    });
+    fetcher.mockImplementation(oneDocumentPerMessage);
     const notes = await conversation.prepareDocument(new Blob(["notes"]), "notes.txt");
     await expect(conversation.prepareDocument(new Blob(["notes"]), "more.txt")).rejects.toEqual(new InvalidDocument("tooManyDocuments"));
     await conversation.removeDocument(notes);
     await expect(conversation.prepareDocument(new Blob(["notes"]), "more.txt")).resolves.toMatchObject({ sent: false });
+  });
+
+  it("refuses document work once it is deleted, and its id stays refused for a new Conversation", async () => {
+    const { fetcher, client, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    fetcher.mockImplementation(oneDocumentPerMessage);
+    const notes = await conversation.prepareDocument(new Blob(["notes"]), "notes.txt");
+    await conversation.delete();
+    await expect(conversation.prepareDocument(new Blob(["notes"]), "more.txt")).rejects.toEqual(new RequestFailed("aborted"));
+    expect(await conversation.sendMessage("Read", { documents: [notes] })).toEqual({ status: "failed", reason: "aborted" });
+    expect(fetcher.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(1);
+    const chosen = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    client.startConversation({ conversationID: chosen });
+    await client.deleteConversation(chosen);
+    expect(() => client.startConversation({ conversationID: chosen })).toThrow(RangeError);
+  });
+
+  it("takes documents again through a handle opened later when its deletion failed", async () => {
+    const { fetcher, client, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    fetcher.mockImplementation(async (url, init) => {
+      if (init?.method === "DELETE") {
+        return Response.json({ error: "unavailable" }, { status: 503 });
+      }
+      return oneDocumentPerMessage(url, init);
+    });
+    await expect(conversation.delete()).rejects.toMatchObject({ httpStatus: 503 });
+    await expect(client.openConversation("c").prepareDocument(new Blob(["notes"]), "notes.txt")).resolves.toMatchObject({ sent: false });
+  });
+
+  it("resolves and refuses documents when the service did not hold the Conversation", async () => {
+    const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    fetcher.mockImplementation(async (url, init) => {
+      if (init?.method === "DELETE") {
+        return Response.json({ error: "conversationNotFound" }, { status: 404 });
+      }
+      return oneDocumentPerMessage(url, init);
+    });
+    await conversation.delete();
+    await expect(conversation.prepareDocument(new Blob(["notes"]), "notes.txt")).rejects.toEqual(new RequestFailed("aborted"));
+    expect(fetcher.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
+  });
+
+  it("keeps counting an upload that runs when its deletion is aborted", async () => {
+    const { fetcher, client, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    const upload = gate();
+    const uploadSeen = gate();
+    fetcher.mockImplementation(async (url, init) => {
+      if (init?.method === "PUT") {
+        uploadSeen.open();
+        await upload.opened;
+      }
+      return oneDocumentPerMessage(url, init);
+    });
+    const uploading = conversation.prepareDocument(new Blob(["notes"]), "notes.txt");
+    await uploadSeen.opened;
+    const controller = new AbortController();
+    const deleting = conversation.delete(controller.signal);
+    controller.abort();
+    await expect(deleting).rejects.toEqual(new RequestFailed("aborted"));
+    upload.open();
+    await uploading;
+    await expect(conversation.prepareDocument(new Blob(["notes"]), "more.txt")).rejects.toEqual(new RequestFailed("aborted"));
+    await expect(client.openConversation("c").prepareDocument(new Blob(["notes"]), "more.txt")).rejects.toEqual(new InvalidDocument("tooManyDocuments"));
+  });
+
+  it("waits for a send without documents that runs before it deletes, and refuses sends from its call on", async () => {
+    const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    const turn = gate();
+    const turnSeen = gate();
+    fetcher.mockImplementation(async (url, init) => {
+      if (init?.method === "POST" && String(url).endsWith("/turns")) {
+        turnSeen.open();
+        await turn.opened;
+        return sse([started, event(2, { kind: "turn.completed" })]);
+      }
+      return oneDocumentPerMessage(url, init);
+    });
+    const sending = conversation.sendMessage("Hello");
+    await turnSeen.opened;
+    const deleting = conversation.delete();
+    const callsBefore = fetcher.mock.calls.length;
+    expect(await conversation.sendMessage("Later")).toEqual({ status: "failed", reason: "aborted" });
+    await expect(conversation.addContextualUpdate("Later")).rejects.toEqual(new RequestFailed("aborted"));
+    await expect(conversation.prepareDocument(new Blob(["notes"]), "notes.txt")).rejects.toEqual(new RequestFailed("aborted"));
+    expect(fetcher.mock.calls.length).toBe(callsBefore);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetcher.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+    turn.open();
+    await sending;
+    await deleting;
+    expect(fetcher.mock.calls.at(-1)?.[1]?.method).toBe("DELETE");
+  });
+
+  it("waits for an upload that runs before it deletes, and refuses a preparation still reading capabilities", async () => {
+    const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    const gates = { upload: gate(), reading: gate(), uploadSeen: gate(), readingSeen: gate() };
+    let reads = 0;
+    fetcher.mockImplementation(async (url, init) => {
+      if (String(url).endsWith("/capabilities")) {
+        reads += 1;
+        if (reads === 2) {
+          gates.readingSeen.open();
+          await gates.reading.opened;
+        }
+      }
+      if (init?.method === "PUT") {
+        gates.uploadSeen.open();
+        await gates.upload.opened;
+      }
+      return oneDocumentPerMessage(url, init);
+    });
+    const uploading = conversation.prepareDocument(new Blob(["notes"]), "notes.txt");
+    await gates.uploadSeen.opened;
+    const reading = conversation.prepareDocument(new Blob(["notes"]), "late.txt");
+    await gates.readingSeen.opened;
+    const deleting = conversation.delete();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const methods = () => fetcher.mock.calls.map(([, init]) => init?.method ?? "GET");
+    expect(methods()).toEqual(["GET", "PUT", "GET"]);
+    gates.upload.open();
+    await uploading;
+    await deleting;
+    gates.reading.open();
+    await expect(reading).rejects.toEqual(new RequestFailed("aborted"));
+    expect(methods()).toEqual(["GET", "PUT", "GET", "DELETE"]);
+  });
+
+  it("waits for a send with documents that runs before it deletes", async () => {
+    const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    const turn = gate();
+    const turnSeen = gate();
+    fetcher.mockImplementation(async (url, init) => {
+      if (init?.method === "POST" && String(url).endsWith("/turns")) {
+        turnSeen.open();
+        await turn.opened;
+        return sse([started, event(2, { kind: "turn.completed" })]);
+      }
+      return oneDocumentPerMessage(url, init);
+    });
+    const notes = await conversation.prepareDocument(new Blob(["notes"]), "notes.txt");
+    const sending = conversation.sendMessage("Read", { documents: [notes] });
+    await turnSeen.opened;
+    const deleting = conversation.delete();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetcher.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+    turn.open();
+    await sending;
+    await deleting;
+    expect(fetcher.mock.calls.at(-1)?.[1]?.method).toBe("DELETE");
+  });
+
+  it("stops waiting with aborted when the signal of delete aborts, and sends no DELETE", async () => {
+    const { fetcher, conversation } = conversationAnswering(() => new Response(null, { status: 204 }));
+    const uploadSeen = gate();
+    fetcher.mockImplementation(async (url, init) => {
+      if (init?.method === "PUT") {
+        uploadSeen.open();
+        await new Promise(() => undefined);
+      }
+      return oneDocumentPerMessage(url, init);
+    });
+    void conversation.prepareDocument(new Blob(["notes"]), "notes.txt").catch(() => undefined);
+    await uploadSeen.opened;
+    const controller = new AbortController();
+    const deleting = conversation.delete(controller.signal);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    controller.abort();
+    await expect(deleting).rejects.toEqual(new RequestFailed("aborted"));
+    expect(fetcher.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
   });
 
   it("reports a failed Turn with its reason and skips unknown kinds", async () => {

@@ -54,6 +54,24 @@ async function stored(conversationID: string): Promise<{ conversations: number; 
   return rows[0] ?? { conversations: 0, entries: 0, updates: 0 };
 }
 
+async function waitingAdvisoryLocks(): Promise<number> {
+  const { rows } = await database.query<{ waiting: number }>("SELECT count(*)::int AS waiting FROM pg_locks WHERE locktype = 'advisory' AND NOT granted");
+  return rows[0]?.waiting ?? 0;
+}
+
+async function holdingAdvisoryLock<T>(lockKey: string, work: (release: () => Promise<void>) => Promise<T>): Promise<T> {
+  const held = await database.connect();
+  try {
+    await held.query("BEGIN");
+    await held.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [lockKey]);
+    return await work(async () => {
+      await held.query("COMMIT");
+    });
+  } finally {
+    held.release();
+  }
+}
+
 async function setMonthlyLimit(limit: number): Promise<void> {
   await call(stack.service.url, "PUT", `/v1/operator/organizations/${stack.organization.organizationID}/monthly-token-limit`, { operator: operatorToken, body: { monthlyTokenLimit: limit } });
 }
@@ -118,6 +136,53 @@ describe("a Conversation created by its first Turn", () => {
     expect((await turn(conversationID, message("Again"))).status).toBe(404);
     expect((await call(stack.service.url, "POST", contextualUpdatesPath(stack.assistant.assistantID, conversationID), { key, body: { contextualUpdates: ["x"] } })).status).toBe(404);
     expect(await stored(conversationID)).toEqual({ conversations: 1, entries: 0, updates: 0 });
+  });
+
+  it("deletes a Conversation whose creating Turn was still being admitted, so that Turn never brings it back", async () => {
+    const conversationID = randomUUID();
+    const deleted = await holdingAdvisoryLock(stack.organization.organizationID, async (release) => {
+      const turning = turn(conversationID, { ...message("Hi"), createsConversation: true });
+      await waitFor(async () => (await waitingAdvisoryLocks()) > 0);
+      const deleting = call(stack.service.url, "DELETE", conversationPath(stack.assistant.assistantID, conversationID), { key: await stack.token() });
+      await Promise.race([deleting, new Promise((resolve) => setTimeout(resolve, 500))]);
+      await release();
+      const [deletion] = await Promise.all([deleting, turning]);
+      return deletion.status;
+    });
+    expect(deleted).toBe(204);
+    expect(await stored(conversationID)).toEqual({ conversations: 0, entries: 0, updates: 0 });
+    const listed = await call<{ conversations: { conversationID: string }[] }>(stack.service.url, "GET", conversationsPath(stack.assistant.assistantID), { key: await stack.token() });
+    expect(listed.body.conversations.map((conversation) => conversation.conversationID)).not.toContain(conversationID);
+  });
+
+  it("deletes a Conversation whose document was still being reserved, so that document goes with it", async () => {
+    const first = randomUUID();
+    await turn(first, { ...message("Hi"), createsConversation: true });
+    const { rows } = await database.query<{ end_user_hash: Buffer }>("SELECT end_user_hash FROM conversations WHERE conversation_id = $1", [first]);
+    const lockKey = `conversation_documents:${stack.organization.organizationID}:${stack.assistant.assistantID}:${rows[0]?.end_user_hash.toString("hex")}`;
+    const conversationID = randomUUID();
+    const documentID = randomUUID();
+    const key = await stack.token();
+    const deleted = await holdingAdvisoryLock(lockKey, async (release) => {
+      const uploading = serviceFetch(`${stack.service.url}${documentPath(stack.assistant.assistantID, conversationID, documentID)}`, {
+        method: "PUT",
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/octet-stream", "x-document-name": "note.txt" },
+        body: Buffer.from("A note"),
+      });
+      await waitFor(async () => (await waitingAdvisoryLocks()) > 0);
+      let settled = false;
+      const deleting = call(stack.service.url, "DELETE", conversationPath(stack.assistant.assistantID, conversationID), { key }).finally(() => {
+        settled = true;
+      });
+      await waitFor(async () => settled || (await waitingAdvisoryLocks()) > 1);
+      await release();
+      const [deletion] = await Promise.all([deleting, uploading]);
+      return deletion.status;
+    });
+    expect(deleted).toBe(204);
+    expect(await stored(conversationID)).toEqual({ conversations: 0, entries: 0, updates: 0 });
+    const documents = await database.query("SELECT 1 FROM conversation_documents WHERE document_id = $1", [documentID]);
+    expect(documents.rowCount).toBe(0);
   });
 
   it("runs a creating Turn on a stored Conversation as an ordinary one, keeping its row and title", async () => {

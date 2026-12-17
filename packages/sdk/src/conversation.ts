@@ -5,10 +5,11 @@ import { imagePath } from "@usewisp/embed-protocol/image";
 import { streamFailureReasons, turnCancelPath, turnCancelResponseSchema, turnPath } from "@usewisp/embed-protocol/turn";
 import type { StreamFailureReason, ToolCall, ToolResult, TurnCancelResponse } from "@usewisp/embed-protocol/turn";
 import { readCapabilities } from "./capabilities.js";
+import { abortable } from "./channelService.js";
 import { checkedContextualUpdates, keptContextualUpdates } from "./contextualUpdates.js";
 import { confirmStored, creationSettled, storedState } from "./conversationState.js";
 import type { Chain, ConversationState, TurnDraft } from "./conversationState.js";
-import { deleteDocument, prepareDocument, sendWithDocuments, uploadSlots } from "./messageDocuments.js";
+import { deleteDocument, dropSentDocuments, heldDocuments, prepareDocument, sendWithDocuments, uploadSlots } from "./messageDocuments.js";
 import type { PreparedDocument, UploadSlots } from "./messageDocuments.js";
 import { checkedText, imageMessage, readImageFile } from "./messageImages.js";
 import { inConversationOrder } from "./sendQueue.js";
@@ -43,6 +44,7 @@ export interface Conversation {
   removeDocument: (document: PreparedDocument, signal?: AbortSignal) => Promise<void>;
   creationSettled: () => Promise<void>;
   abandon: () => void;
+  delete: (signal?: AbortSignal) => Promise<void>;
   stop: (runningMessageID?: string) => Promise<StopResult>;
 }
 
@@ -62,6 +64,51 @@ interface Target extends DeliveryTarget {
 }
 
 type ToolCallsEntry = Extract<Entry, { kind: "toolCalls" }>;
+
+/*
+ * Deletes a Conversation from the service once a creating Turn, the send that
+ * runs and its document work (uploads, and sends with documents, which upload
+ * again an expired one) have settled, since an upload would store it again.
+ * A Conversation the service does not hold counts as deleted. Once that work
+ * has settled, sends no longer create the Conversation. A failed or aborted
+ * deletion drops only the sent documents, so a running upload still counts.
+ */
+async function deleteOnService(transport: Transport, assistantID: string, conversationID: string, state: ConversationState, signal?: AbortSignal): Promise<void> {
+  try {
+    await abortable(settledWork(state), anySignal(transport.closing, signal)).catch(() => {
+      throw new RequestFailed("aborted");
+    });
+    state.needsCreation = false;
+    state.pending.splice(0);
+    await expectOK(await transport.send(conversationPath(assistantID, conversationID), { method: "DELETE", signal }), 204).catch((error: unknown) => {
+      if (!(error instanceof RequestFailed && error.code === "conversationNotFound")) {
+        throw error;
+      }
+    });
+  } catch (error) {
+    dropSentDocuments(state.documents);
+    throw error;
+  }
+  state.documents = heldDocuments();
+}
+
+async function settledWork(state: ConversationState): Promise<void> {
+  await creationSettled(state);
+  await state.tail;
+  while (state.documentWork.size > 0) {
+    await Promise.allSettled([...state.documentWork]);
+  }
+}
+
+async function documentWork<T>(state: ConversationState, work: () => Promise<T>): Promise<T> {
+  const running = work();
+  state.documentWork.add(running);
+  try {
+    return await running;
+  } finally {
+    state.documentWork.delete(running);
+  }
+}
 
 type Handling = "run" | "decline";
 
@@ -344,6 +391,12 @@ export function createConversationHandle(context: ConversationContext, conversat
     }
     return "idle";
   };
+  let ended = false;
+  const refuseEnded = () => {
+    if (ended) {
+      throw new RequestFailed("aborted");
+    }
+  };
   const documentTarget = { transport, assistantID, conversationID, uploads: context.uploads };
   const sendText = (request: TurnDraft, options: DeliveryOptions, chain: Chain, onStored: () => void): Promise<TurnOutcome> => {
     let settle: (outcome: Promise<TurnOutcome>) => void = () => undefined;
@@ -388,6 +441,10 @@ export function createConversationHandle(context: ConversationContext, conversat
     abandon: () => {
       state.needsCreation = false;
       state.pending.splice(0);
+    },
+    delete: (signal) => {
+      ended = true;
+      return deleteOnService(transport, assistantID, conversationID, state, signal);
     },
     stop: (runningMessageID) => {
       state.stops += 1;
@@ -440,6 +497,7 @@ export function createConversationHandle(context: ConversationContext, conversat
       });
     },
     addContextualUpdate: async (text, signal) => {
+      refuseEnded();
       const body = JSON.stringify({ contextualUpdates: checkedContextualUpdates([text]) });
       const stopped = anySignal(transport.closing, signal);
       await inConversationOrder(state, stopped, async () => {
@@ -455,23 +513,32 @@ export function createConversationHandle(context: ConversationContext, conversat
     },
     readImage: (sequence, position, signal) => readImageFile(transport, imagePath(assistantID, conversationID, sequence, position), signal),
     prepareDocument: async (file, name, signal) => {
+      refuseEnded();
       const stopped = anySignal(transport.closing, signal);
-      return prepareDocument(documentTarget, state.documents, await readCapabilities(transport, assistantID, stopped), file, name, stopped);
+      const capabilities = await readCapabilities(transport, assistantID, stopped);
+      refuseEnded();
+      return documentWork(state, () => prepareDocument(documentTarget, state.documents, capabilities, file, name, stopped));
     },
     removeDocument: (document, signal) => {
       context.conversations.get(document.conversationID.toLowerCase())?.documents.prepared.delete(document);
       return deleteDocument({ ...documentTarget, conversationID: document.conversationID }, document.documentID, signal);
     },
     sendMessage: (text, options = {}) => {
+      if (ended) {
+        return Promise.resolve(aborted);
+      }
       const stops = state.stops;
       const halt = new AbortController();
       const halting = { ...options, signal: anySignal(options.signal, halt.signal) };
-      const sending = sendWithDocuments(
-        documentTarget,
-        options.documents ?? [],
-        (documentIDs, accepted) => sendOnce(text, halting, documentIDs, accepted, stops, halt),
-        anySignal(transport.closing, halting.signal),
-      ).then((outcome) => {
+      const documents = options.documents ?? [];
+      const send = () => sendWithDocuments(documentTarget, documents, (documentIDs, accepted) => sendOnce(text, halting, documentIDs, accepted, stops, halt), anySignal(transport.closing, halting.signal));
+      let sent: Promise<TurnOutcome>;
+      if (documents.length === 0) {
+        sent = send();
+      } else {
+        sent = documentWork(state, send);
+      }
+      const sending = sent.then((outcome) => {
         if (halt.signal.aborted && outcome.status === "failed" && outcome.reason === "aborted") {
           return cancelledBeforeSending;
         }

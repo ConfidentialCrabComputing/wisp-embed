@@ -43,7 +43,7 @@ export async function askOnce(assistantID: string, question: string, lookUpOrder
 | Call | What it does | In React |
 |---|---|---|
 | `createAssistantClient({ serviceURL, assistantID, getSessionToken })` | One client for one End User | `ConversationProvider` |
-| `client.startConversation({ contextualUpdates? })` | A new Conversation. It sends nothing | `startSession()` |
+| `client.startConversation({ contextualUpdates? })` | A new Conversation. It sends nothing | `startSession()`, or `startSideConversation()` for a [side Conversation](react.md#side-conversations) on the provider's client |
 | `client.openConversation(id)` | A stored Conversation | `startSession({ conversationID })` |
 | `conversation.sendMessage(text, { images?, documents?, onEvent?, signal? })` | Sends a message and resolves with the outcome. `onEvent` gets `text.delta` events while the answer streams | `sendUserMessage` |
 | `conversation.prepareDocument(file, name, signal?)` | Checks one document, uploads it before the message and resolves with a prepared document. See [Documents](documents.md) | `prepareDocument` |
@@ -51,6 +51,7 @@ export async function askOnce(assistantID: string, question: string, lookUpOrder
 | `conversation.addContextualUpdate(text)` | [Page context](page-context.md) | `sendContextualUpdate` |
 | `conversation.read()` | The stored Conversation with its entries | `messages` |
 | `conversation.readImage(sequence, position)` | One stored image | `readImage` |
+| `conversation.delete(signal?)` | Waits for the send and the uploads that run, deletes this Conversation and drops its documents from the page. It resolves when nothing stored the Conversation. From its call, even when it fails, the handle refuses messages, new documents and Contextual Updates; call it again to retry. A message or upload that you cancel with its signal ends at once, but its request can still reach the service after the deletion and store the Conversation again: to be sure that the Conversation is gone, let them end without cancelling them. `client.deleteConversation(id)` does not wait for document work | `side.delete()` for a [side Conversation](react.md#side-conversations) |
 | `client.listConversations({ cursor? })`, `client.deleteConversation(id)` | [History](conversations.md) | The same names |
 | `client.registerTool(name, handler)`, `client.unregisterTool(name)` | [Client Tools](client-tools.md) | `useConversationClientTool` |
 | `client.capabilities()` | What the Assistant accepts | `capabilities` |

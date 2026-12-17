@@ -218,6 +218,23 @@ export function useAttachedDocuments() {
   return { documents, attach, remove, send };
 }
 
+export function useSideReading() {
+  const { startSideConversation } = useConversationControls();
+  return async (file: File): Promise<string> => {
+    const side = await startSideConversation();
+    try {
+      const document = await side.prepareDocument(file, file.name);
+      const outcome = await side.sendMessage("List the amounts in this document.", { documents: [document] });
+      if (outcome.status !== "completed") {
+        throw new Error(`The Turn ended ${outcome.status}`);
+      }
+      return outcome.text;
+    } finally {
+      await side.delete().catch(() => undefined);
+    }
+  };
+}
+
 const encoder = new TextEncoder();
 const unspacedScripts = ["Hans", "Hant", "Jpan", "Thai", "Laoo", "Khmr", "Mymr", "Tibt"];
 

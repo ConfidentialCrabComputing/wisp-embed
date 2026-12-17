@@ -36,6 +36,7 @@ import { TurnFailure } from "./turnFailure.js";
 import { disconnectGraceMs, runningKey } from "./runningTurns.js";
 import type { RunningNote, RunningTurns, TurnDecision } from "./runningTurns.js";
 import { acceptTurn, settleAttempts, settleRetryMs, settleTurn } from "./turnStore.js";
+import { turnTimings } from "./turnTimings.js";
 import { recordInPlaceOfHold, usageAttempts, usageRetryMs } from "./usageLedger.js";
 import type { Acceptance, ConversationSnapshot, PreparedRequest, Settlement, TurnInput, TurnSettings } from "./turnStore.js";
 import type { EntryContent } from "./entryCodec.js";
@@ -361,7 +362,7 @@ export function registerTurnRoute(
         dependencies.log({ route: settlementRoute, status: 500, durationMs: Math.round(performance.now() - note.reservedAt), outcome });
         return;
       }
-      for (const event of turnEnding(settlement, result)) {
+      for (const event of turnEnding(settlement, result, turnTimings(answer.answered, note.reservedAt))) {
         send(event);
       }
       if (settlement === "stored" && titleHold !== undefined) {

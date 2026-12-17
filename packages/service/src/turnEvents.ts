@@ -1,5 +1,5 @@
 import { sseFrame } from "@usewisp/embed-protocol/sse";
-import type { LimitScope, ModelFailureDetail, StreamFailureReason, ToolCall } from "@usewisp/embed-protocol/turn";
+import type { LimitScope, ModelFailureDetail, StreamFailureReason, ToolCall, TurnTimings } from "@usewisp/embed-protocol/turn";
 
 const maxQueuedBytes = 2 * 1024 * 1024;
 
@@ -7,8 +7,8 @@ export type UnsequencedEvent =
   | { kind: "turn.started"; turnID: string }
   | { kind: "text.delta"; text: string }
   | ({ kind: "tool.call" } & ToolCall)
-  | { kind: "turn.completed" }
-  | { kind: "turn.toolResultsRequired" }
+  | { kind: "turn.completed"; timings?: TurnTimings }
+  | { kind: "turn.toolResultsRequired"; timings?: TurnTimings }
   | { kind: "turn.failed"; failure: { reason: StreamFailureReason; detail?: ModelFailureDetail } }
   | { kind: "turn.limit"; scope: LimitScope; retryAt: string };
 

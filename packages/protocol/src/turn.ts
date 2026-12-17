@@ -114,11 +114,24 @@ const turnStartedSchema = z.object({ ...sequenced, kind: z.literal("turn.started
 
 const textDeltaSchema = z.object({ ...sequenced, kind: z.literal("text.delta"), text: z.string() });
 
-const turnCompletedSchema = z.object({ ...sequenced, kind: z.literal("turn.completed") });
+const milliseconds = z.number().int().min(0);
+
+export const turnTimingsSchema = z.object({
+  providerID: z.string().min(1),
+  waitMs: milliseconds,
+  firstTokenMs: milliseconds.optional(),
+  outputTokensPerSecond: z.number().min(0).optional(),
+});
+
+export type TurnTimings = z.infer<typeof turnTimingsSchema>;
+
+const timed = { timings: turnTimingsSchema.optional().catch(undefined) };
+
+const turnCompletedSchema = z.object({ ...sequenced, kind: z.literal("turn.completed"), ...timed });
 
 const toolCallEventSchema = z.object({ ...sequenced, kind: z.literal("tool.call"), ...receivedToolCallSchema.shape });
 
-const toolResultsRequiredSchema = z.object({ ...sequenced, kind: z.literal("turn.toolResultsRequired") });
+const toolResultsRequiredSchema = z.object({ ...sequenced, kind: z.literal("turn.toolResultsRequired"), ...timed });
 
 const turnFailedSchema = z.object({
   ...sequenced,

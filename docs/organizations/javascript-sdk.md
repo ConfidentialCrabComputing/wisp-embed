@@ -45,7 +45,7 @@ export async function askOnce(assistantID: string, question: string, lookUpOrder
 | `createAssistantClient({ serviceURL, assistantID, getSessionToken })` | One client for one End User | `ConversationProvider` |
 | `client.startConversation({ contextualUpdates? })` | A new Conversation. It sends nothing | `startSession()`, or `startSideConversation()` for a [side Conversation](react.md#side-conversations) on the provider's client |
 | `client.openConversation(id)` | A stored Conversation | `startSession({ conversationID })` |
-| `conversation.sendMessage(text, { images?, documents?, onEvent?, signal? })` | Sends a message and resolves with the outcome. `onEvent` gets `text.delta` events while the answer streams | `sendUserMessage` |
+| `conversation.sendMessage(text, { images?, documents?, onEvent?, signal? })` | Sends a message and resolves with the outcome. `onEvent` gets `text.delta` events while the answer streams, then the end of the Turn with its [timings](#timings-of-a-turn) | `sendUserMessage` |
 | `conversation.prepareDocument(file, name, signal?)` | Checks one document, uploads it before the message and resolves with a prepared document. See [Documents](documents.md) | `prepareDocument` |
 | `conversation.removeDocument(document, signal?)` | Deletes a prepared document that no message took | `removeDocument` |
 | `conversation.addContextualUpdate(text)` | [Page context](page-context.md) | `sendContextualUpdate` |
@@ -82,3 +82,16 @@ The React package keeps the list of messages, the streaming reply and the status
 - Send one message at a time per Conversation. A second one waits for the first answer.
 
 The outcomes, the failure reasons and the statuses are the same as in [Statuses and errors](statuses-and-errors.md). The connection status of the client is `ok`, `limit`, `unavailable` or `attestationFailed`.
+
+## Timings of a Turn
+
+When a model call answered the Turn, its `turn.completed` event, and the `turn.toolResultsRequired` event of each tool round, carry `timings`:
+
+| Field | Meaning |
+| --- | --- |
+| `providerID` | The provider that answered, for example `tinfoil`. |
+| `waitMs` | The time from the service reserving the Turn to the request sent to the provider that answered. It includes storing the message, the lookup of your Organization, the Knowledge Base search, a provider that failed before it, and a first request that the provider refused as too long. |
+| `firstTokenMs` | The time from that request to the first reasoning, text or tool call. Absent when the answer has none of them. |
+| `outputTokensPerSecond` | The output tokens that the provider reported, divided by the time from the first token to the last one. Absent when that time is under 100 ms, for example when a tool call arrives in one piece. It is an estimate, and it comes out high when the answer arrives in few pieces, or when the model reasons without streaming its reasoning. |
+
+Only `onEvent` of the JavaScript SDK gets the timings: the React package does not expose them. The service does not store these values or write them to its logs. A failed Turn has no `timings`. An older service sends none.

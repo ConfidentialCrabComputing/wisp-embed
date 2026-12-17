@@ -82,7 +82,7 @@ export async function readUsage(server: ServerClient): Promise<Usage> {
 
 - The numbers are for the current UTC month.
 - `remainingTokens` also leaves out what the Turns running now may use.
-- `assistantBudgets` has one row per Assistant that has a cap. `day` and `month` are `null` without that cap; `usedTokens` is what ended this UTC day or month, `heldTokens` what the Turns running now hold, and `resetsAt` the end of the window. `running` counts the Turns running on the Assistant now. `organizationBindsFirst` is `true` when the Organization's `remainingTokens` is not more than what the Assistant's tightest token cap leaves, and always for an Assistant without a token cap.
+- `assistantBudgets` has one row per Assistant that has a cap. `day` and `month` are `null` without that cap; `usedTokens` is what ended this UTC day or month, `heldTokens` what the Turns running now hold, and `resetsAt` the end of the window. `running` counts the Turns running on the Assistant now. `organizationBindsFirst` is `true` when the Organization's `remainingTokens` is not more than what the Assistant's tightest token cap leaves. It is `false` for an Assistant without a token cap.
 - A restricted key sees the Organization's totals and the rows of its own Assistants.
 
 A simple alert: read the usage once an hour, and warn your team when `remainingTokens` is under a fifth of `monthlyTokenLimit`.

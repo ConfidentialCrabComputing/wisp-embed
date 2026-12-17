@@ -40,8 +40,9 @@ function tokenBudget(limit: number | undefined, used: string, held: string, rese
   return { limit, usedTokens, heldTokens, remainingTokens: Math.max(0, limit - usedTokens - heldTokens), resetsAt: resetsAt.toISOString() };
 }
 
-function tightest(budgets: (TokenBudget | null)[]): number {
-  return Math.min(...budgets.map((budget) => budget?.remainingTokens ?? Number.POSITIVE_INFINITY));
+function organizationBindsFirst(organizationRemaining: number, budgets: (TokenBudget | null)[]): boolean {
+  const capped = budgets.filter((budget) => budget !== null);
+  return capped.length > 0 && organizationRemaining <= Math.min(...capped.map((budget) => budget.remainingTokens));
 }
 
 /*
@@ -49,8 +50,8 @@ function tightest(budgets: (TokenBudget | null)[]): number {
  * concurrent Turns, what this UTC day and month used and hold on the whole
  * Assistant against its caps, and the Turns running on it in this process.
  * The Organization binds first when what it leaves this month is no more
- * than what the Assistant's tightest token cap leaves, which is always so
- * for an Assistant without token caps.
+ * than what the Assistant's tightest token cap leaves, and never for an
+ * Assistant without token caps.
  */
 export async function readAssistantBudgets(db: Queryable, keyring: Keyring, runningTurns: RunningTurns, principal: Principal, organizationRemaining: number): Promise<AssistantBudget[]> {
   const capped = (await listAssistants(db, keyring, principal)).filter(({ document: { limits } }) => capsAssistantTokens(limits) || limits.concurrentTurns !== undefined);
@@ -81,6 +82,6 @@ export async function readAssistantBudgets(db: Queryable, keyring: Keyring, runn
     if (limits.concurrentTurns !== undefined) {
       concurrentTurns = { limit: limits.concurrentTurns, running: runningTurns.runningOn(principal.organizationID, assistantID) };
     }
-    return [{ assistantID, day, month, concurrentTurns, organizationBindsFirst: organizationRemaining <= tightest([day, month]) }];
+    return [{ assistantID, day, month, concurrentTurns, organizationBindsFirst: organizationBindsFirst(organizationRemaining, [day, month]) }];
   });
 }

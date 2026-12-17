@@ -547,7 +547,7 @@ describe("the current usage", () => {
         day: null,
         month: null,
         concurrentTurns: { limit: 2, running: 0 },
-        organizationBindsFirst: true,
+        organizationBindsFirst: false,
       },
     ]);
     const limited = await call(

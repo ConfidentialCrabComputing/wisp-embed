@@ -49,7 +49,7 @@ A later success clears `error`, `unavailable` and `limit`. Only a page reload, o
 | `knowledgeBaseUnavailable` | The Knowledge Base could not be read | Try again in a moment |
 | `conversationDeleted` | The Conversation was deleted during the Turn | Start a new Conversation |
 | `refused` | The service refused the request. `code` and `httpStatus` say why: see [the codes](#refusal-codes) | Depends on the code |
-| `unauthenticated` | The SDK could not get a usable Session Token | Check your token route |
+| `unauthenticated` | The SDK could not get a usable Session Token. When `getSessionToken` threw or rejected, returned something else than a token, or returned a token that expires in 120 s or less, `cause` holds the error | Check your token route |
 | `channelFailed`, `busy`, `responseLost`, `streamBroken`, `requestRejected` | A connection problem. The status becomes `unavailable` | Try again in a moment |
 | `aborted`, `interrupted` | The page closed the session, or the Turn ended with nothing stored | Send again |
 
@@ -104,7 +104,7 @@ The codes of dictation are on the [Dictation](dictation.md#refusals) page, and t
 
 **The token route answers 403.** The Organization still waits for Wisp's approval. See [Get Wisp's approval](organization.md#get-wisps-approval).
 
-**The status is `error` or the outcome is `unauthenticated`.** `getSessionToken` threw, or returned something else than the whole token object. Open your token route in the browser's network tab.
+**The status is `error` or the outcome is `unauthenticated`.** `getSessionToken` threw, returned something else than the whole token object, or returned a token that expires in 120 s or less. Then the failed outcome, or the rejected request, has a `cause` that holds what it threw, the schema error of what it returned, or an error that gives the expiry. In React, `onError` gets it in `context.cause`. An `unauthenticated` with an `httpStatus` of 401 and no `cause` comes from the service: see [the codes](#refusal-codes). Open your token route in the browser's network tab.
 
 **The model never calls my tool.** Make the description say when to use it. Check that the component with `useConversationClientTool` is mounted: without a handler, the model gets an error instead of a result.
 

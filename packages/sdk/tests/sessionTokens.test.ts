@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 import { createAssistantClient } from "../src/client.js";
 import { createTokenKeeper } from "../src/sessionTokens.js";
+import { RequestFailed } from "../src/transport.js";
 import type { AssistantClient } from "../src/client.js";
 import { sealedFetch } from "./helpers/sealedFetch.js";
 import { advance } from "./helpers/realTime.js";
+import { entry, json, record, storedCall } from "./helpers/scripted.js";
 
 const minute = 60 * 1000;
 let client: AssistantClient | undefined;
@@ -99,6 +101,9 @@ describe("Session Tokens in the SDK", () => {
       async () => {
         throw new Error("backend down");
       },
+      async () => {
+        throw undefined;
+      },
       async () => ({ token: "wst_x" }),
       async () => ({ token: "wst_x", expiresIn: 60 }),
       async () => ({ token: "wst_x", expiresIn: 2 ** 31 }),
@@ -108,10 +113,65 @@ describe("Session Tokens in the SDK", () => {
     for (const getSessionToken of failing) {
       const fetcher = vi.fn<typeof fetch>();
       const refused = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken: getSessionToken as () => Promise<SessionToken>, fetch: sealedFetch(fetcher), verification: "off" });
-      expect(await refused.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated" });
+      expect(await refused.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", cause: expect.any(Error) });
       expect(fetcher).not.toHaveBeenCalled();
       refused.close();
     }
+  });
+
+  it("gives the error of the last call to getSessionToken as the cause of the failed outcome and of the refused request", async () => {
+    const quota = new Error("The backend answered HTTP 429");
+    const outage = new Error("The backend answered HTTP 503");
+    const getSessionToken = vi
+      .fn<() => Promise<SessionToken>>()
+      .mockRejectedValueOnce(quota)
+      .mockRejectedValueOnce(outage)
+      .mockResolvedValueOnce({ token: "wst_short", expiresIn: 60 })
+      .mockResolvedValueOnce({ token: "wst_ok", expiresIn: 900 });
+    client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken, fetch: sealedFetch(vi.fn<typeof fetch>(async () => completed())), verification: "off" });
+    const conversation = client.openConversation("c");
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", cause: quota });
+    await expect(client.listConversations()).rejects.toMatchObject({ reason: "unauthenticated", cause: outage });
+    expect(new RequestFailed("refused", 409, "turnInProgress")).not.toHaveProperty("cause");
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", cause: new Error("The Session Token expires in 60 s, and the SDK needs more than 120 s") });
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "completed", text: "" });
+  });
+
+  it("gives the cause when the renewal after a tokenExpired answer fails", async () => {
+    const quota = new Error("The backend answered HTTP 429");
+    const getSessionToken = vi.fn<() => Promise<SessionToken>>().mockResolvedValueOnce({ token: "wst_1", expiresIn: 900 }).mockRejectedValueOnce(quota);
+    client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken, fetch: sealedFetch(vi.fn<typeof fetch>(async () => expired())), verification: "off" });
+    await expect(client.listConversations()).rejects.toMatchObject({ reason: "unauthenticated", cause: quota });
+  });
+
+  it("gives the cause when read() closes a stale round and the renewal after a tokenExpired answer fails", async () => {
+    const quota = new Error("The backend answered HTTP 429");
+    const staleRound = record([entry(1, "t1", { kind: "endUserMessage", text: "Hi" }), entry(2, "t1", { kind: "toolCalls", text: "", outstanding: true, calls: [storedCall] })]);
+    const getSessionToken = vi.fn<() => Promise<SessionToken>>().mockResolvedValueOnce({ token: "wst_1", expiresIn: 900 }).mockRejectedValue(quota);
+    const answers = [() => json(staleRound), () => json(staleRound), expired];
+    client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken, fetch: sealedFetch(vi.fn<typeof fetch>(async () => (answers.shift() ?? expired)())), verification: "off" });
+    const failure = await client.openConversation("c").read().catch((error: unknown) => error);
+    expect(failure).toMatchObject({ reason: "unauthenticated" });
+    expect(failure).toHaveProperty("cause", quota);
+  });
+
+  it.each([
+    ["fails with its own error", () => Promise.reject(new Error("HTTP 503")), "rejected"],
+    ["succeeds", async () => ({ token: "wst_valid", expiresIn: 900 }), "fulfilled"],
+  ] as const)("keeps the Turn's own cause when another Conversation's renewal %s in between", async (_name, second, deletionStatus) => {
+    const quota = new Error("HTTP 429");
+    const getSessionToken = vi.fn<() => Promise<SessionToken>>().mockRejectedValueOnce(quota).mockImplementationOnce(second);
+    client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken, fetch: sealedFetch(async () => new Response(null, { status: 204 })), verification: "off" });
+    const [turn, deletion] = await Promise.allSettled([client.openConversation("a").sendMessage("Hi"), client.deleteConversation(client.openConversation("b").conversationID)]);
+    expect(getSessionToken).toHaveBeenCalledTimes(2);
+    expect(deletion.status).toBe(deletionStatus);
+    expect(turn).toEqual({ status: "fulfilled", value: { status: "failed", reason: "unauthenticated", cause: quota } });
+  });
+
+  it("gives the schema error as the cause when getSessionToken returns something else than a token", async () => {
+    client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken: async () => ({ token: "wst_x" }) as SessionToken, fetch: sealedFetch(vi.fn<typeof fetch>()), verification: "off" });
+    const outcome = await client.openConversation("c").sendMessage("Hi");
+    expect(outcome).toMatchObject({ status: "failed", reason: "unauthenticated", cause: expect.objectContaining({ name: "ZodError" }) });
   });
 
   it("asks again after a callback that threw synchronously", async () => {
@@ -123,7 +183,7 @@ describe("Session Tokens in the SDK", () => {
       .mockResolvedValue({ token: "wst_ok", expiresIn: 900 });
     client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken, fetch: sealedFetch(vi.fn<typeof fetch>(async () => completed())), verification: "off" });
     const conversation = client.openConversation("c");
-    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated" });
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "unauthenticated", cause: new Error("not ready") });
     expect(await conversation.sendMessage("Hi")).toEqual({ status: "completed", text: "" });
     expect(getSessionToken).toHaveBeenCalledTimes(2);
   });

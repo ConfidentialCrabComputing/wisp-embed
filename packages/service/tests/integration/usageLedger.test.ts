@@ -3,7 +3,7 @@ import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { turnPath } from "@usewisp/embed-protocol/turn";
 import { createKeyring } from "../../src/rootKey.js";
-import { titleHoldTokens } from "../../src/titles.js";
+import { reserveTitle, titleHoldTokens } from "../../src/titles.js";
 import { acceptTurn, settleTurn } from "../../src/turnStore.js";
 import { recordUsage, usageScope } from "../../src/usageLedger.js";
 import type { Refusal } from "../helpers/fakeProxy.js";
@@ -122,10 +122,19 @@ describe("the usage ledger", () => {
     expect(await stack.conversation.sendMessage("Title me")).toMatchObject({ status: "completed" });
     const [turn] = await ledger();
     const holds = async () => (await database.query<{ turn_id: string; tokens: number }>("SELECT turn_id, tokens FROM usage_holds WHERE organization_id = $1", [stack.organization.organizationID])).rows;
-    await vi.waitFor(async () => expect(await holds()).toEqual([{ turn_id: turn?.turn_id, tokens: titleHoldTokens({ question: "Title me", answer: "Hello world" }) }]), { timeout: 8_000, interval: 50 });
+    expect(await holds()).toEqual([{ turn_id: turn?.turn_id, tokens: titleHoldTokens({ question: "Title me", answer: "Hello world" }) }]);
     await vi.waitFor(async () => expect(await ledger()).toHaveLength(2), { timeout: 8_000, interval: 100 });
     expect(await holds()).toEqual([]);
     expect((await ledger())[1]).toMatchObject({ kind: "title", turn_id: turn?.turn_id, estimated: false });
+  });
+
+  it("reserves a title once when an attempt that committed without an answer is retried, even when the caps leave no room for a second hold", async () => {
+    const turnID = randomUUID();
+    const limits = { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2, tokensPerDay: 100 };
+    expect(await reserveTitle(database, scope(), turnID, 90, limits)).toBe(true);
+    expect(await reserveTitle(database, scope(), turnID, 90, limits)).toBe(true);
+    expect(await reserveTitle(database, scope(), randomUUID(), 90, limits)).toBe(false);
+    expect((await database.query("SELECT turn_id, tokens FROM usage_holds WHERE organization_id = $1", [stack.organization.organizationID])).rows).toEqual([{ turn_id: turnID, tokens: 90 }]);
   });
 
   it("settles a Turn whose earlier settlement committed without an answer as stored, not expired, and counts its usage once", async () => {
@@ -137,11 +146,11 @@ describe("the usage ledger", () => {
     }
     const conversation = { conversationID: stack.conversation.conversationID, conversationKey: accepted.conversationKey };
     const usage = [{ turnID: accepted.turnID, kind: "turn" as const, attempt: 0, modelID: "fake-model", inputTokens: 7, cachedInputTokens: 0, outputTokens: 1, estimated: false }];
-    const settlement = { outcome: { kind: "assistantMessage" as const, text: "Once" }, usage };
+    const settlement = { outcome: { kind: "assistantMessage" as const, text: "Once" }, usage, titleHold: 90 };
     expect(await settleTurn(database, owner, conversation, { turnID: accepted.turnID, messageID: input.messageID }, settlement)).toBe("stored");
     expect(await settleTurn(database, owner, conversation, { turnID: accepted.turnID, messageID: input.messageID }, settlement)).toBe("stored");
     expect((await ledger()).map((row) => row.input_tokens)).toEqual([7]);
-    expect((await database.query("SELECT tokens FROM usage_holds WHERE turn_id = $1", [accepted.turnID])).rows).toEqual([]);
+    expect((await database.query("SELECT tokens FROM usage_holds WHERE turn_id = $1", [accepted.turnID])).rows).toEqual([{ tokens: 90 }]);
     expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);
   });
 

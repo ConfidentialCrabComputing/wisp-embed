@@ -15,6 +15,7 @@ const draftFields: Record<string, string> = {
   retentionMinutes: "retentionMinutes",
   dictation: "dictation",
   realtimeDictation: "realtimeDictation",
+  cancelOnDisconnect: "cancelOnDisconnect",
 };
 
 export function fieldOf(path: string): string {

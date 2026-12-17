@@ -1,19 +1,30 @@
 import { maxContextualUpdatesPerRequest } from "@usewisp/embed-protocol/contextualUpdate";
-import type { TurnRequest } from "@usewisp/embed-protocol/turn";
+import type { TurnCancelResponse, TurnRequest } from "@usewisp/embed-protocol/turn";
 import { keptContextualUpdates } from "./contextualUpdates.js";
 import { heldDocuments } from "./messageDocuments.js";
 import type { HeldDocuments } from "./messageDocuments.js";
 import type { Queue } from "./sendQueue.js";
 import type { Round } from "./toolRound.js";
+import type { StopResult } from "./conversation.js";
+import type { TurnOutcome } from "./turnStream.js";
 
 export interface Chain {
   sendCount: number;
   round?: Round;
+  local: AbortController;
+  messageID?: string;
+  halt?: AbortController;
+  stopped?: true;
+  confirmed?: Promise<TurnCancelResponse["state"] | undefined>;
+  stopping?: Promise<StopResult>;
+  outcome?: Promise<TurnOutcome>;
 }
 
 export interface ConversationState extends Queue {
   sendCount: number;
   ticketCount: number;
+  stops: number;
+  sending: Map<Promise<TurnOutcome>, AbortController>;
   needsCreation: boolean;
   pending: string[];
   documents: HeldDocuments;
@@ -65,7 +76,7 @@ export function claimCreation(state: ConversationState): () => void {
 }
 
 export function storedState(): ConversationState {
-  return { sendCount: 0, ticketCount: 0, needsCreation: false, pending: [], documents: heldDocuments() };
+  return { sendCount: 0, ticketCount: 0, stops: 0, sending: new Map(), needsCreation: false, pending: [], documents: heldDocuments() };
 }
 
 export function startedState(contextualUpdates: string[]): ConversationState {

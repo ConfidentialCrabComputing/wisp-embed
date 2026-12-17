@@ -2,8 +2,8 @@ import { contextualUpdatesPath } from "@usewisp/embed-protocol/contextualUpdate"
 import { conversationPath, conversationRecordSchema } from "@usewisp/embed-protocol/conversation";
 import type { ConversationRecord, Entry } from "@usewisp/embed-protocol/conversation";
 import { imagePath } from "@usewisp/embed-protocol/image";
-import { streamFailureReasons, turnPath } from "@usewisp/embed-protocol/turn";
-import type { StreamFailureReason, ToolCall, ToolResult } from "@usewisp/embed-protocol/turn";
+import { streamFailureReasons, turnCancelPath, turnCancelResponseSchema, turnPath } from "@usewisp/embed-protocol/turn";
+import type { StreamFailureReason, ToolCall, ToolResult, TurnCancelResponse } from "@usewisp/embed-protocol/turn";
 import { readCapabilities } from "./capabilities.js";
 import { checkedContextualUpdates, keptContextualUpdates } from "./contextualUpdates.js";
 import { confirmStored, creationSettled, storedState } from "./conversationState.js";
@@ -12,21 +12,25 @@ import { deleteDocument, prepareDocument, sendWithDocuments, uploadSlots } from 
 import type { PreparedDocument, UploadSlots } from "./messageDocuments.js";
 import { checkedText, imageMessage, readImageFile } from "./messageImages.js";
 import { inConversationOrder } from "./sendQueue.js";
-import { interruptedResults, notRunWhileClosing } from "./toolOutcomes.js";
+import { interruptedResults, notRunAfterStop, notRunWhileClosing, problemOutcome } from "./toolOutcomes.js";
 import { startRound } from "./toolRound.js";
 import type { ToolHandler } from "./toolRound.js";
 import { anySignal, expectOK, parsed, RequestFailed } from "./transport.js";
 import type { LocalFailureReason, Transport } from "./transport.js";
 import { deliverTurn } from "./turnDelivery.js";
 import type { DeliveryOptions, DeliveryTarget, Read } from "./turnDelivery.js";
-import { aborted, failedOutcome, failedSendOutcome } from "./turnStream.js";
+import { aborted, cancelledBeforeSending, failedOutcome, failedSendOutcome } from "./turnStream.js";
 import type { ConversationEvent, TurnOutcome } from "./turnStream.js";
+
+const stopSettleMs = 5_000;
 
 export interface MessageOptions extends DeliveryOptions {
   contextualUpdates?: string[];
   images?: Blob[];
   documents?: PreparedDocument[];
 }
+
+export type StopResult = "cancelled" | "finished" | "idle" | "local";
 
 export interface Conversation {
   conversationID: string;
@@ -39,6 +43,7 @@ export interface Conversation {
   removeDocument: (document: PreparedDocument, signal?: AbortSignal) => Promise<void>;
   creationSettled: () => Promise<void>;
   abandon: () => void;
+  stop: (runningMessageID?: string) => Promise<StopResult>;
 }
 
 
@@ -53,6 +58,7 @@ export interface ConversationContext {
 
 interface Target extends DeliveryTarget {
   context: ConversationContext;
+  cancel: (messageID: string) => Promise<TurnCancelResponse["state"] | undefined>;
 }
 
 type ToolCallsEntry = Extract<Entry, { kind: "toolCalls" }>;
@@ -68,8 +74,13 @@ async function resultsFor(target: Target, calls: ToolCall[], options: DeliveryOp
     return calls.map((call) => ({ callID: call.callID, outcome: notRunWhileClosing() }));
   }
   const superseded = () => target.state.sendCount > chain.sendCount;
-  const round = startRound(calls, target.context.handlers, { closing: anySignal(target.context.transport.closing, options.signal), superseded });
-  chain.round = round;
+  const round = startRound(calls, target.context.handlers, {
+    closing: anySignal(target.context.transport.closing, options.signal),
+    superseded,
+    onReady: (ready) => {
+      chain.round = ready;
+    },
+  });
   if (superseded()) {
     round.cancel();
   }
@@ -81,6 +92,27 @@ async function resultsFor(target: Target, calls: ToolCall[], options: DeliveryOp
 }
 
 /*
+ * Aborts 5 s from now. Its timer holds the controller, because a timeout
+ * signal that only AbortSignal.any holds can be collected before it fires.
+ */
+function stopDeadline(): AbortSignal {
+  const deadline = new AbortController();
+  setTimeout(() => deadline.abort(), stopSettleMs);
+  return deadline.signal;
+}
+
+function stoppedCallOutcome(call: ToolCall): ToolResult["outcome"] {
+  if (call.problem) {
+    return problemOutcome(call.problem, call.violations);
+  }
+  return notRunAfterStop();
+}
+
+function cancelledRound(turnID: string, results: ToolResult[]): TurnDraft {
+  return { toolResults: { turnID, results, cancelled: true } };
+}
+
+/*
  * Sends a Turn, then, while a Turn ends on Client Tool calls, answers them
  * with one results Turn for the whole round, until a Turn completes or fails.
  * With "run", the handlers run (a newer message on this Conversation stops
@@ -89,7 +121,10 @@ async function resultsFor(target: Target, calls: ToolCall[], options: DeliveryOp
  * live stream is answered interrupted without running anything; rounds the
  * live answer to that ends on follow the chain's handling. A refused results Turn, such as a round another page
  * answered first, ends the chain: nothing is sent again. From its start until
- * its results are stored, a Turn and its round belong to this client.
+ * its results are stored, a Turn and its round belong to this client. Once
+ * the chain is stopped, a Turn about to be sent is cancelled on the service
+ * by its message id, and a round is answered as cancelled, with the results
+ * of the handlers it stopped, so the service closes it without a model call.
  */
 async function converse(target: Target, first: TurnDraft, options: DeliveryOptions, chain: Chain, handling: Handling, onStored?: () => void): Promise<TurnOutcome> {
   const { activeTurnIDs } = target.context;
@@ -107,17 +142,42 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
   };
   let request = first;
   let recovered: true | undefined;
+  const tracked: DeliveryOptions = {
+    ...options,
+    onEvent: (event) => {
+      if (event.kind === "turn.sending") {
+        chain.messageID = event.messageID;
+        if (chain.stopped && !request.toolResults?.cancelled) {
+          const confirming = target.cancel(event.messageID);
+          chain.confirmed = confirming;
+          void confirming.then((state) => {
+            if (!state) {
+              chain.local.abort();
+            }
+          });
+        }
+      }
+      options.onEvent?.(event);
+    },
+  };
   try {
     for (;;) {
       if (request.toolResults) {
         options.onEvent?.({ kind: "tool.results", turnID: request.toolResults.turnID, results: request.toolResults.results, recovered });
       }
-      const ended = await deliverTurn(target, request, options, own, onStored);
+      const ended = await deliverTurn(target, request, tracked, own, onStored);
       if (ended.status !== "toolResultsRequired") {
         return ended;
       }
       own(ended.turnID);
       recovered = ended.recovered;
+      if (chain.stopped) {
+        if (!(await chain.confirmed)) {
+          return aborted;
+        }
+        request = cancelledRound(ended.turnID, ended.calls.map((call) => ({ callID: call.callID, outcome: stoppedCallOutcome(call) })));
+        continue;
+      }
       if (ended.recovered) {
         request = { toolResults: { turnID: ended.turnID, results: interruptedResults(ended.calls) } };
         continue;
@@ -127,14 +187,36 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
         return aborted;
       }
       request = { toolResults: { turnID: ended.turnID, results } };
+      if (chain.stopped) {
+        if (!(await chain.confirmed)) {
+          return handOver(target, request, onStored);
+        }
+        request = cancelledRound(ended.turnID, results);
+      }
     }
   } finally {
     release();
   }
 }
 
+/*
+ * Sends the results of handlers that ran to a service that did not take the
+ * cancel, as an ordinary round, so an action that happened is not reported
+ * interrupted later. Stops waiting once the service has stored them, by its
+ * stream or by a read after a lost response, and at most 5 s after it sent.
+ */
+async function handOver(target: Target, request: TurnDraft, onStored?: () => void): Promise<TurnOutcome> {
+  const stored = new AbortController();
+  const settled = () => {
+    onStored?.();
+    stored.abort();
+  };
+  await deliverTurn(target, request, { signal: anySignal(target.transport.closing, stored.signal, stopDeadline()) }, () => undefined, settled).catch(() => undefined);
+  return aborted;
+}
+
 async function inChain<T>(state: ConversationState, sendCount: number, work: (chain: Chain) => Promise<T>): Promise<T> {
-  const chain: Chain = { sendCount };
+  const chain: Chain = { sendCount, local: new AbortController() };
   state.chain = chain;
   try {
     return await work(chain);
@@ -166,6 +248,9 @@ async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOp
   const round = staleRound(await target.fetchRecord(options.signal), target.context);
   if (!round) {
     return undefined;
+  }
+  if (chain.stopped) {
+    return { outcome: cancelledBeforeSending, closed: false };
   }
   let closed = false;
   const onEvent = (event: ConversationEvent) => {
@@ -207,12 +292,74 @@ export function createConversationHandle(context: ConversationContext, conversat
     }
     return record;
   };
-  const target: Target = { context, transport, state, path: turnPath(assistantID, conversationID), fetchRecord };
+  const stopBound = () => anySignal(transport.closing, stopDeadline());
+  const cancel = async (messageID: string): Promise<TurnCancelResponse["state"] | undefined> => {
+    try {
+      const response = await expectOK(await transport.send(turnCancelPath(assistantID, conversationID), { method: "POST", body: JSON.stringify({ messageID }), signal: stopBound(), observeStatus: false }), 200);
+      return (await parsed(response, turnCancelResponseSchema)).state;
+    } catch {
+      return undefined;
+    }
+  };
+  const target: Target = { context, transport, state, path: turnPath(assistantID, conversationID), fetchRecord, cancel };
+  const stopChain = async (chain: Chain): Promise<StopResult> => {
+    chain.stopped = true;
+    chain.round?.stop();
+    chain.confirmed = Promise.resolve("notRunning");
+    if (chain.messageID) {
+      chain.confirmed = cancel(chain.messageID);
+    }
+    const confirmed = await chain.confirmed;
+    if (!confirmed) {
+      if (!chain.round) {
+        chain.local.abort();
+      }
+      await chain.outcome;
+      return "local";
+    }
+    const unsettled = setTimeout(() => chain.local.abort(), stopSettleMs);
+    const outcome = await chain.outcome;
+    clearTimeout(unsettled);
+    const latest = await chain.confirmed;
+    if (!latest) {
+      return "local";
+    }
+    if (latest !== "finished" || (outcome?.status === "failed" && outcome.reason === "cancelled")) {
+      return "cancelled";
+    }
+    return "finished";
+  };
+  const runningElsewhere = async (): Promise<string | undefined> => {
+    const record = await fetchRecord(stopBound()).catch(() => undefined);
+    return record?.runningMessageID ?? undefined;
+  };
+  const stopElsewhere = async (followed: string | undefined): Promise<StopResult> => {
+    const messageID = followed ?? (await runningElsewhere());
+    if (!messageID) {
+      return "idle";
+    }
+    const confirmed = await cancel(messageID);
+    if (confirmed === "cancelled" || confirmed === "finished") {
+      return confirmed;
+    }
+    return "idle";
+  };
   const documentTarget = { transport, assistantID, conversationID, uploads: context.uploads };
-  const sendText = async (request: TurnDraft, options: DeliveryOptions, chain: Chain, onStored: () => void): Promise<TurnOutcome> => {
+  const sendText = (request: TurnDraft, options: DeliveryOptions, chain: Chain, onStored: () => void): Promise<TurnOutcome> => {
+    let settle: (outcome: Promise<TurnOutcome>) => void = () => undefined;
+    chain.outcome = new Promise<TurnOutcome>((resolve) => {
+      settle = resolve;
+    });
+    settle(sendInChain(request, { ...options, signal: anySignal(options.signal, chain.local.signal) }, chain, onStored));
+    return chain.outcome;
+  };
+  const sendInChain = async (request: TurnDraft, options: DeliveryOptions, chain: Chain, onStored: () => void): Promise<TurnOutcome> => {
     const outcome = await converse(target, request, options, chain, "run", onStored);
     if (!isRefused(outcome, "toolResultsRequired")) {
       return outcome;
+    }
+    if (chain.stopped) {
+      return cancelledBeforeSending;
     }
     let closure: Awaited<ReturnType<typeof closeStaleRound>>;
     try {
@@ -229,6 +376,9 @@ export function createConversationHandle(context: ConversationContext, conversat
     if (!closure.closed || isRefused(closure.outcome)) {
       return closure.outcome;
     }
+    if (chain.stopped) {
+      return cancelledBeforeSending;
+    }
     return converse(target, request, options, chain, "run", onStored);
   };
   return {
@@ -238,6 +388,31 @@ export function createConversationHandle(context: ConversationContext, conversat
     abandon: () => {
       state.needsCreation = false;
       state.pending.splice(0);
+    },
+    stop: (runningMessageID) => {
+      state.stops += 1;
+      const chain = state.chain;
+      if (chain?.outcome) {
+        for (const halt of state.sending.values()) {
+          if (halt !== chain.halt) {
+            halt.abort();
+          }
+        }
+        chain.stopping ??= stopChain(chain);
+        return chain.stopping;
+      }
+      if (state.sending.size > 0) {
+        for (const halt of state.sending.values()) {
+          halt.abort();
+        }
+        return Promise.allSettled([...state.sending.keys()]).then((settled) => {
+          if (settled.some((sent) => sent.status === "fulfilled" && sent.value.status === "failed" && sent.value.reason === "cancelled")) {
+            return "cancelled";
+          }
+          return "finished";
+        });
+      }
+      return stopElsewhere(runningMessageID);
     },
     read: async (signal) => {
       const record = await fetchRecord(signal);
@@ -250,7 +425,12 @@ export function createConversationHandle(context: ConversationContext, conversat
           throw new RequestFailed("aborted");
         }
         return inChain(state, state.sendCount, async (chain) => {
-          const closure = await closeStaleRound(target, chain, { signal });
+          const closing = closeStaleRound(target, chain, { signal: anySignal(signal, chain.local.signal) });
+          chain.outcome = closing.then(
+            (closure) => closure?.outcome ?? aborted,
+            () => aborted,
+          );
+          const closure = await closing;
           if (closure && !closure.closed && closure.outcome.status === "failed" && isLocal(closure.outcome.reason)) {
             const { reason, httpStatus, code, retryAt } = closure.outcome;
             throw new RequestFailed(reason, httpStatus, code, retryAt);
@@ -282,16 +462,28 @@ export function createConversationHandle(context: ConversationContext, conversat
       context.conversations.get(document.conversationID.toLowerCase())?.documents.prepared.delete(document);
       return deleteDocument({ ...documentTarget, conversationID: document.conversationID }, document.documentID, signal);
     },
-    sendMessage: (text, options = {}) =>
-      sendWithDocuments(
+    sendMessage: (text, options = {}) => {
+      const stops = state.stops;
+      const halt = new AbortController();
+      const halting = { ...options, signal: anySignal(options.signal, halt.signal) };
+      const sending = sendWithDocuments(
         documentTarget,
         options.documents ?? [],
-        (documentIDs, accepted) => sendOnce(text, options, documentIDs, accepted),
-        anySignal(transport.closing, options.signal),
-      ),
+        (documentIDs, accepted) => sendOnce(text, halting, documentIDs, accepted, stops, halt),
+        anySignal(transport.closing, halting.signal),
+      ).then((outcome) => {
+        if (halt.signal.aborted && outcome.status === "failed" && outcome.reason === "aborted") {
+          return cancelledBeforeSending;
+        }
+        return outcome;
+      });
+      state.sending.set(sending, halt);
+      void sending.finally(() => state.sending.delete(sending)).catch(() => undefined);
+      return sending;
+    },
   };
 
-  function sendOnce(text: string, options: MessageOptions, documentIDs: string[], onStored: () => void): Promise<TurnOutcome> {
+  function sendOnce(text: string, options: MessageOptions, documentIDs: string[], onStored: () => void, stops: number, halt: AbortController): Promise<TurnOutcome> {
     let request: TurnDraft;
     try {
       request = { message: { text: checkedText(text) }, contextualUpdates: checkedContextualUpdates(options.contextualUpdates) };
@@ -319,10 +511,16 @@ export function createConversationHandle(context: ConversationContext, conversat
       if (admitted) {
         ready = await admitted.catch(() => undefined);
       }
+      if (stops !== state.stops) {
+        return cancelledBeforeSending;
+      }
       if (!ready || stopped.aborted) {
         return aborted;
       }
-      return inChain(state, ticket, (chain) => sendText(ready, options, chain, onStored));
+      return inChain(state, ticket, (chain) => {
+        chain.halt = halt;
+        return sendText(ready, options, chain, onStored);
+      });
     });
     if (!admitted) {
       supersede(active);

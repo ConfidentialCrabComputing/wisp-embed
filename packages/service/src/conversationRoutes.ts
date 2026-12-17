@@ -11,7 +11,7 @@ import { cursorIssue, decodeCursor, encodeCursor, isDataException } from "./curs
 import { parseUUID, uuidSchema } from "./fieldSchemas.js";
 import type { Environment, Http } from "./http.js";
 import type { Keyring } from "./rootKey.js";
-import { runningKey } from "./runningTurns.js";
+import { disconnectGraceMs, runningKey } from "./runningTurns.js";
 import type { RunningTurns } from "./runningTurns.js";
 import type { ConversationScope } from "./entryCodec.js";
 
@@ -55,7 +55,8 @@ function publicRecord(record: ConversationRecord, runningMessageID: string | nul
  * shared side of its running lock, so neither an acceptance nor a
  * settlement lands between the snapshot and the note. A Conversation absent
  * from the database while the Turn that creates it runs reads as empty,
- * named by that Turn and dated by its acceptance.
+ * named by that Turn and dated by its acceptance. Reading a Turn whose
+ * browser left renews its lease, as the read is that browser recovering it.
  */
 async function readWithRunning(pool: pg.Pool, runningTurns: RunningTurns, scope: ConversationScope, conversationID: string): Promise<PublicConversation | undefined> {
   const key = runningKey(scope, conversationID);
@@ -63,6 +64,9 @@ async function readWithRunning(pool: pg.Pool, runningTurns: RunningTurns, scope:
     const record = await readConversation(pool, scope, conversationID);
     const note = runningTurns.note(key);
     const runningMessageID = note?.messageID ?? null;
+    if (note?.leaseUntil !== undefined) {
+      note.leaseUntil = performance.now() + disconnectGraceMs;
+    }
     if (record) {
       return publicRecord(record, runningMessageID);
     }

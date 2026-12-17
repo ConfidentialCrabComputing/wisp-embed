@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { readSSE } from "@usewisp/embed-protocol/sse";
+import { legacyCallsPerRound } from "@usewisp/embed-protocol/turn";
 import type { ToolCall } from "@usewisp/embed-protocol/turn";
 import { z } from "zod";
 import type { CatalogueModel } from "./catalogue.js";
@@ -193,7 +194,8 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
     let finishReason: string | undefined;
     let doneSeen = false;
     let answerBytes = 0;
-    const drafts = createCallDrafts();
+    let textBytes = 0;
+    const drafts = createCallDrafts(request.callsPerRound ?? legacyCallsPerRound);
     try {
       for await (const event of readSSE(opened.body)) {
         restartStallTimer();
@@ -228,6 +230,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
           meter.lastTokenAt = performance.now();
           meter.firstTokenAt ??= meter.lastTokenAt;
         }
+        textBytes += Buffer.byteLength(text, "utf8");
         answerBytes += Buffer.byteLength(text, "utf8") + drafts.add(choice?.delta?.tool_calls ?? []);
         meter.outputBytes = answerBytes;
         if (answerBytes > maxAnswerBytes) {
@@ -239,8 +242,11 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
           restartStallTimer();
         }
         if (choice?.finish_reason) {
+          if (choice.finish_reason === "length") {
+            throw new TurnFailure("modelFailed", "outputTokenLimit");
+          }
           if (choice.finish_reason !== "stop" && choice.finish_reason !== "tool_calls") {
-            throw new TurnFailure("modelFailed", "streamIncomplete");
+            throw new TurnFailure("modelFailed", "finishInvalid");
           }
           finishReason = choice.finish_reason;
         }
@@ -262,13 +268,20 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
     if (drafts.count() === 0 && finishReason !== "stop") {
       throw new TurnFailure("modelFailed", "streamIncomplete");
     }
-    if (drafts.count() > 0 && (request.tools.length === 0 || request.toolsDisabled)) {
+    if (drafts.count() > 0 && request.tools.length === 0) {
       throw new TurnFailure("modelFailed", "toolCallsInvalid");
+    }
+    if (drafts.count() > 0 && request.toolsDisabled) {
+      throw new TurnFailure("modelFailed", "tooManyToolCalls");
     }
     if (!meter.reported) {
       throw new TurnFailure("modelFailed", "usageMissing");
     }
-    return drafts.finish(new Map(request.tools.map((tool) => [tool.name, tool])));
+    const calls = drafts.finish(new Map(request.tools.map((tool) => [tool.name, tool])));
+    if (calls.reduce((total, call) => total + Buffer.byteLength(call.callID + call.name + JSON.stringify(call.arguments), "utf8"), textBytes) > maxAnswerBytes) {
+      throw new TurnFailure("modelFailed", "answerTooLong");
+    }
+    return calls;
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", abort);

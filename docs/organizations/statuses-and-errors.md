@@ -39,12 +39,12 @@ A later success clears `error`, `unavailable` and `limit`. Only a page reload, o
 
 ## When a Turn fails
 
-`sendUserMessage` resolves with `{ status: "failed", reason }`. The message also appears in `messages` with `failure` set, and with any text that was streamed before the failure.
+`sendUserMessage` resolves with `{ status: "failed", reason }`. The message also appears in `messages` with `failure` set, and with any text that was streamed before the failure. A `modelFailed` outcome can also carry `detail`: see [Why the model failed](#why-the-model-failed).
 
 | `reason` | Meaning | Tell the user |
 |---|---|---|
 | `modelUnavailable`, `modelMismatch` | The model could not be reached | Try again in a moment |
-| `modelFailed` | The model stopped in the middle, or the Turn passed its 5 minutes | Try again |
+| `modelFailed` | The model stopped in the middle, or the Turn passed its 5 minutes. `detail` says why | Try again |
 | `contextTooLong` | The message and its tool results do not fit the model | Send a shorter message, or start a new Conversation |
 | `knowledgeBaseUnavailable` | The Knowledge Base could not be read | Try again in a moment |
 | `conversationDeleted` | The Conversation was deleted during the Turn | Start a new Conversation |
@@ -56,6 +56,27 @@ A later success clears `error`, `unavailable` and `limit`. Only a page reload, o
 The SDK never sends a message twice on its own. After a lost connection it reads the Conversation again and shows what was stored.
 
 A `{ status: "limit" }` outcome is not a failure: see [Usage and limits](usage-and-limits.md#when-a-limit-is-reached).
+
+### Why the model failed
+
+A `modelFailed` outcome can carry `detail`, which says what went wrong. In `messages`, the failed message has it as `failureDetail`. The detail is stored with the Conversation, so a reopened Conversation and a recovered Turn show it too.
+
+| `detail` | Meaning | Another attempt can help |
+|---|---|---|
+| `stalled` | The model sent nothing for 60 seconds | Yes |
+| `turnDeadline` | The Turn passed its 5 minutes | Yes. A shorter request helps more |
+| `streamBroken` | The model's stream broke before its end | Yes |
+| `streamIncomplete` | The model's stream ended without its end marker, or announced Client Tool calls and sent none | Yes |
+| `responseInvalid` | The model's response was not in the expected format: an error from the provider in the stream, or an unknown end, such as the provider's content filter | Usually. A content filter can block the same request again |
+| `usageMissing` | The model did not report its token usage. The text it sent stays as unfinished text, not as an answer | Yes |
+| `outputTokenLimit` | The answer, or the model's reasoning before it, reached the model's output limit | Rarely. Ask for a shorter answer, or split the task |
+| `tooManyToolCalls` | The model asked for more than 64 Client Tool calls in one round (16 with an older SDK), or for more calls after the 8 rounds of one message | Rarely. Split the task |
+| `toolCallsInvalid` | The model's Client Tool calls were malformed (a call without an ID or a name, two calls with one ID), or the Assistant has no Client Tools | Yes, for a malformed round. For an Assistant without Client Tools, remove the tools from its instructions or add them |
+| `answerTooLong` | The answer and its Client Tool calls passed 1 MB | No. Ask for a shorter answer |
+
+`detail` holds only these codes. It never holds the provider's error, the model's reasoning, the arguments of a call, or an ID. A failure stored by an older release, or read by an older SDK, has no `detail`. Treat a `detail` that you do not know as no `detail`. `{ reason: "modelFailed", detail: "streamBroken" }` is the model's stream, and `{ reason: "streamBroken" }` is the connection between the page and the service.
+
+To try again, send a new message, for example the same text. The SDK never sends a failed Turn again, and never runs a Client Tool handler again by itself. When the Turn failed after a round of Client Tool calls, that round and its results stay in the Conversation, and the model reads them with the next message. The model can ask for the same tool again in a new round. A handler that changes data, such as a payment or an email, must not do it twice: check whether it was already done, or ask the End User to confirm.
 
 ## Refusal codes
 

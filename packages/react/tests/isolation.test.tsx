@@ -112,7 +112,7 @@ describe("sends that overlap", () => {
   it("keeps a running send replying when a later send is refused before it goes out, and shows a failure without streamed text", async () => {
     const service = fakeService();
     const held = gate();
-    service.turns.push(() => heldStream(frames([started("t1"), { kind: "turn.failed", failure: { reason: "modelFailed" } }]), held.opened));
+    service.turns.push(() => heldStream(frames([started("t1"), { kind: "turn.failed", failure: { reason: "modelFailed", detail: "outputTokenLimit" } }]), held.opened));
     service.reads.push(() => json(record([])));
     const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
     act(() => {
@@ -133,11 +133,11 @@ describe("sends that overlap", () => {
     await act(async () => {
       expect(await running).toMatchObject({ status: "failed", reason: "modelFailed" });
     });
-    expect([result.current.isReplying, result.current.messages.map((message) => [message.role, message.text, "failure" in message && message.failure])]).toEqual([
+    expect([result.current.isReplying, result.current.messages.map((message) => [message.role, message.text, "failure" in message && message.failure, "failureDetail" in message && message.failureDetail])]).toEqual([
       false,
       [
-        ["user", "Hi", false],
-        ["assistant", "", "modelFailed"],
+        ["user", "Hi", false, false],
+        ["assistant", "", "modelFailed", "outputTokenLimit"],
       ],
     ]);
   });

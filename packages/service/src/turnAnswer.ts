@@ -1,10 +1,10 @@
-import type { TurnFailureReason, TurnTimings } from "@usewisp/embed-protocol/turn";
+import type { ModelFailureDetail, TurnFailureReason, TurnTimings } from "@usewisp/embed-protocol/turn";
 import type { EntryContent } from "./entryCodec.js";
 import { streamModel } from "./modelStream.js";
 import type { ModelRequest } from "./modelRequest.js";
 import type { ModelCall } from "./modelStream.js";
 import type { AssembledRequest } from "./requestAssembly.js";
-import { TurnFailure } from "./turnFailure.js";
+import { failureDetail, TurnFailure } from "./turnFailure.js";
 import type { Send, UnsequencedEvent } from "./turnEvents.js";
 import type { Settlement } from "./turnStore.js";
 import type { UsageRecord } from "./usageLedger.js";
@@ -12,6 +12,8 @@ import { createMeter, meteredUsage } from "./usageMeter.js";
 import type { UsageMeter } from "./usageMeter.js";
 
 export type ModelResult = { content: EntryContent };
+
+type FailedContent = Extract<EntryContent, { kind: "turnFailed" }>;
 
 export type AssembleFrom = (historyStart: number, passageCount: number, documentScale: number) => AssembledRequest | undefined;
 
@@ -58,14 +60,18 @@ async function runModel(call: ModelCall, request: ModelRequest, send: Send, sign
     }
     return { content: { kind: "assistantMessage", text } };
   } catch (error) {
-    let reason: TurnFailureReason = "modelFailed";
+    const failed: FailedContent = { kind: "turnFailed", reason: "modelFailed" };
     if (error instanceof TurnFailure) {
-      reason = error.reason;
+      failed.reason = error.reason;
+      const detail = failureDetail(error);
+      if (detail) {
+        failed.detail = detail;
+      }
     }
-    if (text === "") {
-      return { content: { kind: "turnFailed", reason } };
+    if (text !== "") {
+      failed.partialText = text;
     }
-    return { content: { kind: "turnFailed", reason, partialText: text } };
+    return { content: failed };
   } finally {
     await stream.return([]);
   }
@@ -115,7 +121,11 @@ export function turnEnding(settlement: Settlement, result: ModelResult, timings:
     return [{ kind: "turn.failed", failure: { reason: "conversationDeleted" } }];
   }
   if (result.content.kind === "turnFailed") {
-    return [{ kind: "turn.failed", failure: { reason: result.content.reason } }];
+    const failure: { reason: TurnFailureReason; detail?: ModelFailureDetail } = { reason: result.content.reason };
+    if (result.content.detail) {
+      failure.detail = result.content.detail;
+    }
+    return [{ kind: "turn.failed", failure }];
   }
   if (result.content.kind === "toolCalls") {
     const calls: UnsequencedEvent[] = result.content.calls.map((call) => ({ kind: "tool.call", ...call }));

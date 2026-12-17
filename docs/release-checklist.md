@@ -2,7 +2,7 @@
 
 Wisp's own record, not a page of the docs site. Run before publishing [guarantee.md](organizations/guarantee.md), [integration-requirements.md](organizations/integration-requirements.md), [quick-start.md](organizations/quick-start.md) or [agent-guide.md](organizations/agent-guide.md), and after every deploy that changes the catalogue, the transcription setting, the Compose file or the database schema. Record the date, who checked and the result; a failed line means the docs are corrected or the claim is marked not yet true before they are handed to an Organization.
 
-Last run: 2026-11-27, against `main` at `bb94486` and the live endpoints. Lines 2, 4, 5, 6, 7, 9, 15 and 18 were checked again on 2026-12-03, against `main` at `0f2236b` and that day's deploy. Lines 2, 4, 5, 6, 7, 9, 15, 16, 17 and 18 were checked again on 2026-12-09, against `main` at `f2f295b` and that day's deploy; the other lines stand as of 2026-11-27.
+Last run: 2026-11-27, against `main` at `bb94486` and the live endpoints. Lines 2, 4, 5, 6, 7, 9, 15 and 18 were checked again on 2026-12-03, against `main` at `0f2236b` and that day's deploy. Lines 2, 4, 5, 6, 7, 9, 15, 16, 17 and 18 were checked again on 2026-12-09, against `main` at `f2f295b` and that day's deploy; the other lines stand as of 2026-11-27. Lines 12, 16 and 17 were checked again on 2026-12-15, against the branch of PR #90, which says in `quick-start.md` and `agent-guide.md` that an Organization made with the command line runs no Turn and no dictation before it is linked to the Console. Line 18 waits for the npm version that adds the `organizationNotLinked` dictation refusal, which `dictation.md` names.
 
 | # | Check | How | Result |
 |---|---|---|---|

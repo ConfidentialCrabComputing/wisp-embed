@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { maxClipBytes } from "@usewisp/embed-protocol/dictation";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { call, createTestAssistant, createTestOrganization, testDocument } from "../helpers/api.js";
+import { call, createTestAssistant, createTestOrganization, newClerkOrganizationID, testDocument } from "../helpers/api.js";
 import { webm } from "../helpers/clips.js";
 import type { TranscriptionAnswer } from "../helpers/fakeTranscription.js";
 import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
@@ -72,7 +72,7 @@ describe("dictation refusals in the service", () => {
     await new Promise((resolve) => setTimeout(resolve, 150));
     const second = await post(clip, { token: await tokenFor(other.assistantID, "same-user"), assistantID: other.assistantID });
     const stranger = await post(clip, { token: await tokenFor(stack.assistant.assistantID, "another-user") });
-    const elsewhere = await createTestOrganization(stack.service.url, "Elsewhere");
+    const elsewhere = await createTestOrganization(stack.service.url, "Elsewhere", newClerkOrganizationID());
     const theirs = await createTestAssistant(stack.service.url, elsewhere.apiKey.key, testDocument({ dictation: true }));
     const theirToken = (await mintSessionToken({ serviceURL: stack.service.url, apiKey: elsewhere.apiKey.key, assistantID: theirs.assistantID, endUserID: "same-user", promptVariables: { plan: "pro" } })).token;
     expect(await post(clip, { token: theirToken, assistantID: theirs.assistantID })).toMatchObject({ status: 200 });

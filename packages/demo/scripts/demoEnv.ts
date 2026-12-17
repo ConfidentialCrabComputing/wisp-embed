@@ -16,7 +16,7 @@ type EnvName =
   | (typeof scriptedNames)[number]
   | (typeof realModelNames)[number];
 
-export type DemoEnv = Record<EnvName, string> & { OPERATOR_CLERK_ORG: string; DEMO_CLERK_MEMBER_USER_ID: string };
+export type DemoEnv = Record<EnvName, string> & { OPERATOR_CLERK_ORG: string; DEMO_CLERK_MEMBER_USER_ID: string; COPILOT_CLERK_ORG: string };
 
 export interface DemoOptions {
   env: DemoEnv;
@@ -50,6 +50,9 @@ export function readDemoOptions(args: string[]): DemoOptions {
   if (missing.length > 0) {
     throw new Error(`${path} lacks ${missing.join(", ")}`);
   }
+  if (parsed.COPILOT_CLERK_ORG && parsed.COPILOT_CLERK_ORG === parsed.CLERK_LINKED_ORG) {
+    throw new Error(`${path}: COPILOT_CLERK_ORG must differ from CLERK_LINKED_ORG`);
+  }
   const env: Partial<DemoEnv> = {};
   for (const name of required) {
     env[name] = String(parsed[name]);
@@ -60,6 +63,7 @@ export function readDemoOptions(args: string[]): DemoOptions {
       PROXY_SERVICE_CREDENTIAL: "",
       OPERATOR_CLERK_ORG: String(parsed.OPERATOR_CLERK_ORG ?? ""),
       DEMO_CLERK_MEMBER_USER_ID: String(parsed.DEMO_CLERK_MEMBER_USER_ID ?? ""),
+      COPILOT_CLERK_ORG: String(parsed.COPILOT_CLERK_ORG ?? ""),
       ...env,
     } as DemoEnv,
     realModel,

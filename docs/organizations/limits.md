@@ -14,7 +14,6 @@ Every fixed bound of the service. The usage limits that you set yourself are in 
 | Text of one message | 16 KB |
 | One Turn | 5 minutes |
 | Turns at once per End User | Your Assistant's `concurrentTurnsPerEndUser`, 1 to 100 |
-| Turns at once on an Assistant | Your Assistant's `concurrentTurns`, 1 to 10,000, or no limit |
 | One Contextual Update | 4 KB |
 | Contextual Updates in one call | 10 |
 | Contextual Updates the model sees | The latest 10 |
@@ -80,7 +79,6 @@ See [Documents](documents.md).
 | Allowed origins | 50 |
 | Retention | 15 minutes to about 10 years |
 | Tokens per End User per day | 1 to 1,000,000,000 |
-| Tokens per day and per month of the whole Assistant | 1 to 1,000,000,000,000, or no limit |
 
 ## Knowledge Base
 

@@ -15,7 +15,7 @@ sidebar_label: "Statuses and errors"
 | `connecting` | A reopened Conversation is loading | Show a loader |
 | `connected` | Normal | Nothing |
 | `error` | The last operation failed. `message` holds the code | Show it, and let the user try again |
-| `limit` | A usage limit was reached. `limitScope` says which one | Say so, and disable Send until `retryAt` |
+| `limit` | A usage limit was reached | Say so, and disable Send until `retryAt` |
 | `unavailable` | The service could not be reached right now | Say so. Disable Send until `retryAt` when it is set. The next send tries again |
 | `attestation_failed` | The SDK could not verify the service, and stopped until the page reloads | Tell the user and offer a page reload, nothing else |
 

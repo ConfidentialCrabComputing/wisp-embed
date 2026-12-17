@@ -30,7 +30,7 @@ function readJSON<T>(relativePath: string): T {
   return JSON.parse(readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8")) as T;
 }
 
-const committed = readJSON<{ verdict: string }>("../catalogue.json");
+const committed = readJSON<{ verdict: string; outputTokens: number }>("../catalogue.json");
 const verdict = readJSON<Verdict>(`../../../${committed.verdict}`);
 const evaluatedCatalogue = readJSON<EvaluatedCatalogue>(`../../../${committed.verdict.replace(/verdict\.json$/, "catalogue.json")}`);
 const baseline = readJSON<{ settings: { maxTokens: number } }>(`../../../evals/chat/${verdict.baseline}/manifest.json`);
@@ -73,11 +73,22 @@ describe("the committed production catalogue", () => {
 
   it("names the latest verdict, answers within the evaluated output tokens and gives each model the smallest context of its providers", () => {
     expect(committed.verdict).toBe("evals/chat/results/catalogue-2026-11-19/verdict.json");
-    expect(catalogue.outputTokens).toBe(baseline.settings.maxTokens);
+    expect(committed.outputTokens).toBe(baseline.settings.maxTokens);
     for (const model of catalogue.models) {
       const contexts = model.providers.map((provider) => evaluatedCatalogue.providers.find((entry) => entry.id === provider.providerID)?.models.find((entry) => entry.id === model.modelID)?.contextLength ?? 0);
       expect(model.contextTokens).toBe(Math.min(...contexts));
     }
+  });
+
+  it("answers within the evaluated output tokens on every model but Kimi K3.1 Pro, which always reasons and gets 16,384", () => {
+    const evaluated = Object.fromEntries(catalogue.models.map((model) => [model.modelID, baseline.settings.maxTokens]));
+    expect(Object.fromEntries(catalogue.models.map((model) => [model.modelID, model.outputTokens]))).toEqual({ ...evaluated, "kimi-k3-1-pro": 16_384 });
+    const measured = readFileSync(fileURLToPath(new URL("../../../evals/chat/results/output-budget-2026-12-16/attempts.jsonl", import.meta.url)), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { budget: number; outcome: string })
+      .filter((attempt) => attempt.budget === 16_384);
+    expect([measured.length, measured.filter((attempt) => attempt.outcome !== "completed").length]).toEqual([8, 0]);
   });
 
   it("claims image support only when every evaluated provider of the model reads images", () => {

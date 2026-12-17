@@ -36,6 +36,7 @@ import type { CopilotSettings } from "./copilotRoutes.js";
 import type { Catalogue } from "./catalogue.js";
 import type { ProxySettings } from "./modelStream.js";
 import { createRunningTurns } from "./runningTurns.js";
+import { registerTurnCancelRoute } from "./turnCancelRoute.js";
 import { registerTurnRoute } from "./turnRoute.js";
 import { registerUsageGroupRoutes } from "./usageGroupRoutes.js";
 import { registerUsageRoutes } from "./usageRoutes.js";
@@ -79,6 +80,7 @@ export function createApp(dependencies: AppDependencies): Hono<Environment> {
   registerConversationRoutes(app, http, { ...dependencies, runningTurns });
   registerErasureRoutes(app, http, dependencies);
   registerTurnRoute(app, http, { ...dependencies, runningTurns });
+  registerTurnCancelRoute(app, http, { ...dependencies, runningTurns });
   registerCapabilitiesRoute(app, http, dependencies);
   registerDocumentRoutes(app, http, { ...dependencies, readDocument: dependencies.readDocument ?? isolatedDocumentReader(), readingQueue: createReadingQueue(dependencies.readingConcurrency) });
   registerUsageRoutes(app, http, dependencies);

@@ -37,6 +37,7 @@ export type Outcome =
   | "conversationNotFound"
   | "imageNotFound"
   | "turnInProgress"
+  | "turnCancelled"
   | "documentNotFound"
   | "documentsNotAccepted"
   | "documentProcessing"

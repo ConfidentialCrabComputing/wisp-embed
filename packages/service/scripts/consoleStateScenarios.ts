@@ -69,6 +69,7 @@ function draft(overrides: Partial<AssistantDocument>): AssistantDocument {
     allowedOrigins: [],
     dictation: false,
     realtimeDictation: false,
+    cancelOnDisconnect: false,
     clientTools: [],
     ...overrides,
   };

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createRunningTurns, runningKey } from "../src/runningTurns.js";
 
 const scope = (endUser: string) => ({ organizationID: "o", assistantID: "a", endUserHash: Buffer.from(endUser), endUserKey: Buffer.alloc(32) });
@@ -78,5 +78,46 @@ describe("the running Turns of an instance", () => {
     await second;
     expect(order).toEqual(["first", "second"]);
     expect(await running.shared("other", async () => "free")).toBe("free");
+  });
+  it("forbids a message id on its key and keeps at most 100 per End User, dropping the oldest first", () => {
+    const running = createRunningTurns();
+    const key = runningKey(scope("u"), "c");
+    const other = runningKey(scope("v"), "c");
+    running.forbid(other, "theirs");
+    running.forbid(key, "first");
+    expect([running.forbidden(key, "first"), running.forbidden(key, "other"), running.forbidden(other, "first")]).toEqual([true, false, false]);
+    for (let index = 0; index < 100; index += 1) {
+      running.forbid(key, `m${index}`);
+    }
+    expect([running.forbidden(key, "first"), running.forbidden(key, "m0"), running.forbidden(key, "m99"), running.forbidden(other, "theirs")]).toEqual([false, true, true, true]);
+    running.forbid(key, "m0");
+    running.forbid(key, "last");
+    expect([running.forbidden(key, "m0"), running.forbidden(key, "m1"), running.forbidden(key, "last")]).toEqual([true, false, true]);
+  });
+
+  it("keeps the oldest forbidden message id when a forbidden one comes again on a full End User", () => {
+    const running = createRunningTurns();
+    const key = runningKey(scope("u"), "c");
+    for (let index = 0; index < 100; index += 1) {
+      running.forbid(key, `n${index}`);
+    }
+    running.forbid(key, "n50");
+    expect([running.forbidden(key, "n0"), running.forbidden(key, "n50")]).toEqual([true, true]);
+  });
+
+  it("forgets the forbidden message ids of an End User 15 minutes after the last one", () => {
+    vi.useFakeTimers();
+    try {
+      const running = createRunningTurns();
+      const key = runningKey(scope("u"), "c");
+      running.forbid(key, "early");
+      vi.advanceTimersByTime(15 * 60 * 1000 + 1);
+      expect(running.forbidden(key, "early")).toBe(false);
+      running.forbid(runningKey(scope("v"), "c"), "later");
+      running.forbid(key, "again");
+      expect([running.forbidden(key, "again"), running.forbidden(runningKey(scope("v"), "c"), "later")]).toEqual([true, true]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

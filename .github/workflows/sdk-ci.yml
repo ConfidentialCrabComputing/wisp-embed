@@ -44,7 +44,7 @@ jobs:
     services:
       # The database of docker-compose.yml, on the port the service's tests expect.
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: wisp
           POSTGRES_PASSWORD: wisp
@@ -72,7 +72,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: wisp
           POSTGRES_PASSWORD: wisp

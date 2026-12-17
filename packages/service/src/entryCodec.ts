@@ -1,7 +1,7 @@
 import { documentDescriptionSchema, documentMediaTypeSchema, maxDocumentsPerMessageCeiling } from "@usewisp/embed-protocol/document";
 import { imageMediaTypeSchema, maxImagesPerMessageCeiling } from "@usewisp/embed-protocol/image";
 import type { ImageMediaType } from "@usewisp/embed-protocol/imageHeader";
-import { maxCallsPerRound, toolCallSchema, toolResultSchema, turnFailureReasons } from "@usewisp/embed-protocol/turn";
+import { maxCallsPerRound, modelFailureDetailSchema, toolCallSchema, toolResultSchema, turnFailureReasons } from "@usewisp/embed-protocol/turn";
 import { z } from "zod";
 import { contextualUpdateData, entryData, historyStartData, imageData, titleData } from "./recordData.js";
 import type { Keyring } from "./rootKey.js";
@@ -50,7 +50,7 @@ const entryPayloadSchema = z.strictObject({
       documents: z.array(storedDocumentDescriptionSchema).min(1).max(maxDocumentsPerMessageCeiling).optional(),
     }),
     z.strictObject({ kind: z.literal("assistantMessage"), text: z.string() }),
-    z.strictObject({ kind: z.literal("turnFailed"), reason: z.enum(turnFailureReasons), partialText: z.string().min(1).optional() }),
+    z.strictObject({ kind: z.literal("turnFailed"), reason: z.enum(turnFailureReasons), detail: modelFailureDetailSchema, partialText: z.string().min(1).optional() }),
     z.strictObject({ kind: z.literal("toolCalls"), text: z.string(), calls: z.array(z.strictObject(toolCallSchema.shape)).min(1).max(maxCallsPerRound) }),
     z.strictObject({ kind: z.literal("toolResults"), results: z.array(toolResultSchema).min(1).max(maxCallsPerRound) }),
   ]),

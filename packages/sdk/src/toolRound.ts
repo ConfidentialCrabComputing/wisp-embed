@@ -1,7 +1,7 @@
 import { boundedToolOutcome, resultBytesPerCall } from "@usewisp/embed-protocol/toolResult";
-import type { ToolOutcome, UncertainStatus } from "@usewisp/embed-protocol/toolResult";
+import type { ToolOutcome } from "@usewisp/embed-protocol/toolResult";
 import type { ToolCall, ToolResult } from "@usewisp/embed-protocol/turn";
-import { declined, declinedMessage, failed, messageOf, problemOutcome, skipped, succeeded, uncertain } from "./toolOutcomes.js";
+import { declined, declinedMessage, failed, messageOf, notRunAfterStop, problemOutcome, skipped, stoppedByEndUser, succeeded, uncertain } from "./toolOutcomes.js";
 
 export type ToolHandler = (args: ToolCall["arguments"], context: { signal: AbortSignal }) => unknown;
 
@@ -18,21 +18,21 @@ const maxActiveCalls = 5;
 
 const defaultTimeoutSeconds = 30;
 
-type StopReason = Exclude<UncertainStatus, "interrupted">;
-
 export interface Round {
   results: Promise<ToolResult[] | undefined>;
   cancel: () => void;
+  stop: () => void;
 }
 
 interface RoundControl {
   closing: AbortSignal;
   superseded: () => boolean;
+  onReady?: (round: Round) => void;
 }
 
 interface CallRun {
   outcome: Promise<ToolOutcome>;
-  stop: (reason: StopReason) => void;
+  stop: (ending: ToolOutcome) => void;
 }
 
 interface QueuedCall {
@@ -59,7 +59,7 @@ function runCall(call: ToolCall, handler: ToolHandler, control: RoundControl): C
   const controller = new AbortController();
   const deadline = Date.now() + (call.timeoutSeconds ?? defaultTimeoutSeconds) * 1000;
   let stoppedAt: number | undefined;
-  let reason: StopReason = "timed_out";
+  let ending = uncertain("timed_out");
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
   let graceTimer: ReturnType<typeof setTimeout> | undefined;
   let finished = false;
@@ -78,20 +78,20 @@ function runCall(call: ToolCall, handler: ToolHandler, control: RoundControl): C
     control.closing.removeEventListener("abort", onClosing);
     resolveOutcome(final);
   };
-  const stop = (why: StopReason) => {
+  const stop = (why: ToolOutcome) => {
     if (finished || stoppedAt !== undefined) {
       return;
     }
     stoppedAt = Date.now();
-    reason = why;
-    graceTimer = setTimeout(() => finish(uncertain(reason)), graceMs);
+    ending = why;
+    graceTimer = setTimeout(() => finish(ending), graceMs);
     controller.abort();
   };
   const pastGrace = () => stoppedAt !== undefined && Date.now() - stoppedAt > graceMs;
   const watchDeadline = () => {
     const left = deadline - Date.now();
     if (left <= 0) {
-      stop("timed_out");
+      stop(uncertain("timed_out"));
       return;
     }
     deadlineTimer = setTimeout(watchDeadline, left);
@@ -110,11 +110,11 @@ function runCall(call: ToolCall, handler: ToolHandler, control: RoundControl): C
         finish(failed(messageOf(thrown)));
         return;
       }
-      finish(uncertain(reason));
+      finish(ending);
       return;
     }
     if (pastGrace()) {
-      finish(uncertain(reason));
+      finish(ending);
       return;
     }
     finish(succeeded(value));
@@ -135,16 +135,20 @@ function runCall(call: ToolCall, handler: ToolHandler, control: RoundControl): C
  * superseded by a newer message or its client closing, no queued handler
  * starts: each queued call gets the error result "not run". cancel() also
  * stops the running ones with their grace, keeping results already settled.
- * Resolves undefined as soon as closing aborts.
+ * stop() does the same for the End User's Stop, with results that say so.
+ * Resolves undefined as soon as closing aborts. onReady gets the round
+ * before the first handler starts, so a handler can stop the round at once.
  */
 export function startRound(calls: ToolCall[], handlers: ReadonlyMap<string, ToolHandler>, control: RoundControl): Round {
   const queue: QueuedCall[] = [];
   const activeRuns = new Set<CallRun>();
   let ended = false;
+  let notRun = skipped;
+  let ending = uncertain("cancelled");
   const mayStart = () => !ended && !control.closing.aborted && !control.superseded();
   const drain = () => {
     for (const queued of queue.splice(0)) {
-      queued.settle(skipped());
+      queued.settle(notRun());
     }
   };
   const pump = () => {
@@ -154,7 +158,7 @@ export function startRound(calls: ToolCall[], handlers: ReadonlyMap<string, Tool
         return;
       }
       if (!mayStart()) {
-        next.settle(skipped());
+        next.settle(notRun());
         drain();
         return;
       }
@@ -166,7 +170,7 @@ export function startRound(calls: ToolCall[], handlers: ReadonlyMap<string, Tool
       const run = runCall(next.call, handler, control);
       activeRuns.add(run);
       if (ended) {
-        run.stop("cancelled");
+        run.stop(ending);
       }
       void run.outcome.then((outcome) => {
         activeRuns.delete(run);
@@ -196,17 +200,25 @@ export function startRound(calls: ToolCall[], handlers: ReadonlyMap<string, Tool
       onClosing();
     }
   });
-  pump();
   const share = resultBytesPerCall(calls.length);
   const gathered = Promise.all(outcomes.map(async ({ callID, outcome }) => ({ callID, outcome: boundedToolOutcome(await outcome, share) })));
-  return {
+  const cancel = () => {
+    ended = true;
+    drain();
+    for (const run of activeRuns) {
+      run.stop(ending);
+    }
+  };
+  const round: Round = {
     results: Promise.race([gathered, stopped]),
-    cancel: () => {
-      ended = true;
-      drain();
-      for (const run of activeRuns) {
-        run.stop("cancelled");
-      }
+    cancel,
+    stop: () => {
+      notRun = notRunAfterStop;
+      ending = stoppedByEndUser();
+      cancel();
     },
   };
+  control.onReady?.(round);
+  pump();
+  return round;
 }

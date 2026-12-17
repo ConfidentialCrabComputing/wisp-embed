@@ -148,6 +148,13 @@ export function proposedDocument(
   if (realtimeDictation) {
     document.realtimeDictation = true;
   }
+  let cancelOnDisconnect = base.cancelOnDisconnect === true;
+  if (typeof args.cancelOnDisconnect === "boolean") {
+    cancelOnDisconnect = args.cancelOnDisconnect;
+  }
+  if (cancelOnDisconnect) {
+    document.cancelOnDisconnect = true;
+  }
   return document;
 }
 
@@ -227,6 +234,7 @@ function fieldsOf(
     "Client Tools": visibleText(toolsSummary(document.clientTools)),
     Dictation: onOff(document.dictation),
     "Realtime dictation": onOff(document.realtimeDictation === true),
+    "Cancel on disconnect": onOff(document.cancelOnDisconnect === true),
   };
   const draft = toDraft(document);
   for (const name of limitNames) {

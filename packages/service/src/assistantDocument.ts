@@ -121,6 +121,7 @@ const assistantDocumentSchema = z.strictObject({
     .refine(isUnique, { message: "An origin is listed twice" }),
   dictation: z.boolean(),
   realtimeDictation: z.boolean().default(false),
+  cancelOnDisconnect: z.boolean().default(false),
   clientTools: z
     .array(clientToolSchema)
     .max(128)

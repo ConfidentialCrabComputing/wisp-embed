@@ -48,6 +48,7 @@
       "default": false,
       "images": true,
       "contextTokens": 1048576,
+      "outputTokens": 16384,
       "providers": [
         {
           "providerID": "redpill",

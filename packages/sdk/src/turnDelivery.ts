@@ -62,6 +62,9 @@ async function transmit(target: DeliveryTarget, delivery: Delivery, options: Del
     if (lostReasons.includes(failure.reason)) {
       return { kind: "lost", failure };
     }
+    if (failure.code === "turnCancelled") {
+      return { kind: "answered", end: { status: "failed", reason: "cancelled" } };
+    }
     return { kind: "answered", end: failedOutcome(failure) };
   }
   const streamed = await readTurn(answer.body, (event) => {

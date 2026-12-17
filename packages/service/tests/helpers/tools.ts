@@ -7,6 +7,7 @@ export interface ChatRequest {
   messages: { role: string; content: string | null; tool_calls?: { id: string; type: string; function: { name: string; arguments: string } }[]; tool_call_id?: string }[];
   tools?: { type: string; function: { name: string; description: string; parameters: unknown } }[];
   tool_choice?: string;
+  max_tokens?: number;
 }
 
 export interface ScriptedCall {

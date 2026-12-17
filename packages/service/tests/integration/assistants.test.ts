@@ -5,7 +5,7 @@ import { z } from "zod";
 import { storedDocumentSchema } from "../../src/assistantDocument.js";
 import { assistantDocumentData } from "../../src/recordData.js";
 import { createKeyring } from "../../src/rootKey.js";
-import { openJSON, sealJSON, StoredDataIntegrityError } from "../../src/sealedBox.js";
+import { openJSON, StoredDataIntegrityError } from "../../src/sealedBox.js";
 import { servicePrompt } from "../../src/servicePrompt.js";
 import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
@@ -32,15 +32,6 @@ function itemPath(assistantID: string): string {
   return `/v1/assistants/${assistantID}`;
 }
 
-async function storedRow(assistantID: string): Promise<{ organizationID: string; document: Buffer }> {
-  const { rows } = await database.query<{ organizationID: string; document: Buffer }>('SELECT organization_id AS "organizationID", document FROM assistants WHERE assistant_id = $1', [assistantID]);
-  const row = rows[0];
-  if (!row) {
-    throw new Error("The Assistant has no row");
-  }
-  return row;
-}
-
 function systemPrompts(): string[] {
   return modelRequests(stack.fake)
     .map((request) => (JSON.parse(request.body) as { messages: { content: string }[] }).messages[0]?.content ?? "");
@@ -54,7 +45,7 @@ describe("Assistant documents", () => {
       knowledgeRevision: 0,
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
-      document: { ...testDocument({ name: "dashboard-prod" }), limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2_097_152, imagesPerMessage: 5, documentBytes: 10_485_760, documentsPerMessage: 5 }, clientTools: [], realtimeDictation: false },
+      document: { ...testDocument({ name: "dashboard-prod" }), limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2_097_152, imagesPerMessage: 5, documentBytes: 10_485_760, documentsPerMessage: 5 }, clientTools: [], realtimeDictation: false, cancelOnDisconnect: false },
       modelWithdrawal: null,
     });
     expect(await call(stack.service.url, "GET", itemPath(created.assistantID), { key: stack.key })).toMatchObject({ status: 200, body: created });
@@ -94,8 +85,12 @@ describe("Assistant documents", () => {
     const earlierPayload = z.strictObject({ document: z.strictObject(earlierShape), modelWithdrawal: z.unknown() });
     const keyring = createKeyring(rootKey);
     const readEarlier = async (assistantID: string) => {
-      const row = await storedRow(assistantID);
-      return () => openJSON(keyring.organizationKey(row.organizationID), row.document, assistantDocumentData(row.organizationID, assistantID), earlierPayload);
+      const { rows } = await database.query<{ organization_id: string; document: Buffer }>("SELECT organization_id, document FROM assistants WHERE assistant_id = $1", [assistantID]);
+      const row = rows[0];
+      if (!row) {
+        throw new Error("The Assistant has no row");
+      }
+      return () => openJSON(keyring.organizationKey(row.organization_id), row.document, assistantDocumentData(row.organization_id, assistantID), earlierPayload);
     };
     const off = await createTestAssistant(stack.service.url, stack.key, testDocument({ dictation: true }));
     expect((await readEarlier(off.assistantID))().document).not.toHaveProperty("realtimeDictation");
@@ -106,18 +101,24 @@ describe("Assistant documents", () => {
     expect((await readEarlier(on.assistantID))().document).not.toHaveProperty("realtimeDictation");
   });
 
-  it("reads a document that the release with Turn cancellation sealed with cancelOnDisconnect on, without the setting, and refuses the setting on write", async () => {
+  it("stores an Assistant that keeps replies after a disconnect in the form that the release before the setting reads", async () => {
+    const { cancelOnDisconnect: _added, ...earlierShape } = storedDocumentSchema.shape;
+    const earlierPayload = z.strictObject({ document: z.strictObject(earlierShape), modelWithdrawal: z.unknown() });
     const keyring = createKeyring(rootKey);
-    const created = await createTestAssistant(stack.service.url, stack.key, testDocument({ name: "cancels" }));
-    const row = await storedRow(created.assistantID);
-    const data = assistantDocumentData(row.organizationID, created.assistantID);
-    const payload = openJSON(keyring.organizationKey(row.organizationID), row.document, data, z.strictObject({ document: z.record(z.string(), z.unknown()), modelWithdrawal: z.unknown() }));
-    const later = sealJSON(keyring.organizationKey(row.organizationID), { ...payload, document: { ...payload.document, cancelOnDisconnect: true } }, data);
-    await database.query("UPDATE assistants SET document = $1 WHERE assistant_id = $2", [later, created.assistantID]);
-    const read = await call<TestAssistant>(stack.service.url, "GET", itemPath(created.assistantID), { key: stack.key });
-    expect([read.status, read.body.document.name, "cancelOnDisconnect" in read.body.document]).toEqual([200, "cancels", false]);
-    const refused = await call<{ issues: { path: string; message: string }[] }>(stack.service.url, "PUT", itemPath(created.assistantID), { key: stack.key, body: { ...testDocument({ name: "cancels" }), cancelOnDisconnect: true } });
-    expect([refused.status, refused.body.issues]).toEqual([400, [{ path: "", message: 'Unrecognized key: "cancelOnDisconnect"' }]]);
+    const readEarlier = async (assistantID: string) => {
+      const { rows } = await database.query<{ organization_id: string; document: Buffer }>("SELECT organization_id, document FROM assistants WHERE assistant_id = $1", [assistantID]);
+      const row = rows[0];
+      if (!row) {
+        throw new Error("The Assistant has no row");
+      }
+      return () => openJSON(keyring.organizationKey(row.organization_id), row.document, assistantDocumentData(row.organization_id, assistantID), earlierPayload);
+    };
+    const off = await createTestAssistant(stack.service.url, stack.key, testDocument({}));
+    expect((await readEarlier(off.assistantID))().document).not.toHaveProperty("cancelOnDisconnect");
+    expect((await call<TestAssistant>(stack.service.url, "GET", itemPath(off.assistantID), { key: stack.key })).body.document.cancelOnDisconnect).toBe(false);
+    const on = await createTestAssistant(stack.service.url, stack.key, testDocument({ cancelOnDisconnect: true }));
+    expect(await readEarlier(on.assistantID)).toThrow(StoredDataIntegrityError);
+    expect((await call<TestAssistant>(stack.service.url, "GET", itemPath(on.assistantID), { key: stack.key })).body.document.cancelOnDisconnect).toBe(true);
   });
 
   it("accepts a 32 KB template even when the client escapes every character", async () => {

@@ -95,6 +95,8 @@ describe("a proposed Assistant document", () => {
     expect(proposedDocument({ ...document, dictation: false }, { realtimeDictation: true })).toMatchObject({ dictation: false, realtimeDictation: true });
     expect(proposedDocument({ ...listening, realtimeDictation: true }, { dictation: false, realtimeDictation: true })).not.toHaveProperty("realtimeDictation");
     expect(changedFields(listening, proposedDocument(listening, { realtimeDictation: true }), models)).toEqual([{ label: "Realtime dictation", before: "Off", after: "On" }]);
+    expect(changedFields(listening, proposedDocument(listening, { cancelOnDisconnect: true }), models)).toEqual([{ label: "Cancel on disconnect", before: "Off", after: "On" }]);
+    expect(proposedDocument({ ...listening, cancelOnDisconnect: true }, { cancelOnDisconnect: false })).not.toHaveProperty("cancelOnDisconnect");
   });
 
   it("offers realtime dictation as a boolean in both proposal tools", () => {
@@ -194,6 +196,7 @@ describe("the field changes of a proposal", () => {
       "Client Tools",
       "Dictation",
       "Realtime dictation",
+      "Cancel on disconnect",
       "Tokens per End User per day",
       "Concurrent Turns per End User",
       "Image size (bytes)",

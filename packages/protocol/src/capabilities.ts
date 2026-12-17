@@ -20,6 +20,7 @@ export const capabilitiesSchema = z.object({
   dictation: z.boolean(),
   realtimeDictation: z.boolean().optional(),
   realtimeLanguages: realtimeLanguagesSchema.optional(),
+  cancellation: z.boolean().optional(),
 });
 
 export type Capabilities = z.infer<typeof capabilitiesSchema>;

@@ -209,9 +209,9 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
     await stampLastMessage(client, scope, conversationID);
     return { state: "limit", ...hit };
   }
-  settings.admit();
   await stampAccepted(client, scope, conversationID, title);
   await placeHold(client, scope, turnID, prepared.holdTokens, settings.holdSeconds);
+  settings.admit();
   return { state: "accepted", prepared, conversationKey: locked.conversationKey, ...snapshot };
 }
 

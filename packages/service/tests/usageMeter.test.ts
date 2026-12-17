@@ -31,7 +31,7 @@ describe("what a model call used", () => {
 });
 
 describe("a Turn's limits", () => {
-  const windows = { organizationLimit: 1_000, organizationUsed: 0, monthEnd: "2026-12-01T00:00:00.000Z", usageGroupLimit: null, usageGroupUsed: 0, endUserUsed: 0, assistantDayUsed: 0, assistantMonthUsed: 0, dayEnd: "2026-11-20T00:00:00.000Z", liveTurns: { endUser: 0, assistant: 0 }, concurrencyRetryAt: "2026-11-19T12:00:05.000Z" };
+  const windows = { organizationLimit: 1_000, organizationUsed: 0, monthEnd: "2026-12-01T00:00:00.000Z", usageGroupLimit: null, usageGroupUsed: 0, endUserUsed: 0, assistantDayUsed: 0, assistantMonthUsed: 0, assistantHeld: 0, dayEnd: "2026-11-20T00:00:00.000Z", liveTurns: { endUser: 0, assistant: 0 }, concurrencyRetryAt: "2026-11-19T12:00:05.000Z" };
   const limits = { tokensPerEndUserPerDay: 100, concurrentTurnsPerEndUser: 1 };
 
   it("close a window already at its limit, the Organization's month first, then the usage group's month, then the End User's day, then their open Turns", () => {
@@ -56,6 +56,13 @@ describe("a Turn's limits", () => {
     expect(limitHit({ ...windows, assistantDayUsed: 200, assistantMonthUsed: 450 }, capped, 51)).toEqual({ scope: "assistantMonth", retryAt: "2026-12-01T00:00:00.000Z" });
     expect(limitHit(windows, capped, 501)).toEqual({ scope: "assistantMonth", retryAt: "2026-12-01T00:00:00.000Z" });
     expect(limitHit(windows, { ...limits, tokensPerDay: 300 }, 301)).toEqual({ scope: "assistantDay", retryAt: "2026-11-20T00:00:00.000Z" });
+  });
+
+  it("retry a capped Turn soon when only the holds of running Turns keep it out, and at the window's end otherwise", () => {
+    const capped = { ...limits, tokensPerDay: 300, tokensPerMonth: 500 };
+    expect(limitHit({ ...windows, assistantDayUsed: 250, assistantMonthUsed: 250, assistantHeld: 150 }, capped, 200)).toEqual({ scope: "assistantDay", retryAt: "2026-11-19T12:00:05.000Z" });
+    expect(limitHit({ ...windows, assistantDayUsed: 250, assistantMonthUsed: 450, assistantHeld: 50 }, capped, 100)).toEqual({ scope: "assistantMonth", retryAt: "2026-11-19T12:00:05.000Z" });
+    expect(limitHit({ ...windows, assistantDayUsed: 250, assistantMonthUsed: 250, assistantHeld: 150 }, capped, 201)).toEqual({ scope: "assistantDay", retryAt: "2026-11-20T00:00:00.000Z" });
   });
 
   it("put the Organization's month before the Assistant's caps, and those before the usage group and the End User", () => {

@@ -384,11 +384,14 @@ describe("an Assistant's daily and monthly tokens", () => {
     ).toMatchObject({ status: "completed" });
     await titled(assistantID, 1);
     await insertHold(assistantID, 90_000, 60);
-    expect(
-      await clientFor("behind-a-live-hold")
-        .startConversation()
-        .sendMessage("Hello"),
-    ).toMatchObject({ status: "limit", scope: "assistantDay" });
+    const behind = await clientFor("behind-a-live-hold")
+      .startConversation()
+      .sendMessage("Hello");
+    expect(behind).toMatchObject({ status: "limit", scope: "assistantDay" });
+    if (behind.status !== "limit") {
+      throw new Error("expected a limit");
+    }
+    expect(Date.parse(behind.retryAt) - Date.now()).toBeLessThan(60_000);
   });
 
   it("store Client Tool results that meet a cap without calling the model", async () => {

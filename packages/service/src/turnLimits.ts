@@ -12,8 +12,14 @@ export interface LimitHit {
 
 export type TurnLimits = Pick<AssistantLimits, "tokensPerEndUserPerDay" | "concurrentTurnsPerEndUser" | "tokensPerDay" | "tokensPerMonth" | "concurrentTurns">;
 
-function overCap(cap: number | undefined, used: number, proposedTokens: number): boolean {
-  return cap !== undefined && used + proposedTokens > cap;
+function capRetryAt(cap: number | undefined, used: number, windows: UsageWindows, proposedTokens: number, windowEnd: string): string | undefined {
+  if (cap === undefined || used + proposedTokens <= cap) {
+    return undefined;
+  }
+  if (used - windows.assistantHeld + proposedTokens <= cap) {
+    return windows.concurrencyRetryAt;
+  }
+  return windowEnd;
 }
 
 export function capsAssistantTokens(limits: TurnLimits): boolean {
@@ -23,18 +29,22 @@ export function capsAssistantTokens(limits: TurnLimits): boolean {
 /*
  * Picks the limit that refuses a Turn, the Organization's first. The
  * Assistant's caps count the tokens the Turn would hold on top of what is
- * used and held, so a Turn that fits exactly is admitted; the other limits
- * refuse once what is used and held reaches them.
+ * used and held, so a Turn that fits exactly is admitted. A Turn that
+ * would fit once the running Turns release their holds retries as soon as a
+ * concurrent Turn would; the other limits refuse once what is used and held
+ * reaches them.
  */
 export function limitHit(windows: UsageWindows, limits: TurnLimits, proposedTokens: number): LimitHit | undefined {
   if (windows.organizationUsed >= windows.organizationLimit) {
     return { scope: "organizationMonth", retryAt: windows.monthEnd };
   }
-  if (overCap(limits.tokensPerMonth, windows.assistantMonthUsed, proposedTokens)) {
-    return { scope: "assistantMonth", retryAt: windows.monthEnd };
+  const monthRetryAt = capRetryAt(limits.tokensPerMonth, windows.assistantMonthUsed, windows, proposedTokens, windows.monthEnd);
+  if (monthRetryAt !== undefined) {
+    return { scope: "assistantMonth", retryAt: monthRetryAt };
   }
-  if (overCap(limits.tokensPerDay, windows.assistantDayUsed, proposedTokens)) {
-    return { scope: "assistantDay", retryAt: windows.dayEnd };
+  const dayRetryAt = capRetryAt(limits.tokensPerDay, windows.assistantDayUsed, windows, proposedTokens, windows.dayEnd);
+  if (dayRetryAt !== undefined) {
+    return { scope: "assistantDay", retryAt: dayRetryAt };
   }
   if (windows.usageGroupLimit !== null && windows.usageGroupUsed >= windows.usageGroupLimit) {
     return { scope: "usageGroupMonth", retryAt: windows.monthEnd };

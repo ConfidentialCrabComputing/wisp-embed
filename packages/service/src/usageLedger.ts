@@ -32,6 +32,7 @@ export interface UsageWindows {
   endUserUsed: number;
   assistantDayUsed: number;
   assistantMonthUsed: number;
+  assistantHeld: number;
   dayEnd: string;
   liveTurns: LiveTurns;
   concurrencyRetryAt: string;
@@ -46,6 +47,7 @@ interface WindowRow {
   end_user_used: string;
   assistant_day_used: string;
   assistant_month_used: string;
+  assistant_held: string;
   day_end: Date;
   concurrency_retry_at: Date;
 }
@@ -129,8 +131,9 @@ function assistantUsed(start: string, end: string): string {
  * default for groups, else none; an ungrouped Turn has none), and the End
  * User's tokens on this Assistant this UTC day, each counting the live holds
  * of admitted Turns not yet settled, and when each window ends. The tokens
- * of the whole Assistant this UTC day and month, with the same holds, are
- * read only for an Assistant that caps them, and are 0 otherwise.
+ * of the whole Assistant this UTC day and month, with the same holds, and
+ * those holds alone, are read only for an Assistant that caps them, and are
+ * 0 otherwise.
  */
 export async function usageWindows(db: Queryable, scope: UsageScope, assistantCapped: boolean): Promise<Omit<UsageWindows, "liveTurns">> {
   const { rows } = await db.query<WindowRow>(
@@ -147,6 +150,7 @@ export async function usageWindows(db: Queryable, scope: UsageScope, assistantCa
               + (SELECT coalesce(sum(tokens), 0) FROM usage_holds WHERE ${inScope} AND expires_at > now()))::text AS end_user_used,
             (CASE WHEN $5::boolean THEN ${assistantUsed("b.day_start", "b.day_end")} ELSE 0 END)::text AS assistant_day_used,
             (CASE WHEN $5::boolean THEN ${assistantUsed("b.month_start", "b.month_end")} ELSE 0 END)::text AS assistant_month_used,
+            (CASE WHEN $5::boolean THEN ${assistantHeld} ELSE 0 END)::text AS assistant_held,
             b.month_end, b.day_end, now() + interval '5 seconds' AS concurrency_retry_at
        FROM organizations o, bounds b WHERE o.organization_id = $1`,
     [scope.organizationID, scope.assistantID, scope.endUserHash, scope.usageGroupHash, assistantCapped],
@@ -164,6 +168,7 @@ export async function usageWindows(db: Queryable, scope: UsageScope, assistantCa
     endUserUsed: Number(row.end_user_used),
     assistantDayUsed: Number(row.assistant_day_used),
     assistantMonthUsed: Number(row.assistant_month_used),
+    assistantHeld: Number(row.assistant_held),
     dayEnd: row.day_end.toISOString(),
     concurrencyRetryAt: row.concurrency_retry_at.toISOString(),
   };

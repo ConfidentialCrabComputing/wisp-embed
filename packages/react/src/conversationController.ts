@@ -192,7 +192,7 @@ export function createConversationController(): ConversationController {
     if (!cancelRunning || !session?.conversation || (running === 0 && !loading)) {
       return undefined;
     }
-    const stopping = session.conversation.stop().catch(() => undefined);
+    const stopping = session.conversation.stop(session.runningMessageID).catch(() => undefined);
     const barrier = Promise.all([leaving, stopping]);
     leaving = barrier;
     void barrier.then(() => {
@@ -229,7 +229,7 @@ export function createConversationController(): ConversationController {
       if (!session?.conversation) {
         return "idle";
       }
-      return session.conversation.stop();
+      return session.conversation.stop(session.runningMessageID);
     },
     sendUserMessage: async (text, options = {}) => {
       const { target, conversation } = await activeConversation();

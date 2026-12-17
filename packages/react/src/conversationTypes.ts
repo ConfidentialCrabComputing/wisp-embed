@@ -47,6 +47,7 @@ export interface Session {
   kind: SessionKind;
   abort: AbortController;
   conversation?: Conversation;
+  runningMessageID?: string;
   ready: Promise<void>;
   markReady: () => void;
   barrier?: Promise<unknown>;

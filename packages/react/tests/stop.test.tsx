@@ -185,6 +185,7 @@ describe("stopping a reply", () => {
     const service = fakeService();
     service.cancellation = true;
     service.turns.push(() => sse([started("t1"), { kind: "text.delta", text: "Done" }, { kind: "turn.completed" }]));
+    service.reads.push(() => json(record([])));
     const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
     act(() => {
       result.current.startSession();
@@ -192,6 +193,7 @@ describe("stopping a reply", () => {
     await act(async () => {
       await result.current.sendUserMessage("Hi");
     });
+    await waitFor(() => expect(service.requests.some((request) => request.method === "GET" && request.path.includes("/conversations/"))).toBe(true));
     const before = service.requests.length;
     act(() => {
       result.current.startSession({ cancelRunning: true });
@@ -227,4 +229,48 @@ describe("stopping a reply", () => {
     confirmed.open();
     await waitFor(() => expect(reopened()).toBe(true));
   });
+  it("cancels the Turn a reopened Conversation follows, not a newer one another page started meanwhile", async () => {
+    const service = fakeService();
+    service.cancellation = true;
+    const followed = "6f1c2f9e-2a4b-4c1d-9e8f-0a1b2c3d4e5f";
+    const newer = "7a2d3e4f-5b6c-4d7e-8f90-1a2b3c4d5e6f";
+    service.reads.push(() => json(record([], followed)), () => json(record([], newer)), () => json(record([], newer)));
+    service.others.push(() => json({ state: "finished" }), () => json({ state: "cancelled" }));
+    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
+    act(() => {
+      result.current.startSession({ conversationID: "0f8fad5b-d9cb-469f-a165-70867728950e" });
+    });
+    await waitFor(() => expect(result.current.isReplying).toBe(true));
+    act(() => {
+      result.current.startSession({ cancelRunning: true });
+    });
+    await waitFor(() => expect(service.requests.some((request) => cancelPath.test(request.path))).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(service.requests.filter((request) => cancelPath.test(request.path)).map((request) => JSON.parse(request.body).messageID)).toEqual([followed]);
+  });
+  it("lets the next session send 5 s after a switch whose cancel never gets its answer", async () => {
+    const service = fakeService();
+    service.cancellation = true;
+    service.turns.push(() => heldStream(frames([started("t1"), { kind: "text.delta", text: "Old" }, { kind: "turn.completed" }]), new Promise(() => undefined), 2));
+    service.others.push(() => new Promise<Response>(() => undefined));
+    service.turns.push(() => sse([started("t2"), { kind: "text.delta", text: "New" }, { kind: "turn.completed" }]));
+    service.reads.push(() => json(record([])), () => json(record([])));
+    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
+    act(() => {
+      result.current.startSession();
+    });
+    act(() => {
+      void result.current.sendUserMessage("Old");
+    });
+    await waitFor(() => expect(result.current.reply).toBe("Old"));
+    act(() => {
+      result.current.startSession({ cancelRunning: true });
+    });
+    let next: Promise<unknown> = Promise.resolve();
+    act(() => {
+      next = result.current.sendUserMessage("New");
+    });
+    expect(await next).toEqual({ status: "completed", text: "New" });
+    expect(service.messageIDs).toHaveLength(2);
+  }, 15_000);
 });

@@ -97,6 +97,7 @@ export function createSessionLoader(host: LoaderHost): { openOn: (on: AssistantC
     const revision = target.revision;
     try {
       while (record.runningMessageID !== null && host.current(target, on)) {
+        target.runningMessageID = record.runningMessageID;
         await pause(waitMs, target.abort.signal);
         if (!host.current(target, on)) {
           return;
@@ -119,6 +120,7 @@ export function createSessionLoader(host: LoaderHost): { openOn: (on: AssistantC
         host.show({ messages: shownWith(record, target, host) });
       }
     } finally {
+      target.runningMessageID = undefined;
       if (host.current(target, on)) {
         host.running(-1);
       }

@@ -117,8 +117,6 @@ export function RobotPage({ client }: { client: AssistantClient }) {
     void logEnd.current?.scrollIntoView({ block: "nearest" });
   }, [log.length, running]);
 
-  // Calls of one round arrive together, so they run one after another, in the
-  // order the brain gave. The page logs each call and refuses a switched-off one.
   useEffect(() => {
     let nextID = 0;
     let queue: Promise<unknown> = Promise.resolve();

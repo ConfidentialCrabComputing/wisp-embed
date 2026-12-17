@@ -1,3 +1,4 @@
+import { maxCallsPerRound, maxCallsPerRoundHeader } from "@usewisp/embed-protocol/turn";
 import type { ConversationRecord } from "@usewisp/embed-protocol/conversation";
 import { claimCreation, deliver } from "./conversationState.js";
 import type { ConversationState, Delivery, TurnDraft } from "./conversationState.js";
@@ -7,6 +8,8 @@ import { aborted, failedOutcome, readTurn, withPartialText } from "./turnStream.
 import type { ConversationEvent, TurnEnd } from "./turnStream.js";
 import { storedOutcome } from "./turnOutcomes.js";
 import { turnStatus } from "./clientStatus.js";
+
+const callsPerRoundHeaders = { [maxCallsPerRoundHeader]: String(maxCallsPerRound) };
 
 export type Read = (signal?: AbortSignal, observeStatus?: false) => Promise<ConversationRecord>;
 
@@ -50,7 +53,7 @@ function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
 }
 
 async function transmit(target: DeliveryTarget, delivery: Delivery, options: DeliveryOptions, own: (turnID: string) => void): Promise<Sent> {
-  const answer = await target.transport.send(target.path, { method: "POST", body: delivery.body, accept: "text/event-stream", signal: options.signal, resendAfterRenewal: false, observeStatus: false });
+  const answer = await target.transport.send(target.path, { method: "POST", body: delivery.body, accept: "text/event-stream", headers: callsPerRoundHeaders, signal: options.signal, resendAfterRenewal: false, observeStatus: false });
   if (!isResponse(answer) && answer.failure === "requestRejected") {
     return { kind: "rejected", failure: await failureOf(answer) };
   }

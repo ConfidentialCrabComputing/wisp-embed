@@ -19,7 +19,7 @@ import type { LimitHit, TurnLimits } from "./turnLimits.js";
 import { placeHold, recordUsage, releaseHold } from "./usageLedger.js";
 import type { UsageRecord, UsageScope } from "./usageLedger.js";
 
-export type TurnInput = ({ kind: "message"; text: string; images: CheckedImage[]; documentIDs: string[]; provisionalTitle: string } | { kind: "results"; roundTurnID: string; results: ToolResult[] }) & { messageID: string; contextualUpdates: string[]; createsConversation: boolean };
+export type TurnInput = ({ kind: "message"; text: string; images: CheckedImage[]; documentIDs: string[]; provisionalTitle: string } | { kind: "results"; roundTurnID: string; results: ToolResult[]; cancelled: boolean }) & { messageID: string; contextualUpdates: string[]; createsConversation: boolean };
 
 export interface ConversationSnapshot {
   turnID: string;
@@ -45,7 +45,7 @@ export interface TurnSettings {
   prepare: (snapshot: ConversationSnapshot) => PreparedRequest;
 }
 
-export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "notFound" | "busy" | "documentNotFound" | Refusal };
+export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "notFound" | "busy" | "documentNotFound" | Refusal };
 
 export type Settlement = "stored" | "deleted";
 const titleHoldSeconds = 120;
@@ -130,7 +130,9 @@ async function lockOrInsert(client: Queryable, scope: ConversationScope, convers
  * request may use. A creating message Turn inserts a missing Conversation
  * first; every refusal of a Conversation it inserted rolls the insertion
  * back. An opening left without an outcome, by a Turn that stopped, does not
- * stop the next one.
+ * stop the next one. Results sent as cancelled close their round with a
+ * cancelled failure in the same transaction, before any limit, hold or model
+ * request.
  */
 export async function acceptTurn(pool: pg.Pool, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
   try {
@@ -181,6 +183,11 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
     await markSent(client, locked.conversationKey, opened.sequence, input.documentIDs);
   }
   await appendContextualUpdates(client, scope, conversationID, input.contextualUpdates);
+  if (input.kind === "results" && input.cancelled) {
+    await appendEntry(client, scope, conversationID, { turnID, messageID: input.messageID }, { kind: "turnFailed", reason: "cancelled" });
+    await stampLastMessage(client, scope, conversationID);
+    return { state: "cancelled", turnID };
+  }
   let historyStart = 0;
   if (locked.historyStart) {
     historyStart = openHistoryStart(titleContext, locked.historyStart);

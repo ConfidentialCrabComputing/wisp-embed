@@ -65,6 +65,7 @@ export const turnRequestSchema = z
       .strictObject({
         turnID: z.uuid(),
         results: z.array(toolResultSchema).min(1).max(maxCallsPerRound),
+        cancelled: z.literal(true).optional(),
       })
       .optional(),
     contextualUpdates: contextualUpdatesSchema.optional(),
@@ -74,7 +75,7 @@ export const turnRequestSchema = z
 
 export type TurnRequest = z.infer<typeof turnRequestSchema>;
 
-export const turnFailureReasons = ["modelUnavailable", "modelMismatch", "modelFailed", "turnExpired", "contextTooLong", "knowledgeBaseUnavailable"] as const;
+export const turnFailureReasons = ["modelUnavailable", "modelMismatch", "modelFailed", "turnExpired", "contextTooLong", "knowledgeBaseUnavailable", "cancelled"] as const;
 
 export type TurnFailureReason = (typeof turnFailureReasons)[number];
 
@@ -138,3 +139,17 @@ export const knownKinds: readonly string[] = ["turn.started", "text.delta", "too
 export function turnPath(assistantID: string, conversationID: string): string {
   return `/v1/assistants/${encodeURIComponent(assistantID)}/conversations/${encodeURIComponent(conversationID)}/turns`;
 }
+
+export function turnCancelPath(assistantID: string, conversationID: string): string {
+  return `${turnPath(assistantID, conversationID)}/cancel`;
+}
+
+export const turnCancelRequestSchema = z.strictObject({ messageID: z.uuid() });
+
+export type TurnCancelRequest = z.infer<typeof turnCancelRequestSchema>;
+
+export const turnCancelStates = ["cancelled", "finished", "notRunning"] as const;
+
+export const turnCancelResponseSchema = z.object({ state: z.enum(turnCancelStates).catch("finished") });
+
+export type TurnCancelResponse = z.infer<typeof turnCancelResponseSchema>;

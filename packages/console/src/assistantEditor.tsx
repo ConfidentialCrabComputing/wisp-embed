@@ -12,6 +12,7 @@ import type {
 import { Field } from "./formField.js";
 import { formatDateTime } from "./formatting.js";
 import { modelLabel, priceLabel, regionLabel } from "./modelLabels.js";
+import { CancelOnDisconnectField } from "./cancelOnDisconnectField.js";
 import { RealtimeDictationField } from "./realtimeDictationField.js";
 import { ToolEditor } from "./toolEditor.js";
 
@@ -300,6 +301,11 @@ export function AssistantEditor({
             onChange={(checked) => set("realtimeDictation", checked)}
           />
         )}
+        <CancelOnDisconnectField
+          checked={draft.cancelOnDisconnect}
+          error={errors.cancelOnDisconnect}
+          onChange={(checked) => set("cancelOnDisconnect", checked)}
+        />
       </fieldset>
     </form>
   );

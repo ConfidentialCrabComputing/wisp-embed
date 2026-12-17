@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maxCallsPerRound, maxMessageBytes, turnEventSchema, turnPath, turnRequestSchema } from "../src/turn.js";
+import { maxCallsPerRound, maxMessageBytes, turnCancelResponseSchema, turnEventSchema, turnPath, turnRequestSchema } from "../src/turn.js";
 
 const messageID = "00000000-0000-4000-8000-000000000001";
 
@@ -83,5 +83,11 @@ describe("turn events", () => {
 
   it("keeps the Assistant id a single path segment", () => {
     expect(turnPath("a/b c", "d/e")).toBe("/v1/assistants/a%2Fb%20c/conversations/d%2Fe/turns");
+  });
+});
+
+describe("turn cancel response", () => {
+  it("reads a state it does not know as finished", () => {
+    expect([turnCancelResponseSchema.parse({ state: "cancelled" }).state, turnCancelResponseSchema.parse({ state: "later" }).state]).toEqual(["cancelled", "finished"]);
   });
 });

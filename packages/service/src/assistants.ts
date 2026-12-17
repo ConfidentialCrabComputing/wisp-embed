@@ -40,16 +40,21 @@ const columns = "organization_id, assistant_id, document, knowledge_revision, cr
 const inScope = "organization_id = $1 AND ($2::uuid[] IS NULL OR assistant_id = ANY($2::uuid[]))";
 
 /*
- * An Assistant document is sealed without realtimeDictation while it is off,
- * so an image from before realtime dictation, whose schema is strict, still
- * reads it; the schema reads the missing field as off.
+ * An Assistant document is sealed without realtimeDictation or
+ * cancelOnDisconnect while it is off, so an image from before that setting,
+ * whose schema is strict, still reads it; the schema reads a missing field
+ * as off.
  */
 function sealAssistant(keyring: Keyring, organizationID: string, assistantID: string, payload: AssistantPayload): Buffer {
-  let stored: unknown = payload;
-  if (!payload.document.realtimeDictation) {
-    const { realtimeDictation: _off, ...document } = payload.document;
-    stored = { ...payload, document };
+  const { realtimeDictation, cancelOnDisconnect, ...rest } = payload.document;
+  const document: Partial<AssistantDocument> = rest;
+  if (realtimeDictation) {
+    document.realtimeDictation = true;
   }
+  if (cancelOnDisconnect) {
+    document.cancelOnDisconnect = true;
+  }
+  const stored = { ...payload, document };
   return sealJSON(keyring.organizationKey(organizationID), stored, assistantDocumentData(organizationID, assistantID));
 }
 

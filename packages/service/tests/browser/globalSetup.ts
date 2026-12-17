@@ -97,6 +97,10 @@ export default async function setup(project: TestProject): Promise<() => Promise
   fake.set({ deltas: [markers.reply] });
   const service = await startTestService(serviceConfig(fake));
   const busyService = await startTestService(serviceConfig(fake, { channelLimits: { ...defaultChannelLimits, handshakesPerSecond: 0.0001, handshakeBurst: 1 } }));
+  const stallingFake = await startFakeProxy();
+  stallingFake.set({ scenario: "stall", deltas: [markers.partial] });
+  const stallingService = await startTestService(serviceConfig(stallingFake, { stallTimeoutMs: 30_000, turnMaxMs: 30_000 }));
+  const stallingServer = createServerClient({ serviceURL: stallingService.url, apiKey: (await createTestOrganization(stallingService.url, "Stalling")).apiKey.key, verification: "off" });
   const exchanges: WireExchange[] = [];
   const forwarder = recordingForwarder(service.url, exchanges);
   const serviceURL = `http://localhost:${await listen(forwarder)}`;
@@ -112,6 +116,16 @@ export default async function setup(project: TestProject): Promise<() => Promise
       }
       return { serviceURL, assistantID: ((await created.json()) as { assistantID: string }).assistantID };
     }
+    if (path === "/setupCancelling") {
+      const created = await stallingServer.request({ method: "POST", path: "/v1/assistants", body: testDocument({ allowedOrigins: [body.origin], cancelOnDisconnect: true }) });
+      if (!(created instanceof Response) || created.status !== 201) {
+        throw new Error("Creating the Assistant failed");
+      }
+      return { serviceURL: stallingService.url, assistantID: ((await created.json()) as { assistantID: string }).assistantID };
+    }
+    if (path === "/stallingToken") {
+      return stallingServer.mintSessionToken({ assistantID: body.assistantID ?? "", endUserID: markers.endUser });
+    }
     if (path === "/token") {
       return server.mintSessionToken({ assistantID: body.assistantID ?? "", endUserID: markers.endUser, promptVariables: { plan: markers.variable } });
     }
@@ -124,12 +138,15 @@ export default async function setup(project: TestProject): Promise<() => Promise
   project.provide("busyServiceURL", busyService.url);
   return async () => {
     server.close();
+    stallingServer.close();
     backend.closeAllConnections();
     forwarder.closeAllConnections();
     backend.close();
     forwarder.close();
     await service.close();
     await busyService.close();
+    await stallingService.close();
     await fake.close();
+    await stallingFake.close();
   };
 }

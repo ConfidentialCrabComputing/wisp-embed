@@ -16,7 +16,7 @@ Usage is counted in tokens: the text that goes to the model and the text that co
 | **Daily and monthly tokens of an Assistant** | You, on each Assistant, if you want them. See [Cap an Assistant](#cap-an-assistant) | At UTC midnight, and at the start of each UTC month |
 | **Concurrent Turns of an Assistant** | You, on each Assistant, if you want it | When a running Turn ends |
 
-The daily limit keeps one user from spending the whole month. The concurrency limit keeps one user from running many answers at once: 1 fits most products. The caps of an Assistant bound all its End Users together, whatever the number of End Users or keys.
+The daily limit keeps one End User from spending the whole month. The concurrency limit keeps one End User from running many answers at once: 1 fits most products. The caps of an Assistant bound all its End Users together, whatever the number of End Users or keys.
 
 ## What counts
 
@@ -51,7 +51,7 @@ The refused message is not stored and uses no tokens. The send resolves with `{ 
 | `assistantMonth` | The monthly tokens of the Assistant | The start of the next UTC month, or five seconds later when the Turn fits once the running Turns release their holds |
 | `assistantConcurrentTurns` | The concurrent Turns of the Assistant | Five seconds later |
 
-Tell the End User when to come back, and disable Send until `retryAt`. For `organizationMonth`, every user of every Assistant is stopped: watch your usage so that it does not happen. For `assistantDay` and `assistantMonth`, every End User of that Assistant is stopped. An SDK of 0.4.0 or older reads the three `assistant` scopes as `endUserDay`, with the right `retryAt`. In React, `limitScope` gives the scope of the `limit` status.
+Tell the End User when to come back, and disable Send until `retryAt`. For `organizationMonth`, every End User of every Assistant is stopped: watch your usage so that it does not happen. For `assistantDay` and `assistantMonth`, every End User of that Assistant is stopped. An SDK of 0.4.0 or older reads the three `assistant` scopes as `endUserDay`, with the right `retryAt`. In React, `limitScope` gives the scope of the `limit` status.
 
 ## Read your usage
 

@@ -233,7 +233,8 @@ const proposalTools = {
   proposeAssistantChanges: parametersOf("proposeAssistantChanges"),
 };
 assert.deepEqual(copilot.allowedOrigins, [origin]);
-assert.equal(copilot.dictation, false);
+assert.equal(copilot.dictation, true);
+assert.equal(copilot.realtimeDictation, true);
 assert.equal(copilot.model, "scripted-demo");
 assert.equal(copilotAssistant(origin, true).model, undefined);
 assert.ok(copilot.prompt.template.startsWith(copilotMarker));

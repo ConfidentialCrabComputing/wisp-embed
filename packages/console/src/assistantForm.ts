@@ -22,6 +22,7 @@ export interface AssistantDocument {
   allowedOrigins: string[];
   dictation: boolean;
   realtimeDictation?: boolean;
+  cancelOnDisconnect?: boolean;
 }
 
 export interface Assistant {
@@ -71,6 +72,7 @@ export interface Draft {
   allowedOrigins: string;
   dictation: boolean;
   realtimeDictation: boolean;
+  cancelOnDisconnect: boolean;
 }
 
 export type FieldErrors = Record<string, string>;
@@ -107,6 +109,7 @@ export function emptyDraft(model: string): Draft {
     allowedOrigins: "",
     dictation: false,
     realtimeDictation: false,
+    cancelOnDisconnect: false,
   };
 }
 
@@ -144,6 +147,7 @@ export function toDraft(document: AssistantDocument): Draft {
     allowedOrigins: document.allowedOrigins.join("\n"),
     dictation: document.dictation,
     realtimeDictation: document.realtimeDictation ?? false,
+    cancelOnDisconnect: document.cancelOnDisconnect ?? false,
   };
 }
 
@@ -287,6 +291,9 @@ export function toDocument(draft: Draft): {
   };
   if (draft.dictation && draft.realtimeDictation) {
     document.realtimeDictation = true;
+  }
+  if (draft.cancelOnDisconnect) {
+    document.cancelOnDisconnect = true;
   }
   if (document.limits.documentBytes === defaultDocumentBytes) {
     delete document.limits.documentBytes;

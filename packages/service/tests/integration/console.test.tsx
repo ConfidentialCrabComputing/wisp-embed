@@ -129,6 +129,7 @@ describe("the Console against the service", () => {
     );
     fireEvent.click(screen.getByLabelText("Enable dictation"));
     fireEvent.click(screen.getByLabelText("Realtime dictation"));
+    fireEvent.click(screen.getByLabelText("Cancel replies on disconnect"));
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     expect(
       await screen.findByText(
@@ -174,6 +175,7 @@ describe("the Console against the service", () => {
       allowedOrigins: ["https://app.example.com", "https://second.example.com"],
       dictation: true,
       realtimeDictation: true,
+      cancelOnDisconnect: true,
     });
 
     const sent = modelRequests(stack.fake).length;

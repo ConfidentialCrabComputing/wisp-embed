@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ServiceConfig } from "../../src/config.js";
 import type { ServiceLogRecord } from "../../src/log.js";
 import { attestationRoute, cycleTimeoutMs } from "../../src/proxyAttestation.js";
 import type { ProxyAttestationSettings } from "../../src/proxyAttestation.js";
@@ -20,8 +21,8 @@ function collect(record: ServiceLogRecord): void {
   }
 }
 
-async function start(change: Partial<ProxyAttestationSettings> = {}): Promise<Stack> {
-  stack = await startStack({ proxyAttestation: attestationSettings(sources, { retryMs: 100, ...change }) }, collect);
+async function start(change: Partial<ProxyAttestationSettings> = {}, overrides: Partial<ServiceConfig> = {}): Promise<Stack> {
+  stack = await startStack({ ...overrides, proxyAttestation: attestationSettings(sources, { retryMs: 100, ...change }) }, collect);
   return stack;
 }
 
@@ -109,7 +110,7 @@ describe("the service verifying wisp-proxy's attestation", () => {
   });
 
   it("stops the background title POST of an exchange that completed after the gate closed", async () => {
-    const current = await start({ intervalMs: 200 });
+    const current = await start({ intervalMs: 200 }, { stallTimeoutMs: 10_000 });
     current.fake.set({
       responder: async () => {
         sources.set({ pins: signedPins(pinsDocument({ pinSets: otherIdentity() })) });

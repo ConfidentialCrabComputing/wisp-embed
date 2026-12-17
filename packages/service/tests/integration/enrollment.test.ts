@@ -175,11 +175,9 @@ describe("enrollment", () => {
 
   it("keeps expired request IDs until the retention sweep, which prunes them for every Organization and keeps the fresh ones", async () => {
     const organization = await createTestOrganization(stack.service.url, "Swept");
-    await database.query("UPDATE enrollment_requests SET created_at = now() - interval '16 minutes' WHERE organization_id = $1", [organization.organizationID]);
     const fresh = await enrollAs(organization);
-    await database.query("UPDATE enrollment_requests SET created_at = now() - interval '14 minutes' WHERE request_id = $1", [Buffer.from(fresh.requestID, "base64url")]);
-    const before = await database.query<{ count: number }>("SELECT count(*)::int AS count FROM enrollment_requests WHERE organization_id = $1", [organization.organizationID]);
-    expect(before.rows[0]?.count).toBe(2);
+    const aged = await database.query("UPDATE enrollment_requests SET created_at = now() - CASE WHEN request_id = $2 THEN interval '14 minutes' ELSE interval '16 minutes' END WHERE organization_id = $1 RETURNING request_id", [organization.organizationID, Buffer.from(fresh.requestID, "base64url")]);
+    expect(aged.rowCount).toBe(2);
     await sweepRetention(database, createKeyring(rootKey), () => undefined);
     const { rows } = await database.query<{ requestID: Buffer }>("SELECT request_id AS \"requestID\" FROM enrollment_requests WHERE organization_id = $1", [organization.organizationID]);
     expect(rows.map((row) => row.requestID.toString("base64url"))).toEqual([fresh.requestID]);

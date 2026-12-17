@@ -111,17 +111,6 @@
       "contextTokens": 1048576,
       "providers": [
         {
-          "providerID": "redpill",
-          "region": null,
-          "regionSource": "https://cloud.phala.network/cases/redpill",
-          "regionRetrievedAt": "2026-11-16",
-          "rates": {
-            "inputPerMillion": 0.75,
-            "cachedInputPerMillion": 0.15,
-            "outputPerMillion": 1.6
-          }
-        },
-        {
           "providerID": "tinfoil",
           "region": null,
           "regionSource": "https://tinfoil.sh/security-and-privacy-faq",
@@ -130,6 +119,17 @@
             "inputPerMillion": 0.65,
             "cachedInputPerMillion": 0.13,
             "outputPerMillion": 1.45
+          }
+        },
+        {
+          "providerID": "redpill",
+          "region": null,
+          "regionSource": "https://cloud.phala.network/cases/redpill",
+          "regionRetrievedAt": "2026-11-16",
+          "rates": {
+            "inputPerMillion": 0.75,
+            "cachedInputPerMillion": 0.15,
+            "outputPerMillion": 1.6
           }
         }
       ]

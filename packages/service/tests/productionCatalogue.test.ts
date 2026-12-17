@@ -9,6 +9,7 @@ interface VerdictPair {
   provider: string;
   model: string;
   status: string;
+  latencyP95Ms: number | null;
   rates: { inputPerMillion: number; cachedInputPerMillion: number | null; outputPerMillion: number };
   region: { name: string | null; provenance: { source: string; retrievedAt: string } };
 }
@@ -47,10 +48,16 @@ describe("the committed production catalogue", () => {
     }
   });
 
-  it("routes each model only to its evaluated, passing pairs, with their published rates and regions", () => {
+  it("routes each model only to its evaluated, passing pairs, fastest evaluated p95 latency first, with their published rates and regions", () => {
+    const latencies = new Map(verdict.pairs.map((pair) => [pair.pairID, pair.latencyP95Ms]));
     for (const model of catalogue.models) {
       const listed = verdict.models.find((entry) => entry.model === model.modelID);
-      expect(model.providers.map((provider) => `${provider.providerID}:${model.modelID}`)).toEqual(listed?.pairIDs);
+      const pairIDs = [...(listed?.pairIDs ?? [])];
+      for (const pairID of pairIDs) {
+        expect(latencies.get(pairID)).toEqual(expect.any(Number));
+      }
+      pairIDs.sort((first, second) => (latencies.get(first) ?? 0) - (latencies.get(second) ?? 0));
+      expect(model.providers.map((provider) => `${provider.providerID}:${model.modelID}`)).toEqual(pairIDs);
       for (const provider of model.providers) {
         const pair = verdict.pairs.find((entry) => entry.pairID === `${provider.providerID}:${model.modelID}`);
         expect(pair?.status).toBe("pass");

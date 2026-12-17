@@ -13,8 +13,10 @@ Usage is counted in tokens: the text that goes to the model and the text that co
 | **Monthly tokens of a usage group** | You, for every group and for one group. See [Limit usage groups](#limit-usage-groups) | At the start of each UTC month |
 | **Tokens per End User per day** | You, on each Assistant | At UTC midnight |
 | **Concurrent Turns per End User** | You, on each Assistant | When a running Turn ends |
+| **Daily and monthly tokens of an Assistant** | You, on each Assistant, if you want them. See [Cap an Assistant](#cap-an-assistant) | At UTC midnight, and at the start of each UTC month |
+| **Concurrent Turns of an Assistant** | You, on each Assistant, if you want it | When a running Turn ends |
 
-The daily limit keeps one user from spending the whole month. The concurrency limit keeps one user from running many answers at once: 1 fits most products.
+The daily limit keeps one End User from spending the whole month. The concurrency limit keeps one End User from running many answers at once: 1 fits most products. The caps of an Assistant bound all its End Users together, whatever the number of End Users or keys.
 
 ## What counts
 
@@ -23,6 +25,18 @@ The daily limit keeps one user from spending the whole month. The concurrency li
 - Not dictation: its seconds are reported apart and count against no token limit.
 
 A long Conversation costs more per message, because its history is sent each time.
+
+## Cap an Assistant
+
+`limits.tokensPerDay`, `limits.tokensPerMonth` and `limits.concurrentTurns` in the [Assistant document](assistant-document.md) give an Assistant a budget that all its End Users share. Set them in the Console (**Assistant tokens per day**, **Assistant tokens per month**, **Concurrent Turns on the Assistant**; empty is no limit) or over the Assistant API. An Assistant without them has no such cap. A change takes effect at the next Turn.
+
+- **Tokens.** Before a Turn starts, the service holds the tokens that the Turn can use: the estimated request (the prompt, the history, the Knowledge Base passages, tool results and images), plus the model's output budget (`outputTokens` in `GET /v1/models`). Like every hold, it also counts against the End User, usage group and Organization limits until the Turn ends. A cap admits the Turn only when the tokens used this UTC day or month, the tokens held by the Turns that run now and the Turn's own hold fit in it. A Turn that fits exactly is admitted.
+- **A cap smaller than one Turn.** A Turn whose hold alone is larger than the cap can never fit, so the service refuses it with no time to retry: the send resolves `{ status: "failed", reason: "refused", httpStatus: 409, code: "turnExceedsAssistantBudget" }`, and the status does not change. Raise the cap. The Console warns under a cap that is not more than the model's output budget, because such a cap refuses every Turn. Give each cap room for several Turns.
+- **Titles.** After the first answer of a Conversation, the title call holds its estimate, from the first message and answer, until the title is written. On a capped Assistant, the service makes the title call only when that hold fits the caps. Otherwise the Conversation keeps its first title, the start of its first message.
+- **Held and used.** When a Turn ends, its hold is replaced by the tokens it used. The tokens used are the provider's report, or an estimate when the provider sent none. They can be more than the hold, so the Turns already admitted can take the Assistant past its cap. The next Turn is then refused. A Turn that stops early, cancelled or failed, releases what it did not use when it ends. A hold left by a Turn that never ended stops counting after the Turn's longest time plus one minute.
+- **Concurrent Turns.** The service counts the Turns of all End Users that run on the Assistant. It counts them in its memory, so the count holds for the one instance that the service runs.
+- **The Organization first.** The Organization's monthly limit is checked before the Assistant's caps. When it leaves no more tokens than the cap, it runs out first, and the **Usage** screen marks the Assistant _Organization limit binds first_. An Assistant that reached its cap does not stop the others: they can still use what the Organization's limit leaves.
+- **Client Tool results.** Results sent when a cap is reached, or by a Turn larger than a cap, are stored, without a model call, as for every limit.
 
 ## When a limit is reached
 
@@ -34,20 +48,33 @@ The refused message is not stored and uses no tokens. The send resolves with `{ 
 | `organizationMonth` | The Organization's monthly tokens | The start of the next UTC month |
 | `usageGroupMonth` | The monthly tokens of the token's usage group | The start of the next UTC month |
 | `concurrentTurns` | Concurrent Turns per End User | Five seconds later |
+| `assistantDay` | The daily tokens of the Assistant | The next UTC midnight, or the time the held tokens leave room for the Turn, when that comes first. See below |
+| `assistantMonth` | The monthly tokens of the Assistant | The start of the next UTC month, or the time the held tokens leave room for the Turn, when that comes first. See below |
+| `assistantConcurrentTurns` | The concurrent Turns of the Assistant | Five seconds later |
 
-Tell the End User when to come back, and disable Send until `retryAt`. For `organizationMonth`, every user of every Assistant is stopped: watch your usage so that it does not happen.
+Tell the End User when to come back, and disable Send until `retryAt`. For `organizationMonth`, every End User of every Assistant is stopped: watch your usage so that it does not happen. For `assistantDay` and `assistantMonth`, every End User of that Assistant is stopped. For `assistantDay` and `assistantMonth`, the held tokens of the Turns that run now leave room five seconds later at the earliest; a title's hold and the hold of a Turn that a restart of the service interrupted leave room when they expire, at most two minutes and six minutes after they start. A Turn that a cap refuses with no time to retry is not a `limit`: see _A cap smaller than one Turn_ above. An SDK from 0.3.0 to 0.4.0 reads the three `assistant` scopes as `endUserDay`, with the right `retryAt`. An older SDK reports a `protocolError`: deploy your pages with the current SDK before you set a cap. In React, `limitScope` gives the scope of the `limit` status.
 
 ## Read your usage
 
-**In the Console.** The **Usage** screen shows the monthly limit with the used and the remaining tokens of this month. It opens on the service's UTC month and follows it on **Refresh** until you choose a month. When the service cannot give its month, the screen uses the browser's clock. **Group by** sets the time bucket: _Hour_, _Day_ (the default) or _Week_ cover the month you choose (the service's month or one of the 11 months before it), and _Month_ covers a UTC year (the service's year or one of the 2 years before it). For this period, cards show the total tokens, the cached input tokens, the dictated seconds and the estimated cost, and a bar chart shows the tokens or the estimated cost of each bucket, with every bucket of the period on the axis. Hover a bar, or focus the chart and use the arrow keys, to see its input, cached input, output and total tokens, its dictated seconds, its estimated cost and, when it has some, its estimated calls. A week starts on Monday. Under the chart, a table shows the same figures per Assistant and model. Cached input is the part of the input that the model read from its cache: it is included in the input and the total tokens, and costs the cached rate. When some calls of the period ended without a usage report, the screen says how many calls the service estimated, and a row with estimated calls says so under its total tokens. A cost shows `≥ $X` when some calls used a model that is no longer offered, and `—` when none of its cost is known. A dictation row shows _Not priced_, and a deleted Assistant shows with the start of its ID.
+**In the Console.** The **Usage** screen shows the monthly limit with the used and the remaining tokens of this month. It opens on the service's UTC month and follows it on **Refresh** until you choose a month. When the service cannot give its month, the screen uses the browser's clock. **Group by** sets the time bucket: _Hour_, _Day_ (the default) or _Week_ cover the month you choose (the service's month or one of the 11 months before it), and _Month_ covers a UTC year (the service's year or one of the 2 years before it). For this period, cards show the total tokens, the cached input tokens, the dictated seconds and the estimated cost, and a bar chart shows the tokens or the estimated cost of each bucket, with every bucket of the period on the axis. Hover a bar, or focus the chart and use the arrow keys, to see its input, cached input, output and total tokens, its dictated seconds, its estimated cost and, when it has some, its estimated calls. A week starts on Monday. Under the chart, a table shows the same figures per Assistant and model. Cached input is the part of the input that the model read from its cache: it is included in the input and the total tokens, and costs the cached rate. When some calls of the period ended without a usage report, the screen says how many calls the service estimated, and a row with estimated calls says so under its total tokens. A cost shows `≥ $X` when some calls used a model that is no longer offered, and `—` when none of its cost is known. A dictation row shows _Not priced_, and a deleted Assistant shows with the start of its ID. An Assistant with more than one model has an _All models_ row with its totals. Under the monthly limit, the **Assistant caps** table shows, for each capped Assistant, the tokens used today and this month against its caps, with the tokens held and left, and its running Turns. These caps are today's: the report of an earlier month shows its usage, not the caps it had. When the caps of an Assistant cannot be read, a notice above the table names it, by its ID when its name cannot be read either.
 
 **Over the API**, with any key:
 
 ```ts
+export interface TokenBudget {
+  limit: number;
+  usedTokens: number;
+  heldTokens: number;
+  remainingTokens: number;
+  resetsAt: string;
+}
+
 export interface Usage {
   month: string;
   organization: { monthlyTokenLimit: number; usedTokens: number; remainingTokens: number };
   assistants: { assistantID: string; inputTokens: number; cachedInputTokens: number; outputTokens: number; dictatedSeconds: number }[];
+  assistantBudgets: { assistantID: string; day: TokenBudget | null; month: TokenBudget | null; concurrentTurns: { limit: number; running: number } | null; organizationBindsFirst: boolean }[];
+  unavailableAssistantBudgets: string[];
 }
 
 export async function readUsage(server: ServerClient): Promise<Usage> {
@@ -57,6 +84,8 @@ export async function readUsage(server: ServerClient): Promise<Usage> {
 
 - The numbers are for the current UTC month.
 - `remainingTokens` also leaves out what the Turns running now may use.
+- `assistantBudgets` has one row per Assistant that has a cap. `day` and `month` are `null` without that cap; `usedTokens` is what ended this UTC day or month, `heldTokens` what the Turns running now hold, and `resetsAt` the end of the window. `running` counts the Turns running on the Assistant now. `organizationBindsFirst` is `true` when the Organization's `remainingTokens` is not more than what the Assistant's tightest token cap leaves. It is `false` for an Assistant without a token cap.
+- `unavailableAssistantBudgets` lists the IDs of the Assistants whose stored document failed its integrity check. Their caps are unknown and they have no row in `assistantBudgets`, but their tokens still count in the totals. Tell Wisp.
 - A restricted key sees the Organization's totals and the rows of its own Assistants.
 
 A simple alert: read the usage once an hour, and warn your team when `remainingTokens` is under a fifth of `monthlyTokenLimit`.

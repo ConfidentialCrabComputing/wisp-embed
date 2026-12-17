@@ -54,7 +54,7 @@ A refused request has an HTTP status and a body `{ "error": "<code>" }`.
 | Route | Key | Answer |
 |---|---|---|
 | `GET /v1/organization` | Any | `{ organizationID, name, hasRecoveryKey, hasPasskeys }` |
-| `GET /v1/models` | Any | `{ models: [{ modelID, label, default, images, price, regions }] }`. `price` is in USD per million tokens |
+| `GET /v1/models` | Any | `{ models: [{ modelID, label, default, images, outputTokens, price, regions }] }`. `price` is in USD per million tokens |
 
 ## Assistants
 
@@ -109,7 +109,7 @@ Use `server.mintSessionToken(...)` instead of this route: see [Session Tokens](s
 
 | Route | Key | Answer |
 |---|---|---|
-| `GET /v1/usage` | Any | `{ month, organization: { monthlyTokenLimit, usedTokens, remainingTokens }, assistants: [{ assistantID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds }] }` |
+| `GET /v1/usage` | Any | `{ month, organization: { monthlyTokenLimit, usedTokens, remainingTokens }, assistants: [{ assistantID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds }], assistantBudgets, unavailableAssistantBudgets }`. See [Read your usage](usage-and-limits.md#read-your-usage) |
 | `GET /v1/usage/report?from=YYYY-MM-DD&to=YYYY-MM-DD&granularity=day` | Any | `{ from, to, granularity, organization: totals, rows: [{ bucket, assistantID, modelID, ...totals }] }`, with totals `{ inputTokens, cachedInputTokens, outputTokens, dictatedSeconds, records, estimatedRecords, unpricedRecords, costUSD }`. See [Read a usage report](usage-and-limits.md#read-a-usage-report) |
 | `POST /v1/usage/end-users` with `{ from, to, granularity?, endUserIDs?, usageGroupIDs? }` | Any, not a Member | `{ from, to, granularity, rows: [{ endUserID or usageGroupID, bucket, assistantID, modelID, ...totals }] }`, 1 to 100 IDs in all. See [Read the usage of End Users and usage groups](usage-and-limits.md#read-the-usage-of-end-users-and-usage-groups) |
 | `POST /v1/usage-groups/report` with `{ from, to, granularity?, usageGroupIDs }` | Any | The same rows for 1 to 100 usage groups |

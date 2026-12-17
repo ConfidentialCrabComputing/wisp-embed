@@ -85,7 +85,7 @@ From `@usewisp/embed-react/useConversation`, inside the provider.
 | `messages` | The Conversation so far, ready to render |
 | `reply` | The text of the answer that is streaming now |
 | `isReplying` | `true` from a send until its answer ends |
-| `status`, `retryAt`, `message` | See [Statuses and errors](statuses-and-errors.md) |
+| `status`, `retryAt`, `message`, `limitScope` | See [Statuses and errors](statuses-and-errors.md). `limitScope` is the [scope](usage-and-limits.md#when-a-limit-is-reached) of a `limit` status |
 | `conversationID` | The open Conversation, or `undefined` |
 | `capabilities` | What this Assistant accepts: message size, [images](images.md), [documents](documents.md), [dictation](dictation.md), and realtime dictation with its languages (`realtimeDictation`, `realtimeLanguages`) |
 
@@ -164,7 +164,7 @@ Replies are Markdown, and the package does not render them. Show them as plain t
 
 ## Smaller hooks
 
-- `useConversationStatus()` from `@usewisp/embed-react/useConversationStatus`: only `{ status, message?, retryAt? }`. A component that shows a banner re-renders only when the status changes.
+- `useConversationStatus()` from `@usewisp/embed-react/useConversationStatus`: only `{ status, message?, retryAt?, limitScope? }`. A component that shows a banner re-renders only when the status changes.
 - `useConversationControls()` from `@usewisp/embed-react/useConversationControls`: only the actions, which never change.
 - `useConversationClientTool(name, handler)`: see [Client Tools](client-tools.md).
 - `useDictation()`: see [Dictation](dictation.md).

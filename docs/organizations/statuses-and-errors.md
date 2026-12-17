@@ -15,7 +15,7 @@ sidebar_label: "Statuses and errors"
 | `connecting` | A reopened Conversation is loading | Show a loader |
 | `connected` | Normal | Nothing |
 | `error` | The last operation failed. `message` holds the code | Show it, and let the user try again |
-| `limit` | A usage limit was reached | Say so, and disable Send until `retryAt` |
+| `limit` | A usage limit was reached. `limitScope` says which one | Say so, and disable Send until `retryAt` |
 | `unavailable` | The service could not be reached right now | Say so. Disable Send until `retryAt` when it is set. The next send tries again |
 | `attestation_failed` | The SDK could not verify the service, and stopped until the page reloads | Tell the user and offer a page reload, nothing else |
 
@@ -91,6 +91,7 @@ The service answers a refused request with an HTTP status and a code. In the pag
 | `forbidden` | 403 | The credential may not do this, for example a restricted key that creates an Assistant |
 | `assistantNotFound`, `conversationNotFound` | 404 | It does not exist, was deleted, or is out of the credential's reach |
 | `turnInProgress` | 409 | This Conversation already has a Turn running, for example in another tab |
+| `turnExceedsAssistantBudget` | 409 | The Turn alone holds more tokens than the Assistant's daily or monthly cap allows, so it can never fit. Raise the cap. See [Cap an Assistant](usage-and-limits.md#cap-an-assistant) |
 | `toolResultsRequired`, `toolResultsMismatch` | 409 | A round of Client Tool calls is open or was answered elsewhere. The SDK handles both |
 | `invalidRequest` | 400 | A field is wrong. `issues` lists each one with its path |
 | `busy` | 503 | The service is busy. Try again after the time it gives |

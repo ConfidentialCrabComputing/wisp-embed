@@ -51,7 +51,7 @@ The refused message is not stored and uses no tokens. The send resolves with `{ 
 | `assistantMonth` | The monthly tokens of the Assistant | The start of the next UTC month, or five seconds later when the Turn fits once the running Turns release their holds |
 | `assistantConcurrentTurns` | The concurrent Turns of the Assistant | Five seconds later |
 
-Tell the End User when to come back, and disable Send until `retryAt`. For `organizationMonth`, every End User of every Assistant is stopped: watch your usage so that it does not happen. For `assistantDay` and `assistantMonth`, every End User of that Assistant is stopped. An SDK of 0.4.0 or older reads the three `assistant` scopes as `endUserDay`, with the right `retryAt`. In React, `limitScope` gives the scope of the `limit` status.
+Tell the End User when to come back, and disable Send until `retryAt`. For `organizationMonth`, every End User of every Assistant is stopped: watch your usage so that it does not happen. For `assistantDay` and `assistantMonth`, every End User of that Assistant is stopped. An SDK from 0.3.0 to 0.4.0 reads the three `assistant` scopes as `endUserDay`, with the right `retryAt`. An older SDK reports a `protocolError`: deploy your pages with the current SDK before you set a cap. In React, `limitScope` gives the scope of the `limit` status.
 
 ## Read your usage
 

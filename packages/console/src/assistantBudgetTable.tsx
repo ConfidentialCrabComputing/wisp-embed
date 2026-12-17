@@ -82,7 +82,8 @@ function BudgetRows({
     <>
       <p className="helper-text">
         What each capped Assistant used, for all its End Users together, this
-        UTC day and month. Held tokens are reserved by the Turns that run now.
+        UTC day and month. Held tokens are reserved by the Turns and titles in
+        progress, and by Turns that a restart stopped, until their holds expire.
       </p>
       <table className="usage-table" aria-label="Assistant caps">
         <thead>

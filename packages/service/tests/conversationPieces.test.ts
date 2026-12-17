@@ -50,6 +50,12 @@ describe("the entry codec", () => {
     }
   });
 
+  it("opens a cancelled failure that the release with Turn cancellation seals, with its partial text", () => {
+    const content: EntryContent = { kind: "turnFailed", reason: "cancelled", partialText: "Half an" };
+    const sealed = sealJSON(context.endUserKey, { turnID, content }, entryData(context));
+    expect(openEntry(context, sealed)).toEqual({ turnID, content });
+  });
+
   it("reads frozen entry and title vectors, so their key, associated data and payload stay compatible", () => {
     expect(openEntry(context, Buffer.from(vectorSealedEntry, "hex"))).toEqual({ turnID, content: { kind: "endUserMessage", text: "Hi" } });
     expect(openTitle(context, Buffer.from(vectorSealedTitle, "hex"))).toEqual({ state: "generated", title: "Payment links" });

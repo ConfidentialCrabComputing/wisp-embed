@@ -191,6 +191,21 @@ describe("the Copilot's Client Tools", () => {
               dictatedSeconds: 0,
             },
           ],
+          assistantBudgets: [
+            {
+              assistantID: "a1",
+              day: null,
+              month: {
+                limit: 8,
+                usedTokens: 3,
+                heldTokens: 1,
+                remainingTokens: 4,
+                resetsAt: "2026-12-01T00:00:00.000Z",
+              },
+              concurrentTurns: { limit: 2, running: 1 },
+              organizationBindsFirst: false,
+            },
+          ],
         }),
     });
     const usage = await tool("readUsage")({});
@@ -202,6 +217,21 @@ describe("the Copilot's Client Tools", () => {
       assistants: [
         { name: support.document.name, inputTokens: 2, outputTokens: 1 },
         { name: "Deleted Assistant", inputTokens: 3, outputTokens: 1 },
+      ],
+      assistantBudgets: [
+        {
+          name: support.document.name,
+          day: null,
+          month: {
+            limit: 8,
+            usedTokens: 3,
+            heldTokens: 1,
+            remainingTokens: 4,
+            resetsAt: "2026-12-01T00:00:00.000Z",
+          },
+          concurrentTurns: { limit: 2, running: 1 },
+          organizationBindsFirst: false,
+        },
       ],
     });
     expect(JSON.stringify(usage)).not.toMatch(/"a1"|gone/);

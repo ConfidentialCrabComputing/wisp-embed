@@ -80,6 +80,23 @@ export interface Usage {
     outputTokens: number;
     dictatedSeconds: number;
   }[];
+  assistantBudgets?: AssistantBudget[];
+}
+
+export interface TokenBudget {
+  limit: number;
+  usedTokens: number;
+  heldTokens: number;
+  remainingTokens: number;
+  resetsAt: string;
+}
+
+export interface AssistantBudget {
+  assistantID: string;
+  day: TokenBudget | null;
+  month: TokenBudget | null;
+  concurrentTurns: { limit: number; running: number } | null;
+  organizationBindsFirst: boolean;
 }
 
 export interface UsageReportTotals {

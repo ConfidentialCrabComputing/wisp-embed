@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { AssistantBudgetTable } from "./assistantBudgetTable.js";
+import { useAssistantLookup } from "./assistantLookup.js";
 import { RefreshButton, useRefreshEpoch } from "./refresh.js";
 import type {
   ManagementAPI,
@@ -65,6 +67,7 @@ function OrganizationUsage({ api }: { api: ManagementAPI }) {
   const [usage, setUsage] = useState<Outcome<Usage>>();
   const [serviceMonth, setServiceMonth] = useState<string>();
   const epoch = useRefreshEpoch();
+  const lookup = useAssistantLookup(api);
   const load = useCallback(
     (period: UsagePeriod) => api.readUsageReport(period),
     [api],
@@ -94,7 +97,13 @@ function OrganizationUsage({ api }: { api: ManagementAPI }) {
         usage,
         "usage",
         (value) => (
-          <MonthLimit usage={value} />
+          <>
+            <MonthLimit usage={value} />
+            <AssistantBudgetTable
+              budgets={value.assistantBudgets ?? []}
+              lookup={lookup}
+            />
+          </>
         ),
         <>
           <PendingStats subject="usage" labels={limitLabels} />

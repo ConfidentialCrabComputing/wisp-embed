@@ -90,9 +90,14 @@ const clientToolSchema = z.strictObject({
 
 export type ClientTool = z.output<typeof clientToolSchema>;
 
+const maxAssistantTokens = 1_000_000_000_000;
+
 const limitsSchema = z.strictObject({
   tokensPerEndUserPerDay: z.int().min(1).max(1_000_000_000),
   concurrentTurnsPerEndUser: z.int().min(1).max(100),
+  tokensPerDay: z.int().min(1).max(maxAssistantTokens).optional(),
+  tokensPerMonth: z.int().min(1).max(maxAssistantTokens).optional(),
+  concurrentTurns: z.int().min(1).max(10_000).optional(),
   imageBytes: z
     .int()
     .min(1)

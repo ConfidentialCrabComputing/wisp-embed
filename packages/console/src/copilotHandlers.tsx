@@ -161,6 +161,12 @@ export function CopilotHandlers({
         inputTokens: entry.inputTokens,
         outputTokens: entry.outputTokens,
       })),
+      assistantBudgets: (read.assistantBudgets ?? []).map(
+        ({ assistantID, ...budget }) => ({
+          name: names.get(assistantID) ?? "Deleted Assistant",
+          ...budget,
+        }),
+      ),
     };
   });
   useConversationClientTool(listAPIKeysTool, async () => {

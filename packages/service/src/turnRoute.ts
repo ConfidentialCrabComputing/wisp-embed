@@ -27,7 +27,8 @@ import { assembleRequest } from "./requestAssembly.js";
 import type { Keyring } from "./rootKey.js";
 import { withRetries } from "./database.js";
 import type { LogSink, Outcome } from "./log.js";
-import { provisionalTitle, titleConversation, titleHoldTokens } from "./titles.js";
+import { maxTitleHoldTokens, provisionalTitle, titleConversation, titleHoldTokens } from "./titles.js";
+import { capsAssistantTokens } from "./turnLimits.js";
 import { answerWithinContext, turnEnding } from "./turnAnswer.js";
 import type { Answer, AssembleFrom } from "./turnAnswer.js";
 import { sseResponse } from "./turnEvents.js";
@@ -283,6 +284,9 @@ export function registerTurnRoute(
       let holdTokens = 0;
       if (assembled) {
         holdTokens = Math.min(assembled.estimatedTokens + referenceReserve, budget.contextTokens - budget.outputTokens) + budget.outputTokens;
+      }
+      if (assembled && capsAssistantTokens(document.limits) && !snapshot.entries.some((entry) => entry.content.kind === "assistantMessage")) {
+        holdTokens += maxTitleHoldTokens;
       }
       return { assembled, holdTokens };
     };

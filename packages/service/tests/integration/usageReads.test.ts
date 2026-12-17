@@ -54,7 +54,7 @@ describe("usage", () => {
     expect(full).toMatchObject({ status: 200, body: { month: month(0), organization: totals } });
     expect((full.body as { assistants: unknown[] }).assistants).toEqual([firstTotals, secondTotals].sort((a, b) => a.assistantID.localeCompare(b.assistantID)));
     const restricted = await createTestKey(stack.service.url, stack.key, { name: "first only", assistantIDs: [first] });
-    expect((await call(stack.service.url, "GET", "/v1/usage", { key: restricted.key })).body).toEqual({ month: month(0), organization: totals, assistants: [firstTotals] });
+    expect((await call(stack.service.url, "GET", "/v1/usage", { key: restricted.key })).body).toEqual({ month: month(0), organization: totals, assistants: [firstTotals], assistantBudgets: [] });
     expect((await call(stack.service.url, "GET", "/v1/usage")).status).toBe(401);
   });
 

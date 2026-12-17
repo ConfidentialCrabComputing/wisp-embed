@@ -53,6 +53,10 @@ export function titleHoldTokens(exchange: { question: string; answer: string }):
   return requestTokens(titleMessages(exchange)) + titleOutputTokens;
 }
 
+const longestEscape = "\u0000";
+
+export const maxTitleHoldTokens = titleHoldTokens({ question: longestEscape.repeat(maxOpeningCharacters), answer: longestEscape.repeat(maxOpeningCharacters) });
+
 /*
  * Names a Conversation after its first completed exchange, in the background:
  * a short model call through the same pinned providers, bounded in time and

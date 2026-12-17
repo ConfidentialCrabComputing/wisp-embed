@@ -11,10 +11,16 @@ export interface RunningNote {
   reservedAt: number;
   order: number;
   endUser: string;
+  assistant: string;
   cancel: AbortController;
   decided: Promise<TurnDecision>;
   decide: (decision: TurnDecision) => void;
   leaseUntil?: number;
+}
+
+export interface LiveTurns {
+  endUser: number;
+  assistant: number;
 }
 
 interface KeyLock {
@@ -30,7 +36,8 @@ export interface RunningTurns {
   note: (key: string) => RunningNote | undefined;
   reserve: (key: string, scope: ConversationScope, turn: { messageID: string; creates: boolean }) => RunningNote;
   drop: (key: string, noteID: string) => void;
-  runningBefore: (note: RunningNote) => number;
+  runningBefore: (note: RunningNote) => LiveTurns;
+  runningOn: (organizationID: string, assistantID: string) => number;
   forbid: (key: string, messageID: string) => void;
   forbidden: (key: string, messageID: string) => boolean;
 }
@@ -54,8 +61,12 @@ function endUserOfKey(key: string): string {
   return key.slice(0, key.lastIndexOf("/"));
 }
 
+function assistantKey(organizationID: string, assistantID: string): string {
+  return `${organizationID}/${assistantID}`;
+}
+
 function endUserKey(scope: ConversationScope): string {
-  return `${scope.organizationID}/${scope.assistantID}/${scope.endUserHash.toString("hex")}`;
+  return `${assistantKey(scope.organizationID, scope.assistantID)}/${scope.endUserHash.toString("hex")}`;
 }
 
 /*
@@ -144,7 +155,7 @@ export function createRunningTurns(): RunningTurns {
       const decided = new Promise<TurnDecision>((resolve) => {
         decide = resolve;
       });
-      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), cancel: new AbortController(), decided, decide };
+      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), assistant: assistantKey(scope.organizationID, scope.assistantID), cancel: new AbortController(), decided, decide };
       notes.set(key, note);
       return note;
     },
@@ -179,6 +190,13 @@ export function createRunningTurns(): RunningTurns {
       held.messageIDs.set(entry, held.until);
     },
     forbidden: (key, messageID) => (forbiddenByEndUser.get(endUserOfKey(key))?.messageIDs.get(`${key}/${messageID}`) ?? 0) > performance.now(),
-    runningBefore: (note) => [...notes.values()].filter((other) => other.endUser === note.endUser && other.order < note.order).length,
+    runningBefore: (note) => {
+      const earlier = [...notes.values()].filter((other) => other.assistant === note.assistant && other.order < note.order);
+      return { endUser: earlier.filter((other) => other.endUser === note.endUser).length, assistant: earlier.length };
+    },
+    runningOn: (organizationID, assistantID) => {
+      const assistant = assistantKey(organizationID, assistantID);
+      return [...notes.values()].filter((note) => note.assistant === assistant).length;
+    },
   };
 }

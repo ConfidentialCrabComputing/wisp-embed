@@ -14,6 +14,7 @@ import type { CheckedImage } from "./imageCheck.js";
 import { loadedDocumentMessages } from "./documentSelection.js";
 import { shownImageMessages } from "./imageSelection.js";
 import type { AssembledRequest } from "./requestAssembly.js";
+import type { LiveTurns } from "./runningTurns.js";
 import { reachedLimit } from "./turnLimits.js";
 import type { LimitHit, TurnLimits } from "./turnLimits.js";
 import { placeHold, recordUsage, releaseHold } from "./usageLedger.js";
@@ -40,7 +41,7 @@ export interface PreparedRequest {
 export interface TurnSettings {
   limits: TurnLimits;
   holdSeconds: number;
-  liveTurns: number;
+  liveTurns: LiveTurns;
   readsImages: boolean;
   prepare: (snapshot: ConversationSnapshot) => PreparedRequest;
 }
@@ -199,7 +200,7 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
   const documents = await documentsOf(client, scope, conversationID, loadedDocumentMessages(entries, turnID, historyStart));
   const snapshot = { turnID, entries, contextualUpdates: await latestContextualUpdates(client, scope, conversationID), historyStart, images, documents };
   const prepared = settings.prepare(snapshot);
-  const hit = await reachedLimit(client, scope, settings.limits, settings.liveTurns);
+  const hit = await reachedLimit(client, scope, settings.limits, { liveTurns: settings.liveTurns, proposedTokens: prepared.holdTokens });
   if (hit && input.kind === "message") {
     throw new Refused({ state: "limit", ...hit });
   }

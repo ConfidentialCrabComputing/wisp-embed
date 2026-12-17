@@ -46,10 +46,19 @@ export async function deleteKnowledgeFile(server: ServerClient, assistantID: str
   await call(server, { method: "DELETE", path: `/v1/assistants/${assistantID}/knowledge-base/files/${fileID}` }, 204);
 }
 
+export interface TokenBudget {
+  limit: number;
+  usedTokens: number;
+  heldTokens: number;
+  remainingTokens: number;
+  resetsAt: string;
+}
+
 export interface Usage {
   month: string;
   organization: { monthlyTokenLimit: number; usedTokens: number; remainingTokens: number };
   assistants: { assistantID: string; inputTokens: number; cachedInputTokens: number; outputTokens: number; dictatedSeconds: number }[];
+  assistantBudgets: { assistantID: string; day: TokenBudget | null; month: TokenBudget | null; concurrentTurns: { limit: number; running: number } | null; organizationBindsFirst: boolean }[];
 }
 
 export async function readUsage(server: ServerClient): Promise<Usage> {

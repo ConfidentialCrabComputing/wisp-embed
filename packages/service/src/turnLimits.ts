@@ -1,6 +1,7 @@
 import type { LimitScope } from "@usewisp/embed-protocol/turn";
 import type { AssistantLimits } from "./assistantDocument.js";
 import type { Queryable } from "./database.js";
+import type { LiveTurns } from "./runningTurns.js";
 import { dropExpiredHolds, usageWindows } from "./usageLedger.js";
 import type { UsageScope, UsageWindows } from "./usageLedger.js";
 
@@ -9,11 +10,31 @@ export interface LimitHit {
   retryAt: string;
 }
 
-export type TurnLimits = Pick<AssistantLimits, "tokensPerEndUserPerDay" | "concurrentTurnsPerEndUser">;
+export type TurnLimits = Pick<AssistantLimits, "tokensPerEndUserPerDay" | "concurrentTurnsPerEndUser" | "tokensPerDay" | "tokensPerMonth" | "concurrentTurns">;
 
-export function limitHit(windows: UsageWindows, limits: TurnLimits): LimitHit | undefined {
+function overCap(cap: number | undefined, used: number, proposedTokens: number): boolean {
+  return cap !== undefined && used + proposedTokens > cap;
+}
+
+export function capsAssistantTokens(limits: TurnLimits): boolean {
+  return limits.tokensPerDay !== undefined || limits.tokensPerMonth !== undefined;
+}
+
+/*
+ * Picks the limit that refuses a Turn, the Organization's first. The
+ * Assistant's caps count the tokens the Turn would hold on top of what is
+ * used and held, so a Turn that fits exactly is admitted; the other limits
+ * refuse once what is used and held reaches them.
+ */
+export function limitHit(windows: UsageWindows, limits: TurnLimits, proposedTokens: number): LimitHit | undefined {
   if (windows.organizationUsed >= windows.organizationLimit) {
     return { scope: "organizationMonth", retryAt: windows.monthEnd };
+  }
+  if (overCap(limits.tokensPerMonth, windows.assistantMonthUsed, proposedTokens)) {
+    return { scope: "assistantMonth", retryAt: windows.monthEnd };
+  }
+  if (overCap(limits.tokensPerDay, windows.assistantDayUsed, proposedTokens)) {
+    return { scope: "assistantDay", retryAt: windows.dayEnd };
   }
   if (windows.usageGroupLimit !== null && windows.usageGroupUsed >= windows.usageGroupLimit) {
     return { scope: "usageGroupMonth", retryAt: windows.monthEnd };
@@ -21,8 +42,11 @@ export function limitHit(windows: UsageWindows, limits: TurnLimits): LimitHit | 
   if (windows.endUserUsed >= limits.tokensPerEndUserPerDay) {
     return { scope: "endUserDay", retryAt: windows.dayEnd };
   }
-  if (windows.liveTurns >= limits.concurrentTurnsPerEndUser) {
+  if (windows.liveTurns.endUser >= limits.concurrentTurnsPerEndUser) {
     return { scope: "concurrentTurns", retryAt: windows.concurrencyRetryAt };
+  }
+  if (limits.concurrentTurns !== undefined && windows.liveTurns.assistant >= limits.concurrentTurns) {
+    return { scope: "assistantConcurrentTurns", retryAt: windows.concurrencyRetryAt };
   }
   return undefined;
 }
@@ -35,11 +59,12 @@ export async function lockAdmissions(db: Queryable, organizationID: string): Pro
  * Decides whether a Turn may start, inside the transaction that would admit
  * it. Admissions of one Organization wait for each other until that
  * transaction ends, so the hold each one adds is counted by the next; the
- * End User's Turns already running are counted from memory by the caller.
- * Holds left by Turns that never settled are dropped once expired.
+ * Turns already running, of the End User and of the whole Assistant, are
+ * counted from memory by the caller. Holds left by Turns that never settled
+ * are dropped once expired.
  */
-export async function reachedLimit(db: Queryable, scope: UsageScope, limits: TurnLimits, liveTurns: number): Promise<LimitHit | undefined> {
+export async function reachedLimit(db: Queryable, scope: UsageScope, limits: TurnLimits, admission: { liveTurns: LiveTurns; proposedTokens: number }): Promise<LimitHit | undefined> {
   await lockAdmissions(db, scope.organizationID);
   await dropExpiredHolds(db, scope.organizationID);
-  return limitHit({ ...(await usageWindows(db, scope)), liveTurns }, limits);
+  return limitHit({ ...(await usageWindows(db, scope, capsAssistantTokens(limits))), liveTurns: admission.liveTurns }, limits, admission.proposedTokens);
 }

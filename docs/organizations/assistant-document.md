@@ -30,6 +30,9 @@ An Assistant is one JSON document. `POST /v1/assistants` creates it, and `PUT /v
 | `model` | On replace | An ID from `GET /v1/models`. A new Assistant without one gets the default model |
 | `limits.tokensPerEndUserPerDay` | Yes | 1 to 1,000,000,000 |
 | `limits.concurrentTurnsPerEndUser` | Yes | 1 to 100 |
+| `limits.tokensPerDay` | No | 1 to 1,000,000,000,000. The tokens of all End Users of the Assistant per UTC day. Absent is no limit. See [Cap an Assistant](usage-and-limits.md#cap-an-assistant) |
+| `limits.tokensPerMonth` | No | 1 to 1,000,000,000,000. The tokens of all End Users of the Assistant per UTC month. Absent is no limit |
+| `limits.concurrentTurns` | No | 1 to 10,000. The Turns that run at once on the Assistant, for all End Users. Absent is no limit |
 | `limits.imageBytes` | No | 1 byte to 10 MB. Default 2 MB |
 | `limits.imagesPerMessage` | No | 0 to 20. Default 5. 0 accepts no image. `imagesPerMessage` × `imageBytes` must stay within 16 MB once encoded, for example 5 × 2 MB or 1 × 10 MB |
 | `limits.documentBytes` | No | 1 byte to 25 MB. Default 10 MB. See [Documents](documents.md) |

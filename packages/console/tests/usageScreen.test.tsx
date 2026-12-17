@@ -47,6 +47,7 @@ const usage: Usage = {
     remainingTokens: 990_000,
   },
   assistants: [],
+  assistantBudgets: [],
 };
 
 function row(
@@ -154,6 +155,7 @@ describe("the usage screen", () => {
       "SupportFake Model1,50001501,6500 sec$1.50",
       "SupportFake Other1,50001501,6500 sec$1.00",
       "Supportwhisper000012 secNot priced",
+      "SupportAll models3,00003003,30012 sec$2.50",
     ]);
     expect(await tableRows("Usage per day")).toEqual([
       "DayInput tokensCached inputOutput tokensTotal tokensDictationEst. cost",
@@ -649,7 +651,7 @@ describe("the usage screen", () => {
     );
     expect(
       await screen.findAllByText("Loading the Assistant name…"),
-    ).toHaveLength(4);
+    ).toHaveLength(5);
     expect(screen.queryByText("Deleted Assistant")).toBeNull();
     names.resolve(json(503, { error: "memberAuthUnavailable" }));
     expect(
@@ -742,6 +744,7 @@ describe("the usage screen", () => {
       "AssistantModelInput tokensCached inputOutput tokensTotal tokensDictationEst. cost",
       "SupportFake Model1,5005001501,650 includes 3 estimated calls0 sec$1.50",
       "SupportFake Other1,5003001501,6500 sec$1.00",
+      "SupportAll models3,0008003003,300 includes 3 estimated calls0 sec$2.50",
     ]);
     expect(await tableRows("Usage per day")).toEqual([
       "DayInput tokensCached inputOutput tokensTotal tokensDictationEst. cost",
@@ -759,6 +762,42 @@ describe("the usage screen", () => {
         "Includes 3 estimated calls. An estimated call ended without a usage report, so the service estimated its tokens.",
       ),
     ).toBeTruthy();
+  });
+
+  it("shows each capped Assistant's caps, and when the Organization's limit binds first, and no table without caps or from an older service", async () => {
+    const capped: Usage = {
+      ...usage,
+      assistantBudgets: [
+        {
+          assistantID: "a1",
+          day: { limit: 50_000, usedTokens: 12_000, heldTokens: 4_000, remainingTokens: 34_000, resetsAt: "2026-02-11T00:00:00.000Z" },
+          month: null,
+          concurrentTurns: { limit: 3, running: 1 },
+          organizationBindsFirst: true,
+        },
+      ],
+    };
+    renderScreen(usageService(report, (request) => {
+      if (request.path === "/v1/usage") {
+        return json(200, capped);
+      }
+      return undefined;
+    }));
+    expect(await tableRows("Assistant caps")).toEqual([
+      "AssistantTodayThis monthTurns running",
+      "SupportOrganization limit binds firstToday: 12,000 of 50,0004,000 held, 34,000 leftThis month: No capTurns running: 1 of 3",
+    ]);
+    cleanup();
+    const { assistantBudgets, ...older } = capped;
+    expect(assistantBudgets).toHaveLength(1);
+    renderScreen(usageService(report, (request) => {
+      if (request.path === "/v1/usage") {
+        return json(200, older);
+      }
+      return undefined;
+    }));
+    expect(await screen.findByLabelText("Organization limit")).toBeTruthy();
+    expect(screen.queryByRole("table", { name: "Assistant caps" })).toBeNull();
   });
 
   it("says when there is no usage in the month", async () => {
@@ -794,6 +833,7 @@ describe("the usage screen", () => {
       expect.stringContaining("Assistant"),
       expect.stringMatching(/^Supportvoxtral-mini-4b-realtime.*95 sec/),
       expect.stringMatching(/^Supportwhisper-large-v3.*12 sec/),
+      expect.stringMatching(/^SupportAll models.*107 sec/),
     ]);
     expect(
       screen.getByText(/Each dictation shows under the model that transcribed it/),

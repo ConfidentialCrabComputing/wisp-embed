@@ -126,6 +126,7 @@ describe("the Console's usage against the service", () => {
         "dashboard-staging|Fake Model|2,000|200|400|2,400 includes 1 estimated call|0 sec|< $0.01",
         "dashboard-staging|Fake Other|1,000,000|0|100,000|1,100,000|0 sec|$0.80",
         "dashboard-staging|fake-transcriber|0|0|0|0|12.5 sec|Not priced",
+        "dashboard-staging|All models|1,002,000|200|100,400|1,102,400 includes 1 estimated call|12.5 sec|$0.80",
       ].sort(),
     );
     const days = cells("Usage per day");

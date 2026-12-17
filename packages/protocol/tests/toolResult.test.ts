@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boundedToolOutcome, jsonObjectSchema, maxToolResultBytes, serializeToolOutcome, toolOutcomeSchema, toolResultCutNote } from "../src/toolResult.js";
+import { boundedToolOutcome, cutNote, jsonObjectSchema, maxToolResultBytes, resultBytesPerCall, serializeToolOutcome, toolOutcomeSchema, toolResultCutNote } from "../src/toolResult.js";
 import type { ToolOutcome } from "../src/toolResult.js";
 
 const strictUTF8 = new TextDecoder("utf-8", { fatal: true });
@@ -18,6 +18,21 @@ function expectCut(outcome: ToolOutcome, field: "result" | "message", source: st
   expect(serializeToolOutcome(toolOutcomeSchema.parse(parsed))).toBe(serialized);
   return parsed[field] ?? "";
 }
+
+describe("the share of one result in a round", () => {
+  it("is 32 KB up to 16 calls, then 512 KB divided by the calls, and cuts a result to that share", () => {
+    expect([1, 16, 17, 37, 64].map(resultBytesPerCall)).toEqual([32_768, 32_768, 30_840, 14_169, 8_192]);
+    const outcome: ToolOutcome = { status: "ok", result: "r".repeat(20_000) };
+    expect(serializeToolOutcome(outcome, resultBytesPerCall(16))).toBe(JSON.stringify(outcome));
+    const cut = serializeToolOutcome(outcome, resultBytesPerCall(64));
+    expect([bytes(cut) <= 8_192, bytes(cut) > 8_100, (JSON.parse(cut) as { note: string }).note]).toEqual([true, true, toolResultCutNote]);
+    expect(serializeToolOutcome(boundedToolOutcome(outcome, 8_192), 8_192)).toBe(cut);
+  });
+
+  it("gives the model a cut note that names the share, which is the stored note at 32 KB", () => {
+    expect([cutNote(maxToolResultBytes), cutNote(resultBytesPerCall(37)), cutNote(resultBytesPerCall(64))]).toEqual([toolResultCutNote, toolResultCutNote.replace("32 KB", "13 KB"), toolResultCutNote.replace("32 KB", "8 KB")]);
+  });
+});
 
 describe("a tool outcome serialized for the model", () => {
   it("is the plain envelope up to 32 KB, and cut at 32 KB plus one byte", () => {

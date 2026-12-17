@@ -30,7 +30,7 @@ describe("messages rebuilt from history", () => {
       entry(2, "t1", { kind: "toolCalls", text: "", calls: [call("c1"), call("c2")], outstanding: false }),
       entry(3, "t2", { kind: "toolResults", results: [{ callID: "c1", outcome: ok(1) }] }),
       entry(4, "t3", { kind: "endUserMessage", text: "Again", messageID: "00000000-0000-4000-8000-000000000002" }),
-      entry(5, "t3", { kind: "turnFailed", reason: "modelFailed", partialText: "Half", messageID: "00000000-0000-4000-8000-000000000002" }),
+      entry(5, "t3", { kind: "turnFailed", reason: "modelFailed", detail: "stalled", partialText: "Half", messageID: "00000000-0000-4000-8000-000000000002" }),
       entry(6, "t4", { kind: "toolCalls", text: "", calls: [call("c3")], outstanding: true }),
     ]));
     const messages = historyMessages(stored, new Map([["00000000-0000-4000-8000-000000000002", "local:3"]]));
@@ -41,8 +41,16 @@ describe("messages rebuilt from history", () => {
       ["c1", false],
       ["c2", false],
     ]);
-    expect(messages[3]).toMatchObject({ role: "assistant", text: "Half", failure: "modelFailed" });
+    expect(messages[3]).toMatchObject({ role: "assistant", text: "Half", failure: "modelFailed", failureDetail: "stalled" });
     expect(messages[4]).toMatchObject({ outstanding: true });
+  });
+
+  it("shows an old failure without a detail, or a detail on another reason, as its reason alone", () => {
+    const stored = conversationRecordSchema.parse(record([entry(1, "t1", { kind: "turnFailed", reason: "modelFailed" }), entry(2, "t2", { kind: "turnFailed", reason: "modelUnavailable", detail: "stalled" })]));
+    expect(historyMessages(stored)).toStrictEqual([
+      { key: "turn:t1:answer", role: "assistant", text: "", failure: "modelFailed", turnID: "t1", messageID: undefined, createdAt: "2026-11-18T12:00:00.000Z" },
+      { key: "turn:t2:answer", role: "assistant", text: "", failure: "modelUnavailable", turnID: "t2", messageID: undefined, createdAt: "2026-11-18T12:00:00.000Z" },
+    ]);
   });
 
   it("gives results to the latest unanswered round, never to an older round left without results", () => {

@@ -1,7 +1,7 @@
 import { sseFrame } from "@usewisp/embed-protocol/sse";
-import type { LimitScope, StreamFailureReason, ToolCall, TurnTimings } from "@usewisp/embed-protocol/turn";
+import type { LimitScope, ModelFailureDetail, StreamFailureReason, ToolCall, TurnTimings } from "@usewisp/embed-protocol/turn";
 
-const maxQueuedBytes = 1024 * 1024;
+const maxQueuedBytes = 2 * 1024 * 1024;
 
 export type UnsequencedEvent =
   | { kind: "turn.started"; turnID: string }
@@ -9,7 +9,7 @@ export type UnsequencedEvent =
   | ({ kind: "tool.call" } & ToolCall)
   | { kind: "turn.completed"; timings?: TurnTimings }
   | { kind: "turn.toolResultsRequired"; timings?: TurnTimings }
-  | { kind: "turn.failed"; failure: { reason: StreamFailureReason } }
+  | { kind: "turn.failed"; failure: { reason: StreamFailureReason; detail?: ModelFailureDetail } }
   | { kind: "turn.limit"; scope: LimitScope; retryAt: string };
 
 export type Send = (event: UnsequencedEvent) => void;
@@ -19,8 +19,10 @@ const encoder = new TextEncoder();
 /*
  * Answers with a server-sent event stream fed by produce, without ever making
  * produce wait for the browser: frames are queued in order, and a browser that
- * leaves or lets more than 1 MB pile up is detached. The Turn itself carries
- * on, so its outcome is stored whatever happens to the connection.
+ * leaves or lets more than 2 MB pile up is detached, room for the tool.call
+ * events of a whole 1 MB answer, which all leave at once when it ends. The
+ * Turn itself carries on, so its outcome is stored whatever happens to the
+ * connection.
  */
 export function sseResponse(produce: (send: Send) => Promise<void>): Response {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>({}, new ByteLengthQueuingStrategy({ highWaterMark: maxQueuedBytes }));

@@ -23,9 +23,9 @@ Every fixed bound of the service. The usage limits that you set yourself are in 
 | What | Bound |
 |---|---|
 | Client Tools per Assistant | 128 |
-| Calls in one round | 16 |
+| Calls in one round | 64, or 16 with an older SDK that runs every handler at once |
 | Rounds per message | 8 |
-| One result | 32 KB as JSON. A longer one is cut |
+| One result | 32 KB as JSON, or, in a round of more than 16 calls, 512 KB divided by the number of calls. A longer one is cut |
 | Timeout of a call | 1 to 120 seconds, 30 by default |
 | Schema of one tool's parameters | 16 KB, 64 levels deep |
 

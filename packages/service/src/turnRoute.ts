@@ -291,7 +291,16 @@ export function registerTurnRoute(
       return { assembled, holdTokens };
     };
     const key = runningKey(scope, conversationID);
-    const settings = (note: RunningNote): TurnSettings => ({ limits: document.limits, holdSeconds, liveTurns: runningTurns.runningBefore(note), readsImages: model.images, prepare });
+    const settings = (note: RunningNote): TurnSettings => ({
+      limits: document.limits,
+      holdSeconds,
+      liveTurns: () => runningTurns.runningBefore(note),
+      admit: () => {
+        note.admitted = true;
+      },
+      readsImages: model.images,
+      prepare,
+    });
     const accepted = await admit(runningTurns, pool, scope, conversationID, turnInput(request, checked.images), settings);
     if (accepted.state === "limit") {
       return sseResponse(async (send) => send({ kind: "turn.limit", scope: accepted.scope, retryAt: accepted.retryAt }));

@@ -58,13 +58,14 @@ export async function lockAdmissions(db: Queryable, organizationID: string): Pro
 /*
  * Decides whether a Turn may start, inside the transaction that would admit
  * it. Admissions of one Organization wait for each other until that
- * transaction ends, so the hold each one adds is counted by the next; the
- * Turns already running, of the End User and of the whole Assistant, are
- * counted from memory by the caller. Holds left by Turns that never settled
- * are dropped once expired.
+ * transaction ends, so the hold each one adds is counted by the next. Once
+ * the lock is held, the caller counts from memory the End User's Turns noted
+ * earlier and the Turns admitted on the whole Assistant, so a Turn that waits
+ * for the lock blocks no other End User. Holds left by Turns that never
+ * settled are dropped once expired.
  */
-export async function reachedLimit(db: Queryable, scope: UsageScope, limits: TurnLimits, admission: { liveTurns: LiveTurns; proposedTokens: number }): Promise<LimitHit | undefined> {
+export async function reachedLimit(db: Queryable, scope: UsageScope, limits: TurnLimits, admission: { liveTurns: () => LiveTurns; proposedTokens: number }): Promise<LimitHit | undefined> {
   await lockAdmissions(db, scope.organizationID);
   await dropExpiredHolds(db, scope.organizationID);
-  return limitHit({ ...(await usageWindows(db, scope, capsAssistantTokens(limits))), liveTurns: admission.liveTurns }, limits, admission.proposedTokens);
+  return limitHit({ ...(await usageWindows(db, scope, capsAssistantTokens(limits))), liveTurns: admission.liveTurns() }, limits, admission.proposedTokens);
 }

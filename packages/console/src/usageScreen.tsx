@@ -112,6 +112,7 @@ function OrganizationUsage({ api }: { api: ManagementAPI }) {
       )}
       <UsageReportPanel
         api={api}
+        lookup={lookup}
         latest={latestMonth(serviceMonth, usage)}
         subject="organization"
         load={load}

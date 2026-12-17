@@ -12,6 +12,7 @@ export interface RunningNote {
   order: number;
   endUser: string;
   assistant: string;
+  admitted: boolean;
   cancel: AbortController;
   decided: Promise<TurnDecision>;
   decide: (decision: TurnDecision) => void;
@@ -155,7 +156,7 @@ export function createRunningTurns(): RunningTurns {
       const decided = new Promise<TurnDecision>((resolve) => {
         decide = resolve;
       });
-      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), assistant: assistantKey(scope.organizationID, scope.assistantID), cancel: new AbortController(), decided, decide };
+      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), assistant: assistantKey(scope.organizationID, scope.assistantID), admitted: false, cancel: new AbortController(), decided, decide };
       notes.set(key, note);
       return note;
     },
@@ -191,12 +192,12 @@ export function createRunningTurns(): RunningTurns {
     },
     forbidden: (key, messageID) => (forbiddenByEndUser.get(endUserOfKey(key))?.messageIDs.get(`${key}/${messageID}`) ?? 0) > performance.now(),
     runningBefore: (note) => {
-      const earlier = [...notes.values()].filter((other) => other.assistant === note.assistant && other.order < note.order);
-      return { endUser: earlier.filter((other) => other.endUser === note.endUser).length, assistant: earlier.length };
+      const others = [...notes.values()].filter((other) => other.assistant === note.assistant && other !== note);
+      return { endUser: others.filter((other) => other.endUser === note.endUser && other.order < note.order).length, assistant: others.filter((other) => other.admitted).length };
     },
     runningOn: (organizationID, assistantID) => {
       const assistant = assistantKey(organizationID, assistantID);
-      return [...notes.values()].filter((note) => note.assistant === assistant).length;
+      return [...notes.values()].filter((note) => note.assistant === assistant && note.admitted).length;
     },
   };
 }

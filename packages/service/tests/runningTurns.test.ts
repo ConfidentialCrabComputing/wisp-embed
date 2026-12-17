@@ -36,13 +36,16 @@ describe("the running Turns of an instance", () => {
     expect(running.runningBefore(second).endUser).toBe(0);
   });
 
-  it("counts every End User's Turns noted before this one on the same Assistant, and the Turns running on an Assistant", () => {
+  it("counts on an Assistant only the Turns of every End User that were admitted, not the ones that wait for admission", () => {
     const running = createRunningTurns();
     const first = running.reserve(runningKey(scope("u"), "c1"), scope("u"), { messageID: "m1", creates: false });
     const other = { ...scope("v"), assistantID: "another" };
-    running.reserve(runningKey(other, "c1"), other, { messageID: "m2", creates: false });
+    running.reserve(runningKey(other, "c1"), other, { messageID: "m2", creates: false }).admitted = true;
     const second = running.reserve(runningKey(scope("v"), "c1"), scope("v"), { messageID: "m3", creates: false });
-    expect([running.runningBefore(first), running.runningBefore(second)]).toEqual([{ endUser: 0, assistant: 0 }, { endUser: 0, assistant: 1 }]);
+    expect([running.runningBefore(first), running.runningBefore(second), running.runningOn(scope("u").organizationID, scope("u").assistantID)]).toEqual([{ endUser: 0, assistant: 0 }, { endUser: 0, assistant: 0 }, 0]);
+    first.admitted = true;
+    second.admitted = true;
+    expect([running.runningBefore(first), running.runningBefore(second)]).toEqual([{ endUser: 0, assistant: 1 }, { endUser: 0, assistant: 1 }]);
     expect([running.runningOn(scope("u").organizationID, scope("u").assistantID), running.runningOn(other.organizationID, "another")]).toEqual([2, 1]);
     running.drop(runningKey(scope("u"), "c1"), first.noteID);
     expect(running.runningBefore(second)).toEqual({ endUser: 0, assistant: 0 });

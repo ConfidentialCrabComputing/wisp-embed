@@ -41,7 +41,8 @@ export interface PreparedRequest {
 export interface TurnSettings {
   limits: TurnLimits;
   holdSeconds: number;
-  liveTurns: LiveTurns;
+  liveTurns: () => LiveTurns;
+  admit: () => void;
   readsImages: boolean;
   prepare: (snapshot: ConversationSnapshot) => PreparedRequest;
 }
@@ -208,6 +209,7 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
     await stampLastMessage(client, scope, conversationID);
     return { state: "limit", ...hit };
   }
+  settings.admit();
   await stampAccepted(client, scope, conversationID, title);
   await placeHold(client, scope, turnID, prepared.holdTokens, settings.holdSeconds);
   return { state: "accepted", prepared, conversationKey: locked.conversationKey, ...snapshot };

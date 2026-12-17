@@ -46,6 +46,7 @@ export interface Model {
     usdPerMillionOutputTokens: number;
   };
   regions: { providerID: string; region: string }[];
+  outputTokens?: number;
 }
 
 export interface Issue {
@@ -193,6 +194,22 @@ function integer(
     errors[field] = `Enter a whole number, ${range}.`;
   }
   return parsed;
+}
+
+const tokenCount = new Intl.NumberFormat("en");
+
+/*
+ * Warns about a token cap that one Turn's hold always passes: the hold is
+ * the model's output budget plus the request, so a cap at or below that
+ * budget refuses every Turn. Nothing to say without a valid cap or a known
+ * budget.
+ */
+export function capWarning(value: string, outputTokens: number | undefined): string | undefined {
+  const cap = Number(value);
+  if (outputTokens === undefined || value.trim() === "" || !Number.isInteger(cap) || cap < 1 || cap > outputTokens) {
+    return undefined;
+  }
+  return `Each Turn of this model holds more than its ${tokenCount.format(outputTokens)} output tokens. With this cap, the Assistant refuses every Turn.`;
 }
 
 function optionalInteger(

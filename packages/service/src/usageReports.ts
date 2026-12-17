@@ -88,6 +88,7 @@ export interface CurrentUsage {
   organization: { monthlyTokenLimit: number; usedTokens: number; remainingTokens: number };
   assistants: (UsageTotals & { assistantID: string })[];
   assistantBudgets: AssistantBudget[];
+  unavailableAssistantBudgets: string[];
 }
 
 export interface MonthlyReport {
@@ -133,11 +134,13 @@ export async function currentUsage(db: Queryable, keyring: Keyring, runningTurns
   const limit = Number(organization.monthly_token_limit);
   const used = Number(organization.used);
   const remainingTokens = Math.max(0, limit - used - Number(organization.held));
+  const { budgets, unavailable } = await readAssistantBudgets(db, keyring, runningTurns, principal, remainingTokens);
   return {
     month: organization.month,
     organization: { monthlyTokenLimit: limit, usedTokens: used, remainingTokens },
     assistants: assistants.rows.map((assistant) => ({ assistantID: assistant.assistant_id, ...usageTotals(assistant) })),
-    assistantBudgets: await readAssistantBudgets(db, keyring, runningTurns, principal, remainingTokens),
+    assistantBudgets: budgets,
+    unavailableAssistantBudgets: unavailable,
   };
 }
 

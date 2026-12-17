@@ -1,5 +1,6 @@
 import type { Principal } from "./apiKeys.js";
-import { listAssistants } from "./assistants.js";
+import { listAssistantLimits } from "./assistants.js";
+import type { AssistantLimits } from "./assistantDocument.js";
 import type { Queryable } from "./database.js";
 import type { Keyring } from "./rootKey.js";
 import type { RunningTurns } from "./runningTurns.js";
@@ -20,6 +21,11 @@ export interface AssistantBudget {
   month: TokenBudget | null;
   concurrentTurns: { limit: number; running: number } | null;
   organizationBindsFirst: boolean;
+}
+
+export interface AssistantBudgets {
+  budgets: AssistantBudget[];
+  unavailable: string[];
 }
 
 interface BudgetRow {
@@ -51,12 +57,15 @@ function organizationBindsFirst(organizationRemaining: number, budgets: (TokenBu
  * Assistant against its caps, and the Turns running on it in this process.
  * The Organization binds first when what it leaves this month is no more
  * than what the Assistant's tightest token cap leaves, and never for an
- * Assistant without token caps.
+ * Assistant without token caps. An Assistant whose document fails its
+ * integrity check is named unavailable, its caps unknown.
  */
-export async function readAssistantBudgets(db: Queryable, keyring: Keyring, runningTurns: RunningTurns, principal: Principal, organizationRemaining: number): Promise<AssistantBudget[]> {
-  const capped = (await listAssistants(db, keyring, principal)).filter(({ document: { limits } }) => capsAssistantTokens(limits) || limits.concurrentTurns !== undefined);
+export async function readAssistantBudgets(db: Queryable, keyring: Keyring, runningTurns: RunningTurns, principal: Principal, organizationRemaining: number): Promise<AssistantBudgets> {
+  const read = await listAssistantLimits(db, keyring, principal);
+  const unavailable = read.filter((assistant) => "unreadable" in assistant).map((assistant) => assistant.assistantID);
+  const capped = read.filter((assistant): assistant is { assistantID: string; limits: AssistantLimits } => "limits" in assistant && (capsAssistantTokens(assistant.limits) || assistant.limits.concurrentTurns !== undefined));
   if (capped.length === 0) {
-    return [];
+    return { budgets: [], unavailable };
   }
   const { rows } = await db.query<BudgetRow>(
     `WITH bounds AS (${utcBounds})
@@ -71,7 +80,7 @@ export async function readAssistantBudgets(db: Queryable, keyring: Keyring, runn
     [principal.organizationID, capped.map((assistant) => assistant.assistantID)],
   );
   const byID = new Map(rows.map((row) => [row.assistant_id, row]));
-  return capped.flatMap(({ assistantID, document: { limits } }) => {
+  const budgets = capped.flatMap(({ assistantID, limits }) => {
     const row = byID.get(assistantID);
     if (!row) {
       return [];
@@ -84,4 +93,5 @@ export async function readAssistantBudgets(db: Queryable, keyring: Keyring, runn
     }
     return [{ assistantID, day, month, concurrentTurns, organizationBindsFirst: organizationBindsFirst(organizationRemaining, [day, month]) }];
   });
+  return { budgets, unavailable };
 }

@@ -4,9 +4,11 @@ import type { AssistantClient } from "@usewisp/embed-sdk/client";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { usageWindows } from "../../src/usageLedger.js";
+import { isTitleRequest } from "../helpers/fakeProxy.js";
 import {
   call,
   createTestAssistant,
+  createTestKey,
   operatorToken,
   testDocument,
 } from "../helpers/api.js";
@@ -128,6 +130,14 @@ async function heldTokens(assistantID: string): Promise<number[]> {
     [assistantID],
   );
   return rows.map((row) => row.tokens);
+}
+
+async function latestHoldExpiry(assistantID: string): Promise<string> {
+  const { rows } = await database.query<{ expires_at: Date }>(
+    "SELECT max(expires_at) AS expires_at FROM usage_holds WHERE assistant_id = $1",
+    [assistantID],
+  );
+  return rows[0]?.expires_at.toISOString() ?? "";
 }
 
 async function usedTokens(assistantID: string): Promise<number> {
@@ -294,14 +304,14 @@ describe("an Assistant's caps over the Assistant API", () => {
 });
 
 describe("an Assistant's daily and monthly tokens", () => {
-  it("refuse a Turn whose hold cannot fit even an empty window, with the window's end, storing and charging nothing", async () => {
-    const bounds = await databaseBounds();
+  it("refuse a Turn whose hold cannot fit even an empty window as exceeding the Assistant's budget, with no retry, storing and charging nothing", async () => {
     const daily = await assistantWith({ tokensPerDay: 1_000 });
     const conversation = daily.clientFor("oversized").startConversation();
     expect(await conversation.sendMessage("Too big")).toEqual({
-      status: "limit",
-      scope: "assistantDay",
-      retryAt: bounds.dayEnd.toISOString(),
+      status: "failed",
+      reason: "refused",
+      httpStatus: 409,
+      code: "turnExceedsAssistantBudget",
     });
     expect([
       await recordsOf(daily.assistantID),
@@ -316,9 +326,10 @@ describe("an Assistant's daily and monthly tokens", () => {
         .startConversation()
         .sendMessage("Too big"),
     ).toEqual({
-      status: "limit",
-      scope: "assistantMonth",
-      retryAt: bounds.monthEnd.toISOString(),
+      status: "failed",
+      reason: "refused",
+      httpStatus: 409,
+      code: "turnExceedsAssistantBudget",
     });
     expect(modelRequests(stack.fake)).toHaveLength(0);
   });
@@ -374,7 +385,7 @@ describe("an Assistant's daily and monthly tokens", () => {
     });
   });
 
-  it("drop an expired hold and count a live one", async () => {
+  it("drop an expired hold, and retry behind a live hold that no Turn here runs, as left by a restart, when it expires", async () => {
     const { assistantID, clientFor } = await assistantWith({
       tokensPerDay: 100_000,
     });
@@ -383,18 +394,69 @@ describe("an Assistant's daily and monthly tokens", () => {
       await clientFor("after-expiry").startConversation().sendMessage("Hello"),
     ).toMatchObject({ status: "completed" });
     await titled(assistantID, 1);
-    await insertHold(assistantID, 90_000, 60);
-    const behind = await clientFor("behind-a-live-hold")
-      .startConversation()
-      .sendMessage("Hello");
-    expect(behind).toMatchObject({ status: "limit", scope: "assistantDay" });
-    if (behind.status !== "limit") {
-      throw new Error("expected a limit");
+    await insertHold(assistantID, 99_000, 90);
+    expect(
+      await clientFor("behind-a-live-hold")
+        .startConversation()
+        .sendMessage("Hello"),
+    ).toEqual({
+      status: "limit",
+      scope: "assistantDay",
+      retryAt: await latestHoldExpiry(assistantID),
+    });
+  });
+
+  it("skip the title, keeping the provisional one, when the caps leave no room for its hold once the Turn settles", async () => {
+    const bounds = await databaseBounds();
+    const { assistantID, clientFor } = await assistantWith({
+      tokensPerDay: 1_000_000,
+    });
+    stack.fake.set({ frameDelayMs: 150 });
+    const conversation = clientFor("untitled").startConversation();
+    const sent = conversation.sendMessage("Name this Conversation");
+    await waitFor(async () => (await heldTokens(assistantID)).length === 1);
+    await insertUsage(assistantID, 999_990, bounds.dayStart);
+    expect(await sent).toMatchObject({ status: "completed" });
+    for (let check = 0; check < 10; check += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect((await conversation.read()).title).toBe("Name this Conversation");
     }
-    expect(Date.parse(behind.retryAt) - Date.now()).toBeLessThan(60_000);
+    expect([
+      stack.fake.requests.some((request) => isTitleRequest(request.body)),
+      await heldTokens(assistantID),
+    ]).toEqual([false, []]);
   });
 
   it("store Client Tool results that meet a cap without calling the model", async () => {
+    const bounds = await databaseBounds();
+    const { assistantID, clientFor } = await assistantWith(
+      { tokensPerDay: 1_000_000 },
+      { clientTools },
+    );
+    stack.fake.set({
+      responder: answering([
+        { callID: "c1", name: "getBalance", parts: ['{"currency":"EUR"}'] },
+      ]),
+    });
+    const client = clientFor("tools");
+    client.registerTool("getBalance", async () => {
+      await insertUsage(assistantID, 999_000, bounds.dayStart);
+      return 42;
+    });
+    const conversation = client.startConversation();
+    expect(await conversation.sendMessage("Balance?")).toEqual({
+      status: "limit",
+      scope: "assistantDay",
+      retryAt: bounds.dayEnd.toISOString(),
+    });
+    expect(
+      (await conversation.read()).entries.map((entry) => entry.kind),
+    ).toEqual(["endUserMessage", "toolCalls", "toolResults"]);
+    expect(modelRequests(stack.fake)).toHaveLength(1);
+    expect(await heldTokens(assistantID)).toEqual([]);
+  });
+
+  it("store Client Tool results that a Turn larger than a cap answers, without calling the model", async () => {
     const { assistantID, clientFor, cap } = await assistantWith(
       { tokensPerDay: 1_000_000 },
       { clientTools },
@@ -411,8 +473,10 @@ describe("an Assistant's daily and monthly tokens", () => {
     });
     const conversation = client.startConversation();
     expect(await conversation.sendMessage("Balance?")).toMatchObject({
-      status: "limit",
-      scope: "assistantDay",
+      status: "failed",
+      reason: "refused",
+      httpStatus: 409,
+      code: "turnExceedsAssistantBudget",
     });
     expect(
       (await conversation.read()).entries.map((entry) => entry.kind),
@@ -422,7 +486,8 @@ describe("an Assistant's daily and monthly tokens", () => {
   });
 
   it("leave another Assistant the Organization's remaining tokens", async () => {
-    const capped = await assistantWith({ tokensPerMonth: 1_000 });
+    const capped = await assistantWith({ tokensPerMonth: 1_000_000 });
+    await insertUsage(capped.assistantID, 1_000_000, (await databaseBounds()).dayStart);
     const open = await assistantWith({});
     expect(
       await capped.clientFor("shared").startConversation().sendMessage("Hello"),
@@ -504,9 +569,44 @@ interface Usage {
     concurrentTurns: Record<string, unknown> | null;
     organizationBindsFirst: boolean;
   }[];
+  unavailableAssistantBudgets: string[];
+}
+
+function damagedUsageReads(): number {
+  return stack.logs.filter(
+    (record) =>
+      "route" in record &&
+      record.route === "/v1/usage" &&
+      record.outcome === "storedDataIntegrity",
+  ).length;
 }
 
 describe("the current usage", () => {
+  it("still answers when an Assistant's document fails its integrity check, naming that Assistant and logging it", async () => {
+    const readable = await assistantWith({ tokensPerDay: 5_000 });
+    const damaged = await assistantWith({ tokensPerDay: 5_000 });
+    await database.query(
+      "UPDATE assistants SET document = decode('00', 'hex') WHERE assistant_id = $1",
+      [damaged.assistantID],
+    );
+    const usage = await call<Usage>(
+      stack.service.url,
+      "GET",
+      "/v1/usage",
+      { key: stack.key },
+    );
+    expect([
+      usage.status,
+      usage.body.assistantBudgets.map((budget) => budget.assistantID),
+      usage.body.unavailableAssistantBudgets,
+    ]).toEqual([200, [readable.assistantID], [damaged.assistantID]]);
+    expect(damagedUsageReads()).toBe(1);
+    const scoped = await createTestKey(stack.service.url, stack.key, { name: "readable only", assistantIDs: [readable.assistantID] });
+    const inScope = await call<Usage>(stack.service.url, "GET", "/v1/usage", { key: scoped.key });
+    expect([inScope.status, inScope.body.unavailableAssistantBudgets]).toEqual([200, []]);
+    expect(damagedUsageReads()).toBe(1);
+  });
+
   it("shows each capped Assistant's budgets and whether the Organization's remaining tokens bind first", async () => {
     const bounds = await databaseBounds();
     const capped = await assistantWith({

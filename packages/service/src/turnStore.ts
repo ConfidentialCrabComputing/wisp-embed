@@ -15,8 +15,8 @@ import { loadedDocumentMessages } from "./documentSelection.js";
 import { shownImageMessages } from "./imageSelection.js";
 import type { AssembledRequest } from "./requestAssembly.js";
 import type { LiveTurns } from "./runningTurns.js";
-import { reachedLimit } from "./turnLimits.js";
-import type { LimitHit, TurnLimits } from "./turnLimits.js";
+import { exceedsAssistantBudget, reachedLimit } from "./turnLimits.js";
+import type { AdmissionRefusal, LimitHit, TurnLimits } from "./turnLimits.js";
 import { placeHold, recordUsage, releaseHold } from "./usageLedger.js";
 import type { UsageRecord, UsageScope } from "./usageLedger.js";
 
@@ -42,17 +42,23 @@ export interface TurnSettings {
   limits: TurnLimits;
   holdSeconds: number;
   liveTurns: () => LiveTurns;
-  admit: () => void;
+  admit: (turnID: string) => void;
   readsImages: boolean;
   prepare: (snapshot: ConversationSnapshot) => PreparedRequest;
 }
 
-export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "notFound" | "busy" | "documentNotFound" | Refusal };
+export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "notFound" | "busy" | "documentNotFound" | typeof exceedsAssistantBudget | Refusal };
 
 export type Settlement = "stored" | "deleted";
-const titleHoldSeconds = 120;
 export const settleAttempts = 3;
 export const settleRetryMs = 100;
+
+function refusalOf(hit: AdmissionRefusal): Exclude<Acceptance, { state: "accepted" }> {
+  if (hit === exceedsAssistantBudget) {
+    return { state: exceedsAssistantBudget };
+  }
+  return { state: "limit", ...hit };
+}
 
 class Refused extends Error {
   constructor(readonly acceptance: Exclude<Acceptance, { state: "accepted" }>) {
@@ -202,16 +208,16 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
   const snapshot = { turnID, entries, contextualUpdates: await latestContextualUpdates(client, scope, conversationID), historyStart, images, documents };
   const prepared = settings.prepare(snapshot);
   const hit = await reachedLimit(client, scope, settings.limits, { liveTurns: settings.liveTurns, proposedTokens: prepared.holdTokens });
-  if (hit && input.kind === "message") {
-    throw new Refused({ state: "limit", ...hit });
+  if (hit !== undefined && input.kind === "message") {
+    throw new Refused(refusalOf(hit));
   }
-  if (hit) {
+  if (hit !== undefined) {
     await stampLastMessage(client, scope, conversationID);
-    return { state: "limit", ...hit };
+    return refusalOf(hit);
   }
   await stampAccepted(client, scope, conversationID, title);
   await placeHold(client, scope, turnID, prepared.holdTokens, settings.holdSeconds);
-  settings.admit();
+  settings.admit(turnID);
   return { state: "accepted", prepared, conversationKey: locked.conversationKey, ...snapshot };
 }
 
@@ -223,12 +229,11 @@ function settledBefore(entries: StoredEntry[], turnID: string): boolean {
  * Stores, in one transaction under the Conversation's row lock, a Turn's
  * usage in place of its hold, then its outcome, carrying the Turn's message
  * id, the history start it moved to if any, and stamps the last message
- * time; a Turn whose exchange will be titled keeps a hold for the title
- * call. The usage is stored whatever happened to the Conversation. A
+ * time. The usage is stored whatever happened to the Conversation. A
  * deleted Conversation stores nothing more; a Turn whose outcome is already
  * stored, by an attempt whose commit went unacknowledged, is stored.
  */
-export async function settleTurn(pool: pg.Pool, scope: UsageScope, conversation: StoredConversation, turn: EntryTurn, settlement: { outcome: EntryContent; usage: UsageRecord[]; movedStart?: number; titleHold?: number }): Promise<Settlement> {
+export async function settleTurn(pool: pg.Pool, scope: UsageScope, conversation: StoredConversation, turn: EntryTurn, settlement: { outcome: EntryContent; usage: UsageRecord[]; movedStart?: number }): Promise<Settlement> {
   const { conversationID } = conversation;
   return inTransaction(pool, async (client) => {
     let locked = await lockConversation(client, scope, conversationID);
@@ -248,9 +253,6 @@ export async function settleTurn(pool: pg.Pool, scope: UsageScope, conversation:
       await setHistoryStart(client, scope, conversationID, sealHistoryStart({ ...scope, conversationID }, settlement.movedStart));
     }
     await stampLastMessage(client, scope, conversationID);
-    if (settlement.titleHold !== undefined) {
-      await placeHold(client, scope, turn.turnID, settlement.titleHold, titleHoldSeconds);
-    }
     return "stored";
   });
 }

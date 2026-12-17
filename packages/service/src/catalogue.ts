@@ -60,6 +60,7 @@ interface PublicModel {
   label: string;
   default: boolean;
   images: boolean;
+  outputTokens: number;
   price: { usdPerMillionInputTokens: number; usdPerMillionCachedInputTokens: number; usdPerMillionOutputTokens: number };
   regions: { providerID: string; region: string | null }[];
 }
@@ -97,6 +98,7 @@ export function publicModel(model: CatalogueModel): PublicModel {
     label: model.label,
     default: model.default,
     images: model.images,
+    outputTokens: model.outputTokens,
     price: {
       usdPerMillionInputTokens: highest((rates) => rates.inputPerMillion),
       usdPerMillionCachedInputTokens: highest((rates) => rates.cachedInputPerMillion ?? rates.inputPerMillion),

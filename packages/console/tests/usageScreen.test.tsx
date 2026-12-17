@@ -800,6 +800,40 @@ describe("the usage screen", () => {
     expect(screen.queryByRole("table", { name: "Assistant caps" })).toBeNull();
   });
 
+  it("names the Assistants whose caps could not be read, by name or else by ID, above the caps that could", async () => {
+    const partial: Usage = {
+      ...usage,
+      assistantBudgets: [],
+      unavailableAssistantBudgets: ["a1"],
+    };
+    renderScreen(usageService(report, (request) => {
+      if (request.path === "/v1/usage") {
+        return json(200, partial);
+      }
+      return undefined;
+    }));
+    expect(
+      await screen.findByText(
+        "The caps of Support could not be read. Their tokens still count in the totals above.",
+      ),
+    ).toBeTruthy();
+    cleanup();
+    renderScreen(usageService(report, (request) => {
+      if (request.path === "/v1/usage") {
+        return json(200, partial);
+      }
+      if (request.path === "/v1/assistants") {
+        return json(500, { error: "storedDataIntegrity" });
+      }
+      return undefined;
+    }));
+    expect(
+      await screen.findByText(
+        "The caps of Assistant a1 (name not loaded) could not be read. Their tokens still count in the totals above.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("says when there is no usage in the month", async () => {
     renderScreen(usageService({ ...report, rows: [] }));
     expect(await screen.findAllByText("No usage in this period.")).toHaveLength(

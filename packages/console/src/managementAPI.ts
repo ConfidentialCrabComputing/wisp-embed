@@ -81,6 +81,7 @@ export interface Usage {
     dictatedSeconds: number;
   }[];
   assistantBudgets?: AssistantBudget[];
+  unavailableAssistantBudgets?: string[];
 }
 
 export interface TokenBudget {

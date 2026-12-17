@@ -27,8 +27,7 @@ import { assembleRequest } from "./requestAssembly.js";
 import type { Keyring } from "./rootKey.js";
 import { withRetries } from "./database.js";
 import type { LogSink, Outcome } from "./log.js";
-import { maxTitleHoldTokens, provisionalTitle, titleConversation, titleHoldTokens } from "./titles.js";
-import { capsAssistantTokens } from "./turnLimits.js";
+import { provisionalTitle, titleConversation } from "./titles.js";
 import { answerWithinContext, turnEnding } from "./turnAnswer.js";
 import type { Answer, AssembleFrom } from "./turnAnswer.js";
 import { sseResponse } from "./turnEvents.js";
@@ -187,7 +186,7 @@ function leaseAfterLeaving(runningTurns: RunningTurns, key: string, note: Runnin
   setTimeout(check, disconnectGraceMs).unref();
 }
 
-const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"], forbidden: [409, "turnCancelled"] } as const;
+const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"], forbidden: [409, "turnCancelled"], exceedsAssistantBudget: [409, "turnExceedsAssistantBudget"] } as const;
 
 type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance, { state: "accepted" }> & { note: RunningNote }) | { state: "forbidden" };
 
@@ -285,9 +284,6 @@ export function registerTurnRoute(
       if (assembled) {
         holdTokens = Math.min(assembled.estimatedTokens + referenceReserve, budget.contextTokens - budget.outputTokens) + budget.outputTokens;
       }
-      if (assembled && capsAssistantTokens(document.limits) && !snapshot.entries.some((entry) => entry.content.kind === "assistantMessage")) {
-        holdTokens += maxTitleHoldTokens;
-      }
       return { assembled, holdTokens };
     };
     const key = runningKey(scope, conversationID);
@@ -295,8 +291,8 @@ export function registerTurnRoute(
       limits: document.limits,
       holdSeconds,
       liveTurns: () => runningTurns.runningBefore(note),
-      admit: () => {
-        note.admitted = true;
+      admit: (turnID) => {
+        note.admittedTurnID = turnID;
       },
       readsImages: model.images,
       prepare,
@@ -351,16 +347,16 @@ export function registerTurnRoute(
       const exchange = { question: since.question, answer: "" };
       let result = answer.result;
       const stoppedByCancel = cancelled.aborted;
-      let titleHold: number | undefined;
+      let titled = false;
       const settlement = await runningTurns.exclusive(key, async () => {
         if (stoppedByCancel && result.content.kind === "turnFailed" && failedByAbort(result.content)) {
           result = { content: cancelledOutcome(result.content) };
         }
         if (firstExchange && result.content.kind === "assistantMessage") {
           exchange.answer = result.content.text;
-          titleHold = titleHoldTokens(exchange);
+          titled = true;
         }
-        const settle = () => settleTurn(pool, scope, conversation, turn, { outcome: result.content, usage, movedStart: movedStart(accepted, historyStart), titleHold });
+        const settle = () => settleTurn(pool, scope, conversation, turn, { outcome: result.content, usage, movedStart: movedStart(accepted, historyStart) });
         const stored = await withRetries(settle, settleAttempts, settleRetryMs);
         note.decide(decisionOf(stored, result.content.kind === "turnFailed" && result.content.reason === "cancelled"));
         runningTurns.drop(key, note.noteID);
@@ -378,8 +374,8 @@ export function registerTurnRoute(
       for (const event of turnEnding(settlement, result, turnTimings(answer.answered, note.reservedAt))) {
         send(event);
       }
-      if (settlement === "stored" && titleHold !== undefined) {
-        void titleConversation(pool, scope, { ...conversation, turnID: accepted.turnID }, call, exchange, dependencies.log);
+      if (settlement === "stored" && titled) {
+        void titleConversation(pool, scope, { ...conversation, turnID: accepted.turnID }, call, exchange, document.limits, dependencies.log);
       }
     };
     const browserLeft = () => {

@@ -147,26 +147,33 @@ export function CopilotHandlers({
       api().listAssistants(),
     ]);
     const read = valueOf(usage, "usage");
-    const names = new Map(
-      valueOf(assistants, "Assistants").map((assistant) => [
-        assistant.assistantID,
-        assistant.document.name,
-      ]),
-    );
+    const nameOf = (assistantID: string) => {
+      if (assistants.kind !== "ok") {
+        return `Assistant ${assistantID} (name not loaded)`;
+      }
+      return (
+        assistants.value.find(
+          (assistant) => assistant.assistantID === assistantID,
+        )?.document.name ?? "Deleted Assistant"
+      );
+    };
     return {
       month: read.month,
       ...read.organization,
       assistants: read.assistants.map((entry) => ({
-        name: names.get(entry.assistantID) ?? "Deleted Assistant",
+        name: nameOf(entry.assistantID),
         inputTokens: entry.inputTokens,
         outputTokens: entry.outputTokens,
       })),
       assistantBudgets: (read.assistantBudgets ?? []).map(
         ({ assistantID, ...budget }) => ({
-          name: names.get(assistantID) ?? "Deleted Assistant",
+          name: nameOf(assistantID),
           ...budget,
         }),
       ),
+      unavailableAssistantBudgets: (
+        read.unavailableAssistantBudgets ?? []
+      ).map(nameOf),
     };
   });
   useConversationClientTool(listAPIKeysTool, async () => {

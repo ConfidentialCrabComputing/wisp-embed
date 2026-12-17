@@ -12,7 +12,7 @@ export interface RunningNote {
   order: number;
   endUser: string;
   assistant: string;
-  admitted: boolean;
+  admittedTurnID: string | undefined;
   cancel: AbortController;
   decided: Promise<TurnDecision>;
   decide: (decision: TurnDecision) => void;
@@ -21,7 +21,7 @@ export interface RunningNote {
 
 export interface LiveTurns {
   endUser: number;
-  assistant: number;
+  assistantTurnIDs: string[];
 }
 
 interface KeyLock {
@@ -156,7 +156,7 @@ export function createRunningTurns(): RunningTurns {
       const decided = new Promise<TurnDecision>((resolve) => {
         decide = resolve;
       });
-      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), assistant: assistantKey(scope.organizationID, scope.assistantID), admitted: false, cancel: new AbortController(), decided, decide };
+      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), assistant: assistantKey(scope.organizationID, scope.assistantID), admittedTurnID: undefined, cancel: new AbortController(), decided, decide };
       notes.set(key, note);
       return note;
     },
@@ -193,11 +193,12 @@ export function createRunningTurns(): RunningTurns {
     forbidden: (key, messageID) => (forbiddenByEndUser.get(endUserOfKey(key))?.messageIDs.get(`${key}/${messageID}`) ?? 0) > performance.now(),
     runningBefore: (note) => {
       const others = [...notes.values()].filter((other) => other.assistant === note.assistant && other !== note);
-      return { endUser: others.filter((other) => other.endUser === note.endUser && other.order < note.order).length, assistant: others.filter((other) => other.admitted).length };
+      const assistantTurnIDs = others.map((other) => other.admittedTurnID).filter((turnID) => turnID !== undefined);
+      return { endUser: others.filter((other) => other.endUser === note.endUser && other.order < note.order).length, assistantTurnIDs };
     },
     runningOn: (organizationID, assistantID) => {
       const assistant = assistantKey(organizationID, assistantID);
-      return [...notes.values()].filter((note) => note.assistant === assistant && note.admitted).length;
+      return [...notes.values()].filter((note) => note.assistant === assistant && note.admittedTurnID !== undefined).length;
     },
   };
 }

@@ -101,6 +101,7 @@ function OrganizationUsage({ api }: { api: ManagementAPI }) {
             <MonthLimit usage={value} />
             <AssistantBudgetTable
               budgets={value.assistantBudgets ?? []}
+              unavailable={value.unavailableAssistantBudgets ?? []}
               lookup={lookup}
             />
           </>

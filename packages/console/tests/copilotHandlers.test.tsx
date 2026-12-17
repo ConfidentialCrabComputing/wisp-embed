@@ -233,8 +233,28 @@ describe("the Copilot's Client Tools", () => {
           organizationBindsFirst: false,
         },
       ],
+      unavailableAssistantBudgets: [],
     });
     expect(JSON.stringify(usage)).not.toMatch(/"a1"|gone/);
+  });
+
+  it("returns the usage with Assistant IDs when the Assistants cannot be listed, naming the caps it could not read", async () => {
+    const { tool } = renderHandlers({
+      listAssistants: () => Promise.resolve({ kind: "unknown" as const }),
+      readUsage: () =>
+        ok({
+          month: "2026-11",
+          organization: { monthlyTokenLimit: 10, usedTokens: 2, remainingTokens: 8 },
+          assistants: [{ assistantID: "a1", inputTokens: 1, cachedInputTokens: 0, outputTokens: 1, dictatedSeconds: 0 }],
+          assistantBudgets: [],
+          unavailableAssistantBudgets: ["a1"],
+        }),
+    });
+    expect(await tool("readUsage")({})).toMatchObject({
+      assistants: [{ name: "Assistant a1 (name not loaded)" }],
+      assistantBudgets: [],
+      unavailableAssistantBudgets: ["Assistant a1 (name not loaded)"],
+    });
   });
 
   it("fails the usage when the Console refuses it", async () => {

@@ -47,7 +47,28 @@ function TurnsCell({ turns }: { turns: AssistantBudget["concurrentTurns"] }) {
   );
 }
 
-export function AssistantBudgetTable({
+function UnavailableCaps({
+  assistantIDs,
+  lookup,
+}: {
+  assistantIDs: string[];
+  lookup: AssistantLookup;
+}) {
+  if (assistantIDs.length === 0) {
+    return null;
+  }
+  const names = assistantIDs
+    .map((assistantID) => assistantName(lookup, assistantID))
+    .join(", ");
+  return (
+    <p className="notice" role="status">
+      The caps of {names} could not be read. Their tokens still count in the
+      totals above.
+    </p>
+  );
+}
+
+function BudgetRows({
   budgets,
   lookup,
 }: {
@@ -58,8 +79,7 @@ export function AssistantBudgetTable({
     return null;
   }
   return (
-    <section className="usage-assistants">
-      <h3>Assistant caps</h3>
+    <>
       <p className="helper-text">
         What each capped Assistant used, for all its End Users together, this
         UTC day and month. Held tokens are reserved by the Turns that run now.
@@ -91,6 +111,27 @@ export function AssistantBudgetTable({
           ))}
         </tbody>
       </table>
+    </>
+  );
+}
+
+export function AssistantBudgetTable({
+  budgets,
+  unavailable,
+  lookup,
+}: {
+  budgets: AssistantBudget[];
+  unavailable: string[];
+  lookup: AssistantLookup;
+}) {
+  if (budgets.length === 0 && unavailable.length === 0) {
+    return null;
+  }
+  return (
+    <section className="usage-assistants">
+      <h3>Assistant caps</h3>
+      <UnavailableCaps assistantIDs={unavailable} lookup={lookup} />
+      <BudgetRows budgets={budgets} lookup={lookup} />
     </section>
   );
 }

@@ -2,12 +2,14 @@ import type pg from "pg";
 import { estimatedTokens } from "./contextWindow.js";
 import { setGeneratedTitle } from "./conversations.js";
 import type { StoredConversation } from "./conversations.js";
-import { withRetries } from "./database.js";
+import { inTransaction, withRetries } from "./database.js";
 import { streamModel } from "./modelStream.js";
 import type { ModelMessage } from "./modelRequest.js";
 import type { ModelCall } from "./modelStream.js";
 import type { LogSink } from "./log.js";
-import { recordInPlaceOfHold, usageAttempts, usageRetryMs } from "./usageLedger.js";
+import { capsAssistantTokens, fitsAssistantCaps, lockAdmissions } from "./turnLimits.js";
+import type { TurnLimits } from "./turnLimits.js";
+import { placeHold, recordInPlaceOfHold, usageAttempts, usageRetryMs, usageWindows } from "./usageLedger.js";
 import type { UsageRecord, UsageScope } from "./usageLedger.js";
 import { createMeter, meteredUsage } from "./usageMeter.js";
 
@@ -20,6 +22,7 @@ const maxReplyCharacters = 400;
 const maxTitleCharacters = 80;
 const maxProvisionalCharacters = 60;
 const titleOutputTokens = 128;
+const titleHoldSeconds = 120;
 
 function firstLine(text: string): string {
   return text.trim().split("\n")[0] ?? "";
@@ -53,18 +56,35 @@ export function titleHoldTokens(exchange: { question: string; answer: string }):
   return requestTokens(titleMessages(exchange)) + titleOutputTokens;
 }
 
-const longestEscape = "\u0000";
-
-export const maxTitleHoldTokens = titleHoldTokens({ question: longestEscape.repeat(maxOpeningCharacters), answer: longestEscape.repeat(maxOpeningCharacters) });
+/*
+ * Holds the title call's estimate for a settled Turn. For an Assistant that
+ * caps its tokens, the hold is taken under the Organization's admission lock
+ * and only when it fits what the caps leave; otherwise nothing is held and
+ * the answer is false.
+ */
+export async function reserveTitle(pool: pg.Pool, scope: UsageScope, turnID: string, tokens: number, limits: TurnLimits): Promise<boolean> {
+  return inTransaction(pool, async (client) => {
+    if (capsAssistantTokens(limits)) {
+      await lockAdmissions(client, scope.organizationID);
+      if (!fitsAssistantCaps(await usageWindows(client, scope, true), limits, tokens)) {
+        return false;
+      }
+    }
+    await placeHold(client, scope, turnID, tokens, titleHoldSeconds);
+    return true;
+  });
+}
 
 /*
  * Names a Conversation after its first completed exchange, in the background:
  * a short model call through the same pinned providers, bounded in time and
- * size, under the hold its Turn left for it. The provisional title stays when
- * the call fails, answers nothing or answers too much, and a title already
- * replaced or a deleted Conversation is left alone. The call's usage takes
- * the place of the hold, a few times over if the database fails, before any
- * title is published.
+ * size, under a hold it takes first. No call is made, and the provisional
+ * title stays, when the Assistant's caps leave no room for that hold or the
+ * database cannot take it. The provisional title also stays when the call
+ * fails, answers nothing or answers too much, and a title already replaced
+ * or a deleted Conversation is left alone. The call's usage takes the place
+ * of the hold, a few times over if the database fails, before any title is
+ * published.
  */
 export async function titleConversation(
   pool: pg.Pool,
@@ -72,8 +92,13 @@ export async function titleConversation(
   source: StoredConversation & { turnID: string },
   call: ModelCall,
   exchange: { question: string; answer: string },
+  limits: TurnLimits,
   log: LogSink,
 ): Promise<void> {
+  const reserved = await withRetries(() => reserveTitle(pool, scope, source.turnID, titleHoldTokens(exchange), limits), usageAttempts, usageRetryMs);
+  if (!reserved) {
+    return;
+  }
   const meter = createMeter();
   const messages = titleMessages(exchange);
   let reply = "";

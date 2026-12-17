@@ -162,7 +162,7 @@ export const copilotToolDefinitions = [
   {
     name: readUsageTool,
     description:
-      'Reads the token usage of this month. Returns {"month", "monthlyTokenLimit", "usedTokens", "remainingTokens", "assistants": [{"name", "inputTokens", "outputTokens"}], "assistantBudgets": [{"name", "day", "month", "concurrentTurns", "organizationBindsFirst"}]}. A budget is set only on an Assistant that caps its tokens or Turns; "organizationBindsFirst" is true when the Organization has no more tokens left this month than the Assistant\'s tightest token cap.',
+      'Reads the token usage of this month. Returns {"month", "monthlyTokenLimit", "usedTokens", "remainingTokens", "assistants": [{"name", "inputTokens", "outputTokens"}], "assistantBudgets": [{"name", "day", "month", "concurrentTurns", "organizationBindsFirst"}], "unavailableAssistantBudgets": ["name"]}. A budget is set only on an Assistant that caps its tokens or Turns; "organizationBindsFirst" is true when the Organization has no more tokens left this month than the Assistant\'s tightest token cap. "unavailableAssistantBudgets" names the Assistants whose caps could not be read.',
     parameters: noArguments,
     timeoutSeconds: 15,
   },

@@ -3,7 +3,7 @@ import type pg from "pg";
 import { requireCredential, requireOperator } from "./authentication.js";
 import type { Catalogue } from "./catalogue.js";
 import type { Environment, Http } from "./http.js";
-import type { OperatorLogSink } from "./log.js";
+import type { ServiceLogSink } from "./log.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
 import type { Keyring } from "./rootKey.js";
 import type { RunningTurns } from "./runningTurns.js";
@@ -19,11 +19,16 @@ const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 export function registerUsageRoutes(
   app: Hono<Environment>,
   http: Http,
-  dependencies: { pool: pg.Pool; verifierKey: Buffer; catalogue: Catalogue; keyring: Keyring; operatorToken: string | undefined; memberAuth: MemberAuthSettings | undefined; log: OperatorLogSink; runningTurns: RunningTurns },
+  dependencies: { pool: pg.Pool; verifierKey: Buffer; catalogue: Catalogue; keyring: Keyring; operatorToken: string | undefined; memberAuth: MemberAuthSettings | undefined; log: ServiceLogSink; runningTurns: RunningTurns },
 ): void {
   const { pool } = dependencies;
   app.get(usageRoute, requireCredential(http, pool, dependencies.verifierKey, dependencies.memberAuth, "anyKey", "apiKeyOrMember"), async (context) => {
-    return http.reply(context, 200, await currentUsage(pool, dependencies.keyring, dependencies.runningTurns, context.get("principal")));
+    const startedAt = performance.now();
+    const usage = await currentUsage(pool, dependencies.keyring, dependencies.runningTurns, context.get("principal"));
+    if (usage.unavailableAssistantBudgets.length > 0) {
+      dependencies.log({ route: usageRoute, status: 200, durationMs: Math.round(performance.now() - startedAt), outcome: "storedDataIntegrity" });
+    }
+    return http.reply(context, 200, usage);
   });
   app.get(usageReportRoute, requireCredential(http, pool, dependencies.verifierKey, dependencies.memberAuth, "anyKey", "apiKeyOrMember"), async (context) => {
     const parsed = reportPeriodSchema.safeParse(context.req.query());

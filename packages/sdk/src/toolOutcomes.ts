@@ -32,6 +32,14 @@ export function skipped(): ToolOutcome {
   return failed("The tool was not run: the End User sent a new message before it started. Do not call it again before you read that message.");
 }
 
+export function stoppedByEndUser(): ToolOutcome {
+  return { status: "cancelled", message: "The End User stopped the reply, so the handler was stopped. Whether the action happened is unknown." };
+}
+
+export function notRunAfterStop(): ToolOutcome {
+  return failed("The tool was not run: the End User stopped the reply before it started.");
+}
+
 export function notRunWhileClosing(): ToolOutcome {
   return failed("The tool was not run: the page was closing calls an earlier page left open.");
 }

@@ -22,9 +22,10 @@ const encoder = new TextEncoder();
  * leaves or lets more than 2 MB pile up is detached, room for the tool.call
  * events of a whole 1 MB answer, which all leave at once when it ends. The
  * Turn itself carries on, so its outcome is stored whatever happens to the
- * connection.
+ * connection; onBrowserLeft runs once when the browser closes the stream,
+ * not when it is detached for piling up.
  */
-export function sseResponse(produce: (send: Send) => Promise<void>): Response {
+export function sseResponse(produce: (send: Send) => Promise<void>, onBrowserLeft: () => void = () => undefined): Response {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>({}, new ByteLengthQueuingStrategy({ highWaterMark: maxQueuedBytes }));
   const writer = writable.getWriter();
   let detached = false;
@@ -34,14 +35,20 @@ export function sseResponse(produce: (send: Send) => Promise<void>): Response {
       void writer.abort().catch(() => undefined);
     }
   };
-  writer.closed.catch(detach);
+  const browserLeft = () => {
+    if (!detached) {
+      onBrowserLeft();
+    }
+    detach();
+  };
+  writer.closed.catch(browserLeft);
   let seq = 0;
   const send: Send = (event) => {
     seq += 1;
     if (detached) {
       return;
     }
-    void writer.write(encoder.encode(sseFrame(String(seq), JSON.stringify({ seq, ...event })))).catch(detach);
+    void writer.write(encoder.encode(sseFrame(String(seq), JSON.stringify({ seq, ...event })))).catch(browserLeft);
     if ((writer.desiredSize ?? 0) < 0) {
       detach();
     }

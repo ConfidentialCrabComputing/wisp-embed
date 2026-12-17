@@ -38,6 +38,7 @@ export function failedOutcome(failure: RequestFailed): TurnOutcome {
 }
 
 export const aborted: TurnOutcome = { status: "failed", reason: "aborted" };
+export const cancelledBeforeSending: TurnOutcome = { status: "failed", reason: "cancelled" };
 
 const streamBroken: TurnOutcome = { status: "failed", reason: "streamBroken" };
 

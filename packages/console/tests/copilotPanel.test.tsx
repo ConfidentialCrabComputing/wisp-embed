@@ -27,6 +27,7 @@ const conversation = vi.hoisted(() => ({
   messages: [] as unknown[],
   reply: "",
   isReplying: false,
+  capabilities: undefined as { dictation: boolean } | undefined,
   sendUserMessage: vi.fn(),
   sendContextualUpdate: vi.fn(),
   endSession: vi.fn(),
@@ -39,10 +40,29 @@ vi.mock("@usewisp/embed-react/useConversation", () => ({
     reply: conversation.reply,
     isReplying: conversation.isReplying,
     conversationID: "c1",
+    capabilities: conversation.capabilities,
     startSession: () => undefined,
     endSession: conversation.endSession,
     sendUserMessage: conversation.sendUserMessage,
     sendContextualUpdate: conversation.sendContextualUpdate,
+  }),
+}));
+
+const dictation = vi.hoisted(() => ({
+  status: "idle",
+  partialText: undefined as string | undefined,
+  result: undefined as unknown,
+  start: vi.fn(),
+  stop: vi.fn(),
+}));
+
+vi.mock("@usewisp/embed-react/useDictation", () => ({
+  useDictation: () => ({
+    status: dictation.status,
+    partialText: dictation.partialText,
+    result: dictation.result,
+    start: dictation.start,
+    stop: dictation.stop,
   }),
 }));
 
@@ -66,6 +86,12 @@ afterEach(() => {
   conversation.messages = [];
   conversation.reply = "";
   conversation.isReplying = false;
+  conversation.capabilities = undefined;
+  dictation.status = "idle";
+  dictation.partialText = undefined;
+  dictation.result = undefined;
+  dictation.start.mockReset();
+  dictation.stop.mockReset();
   conversation.sendUserMessage.mockReset();
   conversation.sendContextualUpdate.mockReset();
   conversation.endSession.mockReset();
@@ -156,6 +182,55 @@ describe("the Copilot panel's composer", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "The message could not be sent.",
     );
+  });
+});
+
+describe("the Copilot panel's dictation", () => {
+  it("offers the microphone only when the Copilot takes dictation", () => {
+    const { rerender } = render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    expect(screen.queryByRole("button", { name: "Dictate a message" })).toBeNull();
+    conversation.capabilities = { dictation: true };
+    rerender(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    expect(screen.getByRole("button", { name: "Dictate a message" })).toBeTruthy();
+  });
+
+  it("starts in the browser language with the room the draft leaves", () => {
+    conversation.capabilities = { dictation: true };
+    render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    fireEvent.change(composer(), { target: { value: "Hello" } });
+    fireEvent.click(screen.getByRole("button", { name: "Dictate a message" }));
+    expect(dictation.start).toHaveBeenCalledWith({ language: navigator.language, roomBytes: 16 * 1024 - 6 });
+  });
+
+  it("writes the live text after the draft, keeps Send off, then sends the final text", () => {
+    conversation.capabilities = { dictation: true };
+    conversation.sendUserMessage.mockResolvedValue(undefined);
+    const { rerender } = render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    fireEvent.change(composer(), { target: { value: "Hello" } });
+    fireEvent.click(screen.getByRole("button", { name: "Dictate a message" }));
+    dictation.status = "recording";
+    dictation.partialText = "list my";
+    rerender(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    expect(composer().value).toBe("Hello list my");
+    expect(composer().readOnly).toBe(true);
+    expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Stop the dictation" }));
+    expect(dictation.stop).toHaveBeenCalledOnce();
+    dictation.status = "idle";
+    dictation.partialText = undefined;
+    dictation.result = { kind: "text", text: "list my Assistants", confirmed: true };
+    rerender(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    expect(composer().value).toBe("Hello list my Assistants");
+    send(composer().value);
+    expect(conversation.sendUserMessage).toHaveBeenCalledWith("Hello list my Assistants");
+  });
+
+  it("says so when the dictation is refused", () => {
+    conversation.capabilities = { dictation: true };
+    const { rerender } = render(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    dictation.result = { kind: "refused", reason: "microphoneDenied" };
+    rerender(<CopilotPanel route={{ view: "usage" }} {...panelProps()} />);
+    expect(screen.getByRole("alert").textContent).toBe("The dictation could not start. Type the message instead.");
   });
 });
 

@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import type {
   Message,
   ToolsMessage,
 } from "@usewisp/embed-react/conversationStore";
 import { useConversation } from "@usewisp/embed-react/useConversation";
+import { useDictation } from "@usewisp/embed-react/useDictation";
 import type { Route } from "./consoleRoutes.js";
+import { CopilotDictationButton, withDictated } from "./copilotDictation.js";
 import { ProposalCard, useProposalDecision } from "./copilotProposalCard.js";
 import type { Decide, ProposalDecisions } from "./copilotProposalCard.js";
 import type { Proposal } from "./copilotProposals.js";
@@ -287,14 +289,20 @@ export function CopilotPanel({
     reply,
     isReplying,
     conversationID,
+    capabilities,
     startSession,
     endSession,
     sendUserMessage,
   } = useConversation();
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState<string>();
+  const dictating = useDictation().status !== "idle";
+  const dictationBase = useRef("");
+  const showDictated = useCallback((text: string) => setDraft(withDictated(dictationBase.current, text)), []);
+  const dictationRefused = useCallback(() => setProblem("The dictation could not start. Type the message instead."), []);
   const end = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const composerProbe = useRef<HTMLTextAreaElement>(null);
   const saving = proposals.some((proposal) => proposal.state === "applying");
   const followUps = followUpsOf(messages);
   const repeated = repeatedText(messages);
@@ -311,6 +319,19 @@ export function CopilotPanel({
       composer.current?.focus();
     }
   }, [leaving, hidden]);
+
+  useLayoutEffect(() => {
+    const field = composer.current;
+    const probe = composerProbe.current;
+    if (!field || !probe) {
+      return;
+    }
+    probe.value = draft;
+    field.style.height = `${probe.scrollHeight}px`;
+    if (dictating) {
+      field.scrollTop = field.scrollHeight;
+    }
+  }, [draft, dictating]);
 
   useEffect(() => {
     if (!conversationID) {
@@ -337,8 +358,13 @@ export function CopilotPanel({
     endSession();
   }
 
+  function dictationStarts(): void {
+    dictationBase.current = draft;
+    setProblem(undefined);
+  }
+
   function sendText(text: string): void {
-    if (!text || isReplying) {
+    if (!text || isReplying || dictating) {
       return;
     }
     setDraft("");
@@ -434,22 +460,38 @@ export function CopilotPanel({
         </p>
       )}
       <form className="copilot-composer" onSubmit={send}>
-        <textarea
-          ref={composer}
-          aria-label="Message to the Copilot"
-          placeholder="Ask the Copilot"
-          rows={2}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={sendOnEnter}
-        />
-        <button
-          type="submit"
-          className="cta-button"
-          disabled={isReplying || draft.trim() === ""}
-        >
-          Send
-        </button>
+        <span className="copilot-composer-field">
+          <textarea
+            ref={composer}
+            aria-label="Message to the Copilot"
+            placeholder="Ask the Copilot"
+            rows={2}
+            value={draft}
+            readOnly={dictating}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={sendOnEnter}
+          />
+          <textarea
+            ref={composerProbe}
+            className="copilot-composer-probe"
+            aria-hidden="true"
+            tabIndex={-1}
+            rows={1}
+            readOnly
+          />
+        </span>
+        <span className="copilot-composer-actions">
+          {capabilities?.dictation === true && (
+            <CopilotDictationButton draft={draft} onStart={dictationStarts} onText={showDictated} onRefused={dictationRefused} />
+          )}
+          <button
+            type="submit"
+            className="cta-button"
+            disabled={isReplying || dictating || draft.trim() === ""}
+          >
+            Send
+          </button>
+        </span>
       </form>
     </aside>
   );

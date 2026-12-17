@@ -492,7 +492,7 @@ export async function eraseEndUser(server: ServerClient, assistantIDs: string[],
 }
 ```
 
-A send that meets a limit resolves `{ status: "limit", scope, retryAt }`, with `scope` being `endUserDay`, `organizationMonth`, `usageGroupMonth` or `concurrentTurns`.
+A send that meets a limit resolves `{ status: "limit", scope, retryAt }`, with `scope` being `endUserDay`, `organizationMonth`, `usageGroupMonth`, `concurrentTurns`, `assistantDay`, `assistantMonth` or `assistantConcurrentTurns`.
 
 ## Reference
 
@@ -505,8 +505,8 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 | `@usewisp/embed-server/enrollment` | `generateEnrollmentKeyPair()`, `enroll({ serviceURL, organizationID, privateKey, name? })`, `EnrollmentFailed` |
 | `@usewisp/embed-server/serverClient` | `createServerClient({ serviceURL, apiKey })` → `{ mintSessionToken({ assistantID, endUserID, usageGroupID?, promptVariables? }), request({ method, path, body? }), close() }`; `MintFailed` |
 | `@usewisp/embed-react/conversationProvider` | `ConversationProvider` props: `serviceURL`, `assistantID`, `getSessionToken`, `onMessage?`, `onStatusChange?`, `onError?` |
-| `@usewisp/embed-react/useConversation` | `status`, `message`, `retryAt`, `messages`, `reply`, `isReplying`, `capabilities`, `conversationID`, `startSession({ conversationID? })`, `sendUserMessage(text, { images?, documents? })`, `prepareDocument(file, name)`, `removeDocument(document)`, `sendContextualUpdate(text)`, `listConversations({ cursor? })`, `deleteConversation(id)`, `readImage(sequence, position)`, `getID()`, `endSession()`, `startSideConversation({ contextualUpdates? })` |
-| `@usewisp/embed-react/useConversationStatus` | `useConversationStatus()` → `{ status, message?, retryAt? }` |
+| `@usewisp/embed-react/useConversation` | `status`, `message`, `retryAt`, `limitScope`, `messages`, `reply`, `isReplying`, `capabilities`, `conversationID`, `startSession({ conversationID? })`, `sendUserMessage(text, { images?, documents? })`, `prepareDocument(file, name)`, `removeDocument(document)`, `sendContextualUpdate(text)`, `listConversations({ cursor? })`, `deleteConversation(id)`, `readImage(sequence, position)`, `getID()`, `endSession()`, `startSideConversation({ contextualUpdates? })` |
+| `@usewisp/embed-react/useConversationStatus` | `useConversationStatus()` → `{ status, message?, retryAt?, limitScope? }` |
 | `@usewisp/embed-react/useConversationControls` | `useConversationControls()` → the actions of `useConversation()` only |
 | `@usewisp/embed-react/useConversationClientTool` | `useConversationClientTool(name, async (args, { signal }) => result)` |
 | `@usewisp/embed-react/useDictation` | `status`, `inputLevel`, `text`, `partialText`, `capturing`, `confirmed`, `result`, `start({language, roomBytes}?)`, `stop()`, `cancel()` |
@@ -538,7 +538,7 @@ Service URL: `https://api.embed.usewisp.io`.
 - `name`: 1 to 100 characters. No text field may contain a NUL character; the whole document is at most 256 KB.
 - `prompt.template`: 1 character to 32 KB. `prompt.variables`: at most 50 unique camelCase names of at most 64 characters. Every `{{name}}` is declared in `variables` and every declared variable is used; `{{ name }}` with spaces or `{{{name}}}` is refused.
 - `model`: an ID from `GET /v1/models`; optional on create (the default model is stored), required when replacing.
-- `limits`: `tokensPerEndUserPerDay` 1 to 1,000,000,000 and `concurrentTurnsPerEndUser` 1 to 100 are required; `imageBytes` 1 byte to 10 MB (default 2 MB), `imagesPerMessage` 0 to 20 (default 5, 0 for none), `documentBytes` 1 byte to 25 MB (default 10 MB) and `documentsPerMessage` 0 to 10 (default 5, 0 for none) are optional; `imagesPerMessage` × `imageBytes` must stay within 16 MB once encoded, for example 5 × 2 MB or 1 × 10 MB.
+- `limits`: `tokensPerEndUserPerDay` 1 to 1,000,000,000 and `concurrentTurnsPerEndUser` 1 to 100 are required; `imageBytes` 1 byte to 10 MB (default 2 MB), `imagesPerMessage` 0 to 20 (default 5, 0 for none), `documentBytes` 1 byte to 25 MB (default 10 MB) and `documentsPerMessage` 0 to 10 (default 5, 0 for none) are optional, and so are the caps of the whole Assistant, `tokensPerDay` and `tokensPerMonth` 1 to 1,000,000,000,000 and `concurrentTurns` 1 to 10,000 (absent for no limit); `imagesPerMessage` × `imageBytes` must stay within 16 MB once encoded, for example 5 × 2 MB or 1 × 10 MB.
 - `retentionMinutes`: 15 to 5,256,000. Never 0.
 - `allowedOrigins`: exact `https://host[:port]`, unique, at most 50; `http://` only on localhost.
 - `realtimeDictation`: optional, default `false`; `true` needs `dictation: true`. It shows the text while the End User speaks, in the measured languages only: see the [dictation guide](dictation.md#follow-the-text-live).
@@ -551,7 +551,7 @@ Service URL: `https://api.embed.usewisp.io`.
 | Method and path | Answer |
 |---|---|
 | `GET /v1/organization` | `{ organizationID, name, hasRecoveryKey, hasPasskeys }` |
-| `GET /v1/models` | `{ models: [{ modelID, label, default, images, price, regions }] }` |
+| `GET /v1/models` | `{ models: [{ modelID, label, default, images, outputTokens, price, regions }] }` |
 | `POST /v1/assistants` | 201 `{ assistantID, … }` |
 | `GET /v1/assistants`, `GET /v1/assistants/{assistantID}` | The Assistants and their documents |
 | `POST /v1/assistants/check` | 204 when the document would be saved, 400 with its issues otherwise; saves nothing |
@@ -560,7 +560,7 @@ Service URL: `https://api.embed.usewisp.io`.
 | `GET /v1/api-keys` | `{ apiKeys: [{ keyID, name, assistantIDs, createdByMember, createdAt, lastUsedAt, state, pendingUntil }] }`; `state` is `active` or `pending`, and an expired pending key is not listed. `createdByMember` is the Clerk user ID of the Member who requested the key, or who requested the key it was created with, or `null`. A key from `init` or from enrollment is always `null` |
 | `POST /v1/api-keys` `{ name, assistantIDs? }` | 201 with `key`, shown once. From a Member in the Console: 202 with `state: "pending"` and `pendingUntil`, and no `key`; 409 `tooManyPendingKeys` at 20 pending keys |
 | `DELETE /v1/api-keys/{keyID}` | 204; also deletes a pending key |
-| `GET /v1/usage` | `{ month, organization: { monthlyTokenLimit, usedTokens, remainingTokens }, assistants: [{ assistantID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds }] }` |
+| `GET /v1/usage` | `{ month, organization: { monthlyTokenLimit, usedTokens, remainingTokens }, assistants: [{ assistantID, inputTokens, cachedInputTokens, outputTokens, dictatedSeconds }], assistantBudgets, unavailableAssistantBudgets }` |
 | `POST /v1/usage/end-users` `{ from, to, granularity?, endUserIDs?, usageGroupIDs? }` | The usage of the named End Users and usage groups, per bucket, Assistant and model |
 | `PUT /v1/usage-groups/policy` `{ defaultMonthlyTokenLimit, required }` | The default monthly token limit of every usage group (`null` for none), and whether a mint needs a `usageGroupID` |
 | `PUT /v1/usage-groups/limit` `{ usageGroupID, monthlyTokenLimit }` | The monthly token limit of one group; `null` gives it back the default |

@@ -27,6 +27,7 @@ export interface Round {
 interface RoundControl {
   closing: AbortSignal;
   superseded: () => boolean;
+  onReady?: (round: Round) => void;
 }
 
 interface CallRun {
@@ -135,7 +136,8 @@ function runCall(call: ToolCall, handler: ToolHandler, control: RoundControl): C
  * starts: each queued call gets the error result "not run". cancel() also
  * stops the running ones with their grace, keeping results already settled.
  * stop() does the same for the End User's Stop, with results that say so.
- * Resolves undefined as soon as closing aborts.
+ * Resolves undefined as soon as closing aborts. onReady gets the round
+ * before the first handler starts, so a handler can stop the round at once.
  */
 export function startRound(calls: ToolCall[], handlers: ReadonlyMap<string, ToolHandler>, control: RoundControl): Round {
   const queue: QueuedCall[] = [];
@@ -198,7 +200,6 @@ export function startRound(calls: ToolCall[], handlers: ReadonlyMap<string, Tool
       onClosing();
     }
   });
-  pump();
   const share = resultBytesPerCall(calls.length);
   const gathered = Promise.all(outcomes.map(async ({ callID, outcome }) => ({ callID, outcome: boundedToolOutcome(await outcome, share) })));
   const cancel = () => {
@@ -208,7 +209,7 @@ export function startRound(calls: ToolCall[], handlers: ReadonlyMap<string, Tool
       run.stop(ending);
     }
   };
-  return {
+  const round: Round = {
     results: Promise.race([gathered, stopped]),
     cancel,
     stop: () => {
@@ -217,4 +218,7 @@ export function startRound(calls: ToolCall[], handlers: ReadonlyMap<string, Tool
       cancel();
     },
   };
+  control.onReady?.(round);
+  pump();
+  return round;
 }

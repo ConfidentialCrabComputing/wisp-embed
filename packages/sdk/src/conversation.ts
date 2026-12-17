@@ -43,7 +43,7 @@ export interface Conversation {
   removeDocument: (document: PreparedDocument, signal?: AbortSignal) => Promise<void>;
   creationSettled: () => Promise<void>;
   abandon: () => void;
-  stop: () => Promise<StopResult>;
+  stop: (runningMessageID?: string) => Promise<StopResult>;
 }
 
 
@@ -74,8 +74,13 @@ async function resultsFor(target: Target, calls: ToolCall[], options: DeliveryOp
     return calls.map((call) => ({ callID: call.callID, outcome: notRunWhileClosing() }));
   }
   const superseded = () => target.state.sendCount > chain.sendCount;
-  const round = startRound(calls, target.context.handlers, { closing: anySignal(target.context.transport.closing, options.signal), superseded });
-  chain.round = round;
+  const round = startRound(calls, target.context.handlers, {
+    closing: anySignal(target.context.transport.closing, options.signal),
+    superseded,
+    onReady: (ready) => {
+      chain.round = ready;
+    },
+  });
   if (superseded()) {
     round.cancel();
   }
@@ -84,6 +89,16 @@ async function resultsFor(target: Target, calls: ToolCall[], options: DeliveryOp
   } finally {
     chain.round = undefined;
   }
+}
+
+/*
+ * Aborts 5 s from now. Its timer holds the controller, because a timeout
+ * signal that only AbortSignal.any holds can be collected before it fires.
+ */
+function stopDeadline(): AbortSignal {
+  const deadline = new AbortController();
+  setTimeout(() => deadline.abort(), stopSettleMs);
+  return deadline.signal;
 }
 
 function stoppedCallOutcome(call: ToolCall): ToolResult["outcome"] {
@@ -187,16 +202,16 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
 /*
  * Sends the results of handlers that ran to a service that did not take the
  * cancel, as an ordinary round, so an action that happened is not reported
- * interrupted later, and stops waiting once the service has stored them.
+ * interrupted later. Stops waiting once the service has stored them, by its
+ * stream or by a read after a lost response, and at most 5 s after it sent.
  */
 async function handOver(target: Target, request: TurnDraft, onStored?: () => void): Promise<TurnOutcome> {
   const stored = new AbortController();
-  const onEvent = (event: ConversationEvent) => {
-    if (event.kind === "turn.started") {
-      stored.abort();
-    }
+  const settled = () => {
+    onStored?.();
+    stored.abort();
   };
-  await deliverTurn(target, request, { signal: anySignal(target.transport.closing, stored.signal), onEvent }, () => undefined, onStored).catch(() => undefined);
+  await deliverTurn(target, request, { signal: anySignal(target.transport.closing, stored.signal, stopDeadline()) }, () => undefined, settled).catch(() => undefined);
   return aborted;
 }
 
@@ -277,9 +292,10 @@ export function createConversationHandle(context: ConversationContext, conversat
     }
     return record;
   };
+  const stopBound = () => anySignal(transport.closing, stopDeadline());
   const cancel = async (messageID: string): Promise<TurnCancelResponse["state"] | undefined> => {
     try {
-      const response = await expectOK(await transport.send(turnCancelPath(assistantID, conversationID), { method: "POST", body: JSON.stringify({ messageID }), signal: transport.closing, observeStatus: false }), 200);
+      const response = await expectOK(await transport.send(turnCancelPath(assistantID, conversationID), { method: "POST", body: JSON.stringify({ messageID }), signal: stopBound(), observeStatus: false }), 200);
       return (await parsed(response, turnCancelResponseSchema)).state;
     } catch {
       return undefined;
@@ -295,7 +311,9 @@ export function createConversationHandle(context: ConversationContext, conversat
     }
     const confirmed = await chain.confirmed;
     if (!confirmed) {
-      chain.local.abort();
+      if (!chain.round) {
+        chain.local.abort();
+      }
       await chain.outcome;
       return "local";
     }
@@ -311,12 +329,16 @@ export function createConversationHandle(context: ConversationContext, conversat
     }
     return "finished";
   };
-  const stopElsewhere = async (): Promise<StopResult> => {
-    const record = await fetchRecord(transport.closing).catch(() => undefined);
-    if (!record?.runningMessageID) {
+  const runningElsewhere = async (): Promise<string | undefined> => {
+    const record = await fetchRecord(stopBound()).catch(() => undefined);
+    return record?.runningMessageID ?? undefined;
+  };
+  const stopElsewhere = async (followed: string | undefined): Promise<StopResult> => {
+    const messageID = followed ?? (await runningElsewhere());
+    if (!messageID) {
       return "idle";
     }
-    const confirmed = await cancel(record.runningMessageID);
+    const confirmed = await cancel(messageID);
     if (confirmed === "cancelled" || confirmed === "finished") {
       return confirmed;
     }
@@ -367,7 +389,7 @@ export function createConversationHandle(context: ConversationContext, conversat
       state.needsCreation = false;
       state.pending.splice(0);
     },
-    stop: () => {
+    stop: (runningMessageID) => {
       state.stops += 1;
       const chain = state.chain;
       if (chain?.outcome) {
@@ -390,7 +412,7 @@ export function createConversationHandle(context: ConversationContext, conversat
           return "finished";
         });
       }
-      return stopElsewhere();
+      return stopElsewhere(runningMessageID);
     },
     read: async (signal) => {
       const record = await fetchRecord(signal);
@@ -403,7 +425,12 @@ export function createConversationHandle(context: ConversationContext, conversat
           throw new RequestFailed("aborted");
         }
         return inChain(state, state.sendCount, async (chain) => {
-          const closure = await closeStaleRound(target, chain, { signal });
+          const closing = closeStaleRound(target, chain, { signal: anySignal(signal, chain.local.signal) });
+          chain.outcome = closing.then(
+            (closure) => closure?.outcome ?? aborted,
+            () => aborted,
+          );
+          const closure = await closing;
           if (closure && !closure.closed && closure.outcome.status === "failed" && isLocal(closure.outcome.reason)) {
             const { reason, httpStatus, code, retryAt } = closure.outcome;
             throw new RequestFailed(reason, httpStatus, code, retryAt);

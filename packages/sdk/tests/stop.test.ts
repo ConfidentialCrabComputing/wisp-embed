@@ -428,4 +428,163 @@ describe("stopping a reply", () => {
     expect(await conversation.stop()).toBe("cancelled");
     expect((await sent).status).toBe("failed");
   });
+
+  it("sends the value of a handler that finished and the outcome of the one it stopped when the cancel fails at once", async () => {
+    const rateCall = { kind: "tool.call", callID: "c2", name: "getRate", arguments: {} };
+    const answer = (body: string) => {
+      if (body.includes("toolResults")) {
+        return heldStream([started("t2")], new Promise(() => undefined));
+      }
+      return new Response(JSON.stringify({ error: "notFound" }), { status: 404, headers: { "content-type": "application/json" } });
+    };
+    const { client, conversation, bodies } = scripted([() => sse([started("t1"), toolCall, rateCall, { kind: "turn.toolResultsRequired" }]), answer, answer]);
+    const running = gate();
+    client.registerTool("getBalance", () => ({ balance: 5 }));
+    client.registerTool("getRate", () => {
+      running.open();
+      return new Promise(() => undefined);
+    });
+    const sent = conversation.sendMessage("Balance?");
+    await running.opened;
+    expect(await conversation.stop()).toBe("local");
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted" });
+    const results = bodies.map((body) => JSON.parse(body || "{}")).filter((body) => "toolResults" in body);
+    expect(results).toEqual([
+      {
+        toolResults: {
+          turnID: "t1",
+          results: [
+            { callID: "c1", outcome: { status: "ok", result: { balance: 5 } } },
+            { callID: "c2", outcome: { status: "cancelled", message: "The End User stopped the reply, so the handler was stopped. Whether the action happened is unknown." } },
+          ],
+        },
+      },
+    ]);
+  }, 10_000);
+
+  it("stops waiting for the results of a failed cancel once a read after a lost response shows them stored", async () => {
+    let lost = false;
+    const answer = (body: string) => {
+      if (body.includes("toolResults")) {
+        lost = true;
+        throw new TypeError("network");
+      }
+      if (lost) {
+        const resultsID = sentMessageID();
+        return json(record([entry(1, "t2", { kind: "toolResults", messageID: resultsID, results: [{ callID: "c1", outcome: { status: "ok", result: 5 } }] })], resultsID));
+      }
+      return new Response(JSON.stringify({ error: "notFound" }), { status: 404, headers: { "content-type": "application/json" } });
+    };
+    const { client, conversation, urls } = scripted([() => sse([started("t1"), toolCall, { kind: "turn.toolResultsRequired" }]), answer, answer, answer, answer]);
+    const running = gate();
+    let finish: (value: number) => void = () => undefined;
+    client.registerTool("getBalance", () => {
+      running.open();
+      return new Promise<number>((resolve) => {
+        finish = resolve;
+      });
+    });
+    const sent = conversation.sendMessage("Balance?");
+    await running.opened;
+    const stopping = conversation.stop();
+    finish(5);
+    expect(await stopping).toBe("local");
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted" });
+    expect(urls.filter((url) => url.startsWith("GET"))).toHaveLength(1);
+  }, 10_000);
+
+  it("cancels the Turn it is given without reading the Conversation, so a newer Turn keeps running", async () => {
+    const followed = "6f1c2f9e-2a4b-4c1d-9e8f-0a1b2c3d4e5f";
+    const { conversation, urls } = scripted([() => json({ state: "finished" })]);
+    expect(await conversation.stop(followed)).toBe("finished");
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toMatch(/POST .*\/turns\/cancel$/);
+    expect(sentMessageID()).toBe(followed);
+  });
+
+  it.each([false, true])("cancels the results Turn of a stale round read() closes, before it starts (message queued: %s)", async (queued) => {
+    const admitted = gate();
+    const staleRecord = record([entry(1, "t0", { kind: "toolCalls", text: "", calls: [storedCall], outstanding: true })]);
+    let reads = 0;
+    let resultsID = "";
+    const cancels: string[] = [];
+    const answer = async (body: string) => {
+      if (body.includes("toolResults")) {
+        resultsID = sentMessageID();
+        await admitted.opened;
+        return sse([started("t1"), cancelledFailure]);
+      }
+      if (body.includes('"message"')) {
+        return sse([started("t2"), { kind: "turn.completed" }]);
+      }
+      if (body.includes("messageID")) {
+        cancels.push(sentMessageID());
+        admitted.open();
+        return json({ state: "notRunning" });
+      }
+      reads += 1;
+      if (reads <= 2) {
+        return json(staleRecord);
+      }
+      return json(record([]));
+    };
+    const { conversation, urls } = scripted(Array(8).fill(answer));
+    const reading = conversation.read().catch(() => undefined);
+    await vi.waitFor(() => expect(resultsID).not.toBe(""));
+    let next: Promise<unknown> = Promise.resolve(undefined);
+    if (queued) {
+      next = conversation.sendMessage("Next");
+    }
+    expect(await conversation.stop()).toBe("cancelled");
+    expect(cancels).toEqual([resultsID]);
+    if (queued) {
+      expect(await next).toEqual({ status: "failed", reason: "cancelled" });
+    }
+    await reading;
+    expect(urls.filter((url) => url.startsWith("POST") && url.endsWith("/turns"))).toHaveLength(1);
+  });
+
+  it("runs no other handler once the first one stops the reply synchronously", async () => {
+    const rateCall = { kind: "tool.call", callID: "c2", name: "getRate", arguments: {} };
+    const answer = (body: string) => {
+      if (body.includes("toolResults")) {
+        return sse([started("t2"), cancelledFailure]);
+      }
+      return json({ state: "cancelled" });
+    };
+    const { client, conversation } = scripted([() => sse([started("t1"), toolCall, rateCall, { kind: "turn.toolResultsRequired" }]), answer, answer]);
+    let stopping: Promise<string> = Promise.resolve("");
+    let rates = 0;
+    client.registerTool("getBalance", () => {
+      stopping = conversation.stop();
+      return 5;
+    });
+    client.registerTool("getRate", () => {
+      rates += 1;
+      return 1;
+    });
+    expect(await conversation.sendMessage("Balance?")).toEqual({ status: "failed", reason: "cancelled" });
+    expect(await stopping).toBe("cancelled");
+    expect(rates).toBe(0);
+  });
+
+  it("answers local when the cancel never gets its answer, 5 s after the Stop", async () => {
+    const answer = (body: string) => {
+      if (body.includes('"message"')) {
+        return heldStream([started("t1"), { kind: "text.delta", text: "Half" }], new Promise(() => undefined));
+      }
+      return new Promise<Response>(() => undefined);
+    };
+    const { conversation } = scripted([answer, answer]);
+    const reached = gate();
+    const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && void reached.open() });
+    await reached.opened;
+    expect(await conversation.stop()).toBe("local");
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted" });
+  }, 15_000);
+
+  it("answers idle when the read of the running Turn never gets its answer, 5 s after the Stop", async () => {
+    const { conversation } = scripted([() => new Promise<Response>(() => undefined)]);
+    expect(await conversation.stop()).toBe("idle");
+  }, 15_000);
 });

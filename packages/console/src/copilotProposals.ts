@@ -44,6 +44,9 @@ const limitLabels: Record<Limit, string> = {
   imagesPerMessage: "Images per message",
   documentBytes: "Document size (bytes)",
   documentsPerMessage: "Documents per message",
+  tokensPerDay: "Assistant tokens per day",
+  tokensPerMonth: "Assistant tokens per month",
+  concurrentTurns: "Concurrent Turns on the Assistant",
 };
 
 const limitNames = Object.keys(limitLabels).filter(
@@ -122,6 +125,15 @@ export function proposedDocument(
     if (value !== undefined) {
       limits[name] = value;
     }
+  }
+  if (args.tokensPerDay === null) {
+    delete limits.tokensPerDay;
+  }
+  if (args.tokensPerMonth === null) {
+    delete limits.tokensPerMonth;
+  }
+  if (args.concurrentTurns === null) {
+    delete limits.concurrentTurns;
   }
   const template = text(args, "promptTemplate") ?? base.prompt.template;
   let dictation = base.dictation;
@@ -223,6 +235,13 @@ function onOff(value: boolean): string {
   return "Off";
 }
 
+function limitText(value: string): string {
+  if (value === "") {
+    return "No limit";
+  }
+  return count.format(Number(value));
+}
+
 function fieldsOf(
   document: AssistantDocument,
   models: Model[],
@@ -238,7 +257,7 @@ function fieldsOf(
   };
   const draft = toDraft(document);
   for (const name of limitNames) {
-    fields[limitLabels[name]] = count.format(Number(draft[name]));
+    fields[limitLabels[name]] = limitText(draft[name]);
   }
   fields["Retention (minutes)"] = count.format(document.retentionMinutes);
   fields.Prompt = visibleText(document.prompt.template);

@@ -77,6 +77,7 @@ describe("migration 018", () => {
       "020_documents.sql",
       "021_usage_groups.sql",
       "022_usage_group_limits.sql",
+      "023_usage_records_assistant.sql",
     ]);
     const { rows } = await database.query<{
       organization_id: string;

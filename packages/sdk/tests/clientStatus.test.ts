@@ -44,11 +44,23 @@ describe("the client's status", () => {
     const seen: unknown[] = [];
     client.subscribeStatus(() => seen.push(client.getStatus()));
     expect(await conversation.sendMessage("One")).toMatchObject({ status: "limit" });
-    expect(client.getStatus()).toEqual({ state: "limit", retryAt: "2026-11-24T00:00:00.000Z" });
+    expect(client.getStatus()).toEqual({ state: "limit", retryAt: "2026-11-24T00:00:00.000Z", limitScope: "endUserDay" });
     await conversation.readHistory();
     expect(client.getStatus()).toMatchObject({ state: "limit" });
     expect(await conversation.sendMessage("Two")).toMatchObject({ status: "completed" });
-    expect(seen).toEqual([{ state: "limit", retryAt: "2026-11-24T00:00:00.000Z" }, { state: "ok" }]);
+    expect(seen).toEqual([{ state: "limit", retryAt: "2026-11-24T00:00:00.000Z", limitScope: "endUserDay" }, { state: "ok" }]);
+  });
+
+  it("publishes a limit of another scope with the same retry time as a change", async () => {
+    const { client, conversation } = scripted([
+      () => sse([{ kind: "turn.limit", scope: "endUserDay", retryAt: "2026-11-24T00:00:00.000Z" }]),
+      () => sse([{ kind: "turn.limit", scope: "assistantDay", retryAt: "2026-11-24T00:00:00.000Z" }]),
+    ]);
+    const seen: unknown[] = [];
+    client.subscribeStatus(() => seen.push(client.getStatus()));
+    await conversation.sendMessage("One");
+    await conversation.sendMessage("Two");
+    expect(seen.map((status) => (status as { limitScope?: string }).limitScope)).toEqual(["endUserDay", "assistantDay"]);
   });
 
   it("takes a Turn's status from how it ended, not from the read that recovered it", async () => {

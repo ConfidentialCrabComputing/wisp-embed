@@ -5,6 +5,7 @@ import type { Queryable } from "./database.js";
 import { conversationScope } from "./entryCodec.js";
 import type { ConversationScope } from "./entryCodec.js";
 import type { Keyring } from "./rootKey.js";
+import type { LiveTurns } from "./runningTurns.js";
 import type { SessionTokenClaims } from "./sessionTokens.js";
 
 export interface UsageScope extends ConversationScope {
@@ -22,6 +23,12 @@ export interface UsageRecord {
   estimated: boolean;
 }
 
+export interface AssistantHold {
+  turnID: string;
+  tokens: number;
+  expiresAt: string;
+}
+
 export interface UsageWindows {
   organizationLimit: number;
   organizationUsed: number;
@@ -29,8 +36,11 @@ export interface UsageWindows {
   usageGroupLimit: number | null;
   usageGroupUsed: number;
   endUserUsed: number;
+  assistantDayUsed: number;
+  assistantMonthUsed: number;
+  assistantHolds: AssistantHold[];
   dayEnd: string;
-  liveTurns: number;
+  liveTurns: LiveTurns;
   concurrencyRetryAt: string;
 }
 
@@ -41,6 +51,8 @@ interface WindowRow {
   usage_group_limit: string | null;
   usage_group_used: string;
   end_user_used: string;
+  assistant_day_used: string;
+  assistant_month_used: string;
   day_end: Date;
   concurrency_retry_at: Date;
 }
@@ -111,15 +123,35 @@ export async function dropExpiredHolds(db: Queryable, organizationID: string): P
 
 const usageGroupHeld = "(SELECT coalesce(sum(tokens), 0) FROM usage_holds WHERE organization_id = $1 AND usage_group_hash = $4 AND expires_at > now())";
 
+const assistantHeld = "(SELECT coalesce(sum(tokens), 0) FROM usage_holds WHERE organization_id = $1 AND assistant_id = $2 AND expires_at > now())";
+
+function assistantUsed(start: string, end: string): string {
+  return `((SELECT coalesce(sum(input_tokens + output_tokens), 0) FROM usage_records WHERE organization_id = $1 AND assistant_id = $2 AND created_at >= ${start} AND created_at < ${end}) + ${assistantHeld})`;
+}
+
+async function assistantHolds(db: Queryable, scope: UsageScope, assistantCapped: boolean): Promise<AssistantHold[]> {
+  if (!assistantCapped) {
+    return [];
+  }
+  const { rows } = await db.query<{ turn_id: string; tokens: string; expires_at: Date }>(
+    "SELECT turn_id::text AS turn_id, tokens::text AS tokens, expires_at FROM usage_holds WHERE organization_id = $1 AND assistant_id = $2 AND expires_at > now() ORDER BY expires_at, turn_id",
+    [scope.organizationID, scope.assistantID],
+  );
+  return rows.map((row) => ({ turnID: row.turn_id, tokens: Number(row.tokens), expiresAt: row.expires_at.toISOString() }));
+}
+
 /*
  * Reads, on the database clock, what limits a Turn of this End User: the
  * Organization's tokens this UTC month, the usage group's tokens this UTC
  * month on every Assistant with its limit (its own, else the Organization's
  * default for groups, else none; an ungrouped Turn has none), and the End
  * User's tokens on this Assistant this UTC day, each counting the live holds
- * of admitted Turns not yet settled, and when each window ends.
+ * of admitted Turns not yet settled, and when each window ends. The tokens
+ * of the whole Assistant this UTC day and month, with the same holds, and
+ * each of those holds with its expiry, are read only for an Assistant that
+ * caps them, and are 0 and none otherwise.
  */
-export async function usageWindows(db: Queryable, scope: UsageScope): Promise<Omit<UsageWindows, "liveTurns">> {
+export async function usageWindows(db: Queryable, scope: UsageScope, assistantCapped: boolean): Promise<Omit<UsageWindows, "liveTurns">> {
   const { rows } = await db.query<WindowRow>(
     `WITH bounds AS (${utcBounds})
      SELECT o.monthly_token_limit::text AS organization_limit,
@@ -132,9 +164,11 @@ export async function usageWindows(db: Queryable, scope: UsageScope): Promise<Om
               + ${usageGroupHeld})::text AS usage_group_used,
             ((SELECT coalesce(sum(input_tokens + output_tokens), 0) FROM usage_records WHERE ${inScope} AND created_at >= b.day_start AND created_at < b.day_end)
               + (SELECT coalesce(sum(tokens), 0) FROM usage_holds WHERE ${inScope} AND expires_at > now()))::text AS end_user_used,
+            (CASE WHEN $5::boolean THEN ${assistantUsed("b.day_start", "b.day_end")} ELSE 0 END)::text AS assistant_day_used,
+            (CASE WHEN $5::boolean THEN ${assistantUsed("b.month_start", "b.month_end")} ELSE 0 END)::text AS assistant_month_used,
             b.month_end, b.day_end, now() + interval '5 seconds' AS concurrency_retry_at
        FROM organizations o, bounds b WHERE o.organization_id = $1`,
-    [scope.organizationID, scope.assistantID, scope.endUserHash, scope.usageGroupHash],
+    [scope.organizationID, scope.assistantID, scope.endUserHash, scope.usageGroupHash, assistantCapped],
   );
   const [row] = rows;
   if (!row) {
@@ -147,6 +181,9 @@ export async function usageWindows(db: Queryable, scope: UsageScope): Promise<Om
     usageGroupLimit: nullableNumber(row.usage_group_limit),
     usageGroupUsed: Number(row.usage_group_used),
     endUserUsed: Number(row.end_user_used),
+    assistantDayUsed: Number(row.assistant_day_used),
+    assistantMonthUsed: Number(row.assistant_month_used),
+    assistantHolds: await assistantHolds(db, scope, assistantCapped),
     dayEnd: row.day_end.toISOString(),
     concurrencyRetryAt: row.concurrency_retry_at.toISOString(),
   };

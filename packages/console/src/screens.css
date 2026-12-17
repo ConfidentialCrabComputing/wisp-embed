@@ -263,6 +263,19 @@
   gap: 8px;
   margin-top: 16px;
 }
+.usage-table tr.subtotal td {
+  font-weight: 600;
+}
+.binds-tag {
+  background: #fdeccf;
+  border-radius: 9999px;
+  color: #7a4b00;
+  font-size: 12px;
+  font-weight: 500;
+  margin-left: 8px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
 .chart-switch {
   background: #edece8;
   border-radius: 9999px;

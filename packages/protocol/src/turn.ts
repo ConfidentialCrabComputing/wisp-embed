@@ -102,7 +102,7 @@ export const streamFailureReasons = [...turnFailureReasons, "conversationDeleted
 
 export type StreamFailureReason = (typeof streamFailureReasons)[number];
 
-export const limitScopes = ["organizationMonth", "usageGroupMonth", "endUserDay", "concurrentTurns"] as const;
+export const limitScopes = ["organizationMonth", "usageGroupMonth", "endUserDay", "concurrentTurns", "assistantDay", "assistantMonth", "assistantConcurrentTurns"] as const;
 
 export type LimitScope = (typeof limitScopes)[number];
 

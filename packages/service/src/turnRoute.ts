@@ -28,6 +28,7 @@ import type { Keyring } from "./rootKey.js";
 import { withRetries } from "./database.js";
 import type { LogSink, Outcome } from "./log.js";
 import { provisionalTitle, titleConversation, titleHoldTokens } from "./titles.js";
+import { capsAssistantTokens } from "./turnLimits.js";
 import { answerWithinContext, turnEnding } from "./turnAnswer.js";
 import type { Answer, AssembleFrom } from "./turnAnswer.js";
 import { sseResponse } from "./turnEvents.js";
@@ -186,7 +187,7 @@ function leaseAfterLeaving(runningTurns: RunningTurns, key: string, note: Runnin
   setTimeout(check, disconnectGraceMs).unref();
 }
 
-const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"], forbidden: [409, "turnCancelled"] } as const;
+const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"], forbidden: [409, "turnCancelled"], exceedsAssistantBudget: [409, "turnExceedsAssistantBudget"] } as const;
 
 type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance, { state: "accepted" }> & { note: RunningNote }) | { state: "forbidden" };
 
@@ -287,7 +288,16 @@ export function registerTurnRoute(
       return { assembled, holdTokens };
     };
     const key = runningKey(scope, conversationID);
-    const settings = (note: RunningNote): TurnSettings => ({ limits: document.limits, holdSeconds, liveTurns: runningTurns.runningBefore(note), readsImages: model.images, prepare });
+    const settings = (note: RunningNote): TurnSettings => ({
+      limits: document.limits,
+      holdSeconds,
+      liveTurns: () => runningTurns.runningBefore(note),
+      admit: (turnID) => {
+        note.admittedTurnID = turnID;
+      },
+      readsImages: model.images,
+      prepare,
+    });
     const accepted = await admit(runningTurns, pool, scope, conversationID, turnInput(request, checked.images), settings);
     if (accepted.state === "limit") {
       return sseResponse(async (send) => send({ kind: "turn.limit", scope: accepted.scope, retryAt: accepted.retryAt }));
@@ -338,6 +348,7 @@ export function registerTurnRoute(
       const exchange = { question: since.question, answer: "" };
       let result = answer.result;
       const stoppedByCancel = cancelled.aborted;
+      let titled = false;
       let titleHold: number | undefined;
       const settlement = await runningTurns.exclusive(key, async () => {
         if (stoppedByCancel && result.content.kind === "turnFailed" && failedByAbort(result.content)) {
@@ -345,7 +356,10 @@ export function registerTurnRoute(
         }
         if (firstExchange && result.content.kind === "assistantMessage") {
           exchange.answer = result.content.text;
-          titleHold = titleHoldTokens(exchange);
+          titled = true;
+          if (!capsAssistantTokens(document.limits)) {
+            titleHold = titleHoldTokens(exchange);
+          }
         }
         const settle = () => settleTurn(pool, scope, conversation, turn, { outcome: result.content, usage, movedStart: movedStart(accepted, historyStart), titleHold });
         const stored = await withRetries(settle, settleAttempts, settleRetryMs);
@@ -365,8 +379,8 @@ export function registerTurnRoute(
       for (const event of turnEnding(settlement, result, turnTimings(answer.answered, note.reservedAt))) {
         send(event);
       }
-      if (settlement === "stored" && titleHold !== undefined) {
-        void titleConversation(pool, scope, { ...conversation, turnID: accepted.turnID }, call, exchange, dependencies.log);
+      if (settlement === "stored" && titled) {
+        void titleConversation(pool, scope, { ...conversation, turnID: accepted.turnID }, call, exchange, document.limits, dependencies.log);
       }
     };
     const browserLeft = () => {

@@ -191,6 +191,21 @@ describe("the Copilot's Client Tools", () => {
               dictatedSeconds: 0,
             },
           ],
+          assistantBudgets: [
+            {
+              assistantID: "a1",
+              day: null,
+              month: {
+                limit: 8,
+                usedTokens: 3,
+                heldTokens: 1,
+                remainingTokens: 4,
+                resetsAt: "2026-12-01T00:00:00.000Z",
+              },
+              concurrentTurns: { limit: 2, running: 1 },
+              organizationBindsFirst: false,
+            },
+          ],
         }),
     });
     const usage = await tool("readUsage")({});
@@ -203,8 +218,43 @@ describe("the Copilot's Client Tools", () => {
         { name: support.document.name, inputTokens: 2, outputTokens: 1 },
         { name: "Deleted Assistant", inputTokens: 3, outputTokens: 1 },
       ],
+      assistantBudgets: [
+        {
+          name: support.document.name,
+          day: null,
+          month: {
+            limit: 8,
+            usedTokens: 3,
+            heldTokens: 1,
+            remainingTokens: 4,
+            resetsAt: "2026-12-01T00:00:00.000Z",
+          },
+          concurrentTurns: { limit: 2, running: 1 },
+          organizationBindsFirst: false,
+        },
+      ],
+      unavailableAssistantBudgets: [],
     });
     expect(JSON.stringify(usage)).not.toMatch(/"a1"|gone/);
+  });
+
+  it("returns the usage with Assistant IDs when the Assistants cannot be listed, naming the caps it could not read", async () => {
+    const { tool } = renderHandlers({
+      listAssistants: () => Promise.resolve({ kind: "unknown" as const }),
+      readUsage: () =>
+        ok({
+          month: "2026-11",
+          organization: { monthlyTokenLimit: 10, usedTokens: 2, remainingTokens: 8 },
+          assistants: [{ assistantID: "a1", inputTokens: 1, cachedInputTokens: 0, outputTokens: 1, dictatedSeconds: 0 }],
+          assistantBudgets: [],
+          unavailableAssistantBudgets: ["a1"],
+        }),
+    });
+    expect(await tool("readUsage")({})).toMatchObject({
+      assistants: [{ name: "Assistant a1 (name not loaded)" }],
+      assistantBudgets: [],
+      unavailableAssistantBudgets: ["Assistant a1 (name not loaded)"],
+    });
   });
 
   it("fails the usage when the Console refuses it", async () => {

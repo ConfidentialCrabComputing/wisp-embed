@@ -178,11 +178,13 @@ describe("useConversation", () => {
     await act(async () => {
       expect(await result.current.controls.sendUserMessage("One")).toMatchObject({ status: "limit" });
     });
-    expect(result.current.status).toEqual({ status: "limit", retryAt: "2026-11-24T00:00:00.000Z" });
+    expect(result.current.status).toEqual({ status: "limit", retryAt: "2026-11-24T00:00:00.000Z", limitScope: "endUserDay" });
+    expect(result.current.conversation).toMatchObject({ status: "limit", limitScope: "endUserDay" });
     await act(async () => {
       expect(await result.current.controls.sendUserMessage("Two")).toMatchObject({ status: "failed", reason: "busy" });
     });
     expect(result.current.status).toMatchObject({ status: "unavailable", retryAt: expect.any(String) });
+    expect([result.current.status.limitScope, result.current.conversation.limitScope]).toEqual([undefined, undefined]);
     await act(async () => {
       await result.current.controls.sendUserMessage("Three");
     });

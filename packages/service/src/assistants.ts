@@ -114,9 +114,25 @@ export async function readAssistant(db: Queryable, keyring: Keyring, scope: Scop
   return rows.map((row) => toAssistant(keyring, row))[0];
 }
 
-export async function readUpdatedAt(db: Queryable, scope: Scope, assistantID: string): Promise<string | undefined> {
-  const { rows } = await db.query<{ updated_at: Date }>(`SELECT updated_at FROM assistants WHERE ${inScope} AND assistant_id = $3`, [scope.organizationID, scope.assistantIDs, assistantID]);
-  return rows.map((row) => row.updated_at.toISOString())[0];
+/*
+ * Reads an Assistant for a replacement. A row whose document no longer opens
+ * answers the updatedAt of that same row, so that a repair is written only
+ * over the version it found unreadable.
+ */
+export async function readReplaced(db: Queryable, keyring: Keyring, scope: Scope, assistantID: string): Promise<StoredAssistant | { unreadableAt: string } | undefined> {
+  const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE ${inScope} AND assistant_id = $3`, [scope.organizationID, scope.assistantIDs, assistantID]);
+  const [row] = rows;
+  if (!row) {
+    return undefined;
+  }
+  try {
+    return toAssistant(keyring, row);
+  } catch (error) {
+    if (error instanceof StoredDataIntegrityError) {
+      return { unreadableAt: row.updated_at.toISOString() };
+    }
+    throw error;
+  }
 }
 
 export interface PublicAssistant {

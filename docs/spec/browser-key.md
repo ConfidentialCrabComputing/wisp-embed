@@ -22,7 +22,7 @@ header  = b64u(publicKey) ‖ "." ‖ b64u(ECDSA-P256-SHA256(privateKey, message
 - `channel_id` is the 16 bytes of the channel the request is sealed on.
 - The header travels inside the seal as `x-wisp-browser-key`.
 
-The enclave refuses a header that is not exactly two canonical base64url parts, a public key that is not 65 bytes, starts with another byte or is not on the curve, a signature that is not 64 bytes, and a signature that does not verify for the purpose, the channel the frame came on and the Assistant of the path.
+The header is exactly 174 characters (87, the dot, 86), and the enclave checks that length before it splits or decodes anything. It refuses a header that is not exactly two canonical base64url parts, a public key that is not 65 bytes, starts with another byte or is not on the curve, a signature that is not 64 bytes, and a signature that does not verify for the purpose, the channel the frame came on and the Assistant of the path.
 
 ## 3. Mint
 

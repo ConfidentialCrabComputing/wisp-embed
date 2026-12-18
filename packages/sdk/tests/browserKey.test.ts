@@ -131,6 +131,17 @@ describe("a client without getSessionToken", () => {
     expect(enclave.opened.map((request) => request.head.path)).toEqual([browserSessionTokenPath(assistantID)]);
   });
 
+  it("answers a mint whose answer breaks off as channelFailed, which the status feed sees", async () => {
+    const enclave = fakeEnclave();
+    enclave.tunnels.push(async (call) => {
+      const frames = await call.frames({ status: 201, headers: { "content-type": "application/json" }, body: JSON.stringify({ token: "wst_first", expiresIn: 900 }) }, 8);
+      return eventStream(frames.slice(0, -1).join(""));
+    });
+    const transport = transportOn(enclave);
+    expect(await transport.send("/v1/items", { method: "POST", body: "{}" })).toEqual({ failure: "channelFailed" });
+    expect(transport.statusFeed.get()).toMatchObject({ state: "unavailable" });
+  });
+
   it("answers a failed signature as channelFailed, not as an abort", async () => {
     const enclave = fakeEnclave();
     enclave.tunnels.push(minted());

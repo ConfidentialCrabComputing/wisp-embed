@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import vectors from "../../../docs/spec/browser-key-vectors.json" with { type: "json" };
 import { browserEndUserID, browserSessionTokenPath, generateBrowserKey, proofMessage, publicKeyOf, signProof, verifyProof } from "../src/browserKey.js";
 import type { ProofPurpose } from "../src/browserKey.js";
@@ -25,6 +25,14 @@ describe("the Browser Key proof", () => {
       expect(await verifyProof(rejected.header, rejected.purpose as ProofPurpose, hex(rejected.channelID), rejected.assistantID), rejected.note).toBeUndefined();
     }
     expect(await verifyProof(undefined, "request", channelID, assistantID)).toBeUndefined();
+  });
+
+  it("refuses a header of any other length than a proof's before splitting it", async () => {
+    const split = vi.spyOn(String.prototype, "split");
+    expect(await verifyProof(".".repeat(4_000_000), "request", channelID, assistantID)).toBeUndefined();
+    expect(await verifyProof(`${vectors.proofs.request.header}A`, "request", channelID, assistantID)).toBeUndefined();
+    expect(split).not.toHaveBeenCalled();
+    split.mockRestore();
   });
 
   it("derives the vector End User ID from the Organization, the Assistant and the key", async () => {

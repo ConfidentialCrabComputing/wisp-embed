@@ -7,19 +7,19 @@ import type { Channel, ChannelRequest, ChannelStatus } from "./channel.js";
 import type { ChannelFailure } from "./channelFailure.js";
 import { parseJSON } from "./channelService.js";
 import { createTokenKeeper } from "./sessionTokens.js";
-import type { GetSessionToken, TokenResult } from "./sessionTokens.js";
+import type { GetSessionToken, TokenKeeper, TokenResult } from "./sessionTokens.js";
 import { createBrowserKeyAccess } from "./browserKeyAccess.js";
 import type { BrowserKeyAccess } from "./browserKeyAccess.js";
 import { sessionTokenSchema, tokenExpired } from "@usewisp/embed-protocol/sessionToken";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 
-interface TransportBase {
+export interface TransportOptions {
   serviceURL: string;
+  assistantID?: string;
+  getSessionToken?: GetSessionToken;
   verification?: "off";
   fetch?: typeof fetch;
 }
-
-export type TransportOptions = TransportBase & ({ getSessionToken: GetSessionToken; assistantID?: string } | { getSessionToken?: undefined; assistantID: string });
 
 export type LocalFailureReason = ChannelFailure["failure"] | "refused" | "protocolError" | "unauthenticated" | "aborted" | "interrupted";
 
@@ -132,16 +132,17 @@ async function unauthorizedKind(response: Response): Promise<"tokenExpired" | "o
  */
 export function createTransport(options: TransportOptions): Transport & { close: () => void } {
   const closing = new AbortController();
-  let getSessionToken: GetSessionToken;
+  let keeper: TokenKeeper;
   let bindRequest: ChannelRequest["bind"];
   if (options.getSessionToken) {
-    getSessionToken = options.getSessionToken;
-  } else {
+    keeper = createTokenKeeper(options.getSessionToken);
+  } else if (options.assistantID !== undefined) {
     const browserKey = createBrowserKeyAccess(options.serviceURL, options.assistantID);
-    getSessionToken = () => mintBrowserToken(channel, browserKey, closing.signal);
+    keeper = createTokenKeeper(() => mintBrowserToken(channel, browserKey, closing.signal), "whenUsed");
     bindRequest = browserKey.bind("request");
+  } else {
+    throw new TypeError("createTransport needs getSessionToken, or an assistantID for a Browser Key");
   }
-  const keeper = createTokenKeeper(getSessionToken);
   let generation = keeper.generation;
   if (bindRequest) {
     generation = () => 0;
@@ -297,7 +298,7 @@ function retryTime(failure: Failure): string | undefined {
 export async function failureOf(answer: Answer): Promise<RequestFailed> {
   if (!isResponse(answer)) {
     const cause = causeOf(answer);
-    if (cause instanceof RequestFailed && cause.reason === "refused") {
+    if (cause instanceof RequestFailed) {
       return cause;
     }
     return new RequestFailed(answer.failure, undefined, undefined, retryTime(answer), cause);

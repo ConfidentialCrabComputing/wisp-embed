@@ -13,17 +13,15 @@ describe("the issuance gate", () => {
     expect([gate.admit("a"), gate.admit("a")]).toEqual([undefined, { retryAfter: "2" }]);
   });
 
-  it("forgets the Assistants whose bucket is full again once it tracks too many, and keeps limiting the others", () => {
-    let now = 0;
-    const gate = createIssuanceGate({ perSecond: 1, burst: 1 }, () => now);
+  it("forgets the least recently used Assistant once it tracks too many, and keeps limiting the others", () => {
+    const gate = createIssuanceGate({ perSecond: 0.001, burst: 1 }, () => 0);
+    expect(gate.admit("busy")).toBeUndefined();
     for (let index = 0; index < 9_999; index += 1) {
       gate.admit(`quiet-${index}`);
     }
-    now = 1_500;
-    expect(gate.admit("busy")).toBeUndefined();
-    now = 1_600;
+    expect(gate.admit("busy")).toEqual({ retryAfter: "1000" });
     expect(gate.admit("new")).toBeUndefined();
-    expect(gate.admit("busy")).toEqual({ retryAfter: "1" });
     expect(gate.admit("quiet-0")).toBeUndefined();
+    expect([gate.admit("busy"), gate.admit("quiet-9998")]).toEqual([{ retryAfter: "1000" }, { retryAfter: "1000" }]);
   });
 });

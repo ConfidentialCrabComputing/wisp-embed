@@ -52,6 +52,12 @@ describe("a proposed Assistant document", () => {
     expect(documentIssues(created, models)).toEqual([]);
   });
 
+  it("keeps the access mode and the public access switch, so the dry run checks the stored mode", () => {
+    const base = { ...document, access: "noBackend" as const, publicAccess: true };
+    expect(proposedDocument(base, { assistantID: "a1", dictation: true })).toMatchObject({ access: "noBackend", publicAccess: true, dictation: true });
+    expect(proposedDocument(document, { assistantID: "a1" })).not.toHaveProperty("access");
+  });
+
   it("changes only the given fields of an Assistant", () => {
     const changed = proposedDocument(document, {
       assistantID: "a1",

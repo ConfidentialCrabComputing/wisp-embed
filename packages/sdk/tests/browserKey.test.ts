@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { browserKeyHeader, browserSessionTokenPath, verifyProof } from "@usewisp/embed-protocol/browserKey";
 import type { ProofPurpose } from "@usewisp/embed-protocol/browserKey";
 import { fromB64u, toB64u } from "@usewisp/embed-protocol/channelBytes";
 import { tokenExpired } from "@usewisp/embed-protocol/sessionToken";
 import { createTransport, failureOf, isResponse } from "../src/transport.js";
-import { channelError, eventStream, fakeEnclave } from "./helpers/fakeEnclave.js";
+import { channelError, echo, eventStream, fakeEnclave } from "./helpers/fakeEnclave.js";
 import type { FakeEnclave, TunnelScript } from "./helpers/fakeEnclave.js";
 
 const serviceURL = "http://127.0.0.1:8787";
@@ -12,6 +12,8 @@ const assistantID = "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34";
 const closers: (() => void)[] = [];
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   for (const close of closers.splice(0)) {
     close();
   }
@@ -99,5 +101,39 @@ describe("a client without getSessionToken", () => {
     expect(keys).toHaveLength(3);
     expect(keys[0]).toBe(keys[1]);
     expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it("reports a mint the channel could not carry with the channel's reason and retry time", async () => {
+    const enclave = fakeEnclave();
+    enclave.tunnels.push(() => channelError("busy", { "retry-after": "5" }));
+    const failed = await failureOf(await transportOn(enclave).send("/v1/items", { method: "GET" }));
+    expect([failed.reason, failed.httpStatus, typeof failed.retryAt]).toEqual(["busy", undefined, "string"]);
+  });
+
+  it("does not renew its token on a timer, and mints again only when a request needs a token", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const enclave = fakeEnclave();
+    enclave.tunnels.push(minted(), echo, minted("wst_second"));
+    const transport = transportOn(enclave);
+    expect(isResponse(await transport.send("/v1/items", { method: "GET" }))).toBe(true);
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
+    expect(enclave.opened.filter((request) => request.head.path === browserSessionTokenPath(assistantID))).toHaveLength(1);
+    expect(isResponse(await transport.send("/v1/items", { method: "GET" }))).toBe(true);
+    expect(enclave.opened.map((request) => request.head.headers.authorization).filter((value) => value !== undefined)).toEqual(["Bearer wst_first", "Bearer wst_second"]);
+  });
+
+  it("signs again on the same channel after a signature failed", async () => {
+    const enclave = fakeEnclave();
+    enclave.tunnels.push(minted());
+    const transport = transportOn(enclave);
+    const sign = vi.spyOn(crypto.subtle, "sign");
+    sign.mockRejectedValueOnce(new Error("signing failed"));
+    expect(isResponse(await transport.send("/v1/items", { method: "GET" }))).toBe(false);
+    expect(isResponse(await transport.send("/v1/items", { method: "GET" }))).toBe(true);
+    expect(enclave.handshakeCount()).toBe(1);
+  });
+
+  it("needs a token source or an Assistant", () => {
+    expect(() => createTransport({ serviceURL, verification: "off" })).toThrow(TypeError);
   });
 });

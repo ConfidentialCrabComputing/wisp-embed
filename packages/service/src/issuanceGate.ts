@@ -15,8 +15,8 @@ const maxTrackedAssistants = 10_000;
 
 /*
  * One token bucket per Assistant for the public Session Tokens it issues.
- * A bucket that has refilled to its burst is the same as no bucket, so when
- * too many Assistants are tracked the full ones are dropped.
+ * Buckets are kept in the order of their last use; past the tracked limit the
+ * least recently used one is dropped, which has had the longest to refill.
  */
 export function createIssuanceGate(limits: IssuanceLimits, now: () => number = () => performance.now()): IssuanceGate {
   const buckets = new Map<string, { tokens: number; updatedAt: number }>();
@@ -24,17 +24,14 @@ export function createIssuanceGate(limits: IssuanceLimits, now: () => number = (
   return {
     admit: (assistantID) => {
       const at = now();
-      if (buckets.size >= maxTrackedAssistants) {
-        for (const [trackedID, bucket] of buckets) {
-          if (refilled(bucket, at) >= limits.burst) {
-            buckets.delete(trackedID);
-          }
-        }
-      }
       const bucket = buckets.get(assistantID) ?? { tokens: limits.burst, updatedAt: at };
       bucket.tokens = refilled(bucket, at);
       bucket.updatedAt = at;
+      buckets.delete(assistantID);
       buckets.set(assistantID, bucket);
+      if (buckets.size > maxTrackedAssistants) {
+        buckets.delete(buckets.keys().next().value ?? assistantID);
+      }
       if (bucket.tokens < 1) {
         return { retryAfter: retryAfterSeconds(at + ((1 - bucket.tokens) / limits.perSecond) * 1000, at) };
       }

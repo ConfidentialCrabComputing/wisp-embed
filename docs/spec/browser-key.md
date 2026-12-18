@@ -57,7 +57,7 @@ endUserID = "bk_" ‖ b64u(SHA-256(lengthPrefixed(utf8("wisp-embed/browser-key/v
 
 A request whose Session Token carries `browserKey` is admitted only when:
 
-- the Assistant of the path is in `noBackend` mode, and
+- the Assistant of the path is in `noBackend` mode with `publicAccess` on, and
 - its `x-wisp-browser-key` proof, purpose `request`, verifies for the channel the frame came on and the Assistant of the path, and its public key equals `browserKey`.
 
 Otherwise 401 `unauthenticated`. A `noBackend` Assistant refuses a token without `browserKey` the same way. Such a token needs no usage group, even when the Organization requires one. The realtime dictation routes, which run without the database, refuse it.

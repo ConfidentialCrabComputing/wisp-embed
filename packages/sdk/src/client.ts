@@ -16,7 +16,9 @@ import type { TransportOptions } from "./transport.js";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-export type ClientOptions = TransportOptions & { assistantID: string };
+export interface ClientOptions extends TransportOptions {
+  assistantID: string;
+}
 
 export interface AssistantClient {
   capabilities: () => Promise<Capabilities>;

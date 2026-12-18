@@ -26,6 +26,8 @@ export interface AssistantDocument {
   dictation: boolean;
   realtimeDictation?: boolean;
   cancelOnDisconnect?: boolean;
+  access?: "endUser" | "noBackend";
+  publicAccess?: boolean;
 }
 
 export interface Assistant {

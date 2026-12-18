@@ -123,7 +123,11 @@ describe("a client without getSessionToken", () => {
     const transport = transportOn(enclave);
     const failed = await failureOf(await transport.send("/v1/items", { method: "GET" }));
     expect([failed.reason, failed.httpStatus]).toEqual(["refused", 503]);
-    expect(transport.statusFeed.get()).toMatchObject({ state: "unavailable", retryAt: expect.any(String) });
+    const shown = transport.statusFeed.get();
+    expect(shown).toMatchObject({ state: "unavailable", retryAt: failed.retryAt });
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 5_000);
+    expect(await failureOf(await transport.send("/v1/items", { method: "GET" }))).toBe(failed);
+    expect([enclave.opened.length, transport.statusFeed.get()]).toEqual([1, shown]);
   });
 
   it("keeps the client status when the mint answers 201 with a body it cannot read", async () => {

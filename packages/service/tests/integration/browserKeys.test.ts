@@ -1,0 +1,326 @@
+import { browserKeyHeader, browserSessionTokenPath, generateBrowserKey, signProof } from "@usewisp/embed-protocol/browserKey";
+import type { ProofPurpose } from "@usewisp/embed-protocol/browserKey";
+import { fromB64u } from "@usewisp/embed-protocol/channelBytes";
+import { conversationsPath } from "@usewisp/embed-protocol/conversation";
+import { realtimeChunkPath } from "@usewisp/embed-protocol/realtimeDictation";
+import { sessionTokenPath } from "@usewisp/embed-protocol/sessionToken";
+import { createAssistantClient } from "@usewisp/embed-sdk/client";
+import { RequestFailed } from "@usewisp/embed-sdk/transport";
+import pg from "pg";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ServiceConfig } from "../../src/config.js";
+import { call, createTestAssistant, publicDocument, testDocument } from "../helpers/api.js";
+import type { TestAssistant } from "../helpers/api.js";
+import { exchange, openChannel } from "../helpers/fakeEnclave.js";
+import type { TestChannel } from "../helpers/fakeEnclave.js";
+import { databaseURL, startStack } from "../helpers/stack.js";
+import type { Stack } from "../helpers/stack.js";
+
+const allowed = "https://app.example.com";
+let stack: Stack;
+let assistant: TestAssistant;
+let counter = 0;
+
+async function start(overrides: Partial<ServiceConfig> = {}): Promise<void> {
+  stack = await startStack(overrides);
+  stack.fake.set({ deltas: ["Hello from the site"] });
+  assistant = await createTestAssistant(stack.service.url, stack.key, publicDocument());
+  stack.innerRequests.length = 0;
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await stack.close();
+});
+
+interface Sealed {
+  status: number;
+  headers: Record<string, string>;
+  body: Record<string, unknown>;
+}
+
+async function sealed(channel: TestChannel, method: string, path: string, headers: Record<string, string>, body?: string, origin?: string): Promise<Sealed> {
+  counter += 1;
+  let bytes: Uint8Array | undefined;
+  if (body !== undefined) {
+    bytes = new TextEncoder().encode(body);
+  }
+  const reply = await exchange(channel, counter, { method, path, headers }, bytes, { origin });
+  let parsed: Record<string, unknown> = {};
+  if (reply.text !== "") {
+    parsed = JSON.parse(reply.text) as Record<string, unknown>;
+  }
+  return { status: reply.head.status, headers: reply.head.headers, body: parsed };
+}
+
+interface ProofOptions {
+  purpose?: ProofPurpose;
+  channel?: TestChannel;
+  assistantID?: string;
+}
+
+async function proof(pair: CryptoKeyPair, channel: TestChannel, assistantID: string, options: ProofOptions = {}): Promise<string> {
+  return signProof(pair, options.purpose ?? "sessionToken", fromB64u((options.channel ?? channel).channelID) ?? new Uint8Array(0), options.assistantID ?? assistantID);
+}
+
+async function mint(channel: TestChannel, pair: CryptoKeyPair, assistantID: string, options: ProofOptions & { body?: string; origin?: string } = {}): Promise<Sealed> {
+  const headers = { "content-type": "application/json", [browserKeyHeader]: await proof(pair, channel, assistantID, options) };
+  return sealed(channel, "POST", browserSessionTokenPath(assistantID), headers, options.body ?? "{}", options.origin);
+}
+
+async function listConversations(channel: TestChannel, token: string, header: string | undefined): Promise<Sealed> {
+  const headers: Record<string, string> = { authorization: `Bearer ${token}` };
+  if (header !== undefined) {
+    headers[browserKeyHeader] = header;
+  }
+  return sealed(channel, "GET", conversationsPath(assistant.assistantID), headers);
+}
+
+function handshakes(requests: string[]): number {
+  return requests.filter((url) => url.endsWith("/v1/handshake")).length;
+}
+
+function recordingFetch(urls: string[]): typeof fetch {
+  return (input, init) => {
+    urls.push(String(input));
+    return fetch(input, init);
+  };
+}
+
+describe("an SDK client with only the service URL and the Assistant ID", () => {
+  beforeEach(() => start());
+
+  it("gets an answer through one handshake, with uploads and dictation closed", async () => {
+    const urls: string[] = [];
+    const client = createAssistantClient({ serviceURL: stack.service.url, assistantID: assistant.assistantID, verification: "off", fetch: recordingFetch(urls) });
+    try {
+      const conversation = client.startConversation();
+      expect(await conversation.sendMessage("Hi")).toEqual({ status: "completed", text: "Hello from the site" });
+      expect(handshakes(urls)).toBe(1);
+      expect(stack.innerRequests.map((request) => request.path)).toEqual([browserSessionTokenPath(assistant.assistantID), expect.stringContaining("/turns")]);
+      const capabilities = await client.capabilities();
+      expect([capabilities.images.maxImagesPerMessage, capabilities.documents?.maxDocumentsPerMessage, capabilities.dictation]).toEqual([0, 0, false]);
+      expect((await client.listConversations()).conversations.map((listed) => listed.conversationID)).toEqual([conversation.conversationID]);
+    } finally {
+      client.close();
+    }
+  });
+
+  it("renews its token and proves its key again on the next channel, as the same End User", async () => {
+    const urls: string[] = [];
+    const client = createAssistantClient({ serviceURL: stack.service.url, assistantID: assistant.assistantID, verification: "off", fetch: recordingFetch(urls) });
+    try {
+      const first = client.startConversation();
+      await first.sendMessage("Hi");
+      const later = Date.now() + 16 * 60 * 1000;
+      vi.spyOn(Date, "now").mockReturnValue(later);
+      expect(await client.startConversation().sendMessage("Again")).toEqual({ status: "completed", text: "Hello from the site" });
+      expect(handshakes(urls)).toBe(2);
+      expect(stack.innerRequests.filter((request) => request.path === browserSessionTokenPath(assistant.assistantID))).toHaveLength(2);
+      expect((await client.listConversations()).conversations.map((listed) => listed.conversationID)).toContain(first.conversationID);
+    } finally {
+      client.close();
+    }
+  });
+
+  it("shares one Browser Key between the clients of a page, so a second client finds the first one's Conversations", async () => {
+    const one = createAssistantClient({ serviceURL: stack.service.url, assistantID: assistant.assistantID, verification: "off" });
+    const two = createAssistantClient({ serviceURL: stack.service.url, assistantID: assistant.assistantID, verification: "off" });
+    try {
+      const [started] = await Promise.all([one.startConversation(), two.capabilities()]);
+      await started.sendMessage("Hi");
+      expect((await two.listConversations()).conversations.map((listed) => listed.conversationID)).toEqual([started.conversationID]);
+    } finally {
+      one.close();
+      two.close();
+    }
+  });
+
+  it("is refused with a clear code by an Assistant that needs getSessionToken", async () => {
+    const client = createAssistantClient({ serviceURL: stack.service.url, assistantID: stack.assistant.assistantID, verification: "off" });
+    try {
+      expect(await client.startConversation().sendMessage("Hi")).toMatchObject({ status: "failed", reason: "refused", httpStatus: 409, code: "sessionTokenRequired" });
+      await expect(client.capabilities()).rejects.toMatchObject({ reason: "refused", httpStatus: 409, code: "sessionTokenRequired" });
+    } finally {
+      client.close();
+    }
+  });
+});
+
+describe("a channel that answers unknown_channel", () => {
+  beforeEach(() => start());
+
+  it("is replaced, and the Turn is read back and sent again with a proof for the new channel", async () => {
+    const urls: string[] = [];
+    let dropNext = false;
+    const dropping: typeof fetch = (input, init) => {
+      urls.push(String(input));
+      if (dropNext && String(input).includes("/v1/c/")) {
+        dropNext = false;
+        return Promise.resolve(new Response(JSON.stringify({ error: "unknown_channel" }), { status: 404, headers: { "content-type": "application/json" } }));
+      }
+      return fetch(input, init);
+    };
+    const client = createAssistantClient({ serviceURL: stack.service.url, assistantID: assistant.assistantID, verification: "off", fetch: dropping });
+    try {
+      const conversation = client.startConversation();
+      await conversation.sendMessage("Hi");
+      dropNext = true;
+      expect(await conversation.sendMessage("Again")).toEqual({ status: "completed", text: "Hello from the site" });
+      expect(handshakes(urls)).toBe(2);
+      expect((await conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage", "endUserMessage", "assistantMessage"]);
+    } finally {
+      client.close();
+    }
+  });
+});
+
+describe("the public Session Token route", () => {
+  beforeEach(() => start());
+
+  it("issues a token for a key proven for this channel, this Assistant and minting, and for nothing else", async () => {
+    const pair = await generateBrowserKey();
+    const channel = await openChannel(stack.service.url);
+    const other = await openChannel(stack.service.url);
+    const second = await createTestAssistant(stack.service.url, stack.key, publicDocument({ name: "second" }));
+    const unauthenticated = { status: 401, body: { error: "unauthenticated" } };
+    expect(await mint(channel, pair, assistant.assistantID, { channel: other })).toMatchObject(unauthenticated);
+    expect(await mint(channel, pair, assistant.assistantID, { assistantID: second.assistantID })).toMatchObject(unauthenticated);
+    expect(await mint(channel, pair, assistant.assistantID, { purpose: "request" })).toMatchObject(unauthenticated);
+    expect(await sealed(channel, "POST", browserSessionTokenPath(assistant.assistantID), { "content-type": "application/json" }, "{}")).toMatchObject(unauthenticated);
+    expect(await mint(channel, pair, assistant.assistantID)).toMatchObject({ status: 201, body: { token: expect.stringMatching(/^wst_/), expiresIn: 900 } });
+  });
+
+  it("takes no identity, Prompt Variable or usage group from the caller", async () => {
+    const pair = await generateBrowserKey();
+    const channel = await openChannel(stack.service.url);
+    for (const body of [{ endUserID: "chosen" }, { promptVariables: { plan: "pro" } }, { usageGroupID: "group" }]) {
+      expect(await mint(channel, pair, assistant.assistantID, { body: JSON.stringify(body) })).toMatchObject({ status: 400, body: { error: "invalidRequest" } });
+    }
+  });
+
+  it("refuses an Assistant with a backend, a switched-off Assistant, a foreign origin and an Organization pending approval", async () => {
+    const pair = await generateBrowserKey();
+    const channel = await openChannel(stack.service.url);
+    expect(await mint(channel, pair, stack.assistant.assistantID)).toMatchObject({ status: 409, body: { error: "sessionTokenRequired" } });
+    expect(await mint(channel, pair, assistant.assistantID, { origin: "https://evil.example" })).toMatchObject({ status: 403, body: { error: "originNotAllowed" } });
+    expect(await mint(channel, pair, assistant.assistantID, { origin: allowed })).toMatchObject({ status: 201 });
+    const off = await createTestAssistant(stack.service.url, stack.key, publicDocument({ name: "off", publicAccess: false }));
+    expect(await mint(channel, pair, off.assistantID)).toMatchObject({ status: 403, body: { error: "publicAccessOff" } });
+    const database = new pg.Pool({ connectionString: databaseURL });
+    try {
+      await database.query("UPDATE organizations SET approved_at = NULL WHERE organization_id = $1", [stack.organization.organizationID]);
+      expect(await mint(channel, pair, assistant.assistantID)).toMatchObject({ status: 403, body: { error: "organizationPendingApproval" } });
+    } finally {
+      await database.query("UPDATE organizations SET approved_at = now() WHERE organization_id = $1", [stack.organization.organizationID]);
+      await database.end();
+    }
+  });
+
+  it("is refused to the Organization's backend for this Assistant", async () => {
+    const minted = await call(stack.service.url, "POST", sessionTokenPath(assistant.assistantID), { key: stack.key, body: { endUserID: "chosen" } });
+    expect(minted).toMatchObject({ status: 409, body: { error: "noBackendAssistant" } });
+  });
+});
+
+describe("the issuance of public Session Tokens", () => {
+  beforeEach(() => start({ browserTokenIssuance: { perSecond: 0.01, burst: 2 } }));
+
+  it("is throttled per Assistant across keys, renewals included, with a retry time the SDK reports", async () => {
+    const channel = await openChannel(stack.service.url);
+    const pair = await generateBrowserKey();
+    expect((await mint(channel, pair, assistant.assistantID)).status).toBe(201);
+    expect((await mint(channel, await generateBrowserKey(), assistant.assistantID)).status).toBe(201);
+    const refused = await mint(channel, pair, assistant.assistantID);
+    expect([refused.status, refused.body, Number(refused.headers["retry-after"])]).toEqual([429, { error: "sessionTokensBusy" }, expect.any(Number)]);
+    const other = await createTestAssistant(stack.service.url, stack.key, publicDocument({ name: "other" }));
+    expect((await mint(channel, pair, other.assistantID)).status).toBe(201);
+    const client = createAssistantClient({ serviceURL: stack.service.url, assistantID: assistant.assistantID, verification: "off" });
+    try {
+      const failed = await client.capabilities().catch((error: unknown) => error);
+      expect(failed).toBeInstanceOf(RequestFailed);
+      expect(failed).toMatchObject({ reason: "refused", httpStatus: 429, code: "sessionTokensBusy", retryAt: expect.any(String) });
+    } finally {
+      client.close();
+    }
+  });
+});
+
+describe("a request with a public Session Token", () => {
+  beforeEach(() => start());
+
+  it("needs a proof of the token's own key for the channel it comes on and for this Assistant", async () => {
+    const pair = await generateBrowserKey();
+    const channel = await openChannel(stack.service.url);
+    const token = String((await mint(channel, pair, assistant.assistantID)).body.token);
+    const unauthenticated = { status: 401, body: { error: "unauthenticated" } };
+    expect(await listConversations(channel, token, await proof(pair, channel, assistant.assistantID, { purpose: "request" }))).toMatchObject({ status: 200 });
+    expect(await listConversations(channel, token, undefined)).toMatchObject(unauthenticated);
+    expect(await listConversations(channel, token, await proof(pair, channel, assistant.assistantID))).toMatchObject(unauthenticated);
+    const other = await openChannel(stack.service.url);
+    expect(await listConversations(channel, token, await proof(pair, other, assistant.assistantID, { purpose: "request" }))).toMatchObject(unauthenticated);
+    expect(await listConversations(other, token, await proof(pair, channel, assistant.assistantID, { purpose: "request" }))).toMatchObject(unauthenticated);
+    const second = await createTestAssistant(stack.service.url, stack.key, publicDocument({ name: "second" }));
+    expect(await listConversations(channel, token, await proof(pair, channel, second.assistantID, { purpose: "request" }))).toMatchObject(unauthenticated);
+    const thief = await generateBrowserKey();
+    expect(await listConversations(other, token, await proof(thief, other, assistant.assistantID, { purpose: "request" }))).toMatchObject(unauthenticated);
+  });
+
+  it("is refused by the realtime dictation routes, which run without the database", async () => {
+    const pair = await generateBrowserKey();
+    const channel = await openChannel(stack.service.url);
+    const token = String((await mint(channel, pair, assistant.assistantID)).body.token);
+    const headers = { authorization: `Bearer ${token}`, [browserKeyHeader]: await proof(pair, channel, assistant.assistantID, { purpose: "request" }) };
+    const chunk = realtimeChunkPath(assistant.assistantID, crypto.randomUUID(), crypto.randomUUID(), 0);
+    expect(await sealed(channel, "PUT", chunk, headers, "")).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
+  });
+
+  it("is admitted without a usage group when the Organization requires one", async () => {
+    expect((await call(stack.service.url, "PUT", "/v1/usage-groups/policy", { key: stack.key, body: { defaultMonthlyTokenLimit: null, required: true } })).status).toBe(200);
+    const client = createAssistantClient({ serviceURL: stack.service.url, assistantID: assistant.assistantID, verification: "off" });
+    try {
+      expect(await client.startConversation().sendMessage("Hi")).toEqual({ status: "completed", text: "Hello from the site" });
+    } finally {
+      client.close();
+    }
+  });
+});
+
+describe("the access mode of an Assistant", () => {
+  beforeEach(() => start());
+
+  it("is endUser unless an Assistant without a backend is created explicitly", async () => {
+    expect((await call<TestAssistant>(stack.service.url, "GET", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key })).body.document).toMatchObject({ access: "endUser" });
+    expect(assistant.document).toMatchObject({ access: "noBackend", publicAccess: true });
+    const withSwitch = await call(stack.service.url, "POST", "/v1/assistants", { key: stack.key, body: testDocument({ publicAccess: true }) });
+    expect(withSwitch).toMatchObject({ status: 400, body: { issues: [{ path: "publicAccess" }] } });
+  });
+
+  it("needs budgets, an origin and the switch, and keeps Prompt Variables, dictation, images and documents off", async () => {
+    const bare = testDocument({ access: "noBackend", dictation: true, allowedOrigins: [] });
+    const refused = await call<{ issues: { path: string }[] }>(stack.service.url, "POST", "/v1/assistants", { key: stack.key, body: bare });
+    expect(refused.status).toBe(400);
+    expect(refused.body.issues.map((issue) => issue.path)).toEqual(["publicAccess", "limits.tokensPerDay", "limits.tokensPerMonth", "limits.concurrentTurns", "allowedOrigins", "prompt.variables", "dictation", "limits.imagesPerMessage", "limits.documentsPerMessage"]);
+  });
+
+  it("is checked by the dry run when the document names it", async () => {
+    const check = (body: unknown) => call<{ issues?: { path: string }[] }>(stack.service.url, "POST", "/v1/assistants/check", { key: stack.key, body });
+    expect((await check(publicDocument())).status).toBe(204);
+    expect((await check(testDocument())).status).toBe(204);
+    const refused = await check(testDocument({ access: "noBackend" }));
+    expect([refused.status, refused.body.issues?.map((issue) => issue.path)]).toEqual([400, ["publicAccess", "limits.tokensPerDay", "limits.tokensPerMonth", "limits.concurrentTurns", "prompt.variables", "limits.imagesPerMessage", "limits.documentsPerMessage"]]);
+  });
+
+  it("never changes, while a replacement without it keeps the mode and the switch", async () => {
+    const path = `/v1/assistants/${assistant.assistantID}`;
+    const { access, publicAccess, ...withoutAccess } = publicDocument({ name: "renamed" });
+    expect([access, publicAccess]).toEqual(["noBackend", true]);
+    const kept = await call<TestAssistant>(stack.service.url, "PUT", path, { key: stack.key, body: withoutAccess });
+    expect(kept).toMatchObject({ status: 200, body: { document: { name: "renamed", access: "noBackend", publicAccess: true } } });
+    expect(await call(stack.service.url, "PUT", path, { key: stack.key, body: { ...withoutAccess, access: "endUser" } })).toMatchObject({ status: 409, body: { error: "accessModeImmutable" } });
+    expect(await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ access: "noBackend" }) })).toMatchObject({ status: 409, body: { error: "accessModeImmutable" } });
+    expect(await call(stack.service.url, "PUT", path, { key: stack.key, body: { ...withoutAccess, publicAccess: false } })).toMatchObject({ status: 200, body: { document: { publicAccess: false } } });
+    const unsafe = await call(stack.service.url, "PUT", path, { key: stack.key, body: { ...withoutAccess, limits: { tokensPerEndUserPerDay: 10, concurrentTurnsPerEndUser: 1 } } });
+    expect(unsafe).toMatchObject({ status: 400, body: { error: "invalidRequest" } });
+  });
+});

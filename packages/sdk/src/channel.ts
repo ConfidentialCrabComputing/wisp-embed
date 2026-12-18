@@ -31,6 +31,7 @@ export interface ChannelRequest {
   body?: Uint8Array | string;
   signal?: AbortSignal;
   onSent?: () => void;
+  bind?: (channelID: string) => Promise<Record<string, string>>;
 }
 
 export interface Channel {
@@ -53,8 +54,8 @@ const maxSends = 3;
 
 export const refreshAheadMs = 60_000;
 
-function payloadOf(request: ChannelRequest): Bytes {
-  const headers = Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name.toLowerCase(), value]));
+function payloadOf(request: ChannelRequest, bound: Record<string, string> = {}): Bytes {
+  const headers = Object.fromEntries(Object.entries({ ...request.headers, ...bound }).map(([name, value]) => [name.toLowerCase(), value]));
   let body = request.body ?? new Uint8Array(0);
   if (typeof body === "string") {
     body = utf8(body);
@@ -76,7 +77,9 @@ function payloadOf(request: ChannelRequest): Bytes {
  * handshakes until it. counter_too_old, unknown_channel and bad_frame resend
  * an idempotent request, three sends in all; the last two discard the
  * channel if it is still current. A retired channel keeps its keys until its
- * last response has ended.
+ * last response has ended. A request that binds itself to its channel asks
+ * for its bound headers on every send, so a resend on a new channel carries
+ * that channel's.
  */
 export function createChannel(options: ChannelOptions): Channel {
   const fetcher = options.fetch ?? globalThis.fetch;
@@ -179,8 +182,8 @@ export function createChannel(options: ChannelOptions): Channel {
     request: async (request) => {
       const stop = AbortSignal.any([closing.signal, request.signal].filter((signal) => signal !== undefined));
       stop.throwIfAborted();
-      const payload = payloadOf(request);
-      if (requestPaddedLength(payload.length) > maxRequestPlaintext) {
+      const unbound = payloadOf(request);
+      if (requestPaddedLength(unbound.length) > maxRequestPlaintext) {
         return { failure: "tooLarge" };
       }
       const resendable = idempotentMethods.includes(request.method.toUpperCase());
@@ -189,6 +192,19 @@ export function createChannel(options: ChannelOptions): Channel {
         const leased = await acquire(stop);
         if ("failure" in leased) {
           return leased;
+        }
+        let payload = unbound;
+        if (request.bind) {
+          try {
+            payload = payloadOf(request, await request.bind(leased.channelID));
+          } catch (error) {
+            leased.release();
+            throw error;
+          }
+          if (requestPaddedLength(payload.length) > maxRequestPlaintext) {
+            leased.release();
+            return { failure: "tooLarge" };
+          }
         }
         const outcome = await sendTunnel(settings, leased, payload, stop, request.onSent);
         if ("unsent" in outcome) {

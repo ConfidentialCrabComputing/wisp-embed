@@ -31,6 +31,8 @@ import { registerOperatorRoutes } from "./operatorRoutes.js";
 import { registerOrganizationRoute } from "./organizationRoute.js";
 import type { OrganizationRequestAttempts } from "./organizationRequests.js";
 import { registerSessionTokenRoutes } from "./sessionTokenRoutes.js";
+import { registerBrowserSessionTokenRoute } from "./browserSessionTokenRoute.js";
+import type { IssuanceLimits } from "./issuanceGate.js";
 import { registerCopilotRoutes } from "./copilotRoutes.js";
 import type { CopilotSettings } from "./copilotRoutes.js";
 import type { Catalogue } from "./catalogue.js";
@@ -58,6 +60,7 @@ export interface AppDependencies {
   copilot?: CopilotSettings;
   passkeys: PasskeySettings | undefined;
   organizationRequestAttempts: OrganizationRequestAttempts;
+  browserTokenIssuance: IssuanceLimits;
   log: ServiceLogSink;
   readDocument?: DocumentReader;
   realtime: RealtimeDictations;
@@ -76,6 +79,7 @@ export function createApp(dependencies: AppDependencies): Hono<Environment> {
   registerPasskeyRoutes(app, http, dependencies);
   registerModelRoutes(app, http, dependencies);
   registerSessionTokenRoutes(app, http, dependencies);
+  registerBrowserSessionTokenRoute(app, http, dependencies);
   registerCopilotRoutes(app, http, dependencies);
   registerConversationRoutes(app, http, { ...dependencies, runningTurns });
   registerErasureRoutes(app, http, dependencies);

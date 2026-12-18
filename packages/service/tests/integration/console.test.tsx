@@ -150,6 +150,7 @@ describe("the Console against the service", () => {
     );
     expect(stored.body.document).toEqual({
       name: "console-edited",
+      access: "endUser",
       prompt: {
         template: `${promptMarker} for the {{plan}} plan.`,
         variables: ["plan"],

@@ -1,3 +1,5 @@
+import { browserKeyHeader, verifyProof } from "@usewisp/embed-protocol/browserKey";
+import { fromB64u, toB64u } from "@usewisp/embed-protocol/channelBytes";
 import { tokenExpired } from "@usewisp/embed-protocol/sessionToken";
 import type { MiddlewareHandler } from "hono";
 import { readAssistant } from "./assistants.js";
@@ -18,12 +20,33 @@ export interface Admission {
   scope: UsageScope;
 }
 
-function presentedToken(context: AppContext): string {
+function bearerToken(context: AppContext): string {
   const [scheme, presented = "", ...rest] = (context.req.header("authorization") ?? "").split(" ");
   if (scheme?.toLowerCase() !== "bearer" || rest.length > 0) {
     return "";
   }
   return presented;
+}
+
+export function channelOf(context: AppContext): Uint8Array | undefined {
+  return fromB64u(context.env?.channelID ?? "");
+}
+
+/*
+ * A token for an Assistant without a backend is a Browser Key's own, and is
+ * honoured only on a request that proves that key for the channel it came
+ * on and for this Assistant; any other Assistant takes no such token.
+ */
+async function provesBrowserKey(context: AppContext, claims: SessionTokenClaims, assistant: StoredAssistant): Promise<boolean> {
+  if (assistant.document.access !== "noBackend") {
+    return claims.browserKey === undefined;
+  }
+  const channelID = channelOf(context);
+  if (claims.browserKey === undefined || !channelID) {
+    return false;
+  }
+  const proven = await verifyProof(context.req.header(browserKeyHeader), "request", channelID, claims.assistantID);
+  return proven !== undefined && toB64u(proven) === claims.browserKey;
 }
 
 /*
@@ -32,11 +55,12 @@ function presentedToken(context: AppContext): string {
  * loads the Assistant, whose allowed origins then decide on the origin the
  * channel passed in from the outer request. A token without a usage group is
  * answered tokenExpired once its Organization requires one, even if it was
- * minted before, so that the browser SDK asks the backend for a new token.
+ * minted before, so that the browser SDK asks the backend for a new token;
+ * a Browser Key's token carries none and needs none.
  */
 export function requireSessionToken(http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring }): MiddlewareHandler<Environment> {
   return async (context, next) => {
-    const verification = verifySessionToken(dependencies.sessionTokenKey, presentedToken(context), Math.floor(Date.now() / 1000));
+    const verification = verifySessionToken(dependencies.sessionTokenKey, bearerToken(context), Math.floor(Date.now() / 1000));
     if (verification.state === "invalid" || verification.claims.assistantID !== parseUUID(context.req.param("assistantID") ?? "")) {
       return http.fail(context, 401, "unauthenticated");
     }
@@ -48,6 +72,9 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
     if (!assistant) {
       return http.fail(context, 404, "assistantNotFound");
     }
+    if (!(await provesBrowserKey(context, claims, assistant))) {
+      return http.fail(context, 401, "unauthenticated");
+    }
     const origin = context.req.header("origin");
     if (origin !== undefined && !assistant.document.allowedOrigins.includes(origin)) {
       return http.fail(context, 403, "originNotAllowed");
@@ -55,7 +82,7 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
     if (verification.state === "expired") {
       return http.fail(context, 401, tokenExpired);
     }
-    if (claims.usageGroupID === undefined && (await readUsageGroupPolicy(dependencies.pool, claims.organizationID)).required) {
+    if (claims.browserKey === undefined && claims.usageGroupID === undefined && (await readUsageGroupPolicy(dependencies.pool, claims.organizationID)).required) {
       return http.fail(context, 401, tokenExpired);
     }
     context.set("admission", { claims, assistant, scope: usageScope(dependencies.keyring, claims) });
@@ -68,11 +95,16 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
  * alone, without the database: the dictation it names was admitted in full
  * at its start, and the caller checks that the token's End User owns it and
  * that the origin is one the Assistant allowed then. An expired or stale
- * token is answered tokenExpired so that the SDK asks for a new one.
+ * token is answered tokenExpired so that the SDK asks for a new one. A
+ * Browser Key's token is refused: an Assistant without a backend keeps
+ * dictation off.
  */
 export function sessionTokenScope(http: Http, context: AppContext, dependencies: { sessionTokenKey: Buffer; keyring: Keyring }): UsageScope | Response {
-  const verification = verifySessionToken(dependencies.sessionTokenKey, presentedToken(context), Math.floor(Date.now() / 1000));
+  const verification = verifySessionToken(dependencies.sessionTokenKey, bearerToken(context), Math.floor(Date.now() / 1000));
   if (verification.state === "invalid" || verification.claims.assistantID !== parseUUID(context.req.param("assistantID") ?? "")) {
+    return http.fail(context, 401, "unauthenticated");
+  }
+  if (verification.claims.browserKey !== undefined) {
     return http.fail(context, 401, "unauthenticated");
   }
   if (verification.state !== "valid") {

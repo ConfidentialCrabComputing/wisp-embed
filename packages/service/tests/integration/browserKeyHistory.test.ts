@@ -204,13 +204,13 @@ describe("the history of a Browser Key", () => {
     expect(await exists(database, kept.conversationID)).toBe(false);
   });
 
-  it("stays reachable after the token expires, with no action from the End User", async () => {
+  it("renews an expired token with no action from the End User, and the history stays reachable", async () => {
     const store = createMemoryKeyStore();
-    const conversation = visit(store).startConversation();
+    const client = visit(store);
+    const conversation = client.startConversation();
     await conversation.sendMessage("Hi");
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + 16 * 60 * 1000);
-    const later = visit(store);
-    expect(await listed(later)).toEqual([conversation.conversationID]);
-    expect(await later.openConversation(conversation.conversationID).sendMessage("Still there")).toEqual({ status: "completed", text: "Hello again" });
+    expect(await listed(client)).toEqual([conversation.conversationID]);
+    expect(await conversation.sendMessage("Still there")).toEqual({ status: "completed", text: "Hello again" });
   });
 });

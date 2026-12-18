@@ -7,6 +7,7 @@ import type { ChannelRequest } from "./channel.js";
 
 const visitKeys = new WeakMap<BrowserKeyStore, Map<string, Promise<CryptoKeyPair>>>();
 const keptProofs = 8;
+const storeWaitMs = 5000;
 let pageStore: BrowserKeyStore | undefined;
 
 export type Binder = NonNullable<ChannelRequest["bind"]>;
@@ -16,17 +17,30 @@ export interface BrowserKeyAccess {
   mintRequest: (signal: AbortSignal) => ChannelRequest;
 }
 
+function pageKeyStore(): BrowserKeyStore {
+  pageStore ??= defaultKeyStore();
+  return pageStore;
+}
+
+function withinWait<T>(work: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("The key store did not answer")), storeWaitMs);
+    void work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
 /*
  * The Browser Key for a slot. A stored key is used as it is. When the store
  * has none, a new key is made and kept unless another tab kept one first,
  * whose key is then used. When the store fails, blocked or broken for now, a
  * new key serves this visit only and is never written, so a key stored
- * earlier stays for the next visit.
+ * earlier stays for the next visit. A store that does not answer within
+ * storeWaitMs counts as failed.
  */
 async function storedKey(store: BrowserKeyStore, slot: string): Promise<CryptoKeyPair> {
   let stored: CryptoKeyPair | undefined;
   try {
-    stored = await store.read(slot);
+    stored = await withinWait(store.read(slot));
   } catch {
     return generateBrowserKey();
   }
@@ -35,7 +49,7 @@ async function storedKey(store: BrowserKeyStore, slot: string): Promise<CryptoKe
   }
   const made = await generateBrowserKey();
   try {
-    return await store.keepFirst(slot, made);
+    return await withinWait(store.keepFirst(slot, made));
   } catch {
     return made;
   }
@@ -62,8 +76,7 @@ function visitKey(store: BrowserKeyStore, serviceURL: string, assistantID: strin
  * slot and store shares it. A proof is signed once per channel and purpose.
  */
 export function createBrowserKeyAccess(serviceURL: string, assistantID: string, store?: BrowserKeyStore): BrowserKeyAccess {
-  pageStore ??= defaultKeyStore();
-  const keyStore = store ?? pageStore;
+  const keyStore = store ?? pageKeyStore();
   const proofs = new Map<string, Promise<string>>();
   const bind = (purpose: ProofPurpose): Binder => {
     return async (channelID) => {

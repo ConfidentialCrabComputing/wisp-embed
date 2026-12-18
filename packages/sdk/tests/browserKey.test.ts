@@ -84,6 +84,8 @@ describe("a client without getSessionToken", () => {
     vi.spyOn(Date, "now").mockReturnValue(new Date(busy.retryAt ?? "").getTime());
     const required = await failureOf(await transport.send("/v1/items", { method: "GET" }));
     expect([required.reason, required.httpStatus, required.code, required.retryAt]).toEqual(["refused", 409, "sessionTokenRequired", undefined]);
+    expect(await failureOf(await transport.send("/v1/items", { method: "GET" }))).toBe(required);
+    expect(enclave.opened).toHaveLength(2);
   });
 
   it("mints a new token on tokenExpired and keeps its channel", async () => {

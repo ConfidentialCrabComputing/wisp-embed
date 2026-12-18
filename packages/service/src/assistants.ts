@@ -37,17 +37,21 @@ interface AssistantRow {
 }
 
 const columns = "organization_id, assistant_id, document, knowledge_revision, created_at, updated_at";
+const joinedColumns = columns.split(", ").map((column) => `a.${column}`).join(", ");
 const inScope = "organization_id = $1 AND ($2::uuid[] IS NULL OR assistant_id = ANY($2::uuid[]))";
 
 /*
  * An Assistant document is sealed without realtimeDictation or
- * cancelOnDisconnect while it is off, so an image from before that setting,
- * whose schema is strict, still reads it; the schema reads a missing field
- * as off.
+ * cancelOnDisconnect while it is off, and without access while it is
+ * endUser, so an image from before that setting, whose schema is strict,
+ * still reads it; the schema reads a missing field as the default.
  */
 function sealAssistant(keyring: Keyring, organizationID: string, assistantID: string, payload: AssistantPayload): Buffer {
-  const { realtimeDictation, cancelOnDisconnect, ...rest } = payload.document;
+  const { realtimeDictation, cancelOnDisconnect, access, ...rest } = payload.document;
   const document: Partial<AssistantDocument> = rest;
+  if (access === "noBackend") {
+    document.access = access;
+  }
   if (realtimeDictation) {
     document.realtimeDictation = true;
   }
@@ -112,6 +116,41 @@ export async function readAssistant(db: Queryable, keyring: Keyring, scope: Scop
 }
 
 /*
+ * Reads an Assistant for a replacement. A row whose document no longer opens
+ * answers the updatedAt of that same row, so that a repair is written only
+ * over the version it found unreadable.
+ */
+export async function readReplaced(db: Queryable, keyring: Keyring, scope: Scope, assistantID: string): Promise<StoredAssistant | { unreadableAt: string } | undefined> {
+  const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE ${inScope} AND assistant_id = $3`, [scope.organizationID, scope.assistantIDs, assistantID]);
+  const [row] = rows;
+  if (!row) {
+    return undefined;
+  }
+  try {
+    return toAssistant(keyring, row);
+  } catch (error) {
+    if (error instanceof StoredDataIntegrityError) {
+      return { unreadableAt: row.updated_at.toISOString() };
+    }
+    throw error;
+  }
+}
+
+export interface PublicAssistant {
+  organizationID: string;
+  organizationApproved: boolean;
+  assistant: StoredAssistant;
+}
+
+export async function readPublicAssistant(db: Queryable, keyring: Keyring, assistantID: string): Promise<PublicAssistant | undefined> {
+  const { rows } = await db.query<AssistantRow & { approved: boolean }>(
+    `SELECT ${joinedColumns}, o.approved_at IS NOT NULL AS approved FROM assistants a JOIN organizations o USING (organization_id) WHERE a.assistant_id = $1`,
+    [assistantID],
+  );
+  return rows.map((row) => ({ organizationID: row.organization_id, organizationApproved: row.approved, assistant: toAssistant(keyring, row) }))[0];
+}
+
+/*
  * Replaces an Assistant's document. With ifUpdatedAt, the replacement is
  * written only while the stored updatedAt, to the millisecond as the API
  * gives it, is that value; otherwise the result is "changed" and nothing is
@@ -131,7 +170,8 @@ export async function replaceAssistant(db: Queryable, keyring: Keyring, scope: S
   if (replaced || ifUpdatedAt === undefined) {
     return replaced;
   }
-  if (await readAssistant(db, keyring, scope, assistantID)) {
+  const { rows: found } = await db.query(`SELECT 1 FROM assistants WHERE ${inScope} AND assistant_id = $3`, [scope.organizationID, scope.assistantIDs, assistantID]);
+  if (found.length > 0) {
     return "changed";
   }
   return undefined;

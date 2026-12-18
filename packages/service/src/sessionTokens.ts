@@ -21,6 +21,7 @@ const claimsSchema = z
     assistantID: z.uuid(),
     endUserID: z.string().min(1),
     usageGroupID: z.string().min(1).optional(),
+    browserKey: z.string().min(1).optional(),
     promptVariables: z.record(z.string(), z.string()),
     issuedAt: z.int(),
     expiresAt: z.int(),
@@ -33,7 +34,7 @@ export type Verification = { state: "valid" | "expired" | "stale"; claims: Sessi
 
 export function sealSessionToken(
   key: Buffer,
-  subject: Pick<SessionTokenClaims, "organizationID" | "assistantID" | "endUserID" | "usageGroupID" | "promptVariables">,
+  subject: Pick<SessionTokenClaims, "organizationID" | "assistantID" | "endUserID" | "usageGroupID" | "browserKey" | "promptVariables">,
   nowSeconds: number,
 ): { token: string; expiresAt: Date; expiresIn: number } {
   const claims: SessionTokenClaims = { ...subject, issuedAt: nowSeconds, expiresAt: nowSeconds + sessionTokenSeconds };

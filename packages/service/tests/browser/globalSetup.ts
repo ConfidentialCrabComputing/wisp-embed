@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { createServerClient } from "@usewisp/embed-server/serverClient";
 import type { TestProject } from "vitest/node";
 import { defaultChannelLimits } from "../../src/channelRoutes.js";
-import { createTestOrganization, testDocument } from "../helpers/api.js";
+import { createTestOrganization, publicDocument, testDocument } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
 import { serviceConfig, startTestService } from "../helpers/stack.js";
 import { markers } from "./markers.js";
@@ -111,6 +111,13 @@ export default async function setup(project: TestProject): Promise<() => Promise
     if (path === "/setup") {
       const prompt = { template: `${markers.prompt} for the {{plan}} plan.`, variables: ["plan"] };
       const created = await server.request({ method: "POST", path: "/v1/assistants", body: testDocument({ allowedOrigins: [body.origin], prompt }) });
+      if (!(created instanceof Response) || created.status !== 201) {
+        throw new Error("Creating the Assistant failed");
+      }
+      return { serviceURL, assistantID: ((await created.json()) as { assistantID: string }).assistantID };
+    }
+    if (path === "/setupPublic") {
+      const created = await server.request({ method: "POST", path: "/v1/assistants", body: publicDocument({ allowedOrigins: [body.origin], prompt: { template: markers.prompt, variables: [] } }) });
       if (!(created instanceof Response) || created.status !== 201) {
         throw new Error("Creating the Assistant failed");
       }

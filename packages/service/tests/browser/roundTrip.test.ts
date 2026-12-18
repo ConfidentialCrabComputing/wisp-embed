@@ -77,6 +77,24 @@ describe("the SDK in Chromium", () => {
     }
   });
 
+  it("runs a Turn from a page with only the service URL and the Assistant ID, through one handshake, with nothing readable on the wire", async () => {
+    const start = await recordedCount();
+    const { serviceURL, assistantID } = await backend<{ serviceURL: string; assistantID: string }>("/setupPublic", { origin: location.origin });
+    const client = createAssistantClient({ serviceURL, assistantID, verification: "off" });
+    const conversation = client.startConversation();
+    expect(await conversation.sendMessage(`${markers.message} hello`)).toEqual({ status: "completed", text: markers.reply });
+    expect((await client.listConversations()).conversations.map((listed) => listed.conversationID)).toEqual([conversation.conversationID]);
+    client.close();
+    const { exchanges } = await recordedSince(start);
+    const browser = exchanges.filter(fromChromium);
+    expect(browser.filter((exchange) => exchange.path === "/v1/handshake" && exchange.method === "POST")).toHaveLength(1);
+    expect([...new Set(browser.map((exchange) => exchange.requestHeaders.origin))]).toEqual([location.origin]);
+    const wire = JSON.stringify(exchanges);
+    for (const secret of [markers.message, markers.reply, markers.prompt, assistantID, conversation.conversationID, "x-wisp-browser-key", "wst_"]) {
+      expect(wire).not.toContain(secret);
+    }
+  });
+
   it("sends no cookie and no Referer to a service on the page's own origin, where a plain fetch sends both", async () => {
     ambientState();
     const start = await recordedCount();

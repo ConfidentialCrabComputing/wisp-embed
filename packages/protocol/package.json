@@ -35,7 +35,8 @@
     "./keyApproval": "./src/keyApproval.ts",
     "./onboarding": "./src/onboarding.ts",
     "./passkeys": "./src/passkeys.ts",
-    "./documentKind": "./src/documentKind.ts"
+    "./documentKind": "./src/documentKind.ts",
+    "./browserKey": "./src/browserKey.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -152,6 +153,10 @@
       "./documentKind": {
         "types": "./dist/documentKind.d.ts",
         "default": "./dist/documentKind.js"
+      },
+      "./browserKey": {
+        "types": "./dist/browserKey.d.ts",
+        "default": "./dist/browserKey.js"
       }
     },
     "typesVersions": {
@@ -227,6 +232,9 @@
         ],
         "documentKind": [
           "dist/documentKind.d.ts"
+        ],
+        "browserKey": [
+          "dist/browserKey.d.ts"
         ]
       }
     }

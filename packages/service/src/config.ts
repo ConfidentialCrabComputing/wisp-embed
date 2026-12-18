@@ -1,4 +1,6 @@
 import { defaultOrganizationRequestAttempts } from "./organizationRequests.js";
+import { defaultBrowserTokenIssuance } from "./issuanceGate.js";
+import type { BrowserTokenIssuance } from "./issuanceGate.js";
 import type { OrganizationRequestAttempts } from "./organizationRequests.js";
 import { fileURLToPath } from "node:url";
 import { toEd25519PublicKeyPem } from "@usewisp/attestation-schema";
@@ -123,6 +125,12 @@ const environmentSchema = z.object({
   HANDSHAKES_PER_SECOND: z.coerce.number().positive().default(defaultChannelLimits.handshakesPerSecond),
   HANDSHAKE_BURST: z.coerce.number().int().positive().default(defaultChannelLimits.handshakeBurst),
   MAX_PENDING_QUOTES: z.coerce.number().int().positive().default(defaultChannelLimits.maxPendingQuotes),
+  BROWSER_MINTS_PER_CHANNEL_PER_SECOND: z.coerce.number().positive().default(defaultBrowserTokenIssuance.perChannel.perSecond),
+  BROWSER_MINT_CHANNEL_BURST: z.coerce.number().int().positive().default(defaultBrowserTokenIssuance.perChannel.burst),
+  BROWSER_MINTS_PER_SECOND: z.coerce.number().positive().default(defaultBrowserTokenIssuance.global.perSecond),
+  BROWSER_MINT_BURST: z.coerce.number().int().positive().default(defaultBrowserTokenIssuance.global.burst),
+  BROWSER_MINTS_PER_ASSISTANT_PER_SECOND: z.coerce.number().positive().default(defaultBrowserTokenIssuance.perAssistant.perSecond),
+  BROWSER_MINT_ASSISTANT_BURST: z.coerce.number().int().positive().default(defaultBrowserTokenIssuance.perAssistant.burst),
   DSTACK_ENDPOINT: z.string().min(1).optional(),
   DSTACK_SIMULATOR_ENDPOINT: z.string().optional(),
   ROOT_KEY_SOURCE: z.enum(["env", "dstack"]).default("env"),
@@ -228,6 +236,7 @@ export interface ServiceConfig {
   realtimeTranscription: TranscriptionModel;
   memberAuth?: { issuer: string; jwksURL: string; audience: string; origins: ReadonlySet<string>; operatorOrganizationID?: string };
   organizationRequestAttempts: OrganizationRequestAttempts;
+  browserTokenIssuance: BrowserTokenIssuance;
   passkeys?: { rpID: string; origins: string[] };
   copilot?: { organizationID: string; assistantID: string };
 }
@@ -263,6 +272,11 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     turnMaxMs,
     retentionSweepMs: values.RETENTION_SWEEP_MS,
     organizationRequestAttempts: defaultOrganizationRequestAttempts,
+    browserTokenIssuance: {
+      perChannel: { perSecond: values.BROWSER_MINTS_PER_CHANNEL_PER_SECOND, burst: values.BROWSER_MINT_CHANNEL_BURST },
+      global: { perSecond: values.BROWSER_MINTS_PER_SECOND, burst: values.BROWSER_MINT_BURST },
+      perAssistant: { perSecond: values.BROWSER_MINTS_PER_ASSISTANT_PER_SECOND, burst: values.BROWSER_MINT_ASSISTANT_BURST },
+    },
     channelLimits: {
       maxChannels: values.MAX_CHANNELS,
       maxOpenResponses: values.MAX_OPEN_RESPONSES,

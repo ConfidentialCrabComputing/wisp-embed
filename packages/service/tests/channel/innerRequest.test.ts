@@ -11,6 +11,7 @@ import { startHarness } from "../helpers/channelHarness.js";
 import type { Harness } from "../helpers/channelHarness.js";
 import { exchange, openChannel } from "../helpers/fakeEnclave.js";
 import type { PostOptions, TestChannel } from "../helpers/fakeEnclave.js";
+import { defaultBrowserTokenIssuance } from "../../src/issuanceGate.js";
 
 const cataloguePath = fileURLToPath(new URL("../fixtures/catalogue.json", import.meta.url));
 
@@ -84,6 +85,7 @@ describe("the inner request", () => {
       sessionTokenKey: randomBytes(32),
       keyring: createKeyring(randomBytes(32)),
       enrollmentBindingKey: randomBytes(32),
+      browserTokenIssuance: defaultBrowserTokenIssuance,
       operatorToken: undefined,
       catalogue: loadCatalogue(cataloguePath),
       proxy: { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1000, authorization: "unused", cacheKeySecret: randomBytes(32), assertProxyAttested: () => undefined },

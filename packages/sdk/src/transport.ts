@@ -154,7 +154,7 @@ export function createTransport(options: TransportOptions): Transport & { close:
     keeper = createTokenKeeper(options.getSessionToken);
   } else if (options.assistantID !== undefined) {
     const browserKey = createBrowserKeyAccess(options.serviceURL, options.assistantID);
-    keeper = createTokenKeeper(() => mintBrowserToken(channel, browserKey, cleanupClosing.signal), "whenUsed");
+    keeper = createTokenKeeper(untilRetry(() => mintBrowserToken(channel, browserKey, cleanupClosing.signal)), "whenUsed");
     bindRequest = browserKey.bind("request");
   } else {
     throw new TypeError("createTransport needs getSessionToken, or an assistantID for a Browser Key");
@@ -304,7 +304,7 @@ function withoutToken(result: TokenResult): Failure {
   if (!(cause instanceof MintFailed) || isResponse(cause.answer)) {
     return { failure: "unauthenticated", cause };
   }
-  if (cause.answer.failure === "responseLost" || cause.answer.failure === "streamBroken") {
+  if (cause.answer.failure === "responseLost" || cause.answer.failure === "streamBroken" || cause.answer.failure === "requestRejected") {
     return { failure: "channelFailed" };
   }
   return cause.answer;
@@ -404,6 +404,30 @@ function withWatchedBody(answer: Response, completed: (status: ClientStatus) => 
  * mint's own answer, for the status feed, and for an answer of the service
  * the failure with its status, its code and, for a 429, its retry time.
  */
+/*
+ * Answers a mint refused with a retry time by the same refusal until that
+ * time, without sending a new mint, so that a busy service gets no mint from
+ * this client before it asked for one.
+ */
+function untilRetry(mint: () => Promise<SessionToken>): () => Promise<SessionToken> {
+  let refused: MintFailed | undefined;
+  return async () => {
+    const retryAt = refused?.failed?.retryAt;
+    if (refused && retryAt !== undefined && Date.now() < Date.parse(retryAt)) {
+      throw refused;
+    }
+    refused = undefined;
+    try {
+      return await mint();
+    } catch (error) {
+      if (error instanceof MintFailed) {
+        refused = error;
+      }
+      throw error;
+    }
+  };
+}
+
 async function mintBrowserToken(channel: Channel, browserKey: BrowserKeyAccess, signal: AbortSignal): Promise<SessionToken> {
   let answer = await channel.request(browserKey.mintRequest(signal));
   if (!isResponse(answer) && answer.failure === "requestRejected") {

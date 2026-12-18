@@ -38,16 +38,16 @@ export function channelOf(context: AppContext): Uint8Array | undefined {
 }
 
 /*
- * A token for an Assistant without a backend is a Browser Key's own, and is
- * honoured only on a request that proves that key for the channel it came
- * on and for this Assistant; any other Assistant takes no such token.
+ * A Browser Key's token is honoured only on a request that proves that key
+ * for the channel it came on and for the token's Assistant. The proof needs
+ * no database, so it is checked before the Assistant is read.
  */
-async function provesBrowserKey(context: AppContext, claims: SessionTokenClaims, assistant: StoredAssistant): Promise<boolean> {
-  if (assistant.document.access !== "noBackend") {
-    return claims.browserKey === undefined;
+async function provesBrowserKey(context: AppContext, claims: SessionTokenClaims): Promise<boolean> {
+  if (claims.browserKey === undefined) {
+    return true;
   }
   const channelID = channelOf(context);
-  if (claims.browserKey === undefined || !channelID) {
+  if (!channelID) {
     return false;
   }
   const proven = await verifyProof(context.req.header(browserKeyHeader), "request", channelID, claims.assistantID);
@@ -55,9 +55,11 @@ async function provesBrowserKey(context: AppContext, claims: SessionTokenClaims,
 }
 
 /*
- * Admits a browser request with a Session Token. The token is checked first,
- * without the database; only an authentic token for this path's Assistant
- * loads the Assistant, whose allowed origins then decide on the origin the
+ * Admits a browser request with a Session Token. The token, and the proof of
+ * a Browser Key's token, are checked first, without the database; only an
+ * authentic token for this path's Assistant loads the Assistant, which takes
+ * a Browser Key's token only in noBackend mode and any other token only in
+ * endUser mode, and whose allowed origins then decide on the origin the
  * channel passed in from the outer request. A token without a usage group is
  * answered tokenExpired once its Organization requires one, even if it was
  * minted before, so that the browser SDK asks the backend for a new token;
@@ -77,12 +79,16 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
       return http.fail(context, 401, tokenExpired);
     }
     const { claims } = verification;
+    if (!(await provesBrowserKey(context, claims))) {
+      return http.fail(context, 401, "unauthenticated");
+    }
     const found = await readPublicAssistant(dependencies.pool, dependencies.keyring, claims.assistantID);
     if (found?.organizationID !== claims.organizationID) {
       return http.fail(context, 404, "assistantNotFound");
     }
     const { assistant } = found;
-    if (!(await provesBrowserKey(context, claims, assistant))) {
+    const withBrowserKey = claims.browserKey !== undefined;
+    if (withBrowserKey !== (assistant.document.access === "noBackend")) {
       return http.fail(context, 401, "unauthenticated");
     }
     if (claims.browserKey !== undefined) {

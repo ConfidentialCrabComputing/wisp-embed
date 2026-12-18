@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { copilotEndUserID, copilotEndUserPurpose } from "../../src/copilotRoutes.js";
 import { deriveKey } from "../../src/rootKey.js";
 import { sessionTokenPurpose, verifySessionToken } from "../../src/sessionTokens.js";
-import { call, createTestAssistant, createTestOrganization, testDocument } from "../helpers/api.js";
+import { call, createTestAssistant, createTestOrganization, publicDocument, testDocument } from "../helpers/api.js";
 import type { TestAssistant, TestOrganization } from "../helpers/api.js";
 import { consoleOrigin, memberAuthConfig, startMemberIssuer } from "../helpers/memberTokens.js";
 import type { MemberIssuer } from "../helpers/memberTokens.js";
@@ -24,6 +24,7 @@ let second: TestOrganization;
 let service: Awaited<ReturnType<typeof startTestService>>;
 let unconfigured: Awaited<ReturnType<typeof startTestService>>;
 let missing: Awaited<ReturnType<typeof startTestService>>;
+let withoutBackend: Awaited<ReturnType<typeof startTestService>>;
 const logged: ServiceLogRecord[] = [];
 
 beforeAll(async () => {
@@ -37,6 +38,8 @@ beforeAll(async () => {
   });
   unconfigured = await startTestService(serviceConfig(wisp.fake, { memberAuth }));
   missing = await startTestService(serviceConfig(wisp.fake, { memberAuth, copilot: { ...settings, assistantID: randomUUID() } }));
+  const publicAssistant = await createTestAssistant(wisp.service.url, wisp.key, publicDocument({ name: "Public" }));
+  withoutBackend = await startTestService(serviceConfig(wisp.fake, { memberAuth, copilot: { ...settings, assistantID: publicAssistant.assistantID } }));
   member = await createTestOrganization(service.url, "Member", memberClerk);
   await linkTestConsole(service.url, member, memberClerk, ["user_member", "user_other"]);
   second = await createTestOrganization(service.url, "Second", secondClerk);
@@ -47,6 +50,7 @@ afterAll(async () => {
   await service.close();
   await unconfigured.close();
   await missing.close();
+  await withoutBackend.close();
   await wisp.close();
   await issuer.close();
 });
@@ -130,8 +134,8 @@ describe("the Copilot Session Token route", () => {
     }
   });
 
-  it("answers copilotUnavailable when no Copilot is configured or the configured one is gone", async () => {
-    for (const target of [unconfigured, missing]) {
+  it("answers copilotUnavailable when no Copilot is configured, the configured one is gone or it has no backend", async () => {
+    for (const target of [unconfigured, missing, withoutBackend]) {
       const answer = await mint(target.url);
       expect([answer.status, answer.body]).toEqual([404, { error: "copilotUnavailable" }]);
     }

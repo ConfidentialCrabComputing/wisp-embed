@@ -15,6 +15,7 @@ export const defaultBrowserTokenIssuance: BrowserTokenIssuance = { perChannel: {
 
 export interface IssuanceGate {
   admit: (key: string) => { retryAfter: string } | undefined;
+  refund: (key: string) => void;
 }
 
 const maxTrackedKeys = 10_000;
@@ -44,6 +45,12 @@ export function createIssuanceGate(limits: IssuanceLimits, now: () => number = (
       }
       bucket.tokens -= 1;
       return undefined;
+    },
+    refund: (key) => {
+      const bucket = buckets.get(key);
+      if (bucket) {
+        bucket.tokens = Math.min(limits.burst, bucket.tokens + 1);
+      }
     },
   };
 }

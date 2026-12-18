@@ -57,6 +57,9 @@ describe("parseConfig", () => {
       channelLimits: { maxChannels: 5, maxOpenResponses: 4, maxPendingUploads: 3, maxSmallPendingUploads: 7, handshakesPerSecond: 0.5, handshakeBurst: 3, maxPendingQuotes: 2 },
       dstackEndpoint: "/var/run/dstack.sock",
     });
+    const mints = { BROWSER_MINTS_PER_CHANNEL_PER_SECOND: "0.5", BROWSER_MINT_CHANNEL_BURST: "2", BROWSER_MINTS_PER_SECOND: "50", BROWSER_MINT_BURST: "60", BROWSER_MINTS_PER_ASSISTANT_PER_SECOND: "4", BROWSER_MINT_ASSISTANT_BURST: "300" };
+    expect(parseConfig({ ...environment, ...mints })).toMatchObject({ browserTokenIssuance: { perChannel: { perSecond: 0.5, burst: 2 }, global: { perSecond: 50, burst: 60 }, perAssistant: { perSecond: 4, burst: 300 } } });
+    expect(() => parseConfig({ ...environment, BROWSER_MINT_BURST: "0" })).toThrow();
     const operatorToken = "o".repeat(32);
     expect(parseConfig({ ...environment, OPERATOR_TOKEN: operatorToken })).toMatchObject({ operatorToken });
   });

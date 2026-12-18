@@ -98,24 +98,6 @@ describe("the Browser Key of a client", () => {
     expect(keepFirst).not.toHaveBeenCalled();
   });
 
-  it("serves the visit with the key it made when the store does not answer a keep", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const asked = signal();
-    let made: CryptoKeyPair | undefined;
-    const silent: BrowserKeyStore = {
-      read: async () => undefined,
-      keepFirst: (_slot, pair) => {
-        made = pair;
-        asked.reach();
-        return new Promise<CryptoKeyPair>(() => undefined);
-      },
-    };
-    const proven = provenKey(silent);
-    await asked.reached;
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(await proven).toBe(await keyOf(made ?? (await generateBrowserKey())));
-  });
-
   it("falls back to memory where reading IndexedDB throws, and reads it only for the default store", async () => {
     const denied = vi.fn(() => {
       throw new DOMException("access to the Indexed Database API is denied in this context", "SecurityError");

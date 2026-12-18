@@ -9,8 +9,8 @@ Test vectors: [`browser-key-vectors.json`](./browser-key-vectors.json), checked 
 - ECDSA on P-256 with SHA-256, generated with WebCrypto, the private key non-extractable (`extractable: false`).
 - The public key is the 65-byte uncompressed point `0x04 ‖ X ‖ Y`. A compressed point is refused.
 - A signature is the 64-byte IEEE P1363 `r ‖ s` that WebCrypto produces. DER is refused.
-- The SDK keeps the key pair, as `CryptoKey` objects, in the IndexedDB database `wisp-embed` of the page's origin, object store `browserKeys`, under the key `serviceOrigin ‖ " " ‖ lowercase(assistantID)`. A record is used only when its private key is a non-extractable ECDSA P-256 key for `sign` and its public key an extractable one for `verify`; another record counts as no key.
-- With no usable record, the SDK makes a key and keeps it in one readwrite transaction that reads the record again and writes only when it is still not usable, then uses the record that transaction leaves. A failure to open or read IndexedDB, or no answer within 5 seconds, gives a key for the visit that is never written; a page where IndexedDB cannot be read uses memory.
+- The SDK keeps the key pair, as `CryptoKey` objects, in the IndexedDB database `wisp-embed` of the page's origin, opened at its current version, object store `browserKeys` (created by an upgrade to the next version when missing), under the key `serviceOrigin ‖ " " ‖ lowercase(assistantID)`. A record is used only when its private key is a non-extractable ECDSA P-256 key for `sign` and its public key an extractable one for `verify`; another record counts as no key.
+- With no usable record, the SDK makes a key and keeps it in one readwrite transaction that reads the record again and writes only when it is still not usable, then uses the record that transaction leaves. A failure to open or read IndexedDB, or no answer to the read within 5 seconds, gives a key for the visit that is never written; a page where IndexedDB cannot be read uses memory.
 
 ## 2. Proof
 

@@ -34,8 +34,8 @@ function withinWait<T>(work: Promise<T>): Promise<T> {
  * has none, a new key is made and kept unless another tab kept one first,
  * whose key is then used. When the store fails, blocked or broken for now, a
  * new key serves this visit only and is never written, so a key stored
- * earlier stays for the next visit. A store that does not answer within
- * storeWaitMs counts as failed.
+ * earlier stays for the next visit. A read with no answer within
+ * storeWaitMs counts as failed, since opening IndexedDB can wait for ever.
  */
 async function storedKey(store: BrowserKeyStore, slot: string): Promise<CryptoKeyPair> {
   let stored: CryptoKeyPair | undefined;
@@ -49,7 +49,7 @@ async function storedKey(store: BrowserKeyStore, slot: string): Promise<CryptoKe
   }
   const made = await generateBrowserKey();
   try {
-    return await withinWait(store.keepFirst(slot, made));
+    return await store.keepFirst(slot, made);
   } catch {
     return made;
   }

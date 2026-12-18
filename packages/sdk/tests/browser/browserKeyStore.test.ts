@@ -125,4 +125,32 @@ describe("the IndexedDB key store", () => {
     const kept = await generateBrowserKey();
     expect(await later.keepFirst(another, kept)).toBe(kept);
   });
+
+  it("adds its object store to a database of the same name that lacks it", async () => {
+    await new Promise<void>((resolve, reject) => {
+      const deleting = indexedDB.deleteDatabase("wisp-embed");
+      deleting.onerror = () => reject(deleting.error);
+      deleting.onsuccess = () => {
+        const opening = indexedDB.open("wisp-embed", 3);
+        opening.onupgradeneeded = () => opening.result.createObjectStore("hostData");
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          opening.result.close();
+          resolve();
+        };
+      };
+    });
+    const slot = nextSlot();
+    const pair = await generateBrowserKey();
+    expect(await createIndexedDBKeyStore().keepFirst(slot, pair)).toBe(pair);
+    expect(await keyOf(await createIndexedDBKeyStore().read(slot))).toBe(await keyOf(pair));
+    const names = await new Promise<string[]>((resolve) => {
+      const opening = indexedDB.open("wisp-embed");
+      opening.onsuccess = () => {
+        resolve([String(opening.result.version), ...Array.from(opening.result.objectStoreNames)]);
+        opening.result.close();
+      };
+    });
+    expect(names).toEqual(["4", "browserKeys", "hostData"]);
+  });
 });

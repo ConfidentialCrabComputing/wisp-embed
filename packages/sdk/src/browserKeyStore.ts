@@ -44,12 +44,20 @@ function settled<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
-function openDatabase(): Promise<IDBDatabase> {
-  const request = indexedDB.open(databaseName);
+function openDatabase(version?: number): Promise<IDBDatabase> {
+  const request = indexedDB.open(databaseName, version);
   request.onupgradeneeded = () => {
-    request.result.createObjectStore(storeName);
+    if (!request.result.objectStoreNames.contains(storeName)) {
+      request.result.createObjectStore(storeName);
+    }
   };
-  return settled(request);
+  return settled(request).then((connection) => {
+    if (connection.objectStoreNames.contains(storeName)) {
+      return connection;
+    }
+    connection.close();
+    return openDatabase(connection.version + 1);
+  });
 }
 
 /*

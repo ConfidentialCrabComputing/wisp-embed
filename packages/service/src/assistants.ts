@@ -169,7 +169,8 @@ export async function replaceAssistant(db: Queryable, keyring: Keyring, scope: S
   if (replaced || ifUpdatedAt === undefined) {
     return replaced;
   }
-  if (await readAssistant(db, keyring, scope, assistantID)) {
+  const { rows: found } = await db.query(`SELECT 1 FROM assistants WHERE ${inScope} AND assistant_id = $3`, [scope.organizationID, scope.assistantIDs, assistantID]);
+  if (found.length > 0) {
     return "changed";
   }
   return undefined;

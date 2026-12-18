@@ -4,6 +4,7 @@ import type { ProofPurpose } from "@usewisp/embed-protocol/browserKey";
 import { fromB64u, toB64u } from "@usewisp/embed-protocol/channelBytes";
 import { tokenExpired } from "@usewisp/embed-protocol/sessionToken";
 import { RequestFailed, createTransport, failureOf, isResponse } from "../src/transport.js";
+import { createBrowserKeyAccess } from "../src/browserKeyAccess.js";
 import { channelError, echo, eventStream, fakeEnclave } from "./helpers/fakeEnclave.js";
 import type { FakeEnclave, TunnelScript } from "./helpers/fakeEnclave.js";
 
@@ -113,6 +114,15 @@ describe("a client without getSessionToken", () => {
     expect((await failureOf(answer)).reason).toBe("busy");
   });
 
+  it("shows a mint the service failed in the status feed, as any answer of the service", async () => {
+    const enclave = fakeEnclave();
+    enclave.tunnels.push(answering(503, { error: "internalError" }, { "retry-after": "7" }));
+    const transport = transportOn(enclave);
+    const failed = await failureOf(await transport.send("/v1/items", { method: "GET" }));
+    expect([failed.reason, failed.httpStatus]).toEqual(["refused", 503]);
+    expect(transport.statusFeed.get()).toMatchObject({ state: "unavailable", retryAt: expect.any(String) });
+  });
+
   it("answers a mint lost after it left as channelFailed, since the request itself never left", async () => {
     const enclave = fakeEnclave();
     enclave.tunnels.push(() => new Response("broken", { status: 200, headers: { "content-type": "text/event-stream" } }));
@@ -160,6 +170,19 @@ describe("a client without getSessionToken", () => {
     closers.push(transport.close);
     const failed = await failureOf(await transport.send("/v1/items", { method: "GET" }));
     expect([failed.reason, failed.cause]).toEqual(["unauthenticated", thrown]);
+  });
+
+  it("mints for a cleanup request sent while the client closes", async () => {
+    const enclave = fakeEnclave();
+    enclave.tunnels.push(minted());
+    const transport = transportOn(enclave);
+    const cleanup = transport.send("/v1/items", { method: "DELETE", cleanup: true });
+    transport.close();
+    expect(isResponse(await cleanup)).toBe(true);
+  });
+
+  it("refuses to bind to a channel ID that is not base64url", async () => {
+    await expect(createBrowserKeyAccess(serviceURL, assistantID).bind("request")("not base64url!")).rejects.toThrow("base64url");
   });
 
   it("needs a token source or an Assistant", () => {

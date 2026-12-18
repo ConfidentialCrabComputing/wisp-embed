@@ -40,7 +40,11 @@ export function createBrowserKeyAccess(serviceURL: string, assistantID: string):
         if (proofs.size >= keptProofs) {
           proofs.clear();
         }
-        const signing = visitKey(serviceURL, assistantID).then((pair) => signProof(pair, purpose, fromB64u(channelID) ?? new Uint8Array(0), assistantID));
+        const channel = fromB64u(channelID);
+        if (!channel) {
+          throw new Error("The channel ID is not base64url");
+        }
+        const signing = visitKey(serviceURL, assistantID).then((pair) => signProof(pair, purpose, channel, assistantID));
         void signing.catch(() => {
           if (proofs.get(slot) === signing) {
             proofs.delete(slot);

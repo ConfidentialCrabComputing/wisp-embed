@@ -28,9 +28,19 @@ export type Failure = ChannelFailure | { failure: "unauthenticated"; cause?: unk
 export type Answer = Response | Failure;
 
 class MintFailed extends Error {
-  constructor(readonly outcome: RequestFailed | ChannelFailure) {
+  constructor(
+    readonly answer: Response | ChannelFailure,
+    readonly failed?: RequestFailed,
+  ) {
     super("The Browser Key's Session Token was not minted");
   }
+}
+
+function observedAnswer(answer: Answer): Answer {
+  if (!isResponse(answer) && answer.failure === "unauthenticated" && answer.cause instanceof MintFailed) {
+    return answer.cause.answer;
+  }
+  return answer;
 }
 
 export function anySignal(...signals: (AbortSignal | undefined)[]): AbortSignal {
@@ -144,7 +154,7 @@ export function createTransport(options: TransportOptions): Transport & { close:
     keeper = createTokenKeeper(options.getSessionToken);
   } else if (options.assistantID !== undefined) {
     const browserKey = createBrowserKeyAccess(options.serviceURL, options.assistantID);
-    keeper = createTokenKeeper(() => mintBrowserToken(channel, browserKey, closing.signal), "whenUsed");
+    keeper = createTokenKeeper(() => mintBrowserToken(channel, browserKey, cleanupClosing.signal), "whenUsed");
     bindRequest = browserKey.bind("request");
   } else {
     throw new TypeError("createTransport needs getSessionToken, or an assistantID for a Browser Key");
@@ -271,7 +281,7 @@ export function createTransport(options: TransportOptions): Transport & { close:
       const token = statusFeed.begin();
       const answer = await tracked(init, unobserved.send(path, init));
       if (!isResponse(answer) || !answer.ok || !answer.body) {
-        statusFeed.observe(token, answerStatus(answer, Date.now()));
+        statusFeed.observe(token, answerStatus(observedAnswer(answer), Date.now()));
         return answer;
       }
       return withWatchedBody(answer, (completed) => statusFeed.observe(token, completed));
@@ -291,13 +301,13 @@ function withoutToken(result: TokenResult): Failure {
     return { failure: "unauthenticated" };
   }
   const { cause } = result;
-  if (!(cause instanceof MintFailed) || cause.outcome instanceof RequestFailed) {
+  if (!(cause instanceof MintFailed) || isResponse(cause.answer)) {
     return { failure: "unauthenticated", cause };
   }
-  if (cause.outcome.failure === "responseLost" || cause.outcome.failure === "streamBroken") {
+  if (cause.answer.failure === "responseLost" || cause.answer.failure === "streamBroken") {
     return { failure: "channelFailed" };
   }
-  return cause.outcome;
+  return cause.answer;
 }
 
 function causeOf(failure: Failure): unknown {
@@ -317,8 +327,8 @@ function retryTime(failure: Failure): string | undefined {
 export async function failureOf(answer: Answer): Promise<RequestFailed> {
   if (!isResponse(answer)) {
     const cause = causeOf(answer);
-    if (cause instanceof MintFailed && cause.outcome instanceof RequestFailed) {
-      return cause.outcome;
+    if (cause instanceof MintFailed && cause.failed) {
+      return cause.failed;
     }
     return new RequestFailed(answer.failure, undefined, undefined, retryTime(answer), cause);
   }
@@ -390,9 +400,9 @@ function withWatchedBody(answer: Response, completed: (status: ClientStatus) => 
 /*
  * Mints a Browser Key's Session Token through the channel, before any token
  * exists. A mint the channel rejected unread is sent once more, since
- * minting twice is harmless. Every failure is a MintFailed: a channel
- * failure as it is, a refusal with its status, its code and, for a 429, its
- * retry time.
+ * minting twice is harmless. Every failure is a MintFailed that keeps the
+ * mint's own answer, for the status feed, and for an answer of the service
+ * the failure with its status, its code and, for a 429, its retry time.
  */
 async function mintBrowserToken(channel: Channel, browserKey: BrowserKeyAccess, signal: AbortSignal): Promise<SessionToken> {
   let answer = await channel.request(browserKey.mintRequest(signal));
@@ -403,9 +413,10 @@ async function mintBrowserToken(channel: Channel, browserKey: BrowserKeyAccess, 
     throw new MintFailed(answer);
   }
   if (answer.status === 201) {
-    return parsed(answer, sessionTokenSchema).catch((error: unknown) => {
+    const created = answer;
+    return parsed(created, sessionTokenSchema).catch((error: unknown) => {
       if (error instanceof RequestFailed) {
-        throw new MintFailed(error);
+        throw new MintFailed(created, error);
       }
       throw error;
     });
@@ -416,7 +427,7 @@ async function mintBrowserToken(channel: Channel, browserKey: BrowserKeyAccess, 
     retryAt = retryAtFrom(answer.headers.get("retry-after"), Date.now());
   }
   if (retryAt === undefined) {
-    throw new MintFailed(failed);
+    throw new MintFailed(answer, failed);
   }
-  throw new MintFailed(new RequestFailed("refused", 429, failed.code, new Date(retryAt).toISOString()));
+  throw new MintFailed(answer, new RequestFailed("refused", 429, failed.code, new Date(retryAt).toISOString()));
 }

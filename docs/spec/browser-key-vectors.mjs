@@ -83,6 +83,18 @@ async function build(previous) {
   const sig = Buffer.from(proofs.request.signature, "hex");
   const compressed = cat(Uint8Array.of(0x02 + (pub[64] & 1)), pub.slice(1, 33));
   const derSignature = toDer(sig);
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const lastIndex = alphabet.indexOf(encodedSignature.at(-1));
+  const fullLength = [
+    { note: "a 65-byte key that starts with 0x02", header: `${b64u(cat(Uint8Array.of(0x02), pub.slice(1)))}.${encodedSignature}` },
+    { note: "a key off the curve", header: `${b64u(cat(pub.slice(0, 64), Uint8Array.of(pub[64] ^ 1)))}.${encodedSignature}` },
+    { note: "the dot one place early", header: `${encodedKey.slice(0, 86)}.${encodedKey.slice(86)}${encodedSignature}` },
+    { note: "a third part, at the length of a proof", header: `${encodedKey}.${encodedSignature.slice(0, 84)}.x` },
+    { note: "a signature whose last character is not canonical", header: `${encodedKey}.${encodedSignature.slice(0, -1)}${alphabet[lastIndex | 1]}` },
+  ];
+  for (const vector of fullLength) {
+    assert.equal(vector.header.length, 174, vector.note);
+  }
   assert.ok(nodeCrypto.verify("sha256", Buffer.from(proofs.request.message, "hex"), { key: nodeCrypto.createPublicKey({ key: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }, format: "jwk" }), dsaEncoding: "der" }, derSignature));
   const endUserID = await deriveEndUserID(organizationID, assistantID, pub);
   assert.equal(endUserID, "bk_" + nodeCrypto.createHash("sha256").update(lengthPrefixed(endUserLabel, utf8(organizationID), utf8(assistantID), pub)).digest("base64url"));
@@ -101,6 +113,7 @@ async function build(previous) {
       { note: "a third part", purpose: "request", channelID: hex(channelID), assistantID: assistantID, header: `${header}.x` },
       { note: "padded base64", purpose: "request", channelID: hex(channelID), assistantID: assistantID, header: `${encodedKey}=.${encodedSignature}` },
       { note: "a channel id of 15 bytes", purpose: "request", channelID: hex(channelID.slice(0, 15)), assistantID: assistantID, header },
+      ...fullLength.map((vector) => ({ note: vector.note, purpose: "request", channelID: hex(channelID), assistantID: assistantID, header: vector.header })),
     ],
   };
 }

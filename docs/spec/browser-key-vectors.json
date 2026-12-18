@@ -82,6 +82,41 @@
       "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdce",
       "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
       "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    },
+    {
+      "note": "a 65-byte key that starts with 0x02",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "AiYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    },
+    {
+      "note": "a key off the curve",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvcg.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    },
+    {
+      "note": "the dot one place early",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvc.kduUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    },
+    {
+      "note": "a third part, at the length of a proof",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TI.x"
+    },
+    {
+      "note": "a signature whose last character is not canonical",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIR"
     }
   ]
 }

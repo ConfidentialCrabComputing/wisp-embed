@@ -37,7 +37,7 @@ class MintFailed extends Error {
 }
 
 function observedAnswer(answer: Answer): Answer {
-  if (!isResponse(answer) && answer.failure === "unauthenticated" && answer.cause instanceof MintFailed) {
+  if (!isResponse(answer) && answer.failure === "unauthenticated" && answer.cause instanceof MintFailed && !(isResponse(answer.cause.answer) && answer.cause.answer.ok)) {
     return answer.cause.answer;
   }
   return answer;

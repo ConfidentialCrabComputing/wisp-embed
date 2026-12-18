@@ -31,12 +31,15 @@ export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: H
       return request;
     }
     const assistantID = parseUUID(context.req.param("assistantID"));
+    if (!assistantID) {
+      return http.fail(context, 404, "assistantNotFound");
+    }
     const channelID = channelOf(context);
     let proven: Uint8Array | undefined;
-    if (assistantID && channelID) {
+    if (channelID) {
       proven = await verifyProof(context.req.header(browserKeyHeader), "sessionToken", channelID, assistantID);
     }
-    if (!assistantID || !proven) {
+    if (!proven) {
       return http.fail(context, 401, "unauthenticated");
     }
     const found = await readPublicAssistant(dependencies.pool, dependencies.keyring, assistantID);

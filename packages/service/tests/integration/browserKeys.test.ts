@@ -188,6 +188,7 @@ describe("the public Session Token route", () => {
     expect(await mint(channel, pair, assistant.assistantID, { assistantID: second.assistantID })).toMatchObject(unauthenticated);
     expect(await mint(channel, pair, assistant.assistantID, { purpose: "request" })).toMatchObject(unauthenticated);
     expect(await sealed(channel, "POST", browserSessionTokenPath(assistant.assistantID), { "content-type": "application/json" }, "{}")).toMatchObject(unauthenticated);
+    expect(await mint(channel, pair, "not-a-uuid")).toMatchObject({ status: 404, body: { error: "assistantNotFound" } });
     expect(await mint(channel, pair, assistant.assistantID)).toMatchObject({ status: 201, body: { token: expect.stringMatching(/^wst_/), expiresIn: 900 } });
   });
 

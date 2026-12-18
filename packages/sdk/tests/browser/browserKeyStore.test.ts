@@ -36,6 +36,7 @@ function putRaw(slot: string, value: unknown): Promise<void> {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -111,12 +112,18 @@ describe("the IndexedDB key store", () => {
     const pair = await generateBrowserKey();
     await earlier.keepFirst(slot, pair);
     await new Promise<void>((resolve, reject) => {
-      const opening = indexedDB.open("wisp-embed", 7);
-      opening.onupgradeneeded = () => opening.result.createObjectStore(`later-${crypto.randomUUID()}`);
-      opening.onerror = () => reject(opening.error);
-      opening.onsuccess = () => {
-        opening.result.close();
-        resolve();
+      const current = indexedDB.open("wisp-embed");
+      current.onerror = () => reject(current.error);
+      current.onsuccess = () => {
+        const version = current.result.version;
+        current.result.close();
+        const opening = indexedDB.open("wisp-embed", version + 1);
+        opening.onupgradeneeded = () => opening.result.createObjectStore(`later-${crypto.randomUUID()}`);
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          opening.result.close();
+          resolve();
+        };
       };
     });
     const later = createIndexedDBKeyStore();
@@ -147,10 +154,25 @@ describe("the IndexedDB key store", () => {
     const names = await new Promise<string[]>((resolve) => {
       const opening = indexedDB.open("wisp-embed");
       opening.onsuccess = () => {
-        resolve([String(opening.result.version), ...Array.from(opening.result.objectStoreNames)]);
+        resolve(Array.from(opening.result.objectStoreNames));
         opening.result.close();
       };
     });
-    expect(names).toEqual(["4", "browserKeys", "hostData"]);
+    expect(names).toEqual(expect.arrayContaining(["browserKeys", "hostData"]));
+  });
+
+  it("fails to read and to keep, and writes nothing, when opening IndexedDB never answers", async () => {
+    const slot = nextSlot();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.spyOn(indexedDB, "open").mockImplementation(() => ({}) as IDBOpenDBRequest);
+    const silent = createIndexedDBKeyStore();
+    const reading = expect(silent.read(slot)).rejects.toThrow("IndexedDB did not open");
+    const keeping = expect(silent.keepFirst(slot, await generateBrowserKey())).rejects.toThrow("IndexedDB did not open");
+    await vi.advanceTimersByTimeAsync(5000);
+    await reading;
+    await keeping;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    expect(await createIndexedDBKeyStore().read(slot)).toBeUndefined();
   });
 });

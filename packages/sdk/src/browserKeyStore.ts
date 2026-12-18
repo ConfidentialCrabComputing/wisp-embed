@@ -5,6 +5,7 @@ export interface BrowserKeyStore {
 
 const databaseName = "wisp-embed";
 const storeName = "browserKeys";
+const openWaitMs = 5000;
 
 export function createMemoryKeyStore(): BrowserKeyStore {
   const pairs = new Map<string, CryptoKeyPair>();
@@ -60,13 +61,22 @@ function openDatabase(version?: number): Promise<IDBDatabase> {
   });
 }
 
+function withinWait<T>(work: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("IndexedDB did not open")), openWaitMs);
+    void work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
 /*
  * The Browser Keys of this page's origin, in IndexedDB, which keeps a
  * non-extractable CryptoKey as it is. keepFirst reads and writes in one
  * readwrite transaction; such transactions on one store run one at a time
  * across the tabs of an origin, so tabs that race on a first visit all keep
  * the first key stored. A record that is not a usable key is replaced; a
- * usable one never is.
+ * usable one never is. Opening IndexedDB can wait for ever, so a call whose
+ * open has no answer within openWaitMs fails before any transaction starts;
+ * a transaction on an open database always ends.
  */
 export function createIndexedDBKeyStore(): BrowserKeyStore {
   let database: Promise<IDBDatabase> | undefined;
@@ -89,11 +99,11 @@ export function createIndexedDBKeyStore(): BrowserKeyStore {
   };
   return {
     read: async (slot) => {
-      const transaction = (await opened()).transaction(storeName, "readonly");
+      const transaction = (await withinWait(opened())).transaction(storeName, "readonly");
       return usablePair(await settled(transaction.objectStore(storeName).get(slot)));
     },
     keepFirst: async (slot, pair) => {
-      const transaction = (await opened()).transaction(storeName, "readwrite");
+      const transaction = (await withinWait(opened())).transaction(storeName, "readwrite");
       const completed = new Promise<void>((resolve, reject) => {
         transaction.oncomplete = () => resolve();
         transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB transaction aborted"));

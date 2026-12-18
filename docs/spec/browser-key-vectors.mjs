@@ -23,7 +23,7 @@ const signing = { name: "ECDSA", hash: "SHA-256" };
 const curve = { name: "ECDSA", namedCurve: "P-256" };
 
 const proofMessage = (purpose, channelID, assistantID) => lengthPrefixed(proofLabel, utf8(purpose), channelID, utf8(assistantID.toLowerCase()));
-const endUserID = async (organizationID, assistantID, publicKey) =>
+const deriveEndUserID = async (organizationID, assistantID, publicKey) =>
   "bk_" + b64u(new Uint8Array(await subtle.digest("SHA-256", lengthPrefixed(endUserLabel, utf8(organizationID.toLowerCase()), utf8(assistantID.toLowerCase()), publicKey))));
 
 function keyFromScalar(scalar) {
@@ -84,13 +84,13 @@ async function build(previous) {
   const compressed = cat(Uint8Array.of(0x02 + (pub[64] & 1)), pub.slice(1, 33));
   const derSignature = toDer(sig);
   assert.ok(nodeCrypto.verify("sha256", Buffer.from(proofs.request.message, "hex"), { key: nodeCrypto.createPublicKey({ key: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }, format: "jwk" }), dsaEncoding: "der" }, derSignature));
-  const user = await endUserID(organizationID, assistantID, pub);
-  assert.equal(user, "bk_" + nodeCrypto.createHash("sha256").update(lengthPrefixed(endUserLabel, utf8(organizationID), utf8(assistantID), pub)).digest("base64url"));
+  const endUserID = await deriveEndUserID(organizationID, assistantID, pub);
+  assert.equal(endUserID, "bk_" + nodeCrypto.createHash("sha256").update(lengthPrefixed(endUserLabel, utf8(organizationID), utf8(assistantID), pub)).digest("base64url"));
   return {
     inputs: { privateScalar: hex(scalar), channelID: hex(channelID), assistantID: assistantID, organizationID: organizationID },
     publicKey: hex(pub),
     proofs,
-    endUserID: user,
+    endUserID,
     rejected: [
       { note: "a request proof checked as a sessionToken proof", purpose: "sessionToken", channelID: hex(channelID), assistantID: assistantID, header },
       { note: "the proof checked on another channel", purpose: "request", channelID: hex(otherChannelID), assistantID: assistantID, header },

@@ -10,6 +10,8 @@ const endUserPrefix = "bk_";
 
 export type ProofPurpose = "sessionToken" | "request";
 
+const proofHeaderLength = Math.ceil((publicKeyBytes * 4) / 3) + 1 + Math.ceil((signatureBytes * 4) / 3);
+
 const curve = { name: "ECDSA", namedCurve: "P-256" } as const;
 const algorithm = { name: "ECDSA", hash: "SHA-256" } as const;
 
@@ -52,12 +54,16 @@ async function importVerifier(raw: Bytes): Promise<CryptoKey | undefined> {
 /*
  * Checks a Browser Key proof as the header carries it: the 65-byte
  * uncompressed public key and the 64-byte IEEE P1363 signature, each in
- * base64url, joined by a dot. It answers the public key when the signature
+ * base64url, joined by a dot, 174 characters in all, checked before anything
+ * is split or decoded. It answers the public key when the signature
  * covers this purpose, channel and Assistant, and undefined for anything
  * else.
  */
 export async function verifyProof(header: string | undefined, purpose: ProofPurpose, channelID: Uint8Array, assistantID: string): Promise<Bytes | undefined> {
-  const [encodedKey = "", encodedSignature = "", ...rest] = (header ?? "").split(".");
+  if (header?.length !== proofHeaderLength) {
+    return undefined;
+  }
+  const [encodedKey = "", encodedSignature = "", ...rest] = header.split(".", 3);
   const raw = fromB64u(encodedKey);
   const signature = fromB64u(encodedSignature);
   if (rest.length > 0 || channelID.length !== channelIDBytes || !raw || signature?.length !== signatureBytes) {

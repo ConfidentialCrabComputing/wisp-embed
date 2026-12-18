@@ -45,7 +45,7 @@ function settled<T>(request: IDBRequest<T>): Promise<T> {
 }
 
 function openDatabase(): Promise<IDBDatabase> {
-  const request = indexedDB.open(databaseName, 1);
+  const request = indexedDB.open(databaseName);
   request.onupgradeneeded = () => {
     request.result.createObjectStore(storeName);
   };
@@ -107,8 +107,16 @@ export function createIndexedDBKeyStore(): BrowserKeyStore {
   };
 }
 
+function hasIndexedDB(): boolean {
+  try {
+    return typeof indexedDB !== "undefined";
+  } catch {
+    return false;
+  }
+}
+
 export function defaultKeyStore(): BrowserKeyStore {
-  if (typeof indexedDB === "undefined") {
+  if (!hasIndexedDB()) {
     return createMemoryKeyStore();
   }
   return createIndexedDBKeyStore();

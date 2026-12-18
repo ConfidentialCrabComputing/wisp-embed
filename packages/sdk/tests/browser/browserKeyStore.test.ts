@@ -20,7 +20,7 @@ async function keyOf(pair: CryptoKeyPair | undefined): Promise<string | undefine
 
 function putRaw(slot: string, value: unknown): Promise<void> {
   return new Promise((resolve, reject) => {
-    const opening = indexedDB.open("wisp-embed", 1);
+    const opening = indexedDB.open("wisp-embed");
     opening.onupgradeneeded = () => opening.result.createObjectStore("browserKeys");
     opening.onerror = () => reject(opening.error);
     opening.onsuccess = () => {
@@ -103,5 +103,26 @@ describe("the IndexedDB key store", () => {
     await expect(store.keepFirst(slot, await generateBrowserKey())).rejects.toThrow("busy");
     const pair = await generateBrowserKey();
     expect(await store.keepFirst(slot, pair)).toBe(pair);
+  });
+
+  it("keeps working when the database of the origin is at a later version", async () => {
+    const slot = nextSlot();
+    const earlier = createIndexedDBKeyStore();
+    const pair = await generateBrowserKey();
+    await earlier.keepFirst(slot, pair);
+    await new Promise<void>((resolve, reject) => {
+      const opening = indexedDB.open("wisp-embed", 7);
+      opening.onupgradeneeded = () => opening.result.createObjectStore(`later-${crypto.randomUUID()}`);
+      opening.onerror = () => reject(opening.error);
+      opening.onsuccess = () => {
+        opening.result.close();
+        resolve();
+      };
+    });
+    const later = createIndexedDBKeyStore();
+    expect(await keyOf(await later.read(slot))).toBe(await keyOf(pair));
+    const another = nextSlot();
+    const kept = await generateBrowserKey();
+    expect(await later.keepFirst(another, kept)).toBe(kept);
   });
 });

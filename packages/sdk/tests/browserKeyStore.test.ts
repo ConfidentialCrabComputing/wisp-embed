@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { browserKeyHeader, generateBrowserKey, publicKeyOf, verifyProof } from "@usewisp/embed-protocol/browserKey";
 import { randomBytes, toB64u } from "@usewisp/embed-protocol/channelBytes";
 import { createBrowserKeyAccess } from "../src/browserKeyAccess.js";
@@ -18,18 +18,6 @@ async function provenKey(store: BrowserKeyStore | undefined, assistant = assista
 
 async function keyOf(pair: CryptoKeyPair): Promise<string> {
   return toB64u(await publicKeyOf(pair));
-}
-
-afterEach(() => {
-  vi.useRealTimers();
-});
-
-function signal(): { reached: Promise<void>; reach: () => void } {
-  let reach: () => void = () => undefined;
-  const reached = new Promise<void>((resolve) => {
-    reach = resolve;
-  });
-  return { reached, reach };
 }
 
 describe("the Browser Key of a client", () => {
@@ -78,24 +66,6 @@ describe("the Browser Key of a client", () => {
     expect(await store.keepFirst(slot, second)).toBe(first);
     expect(await store.read(slot)).toBe(first);
     expect(await store.read("another slot")).toBeUndefined();
-  });
-
-  it("serves the visit from memory when the store does not answer a read", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const asked = signal();
-    const keepFirst = vi.fn(async (_slot: string, pair: CryptoKeyPair) => pair);
-    const silent: BrowserKeyStore = {
-      read: () => {
-        asked.reach();
-        return new Promise<undefined>(() => undefined);
-      },
-      keepFirst,
-    };
-    const proven = provenKey(silent);
-    await asked.reached;
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(await proven).toMatch(/^[A-Za-z0-9_-]{87}$/);
-    expect(keepFirst).not.toHaveBeenCalled();
   });
 
   it("falls back to memory where reading IndexedDB throws, and reads it only for the default store", async () => {

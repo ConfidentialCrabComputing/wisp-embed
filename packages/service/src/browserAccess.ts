@@ -1,8 +1,9 @@
 import { browserKeyHeader, verifyProof } from "@usewisp/embed-protocol/browserKey";
 import { fromB64u, toB64u } from "@usewisp/embed-protocol/channelBytes";
+import { channelIDBytes } from "@usewisp/embed-protocol/channelConstants";
 import { tokenExpired } from "@usewisp/embed-protocol/sessionToken";
 import type { MiddlewareHandler } from "hono";
-import { readAssistant } from "./assistants.js";
+import { readPublicAssistant } from "./assistants.js";
 import type { StoredAssistant } from "./assistants.js";
 import type { Queryable } from "./database.js";
 import { parseUUID } from "./fieldSchemas.js";
@@ -29,7 +30,11 @@ function bearerToken(context: AppContext): string {
 }
 
 export function channelOf(context: AppContext): Uint8Array | undefined {
-  return fromB64u(context.env?.channelID ?? "");
+  const channelID = fromB64u(context.env?.channelID ?? "");
+  if (channelID?.length !== channelIDBytes) {
+    return undefined;
+  }
+  return channelID;
 }
 
 /*
@@ -56,8 +61,11 @@ async function provesBrowserKey(context: AppContext, claims: SessionTokenClaims,
  * channel passed in from the outer request. A token without a usage group is
  * answered tokenExpired once its Organization requires one, even if it was
  * minted before, so that the browser SDK asks the backend for a new token;
- * a Browser Key's token carries none and needs none, and is answered
- * publicAccessOff once the Assistant's public access is off.
+ * a Browser Key's token carries none and needs none. The same read gives the
+ * Organization's approval: a Browser Key's token is answered
+ * organizationPendingApproval once the Organization is not approved, and
+ * publicAccessOff once the Assistant's public access is off. A backend's
+ * token does not depend on the approval, and a Turn already admitted runs on.
  */
 export function requireSessionToken(http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring }): MiddlewareHandler<Environment> {
   return async (context, next) => {
@@ -69,15 +77,21 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
       return http.fail(context, 401, tokenExpired);
     }
     const { claims } = verification;
-    const assistant = await readAssistant(dependencies.pool, dependencies.keyring, { organizationID: claims.organizationID, assistantIDs: null }, claims.assistantID);
-    if (!assistant) {
+    const found = await readPublicAssistant(dependencies.pool, dependencies.keyring, claims.assistantID);
+    if (found?.organizationID !== claims.organizationID) {
       return http.fail(context, 404, "assistantNotFound");
     }
+    const { assistant } = found;
     if (!(await provesBrowserKey(context, claims, assistant))) {
       return http.fail(context, 401, "unauthenticated");
     }
-    if (claims.browserKey !== undefined && assistant.document.publicAccess !== true) {
-      return http.fail(context, 403, "publicAccessOff");
+    if (claims.browserKey !== undefined) {
+      if (!found.organizationApproved) {
+        return http.fail(context, 403, "organizationPendingApproval");
+      }
+      if (assistant.document.publicAccess !== true) {
+        return http.fail(context, 403, "publicAccessOff");
+      }
     }
     const origin = context.req.header("origin");
     if (origin !== undefined && !assistant.document.allowedOrigins.includes(origin)) {

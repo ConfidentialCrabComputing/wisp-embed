@@ -5,10 +5,10 @@ import { z } from "zod";
 import { readPublicAssistant } from "./assistants.js";
 import type { Queryable } from "./database.js";
 import { parseUUID } from "./fieldSchemas.js";
-import type { Environment, Http } from "./http.js";
+import type { AppContext, Environment, Http } from "./http.js";
 import { channelOf } from "./browserAccess.js";
 import { createIssuanceGate } from "./issuanceGate.js";
-import type { IssuanceLimits } from "./issuanceGate.js";
+import type { BrowserTokenIssuance, IssuanceGate } from "./issuanceGate.js";
 import type { Keyring } from "./rootKey.js";
 import { sealSessionToken } from "./sessionTokens.js";
 
@@ -20,11 +20,23 @@ const bodyBytes = 1024;
  * any credential, for an Assistant without a backend. The request proves the
  * key for this channel, this Assistant and the sessionToken purpose; the
  * End User ID is derived from the key, so the caller names no identity,
- * Prompt Variable or usage group. Each Assistant issues from its own token
- * bucket, renewals included.
+ * Prompt Variable or usage group. A bucket per channel and one for the whole
+ * route refuse a request before its proof is verified or the database read;
+ * each Assistant then issues from its own bucket, renewals included.
  */
-export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring; browserTokenIssuance: IssuanceLimits }): void {
-  const gate = createIssuanceGate(dependencies.browserTokenIssuance);
+export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring; browserTokenIssuance: BrowserTokenIssuance }): void {
+  const limits = dependencies.browserTokenIssuance;
+  const perChannel = createIssuanceGate(limits.perChannel);
+  const allChannels = createIssuanceGate(limits.global);
+  const perAssistant = createIssuanceGate(limits.perAssistant);
+  const busy = (context: AppContext, gate: IssuanceGate, key: string) => {
+    const refusal = gate.admit(key);
+    if (!refusal) {
+      return undefined;
+    }
+    context.header("retry-after", refusal.retryAfter);
+    return http.fail(context, 429, "sessionTokensBusy");
+  };
   app.post(route, http.limitBody(bodyBytes), async (context) => {
     const request = await http.readBody(context, z.strictObject({}));
     if (request instanceof Response) {
@@ -35,10 +47,14 @@ export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: H
       return http.fail(context, 404, "assistantNotFound");
     }
     const channelID = channelOf(context);
-    let proven: Uint8Array | undefined;
-    if (channelID) {
-      proven = await verifyProof(context.req.header(browserKeyHeader), "sessionToken", channelID, assistantID);
+    if (!channelID) {
+      return http.fail(context, 401, "unauthenticated");
     }
+    const early = busy(context, perChannel, toB64u(channelID)) ?? busy(context, allChannels, "route");
+    if (early) {
+      return early;
+    }
+    const proven = await verifyProof(context.req.header(browserKeyHeader), "sessionToken", channelID, assistantID);
     if (!proven) {
       return http.fail(context, 401, "unauthenticated");
     }
@@ -60,10 +76,9 @@ export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: H
     if (origin !== undefined && !document.allowedOrigins.includes(origin)) {
       return http.fail(context, 403, "originNotAllowed");
     }
-    const refusal = gate.admit(assistantID);
-    if (refusal) {
-      context.header("retry-after", refusal.retryAfter);
-      return http.fail(context, 429, "sessionTokensBusy");
+    const refused = busy(context, perAssistant, assistantID);
+    if (refused) {
+      return refused;
     }
     const endUserID = await browserEndUserID(found.organizationID, assistantID, proven);
     const subject = { organizationID: found.organizationID, assistantID, endUserID, browserKey: toB64u(proven), promptVariables: {} };

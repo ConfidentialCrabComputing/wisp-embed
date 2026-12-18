@@ -37,6 +37,7 @@ interface AssistantRow {
 }
 
 const columns = "organization_id, assistant_id, document, knowledge_revision, created_at, updated_at";
+const joinedColumns = columns.split(", ").map((column) => `a.${column}`).join(", ");
 const inScope = "organization_id = $1 AND ($2::uuid[] IS NULL OR assistant_id = ANY($2::uuid[]))";
 
 /*
@@ -143,7 +144,7 @@ export interface PublicAssistant {
 
 export async function readPublicAssistant(db: Queryable, keyring: Keyring, assistantID: string): Promise<PublicAssistant | undefined> {
   const { rows } = await db.query<AssistantRow & { approved: boolean }>(
-    "SELECT a.organization_id, a.assistant_id, a.document, a.knowledge_revision, a.created_at, a.updated_at, o.approved_at IS NOT NULL AS approved FROM assistants a JOIN organizations o USING (organization_id) WHERE a.assistant_id = $1",
+    `SELECT ${joinedColumns}, o.approved_at IS NOT NULL AS approved FROM assistants a JOIN organizations o USING (organization_id) WHERE a.assistant_id = $1`,
     [assistantID],
   );
   return rows.map((row) => ({ organizationID: row.organization_id, organizationApproved: row.approved, assistant: toAssistant(keyring, row) }))[0];

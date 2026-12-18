@@ -403,13 +403,15 @@ function withWatchedBody(answer: Response, completed: (status: ClientStatus) => 
 /*
  * Answers a mint refused with a retry time by the same refusal until that
  * time, without sending a new mint, so that a busy service gets no mint from
- * this client before it asked for one.
+ * this client before it asked for one. A sessionTokenRequired refusal is
+ * final, since an Assistant never changes its access mode, so it is answered
+ * again for the life of the client.
  */
 function untilRetry(mint: () => Promise<SessionToken>): () => Promise<SessionToken> {
   let refused: MintFailed | undefined;
   return async () => {
     const retryAt = refused?.failed?.retryAt;
-    if (refused && retryAt !== undefined && Date.now() < Date.parse(retryAt)) {
+    if (refused?.failed?.code === "sessionTokenRequired" || (refused && retryAt !== undefined && Date.now() < Date.parse(retryAt))) {
       throw refused;
     }
     refused = undefined;

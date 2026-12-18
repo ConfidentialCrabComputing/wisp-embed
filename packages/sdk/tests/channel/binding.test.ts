@@ -29,10 +29,10 @@ describe("a request bound to its channel", () => {
     expect(answer.headers["x-bound"]).toBe(`to ${seen[1] ?? ""}`);
   });
 
-  it("releases its lease when binding fails, so the channel goes on serving", async () => {
+  it("is channelFailed when binding fails, and releases its lease, so the channel goes on serving", async () => {
     const { enclave, channel } = setup();
     const failing = () => Promise.reject(new Error("no key"));
-    await expect(channel.request(call("POST", "/v1/items", { bind: failing }))).rejects.toThrow("no key");
+    expect(await channel.request(call("POST", "/v1/items", { bind: failing }))).toEqual({ failure: "channelFailed" });
     await echoed(await channel.request(call("POST")));
     expect([enclave.handshakeCount(), enclave.tunnelRequests().length]).toEqual([1, 1]);
   });

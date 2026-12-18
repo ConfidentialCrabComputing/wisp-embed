@@ -3,8 +3,8 @@ import { z } from "zod";
 import type pg from "pg";
 import { accessIssues, documentSchemaFor } from "./assistantDocument.js";
 import type { AssistantDocument, DocumentIssue } from "./assistantDocument.js";
-import { createAssistant, deleteAssistant, listAssistants, readAssistant, readUpdatedAt, replaceAssistant } from "./assistants.js";
-import type { Scope, StoredAssistant } from "./assistants.js";
+import { createAssistant, deleteAssistant, listAssistants, readAssistant, readReplaced, replaceAssistant } from "./assistants.js";
+import type { StoredAssistant } from "./assistants.js";
 import { requireCredential } from "./authentication.js";
 import type { Catalogue } from "./catalogue.js";
 import type { KeyAccess } from "./authentication.js";
@@ -13,7 +13,6 @@ import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import type { RealtimeDictations } from "./realtimeDictations.js";
 import type { Keyring } from "./rootKey.js";
-import { StoredDataIntegrityError } from "./sealedBox.js";
 
 const collectionRoute = "/v1/assistants";
 const checkRoute = "/v1/assistants/check";
@@ -27,16 +26,6 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
   const replaceSchema = documentSchemaFor(dependencies.catalogue, "replace");
   const requireAccess = (access: KeyAccess) => requireCredential(http, pool, verifierKey, dependencies.memberAuth, access, "apiKeyOrMember");
   const invalidAccess = (context: AppContext, issues: DocumentIssue[]) => http.invalid(context, issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })));
-  const readReplaced = async (scope: Scope, assistantID: string): Promise<StoredAssistant | "unreadable" | undefined> => {
-    try {
-      return await readAssistant(pool, keyring, scope, assistantID);
-    } catch (error) {
-      if (error instanceof StoredDataIntegrityError) {
-        return "unreadable";
-      }
-      throw error;
-    }
-  };
   const withAssistantID = async <T>(context: AppContext, use: (assistantID: string) => Promise<T>): Promise<T | undefined> => {
     const assistantID = parseUUID(context.req.param("assistantID") ?? "");
     if (!assistantID) {
@@ -90,17 +79,17 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     }
     const principal = context.get("principal");
     const assistantID = parseUUID(context.req.param("assistantID") ?? "");
-    let stored: StoredAssistant | "unreadable" | undefined;
+    let stored: StoredAssistant | { unreadableAt: string } | undefined;
     if (assistantID) {
-      stored = await readReplaced(principal, assistantID);
+      stored = await readReplaced(pool, keyring, principal, assistantID);
     }
     if (!assistantID || !stored) {
       return http.fail(context, 404, "assistantNotFound");
     }
     let merged: AssistantDocument = { ...document, access: document.access ?? "endUser" };
     let guard = ifUpdatedAt.data;
-    if (stored === "unreadable") {
-      guard ??= await readUpdatedAt(pool, principal, assistantID);
+    if ("unreadableAt" in stored) {
+      guard ??= stored.unreadableAt;
     } else {
       if (document.access !== undefined && document.access !== stored.document.access) {
         return http.fail(context, 409, "accessModeImmutable");

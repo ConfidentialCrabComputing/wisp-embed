@@ -50,9 +50,15 @@ export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: H
     if (!channelID) {
       return http.fail(context, 401, "unauthenticated");
     }
-    const early = busy(context, perChannel, toB64u(channelID)) ?? busy(context, allChannels, "route");
-    if (early) {
-      return early;
+    const channelKey = toB64u(channelID);
+    const channelBusy = busy(context, perChannel, channelKey);
+    if (channelBusy) {
+      return channelBusy;
+    }
+    const routeBusy = busy(context, allChannels, "route");
+    if (routeBusy) {
+      perChannel.refund(channelKey);
+      return routeBusy;
     }
     const proven = await verifyProof(context.req.header(browserKeyHeader), "sessionToken", channelID, assistantID);
     if (!proven) {

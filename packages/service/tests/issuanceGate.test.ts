@@ -13,6 +13,15 @@ describe("the issuance gate", () => {
     expect([gate.admit("a"), gate.admit("a")]).toEqual([undefined, { retryAfter: "2" }]);
   });
 
+  it("takes back a token it refunds, up to the burst, and ignores a key it does not track", () => {
+    const gate = createIssuanceGate({ perSecond: 0.001, burst: 1 }, () => 0);
+    expect(gate.admit("a")).toBeUndefined();
+    gate.refund("a");
+    gate.refund("a");
+    gate.refund("unknown");
+    expect([gate.admit("a"), gate.admit("a"), gate.admit("unknown")]).toEqual([undefined, { retryAfter: "1000" }, undefined]);
+  });
+
   it("forgets the least recently used Assistant once it tracks too many, and keeps limiting the others", () => {
     const gate = createIssuanceGate({ perSecond: 0.001, burst: 1 }, () => 0);
     expect(gate.admit("busy")).toBeUndefined();

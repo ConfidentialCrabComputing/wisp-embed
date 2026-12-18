@@ -64,6 +64,19 @@ describe("the public mint route", () => {
     expect([costs.verify.mock.calls.length, costs.query.mock.calls.length]).toEqual([0, 0]);
   });
 
+  it("gives the channel its token back when the route refuses, so the channel is not throttled after the route refills", async () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const mint = mintRoute({ ...defaultBrowserTokenIssuance, perChannel: { perSecond: 0.001, burst: 2 }, global: { perSecond: 1, burst: 1 } });
+    const channel = randomBytes(16);
+    expect((await mint(randomBytes(16))).status).toBe(404);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect((await mint(channel)).status).toBe(429);
+    }
+    now = 1_000;
+    expect([(await mint(channel)).status, (await mint(channel)).status]).toEqual([404, 429]);
+  });
+
   it("refuses a request that came through no channel without spending a bucket", async () => {
     const mint = mintRoute({ ...defaultBrowserTokenIssuance, perChannel: exhausted, global: exhausted });
     const costs = watchCosts();

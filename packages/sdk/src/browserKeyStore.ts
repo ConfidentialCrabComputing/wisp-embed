@@ -1,0 +1,115 @@
+export interface BrowserKeyStore {
+  read: (slot: string) => Promise<CryptoKeyPair | undefined>;
+  keepFirst: (slot: string, pair: CryptoKeyPair) => Promise<CryptoKeyPair>;
+}
+
+const databaseName = "wisp-embed";
+const storeName = "browserKeys";
+
+export function createMemoryKeyStore(): BrowserKeyStore {
+  const pairs = new Map<string, CryptoKeyPair>();
+  return {
+    read: async (slot) => pairs.get(slot),
+    keepFirst: async (slot, pair) => {
+      const kept = pairs.get(slot) ?? pair;
+      pairs.set(slot, kept);
+      return kept;
+    },
+  };
+}
+
+function isSigningKey(key: unknown, type: KeyType, usage: KeyUsage, extractable: boolean): key is CryptoKey {
+  if (!(key instanceof CryptoKey) || key.type !== type || key.extractable !== extractable || key.usages.join() !== usage) {
+    return false;
+  }
+  const algorithm = key.algorithm as EcKeyAlgorithm;
+  return algorithm.name === "ECDSA" && algorithm.namedCurve === "P-256";
+}
+
+function usablePair(record: unknown): CryptoKeyPair | undefined {
+  if (typeof record !== "object" || record === null) {
+    return undefined;
+  }
+  const { publicKey, privateKey } = record as Partial<Record<keyof CryptoKeyPair, unknown>>;
+  if (!isSigningKey(publicKey, "public", "verify", true) || !isSigningKey(privateKey, "private", "sign", false)) {
+    return undefined;
+  }
+  return { publicKey, privateKey };
+}
+
+function settled<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("IndexedDB request failed"));
+  });
+}
+
+function openDatabase(): Promise<IDBDatabase> {
+  const request = indexedDB.open(databaseName, 1);
+  request.onupgradeneeded = () => {
+    request.result.createObjectStore(storeName);
+  };
+  return settled(request);
+}
+
+/*
+ * The Browser Keys of this page's origin, in IndexedDB, which keeps a
+ * non-extractable CryptoKey as it is. keepFirst reads and writes in one
+ * readwrite transaction; such transactions on one store run one at a time
+ * across the tabs of an origin, so tabs that race on a first visit all keep
+ * the first key stored. A record that is not a usable key is replaced; a
+ * usable one never is.
+ */
+export function createIndexedDBKeyStore(): BrowserKeyStore {
+  let database: Promise<IDBDatabase> | undefined;
+  const forget = () => {
+    database = undefined;
+  };
+  const opened = () => {
+    if (!database) {
+      database = openDatabase().then((connection) => {
+        connection.onclose = forget;
+        connection.onversionchange = () => {
+          connection.close();
+          forget();
+        };
+        return connection;
+      });
+      void database.catch(forget);
+    }
+    return database;
+  };
+  return {
+    read: async (slot) => {
+      const transaction = (await opened()).transaction(storeName, "readonly");
+      return usablePair(await settled(transaction.objectStore(storeName).get(slot)));
+    },
+    keepFirst: async (slot, pair) => {
+      const transaction = (await opened()).transaction(storeName, "readwrite");
+      const completed = new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
+      });
+      const store = transaction.objectStore(storeName);
+      const reading = store.get(slot);
+      let kept = pair;
+      reading.onsuccess = () => {
+        const stored = usablePair(reading.result);
+        if (stored) {
+          kept = stored;
+          return;
+        }
+        store.put(pair, slot);
+      };
+      await completed;
+      return kept;
+    },
+  };
+}
+
+export function defaultKeyStore(): BrowserKeyStore {
+  if (typeof indexedDB === "undefined") {
+    return createMemoryKeyStore();
+  }
+  return createIndexedDBKeyStore();
+}

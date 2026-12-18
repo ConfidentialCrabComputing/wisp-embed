@@ -9,6 +9,7 @@ import { parseJSON } from "./channelService.js";
 import { createTokenKeeper } from "./sessionTokens.js";
 import type { GetSessionToken, TokenKeeper, TokenResult } from "./sessionTokens.js";
 import { createBrowserKeyAccess } from "./browserKeyAccess.js";
+import type { BrowserKeyStore } from "./browserKeyStore.js";
 import type { BrowserKeyAccess } from "./browserKeyAccess.js";
 import { sessionTokenSchema, tokenExpired } from "@usewisp/embed-protocol/sessionToken";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
@@ -17,6 +18,7 @@ export interface TransportOptions {
   serviceURL: string;
   assistantID?: string;
   getSessionToken?: GetSessionToken;
+  browserKeyStore?: BrowserKeyStore;
   verification?: "off";
   fetch?: typeof fetch;
 }
@@ -155,7 +157,7 @@ export function createTransport(options: TransportOptions): Transport & { close:
   if (options.getSessionToken) {
     keeper = createTokenKeeper(options.getSessionToken);
   } else if (options.assistantID !== undefined) {
-    const browserKey = createBrowserKeyAccess(options.serviceURL, options.assistantID);
+    const browserKey = createBrowserKeyAccess(options.serviceURL, options.assistantID, options.browserKeyStore);
     keeper = createTokenKeeper(untilRetry(() => mintBrowserToken(channel, browserKey, cleanupClosing.signal)), "whenUsed");
     bindRequest = browserKey.bind("request");
   } else {

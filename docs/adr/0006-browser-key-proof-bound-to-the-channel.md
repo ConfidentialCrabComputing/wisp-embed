@@ -13,7 +13,7 @@ An Assistant created in `noBackend` mode answers a static site that has no Organ
 
 ## Considered Options
 
-- **Proof stored in the channel's state on a first request.** Rejected: it adds per-channel state and a first round trip to every new channel, renewal and recovery included, and a request sent while that round trip runs races it. The header costs about 175 bytes and one verification per request.
+- **Proof stored in the channel's state on a first request.** Rejected: it adds per-channel state and a first round trip to every new channel, renewal and recovery included, and a request sent while that round trip runs races it. The header costs 174 bytes and one verification per request.
 - **A proof per request over its counter.** Rejected: the channel already rejects a replayed or reordered frame, so a per-channel proof inside the seal cannot be replayed, and per-request signatures would cost the browser a signature for every request.
 - **A token bound to the channel and minted again on every new channel.** Rejected: every channel renewal would spend the Assistant's issuance bucket.
 - **An End User ID keyed by the root key.** Rejected: the ID never leaves the enclave unhashed, and a keyless derivation can be checked with test vectors.

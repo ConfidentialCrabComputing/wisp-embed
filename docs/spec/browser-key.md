@@ -37,6 +37,7 @@ x-wisp-browser-key: <proof, purpose sessionToken>
 | Check, in this order | Answer |
 |---|---|
 | Body other than `{}` | 400 `invalidRequest` |
+| Assistant ID that is not a UUID | 404 `assistantNotFound` |
 | No channel, no proof or a proof that fails section 2 | 401 `unauthenticated` |
 | Unknown Assistant | 404 `assistantNotFound` |
 | Assistant in `endUser` mode | 409 `sessionTokenRequired` |

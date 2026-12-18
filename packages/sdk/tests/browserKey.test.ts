@@ -123,6 +123,17 @@ describe("a client without getSessionToken", () => {
     expect(transport.statusFeed.get()).toMatchObject({ state: "unavailable", retryAt: expect.any(String) });
   });
 
+  it("keeps the client status when the mint answers 201 with a body it cannot read", async () => {
+    const enclave = fakeEnclave();
+    enclave.tunnels.push(() => channelError("busy", { "retry-after": "5" }), answering(201, { token: "" }));
+    const transport = transportOn(enclave);
+    await transport.send("/v1/items", { method: "GET" });
+    expect(transport.statusFeed.get()).toMatchObject({ state: "unavailable" });
+    const failed = await failureOf(await transport.send("/v1/items", { method: "GET" }));
+    expect(failed.reason).toBe("protocolError");
+    expect(transport.statusFeed.get()).toMatchObject({ state: "unavailable" });
+  });
+
   it("answers a mint lost after it left as channelFailed, since the request itself never left", async () => {
     const enclave = fakeEnclave();
     enclave.tunnels.push(() => new Response("broken", { status: 200, headers: { "content-type": "text/event-stream" } }));

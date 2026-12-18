@@ -167,6 +167,12 @@ export function proposedDocument(
   if (cancelOnDisconnect) {
     document.cancelOnDisconnect = true;
   }
+  if (base.access !== undefined) {
+    document.access = base.access;
+  }
+  if (base.publicAccess !== undefined) {
+    document.publicAccess = base.publicAccess;
+  }
   return document;
 }
 

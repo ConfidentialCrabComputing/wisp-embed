@@ -40,8 +40,14 @@ export function createBrowserKeyAccess(serviceURL: string, assistantID: string):
         if (proofs.size >= keptProofs) {
           proofs.clear();
         }
-        proof = visitKey(serviceURL, assistantID).then((pair) => signProof(pair, purpose, fromB64u(channelID) ?? new Uint8Array(0), assistantID));
-        proofs.set(slot, proof);
+        const signing = visitKey(serviceURL, assistantID).then((pair) => signProof(pair, purpose, fromB64u(channelID) ?? new Uint8Array(0), assistantID));
+        void signing.catch(() => {
+          if (proofs.get(slot) === signing) {
+            proofs.delete(slot);
+          }
+        });
+        proofs.set(slot, signing);
+        proof = signing;
       }
       return { [browserKeyHeader]: await proof };
     };

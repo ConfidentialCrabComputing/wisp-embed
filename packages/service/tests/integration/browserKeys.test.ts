@@ -266,6 +266,18 @@ describe("a request with a public Session Token", () => {
     expect(await listConversations(other, token, await proof(thief, other, assistant.assistantID, { purpose: "request" }))).toMatchObject(unauthenticated);
   });
 
+  it("stops being honoured as soon as public access is switched off", async () => {
+    const pair = await generateBrowserKey();
+    const channel = await openChannel(stack.service.url);
+    const token = String((await mint(channel, pair, assistant.assistantID)).body.token);
+    const header = await proof(pair, channel, assistant.assistantID, { purpose: "request" });
+    expect(await listConversations(channel, token, header)).toMatchObject({ status: 200 });
+    const { access, ...withoutAccess } = publicDocument({ publicAccess: false });
+    expect(access).toBe("noBackend");
+    expect((await call(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}`, { key: stack.key, body: withoutAccess })).status).toBe(200);
+    expect(await listConversations(channel, token, header)).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
+  });
+
   it("is refused by the realtime dictation routes, which run without the database", async () => {
     const pair = await generateBrowserKey();
     const channel = await openChannel(stack.service.url);

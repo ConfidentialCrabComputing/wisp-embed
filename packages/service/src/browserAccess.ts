@@ -34,15 +34,16 @@ export function channelOf(context: AppContext): Uint8Array | undefined {
 
 /*
  * A token for an Assistant without a backend is a Browser Key's own, and is
- * honoured only on a request that proves that key for the channel it came
- * on and for this Assistant; any other Assistant takes no such token.
+ * honoured only while the Assistant's public access is on, on a request that
+ * proves that key for the channel it came on and for this Assistant; any
+ * other Assistant takes no such token.
  */
 async function provesBrowserKey(context: AppContext, claims: SessionTokenClaims, assistant: StoredAssistant): Promise<boolean> {
   if (assistant.document.access !== "noBackend") {
     return claims.browserKey === undefined;
   }
   const channelID = channelOf(context);
-  if (claims.browserKey === undefined || !channelID) {
+  if (claims.browserKey === undefined || !channelID || assistant.document.publicAccess !== true) {
     return false;
   }
   const proven = await verifyProof(context.req.header(browserKeyHeader), "request", channelID, claims.assistantID);

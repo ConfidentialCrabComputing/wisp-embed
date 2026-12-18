@@ -6,8 +6,8 @@ import { toB64u } from "../src/channelBytes.js";
 import { fromHex, toHex } from "./fixtures/hex.js";
 
 const hex = fromHex;
-const channelID = hex(vectors.inputs.channel_id);
-const assistantID = vectors.inputs.assistant_id;
+const channelID = hex(vectors.inputs.channelID);
+const assistantID = vectors.inputs.assistantID;
 const purposes: ProofPurpose[] = ["sessionToken", "request"];
 
 describe("the Browser Key proof", () => {
@@ -16,21 +16,21 @@ describe("the Browser Key proof", () => {
       const vector = vectors.proofs[purpose];
       expect(toHex(proofMessage(purpose, channelID, assistantID))).toBe(vector.message);
       expect(toHex(proofMessage(purpose, channelID, assistantID.toUpperCase()))).toBe(vector.message);
-      expect(await verifyProof(vector.header, purpose, channelID, assistantID)).toEqual(hex(vectors.public_key));
+      expect(await verifyProof(vector.header, purpose, channelID, assistantID)).toEqual(hex(vectors.publicKey));
     }
   });
 
   it("refuses every rejected vector, and a missing header", async () => {
     for (const rejected of vectors.rejected) {
-      expect(await verifyProof(rejected.header, rejected.purpose as ProofPurpose, hex(rejected.channel_id), rejected.assistant_id), rejected.note).toBeUndefined();
+      expect(await verifyProof(rejected.header, rejected.purpose as ProofPurpose, hex(rejected.channelID), rejected.assistantID), rejected.note).toBeUndefined();
     }
     expect(await verifyProof(undefined, "request", channelID, assistantID)).toBeUndefined();
   });
 
   it("derives the vector End User ID from the Organization, the Assistant and the key", async () => {
-    expect(await browserEndUserID(vectors.inputs.organization_id, assistantID, hex(vectors.public_key))).toBe(vectors.end_user_id);
-    expect(await browserEndUserID(vectors.inputs.organization_id.toUpperCase(), assistantID.toUpperCase(), hex(vectors.public_key))).toBe(vectors.end_user_id);
-    expect(await browserEndUserID(vectors.inputs.organization_id, "0b5e9d2c-8f4a-4c61-a7e3-5d1f2b9c8e70", hex(vectors.public_key))).not.toBe(vectors.end_user_id);
+    expect(await browserEndUserID(vectors.inputs.organizationID, assistantID, hex(vectors.publicKey))).toBe(vectors.endUserID);
+    expect(await browserEndUserID(vectors.inputs.organizationID.toUpperCase(), assistantID.toUpperCase(), hex(vectors.publicKey))).toBe(vectors.endUserID);
+    expect(await browserEndUserID(vectors.inputs.organizationID, "0b5e9d2c-8f4a-4c61-a7e3-5d1f2b9c8e70", hex(vectors.publicKey))).not.toBe(vectors.endUserID);
   });
 
   it("makes a key whose private half cannot be exported, and whose proofs verify", async () => {

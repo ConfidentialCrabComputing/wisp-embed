@@ -79,6 +79,9 @@ describe("a client without getSessionToken", () => {
     const busy = await failureOf(await transport.send("/v1/items", { method: "GET" }));
     expect(busy).toMatchObject({ reason: "refused", httpStatus: 429, code: "sessionTokensBusy" });
     expect(new Date(busy.retryAt ?? "").getTime()).toBeGreaterThanOrEqual(before + 30_000);
+    expect(await failureOf(await transport.send("/v1/items", { method: "GET" }))).toMatchObject({ httpStatus: 429, retryAt: busy.retryAt });
+    expect(enclave.opened).toHaveLength(1);
+    vi.spyOn(Date, "now").mockReturnValue(new Date(busy.retryAt ?? "").getTime());
     const required = await failureOf(await transport.send("/v1/items", { method: "GET" }));
     expect([required.reason, required.httpStatus, required.code, required.retryAt]).toEqual(["refused", 409, "sessionTokenRequired", undefined]);
   });
@@ -132,6 +135,13 @@ describe("a client without getSessionToken", () => {
     const failed = await failureOf(await transport.send("/v1/items", { method: "GET" }));
     expect(failed.reason).toBe("protocolError");
     expect(transport.statusFeed.get()).toMatchObject({ state: "unavailable" });
+  });
+
+  it("answers a mint the channel rejected twice as channelFailed, since the request itself never left", async () => {
+    const enclave = fakeEnclave();
+    enclave.tunnels.push(() => channelError("unknown_channel"), () => channelError("unknown_channel"));
+    expect(await transportOn(enclave).send("/v1/items", { method: "POST", body: "{}" })).toEqual({ failure: "channelFailed" });
+    expect(enclave.opened.map((request) => request.head.path)).toEqual([browserSessionTokenPath(assistantID), browserSessionTokenPath(assistantID)]);
   });
 
   it("answers a mint lost after it left as channelFailed, since the request itself never left", async () => {

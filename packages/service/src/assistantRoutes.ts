@@ -3,7 +3,7 @@ import { z } from "zod";
 import type pg from "pg";
 import { accessIssues, documentSchemaFor } from "./assistantDocument.js";
 import type { AssistantDocument, DocumentIssue } from "./assistantDocument.js";
-import { createAssistant, deleteAssistant, listAssistants, readAssistant, replaceAssistant } from "./assistants.js";
+import { createAssistant, deleteAssistant, listAssistants, readAssistant, readUpdatedAt, replaceAssistant } from "./assistants.js";
 import type { Scope, StoredAssistant } from "./assistants.js";
 import { requireCredential } from "./authentication.js";
 import type { Catalogue } from "./catalogue.js";
@@ -99,7 +99,9 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     }
     let merged: AssistantDocument = { ...document, access: document.access ?? "endUser" };
     let guard = ifUpdatedAt.data;
-    if (stored !== "unreadable") {
+    if (stored === "unreadable") {
+      guard ??= await readUpdatedAt(pool, principal, assistantID);
+    } else {
       if (document.access !== undefined && document.access !== stored.document.access) {
         return http.fail(context, 409, "accessModeImmutable");
       }

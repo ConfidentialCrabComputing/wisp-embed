@@ -114,6 +114,11 @@ export async function readAssistant(db: Queryable, keyring: Keyring, scope: Scop
   return rows.map((row) => toAssistant(keyring, row))[0];
 }
 
+export async function readUpdatedAt(db: Queryable, scope: Scope, assistantID: string): Promise<string | undefined> {
+  const { rows } = await db.query<{ updated_at: Date }>(`SELECT updated_at FROM assistants WHERE ${inScope} AND assistant_id = $3`, [scope.organizationID, scope.assistantIDs, assistantID]);
+  return rows.map((row) => row.updated_at.toISOString())[0];
+}
+
 export interface PublicAssistant {
   organizationID: string;
   organizationApproved: boolean;

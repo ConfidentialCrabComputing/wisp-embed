@@ -381,7 +381,7 @@ describe("the access mode of an Assistant", () => {
       const repair = call(stack.service.url, "PUT", path, { key: stack.key, body: testDocument({ name: "late repair" }) });
       await waitFor(async () => (await database.query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'UPDATE assistants SET document%'")).rows.length > 0);
       await other.query("COMMIT");
-      expect((await repair).status).not.toBe(200);
+      expect(await repair).toMatchObject({ status: 409, body: { error: "assistantChanged" } });
       const { rows } = await database.query<{ document: Buffer }>("SELECT document FROM assistants WHERE assistant_id = $1", [stack.assistant.assistantID]);
       expect(rows[0]?.document).toEqual(Buffer.from([1, 2, 3]));
     } finally {

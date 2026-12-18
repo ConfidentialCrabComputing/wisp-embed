@@ -28,6 +28,8 @@ export type Failure = ChannelFailure | { failure: "unauthenticated"; cause?: unk
 export type Answer = Response | Failure;
 
 class MintFailed extends Error {
+  readonly arrivedAt = Date.now();
+
   constructor(
     readonly answer: Response | ChannelFailure,
     readonly failed?: RequestFailed,
@@ -36,11 +38,11 @@ class MintFailed extends Error {
   }
 }
 
-function observedAnswer(answer: Answer): Answer {
+function observedAnswer(answer: Answer): { answer: Answer; arrivedAt: number } {
   if (!isResponse(answer) && answer.failure === "unauthenticated" && answer.cause instanceof MintFailed && !(isResponse(answer.cause.answer) && answer.cause.answer.ok)) {
-    return answer.cause.answer;
+    return { answer: answer.cause.answer, arrivedAt: answer.cause.arrivedAt };
   }
-  return answer;
+  return { answer, arrivedAt: Date.now() };
 }
 
 export function anySignal(...signals: (AbortSignal | undefined)[]): AbortSignal {
@@ -281,7 +283,8 @@ export function createTransport(options: TransportOptions): Transport & { close:
       const token = statusFeed.begin();
       const answer = await tracked(init, unobserved.send(path, init));
       if (!isResponse(answer) || !answer.ok || !answer.body) {
-        statusFeed.observe(token, answerStatus(observedAnswer(answer), Date.now()));
+        const observed = observedAnswer(answer);
+        statusFeed.observe(token, answerStatus(observed.answer, observed.arrivedAt));
         return answer;
       }
       return withWatchedBody(answer, (completed) => statusFeed.observe(token, completed));
@@ -398,13 +401,6 @@ function withWatchedBody(answer: Response, completed: (status: ClientStatus) => 
 }
 
 /*
- * Mints a Browser Key's Session Token through the channel, before any token
- * exists. A mint the channel rejected unread is sent once more, since
- * minting twice is harmless. Every failure is a MintFailed that keeps the
- * mint's own answer, for the status feed, and for an answer of the service
- * the failure with its status, its code and, for a 429, its retry time.
- */
-/*
  * Answers a mint refused with a retry time by the same refusal until that
  * time, without sending a new mint, so that a busy service gets no mint from
  * this client before it asked for one.
@@ -428,6 +424,13 @@ function untilRetry(mint: () => Promise<SessionToken>): () => Promise<SessionTok
   };
 }
 
+/*
+ * Mints a Browser Key's Session Token through the channel, before any token
+ * exists. A mint the channel rejected unread is sent once more, since
+ * minting twice is harmless. Every failure is a MintFailed that keeps the
+ * mint's own answer, for the status feed, and for an answer of the service
+ * the failure with its status, its code and, for a 429, its retry time.
+ */
 async function mintBrowserToken(channel: Channel, browserKey: BrowserKeyAccess, signal: AbortSignal): Promise<SessionToken> {
   let answer = await channel.request(browserKey.mintRequest(signal));
   if (!isResponse(answer) && answer.failure === "requestRejected") {

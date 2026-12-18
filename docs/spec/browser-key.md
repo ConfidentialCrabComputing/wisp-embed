@@ -1,0 +1,65 @@
+# Browser Key proof, v1
+
+How a browser without an Organization backend proves its Browser Key to the Embed enclave. The decision is [ADR 0006](../adr/0006-browser-key-proof-bound-to-the-channel.md). The channel is [encrypted-channel.md](./encrypted-channel.md), whose notation this document uses.
+
+Test vectors: [`browser-key-vectors.json`](./browser-key-vectors.json), generated and checked by [`browser-key-vectors.mjs`](./browser-key-vectors.mjs) (`node docs/spec/browser-key-vectors.mjs`). ECDSA signatures are randomized, so the vectors give signatures that MUST verify, not signatures an implementation must reproduce.
+
+## 1. Key
+
+- ECDSA on P-256 with SHA-256, generated with WebCrypto, the private key non-extractable (`extractable: false`).
+- The public key is the 65-byte uncompressed point `0x04 ‖ X ‖ Y`. A compressed point is refused.
+- A signature is the 64-byte IEEE P1363 `r ‖ s` that WebCrypto produces. DER is refused.
+
+## 2. Proof
+
+```
+lengthPrefixed(f1, f2, ...) = u32(len(f1)) ‖ f1 ‖ u32(len(f2)) ‖ f2 ‖ ...
+message = lengthPrefixed(utf8("wisp-embed/browser-key/v1/proof"), utf8(purpose), channel_id, utf8(lowercase(assistantID)))
+header  = b64u(publicKey) ‖ "." ‖ b64u(ECDSA-P256-SHA256(privateKey, message))
+```
+
+- `purpose` is `sessionToken` on the mint and `request` on every other request.
+- `channel_id` is the 16 bytes of the channel the request is sealed on.
+- The header travels inside the seal as `x-wisp-browser-key`.
+
+The enclave refuses a header that is not exactly two canonical base64url parts, a public key that is not 65 bytes, starts with another byte or is not on the curve, a signature that is not 64 bytes, and a signature that does not verify for the purpose, the channel the frame came on and the Assistant of the path.
+
+## 3. Mint
+
+```
+POST /v1/assistants/{assistantID}/browser-session-tokens
+content-type: application/json
+x-wisp-browser-key: <proof, purpose sessionToken>
+
+{}
+```
+
+| Check, in this order | Answer |
+|---|---|
+| Body other than `{}` | 400 `invalidRequest` |
+| No channel, no proof or a proof that fails section 2 | 401 `unauthenticated` |
+| Unknown Assistant | 404 `assistantNotFound` |
+| Assistant in `endUser` mode | 409 `sessionTokenRequired` |
+| Organization pending approval | 403 `organizationPendingApproval` |
+| `publicAccess` off | 403 `publicAccessOff` |
+| `Origin` present and not in `allowedOrigins` | 403 `originNotAllowed` |
+| The Assistant's issuance bucket is empty | 429 `sessionTokensBusy`, `Retry-After` in seconds |
+
+Otherwise 201 `{token, expiresAt, expiresIn}`: a Session Token of 15 minutes whose claims are the Organization, the Assistant, the End User ID of section 4, `browserKey` (the public key in base64url) and no Prompt Variables. A mint is safe to repeat; the SDK sends it once more after `requestRejected`.
+
+## 4. End User ID
+
+```
+endUserID = "bk_" ‖ b64u(SHA-256(lengthPrefixed(utf8("wisp-embed/browser-key/v1/end-user"), utf8(lowercase(organizationID)), utf8(lowercase(assistantID)), publicKey)))
+```
+
+## 5. Requests
+
+A request whose Session Token carries `browserKey` is admitted only when:
+
+- the Assistant of the path is in `noBackend` mode, and
+- its `x-wisp-browser-key` proof, purpose `request`, verifies for the channel the frame came on and the Assistant of the path, and its public key equals `browserKey`.
+
+Otherwise 401 `unauthenticated`. A `noBackend` Assistant refuses a token without `browserKey` the same way. Such a token needs no usage group, even when the Organization requires one. The realtime dictation routes, which run without the database, refuse it.
+
+The client signs once per channel and purpose, and binds each send to its channel: a request resent on a new channel (section 8.2 of the channel) carries a proof for that channel. Receiving a token does not open a new channel.

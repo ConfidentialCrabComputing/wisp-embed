@@ -114,10 +114,16 @@ const limitsSchema = z.strictObject({
 
 export type AssistantLimits = z.output<typeof limitsSchema>;
 
+const accessSchema = z.enum(["endUser", "noBackend"]);
+
+export type AccessMode = z.output<typeof accessSchema>;
+
 const assistantDocumentSchema = z.strictObject({
   name: nameSchema,
   prompt: promptSchema,
   model: z.string().min(1).optional(),
+  access: accessSchema.optional(),
+  publicAccess: z.boolean().optional(),
   limits: limitsSchema,
   retentionMinutes: z.int().min(minimumRetentionMinutes).max(5_256_000),
   allowedOrigins: z
@@ -136,9 +142,62 @@ const assistantDocumentSchema = z.strictObject({
 
 const realtimeWithoutDictation = "Realtime dictation needs dictation on";
 
-export const storedDocumentSchema = assistantDocumentSchema.required({ model: true }).refine((document) => document.dictation || !document.realtimeDictation, { message: realtimeWithoutDictation, path: ["realtimeDictation"] });
+export const storedDocumentSchema = assistantDocumentSchema
+  .extend({ access: accessSchema.default("endUser") })
+  .required({ model: true })
+  .refine((document) => document.dictation || !document.realtimeDictation, { message: realtimeWithoutDictation, path: ["realtimeDictation"] });
 
 export type AssistantDocument = z.output<typeof storedDocumentSchema>;
+
+export type DocumentInput = Omit<AssistantDocument, "access"> & { access?: AccessMode };
+
+export interface DocumentIssue {
+  path: (string | number)[];
+  message: string;
+}
+
+const noBackend = "An Assistant without a backend";
+
+/*
+ * The rules of the access mode. An Assistant without a backend has no
+ * Organization backend to limit spending, fill Prompt Variables or vouch
+ * for uploads, so it needs all three Assistant budgets, at least one allowed
+ * origin and an explicit public access switch, and keeps Prompt Variables,
+ * dictation, images and documents off until their own controls exist.
+ */
+export function accessIssues(document: Pick<AssistantDocument, "access" | "publicAccess" | "limits" | "allowedOrigins" | "prompt" | "dictation">): DocumentIssue[] {
+  if (document.access === "endUser") {
+    if (document.publicAccess === undefined) {
+      return [];
+    }
+    return [{ path: ["publicAccess"], message: "publicAccess is set only on an Assistant without a backend" }];
+  }
+  const issues: DocumentIssue[] = [];
+  if (document.publicAccess === undefined) {
+    issues.push({ path: ["publicAccess"], message: `${noBackend} needs publicAccess, true or false` });
+  }
+  for (const cap of ["tokensPerDay", "tokensPerMonth", "concurrentTurns"] as const) {
+    if (document.limits[cap] === undefined) {
+      issues.push({ path: ["limits", cap], message: `${noBackend} needs limits.${cap}` });
+    }
+  }
+  if (document.allowedOrigins.length === 0) {
+    issues.push({ path: ["allowedOrigins"], message: `${noBackend} needs at least one allowed origin` });
+  }
+  if (document.prompt.variables.length > 0) {
+    issues.push({ path: ["prompt", "variables"], message: `${noBackend} has no Prompt Variables, since no backend fills them` });
+  }
+  if (document.dictation) {
+    issues.push({ path: ["dictation"], message: `${noBackend} keeps dictation off` });
+  }
+  if (document.limits.imagesPerMessage > 0) {
+    issues.push({ path: ["limits", "imagesPerMessage"], message: `${noBackend} keeps images off: set limits.imagesPerMessage to 0` });
+  }
+  if (document.limits.documentsPerMessage > 0) {
+    issues.push({ path: ["limits", "documentsPerMessage"], message: `${noBackend} keeps documents off: set limits.documentsPerMessage to 0` });
+  }
+  return issues;
+}
 
 export function documentSchemaFor(catalogue: Catalogue, purpose: "create" | "replace") {
   return assistantDocumentSchema
@@ -163,6 +222,11 @@ export function documentSchemaFor(catalogue: Catalogue, purpose: "create" | "rep
           context.addIssue({ code: "custom", message, path: ["clientTools", index, "parameters"] });
         }
       });
+      if (purpose === "create") {
+        for (const issue of accessIssues({ ...document, access: document.access ?? "endUser" })) {
+          context.addIssue({ code: "custom", ...issue });
+        }
+      }
     })
-    .transform((document): AssistantDocument => ({ ...document, model: document.model ?? catalogue.defaultModel.modelID }));
+    .transform((document): DocumentInput => ({ ...document, model: document.model ?? catalogue.defaultModel.modelID }));
 }

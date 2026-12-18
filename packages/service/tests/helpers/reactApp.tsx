@@ -11,7 +11,7 @@ import { useDictation } from "@usewisp/embed-react/useDictation";
 export interface ReactAppProps {
   serviceURL: string;
   assistantID: string;
-  getSessionToken: ClientOptions["getSessionToken"];
+  getSessionToken: NonNullable<ClientOptions["getSessionToken"]>;
   handler: ToolHandler;
   onControls: (controls: ConversationControls) => void;
   fetch?: typeof fetch;

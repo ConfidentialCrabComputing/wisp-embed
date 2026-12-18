@@ -8,7 +8,7 @@ import { ConversationContext } from "./conversationContext.js";
 export interface ConversationProviderProps extends ConversationCallbacks {
   serviceURL: string;
   assistantID: string;
-  getSessionToken: ClientOptions["getSessionToken"];
+  getSessionToken: NonNullable<ClientOptions["getSessionToken"]>;
   fetch?: typeof fetch;
   verification?: "off";
   children?: ReactNode;

@@ -1,7 +1,8 @@
 import type { Hono } from "hono";
 import { z } from "zod";
 import type pg from "pg";
-import { documentSchemaFor } from "./assistantDocument.js";
+import { accessIssues, documentSchemaFor } from "./assistantDocument.js";
+import type { DocumentIssue } from "./assistantDocument.js";
 import { createAssistant, deleteAssistant, listAssistants, readAssistant, replaceAssistant } from "./assistants.js";
 import { requireCredential } from "./authentication.js";
 import type { Catalogue } from "./catalogue.js";
@@ -23,6 +24,7 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
   const createSchema = documentSchemaFor(dependencies.catalogue, "create");
   const replaceSchema = documentSchemaFor(dependencies.catalogue, "replace");
   const requireAccess = (access: KeyAccess) => requireCredential(http, pool, verifierKey, dependencies.memberAuth, access, "apiKeyOrMember");
+  const invalidAccess = (context: AppContext, issues: DocumentIssue[]) => http.invalid(context, issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })));
   const withAssistantID = async <T>(context: AppContext, use: (assistantID: string) => Promise<T>): Promise<T | undefined> => {
     const assistantID = parseUUID(context.req.param("assistantID") ?? "");
     if (!assistantID) {
@@ -36,12 +38,18 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     if (document instanceof Response) {
       return document;
     }
-    return http.reply(context, 201, await createAssistant(pool, keyring, context.get("principal").organizationID, document));
+    return http.reply(context, 201, await createAssistant(pool, keyring, context.get("principal").organizationID, { ...document, access: document.access ?? "endUser" }));
   });
   app.post(checkRoute, requireAccess("fullAccess"), http.limitBody(maxDocumentBytes), async (context) => {
     const document = await http.readBody(context, replaceSchema);
     if (document instanceof Response) {
       return document;
+    }
+    if (document.access !== undefined) {
+      const issues = accessIssues({ ...document, access: document.access });
+      if (issues.length > 0) {
+        return invalidAccess(context, issues);
+      }
     }
     return http.noContent(context);
   });
@@ -64,7 +72,26 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     if (document instanceof Response) {
       return document;
     }
-    const assistant = await withAssistantID(context, (assistantID) => replaceAssistant(pool, keyring, context.get("principal"), assistantID, document, ifUpdatedAt.data));
+    const principal = context.get("principal");
+    const stored = await withAssistantID(context, (assistantID) => readAssistant(pool, keyring, principal, assistantID));
+    if (!stored) {
+      return http.fail(context, 404, "assistantNotFound");
+    }
+    if (document.access !== undefined && document.access !== stored.document.access) {
+      return http.fail(context, 409, "accessModeImmutable");
+    }
+    let publicAccess = document.publicAccess;
+    let guard = ifUpdatedAt.data;
+    if (publicAccess === undefined && stored.document.publicAccess !== undefined) {
+      publicAccess = stored.document.publicAccess;
+      guard ??= stored.updatedAt;
+    }
+    const merged = { ...document, access: stored.document.access, publicAccess };
+    const issues = accessIssues(merged);
+    if (issues.length > 0) {
+      return invalidAccess(context, issues);
+    }
+    const assistant = await replaceAssistant(pool, keyring, principal, stored.assistantID, merged, guard);
     if (assistant === "changed") {
       return http.fail(context, 409, "assistantChanged");
     }

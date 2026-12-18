@@ -21,6 +21,7 @@ describe("parseConfig", () => {
       turnMaxMs: 300000,
       retentionSweepMs: 60000,
       organizationRequestAttempts: { perSecond: 2, burst: 10, maxPendingQuotes: 2 },
+      browserTokenIssuance: { perSecond: 2, burst: 120 },
       channelLimits: { maxChannels: 10000, maxOpenResponses: 4000, maxPendingUploads: 64, maxSmallPendingUploads: 512, handshakesPerSecond: 10, handshakeBurst: 30, maxPendingQuotes: 16 },
       dstackEndpoint: undefined,
       rootKey: Buffer.alloc(32, 0xab),

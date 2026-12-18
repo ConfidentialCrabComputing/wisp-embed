@@ -1,21 +1,25 @@
 import { answerStatus, createStatusFeed } from "./clientStatus.js";
 import type { ClientStatus, StatusFeed } from "./clientStatus.js";
 import { retryAtFrom } from "@usewisp/embed-protocol/channelRetryAfter";
-import { tokenExpired } from "@usewisp/embed-protocol/sessionToken";
 import { createChannel } from "./channel.js";
 import { StreamBroken } from "./channelFailure.js";
-import type { ChannelStatus } from "./channel.js";
+import type { Channel, ChannelRequest, ChannelStatus } from "./channel.js";
 import type { ChannelFailure } from "./channelFailure.js";
 import { parseJSON } from "./channelService.js";
 import { createTokenKeeper } from "./sessionTokens.js";
 import type { GetSessionToken, TokenResult } from "./sessionTokens.js";
+import { createBrowserKeyAccess } from "./browserKeyAccess.js";
+import type { BrowserKeyAccess } from "./browserKeyAccess.js";
+import { sessionTokenSchema, tokenExpired } from "@usewisp/embed-protocol/sessionToken";
+import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 
-export interface TransportOptions {
+interface TransportBase {
   serviceURL: string;
-  getSessionToken: GetSessionToken;
   verification?: "off";
   fetch?: typeof fetch;
 }
+
+export type TransportOptions = TransportBase & ({ getSessionToken: GetSessionToken; assistantID?: string } | { getSessionToken?: undefined; assistantID: string });
 
 export type LocalFailureReason = ChannelFailure["failure"] | "refused" | "protocolError" | "unauthenticated" | "aborted" | "interrupted";
 
@@ -122,17 +126,32 @@ async function unauthorizedKind(response: Response): Promise<"tokenExpired" | "o
  * renewal included, before it closes the channel. A channel is never used
  * after a newer token arrived. Once a verification failed nothing more
  * leaves, not even a renewal. The answer is the inner response, or why
- * there is none.
+ * there is none. With a Browser Key in place of getSessionToken, the token
+ * is minted through the channel and every request proves the key for the
+ * channel it goes on, so a new token does not need a new channel.
  */
 export function createTransport(options: TransportOptions): Transport & { close: () => void } {
-  const keeper = createTokenKeeper(options.getSessionToken);
+  const closing = new AbortController();
+  let getSessionToken: GetSessionToken;
+  let bindRequest: ChannelRequest["bind"];
+  if (options.getSessionToken) {
+    getSessionToken = options.getSessionToken;
+  } else {
+    const browserKey = createBrowserKeyAccess(options.serviceURL, options.assistantID);
+    getSessionToken = () => mintBrowserToken(channel, browserKey, closing.signal);
+    bindRequest = browserKey.bind("request");
+  }
+  const keeper = createTokenKeeper(getSessionToken);
+  let generation = keeper.generation;
+  if (bindRequest) {
+    generation = () => 0;
+  }
   const statusFeed = createStatusFeed();
   const attestationFailed = () => {
     keeper.close();
     statusFeed.observe(statusFeed.begin(), { state: "attestationFailed" });
   };
-  const channel = createChannel({ serviceURL: options.serviceURL, verification: options.verification, fetch: options.fetch, generation: keeper.generation, onAttestationFailed: attestationFailed });
-  const closing = new AbortController();
+  const channel = createChannel({ serviceURL: options.serviceURL, verification: options.verification, fetch: options.fetch, generation, onAttestationFailed: attestationFailed });
   const cleanupClosing = new AbortController();
   const cleanups = new Set<Promise<Answer>>();
   const failedForGood = () => channel.status() === "attestationFailed";
@@ -147,7 +166,7 @@ export function createTransport(options: TransportOptions): Transport & { close:
       headers["content-type"] = init.contentType ?? "application/json";
     }
     try {
-      return await channel.request({ method: init.method, path, headers, body, signal, onSent: init.onSent });
+      return await channel.request({ method: init.method, path, headers, body, signal, onSent: init.onSent, bind: bindRequest });
     } catch {
       return { failure: "aborted" };
     }
@@ -277,7 +296,11 @@ function retryTime(failure: Failure): string | undefined {
 
 export async function failureOf(answer: Answer): Promise<RequestFailed> {
   if (!isResponse(answer)) {
-    return new RequestFailed(answer.failure, undefined, undefined, retryTime(answer), causeOf(answer));
+    const cause = causeOf(answer);
+    if (cause instanceof RequestFailed && cause.reason === "refused") {
+      return cause;
+    }
+    return new RequestFailed(answer.failure, undefined, undefined, retryTime(answer), cause);
   }
   let text: string;
   try {
@@ -342,4 +365,29 @@ function withWatchedBody(answer: Response, completed: (status: ClientStatus) => 
     cancel: (reason) => reader?.cancel(reason),
   });
   return new Response(body, { status: answer.status, statusText: answer.statusText, headers: answer.headers });
+}
+
+/*
+ * Mints a Browser Key's Session Token through the channel, before any token
+ * exists. A mint the channel rejected unread is sent once more, since
+ * minting twice is harmless; a refusal keeps its status, code and, for a
+ * 429, its retry time.
+ */
+async function mintBrowserToken(channel: Channel, browserKey: BrowserKeyAccess, signal: AbortSignal): Promise<SessionToken> {
+  let answer: Answer = await channel.request(browserKey.mintRequest(signal));
+  if (!isResponse(answer) && answer.failure === "requestRejected") {
+    answer = await channel.request(browserKey.mintRequest(signal));
+  }
+  if (isResponse(answer) && answer.status === 201) {
+    return parsed(answer, sessionTokenSchema);
+  }
+  const failed = await failureOf(answer);
+  let retryAt: number | undefined;
+  if (isResponse(answer) && answer.status === 429) {
+    retryAt = retryAtFrom(answer.headers.get("retry-after"), Date.now());
+  }
+  if (retryAt === undefined) {
+    throw failed;
+  }
+  throw new RequestFailed("refused", 429, failed.code, new Date(retryAt).toISOString());
 }

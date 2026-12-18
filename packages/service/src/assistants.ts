@@ -41,13 +41,16 @@ const inScope = "organization_id = $1 AND ($2::uuid[] IS NULL OR assistant_id = 
 
 /*
  * An Assistant document is sealed without realtimeDictation or
- * cancelOnDisconnect while it is off, so an image from before that setting,
- * whose schema is strict, still reads it; the schema reads a missing field
- * as off.
+ * cancelOnDisconnect while it is off, and without access while it is
+ * endUser, so an image from before that setting, whose schema is strict,
+ * still reads it; the schema reads a missing field as the default.
  */
 function sealAssistant(keyring: Keyring, organizationID: string, assistantID: string, payload: AssistantPayload): Buffer {
-  const { realtimeDictation, cancelOnDisconnect, ...rest } = payload.document;
+  const { realtimeDictation, cancelOnDisconnect, access, ...rest } = payload.document;
   const document: Partial<AssistantDocument> = rest;
+  if (access === "noBackend") {
+    document.access = access;
+  }
   if (realtimeDictation) {
     document.realtimeDictation = true;
   }
@@ -109,6 +112,20 @@ export async function listAssistantLimits(db: Queryable, keyring: Keyring, scope
 export async function readAssistant(db: Queryable, keyring: Keyring, scope: Scope, assistantID: string): Promise<StoredAssistant | undefined> {
   const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE ${inScope} AND assistant_id = $3`, [scope.organizationID, scope.assistantIDs, assistantID]);
   return rows.map((row) => toAssistant(keyring, row))[0];
+}
+
+export interface PublicAssistant {
+  organizationID: string;
+  organizationApproved: boolean;
+  assistant: StoredAssistant;
+}
+
+export async function readPublicAssistant(db: Queryable, keyring: Keyring, assistantID: string): Promise<PublicAssistant | undefined> {
+  const { rows } = await db.query<AssistantRow & { approved: boolean }>(
+    "SELECT a.organization_id, a.assistant_id, a.document, a.knowledge_revision, a.created_at, a.updated_at, o.approved_at IS NOT NULL AS approved FROM assistants a JOIN organizations o USING (organization_id) WHERE a.assistant_id = $1",
+    [assistantID],
+  );
+  return rows.map((row) => ({ organizationID: row.organization_id, organizationApproved: row.approved, assistant: toAssistant(keyring, row) }))[0];
 }
 
 /*

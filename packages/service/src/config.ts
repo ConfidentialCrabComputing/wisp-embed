@@ -1,6 +1,6 @@
 import { defaultOrganizationRequestAttempts } from "./organizationRequests.js";
 import { defaultBrowserTokenIssuance } from "./issuanceGate.js";
-import type { IssuanceLimits } from "./issuanceGate.js";
+import type { BrowserTokenIssuance } from "./issuanceGate.js";
 import type { OrganizationRequestAttempts } from "./organizationRequests.js";
 import { fileURLToPath } from "node:url";
 import { toEd25519PublicKeyPem } from "@usewisp/attestation-schema";
@@ -230,7 +230,7 @@ export interface ServiceConfig {
   realtimeTranscription: TranscriptionModel;
   memberAuth?: { issuer: string; jwksURL: string; audience: string; origins: ReadonlySet<string>; operatorOrganizationID?: string };
   organizationRequestAttempts: OrganizationRequestAttempts;
-  browserTokenIssuance: IssuanceLimits;
+  browserTokenIssuance: BrowserTokenIssuance;
   passkeys?: { rpID: string; origins: string[] };
   copilot?: { organizationID: string; assistantID: string };
 }

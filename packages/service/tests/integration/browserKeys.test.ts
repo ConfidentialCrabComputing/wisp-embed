@@ -9,11 +9,12 @@ import { RequestFailed } from "@usewisp/embed-sdk/transport";
 import pg from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceConfig } from "../../src/config.js";
+import { defaultBrowserTokenIssuance } from "../../src/issuanceGate.js";
 import { call, createTestAssistant, publicDocument, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
 import { exchange, openChannel } from "../helpers/fakeEnclave.js";
 import type { TestChannel } from "../helpers/fakeEnclave.js";
-import { databaseURL, startStack } from "../helpers/stack.js";
+import { databaseURL, modelRequests, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 const allowed = "https://app.example.com";
@@ -225,7 +226,7 @@ describe("the public Session Token route", () => {
 });
 
 describe("the issuance of public Session Tokens", () => {
-  beforeEach(() => start({ browserTokenIssuance: { perSecond: 0.01, burst: 2 } }));
+  beforeEach(() => start({ browserTokenIssuance: { ...defaultBrowserTokenIssuance, perAssistant: { perSecond: 0.01, burst: 2 } } }));
 
   it("is throttled per Assistant across keys, renewals included, with a retry time the SDK reports", async () => {
     const channel = await openChannel(stack.service.url);
@@ -279,6 +280,35 @@ describe("a request with a public Session Token", () => {
     expect(await listConversations(channel, token, header)).toMatchObject({ status: 403, body: { error: "publicAccessOff" } });
   });
 
+  it("stops being honoured once the Organization is not approved, while a Turn already admitted runs on and a backend's token still works", async () => {
+    const pair = await generateBrowserKey();
+    const channel = await openChannel(stack.service.url);
+    const token = String((await mint(channel, pair, assistant.assistantID)).body.token);
+    const header = await proof(pair, channel, assistant.assistantID, { purpose: "request" });
+    const backendToken = (await call<{ token: string }>(stack.service.url, "POST", sessionTokenPath(stack.assistant.assistantID), { key: stack.key, body: { endUserID: "member" } })).body.token;
+    let release: (value: undefined) => void = () => undefined;
+    const held = new Promise<undefined>((resolve) => {
+      release = resolve;
+    });
+    stack.fake.set({ responder: () => held });
+    const client = createAssistantClient({ serviceURL: stack.service.url, assistantID: assistant.assistantID, verification: "off" });
+    const database = new pg.Pool({ connectionString: databaseURL });
+    try {
+      const running = client.startConversation().sendMessage("Hi");
+      await waitFor(() => modelRequests(stack.fake).length === 1);
+      await database.query("UPDATE organizations SET approved_at = NULL WHERE organization_id = $1", [stack.organization.organizationID]);
+      expect(await listConversations(channel, token, header)).toMatchObject({ status: 403, body: { error: "organizationPendingApproval" } });
+      expect(await sealed(channel, "GET", conversationsPath(stack.assistant.assistantID), { authorization: `Bearer ${backendToken}` })).toMatchObject({ status: 200 });
+      release(undefined);
+      expect(await running).toEqual({ status: "completed", text: "Hello from the site" });
+    } finally {
+      release(undefined);
+      client.close();
+      await database.query("UPDATE organizations SET approved_at = now() WHERE organization_id = $1", [stack.organization.organizationID]);
+      await database.end();
+    }
+  });
+
   it("is refused by the realtime dictation routes, which run without the database", async () => {
     const pair = await generateBrowserKey();
     const channel = await openChannel(stack.service.url);
@@ -322,6 +352,31 @@ describe("the access mode of an Assistant", () => {
     expect((await check(testDocument())).status).toBe(204);
     const refused = await check(testDocument({ access: "noBackend" }));
     expect([refused.status, refused.body.issues?.map((issue) => issue.path)]).toEqual([400, ["publicAccess", "limits.tokensPerDay", "limits.tokensPerMonth", "limits.concurrentTurns", "prompt.variables", "limits.imagesPerMessage", "limits.documentsPerMessage"]]);
+  });
+
+  it("is needed by the dry run to check publicAccess, as at creation", async () => {
+    const { access: _access, ...withoutAccess } = publicDocument();
+    const refused = await call<{ issues?: { path: string }[] }>(stack.service.url, "POST", "/v1/assistants/check", { key: stack.key, body: withoutAccess });
+    expect([refused.status, refused.body.issues?.map((issue) => issue.path)]).toEqual([400, ["publicAccess"]]);
+    expect((await call(stack.service.url, "POST", "/v1/assistants", { key: stack.key, body: withoutAccess })).status).toBe(400);
+  });
+
+  it("lets a full replacement repair an Assistant whose stored document no longer opens", async () => {
+    const database = new pg.Pool({ connectionString: databaseURL });
+    const corrupt = (assistantID: string) => database.query("UPDATE assistants SET document = $2 WHERE assistant_id = $1", [assistantID, Buffer.from([1, 2, 3])]);
+    try {
+      await corrupt(stack.assistant.assistantID);
+      const repaired = await call<TestAssistant>(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ name: "repaired" }) });
+      expect(repaired).toMatchObject({ status: 200, body: { document: { name: "repaired", access: "endUser" } } });
+      await corrupt(assistant.assistantID);
+      const { publicAccess: _publicAccess, ...withoutSwitch } = publicDocument();
+      const incomplete = await call<{ issues?: { path: string }[] }>(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}`, { key: stack.key, body: withoutSwitch });
+      expect([incomplete.status, incomplete.body.issues?.map((issue) => issue.path)]).toEqual([400, ["publicAccess"]]);
+      const restored = await call<TestAssistant>(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}`, { key: stack.key, body: publicDocument() });
+      expect(restored).toMatchObject({ status: 200, body: { document: { access: "noBackend", publicAccess: true } } });
+    } finally {
+      await database.end();
+    }
   });
 
   it("never changes, while a replacement without it keeps the mode and the switch", async () => {

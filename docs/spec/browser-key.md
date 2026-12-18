@@ -38,7 +38,9 @@ x-wisp-browser-key: <proof, purpose sessionToken>
 |---|---|
 | Body other than `{}` | 400 `invalidRequest` |
 | Assistant ID that is not a UUID | 404 `assistantNotFound` |
-| No channel, no proof or a proof that fails section 2 | 401 `unauthenticated` |
+| No channel | 401 `unauthenticated` |
+| The channel's bucket (1 a second, burst 5) or the route's bucket (100 a second, burst 200) is empty | 429 `sessionTokensBusy`, `Retry-After` in seconds |
+| No proof or a proof that fails section 2 | 401 `unauthenticated` |
 | Unknown Assistant | 404 `assistantNotFound` |
 | Assistant in `endUser` mode | 409 `sessionTokenRequired` |
 | Organization pending approval | 403 `organizationPendingApproval` |
@@ -61,6 +63,6 @@ A request whose Session Token carries `browserKey` is admitted only when:
 - the Assistant of the path is in `noBackend` mode with `publicAccess` on, and
 - its `x-wisp-browser-key` proof, purpose `request`, verifies for the channel the frame came on and the Assistant of the path, and its public key equals `browserKey`.
 
-Otherwise 401 `unauthenticated`, except that a proven request on an Assistant whose `publicAccess` is off gets 403 `publicAccessOff`. A `noBackend` Assistant refuses a token without `browserKey` the same way. Such a token needs no usage group, even when the Organization requires one. The realtime dictation routes, which run without the database, refuse it.
+Otherwise 401 `unauthenticated`, except that a proven request gets 403 `organizationPendingApproval` when the Organization is not approved, then 403 `publicAccessOff` when the Assistant's `publicAccess` is off. A `noBackend` Assistant refuses a token without `browserKey` the same way. Such a token needs no usage group, even when the Organization requires one. The realtime dictation routes, which run without the database, refuse it.
 
 The client signs once per channel and purpose, and binds each send to its channel: a request resent on a new channel (section 8.2 of the channel) carries a proof for that channel. Receiving a token does not open a new channel.

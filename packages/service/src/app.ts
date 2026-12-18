@@ -32,7 +32,7 @@ import { registerOrganizationRoute } from "./organizationRoute.js";
 import type { OrganizationRequestAttempts } from "./organizationRequests.js";
 import { registerSessionTokenRoutes } from "./sessionTokenRoutes.js";
 import { registerBrowserSessionTokenRoute } from "./browserSessionTokenRoute.js";
-import type { IssuanceLimits } from "./issuanceGate.js";
+import type { BrowserTokenIssuance } from "./issuanceGate.js";
 import { registerCopilotRoutes } from "./copilotRoutes.js";
 import type { CopilotSettings } from "./copilotRoutes.js";
 import type { Catalogue } from "./catalogue.js";
@@ -60,7 +60,7 @@ export interface AppDependencies {
   copilot?: CopilotSettings;
   passkeys: PasskeySettings | undefined;
   organizationRequestAttempts: OrganizationRequestAttempts;
-  browserTokenIssuance: IssuanceLimits;
+  browserTokenIssuance: BrowserTokenIssuance;
   log: ServiceLogSink;
   readDocument?: DocumentReader;
   realtime: RealtimeDictations;

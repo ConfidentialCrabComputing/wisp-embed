@@ -1,9 +1,3 @@
-/*
- * Test vectors for docs/spec/browser-key.md. Without an argument the script
- * checks the JSON file; with --write it regenerates it. WebCrypto computes
- * every value, and node:crypto checks it. ECDSA signatures are randomized,
- * so the check keeps the signatures of the file once both APIs verify them.
- */
 import assert from "node:assert/strict";
 import nodeCrypto from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -111,7 +105,10 @@ async function build(previous) {
   };
 }
 
-const previous = existsSync(vectorsFile) ? JSON.parse(readFileSync(vectorsFile, "utf8")) : undefined;
+let previous;
+if (existsSync(vectorsFile)) {
+  previous = JSON.parse(readFileSync(vectorsFile, "utf8"));
+}
 const json = JSON.stringify(await build(previous), null, 2) + "\n";
 if (process.argv.includes("--write")) {
   writeFileSync(vectorsFile, json);

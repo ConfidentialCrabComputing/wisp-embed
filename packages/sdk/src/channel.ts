@@ -79,7 +79,7 @@ function payloadOf(request: ChannelRequest, bound: Record<string, string> = {}):
  * channel if it is still current. A retired channel keeps its keys until its
  * last response has ended. A request that binds itself to its channel asks
  * for its bound headers on every send, so a resend on a new channel carries
- * that channel's.
+ * that channel's; a binding that fails is channelFailed.
  */
 export function createChannel(options: ChannelOptions): Channel {
   const fetcher = options.fetch ?? globalThis.fetch;
@@ -197,9 +197,9 @@ export function createChannel(options: ChannelOptions): Channel {
         if (request.bind) {
           try {
             payload = payloadOf(request, await request.bind(leased.channelID));
-          } catch (error) {
+          } catch {
             leased.release();
-            throw error;
+            return { failure: "channelFailed" };
           }
           if (requestPaddedLength(payload.length) > maxRequestPlaintext) {
             leased.release();

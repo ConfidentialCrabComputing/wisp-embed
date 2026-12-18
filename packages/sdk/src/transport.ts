@@ -27,6 +27,12 @@ export type Failure = ChannelFailure | { failure: "unauthenticated"; cause?: unk
 
 export type Answer = Response | Failure;
 
+class MintFailed extends Error {
+  constructor(readonly outcome: RequestFailed | ChannelFailure) {
+    super("The Browser Key's Session Token was not minted");
+  }
+}
+
 export function anySignal(...signals: (AbortSignal | undefined)[]): AbortSignal {
   return AbortSignal.any(signals.filter((signal) => signal !== undefined));
 }
@@ -274,11 +280,24 @@ export function createTransport(options: TransportOptions): Transport & { close:
   };
 }
 
+/*
+ * The answer of a request that got no token. A Browser Key mint the channel
+ * could not carry is the request's own channel failure, so the status feed
+ * sees it; one lost after it left is channelFailed, since the request itself
+ * never left.
+ */
 function withoutToken(result: TokenResult): Failure {
-  if (typeof result === "object") {
-    return { failure: "unauthenticated", cause: result.cause };
+  if (typeof result !== "object") {
+    return { failure: "unauthenticated" };
   }
-  return { failure: "unauthenticated" };
+  const { cause } = result;
+  if (!(cause instanceof MintFailed) || cause.outcome instanceof RequestFailed) {
+    return { failure: "unauthenticated", cause };
+  }
+  if (cause.outcome.failure === "responseLost" || cause.outcome.failure === "streamBroken") {
+    return { failure: "channelFailed" };
+  }
+  return cause.outcome;
 }
 
 function causeOf(failure: Failure): unknown {
@@ -298,8 +317,8 @@ function retryTime(failure: Failure): string | undefined {
 export async function failureOf(answer: Answer): Promise<RequestFailed> {
   if (!isResponse(answer)) {
     const cause = causeOf(answer);
-    if (cause instanceof RequestFailed) {
-      return cause;
+    if (cause instanceof MintFailed && cause.outcome instanceof RequestFailed) {
+      return cause.outcome;
     }
     return new RequestFailed(answer.failure, undefined, undefined, retryTime(answer), cause);
   }
@@ -371,24 +390,33 @@ function withWatchedBody(answer: Response, completed: (status: ClientStatus) => 
 /*
  * Mints a Browser Key's Session Token through the channel, before any token
  * exists. A mint the channel rejected unread is sent once more, since
- * minting twice is harmless; a refusal keeps its status, code and, for a
- * 429, its retry time.
+ * minting twice is harmless. Every failure is a MintFailed: a channel
+ * failure as it is, a refusal with its status, its code and, for a 429, its
+ * retry time.
  */
 async function mintBrowserToken(channel: Channel, browserKey: BrowserKeyAccess, signal: AbortSignal): Promise<SessionToken> {
-  let answer: Answer = await channel.request(browserKey.mintRequest(signal));
+  let answer = await channel.request(browserKey.mintRequest(signal));
   if (!isResponse(answer) && answer.failure === "requestRejected") {
     answer = await channel.request(browserKey.mintRequest(signal));
   }
-  if (isResponse(answer) && answer.status === 201) {
-    return parsed(answer, sessionTokenSchema);
+  if (!isResponse(answer)) {
+    throw new MintFailed(answer);
+  }
+  if (answer.status === 201) {
+    return parsed(answer, sessionTokenSchema).catch((error: unknown) => {
+      if (error instanceof RequestFailed) {
+        throw new MintFailed(error);
+      }
+      throw error;
+    });
   }
   const failed = await failureOf(answer);
   let retryAt: number | undefined;
-  if (isResponse(answer) && answer.status === 429) {
+  if (answer.status === 429) {
     retryAt = retryAtFrom(answer.headers.get("retry-after"), Date.now());
   }
   if (retryAt === undefined) {
-    throw failed;
+    throw new MintFailed(failed);
   }
-  throw new RequestFailed("refused", 429, failed.code, new Date(retryAt).toISOString());
+  throw new MintFailed(new RequestFailed("refused", 429, failed.code, new Date(retryAt).toISOString()));
 }

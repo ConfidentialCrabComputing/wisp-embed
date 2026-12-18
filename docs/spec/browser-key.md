@@ -2,7 +2,7 @@
 
 How a browser without an Organization backend proves its Browser Key to the Embed enclave. The decision is [ADR 0006](../adr/0006-browser-key-proof-bound-to-the-channel.md). The channel is [encrypted-channel.md](./encrypted-channel.md), whose notation this document uses.
 
-Test vectors: [`browser-key-vectors.json`](./browser-key-vectors.json), generated and checked by [`browser-key-vectors.mjs`](./browser-key-vectors.mjs) (`node docs/spec/browser-key-vectors.mjs`). ECDSA signatures are randomized, so the vectors give signatures that MUST verify, not signatures an implementation must reproduce.
+Test vectors: [`browser-key-vectors.json`](./browser-key-vectors.json), checked by [`browser-key-vectors.mjs`](./browser-key-vectors.mjs) (`node docs/spec/browser-key-vectors.mjs`) and regenerated with `--write`. WebCrypto computes every value and node:crypto checks it. ECDSA signatures are randomized, so the vectors give signatures that MUST verify, not signatures an implementation must reproduce.
 
 ## 1. Key
 
@@ -60,6 +60,6 @@ A request whose Session Token carries `browserKey` is admitted only when:
 - the Assistant of the path is in `noBackend` mode with `publicAccess` on, and
 - its `x-wisp-browser-key` proof, purpose `request`, verifies for the channel the frame came on and the Assistant of the path, and its public key equals `browserKey`.
 
-Otherwise 401 `unauthenticated`. A `noBackend` Assistant refuses a token without `browserKey` the same way. Such a token needs no usage group, even when the Organization requires one. The realtime dictation routes, which run without the database, refuse it.
+Otherwise 401 `unauthenticated`, except that a proven request on an Assistant whose `publicAccess` is off gets 403 `publicAccessOff`. A `noBackend` Assistant refuses a token without `browserKey` the same way. Such a token needs no usage group, even when the Organization requires one. The realtime dictation routes, which run without the database, refuse it.
 
 The client signs once per channel and purpose, and binds each send to its channel: a request resent on a new channel (section 8.2 of the channel) carries a proof for that channel. Receiving a token does not open a new channel.

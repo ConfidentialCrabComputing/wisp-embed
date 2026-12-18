@@ -3,7 +3,7 @@ import { browserKeyHeader, browserSessionTokenPath, verifyProof } from "@usewisp
 import type { ProofPurpose } from "@usewisp/embed-protocol/browserKey";
 import { fromB64u, toB64u } from "@usewisp/embed-protocol/channelBytes";
 import { tokenExpired } from "@usewisp/embed-protocol/sessionToken";
-import { createTransport, failureOf, isResponse } from "../src/transport.js";
+import { RequestFailed, createTransport, failureOf, isResponse } from "../src/transport.js";
 import { channelError, echo, eventStream, fakeEnclave } from "./helpers/fakeEnclave.js";
 import type { FakeEnclave, TunnelScript } from "./helpers/fakeEnclave.js";
 
@@ -103,11 +103,32 @@ describe("a client without getSessionToken", () => {
     expect(keys[2]).not.toBe(keys[0]);
   });
 
-  it("reports a mint the channel could not carry with the channel's reason and retry time", async () => {
+  it("answers a mint the channel could not carry as the request's own channel failure, which the status feed sees", async () => {
     const enclave = fakeEnclave();
     enclave.tunnels.push(() => channelError("busy", { "retry-after": "5" }));
-    const failed = await failureOf(await transportOn(enclave).send("/v1/items", { method: "GET" }));
-    expect([failed.reason, failed.httpStatus, typeof failed.retryAt]).toEqual(["busy", undefined, "string"]);
+    const transport = transportOn(enclave);
+    const answer = await transport.send("/v1/items", { method: "GET" });
+    expect(answer).toMatchObject({ failure: "busy", retryAt: expect.any(Number) });
+    expect(transport.statusFeed.get()).toMatchObject({ state: "unavailable" });
+    expect((await failureOf(answer)).reason).toBe("busy");
+  });
+
+  it("answers a mint lost after it left as channelFailed, since the request itself never left", async () => {
+    const enclave = fakeEnclave();
+    enclave.tunnels.push(() => new Response("broken", { status: 200, headers: { "content-type": "text/event-stream" } }));
+    const answer = await transportOn(enclave).send("/v1/items", { method: "POST", body: "{}" });
+    expect(answer).toEqual({ failure: "channelFailed" });
+    expect(enclave.opened.map((request) => request.head.path)).toEqual([browserSessionTokenPath(assistantID)]);
+  });
+
+  it("answers a failed signature as channelFailed, not as an abort", async () => {
+    const enclave = fakeEnclave();
+    enclave.tunnels.push(minted());
+    const transport = transportOn(enclave);
+    expect(isResponse(await transport.send("/v1/items", { method: "GET" }))).toBe(true);
+    vi.spyOn(crypto.subtle, "sign").mockRejectedValueOnce(new Error("signing failed"));
+    const other = transportOn(enclave, "http://localhost:8787");
+    expect(await other.send("/v1/items", { method: "GET" })).toEqual({ failure: "channelFailed" });
   });
 
   it("does not renew its token on a timer, and mints again only when a request needs a token", async () => {
@@ -131,6 +152,14 @@ describe("a client without getSessionToken", () => {
     expect(isResponse(await transport.send("/v1/items", { method: "GET" }))).toBe(false);
     expect(isResponse(await transport.send("/v1/items", { method: "GET" }))).toBe(true);
     expect(enclave.handshakeCount()).toBe(1);
+  });
+
+  it("keeps a getSessionToken error unauthenticated, with the error as its cause", async () => {
+    const thrown = new RequestFailed("busy");
+    const transport = createTransport({ serviceURL, getSessionToken: () => Promise.reject(thrown), verification: "off", fetch: fakeEnclave().fetch });
+    closers.push(transport.close);
+    const failed = await failureOf(await transport.send("/v1/items", { method: "GET" }));
+    expect([failed.reason, failed.cause]).toEqual(["unauthenticated", thrown]);
   });
 
   it("needs a token source or an Assistant", () => {

@@ -34,16 +34,15 @@ export function channelOf(context: AppContext): Uint8Array | undefined {
 
 /*
  * A token for an Assistant without a backend is a Browser Key's own, and is
- * honoured only while the Assistant's public access is on, on a request that
- * proves that key for the channel it came on and for this Assistant; any
- * other Assistant takes no such token.
+ * honoured only on a request that proves that key for the channel it came
+ * on and for this Assistant; any other Assistant takes no such token.
  */
 async function provesBrowserKey(context: AppContext, claims: SessionTokenClaims, assistant: StoredAssistant): Promise<boolean> {
   if (assistant.document.access !== "noBackend") {
     return claims.browserKey === undefined;
   }
   const channelID = channelOf(context);
-  if (claims.browserKey === undefined || !channelID || assistant.document.publicAccess !== true) {
+  if (claims.browserKey === undefined || !channelID) {
     return false;
   }
   const proven = await verifyProof(context.req.header(browserKeyHeader), "request", channelID, claims.assistantID);
@@ -57,7 +56,8 @@ async function provesBrowserKey(context: AppContext, claims: SessionTokenClaims,
  * channel passed in from the outer request. A token without a usage group is
  * answered tokenExpired once its Organization requires one, even if it was
  * minted before, so that the browser SDK asks the backend for a new token;
- * a Browser Key's token carries none and needs none.
+ * a Browser Key's token carries none and needs none, and is answered
+ * publicAccessOff once the Assistant's public access is off.
  */
 export function requireSessionToken(http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring }): MiddlewareHandler<Environment> {
   return async (context, next) => {
@@ -75,6 +75,9 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
     }
     if (!(await provesBrowserKey(context, claims, assistant))) {
       return http.fail(context, 401, "unauthenticated");
+    }
+    if (claims.browserKey !== undefined && assistant.document.publicAccess !== true) {
+      return http.fail(context, 403, "publicAccessOff");
     }
     const origin = context.req.header("origin");
     if (origin !== undefined && !assistant.document.allowedOrigins.includes(origin)) {

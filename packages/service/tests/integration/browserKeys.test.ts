@@ -275,7 +275,7 @@ describe("a request with a public Session Token", () => {
     const { access, ...withoutAccess } = publicDocument({ publicAccess: false });
     expect(access).toBe("noBackend");
     expect((await call(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}`, { key: stack.key, body: withoutAccess })).status).toBe(200);
-    expect(await listConversations(channel, token, header)).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
+    expect(await listConversations(channel, token, header)).toMatchObject({ status: 403, body: { error: "publicAccessOff" } });
   });
 
   it("is refused by the realtime dictation routes, which run without the database", async () => {

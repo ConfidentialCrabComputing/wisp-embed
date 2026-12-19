@@ -99,7 +99,7 @@ function begin(deadline: Deadline, connection: IDBDatabase, mode: IDBTransaction
   if (deadline.passed) {
     throw new Error(noAnswer);
   }
-  deadline.transaction = connection.transaction(storeName, mode);
+  deadline.transaction = connection.transaction(storeName, mode, { durability: "strict" });
   return deadline.transaction;
 }
 
@@ -109,8 +109,10 @@ function begin(deadline: Deadline, connection: IDBDatabase, mode: IDBTransaction
  * readwrite transaction; such transactions on one store run one at a time
  * across the tabs of an origin, so tabs that race on a first visit all keep
  * the first key stored. A record that is not a usable key is replaced; a
- * usable one never is. Opening IndexedDB or running a transaction can wait
- * for ever, so each call has answerWaitMs to end.
+ * usable one never is. A kept key is flushed to disk before keepFirst ends,
+ * since it is the only way back to the history. Opening IndexedDB or
+ * running a transaction can wait for ever, so each call has answerWaitMs
+ * to end.
  */
 export function createIndexedDBKeyStore(): BrowserKeyStore {
   let database: Promise<IDBDatabase> | undefined;

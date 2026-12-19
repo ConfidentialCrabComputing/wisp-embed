@@ -345,4 +345,11 @@ describe("the IndexedDB key store", () => {
     expect(await defaultKeyStore().keepFirst(slot, pair)).toBe(pair);
     expect(await keyOf(await createIndexedDBKeyStore().read(slot))).toBe(await keyOf(pair));
   });
+
+  it("flushes a kept key to disk before the keep ends", async () => {
+    const transaction = vi.spyOn(IDBDatabase.prototype, "transaction");
+    const pair = await generateBrowserKey();
+    expect(await createIndexedDBKeyStore().keepFirst(nextSlot(), pair)).toBe(pair);
+    expect(transaction).toHaveBeenCalledWith("browserKeys", "readwrite", { durability: "strict" });
+  });
 });

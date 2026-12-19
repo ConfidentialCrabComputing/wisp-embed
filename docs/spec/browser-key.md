@@ -62,9 +62,11 @@ endUserID = "bk_" ‖ b64u(SHA-256(lengthPrefixed(utf8("wisp-embed/browser-key/v
 
 A request whose Session Token carries `browserKey` is admitted only when:
 
-- the Assistant of the path is in `noBackend` mode with `publicAccess` on, and
+- the Assistant of the path is in `noBackend` mode, with `publicAccess` on for a route that starts new work (see below), and
 - its `x-wisp-browser-key` proof, purpose `request`, verifies for the channel the frame came on and the Assistant of the path, and its public key equals `browserKey`.
 
-The proof is checked before the Assistant is read. Otherwise 401 `unauthenticated`, except that a proven request gets 403 `organizationPendingApproval` when the Organization is not approved, then 403 `publicAccessOff` when the Assistant's `publicAccess` is off. A `noBackend` Assistant refuses a token without `browserKey` the same way. Such a token needs no usage group, even when the Organization requires one. The realtime dictation routes, which run without the database, refuse it.
+The proof is checked before the Assistant is read. Otherwise 401 `unauthenticated`, except that a proven request gets 403 `organizationPendingApproval` when the Organization is not approved, then 403 `publicAccessOff` when the Assistant's `publicAccess` is off and the route starts new work. A `noBackend` Assistant refuses a token without `browserKey` the same way. Such a token needs no usage group, even when the Organization requires one. The chunks, the stop and the event stream of a realtime dictation, which run without the database, refuse it.
+
+While `publicAccess` is off, the routes that start new work refuse the token with 403 `publicAccessOff`: a Turn (tool results included), a Contextual Update, a document upload, a dictation and the start of a realtime dictation. The routes that start no paid work still admit it: the Conversation list, a Conversation read and its images, a Conversation delete, a document delete, the cancel of a running Turn, the capabilities and the end of a realtime dictation. A suspended Assistant mints no token (section 3), so these routes work only until the token the client already holds expires, at most 15 minutes after the suspension.
 
 The client signs once per channel and purpose, and binds each send to its channel: a request resent on a new channel (section 8.2 of the channel) carries a proof for that channel. Receiving a token does not open a new channel.

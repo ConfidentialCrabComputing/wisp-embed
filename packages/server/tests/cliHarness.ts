@@ -25,16 +25,25 @@ export interface Run {
 }
 
 export let directory: string;
-export let answers: Record<string, { status: number; body?: unknown }>;
+export interface Reply {
+  status: number;
+  body?: unknown;
+}
+
+export let answers: Record<string, Reply | (() => Reply)>;
 export let inner: ReturnType<typeof vi.fn<typeof fetch>>;
 export let asked: string[] = [];
 
 export function service() {
-  inner = vi.fn<typeof fetch>(async (url) => {
-    const answer = answers[new URL(String(url)).pathname] ?? {
+  inner = vi.fn<typeof fetch>(async (url, init) => {
+    const { pathname } = new URL(String(url));
+    let answer = answers[`${init?.method ?? "GET"} ${pathname}`] ?? answers[pathname] ?? {
       status: 404,
       body: { error: "routeNotFound" },
     };
+    if (typeof answer === "function") {
+      answer = answer();
+    }
     if (answer.body === undefined) {
       return new Response(null, { status: answer.status });
     }

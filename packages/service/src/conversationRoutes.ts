@@ -95,7 +95,8 @@ async function readWithRunning(pool: pg.Pool, runningTurns: RunningTurns, scope:
 
 export function registerConversationRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; runningTurns: RunningTurns }): void {
   const { pool, runningTurns } = dependencies;
-  const admit = requireSessionToken(http, dependencies);
+  const admit = requireSessionToken(http, dependencies, "admit");
+  const admitActive = requireSessionToken(http, dependencies);
   app.get(collectionRoute, admit, async (context) => {
     const cursor = context.req.query("cursor");
     let after: ListPosition | undefined;
@@ -143,7 +144,7 @@ export function registerConversationRoutes(app: Hono<Environment>, http: Http, d
     }
     return http.noContent(context);
   });
-  app.post(updatesRoute, admit, http.limitBody(maxContextualUpdatesJSONBytes), async (context) => {
+  app.post(updatesRoute, admitActive, http.limitBody(maxContextualUpdatesJSONBytes), async (context) => {
     const request = await http.readBody(context, contextualUpdatesRequestSchema);
     if (request instanceof Response) {
       return request;

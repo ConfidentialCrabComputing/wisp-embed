@@ -1,6 +1,7 @@
 import { existsSync, unlinkSync } from "node:fs";
 import { parseArgs } from "node:util";
 import type { PendingKey } from "@usewisp/embed-protocol/keyApproval";
+import { createAssistantCommand, listAssistantsCommand, publicAccessCommand, readAssistantCommand } from "./cliAssistants.js";
 import { init, linkConsoleCommand, memberCommand } from "./cliOnboarding.js";
 import { passkeysCommand, removePasskeyCommand } from "./cliPasskeys.js";
 import { confirmed, readSettings, signerFrom, storeRecoveryKey } from "./cliSettings.js";
@@ -195,12 +196,15 @@ export async function runCLI(
       name: { type: "string" },
       member: { type: "string" },
       "recovery-out": { type: "string" },
+      file: { type: "string" },
+      access: { type: "string" },
+      "api-key-file": { type: "string" },
       help: { type: "boolean" },
     },
   });
   const [command, argument] = positionals;
   try {
-    if (values.yes === true && ["approve", "link-console", "approve-member"].includes(String(command))) {
+    if (values.yes === true && ["approve", "link-console", "approve-member", "restore-assistant"].includes(String(command))) {
       throw new Error(`${command} gives access, so it never takes --yes: read what you approve and answer the question.`);
     }
     if (command === "init") {
@@ -230,6 +234,18 @@ export async function runCLI(
     }
     if (command === "remove-passkey") {
       return await removePasskeyCommand(argument, values, output);
+    }
+    if (command === "assistants") {
+      return await listAssistantsCommand(values, output);
+    }
+    if (command === "assistant") {
+      return await readAssistantCommand(argument, values, output);
+    }
+    if (command === "create-assistant") {
+      return await createAssistantCommand(values, output);
+    }
+    if (command === "suspend-assistant" || command === "restore-assistant") {
+      return await publicAccessCommand(command === "restore-assistant", argument, values, output);
     }
     output.stdout(usage);
     if (values.help === true) {

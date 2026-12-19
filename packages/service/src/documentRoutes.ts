@@ -213,7 +213,7 @@ export function registerDocumentRoutes(
     },
   );
 
-  app.delete(documentRoute, requireSessionToken(http, dependencies), async (context) => {
+  app.delete(documentRoute, requireSessionToken(http, dependencies, "admit"), async (context) => {
     const conversationID = parseUUID(context.req.param("conversationID"));
     const documentID = parseUUID(context.req.param("documentID"));
     const deleted = conversationID && documentID && (await deleteUnsentDocument(pool, { ...context.get("admission").scope, conversationID, documentID }));

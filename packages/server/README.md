@@ -26,6 +26,11 @@ The package installs the `embed-server` command. Run it on the trusted machine t
 | `recovery-key` | Sets the Organization's recovery key, signed by the enrollment key, and prints its private key once, then asks for a confirmation that it is stored offline before anything is sent. With `--out <file>`, it writes the key to that new 0600 file instead; that file is removed only when the service refuses. The enrollment key can set a recovery key only when none is set (else `recoveryKeyLocked`) |
 | `passkeys` | Lists the passkeys that sign Console actions for the Organization, with a request signed by the enrollment key |
 | `remove-passkey <credentialID>` | Removes a passkey, after confirmation, so it can no longer sign |
+| `assistants` | Lists the Assistants with their ID, name, access mode and public access. It signs with the API key, not the enrollment key |
+| `assistant <assistantID>` | Prints an Assistant as JSON |
+| `create-assistant --file <document.json> [--access endUser\|noBackend]` | Creates an Assistant from a JSON document and prints only its ID on stdout. `--access` sets the mode, which cannot change later. A `noBackend` Assistant is always created with `publicAccess` off, whatever the document says; `restore-assistant` turns it on after confirmation. A refused document prints each issue the service names. When the answer is lost, the Assistant may exist: run `assistants` before you create it again |
+| `suspend-assistant <assistantID>` | Turns `publicAccess` off on a `noBackend` Assistant, after confirmation. No page gets a new Session Token and earlier tokens start no new Turn; Conversations stay, and a running Turn can still be stopped. It changes nothing but `publicAccess`, through `PUT /v1/assistants/{assistantID}/public-access`. After a conflict or a lost answer the command reads the Assistant again: it succeeds only if public access moved, and otherwise says that nothing changed. Nothing is sent when public access is already off |
+| `restore-assistant <assistantID>` | Turns `publicAccess` on again, in the same way. It refuses `--yes`, since it opens paid Turns to the allowed origins |
 | `rotate` | Replaces the enrollment key with a new key pair. With `--recovery-private-key`, the service also removes every passkey. It writes the new private key to `<private-key>.next` first, and moves it in place only after the service accepted it. After a 4xx answer the service did not replace the key, and the command removes `<private-key>.next`; after a 5xx or a lost answer, the file stays. If `<private-key>.next` exists, an earlier rotation may have reached the service: the command stops and tells how to find which key the service holds |
 
 | Option | Meaning |
@@ -40,7 +45,10 @@ The package installs the `embed-server` command. Run it on the trusted machine t
 | `--recovery-out <file>` | `init`: write the recovery private key to this new 0600 file instead of printing it |
 | `--revoke-all` | `rotate`: revoke every API key of the Organization, pending keys included, in the same step |
 | `--recovery-private-key <file>` | `rotate`: sign with the recovery key, when the enrollment key is lost or stolen |
-| `--yes` | Do not ask for confirmation. `approve`, `link-console` and `approve-member` refuse it, since they give access. Every confirmation needs a terminal |
+| `--api-key-file <file>` | Assistant commands: the file with the API key; default `<directory>/api-key` |
+| `--file <file>` | `create-assistant`: the Assistant document, as JSON |
+| `--access endUser\|noBackend` | `create-assistant`: the access mode |
+| `--yes` | Do not ask for confirmation. `approve`, `link-console`, `approve-member` and `restore-assistant` refuse it, since they give access. Every confirmation needs a terminal |
 | `--verification off` | Skip the attestation check; only for a service on localhost |
 
 **`init` after a lost answer.** When `enrollment-key.pem`, `recovery-key.pub` and `api-key-secret` are all in the directory and `organization.json` is not, `init` sends the same keys and secret again, and the service answers 200 with the same Organization ID and key ID. A directory that holds only some of these files, or an `organization.json`, is refused. The service answers 409 `enrollmentKeyInUse` when another Organization holds the enrollment key, 429 `tooManyOrganizationRequests` when it got too many requests in the last hour, and 409 `requestReplayed` for a request it already got. Send the fingerprint to Wisp over a channel you trust: Wisp compares it before it approves. A request that Wisp does not approve within 30 days is deleted.

@@ -111,4 +111,21 @@ describe("the Browser Key of a client", () => {
       Reflect.deleteProperty(globalThis, "indexedDB");
     }
   });
+
+  it("reports apart from the request, so a report that throws does not fail it", async () => {
+    const tasks: VoidFunction[] = [];
+    vi.stubGlobal("queueMicrotask", (task: VoidFunction) => tasks.push(task));
+    try {
+      const failing: BrowserKeyStore = { read: () => Promise.reject(new DOMException("busy", "UnknownError")), keepFirst: async (_slot, pair) => pair };
+      const throwing = vi.fn(() => {
+        throw new Error("The toast is not mounted");
+      });
+      const keys = await reportedKeys(failing, throwing);
+      expect(new Set(keys).size).toBe(1);
+      expect([tasks.length, throwing.mock.calls.length]).toEqual([1, 0]);
+      expect(() => tasks[0]?.()).toThrow("The toast is not mounted");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

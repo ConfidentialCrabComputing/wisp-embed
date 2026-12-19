@@ -71,16 +71,17 @@ function visitKey(store: BrowserKeyStore, serviceURL: string, assistantID: strin
  * Assistant, its private half never extractable, and every client of that
  * slot and store shares it. A proof is signed once per channel and purpose.
  * onStorageUnavailable runs once, when the client first uses a key that its
- * store could not keep: that key serves this visit only.
+ * store could not keep: that key serves this visit only. It runs apart from
+ * the request, so an error it throws reaches the page, not the request.
  */
 export function createBrowserKeyAccess(serviceURL: string, assistantID: string, store?: BrowserKeyStore, onStorageUnavailable?: () => void): BrowserKeyAccess {
   const keyStore = store ?? pageKeyStore();
   let reported = false;
   const usedKey = async (): Promise<CryptoKeyPair> => {
     const key = await visitKey(keyStore, serviceURL, assistantID);
-    if (!key.stored && !reported) {
+    if (!key.stored && !reported && onStorageUnavailable) {
       reported = true;
-      onStorageUnavailable?.();
+      queueMicrotask(onStorageUnavailable);
     }
     return key.pair;
   };

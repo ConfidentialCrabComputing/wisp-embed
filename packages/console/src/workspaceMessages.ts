@@ -9,6 +9,8 @@ const refusalMessages: Record<string, string> = {
     "Your sign-in session could not provide a credential. Sign in again.",
   attestationFailed:
     "The service could not prove it runs the expected code. Nothing was sent.",
+  accessModeImmutable:
+    "The access mode is set when the Assistant is created and cannot change. Create another Assistant to use the other mode.",
 };
 
 export function refusalMessage(outcome: {

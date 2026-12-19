@@ -1,0 +1,54 @@
+import { useState } from "react";
+import type { Assistant } from "./assistantForm.js";
+import { ConfirmModal } from "./confirmModal.js";
+
+export function PublicAccessControl({
+  assistant,
+  blocked,
+  onChange,
+}: {
+  assistant: Assistant;
+  blocked: boolean;
+  onChange: (on: boolean) => Promise<void>;
+}) {
+  const [asking, setAsking] = useState(false);
+  const on = assistant.document.publicAccess === true;
+  let state = "Public access is suspended. No page gets a new Session Token or starts a Turn; the history stays, and a running Turn can still be stopped.";
+  let action = "Turn on public access";
+  let title = "Turn on public access?";
+  let text = `Pages on the allowed origins get Session Tokens again and start Turns of ${assistant.document.name}, within its budgets.`;
+  if (on) {
+    state = "Public access is on. Pages on the allowed origins get Session Tokens and start Turns within the budgets.";
+    action = "Suspend public access";
+    title = "Suspend public access?";
+    text = `No page gets a new Session Token for ${assistant.document.name}, and earlier tokens start no new Turn. Conversations stay until retention removes them, and a running Turn can still be stopped.`;
+  }
+  return (
+    <div className="public-access">
+      <p className="public-access-state" role="status">
+        {state}
+      </p>
+      <button
+        type="button"
+        className="secondary-button"
+        disabled={blocked}
+        onClick={() => setAsking(true)}
+      >
+        {action}
+      </button>
+      {blocked && (
+        <p className="helper-text">Save or discard your changes first.</p>
+      )}
+      {asking && (
+        <ConfirmModal
+          title={title}
+          text={text}
+          actionLabel={action}
+          failure="Public access did not change. Try again."
+          onConfirm={() => onChange(!on)}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </div>
+  );
+}

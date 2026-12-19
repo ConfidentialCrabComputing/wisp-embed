@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  creation,
   emptyDraft,
   emptyTool,
   promptVariables,
@@ -202,5 +203,37 @@ describe("model labels", () => {
     expect(regionLabel(model)).toBe("eu-west, us-east");
     expect(modelLabel(models, "fake-model")).toBe("Fake Model");
     expect(modelLabel(models, "withdrawn-model")).toBe("withdrawn-model");
+  });
+});
+
+describe("an Assistant without a backend", () => {
+  const capped = { ...document, prompt: { template: "You help.", variables: [] }, limits: { ...document.limits, tokensPerDay: 50_000, tokensPerMonth: 1_000_000, concurrentTurns: 3 } };
+
+  it("reads a document without an access mode as one with a backend, and sends no mode for it", () => {
+    expect(toDraft(document).access).toBe("endUser");
+    expect(toDocument(toDraft({ ...document, access: "endUser" })).document).not.toHaveProperty("access");
+  });
+
+  it("keeps uploads and dictation off, sends the mode, and starts suspended only when created", () => {
+    const draft = { ...toDraft({ ...capped, dictation: true, realtimeDictation: true }), access: "noBackend" as const };
+    const { document: sent, errors } = toDocument(draft);
+    expect(errors).toEqual({});
+    expect(sent).toMatchObject({ access: "noBackend", dictation: false, limits: { imagesPerMessage: 0, documentsPerMessage: 0 } });
+    expect(sent).not.toHaveProperty("realtimeDictation");
+    expect(sent).not.toHaveProperty("publicAccess");
+    expect(creation(sent).publicAccess).toBe(false);
+    expect(creation(document)).toBe(document);
+  });
+
+  it("needs the three budgets, an allowed origin and no Prompt Variable", () => {
+    const { errors } = toDocument({ ...toDraft({ ...document, allowedOrigins: [] }), access: "noBackend" });
+    expect(errors).toEqual({
+      tokensPerDay: "An Assistant without a backend needs this budget.",
+      tokensPerMonth: "An Assistant without a backend needs this budget.",
+      concurrentTurns: "An Assistant without a backend needs this budget.",
+      allowedOrigins: "An Assistant without a backend needs at least one allowed origin.",
+      template: "An Assistant without a backend has no Prompt Variables, since no backend fills them: remove {{plan}}.",
+    });
+    expect(["access", "publicAccess"].map(fieldOf)).toEqual(["access", "access"]);
   });
 });

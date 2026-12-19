@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { browserKeyHeader, generateBrowserKey, publicKeyOf, signProof, verifyProof } from "@usewisp/embed-protocol/browserKey";
 import { randomBytes, toB64u } from "@usewisp/embed-protocol/channelBytes";
 import { createBrowserKeyAccess } from "../../src/browserKeyAccess.js";
-import { createIndexedDBKeyStore } from "../../src/browserKeyStore.js";
+import { createIndexedDBKeyStore, defaultKeyStore } from "../../src/browserKeyStore.js";
 import type { BrowserKeyStore } from "../../src/browserKeyStore.js";
 
 const assistantID = "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34";
@@ -304,5 +304,45 @@ describe("the IndexedDB key store", () => {
     expect(late.visit).toEqual([late.made, late.made]);
     expect(late.stored).toBe(late.made);
     expect(late.reports).toBe(1);
+  });
+
+  it("begins no transaction when IndexedDB opens after the wait", async () => {
+    const slot = nextSlot();
+    const realOpen = indexedDB.open.bind(indexedDB);
+    let answer: () => Promise<void> = async () => undefined;
+    vi.spyOn(indexedDB, "open").mockImplementationOnce(() => {
+      const late: { result?: IDBDatabase; onsuccess?: () => void } = {};
+      answer = () =>
+        new Promise((resolve) => {
+          const real = realOpen("wisp-embed");
+          real.onsuccess = () => {
+            late.result = real.result;
+            late.onsuccess?.();
+            resolve();
+          };
+        });
+      return late as unknown as IDBOpenDBRequest;
+    });
+    const store = createIndexedDBKeyStore();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const keeping = expect(store.keepFirst(slot, await generateBrowserKey())).rejects.toThrow("IndexedDB did not answer");
+    await settle();
+    await vi.advanceTimersByTimeAsync(5000);
+    await keeping;
+    vi.useRealTimers();
+    const transaction = vi.spyOn(IDBDatabase.prototype, "transaction");
+    await answer();
+    await settle();
+    expect(transaction).not.toHaveBeenCalled();
+    transaction.mockRestore();
+    expect(await createIndexedDBKeyStore().read(slot)).toBeUndefined();
+  });
+
+  it("is the IndexedDB store of the page by default", async () => {
+    const slot = nextSlot();
+    const pair = await generateBrowserKey();
+    expect(defaultKeyStore()).toBe(defaultKeyStore());
+    expect(await defaultKeyStore().keepFirst(slot, pair)).toBe(pair);
+    expect(await keyOf(await createIndexedDBKeyStore().read(slot))).toBe(await keyOf(pair));
   });
 });

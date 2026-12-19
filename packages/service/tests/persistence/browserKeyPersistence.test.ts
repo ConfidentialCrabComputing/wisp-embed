@@ -98,6 +98,7 @@ describe("a static site's Browser Key in Chromium", () => {
     const back = await opened(restarted);
     expect(await run(back, "list")).toEqual([conversationID]);
     expect(await run(back, "kinds", conversationID)).toHaveLength(4);
+    expect(await run(back, "storageReports")).toBe(0);
     await run(back, "remove", conversationID);
     expect(await run(await reloaded(back), "list")).toEqual([]);
   });
@@ -127,7 +128,7 @@ describe("a static site's Browser Key in Chromium", () => {
     expect(await run(page, "storedKey")).toEqual({ extractable: false, exported: "refused" });
   });
 
-  it("works for the visit when storage is unavailable, with one key for the page, and starts afresh on reload", async () => {
+  it("works for the visit when storage is unavailable, with one key for the page that each client reports once, and starts afresh on reload", async () => {
     const context = await fresh();
     await context.addInitScript(() => {
       IDBFactory.prototype.open = () => {
@@ -137,7 +138,10 @@ describe("a static site's Browser Key in Chromium", () => {
     const page = await opened(context);
     const conversationID = await run(page, "send", "Hi");
     expect(await run(page, "list")).toEqual([conversationID]);
+    expect(await run(page, "storageReports")).toBe(1);
     expect(await run(page, "listFromSecondClient")).toEqual([conversationID]);
+    expect(await run(page, "storageReports")).toBe(2);
     expect(await run(await reloaded(page), "list")).toEqual([]);
+    expect(await run(page, "storageReports")).toBe(1);
   });
 });

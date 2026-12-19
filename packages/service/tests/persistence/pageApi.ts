@@ -12,4 +12,5 @@ export interface PageApi {
   listFromSecondClient: () => Promise<string[]>;
   storedKey: () => Promise<StoredKey>;
   clearStorage: () => Promise<void>;
+  storageReports: () => Promise<number>;
 }

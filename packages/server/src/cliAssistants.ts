@@ -63,24 +63,24 @@ async function withClient(values: CLIValues, output: CLIOutput, work: (client: S
   }
 }
 
-function refusalOf(status: number, body: unknown): Refused {
+function refusalOf(status: number, body: unknown, refused: string): Refused {
   const answer = (body ?? {}) as { error?: unknown; issues?: Issue[] };
   const code = String(answer.error ?? `HTTP ${status}`);
   if (Array.isArray(answer.issues)) {
     const lines = answer.issues.map((issue) => `  ${shown(String(issue.path))}: ${shown(String(issue.message))}`);
-    return new Refused(`The service refused the document:\n${lines.join("\n")}`, code);
+    return new Refused(`The service refused the ${refused}:\n${lines.join("\n")}`, code);
   }
   return new Refused(`${refusals[code] ?? "The service refused the request"} (${shown(code)})`, code);
 }
 
-async function call(client: ServerClient, request: ServerRequest, expected: number): Promise<unknown> {
+async function call(client: ServerClient, request: ServerRequest, expected: number, refused = "document"): Promise<unknown> {
   const answer = await client.request(request);
   if (!(answer instanceof Response)) {
     throw new AnswerLost(`The service did not answer (${answer.failure})`);
   }
   const body: unknown = await answer.json().catch(() => undefined);
   if (answer.status !== expected) {
-    throw refusalOf(answer.status, body);
+    throw refusalOf(answer.status, body, refused);
   }
   return body;
 }
@@ -207,13 +207,19 @@ export async function publicAccessCommand(on: boolean, assistantID: string | und
       return 1;
     }
     try {
-      await call(client, { method: "PUT", path: `${itemPath(target)}/public-access`, body: { publicAccess: on } }, 200);
+      await call(client, { method: "PUT", path: `${itemPath(target)}/public-access`, body: { publicAccess: on } }, 200, "change");
     } catch (error) {
       const unsure = error instanceof AnswerLost || (error instanceof Refused && error.code === "assistantChanged");
       if (!unsure) {
         throw error;
       }
-      if ((await readStored(client, target)).document.publicAccess !== on) {
+      let confirmed: StoredAssistant;
+      try {
+        confirmed = await readStored(client, target);
+      } catch (reread) {
+        throw new Error(`${error.message}, and the Assistant could not be read again: public access may have changed. Check it with embed-server assistant ${shown(target)}`, { cause: reread });
+      }
+      if (confirmed.document.publicAccess !== on) {
         throw new Error(`Public access did not change: ${error.message}. Run the command again`, { cause: error });
       }
     }

@@ -201,7 +201,25 @@ describe("an Assistant without a backend in the Console", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Turn on public access" }));
     await screen.findByText("Public access of Docs helper is on.");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(client.requests.filter((request) => request.method === "GET" && request.path === "/v1/assistants/a1")).toEqual([]);
+    expect(client.requests.filter((request) => request.method === "GET" && request.path === "/v1/assistants/a1")).toHaveLength(1);
+  });
+
+  it("reads the Assistant again after a lost answer, and shows the switch where the service has it", async () => {
+    const stored = [assistant({ document: publicDocument })];
+    const client = service(stored, (request) => {
+      if (request.method === "PUT") {
+        stored[0] = assistant({ document: { ...publicDocument, publicAccess: true }, updatedAt: "2026-01-04T00:00:00.000Z" });
+        return { failure: "responseLost" };
+      }
+      return undefined;
+    });
+    renderWith(client);
+    fireEvent.click(await screen.findByText("Docs helper"));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on public access" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn on public access" }));
+    await screen.findByText("Public access of Docs helper is on.");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("button", { name: "Suspend public access" })).toBeTruthy();
   });
 
   it("reports a refusal and leaves the switch where it was", async () => {

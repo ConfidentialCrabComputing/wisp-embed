@@ -295,16 +295,30 @@ export function OrganizationWorkspace({
       setNotice(`The service refused the change: ${outcome.issues.map((issue) => issue.message).join(" ")}`);
       throw new Error("Public access did not change");
     }
-    if (outcome.kind !== "ok") {
-      report(outcome);
-      throw new Error("Public access did not change");
+    let shown: Assistant | undefined;
+    if (outcome.kind === "ok") {
+      shown = outcome.value;
+    } else {
+      if (outcome.kind === "unknown") {
+        const reread = await target.readAssistant(assistantID);
+        if (reread.kind === "ok" && current.current === target) {
+          shown = reread.value;
+        }
+      }
+      if (shown?.document.publicAccess !== on) {
+        if (shown) {
+          select(shown, toDraft(shown.document));
+        }
+        report(outcome);
+        throw new Error("Public access did not change");
+      }
     }
-    select(outcome.value, toDraft(outcome.value.document));
+    select(shown, toDraft(shown.document));
     let state = "suspended";
     if (on) {
       state = "on";
     }
-    setNotice(`Public access of ${outcome.value.document.name} is ${state}.`);
+    setNotice(`Public access of ${shown.document.name} is ${state}.`);
     await reload(target, false);
   }
 

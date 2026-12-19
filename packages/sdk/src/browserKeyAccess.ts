@@ -12,18 +12,12 @@ interface VisitKey {
 
 const visitKeys = new WeakMap<BrowserKeyStore, Map<string, Promise<VisitKey>>>();
 const keptProofs = 8;
-let pageStore: BrowserKeyStore | undefined;
 
 export type Binder = NonNullable<ChannelRequest["bind"]>;
 
 export interface BrowserKeyAccess {
   bind: (purpose: ProofPurpose) => Binder;
   mintRequest: (signal: AbortSignal) => ChannelRequest;
-}
-
-function pageKeyStore(): BrowserKeyStore {
-  pageStore ??= defaultKeyStore();
-  return pageStore;
 }
 
 /*
@@ -75,7 +69,7 @@ function visitKey(store: BrowserKeyStore, serviceURL: string, assistantID: strin
  * the request, so an error it throws reaches the page, not the request.
  */
 export function createBrowserKeyAccess(serviceURL: string, assistantID: string, store?: BrowserKeyStore, onStorageUnavailable?: () => void): BrowserKeyAccess {
-  const keyStore = store ?? pageKeyStore();
+  const keyStore = store ?? defaultKeyStore();
   let reported = false;
   const usedKey = async (): Promise<CryptoKeyPair> => {
     const key = await visitKey(keyStore, serviceURL, assistantID);

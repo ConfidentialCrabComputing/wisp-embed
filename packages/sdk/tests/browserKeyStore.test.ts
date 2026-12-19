@@ -71,6 +71,7 @@ describe("the Browser Key of a client", () => {
   });
 
   it("uses one key for the page where there is no IndexedDB, and each client reports it once", async () => {
+    expect(defaultKeyStore()).toBe(defaultKeyStore());
     await expect(defaultKeyStore().read(slot)).rejects.toThrow("IndexedDB is unavailable");
     await expect(defaultKeyStore().keepFirst(slot, await generateBrowserKey())).rejects.toThrow("IndexedDB is unavailable");
     const [first, second] = [vi.fn(), vi.fn()];

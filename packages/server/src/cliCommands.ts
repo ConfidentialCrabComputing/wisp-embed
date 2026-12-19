@@ -204,7 +204,7 @@ export async function runCLI(
   });
   const [command, argument] = positionals;
   try {
-    if (values.yes === true && ["approve", "link-console", "approve-member"].includes(String(command))) {
+    if (values.yes === true && ["approve", "link-console", "approve-member", "restore-assistant"].includes(String(command))) {
       throw new Error(`${command} gives access, so it never takes --yes: read what you approve and answer the question.`);
     }
     if (command === "init") {

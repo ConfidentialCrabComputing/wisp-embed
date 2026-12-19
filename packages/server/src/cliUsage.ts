@@ -38,6 +38,6 @@ Options:
   --api-key-file <file>          Assistant commands: the API key (default: <directory>/api-key)
   --file <file>                  create-assistant: the Assistant document, as JSON
   --access endUser|noBackend     create-assistant: the access mode, which cannot change later
-  --yes                          Do not ask for confirmation (refused by approve, link-console and approve-member)
+  --yes                          Do not ask for confirmation (refused by approve, link-console, approve-member and restore-assistant)
   --verification off             Only for a service on localhost
 `;

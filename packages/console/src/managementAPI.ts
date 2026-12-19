@@ -143,6 +143,10 @@ export interface ManagementAPI extends UsageGroupsAPI {
     document: AssistantDocument,
     ifUpdatedAt?: string,
   ) => Promise<Outcome<Assistant>>;
+  setPublicAccess: (
+    assistantID: string,
+    publicAccess: boolean,
+  ) => Promise<Outcome<Assistant>>;
   checkAssistant: (document: AssistantDocument) => Promise<Outcome<void>>;
   listFiles: (assistantID: string) => Promise<Outcome<KnowledgeBase>>;
   uploadFile: (
@@ -284,6 +288,15 @@ export function createManagementAPI(
           method: "PUT",
           path: replacePath(assistantID, ifUpdatedAt),
           body: document,
+        },
+        (body) => body as Assistant,
+      ),
+    setPublicAccess: (assistantID, publicAccess) =>
+      call(
+        {
+          method: "PUT",
+          path: `/v1/assistants/${encodeURIComponent(assistantID)}/public-access`,
+          body: { publicAccess },
         },
         (body) => body as Assistant,
       ),

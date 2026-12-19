@@ -157,6 +157,7 @@ export interface DocumentIssue {
 }
 
 const noBackend = "An Assistant without a backend";
+export const publicAccessWithBackend: DocumentIssue = { path: ["publicAccess"], message: "publicAccess is set only on an Assistant without a backend" };
 
 /*
  * The rules of the access mode. An Assistant without a backend has no
@@ -170,7 +171,7 @@ export function accessIssues(document: Pick<AssistantDocument, "access" | "publi
     if (document.publicAccess === undefined) {
       return [];
     }
-    return [{ path: ["publicAccess"], message: "publicAccess is set only on an Assistant without a backend" }];
+    return [publicAccessWithBackend];
   }
   const issues: DocumentIssue[] = [];
   if (document.publicAccess === undefined) {

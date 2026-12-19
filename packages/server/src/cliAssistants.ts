@@ -145,6 +145,8 @@ function readDocument(file: string | boolean | undefined, access: string | boole
   }
   if (created.access === "noBackend") {
     created.publicAccess = false;
+  } else {
+    delete created.publicAccess;
   }
   return created;
 }
@@ -175,9 +177,10 @@ async function readStored(client: ServerClient, assistantID: string): Promise<St
 }
 
 /*
- * Sets public access from the stored version, guarded by its updatedAt. An
+ * Sets public access through its own route, which changes nothing else. An
  * answer that was lost, or a conflict, is checked by reading the Assistant
- * again: the command succeeds only if public access is where it was asked.
+ * again: the command succeeds only if public access is where it was asked,
+ * and otherwise says that it did not change.
  */
 export async function publicAccessCommand(on: boolean, assistantID: string | undefined, values: CLIValues, output: CLIOutput): Promise<number> {
   let command = "suspend-assistant";
@@ -203,13 +206,15 @@ export async function publicAccessCommand(on: boolean, assistantID: string | und
       output.stderr("Nothing changed.\n");
       return 1;
     }
-    const path = `${itemPath(target)}?ifUpdatedAt=${encodeURIComponent(stored.updatedAt)}`;
     try {
-      await call(client, { method: "PUT", path, body: { ...stored.document, publicAccess: on } }, 200);
+      await call(client, { method: "PUT", path: `${itemPath(target)}/public-access`, body: { publicAccess: on } }, 200);
     } catch (error) {
       const unsure = error instanceof AnswerLost || (error instanceof Refused && error.code === "assistantChanged");
-      if (!unsure || (await readStored(client, target)).document.publicAccess !== on) {
+      if (!unsure) {
         throw error;
+      }
+      if ((await readStored(client, target)).document.publicAccess !== on) {
+        throw new Error(`Public access did not change: ${error.message}. Run the command again`, { cause: error });
       }
     }
     output.stderr(`Public access of ${shown(stored.document.name)} is ${state}.\n`);

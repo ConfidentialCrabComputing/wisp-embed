@@ -70,10 +70,6 @@ describe("embed-server Assistant commands", () => {
     const created = await run(["create-assistant", "--file", file]);
     expect(created.stderr).toContain("Created Docs helper (noBackend, public access suspended).\n");
     expect(writes()[0]?.body).toMatchObject({ access: "noBackend", publicAccess: false });
-    writeFileSync(file, JSON.stringify({ ...document, publicAccess: true }));
-    answers["POST /v1/assistants"] = { status: 201, body: { ...stored, document } };
-    await run(["create-assistant", "--file", file]);
-    expect(writes()[0]?.body).toMatchObject({ publicAccess: true });
     writeFileSync(file, "[]");
     expect((await run(["create-assistant", "--file", file])).stderr).toBe(`Error: ${file} is not a JSON object\n`);
     expect((await run(["create-assistant", "--file", file, "--access", "public"])).code).toBe(1);
@@ -111,45 +107,55 @@ describe("embed-server Assistant commands", () => {
     expect((await run(["assistants", "--api-key-file", join(directory, "missing")])).stderr).toContain("Give its file with --api-key-file");
   });
 
-  it("restores public access from the stored version after a confirmation, and suspends it again", async () => {
-    answers[`PUT ${path}`] = { status: 200, body: { ...stored, document: { ...stored.document, publicAccess: true } } };
+  it("restores public access through its own route after a confirmation, and suspends it again", async () => {
+    answers[`PUT ${path}/public-access`] = { status: 200, body: { ...stored, document: { ...stored.document, publicAccess: true } } };
     const restored = await run(["restore-assistant", assistantID]);
     expect(restored).toMatchObject({ code: 0, stdout: "" });
     expect(restored.stderr).toContain("Public access of Docs helper is on.");
     expect(asked[0]).toContain("Turn on public access?");
-    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", path, search: "?ifUpdatedAt=2026-12-02T00%3A00%3A00.000Z", body: { ...stored.document, publicAccess: true } })]);
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", path: `${path}/public-access`, search: "", body: { publicAccess: true } })]);
     answers[path] = { status: 200, body: { ...stored, document: { ...stored.document, publicAccess: true } } };
     expect((await run(["suspend-assistant", assistantID, "--yes"])).stderr).toContain("is suspended.");
-    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", body: { ...stored.document, publicAccess: false } })]);
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", body: { publicAccess: false } })]);
   });
 
-  it("changes nothing when public access is already there, when the question is declined, or for an Assistant with a backend", async () => {
+  it("changes nothing when public access is already there, when the question is declined, for an Assistant with a backend, or for restore with --yes", async () => {
     expect((await run(["suspend-assistant", assistantID])).stderr).toBe("Public access of Docs helper is already suspended. Nothing changed.\n");
     expect(await run(["restore-assistant", assistantID], false)).toMatchObject({ code: 1 });
+    expect((await run(["restore-assistant", assistantID, "--yes"])).stderr).toBe("Error: restore-assistant gives access, so it never takes --yes: read what you approve and answer the question.\n");
     answers[path] = { status: 200, body: { ...stored, document: { ...document, access: "endUser" } } };
     expect((await run(["restore-assistant", assistantID])).stderr).toContain("has a backend");
     expect((await run(["restore-assistant"])).stderr).toContain("embed-server restore-assistant <assistantID>");
     expect(writes()).toEqual([]);
   });
 
-  it("reads the Assistant again after a conflict, and succeeds only if public access moved", async () => {
-    answers[`PUT ${path}`] = { status: 409, body: { error: "assistantChanged" } };
-    expect((await run(["restore-assistant", assistantID, "--yes"])).stderr).toBe(`Assistant: Docs helper (${assistantID})\nError: The Assistant changed since it was read (assistantChanged)\n`);
+  it("reads the Assistant again after a conflict or a lost answer, and succeeds only if public access moved", async () => {
+    const on = { ...stored, document: { ...stored.document, publicAccess: true } };
+    answers[path] = { status: 200, body: on };
+    answers[`PUT ${path}/public-access`] = { status: 409, body: { error: "assistantChanged" } };
+    expect((await run(["suspend-assistant", assistantID, "--yes"])).stderr).toBe(`Assistant: Docs helper (${assistantID})\nError: Public access did not change: The Assistant changed since it was read (assistantChanged). Run the command again\n`);
     let reads = 0;
-    const moved = { ...stored, updatedAt: "2026-12-03T00:00:00.000Z", document: { ...stored.document, publicAccess: true } };
     answers[path] = () => {
       reads += 1;
       if (reads > 1) {
-        return { status: 200, body: moved };
+        return { status: 200, body: stored };
       }
-      return { status: 200, body: stored };
+      return { status: 200, body: on };
     };
-    expect((await run(["restore-assistant", assistantID, "--yes"])).stderr).toContain("Public access of Docs helper is on.");
-    expect(reads).toBe(2);
-    answers[`PUT ${path}`] = () => {
+    answers[`PUT ${path}/public-access`] = () => {
       throw new TypeError("network down");
     };
-    answers[path] = { status: 200, body: stored };
-    expect((await run(["restore-assistant", assistantID, "--yes"])).stderr).toMatch(/Error: The service did not answer/);
+    expect((await run(["suspend-assistant", assistantID, "--yes"])).stderr).toContain("Public access of Docs helper is suspended.");
+    expect(reads).toBe(2);
+    answers[path] = { status: 200, body: on };
+    expect((await run(["suspend-assistant", assistantID, "--yes"])).stderr).toMatch(/Error: Public access did not change: The service did not answer \(\w+\)\. Run the command again\n$/);
+  });
+
+  it("sends no public access for an Assistant with a backend, even from a document that has one", async () => {
+    const file = join(directory, "assistant.json");
+    writeFileSync(file, JSON.stringify({ ...document, access: "noBackend", publicAccess: false }));
+    answers["POST /v1/assistants"] = { status: 201, body: { ...stored, document } };
+    await run(["create-assistant", "--file", file, "--access", "endUser"]);
+    expect(writes()[0]?.body).toEqual({ ...document, access: "endUser" });
   });
 });

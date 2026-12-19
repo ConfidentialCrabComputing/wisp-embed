@@ -158,12 +158,12 @@ export async function readPublicAssistant(db: Queryable, keyring: Keyring, assis
  * Each write moves updatedAt at least one millisecond on, so two versions
  * never share an updatedAt even when the clock repeats a millisecond.
  */
-export async function replaceAssistant(db: Queryable, keyring: Keyring, scope: Scope, assistantID: string, document: AssistantDocument, ifUpdatedAt?: string): Promise<StoredAssistant | "changed" | undefined> {
+export async function replaceAssistant(db: Queryable, keyring: Keyring, scope: Scope, assistantID: string, document: AssistantDocument, ifUpdatedAt?: string, modelWithdrawal: AssistantPayload["modelWithdrawal"] = null): Promise<StoredAssistant | "changed" | undefined> {
   const { rows } = await db.query<AssistantRow>(`UPDATE assistants SET document = $4, updated_at = greatest(now(), date_trunc('milliseconds', updated_at) + interval '1 millisecond') WHERE ${inScope} AND assistant_id = $3 AND ($5::timestamptz IS NULL OR date_trunc('milliseconds', updated_at) = $5::timestamptz) RETURNING ${columns}`, [
     scope.organizationID,
     scope.assistantIDs,
     assistantID,
-    sealAssistant(keyring, scope.organizationID, assistantID, { document, modelWithdrawal: null }),
+    sealAssistant(keyring, scope.organizationID, assistantID, { document, modelWithdrawal }),
     ifUpdatedAt ?? null,
   ]);
   const replaced = rows.map((row) => toAssistant(keyring, row))[0];

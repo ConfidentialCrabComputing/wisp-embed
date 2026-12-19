@@ -364,6 +364,26 @@ describe("a request with a public Session Token", () => {
     }
   });
 
+  it("switches public access alone through its route, idempotent, only on an Assistant without a backend", async () => {
+    const path = `/v1/assistants/${assistant.assistantID}/public-access`;
+    const off = await call<{ updatedAt: string; document: Record<string, unknown> }>(stack.service.url, "PUT", path, { key: stack.key, body: { publicAccess: false } });
+    expect([off.status, off.body.document.publicAccess, off.body.document.name]).toEqual([200, false, assistant.document.name]);
+    const again = await call<{ updatedAt: string }>(stack.service.url, "PUT", path, { key: stack.key, body: { publicAccess: false } });
+    expect([again.status, again.body.updatedAt]).toEqual([200, off.body.updatedAt]);
+    const withBackend = await createTestAssistant(stack.service.url, stack.key, testDocument());
+    const refusals = [
+      await call(stack.service.url, "PUT", `/v1/assistants/${withBackend.assistantID}/public-access`, { key: stack.key, body: { publicAccess: true } }),
+      await call(stack.service.url, "PUT", path, { key: stack.key, body: { publicAccess: true, name: "Other" } }),
+      await call(stack.service.url, "PUT", `/v1/assistants/${randomUUID()}/public-access`, { key: stack.key, body: { publicAccess: true } }),
+      await call(stack.service.url, "PUT", "/v1/assistants/nope/public-access", { key: stack.key, body: { publicAccess: true } }),
+      await call(stack.service.url, "PUT", path, { body: { publicAccess: true } }),
+    ];
+    expect(refusals.map((response) => response.status)).toEqual([400, 400, 404, 404, 401]);
+    expect(refusals[0]?.body).toEqual({ error: "invalidRequest", issues: [{ path: "publicAccess", message: "publicAccess is set only on an Assistant without a backend" }] });
+    expect((await call<{ status: number }>(stack.service.url, "PUT", path, { key: stack.key, body: { publicAccess: true } })).status).toBe(200);
+    expect((await mint(await openChannel(stack.service.url), await generateBrowserKey(), assistant.assistantID)).status).toBe(201);
+  });
+
   it("admits no request of a suspended Assistant once the earlier token expires, since no new token is minted", async () => {
     const client = createAssistantClient({ serviceURL: stack.service.url, assistantID: assistant.assistantID, verification: "off", browserKeyStore: createMemoryKeyStore() });
     try {

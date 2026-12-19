@@ -1,7 +1,7 @@
 import type { Hono } from "hono";
 import { z } from "zod";
 import type pg from "pg";
-import { accessIssues, documentSchemaFor } from "./assistantDocument.js";
+import { accessIssues, documentSchemaFor, publicAccessWithBackend } from "./assistantDocument.js";
 import type { AssistantDocument, DocumentIssue } from "./assistantDocument.js";
 import { createAssistant, deleteAssistant, listAssistants, readAssistant, readReplaced, replaceAssistant } from "./assistants.js";
 import type { StoredAssistant } from "./assistants.js";
@@ -18,6 +18,9 @@ const collectionRoute = "/v1/assistants";
 const checkRoute = "/v1/assistants/check";
 const ifUpdatedAtSchema = z.iso.datetime().optional();
 const itemRoute = "/v1/assistants/:assistantID";
+const publicAccessRoute = "/v1/assistants/:assistantID/public-access";
+const publicAccessSchema = z.object({ publicAccess: z.boolean() }).strict();
+const publicAccessAttempts = 3;
 const maxDocumentBytes = 256 * 1024;
 
 export function registerAssistantRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; catalogue: Catalogue; memberAuth: MemberAuthSettings | undefined; realtime: Pick<RealtimeDictations, "assistantChanged"> }): void {
@@ -113,6 +116,39 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     }
     dependencies.realtime.assistantChanged(context.get("principal").organizationID, assistant.assistantID, assistant);
     return http.reply(context, 200, assistant);
+  });
+  app.put(publicAccessRoute, requireAccess("anyKey"), http.limitBody(1024), async (context) => {
+    const body = await http.readBody(context, publicAccessSchema);
+    if (body instanceof Response) {
+      return body;
+    }
+    const principal = context.get("principal");
+    const assistantID = parseUUID(context.req.param("assistantID") ?? "");
+    if (!assistantID) {
+      return http.fail(context, 404, "assistantNotFound");
+    }
+    for (let attempt = 0; attempt < publicAccessAttempts; attempt += 1) {
+      const stored = await readAssistant(pool, keyring, principal, assistantID);
+      if (!stored) {
+        return http.fail(context, 404, "assistantNotFound");
+      }
+      if (stored.document.access !== "noBackend") {
+        return invalidAccess(context, [publicAccessWithBackend]);
+      }
+      if (stored.document.publicAccess === body.publicAccess) {
+        return http.reply(context, 200, stored);
+      }
+      const assistant = await replaceAssistant(pool, keyring, principal, assistantID, { ...stored.document, publicAccess: body.publicAccess }, stored.updatedAt, stored.modelWithdrawal);
+      if (assistant === "changed") {
+        continue;
+      }
+      if (!assistant) {
+        return http.fail(context, 404, "assistantNotFound");
+      }
+      dependencies.realtime.assistantChanged(principal.organizationID, assistant.assistantID, assistant);
+      return http.reply(context, 200, assistant);
+    }
+    return http.fail(context, 409, "assistantChanged");
   });
   app.delete(itemRoute, requireAccess("anyKey"), async (context) => {
     const deleted = await withAssistantID(context, async (assistantID) => {

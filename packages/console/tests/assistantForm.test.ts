@@ -225,6 +225,14 @@ describe("an Assistant without a backend", () => {
     expect(creation(document)).toBe(document);
   });
 
+  it("ignores upload counts the editor no longer shows, and keeps them for a switch back", () => {
+    const draft = { ...toDraft(capped), imagesPerMessage: "", documentsPerMessage: "x", access: "noBackend" as const };
+    const { document: sent, errors } = toDocument(draft);
+    expect(errors).toEqual({});
+    expect(sent.limits).toMatchObject({ imagesPerMessage: 0, documentsPerMessage: 0 });
+    expect(Object.keys(toDocument({ ...draft, access: "endUser" }).errors).sort()).toEqual(["documentsPerMessage", "imagesPerMessage"]);
+  });
+
   it("needs the three budgets, an allowed origin and no Prompt Variable", () => {
     const { errors } = toDocument({ ...toDraft({ ...document, allowedOrigins: [] }), access: "noBackend" });
     expect(errors).toEqual({

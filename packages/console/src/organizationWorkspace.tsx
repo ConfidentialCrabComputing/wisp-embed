@@ -15,7 +15,6 @@ import { useReportUnsavedEdits } from "./unsavedEdits.js";
 import {
   refusalMessage,
   uncertainCreate,
-  uncertainPublicAccess,
   uncertainSave,
   unlistedAfterUncertainCreate,
   unreadableAfterUncertainSave,
@@ -285,45 +284,28 @@ export function OrganizationWorkspace({
 
   async function changePublicAccess(
     target: ManagementAPI,
-    existing: Assistant,
+    assistantID: string,
     on: boolean,
   ): Promise<void> {
-    const outcome = await target.replaceAssistant(
-      existing.assistantID,
-      { ...existing.document, publicAccess: on },
-      existing.updatedAt,
-    );
+    const outcome = await target.setPublicAccess(assistantID, on);
     if (current.current !== target) {
-      return;
+      throw new Error("The Organization changed");
     }
-    let shown: Assistant | undefined;
-    if (outcome.kind === "ok") {
-      shown = outcome.value;
-    } else if (outcome.kind === "unknown" || (outcome.kind === "refused" && outcome.error === "assistantChanged")) {
-      const reread = await target.readAssistant(existing.assistantID);
-      if (reread.kind === "ok" && current.current === target) {
-        shown = reread.value;
-      } else {
-        setNotice(uncertainPublicAccess);
-      }
-    } else if (outcome.kind === "invalid") {
+    if (outcome.kind === "invalid") {
       setNotice(`The service refused the change: ${outcome.issues.map((issue) => issue.message).join(" ")}`);
-    } else {
+      throw new Error("Public access did not change");
+    }
+    if (outcome.kind !== "ok") {
       report(outcome);
+      throw new Error("Public access did not change");
     }
-    if (shown) {
-      select(shown, toDraft(shown.document));
-      await reload(target, false);
+    select(outcome.value, toDraft(outcome.value.document));
+    let state = "suspended";
+    if (on) {
+      state = "on";
     }
-    if (shown?.document.publicAccess === on) {
-      let state = "suspended";
-      if (on) {
-        state = "on";
-      }
-      setNotice(`Public access of ${shown.document.name} is ${state}.`);
-      return;
-    }
-    throw new Error("Public access did not change");
+    setNotice(`Public access of ${outcome.value.document.name} is ${state}.`);
+    await reload(target, false);
   }
 
   async function save(): Promise<void> {
@@ -380,7 +362,7 @@ export function OrganizationWorkspace({
               <PublicAccessControl
                 assistant={opened}
                 blocked={saving || !isUnchanged(selection)}
-                onChange={(on) => changePublicAccess(api, opened, on)}
+                onChange={(on) => changePublicAccess(api, opened.assistantID, on)}
               />
               <IntegrationSettings serviceURL={serviceURL} assistant={opened} />
             </>

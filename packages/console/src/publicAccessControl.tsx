@@ -44,7 +44,7 @@ export function PublicAccessControl({
           title={title}
           text={text}
           actionLabel={action}
-          failure="The change was not confirmed. Check the state above and the message at the top, then try again."
+          failure="Public access did not change, or the service did not confirm it. Read the message at the top, then try again."
           onConfirm={() => onChange(!on)}
           onClose={() => setAsking(false)}
         />

@@ -5,7 +5,7 @@ import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadCatalogue, publicModel } from "../../src/catalogue.js";
 import type { RunningService } from "../../src/service.js";
-import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument } from "../helpers/api.js";
+import { call, createTestAssistant, createTestKey, createTestOrganization, publicDocument, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
 import type { FakeProxy } from "../helpers/fakeProxy.js";
@@ -142,6 +142,18 @@ describe("an Assistant's model", () => {
     await stop(after);
     const again = await startOn(withoutOther);
     expect((await read(again, key, assistantID)).modelWithdrawal).toBeNull();
+  });
+
+  it("keeps the withdrawal notice when only public access changes", async () => {
+    const before = await startOn(fixtureCataloguePath);
+    const { key } = (await createTestOrganization(before.url)).apiKey;
+    const { assistantID } = await createTestAssistant(before.url, key, publicDocument({ model: "fake-other" }));
+    await stop(before);
+    const after = await startOn(catalogueOf(["fake-model"], "fake-model"));
+    expect((await read(after, key, assistantID)).modelWithdrawal?.previousModelID).toBe("fake-other");
+    const suspended = await call<TestAssistant>(after.url, "PUT", `/v1/assistants/${assistantID}/public-access`, { key, body: { publicAccess: false } });
+    expect([suspended.status, suspended.body.document.publicAccess, suspended.body.modelWithdrawal?.previousModelID]).toEqual([200, false, "fake-other"]);
+    await stop(after);
   });
 
   it("gives a moved Assistant a new version, so a save built on the version before the move is refused", async () => {

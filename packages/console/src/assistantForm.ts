@@ -281,6 +281,8 @@ function applyNoBackend(document: AssistantDocument, errors: FieldErrors): void 
   delete document.realtimeDictation;
   document.limits.imagesPerMessage = 0;
   document.limits.documentsPerMessage = 0;
+  delete errors.imagesPerMessage;
+  delete errors.documentsPerMessage;
 }
 
 /*

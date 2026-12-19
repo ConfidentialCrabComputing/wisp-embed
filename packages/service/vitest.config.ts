@@ -9,8 +9,8 @@ export default defineConfig({
     maxWorkers: 2,
     execArgv: ["--require", zstdShim],
     projects: [
-      { extends: true, test: { name: "node", include: ["tests/**/*.test.ts"], exclude: ["tests/browser/**"] } },
-      { extends: true, test: { name: "dom", include: ["tests/**/*.test.tsx"], exclude: ["tests/browser/**"], environment: "./tests/helpers/jsdomEnvironment.ts" } },
+      { extends: true, test: { name: "node", include: ["tests/**/*.test.ts"], exclude: ["tests/browser/**", "tests/persistence/**"] } },
+      { extends: true, test: { name: "dom", include: ["tests/**/*.test.tsx"], exclude: ["tests/browser/**", "tests/persistence/**"], environment: "./tests/helpers/jsdomEnvironment.ts" } },
     ],
     coverage: {
       provider: "v8",

@@ -299,7 +299,7 @@ export function OrganizationWorkspace({
     if (outcome.kind === "ok") {
       shown = outcome.value;
     } else {
-      if (outcome.kind === "unknown") {
+      if (outcome.kind === "unknown" || (outcome.kind === "refused" && outcome.error === "assistantChanged")) {
         const reread = await target.readAssistant(assistantID);
         if (reread.kind === "ok" && current.current === target) {
           shown = reread.value;
@@ -375,7 +375,8 @@ export function OrganizationWorkspace({
             <>
               <PublicAccessControl
                 assistant={opened}
-                blocked={saving || !isUnchanged(selection)}
+                saving={saving}
+                edited={!isUnchanged(selection)}
                 onChange={(on) => changePublicAccess(api, opened.assistantID, on)}
               />
               <IntegrationSettings serviceURL={serviceURL} assistant={opened} />

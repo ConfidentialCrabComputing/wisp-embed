@@ -285,10 +285,6 @@ function applyNoBackend(document: AssistantDocument, errors: FieldErrors): void 
   delete errors.documentsPerMessage;
 }
 
-/*
- * The document that creates an Assistant: one without a backend starts with
- * public access suspended, until a Member turns it on.
- */
 export function creation(document: AssistantDocument): AssistantDocument {
   if (document.access === "noBackend") {
     return { ...document, publicAccess: false };

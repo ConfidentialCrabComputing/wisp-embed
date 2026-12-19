@@ -222,6 +222,23 @@ describe("an Assistant without a backend in the Console", () => {
     expect(screen.getByRole("button", { name: "Suspend public access" })).toBeTruthy();
   });
 
+  it("reads the Assistant again after a conflict, and shows the switch where the service has it", async () => {
+    const stored = [assistant({ document: publicDocument })];
+    const client = service(stored, (request) => {
+      if (request.method === "PUT") {
+        stored[0] = assistant({ document: { ...publicDocument, name: "Docs helper v2" }, updatedAt: "2026-01-04T00:00:00.000Z" });
+        return json(409, { error: "assistantChanged" });
+      }
+      return undefined;
+    });
+    renderWith(client);
+    fireEvent.click(await screen.findByText("Docs helper"));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on public access" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn on public access" }));
+    expect(await screen.findByText(refusalMessage({ status: 409, error: "assistantChanged" }))).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Edit Docs helper v2" })).toBeTruthy();
+  });
+
   it("reports a refusal and leaves the switch where it was", async () => {
     const client = service([assistant({ document: publicDocument })], (request) => {
       if (request.method === "PUT") {

@@ -4,11 +4,13 @@ import { ConfirmModal } from "./confirmModal.js";
 
 export function PublicAccessControl({
   assistant,
-  blocked,
+  saving,
+  edited,
   onChange,
 }: {
   assistant: Assistant;
-  blocked: boolean;
+  saving: boolean;
+  edited: boolean;
   onChange: (on: boolean) => Promise<void>;
 }) {
   const [asking, setAsking] = useState(false);
@@ -31,12 +33,12 @@ export function PublicAccessControl({
       <button
         type="button"
         className="secondary-button"
-        disabled={blocked}
+        disabled={saving || edited}
         onClick={() => setAsking(true)}
       >
         {action}
       </button>
-      {blocked && (
+      {edited && (
         <p className="helper-text">Save or discard your changes first.</p>
       )}
       {asking && (

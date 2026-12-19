@@ -1,0 +1,218 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { confirmed, readConnection } from "./cliSettings.js";
+import type { CLIOutput, CLIValues } from "./cliSettings.js";
+import { shown } from "./cliText.js";
+import { createServerClient } from "./serverClient.js";
+import type { ServerClient, ServerRequest } from "./serverClient.js";
+
+interface StoredAssistant {
+  assistantID: string;
+  updatedAt: string;
+  document: { name: string; access?: string; publicAccess?: boolean };
+}
+
+interface Issue {
+  path: string;
+  message: string;
+}
+
+const refusals: Record<string, string> = {
+  accessModeImmutable: "The access mode is set when the Assistant is created and cannot change",
+  assistantChanged: "The Assistant changed since it was read",
+  assistantNotFound: "No Assistant has this ID in the Organization",
+  organizationPendingApproval: "Wisp has not approved the Organization yet",
+  unauthenticated: "The service did not accept the API key",
+  forbidden: "The API key cannot do this",
+};
+
+class AnswerLost extends Error {}
+
+class Refused extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+  ) {
+    super(message);
+  }
+}
+
+function openClient(values: CLIValues, output: CLIOutput): ServerClient {
+  const connection = readConnection(values, output);
+  let keyFile = join(connection.directory, "api-key");
+  if (typeof values["api-key-file"] === "string") {
+    keyFile = values["api-key-file"];
+  }
+  if (!existsSync(keyFile)) {
+    throw new Error(`No API key in ${keyFile}. Give its file with --api-key-file`);
+  }
+  return createServerClient({
+    serviceURL: connection.serviceURL,
+    apiKey: readFileSync(keyFile, "utf8").trim(),
+    verification: connection.verification,
+    fetch: connection.fetch,
+  });
+}
+
+async function withClient(values: CLIValues, output: CLIOutput, work: (client: ServerClient) => Promise<number>): Promise<number> {
+  const client = openClient(values, output);
+  try {
+    return await work(client);
+  } finally {
+    client.close();
+  }
+}
+
+function refusalOf(status: number, body: unknown): Refused {
+  const answer = (body ?? {}) as { error?: unknown; issues?: Issue[] };
+  const code = String(answer.error ?? `HTTP ${status}`);
+  if (Array.isArray(answer.issues)) {
+    const lines = answer.issues.map((issue) => `  ${shown(String(issue.path))}: ${shown(String(issue.message))}`);
+    return new Refused(`The service refused the document:\n${lines.join("\n")}`, code);
+  }
+  return new Refused(`${refusals[code] ?? "The service refused the request"} (${shown(code)})`, code);
+}
+
+async function call(client: ServerClient, request: ServerRequest, expected: number): Promise<unknown> {
+  const answer = await client.request(request);
+  if (!(answer instanceof Response)) {
+    throw new AnswerLost(`The service did not answer (${answer.failure})`);
+  }
+  const body: unknown = await answer.json().catch(() => undefined);
+  if (answer.status !== expected) {
+    throw refusalOf(answer.status, body);
+  }
+  return body;
+}
+
+function itemPath(assistantID: string): string {
+  return `/v1/assistants/${encodeURIComponent(assistantID)}`;
+}
+
+function publicState(document: StoredAssistant["document"]): string {
+  if (document.access !== "noBackend") {
+    return "backend";
+  }
+  if (document.publicAccess === true) {
+    return "noBackend, public access on";
+  }
+  return "noBackend, public access suspended";
+}
+
+function needID(assistantID: string | undefined, command: string): string {
+  if (!assistantID) {
+    throw new Error(`Give the Assistant ID: embed-server ${command} <assistantID>`);
+  }
+  return assistantID;
+}
+
+export async function listAssistantsCommand(values: CLIValues, output: CLIOutput): Promise<number> {
+  return withClient(values, output, async (client) => {
+    const { assistants } = (await call(client, { method: "GET", path: "/v1/assistants" }, 200)) as { assistants: StoredAssistant[] };
+    if (assistants.length === 0) {
+      output.stderr("The Organization has no Assistant.\n");
+    }
+    for (const assistant of assistants) {
+      output.stdout(`${shown(assistant.assistantID)}  ${shown(assistant.document.name)}  ${publicState(assistant.document)}\n`);
+    }
+    return 0;
+  });
+}
+
+export async function readAssistantCommand(assistantID: string | undefined, values: CLIValues, output: CLIOutput): Promise<number> {
+  const target = needID(assistantID, "assistant");
+  return withClient(values, output, async (client) => {
+    const assistant = await call(client, { method: "GET", path: itemPath(target) }, 200);
+    output.stdout(`${JSON.stringify(assistant, null, 2)}\n`);
+    return 0;
+  });
+}
+
+function readDocument(file: string | boolean | undefined, access: string | boolean | undefined): Record<string, unknown> {
+  if (typeof file !== "string") {
+    throw new Error("Give the document with --file <path>: the JSON of the Assistant");
+  }
+  const document: unknown = JSON.parse(readFileSync(file, "utf8"));
+  if (typeof document !== "object" || document === null || Array.isArray(document)) {
+    throw new Error(`${file} is not a JSON object`);
+  }
+  const created = { ...(document as Record<string, unknown>) };
+  if (access !== undefined) {
+    if (access !== "endUser" && access !== "noBackend") {
+      throw new Error("--access is endUser or noBackend");
+    }
+    created.access = access;
+  }
+  if (created.access === "noBackend" && created.publicAccess === undefined) {
+    created.publicAccess = false;
+  }
+  return created;
+}
+
+export async function createAssistantCommand(values: CLIValues, output: CLIOutput): Promise<number> {
+  const document = readDocument(values.file, values.access);
+  return withClient(values, output, async (client) => {
+    let created: StoredAssistant;
+    try {
+      created = (await call(client, { method: "POST", path: "/v1/assistants", body: document }, 201)) as StoredAssistant;
+    } catch (error) {
+      if (error instanceof AnswerLost) {
+        throw new Error(`${error.message}. The Assistant may exist: run embed-server assistants before you create it again`, { cause: error });
+      }
+      throw error;
+    }
+    output.stderr(`Created ${shown(created.document.name)} (${publicState(created.document)}).\n`);
+    if (created.document.access === "noBackend" && created.document.publicAccess !== true) {
+      output.stderr(`Public access is suspended. Turn it on with: embed-server restore-assistant ${shown(created.assistantID)}\n`);
+    }
+    output.stdout(`${shown(created.assistantID)}\n`);
+    return 0;
+  });
+}
+
+async function readStored(client: ServerClient, assistantID: string): Promise<StoredAssistant> {
+  return (await call(client, { method: "GET", path: itemPath(assistantID) }, 200)) as StoredAssistant;
+}
+
+/*
+ * Sets public access from the stored version, guarded by its updatedAt. An
+ * answer that was lost, or a conflict, is checked by reading the Assistant
+ * again: the command succeeds only if public access is where it was asked.
+ */
+export async function publicAccessCommand(on: boolean, assistantID: string | undefined, values: CLIValues, output: CLIOutput): Promise<number> {
+  let command = "suspend-assistant";
+  let state = "suspended";
+  let question = "Suspend public access? No page gets a new Session Token, and earlier tokens start no new Turn. Conversations stay, and a running Turn can still be stopped. [y/N] ";
+  if (on) {
+    command = "restore-assistant";
+    state = "on";
+    question = "Turn on public access? Pages on the allowed origins get Session Tokens and start Turns within the budgets. [y/N] ";
+  }
+  const target = needID(assistantID, command);
+  return withClient(values, output, async (client) => {
+    const stored = await readStored(client, target);
+    if (stored.document.access !== "noBackend") {
+      throw new Error(`${shown(stored.document.name)} has a backend: only an Assistant without a backend has public access`);
+    }
+    if ((stored.document.publicAccess === true) === on) {
+      output.stderr(`Public access of ${shown(stored.document.name)} is already ${state}. Nothing changed.\n`);
+      return 0;
+    }
+    output.stderr(`Assistant: ${shown(stored.document.name)} (${shown(stored.assistantID)})\n`);
+    if (!(await confirmed(values, output, question))) {
+      output.stderr("Nothing changed.\n");
+      return 1;
+    }
+    const path = `${itemPath(target)}?ifUpdatedAt=${encodeURIComponent(stored.updatedAt)}`;
+    try {
+      await call(client, { method: "PUT", path, body: { ...stored.document, publicAccess: on } }, 200);
+    } catch (error) {
+      const unsure = error instanceof AnswerLost || (error instanceof Refused && error.code === "assistantChanged");
+      if (!unsure || (await readStored(client, target)).document.publicAccess !== on) {
+        throw error;
+      }
+    }
+    output.stderr(`Public access of ${shown(stored.document.name)} is ${state}.\n`);
+    return 0;
+  });
+}

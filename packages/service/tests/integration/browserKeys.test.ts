@@ -321,8 +321,7 @@ describe("a request with a public Session Token", () => {
       documentDelete: (await sealed(channel, "DELETE", documentPath(assistantID, conversationID, unknown), headers)).status,
       realtimeDelete: (await sealed(channel, "DELETE", realtimeDictationPath(assistantID, unknown), headers)).status,
     };
-    expect(Object.entries(statuses).filter(([, status]) => status === 403).map(([route]) => route)).toEqual(["mint", "turn", "contextualUpdates", "documentUpload", "dictation", "realtimeStart"]);
-    expect([statuses.list, statuses.read, statuses.capabilities]).toEqual([200, 200, 200]);
+    expect(statuses).toEqual({ mint: 403, turn: 403, contextualUpdates: 403, documentUpload: 403, dictation: 403, realtimeStart: 403, list: 200, read: 200, capabilities: 200, cancel: 400, image: 404, documentDelete: 404, realtimeDelete: 204 });
     expect((await sealed(channel, "POST", turnPath(assistantID, conversationID), headers, "{}")).body).toEqual({ error: "publicAccessOff" });
     expect(await listConversations(channel, token, undefined)).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
     const database = new pg.Pool({ connectionString: databaseURL, max: 1 });
@@ -380,7 +379,11 @@ describe("a request with a public Session Token", () => {
     ];
     expect(refusals.map((response) => response.status)).toEqual([400, 400, 404, 404, 401]);
     expect(refusals[0]?.body).toEqual({ error: "invalidRequest", issues: [{ path: "publicAccess", message: "publicAccess is set only on an Assistant without a backend" }] });
-    expect((await call<{ status: number }>(stack.service.url, "PUT", path, { key: stack.key, body: { publicAccess: true } })).status).toBe(200);
+    const stale = await call(stack.service.url, "PUT", `${path}?ifUpdatedAt=${encodeURIComponent(assistant.updatedAt)}`, { key: stack.key, body: { publicAccess: true } });
+    const malformed = await call(stack.service.url, "PUT", `${path}?ifUpdatedAt=yesterday`, { key: stack.key, body: { publicAccess: true } });
+    expect([stale.status, stale.body, malformed.status]).toEqual([409, { error: "assistantChanged" }, 400]);
+    const reviewed = await call<{ document: Record<string, unknown> }>(stack.service.url, "PUT", `${path}?ifUpdatedAt=${encodeURIComponent(off.body.updatedAt)}`, { key: stack.key, body: { publicAccess: true } });
+    expect([reviewed.status, reviewed.body.document.publicAccess]).toEqual([200, true]);
     expect((await mint(await openChannel(stack.service.url), await generateBrowserKey(), assistant.assistantID)).status).toBe(201);
   });
 

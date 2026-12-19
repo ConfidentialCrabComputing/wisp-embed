@@ -146,6 +146,7 @@ export interface ManagementAPI extends UsageGroupsAPI {
   setPublicAccess: (
     assistantID: string,
     publicAccess: boolean,
+    ifUpdatedAt?: string,
   ) => Promise<Outcome<Assistant>>;
   checkAssistant: (document: AssistantDocument) => Promise<Outcome<void>>;
   listFiles: (assistantID: string) => Promise<Outcome<KnowledgeBase>>;
@@ -170,12 +171,19 @@ function knowledgeBasePath(assistantID: string): string {
   return `/v1/assistants/${encodeURIComponent(assistantID)}/knowledge-base`;
 }
 
-function replacePath(assistantID: string, ifUpdatedAt: string | undefined) {
-  const path = `/v1/assistants/${encodeURIComponent(assistantID)}`;
+function guarded(path: string, ifUpdatedAt: string | undefined) {
   if (ifUpdatedAt === undefined) {
     return path;
   }
   return `${path}?${new URLSearchParams({ ifUpdatedAt }).toString()}`;
+}
+
+function replacePath(assistantID: string, ifUpdatedAt: string | undefined) {
+  return guarded(`/v1/assistants/${encodeURIComponent(assistantID)}`, ifUpdatedAt);
+}
+
+function publicAccessPath(assistantID: string, ifUpdatedAt: string | undefined) {
+  return guarded(`/v1/assistants/${encodeURIComponent(assistantID)}/public-access`, ifUpdatedAt);
 }
 
 function filePath(assistantID: string, fileID: string): string {
@@ -291,11 +299,11 @@ export function createManagementAPI(
         },
         (body) => body as Assistant,
       ),
-    setPublicAccess: (assistantID, publicAccess) =>
+    setPublicAccess: (assistantID, publicAccess, ifUpdatedAt) =>
       call(
         {
           method: "PUT",
-          path: `/v1/assistants/${encodeURIComponent(assistantID)}/public-access`,
+          path: publicAccessPath(assistantID, ifUpdatedAt),
           body: { publicAccess },
         },
         (body) => body as Assistant,

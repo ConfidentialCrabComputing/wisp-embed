@@ -284,10 +284,15 @@ export function OrganizationWorkspace({
 
   async function changePublicAccess(
     target: ManagementAPI,
-    assistantID: string,
+    opened: Assistant,
     on: boolean,
   ): Promise<void> {
-    const outcome = await target.setPublicAccess(assistantID, on);
+    const { assistantID } = opened;
+    let reviewed: string | undefined;
+    if (on) {
+      reviewed = opened.updatedAt;
+    }
+    const outcome = await target.setPublicAccess(assistantID, on, reviewed);
     if (current.current !== target) {
       throw new Error("The Organization changed");
     }
@@ -377,7 +382,7 @@ export function OrganizationWorkspace({
                 assistant={opened}
                 saving={saving}
                 edited={!isUnchanged(selection)}
-                onChange={(on) => changePublicAccess(api, opened.assistantID, on)}
+                onChange={(on) => changePublicAccess(api, opened, on)}
               />
               <IntegrationSettings serviceURL={serviceURL} assistant={opened} />
             </>

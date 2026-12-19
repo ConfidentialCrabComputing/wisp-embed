@@ -29,6 +29,7 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
   const replaceSchema = documentSchemaFor(dependencies.catalogue, "replace");
   const requireAccess = (access: KeyAccess) => requireCredential(http, pool, verifierKey, dependencies.memberAuth, access, "apiKeyOrMember");
   const invalidAccess = (context: AppContext, issues: DocumentIssue[]) => http.invalid(context, issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })));
+  const invalidIfUpdatedAt = (context: AppContext) => http.invalid(context, [{ path: "ifUpdatedAt", message: "ifUpdatedAt is an ISO 8601 date and time, as updatedAt gives it" }]);
   const withAssistantID = async <T>(context: AppContext, use: (assistantID: string) => Promise<T>): Promise<T | undefined> => {
     const assistantID = parseUUID(context.req.param("assistantID") ?? "");
     if (!assistantID) {
@@ -74,7 +75,7 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
   app.put(itemRoute, requireAccess("anyKey"), http.limitBody(maxDocumentBytes), async (context) => {
     const ifUpdatedAt = ifUpdatedAtSchema.safeParse(context.req.query("ifUpdatedAt"));
     if (!ifUpdatedAt.success) {
-      return http.invalid(context, [{ path: "ifUpdatedAt", message: "ifUpdatedAt is an ISO 8601 date and time, as updatedAt gives it" }]);
+      return invalidIfUpdatedAt(context);
     }
     const document = await http.readBody(context, replaceSchema);
     if (document instanceof Response) {
@@ -127,6 +128,10 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     if (!assistantID) {
       return http.fail(context, 404, "assistantNotFound");
     }
+    const ifUpdatedAt = ifUpdatedAtSchema.safeParse(context.req.query("ifUpdatedAt"));
+    if (!ifUpdatedAt.success) {
+      return invalidIfUpdatedAt(context);
+    }
     for (let attempt = 0; attempt < publicAccessAttempts; attempt += 1) {
       const stored = await readAssistant(pool, keyring, principal, assistantID);
       if (!stored) {
@@ -145,7 +150,10 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
           return invalidAccess(context, issues);
         }
       }
-      const assistant = await replaceAssistant(pool, keyring, principal, assistantID, document, stored.updatedAt, stored.modelWithdrawal);
+      const assistant = await replaceAssistant(pool, keyring, principal, assistantID, document, ifUpdatedAt.data ?? stored.updatedAt, stored.modelWithdrawal);
+      if (assistant === "changed" && ifUpdatedAt.data !== undefined) {
+        return http.fail(context, 409, "assistantChanged");
+      }
       if (assistant === "changed") {
         continue;
       }

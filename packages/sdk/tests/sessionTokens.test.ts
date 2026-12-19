@@ -236,6 +236,21 @@ describe("Session Tokens in the SDK", () => {
     keeper.close();
   });
 
+  it("keep it as well when the renewal returns a token that expires too soon, but only with the renewal whenUsed", async () => {
+    const tokens = () => vi
+      .fn<() => Promise<SessionToken>>()
+      .mockResolvedValueOnce({ token: "wst_1", expiresIn: 900 })
+      .mockResolvedValue({ token: "wst_short", expiresIn: 100 });
+    const browser = createTokenKeeper(tokens(), "whenUsed");
+    const backend = createTokenKeeper(tokens());
+    expect([await browser.usable(), await backend.usable()]).toEqual(["wst_1", "wst_1"]);
+    vi.setSystemTime(Date.now() + 14 * minute);
+    expect(await browser.usable()).toBe("wst_1");
+    expect(await backend.usable()).toMatchObject({ cause: expect.any(Error) });
+    browser.close();
+    backend.close();
+  });
+
   it("ask for no token once closed, not even after a tokenExpired answer", async () => {
     const getSessionToken = vi.fn(async () => ({ token: "wst_1", expiresIn: 900 }));
     const keeper = createTokenKeeper(getSessionToken);

@@ -19,6 +19,8 @@ const draftFields: Record<string, string> = {
   dictation: "dictation",
   realtimeDictation: "realtimeDictation",
   cancelOnDisconnect: "cancelOnDisconnect",
+  access: "access",
+  publicAccess: "access",
 };
 
 export function fieldOf(path: string): string {

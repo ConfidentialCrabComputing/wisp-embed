@@ -1,3 +1,5 @@
+export type AccessMode = "endUser" | "noBackend";
+
 export interface ClientTool {
   name: string;
   description: string;
@@ -26,7 +28,7 @@ export interface AssistantDocument {
   dictation: boolean;
   realtimeDictation?: boolean;
   cancelOnDisconnect?: boolean;
-  access?: "endUser" | "noBackend";
+  access?: AccessMode;
   publicAccess?: boolean;
 }
 
@@ -82,6 +84,7 @@ export interface Draft {
   dictation: boolean;
   realtimeDictation: boolean;
   cancelOnDisconnect: boolean;
+  access: AccessMode;
 }
 
 export type FieldErrors = Record<string, string>;
@@ -124,6 +127,7 @@ export function emptyDraft(model: string): Draft {
     dictation: false,
     realtimeDictation: false,
     cancelOnDisconnect: false,
+    access: "endUser",
   };
 }
 
@@ -172,6 +176,7 @@ export function toDraft(document: AssistantDocument): Draft {
     dictation: document.dictation,
     realtimeDictation: document.realtimeDictation ?? false,
     cancelOnDisconnect: document.cancelOnDisconnect ?? false,
+    access: document.access ?? "endUser",
   };
 }
 
@@ -251,6 +256,43 @@ function parameters(
 }
 
 const maximumNameLength = 100;
+const withoutBackend = "An Assistant without a backend";
+
+/*
+ * Applies the rules of an Assistant without a backend, which has no backend
+ * to fill Prompt Variables or vouch for uploads and dictation: it needs the
+ * three Assistant budgets and an allowed origin, and keeps those features
+ * off.
+ */
+function applyNoBackend(document: AssistantDocument, errors: FieldErrors): void {
+  for (const cap of ["tokensPerDay", "tokensPerMonth", "concurrentTurns"] as const) {
+    if (document.limits[cap] === undefined) {
+      errors[cap] ??= `${withoutBackend} needs this budget.`;
+    }
+  }
+  if (document.allowedOrigins.length === 0) {
+    errors.allowedOrigins ??= `${withoutBackend} needs at least one allowed origin.`;
+  }
+  if (document.prompt.variables.length > 0) {
+    const named = document.prompt.variables.map((name) => `{{${name}}}`).join(", ");
+    errors.template ??= `${withoutBackend} has no Prompt Variables, since no backend fills them: remove ${named}.`;
+  }
+  document.dictation = false;
+  delete document.realtimeDictation;
+  document.limits.imagesPerMessage = 0;
+  document.limits.documentsPerMessage = 0;
+}
+
+/*
+ * The document that creates an Assistant: one without a backend starts with
+ * public access suspended, until a Member turns it on.
+ */
+export function creation(document: AssistantDocument): AssistantDocument {
+  if (document.access === "noBackend") {
+    return { ...document, publicAccess: false };
+  }
+  return document;
+}
 
 export function toDocument(draft: Draft): {
   document: AssistantDocument;
@@ -371,6 +413,10 @@ export function toDocument(draft: Draft): {
   }
   if (draft.cancelOnDisconnect) {
     document.cancelOnDisconnect = true;
+  }
+  if (draft.access === "noBackend") {
+    document.access = "noBackend";
+    applyNoBackend(document, errors);
   }
   if (document.limits.documentBytes === defaultDocumentBytes) {
     delete document.limits.documentBytes;

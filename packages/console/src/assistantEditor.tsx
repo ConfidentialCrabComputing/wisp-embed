@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AccessField } from "./assistantAccess.js";
 import { CopyID } from "./copyID.js";
 import { RefreshButton } from "./refresh.js";
 import {
@@ -9,6 +10,7 @@ import {
   promptVariables,
 } from "./assistantForm.js";
 import type {
+  AccessMode,
   Assistant,
   Draft,
   FieldErrors,
@@ -32,6 +34,7 @@ export interface AssistantEditorProps {
   onChange: (draft: Draft) => void;
   onSave: () => void;
   knowledgeBase?: ReactNode;
+  publicAccess?: ReactNode;
 }
 
 function WithdrawalNotice({
@@ -74,6 +77,7 @@ export function AssistantEditor({
   onChange,
   onSave,
   knowledgeBase,
+  publicAccess,
 }: AssistantEditorProps) {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     onChange({ ...draft, [key]: value });
@@ -99,6 +103,18 @@ export function AssistantEditor({
   if (variables.length > 0) {
     variableText = variables.join(", ");
   }
+  const withoutBackend = draft.access === "noBackend";
+  let budgetPlaceholder = "No limit";
+  if (withoutBackend) {
+    budgetPlaceholder = "Required";
+  }
+  const setAccess = (access: AccessMode) => {
+    if (access === "noBackend") {
+      onChange({ ...draft, access, dictation: false, realtimeDictation: false, imagesPerMessage: "0", documentsPerMessage: "0" });
+      return;
+    }
+    set("access", access);
+  };
   let saveLabel = "Save Assistant";
   if (saving) {
     saveLabel = "Saving…";
@@ -140,6 +156,14 @@ export function AssistantEditor({
             {errors.form}
           </p>
         )}
+        <AccessField
+          saved={assistant !== undefined}
+          access={draft.access}
+          error={errors.access}
+          onChange={setAccess}
+        >
+          {publicAccess}
+        </AccessField>
         <Field label="Name" error={errors.name}>
           <input
             value={draft.name}
@@ -242,7 +266,7 @@ export function AssistantEditor({
               type="number"
               min="1"
               max={maximumAssistantTokens}
-              placeholder="No limit"
+              placeholder={budgetPlaceholder}
               value={draft.tokensPerDay}
               onChange={(event) => set("tokensPerDay", event.target.value)}
             />
@@ -256,7 +280,7 @@ export function AssistantEditor({
               type="number"
               min="1"
               max={maximumAssistantTokens}
-              placeholder="No limit"
+              placeholder={budgetPlaceholder}
               value={draft.tokensPerMonth}
               onChange={(event) => set("tokensPerMonth", event.target.value)}
             />
@@ -266,7 +290,7 @@ export function AssistantEditor({
               type="number"
               min="1"
               max={maximumAssistantTurns}
-              placeholder="No limit"
+              placeholder={budgetPlaceholder}
               value={draft.concurrentTurns}
               onChange={(event) => set("concurrentTurns", event.target.value)}
             />
@@ -283,6 +307,7 @@ export function AssistantEditor({
             <input
               type="number"
               min="0"
+              disabled={withoutBackend}
               value={draft.imagesPerMessage}
               onChange={(event) => set("imagesPerMessage", event.target.value)}
             />
@@ -302,6 +327,7 @@ export function AssistantEditor({
             <input
               type="number"
               min="0"
+              disabled={withoutBackend}
               value={draft.documentsPerMessage}
               onChange={(event) =>
                 set("documentsPerMessage", event.target.value)
@@ -329,6 +355,7 @@ export function AssistantEditor({
         <Field label="Enable dictation" error={errors.dictation}>
           <input
             type="checkbox"
+            disabled={withoutBackend}
             checked={draft.dictation}
             onChange={(event) =>
               onChange({

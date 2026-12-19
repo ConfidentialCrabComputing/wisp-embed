@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AssistantEditor, NoAssistantSelected } from "./assistantEditor.js";
-import { emptyDraft, toDocument, toDraft } from "./assistantForm.js";
+import { creation, emptyDraft, toDocument, toDraft } from "./assistantForm.js";
 import { issueErrors } from "./assistantIssues.js";
 import type { Assistant, Draft, Model } from "./assistantForm.js";
 import { AssistantList } from "./assistantList.js";
+import { IntegrationSettings } from "./integrationSettings.js";
+import { PublicAccessControl } from "./publicAccessControl.js";
 import { routePath } from "./consoleRoutes.js";
 import type { Route } from "./consoleRoutes.js";
 import { KnowledgeBaseScreen } from "./knowledgeBaseScreen.js";
@@ -28,12 +30,14 @@ import type { Selection } from "./workspaceSelection.js";
 
 export function OrganizationWorkspace({
   api,
+  serviceURL,
   route,
   navigate,
   listSlot,
   onReady,
 }: {
   api: ManagementAPI;
+  serviceURL: string;
   route: Route;
   navigate: (route: Route) => void;
   /** The sidebar element the list goes into; without one the list stands beside the editor. */
@@ -278,6 +282,51 @@ export function OrganizationWorkspace({
     report(outcome);
   }
 
+  /*
+   * Turns public access on or off from the stored document, never from the
+   * draft, so no unsaved edit goes with it. A result the service did not
+   * confirm is read back; the call fails, so the dialog says so, unless the
+   * switch is known to be where the Member asked.
+   */
+  async function changePublicAccess(
+    target: ManagementAPI,
+    existing: Assistant,
+    on: boolean,
+  ): Promise<void> {
+    const outcome = await target.replaceAssistant(
+      existing.assistantID,
+      { ...existing.document, publicAccess: on },
+      existing.updatedAt,
+    );
+    if (current.current !== target) {
+      return;
+    }
+    let shown: Assistant | undefined;
+    if (outcome.kind === "ok") {
+      shown = outcome.value;
+    } else if (outcome.kind === "unknown" || (outcome.kind === "refused" && outcome.error === "assistantChanged")) {
+      const reread = await target.readAssistant(existing.assistantID);
+      if (reread.kind === "ok" && current.current === target) {
+        shown = reread.value;
+      }
+    } else {
+      report(outcome);
+    }
+    if (shown) {
+      select(shown, toDraft(shown.document));
+      await reload(target, false);
+    }
+    if (shown?.document.publicAccess === on) {
+      let state = "suspended";
+      if (on) {
+        state = "on";
+      }
+      setNotice(`Public access of ${shown.document.name} is ${state}.`);
+      return;
+    }
+    throw new Error("Public access did not change");
+  }
+
   async function save(): Promise<void> {
     if (!selection) {
       return;
@@ -298,7 +347,7 @@ export function OrganizationWorkspace({
         existing.updatedAt,
       );
     } else {
-      outcome = await api.createAssistant(document);
+      outcome = await api.createAssistant(creation(document));
     }
     if (current.current !== api) {
       return;
@@ -313,6 +362,7 @@ export function OrganizationWorkspace({
     route.view === "assistants" || route.view === "knowledgeBase";
   let editor = <NoAssistantSelected />;
   if (selection) {
+    const opened = selection.assistant;
     editor = (
       <AssistantEditor
         assistant={selection.assistant}
@@ -325,6 +375,18 @@ export function OrganizationWorkspace({
           setSelection((latest) => latest && withDraft(latest, draft))
         }
         onSave={() => void save()}
+        publicAccess={
+          opened?.document.access === "noBackend" && (
+            <>
+              <PublicAccessControl
+                assistant={opened}
+                blocked={saving || !isUnchanged(selection)}
+                onChange={(on) => changePublicAccess(api, opened, on)}
+              />
+              <IntegrationSettings serviceURL={serviceURL} assistant={opened} />
+            </>
+          )
+        }
         knowledgeBase={
           assistantsVisible &&
           selection.assistant && (

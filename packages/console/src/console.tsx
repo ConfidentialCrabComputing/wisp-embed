@@ -338,6 +338,7 @@ function SignedInConsole({
     content = (
       <div key={organization.id} className="console-view">
         <OrganizationConsole
+          serviceURL={serviceURL}
           route={route}
           assistantSlot={assistantSlot}
           navigate={navigate}

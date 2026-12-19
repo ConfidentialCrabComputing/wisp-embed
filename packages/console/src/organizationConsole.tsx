@@ -14,6 +14,7 @@ import { UsageScreen } from "./usageScreen.js";
 
 export interface OrganizationConsoleProps {
   createClient: () => ManagementClient;
+  serviceURL: string;
   route: Route;
   navigate: (route: Route) => void;
   memberName?: (userID: string) => string;
@@ -26,6 +27,7 @@ export interface OrganizationConsoleProps {
 
 export function OrganizationConsole({
   createClient,
+  serviceURL,
   route,
   navigate,
   memberName,
@@ -78,6 +80,7 @@ export function OrganizationConsole({
       <div hidden={!assistants} className="console-view">
         <OrganizationWorkspace
           api={api}
+          serviceURL={serviceURL}
           route={route}
           navigate={navigate}
           listSlot={assistantSlot}

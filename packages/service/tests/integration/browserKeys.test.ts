@@ -1,9 +1,17 @@
 import { browserKeyHeader, browserSessionTokenPath, generateBrowserKey, signProof } from "@usewisp/embed-protocol/browserKey";
 import type { ProofPurpose } from "@usewisp/embed-protocol/browserKey";
 import { fromB64u } from "@usewisp/embed-protocol/channelBytes";
-import { conversationsPath } from "@usewisp/embed-protocol/conversation";
-import { realtimeChunkPath } from "@usewisp/embed-protocol/realtimeDictation";
+import { randomUUID } from "node:crypto";
+import { capabilitiesPath } from "@usewisp/embed-protocol/capabilities";
+import { contextualUpdatesPath } from "@usewisp/embed-protocol/contextualUpdate";
+import { conversationPath, conversationsPath } from "@usewisp/embed-protocol/conversation";
+import { dictationPath } from "@usewisp/embed-protocol/dictation";
+import { documentPath } from "@usewisp/embed-protocol/document";
+import { imagePath } from "@usewisp/embed-protocol/image";
+import { turnCancelPath, turnPath } from "@usewisp/embed-protocol/turn";
+import { realtimeChunkPath, realtimeDictationPath } from "@usewisp/embed-protocol/realtimeDictation";
 import { sessionTokenPath } from "@usewisp/embed-protocol/sessionToken";
+import { createMemoryKeyStore } from "@usewisp/embed-sdk/browserKeyStore";
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import { RequestFailed } from "@usewisp/embed-sdk/transport";
 import pg from "pg";
@@ -18,6 +26,12 @@ import { databaseURL, modelRequests, startStack, waitFor } from "../helpers/stac
 import type { Stack } from "../helpers/stack.js";
 
 const allowed = "https://app.example.com";
+
+async function setPublicAccess(on: boolean): Promise<void> {
+  const { access, ...document } = publicDocument({ publicAccess: on });
+  expect(access).toBe("noBackend");
+  expect((await call(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}`, { key: stack.key, body: document })).status).toBe(200);
+}
 let stack: Stack;
 let assistant: TestAssistant;
 let counter = 0;
@@ -277,16 +291,90 @@ describe("a request with a public Session Token", () => {
     expect(await listConversations(channel, token, await proof(pair, channel, assistant.assistantID, { purpose: "request" }))).toMatchObject({ status: 404, body: { error: "assistantNotFound" } });
   });
 
-  it("stops being honoured as soon as public access is switched off", async () => {
+  it("refuses new paid work once public access is suspended, admits reads, cleanup and capabilities, and works again once restored", async () => {
     const pair = await generateBrowserKey();
+    const store = createMemoryKeyStore();
+    await store.keepFirst(`${new URL(stack.service.url).origin} ${assistant.assistantID}`, pair);
+    const client = createAssistantClient({ serviceURL: stack.service.url, assistantID: assistant.assistantID, verification: "off", browserKeyStore: store });
+    const conversation = client.startConversation();
+    await conversation.sendMessage("Hi");
+    client.close();
     const channel = await openChannel(stack.service.url);
     const token = String((await mint(channel, pair, assistant.assistantID)).body.token);
-    const header = await proof(pair, channel, assistant.assistantID, { purpose: "request" });
-    expect(await listConversations(channel, token, header)).toMatchObject({ status: 200 });
-    const { access, ...withoutAccess } = publicDocument({ publicAccess: false });
-    expect(access).toBe("noBackend");
-    expect((await call(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}`, { key: stack.key, body: withoutAccess })).status).toBe(200);
-    expect(await listConversations(channel, token, header)).toMatchObject({ status: 403, body: { error: "publicAccessOff" } });
+    const headers = { authorization: `Bearer ${token}`, [browserKeyHeader]: await proof(pair, channel, assistant.assistantID, { purpose: "request" }), "content-type": "application/json" };
+    const id = assistant.assistantID;
+    const conversationID = conversation.conversationID;
+    const unknown = randomUUID();
+    await setPublicAccess(false);
+    const statuses = {
+      mint: (await mint(channel, pair, id)).status,
+      turn: (await sealed(channel, "POST", turnPath(id, conversationID), headers, JSON.stringify({ messageID: randomUUID(), message: "Again" }))).status,
+      contextualUpdates: (await sealed(channel, "POST", contextualUpdatesPath(id, conversationID), headers, JSON.stringify({ updates: ["Opened the plans"] }))).status,
+      documentUpload: (await sealed(channel, "PUT", documentPath(id, conversationID, unknown), headers, "{}")).status,
+      dictation: (await sealed(channel, "POST", dictationPath(id), headers, "{}")).status,
+      realtimeStart: (await sealed(channel, "PUT", realtimeDictationPath(id, unknown), headers, "{}")).status,
+      list: (await listConversations(channel, token, headers[browserKeyHeader])).status,
+      read: (await sealed(channel, "GET", conversationPath(id, conversationID), headers)).status,
+      capabilities: (await sealed(channel, "GET", capabilitiesPath(id), headers)).status,
+      cancel: (await sealed(channel, "POST", turnCancelPath(id, conversationID), headers, "{}")).status,
+      image: (await sealed(channel, "GET", imagePath(id, conversationID, 1, 0), headers)).status,
+      documentDelete: (await sealed(channel, "DELETE", documentPath(id, conversationID, unknown), headers)).status,
+      realtimeDelete: (await sealed(channel, "DELETE", realtimeDictationPath(id, unknown), headers)).status,
+    };
+    expect(Object.entries(statuses).filter(([, status]) => status === 403).map(([route]) => route)).toEqual(["mint", "turn", "contextualUpdates", "documentUpload", "dictation", "realtimeStart"]);
+    expect([statuses.list, statuses.read, statuses.capabilities]).toEqual([200, 200, 200]);
+    expect((await sealed(channel, "POST", turnPath(id, conversationID), headers, "{}")).body).toEqual({ error: "publicAccessOff" });
+    expect(await listConversations(channel, token, undefined)).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
+    const database = new pg.Pool({ connectionString: databaseURL, max: 1 });
+    await database.query("UPDATE organizations SET approved_at = NULL WHERE organization_id = $1", [stack.organization.organizationID]);
+    try {
+      expect(await listConversations(channel, token, headers[browserKeyHeader])).toMatchObject({ status: 403, body: { error: "organizationPendingApproval" } });
+    } finally {
+      await database.query("UPDATE organizations SET approved_at = now() WHERE organization_id = $1", [stack.organization.organizationID]);
+      await database.end();
+    }
+    expect((await sealed(channel, "DELETE", conversationPath(id, conversationID), headers)).status).toBe(204);
+    await setPublicAccess(true);
+    expect((await mint(channel, pair, id)).status).toBe(201);
+    expect((await sealed(channel, "GET", conversationsPath(id), headers)).status).toBe(200);
+  });
+
+  it("lets a running Turn be stopped after suspension, keeps the history, and keeps the switch off through a replacement that omits it", async () => {
+    let release: (value: undefined) => void = () => undefined;
+    stack.fake.set({ responder: () => new Promise<undefined>((resolve) => {
+      release = resolve;
+    }) });
+    const client = createAssistantClient({ serviceURL: stack.service.url, assistantID: assistant.assistantID, verification: "off", browserKeyStore: createMemoryKeyStore() });
+    try {
+      const conversation = client.startConversation();
+      const sent = conversation.sendMessage("Hi");
+      await waitFor(() => modelRequests(stack.fake).length === 1);
+      await setPublicAccess(false);
+      const { publicAccess, ...omitted } = publicDocument({ publicAccess: false });
+      expect(publicAccess).toBe(false);
+      expect((await call(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}`, { key: stack.key, body: { ...omitted, name: "Renamed" } })).status).toBe(200);
+      expect((await call<{ document: Record<string, unknown> }>(stack.service.url, "GET", `/v1/assistants/${assistant.assistantID}`, { key: stack.key })).body.document).toMatchObject({ name: "Renamed", publicAccess: false });
+      expect(await conversation.stop()).toBe("cancelled");
+      release(undefined);
+      expect(await sent).toMatchObject({ status: "failed", reason: "cancelled" });
+      expect((await client.listConversations()).conversations.map((listed) => listed.conversationID)).toEqual([conversation.conversationID]);
+      expect(await conversation.sendMessage("Again")).toMatchObject({ status: "failed", reason: "refused", httpStatus: 403, code: "publicAccessOff" });
+    } finally {
+      client.close();
+    }
+  });
+
+  it("admits no request of a suspended Assistant once the earlier token expires, since no new token is minted", async () => {
+    const client = createAssistantClient({ serviceURL: stack.service.url, assistantID: assistant.assistantID, verification: "off", browserKeyStore: createMemoryKeyStore() });
+    try {
+      await client.startConversation().sendMessage("Hi");
+      await setPublicAccess(false);
+      expect((await client.listConversations()).conversations).toHaveLength(1);
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 16 * 60 * 1000);
+      await expect(client.listConversations()).rejects.toMatchObject({ httpStatus: 403, code: "publicAccessOff" });
+    } finally {
+      client.close();
+    }
   });
 
   it("stops being honoured once the Organization is not approved, while a Turn already admitted runs on and a backend's token still works", async () => {

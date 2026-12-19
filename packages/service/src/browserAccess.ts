@@ -66,10 +66,12 @@ async function provesBrowserKey(context: AppContext, claims: SessionTokenClaims)
  * a Browser Key's token carries none and needs none. The same read gives the
  * Organization's approval: a Browser Key's token is answered
  * organizationPendingApproval once the Organization is not approved, and
- * publicAccessOff once the Assistant's public access is off. A backend's
- * token does not depend on the approval, and a Turn already admitted runs on.
+ * publicAccessOff once the Assistant's public access is suspended, unless
+ * whileSuspended admits the route: a read, a cleanup or the capabilities,
+ * which start no paid work. A backend's token does not depend on the
+ * approval, and a Turn already admitted runs on.
  */
-export function requireSessionToken(http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring }): MiddlewareHandler<Environment> {
+export function requireSessionToken(http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring }, whileSuspended: "refuse" | "admit" = "refuse"): MiddlewareHandler<Environment> {
   return async (context, next) => {
     const verification = verifySessionToken(dependencies.sessionTokenKey, bearerToken(context), Math.floor(Date.now() / 1000));
     if (verification.state === "invalid" || verification.claims.assistantID !== parseUUID(context.req.param("assistantID") ?? "")) {
@@ -95,7 +97,7 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
       if (!found.organizationApproved) {
         return http.fail(context, 403, "organizationPendingApproval");
       }
-      if (assistant.document.publicAccess !== true) {
+      if (assistant.document.publicAccess !== true && whileSuspended === "refuse") {
         return http.fail(context, 403, "publicAccessOff");
       }
     }

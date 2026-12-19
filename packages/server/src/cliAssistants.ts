@@ -213,13 +213,13 @@ export async function publicAccessCommand(on: boolean, assistantID: string | und
       if (!unsure) {
         throw error;
       }
-      let confirmed: StoredAssistant;
+      let reread: StoredAssistant;
       try {
-        confirmed = await readStored(client, target);
-      } catch (reread) {
-        throw new Error(`${error.message}, and the Assistant could not be read again: public access may have changed. Check it with embed-server assistant ${shown(target)}`, { cause: reread });
+        reread = await readStored(client, target);
+      } catch (lost) {
+        throw new Error(`${error.message}, and the Assistant could not be read again: public access may have changed. Check it with embed-server assistant ${shown(target)}`, { cause: lost });
       }
-      if (confirmed.document.publicAccess !== on) {
+      if (reread.document.publicAccess !== on) {
         throw new Error(`Public access did not change: ${error.message}. Run the command again`, { cause: error });
       }
     }

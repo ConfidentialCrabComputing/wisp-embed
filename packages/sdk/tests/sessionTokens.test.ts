@@ -220,6 +220,22 @@ describe("Session Tokens in the SDK", () => {
     keeper.close();
   });
 
+  it("keep a token whose renewal is refused until ten seconds before its expiry, then give the cause", async () => {
+    const refused = new Error("publicAccessOff");
+    const getSessionToken = vi
+      .fn<() => Promise<SessionToken>>()
+      .mockResolvedValueOnce({ token: "wst_1", expiresIn: 900 })
+      .mockRejectedValue(refused);
+    const keeper = createTokenKeeper(getSessionToken, "whenUsed");
+    expect(await keeper.usable()).toBe("wst_1");
+    vi.setSystemTime(Date.now() + 14 * minute);
+    expect(await keeper.usable()).toBe("wst_1");
+    vi.setSystemTime(Date.now() + 50 * 1000);
+    expect(await keeper.usable()).toEqual({ cause: refused });
+    expect([getSessionToken.mock.calls.length, keeper.generation()]).toEqual([3, 1]);
+    keeper.close();
+  });
+
   it("ask for no token once closed, not even after a tokenExpired answer", async () => {
     const getSessionToken = vi.fn(async () => ({ token: "wst_1", expiresIn: 900 }));
     const keeper = createTokenKeeper(getSessionToken);

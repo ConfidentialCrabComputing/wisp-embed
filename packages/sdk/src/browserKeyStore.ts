@@ -9,6 +9,7 @@ const answerWaitMs = 5000;
 const noAnswer = "IndexedDB did not answer";
 const unavailable = () => Promise.reject(new Error("IndexedDB is unavailable"));
 const unavailableKeyStore: BrowserKeyStore = { read: unavailable, keepFirst: unavailable };
+let pageStore: BrowserKeyStore | undefined;
 
 interface Deadline {
   passed: boolean;
@@ -168,9 +169,14 @@ function hasIndexedDB(): boolean {
   }
 }
 
-export function defaultKeyStore(): BrowserKeyStore {
+function pageKeyStore(): BrowserKeyStore {
   if (!hasIndexedDB()) {
     return unavailableKeyStore;
   }
   return createIndexedDBKeyStore();
+}
+
+export function defaultKeyStore(): BrowserKeyStore {
+  pageStore ??= pageKeyStore();
+  return pageStore;
 }

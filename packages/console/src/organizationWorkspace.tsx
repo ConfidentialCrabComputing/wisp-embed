@@ -15,6 +15,7 @@ import { useReportUnsavedEdits } from "./unsavedEdits.js";
 import {
   refusalMessage,
   uncertainCreate,
+  uncertainPublicAccess,
   uncertainSave,
   unlistedAfterUncertainCreate,
   unreadableAfterUncertainSave,
@@ -282,12 +283,6 @@ export function OrganizationWorkspace({
     report(outcome);
   }
 
-  /*
-   * Turns public access on or off from the stored document, never from the
-   * draft, so no unsaved edit goes with it. A result the service did not
-   * confirm is read back; the call fails, so the dialog says so, unless the
-   * switch is known to be where the Member asked.
-   */
   async function changePublicAccess(
     target: ManagementAPI,
     existing: Assistant,
@@ -308,7 +303,11 @@ export function OrganizationWorkspace({
       const reread = await target.readAssistant(existing.assistantID);
       if (reread.kind === "ok" && current.current === target) {
         shown = reread.value;
+      } else {
+        setNotice(uncertainPublicAccess);
       }
+    } else if (outcome.kind === "invalid") {
+      setNotice(`The service refused the change: ${outcome.issues.map((issue) => issue.message).join(" ")}`);
     } else {
       report(outcome);
     }

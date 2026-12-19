@@ -201,7 +201,8 @@ vi.mock("@usewisp/embed-sdk/managementClient", () => ({
   },
 }));
 
-const { Console, memberTokenTemplate, verificationFor } = await import(
+const { verificationFor } = await import("../src/serviceVerification.js");
+const { Console, memberTokenTemplate } = await import(
   "../src/console.js"
 );
 

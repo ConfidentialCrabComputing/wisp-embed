@@ -20,7 +20,7 @@ Commands:
   assistant <assistantID>   Print an Assistant as JSON.
   create-assistant --file <document.json> [--access endUser|noBackend]
                     Create an Assistant and print its ID. One without a backend starts with
-                    public access suspended, unless the document turns it on.
+                    public access suspended: turn it on with restore-assistant.
   suspend-assistant <assistantID>  Stop new Session Tokens and new Turns of an Assistant without a backend.
                     Conversations stay, and a running Turn can still be stopped.
   restore-assistant <assistantID>  Turn public access on again.

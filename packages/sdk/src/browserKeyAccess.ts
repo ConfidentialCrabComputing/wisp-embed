@@ -5,7 +5,12 @@ import { defaultKeyStore } from "./browserKeyStore.js";
 import type { BrowserKeyStore } from "./browserKeyStore.js";
 import type { ChannelRequest } from "./channel.js";
 
-const visitKeys = new WeakMap<BrowserKeyStore, Map<string, Promise<CryptoKeyPair>>>();
+interface VisitKey {
+  pair: CryptoKeyPair;
+  stored: boolean;
+}
+
+const visitKeys = new WeakMap<BrowserKeyStore, Map<string, Promise<VisitKey>>>();
 const keptProofs = 8;
 let pageStore: BrowserKeyStore | undefined;
 
@@ -28,27 +33,27 @@ function pageKeyStore(): BrowserKeyStore {
  * new key serves this visit only and is never written, so a key stored
  * earlier stays for the next visit.
  */
-async function storedKey(store: BrowserKeyStore, slot: string): Promise<CryptoKeyPair> {
+async function storedKey(store: BrowserKeyStore, slot: string): Promise<VisitKey> {
   let stored: CryptoKeyPair | undefined;
   try {
     stored = await store.read(slot);
   } catch {
-    return generateBrowserKey();
+    return { pair: await generateBrowserKey(), stored: false };
   }
   if (stored) {
-    return stored;
+    return { pair: stored, stored: true };
   }
   const made = await generateBrowserKey();
   try {
-    return await store.keepFirst(slot, made);
+    return { pair: await store.keepFirst(slot, made), stored: true };
   } catch {
-    return made;
+    return { pair: made, stored: false };
   }
 }
 
-function visitKey(store: BrowserKeyStore, serviceURL: string, assistantID: string): Promise<CryptoKeyPair> {
+function visitKey(store: BrowserKeyStore, serviceURL: string, assistantID: string): Promise<VisitKey> {
   const slot = `${new URL(serviceURL).origin} ${assistantID.toLowerCase()}`;
-  const keys = visitKeys.get(store) ?? new Map<string, Promise<CryptoKeyPair>>();
+  const keys = visitKeys.get(store) ?? new Map<string, Promise<VisitKey>>();
   visitKeys.set(store, keys);
   const cached = keys.get(slot);
   if (cached) {
@@ -65,9 +70,20 @@ function visitKey(store: BrowserKeyStore, serviceURL: string, assistantID: strin
  * the store, IndexedDB by default, for the page's origin, a service and an
  * Assistant, its private half never extractable, and every client of that
  * slot and store shares it. A proof is signed once per channel and purpose.
+ * onStorageUnavailable runs once, when the client first uses a key that its
+ * store could not keep: that key serves this visit only.
  */
-export function createBrowserKeyAccess(serviceURL: string, assistantID: string, store?: BrowserKeyStore): BrowserKeyAccess {
+export function createBrowserKeyAccess(serviceURL: string, assistantID: string, store?: BrowserKeyStore, onStorageUnavailable?: () => void): BrowserKeyAccess {
   const keyStore = store ?? pageKeyStore();
+  let reported = false;
+  const usedKey = async (): Promise<CryptoKeyPair> => {
+    const key = await visitKey(keyStore, serviceURL, assistantID);
+    if (!key.stored && !reported) {
+      reported = true;
+      onStorageUnavailable?.();
+    }
+    return key.pair;
+  };
   const proofs = new Map<string, Promise<string>>();
   const bind = (purpose: ProofPurpose): Binder => {
     return async (channelID) => {
@@ -81,7 +97,7 @@ export function createBrowserKeyAccess(serviceURL: string, assistantID: string, 
         if (!channel) {
           throw new Error("The channel ID is not base64url");
         }
-        const signing = visitKey(keyStore, serviceURL, assistantID).then((pair) => signProof(pair, purpose, channel, assistantID));
+        const signing = usedKey().then((pair) => signProof(pair, purpose, channel, assistantID));
         void signing.catch(() => {
           if (proofs.get(slot) === signing) {
             proofs.delete(slot);

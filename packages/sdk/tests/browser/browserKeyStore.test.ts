@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { generateBrowserKey, publicKeyOf, signProof } from "@usewisp/embed-protocol/browserKey";
+import { browserKeyHeader, generateBrowserKey, publicKeyOf, signProof, verifyProof } from "@usewisp/embed-protocol/browserKey";
 import { randomBytes, toB64u } from "@usewisp/embed-protocol/channelBytes";
+import { createBrowserKeyAccess } from "../../src/browserKeyAccess.js";
 import { createIndexedDBKeyStore } from "../../src/browserKeyStore.js";
+import type { BrowserKeyStore } from "../../src/browserKeyStore.js";
 
 const assistantID = "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34";
 let counter = 0;
@@ -33,6 +35,100 @@ function putRaw(slot: string, value: unknown): Promise<void> {
       transaction.onerror = () => reject(transaction.error);
     };
   });
+}
+
+/*
+ * Holds a readwrite transaction on the key store, as another tab could, by
+ * keeping requests running on it; the transaction writes pair at slot first
+ * when both are given, and commits once released.
+ */
+async function holdStore(slot?: string, pair?: CryptoKeyPair): Promise<() => Promise<void>> {
+  const connection = await new Promise<IDBDatabase>((resolve, reject) => {
+    const opening = indexedDB.open("wisp-embed");
+    opening.onsuccess = () => resolve(opening.result);
+    opening.onerror = () => reject(opening.error);
+  });
+  const transaction = connection.transaction("browserKeys", "readwrite");
+  const store = transaction.objectStore("browserKeys");
+  if (slot && pair) {
+    store.put(pair, slot);
+  }
+  let holding = true;
+  const spin = () => {
+    if (holding) {
+      store.get("spin").onsuccess = spin;
+    }
+  };
+  spin();
+  const ended = new Promise<void>((resolve) => {
+    transaction.oncomplete = () => {
+      connection.close();
+      resolve();
+    };
+  });
+  return () => {
+    holding = false;
+    return ended;
+  };
+}
+
+async function settle(): Promise<void> {
+  for (let turn = 0; turn < 5; turn += 1) {
+    await Promise.resolve();
+  }
+}
+
+async function provenBy(access: ReturnType<typeof createBrowserKeyAccess>, assistant: string): Promise<string | undefined> {
+  const channelID = randomBytes(16);
+  const headers = await access.bind("request")(toB64u(channelID));
+  const key = await verifyProof(headers[browserKeyHeader], "request", channelID, assistant);
+  return toB64u(key ?? new Uint8Array(0));
+}
+
+/*
+ * A first visit whose keep waits behind another tab past the wait, and whose
+ * abort comes too late because the keep is already committing; the other tab
+ * stores other, or nothing, and then lets go.
+ */
+async function lateKeep(other: CryptoKeyPair | undefined): Promise<{ visit: (string | undefined)[]; made: string | undefined; stored: string | undefined; reports: number }> {
+  const assistant = crypto.randomUUID();
+  const slot = `http://127.0.0.1:8787 ${assistant}`;
+  const real = createIndexedDBKeyStore();
+  let release: () => Promise<void> = async () => undefined;
+  let made: CryptoKeyPair | undefined;
+  let keeping: () => void = () => undefined;
+  const began = new Promise<void>((resolve) => {
+    keeping = resolve;
+  });
+  const store: BrowserKeyStore = {
+    read: async (key) => {
+      const found = await real.read(key);
+      release = await holdStore(slot, other);
+      return found;
+    },
+    keepFirst: (key, pair) => {
+      made = pair;
+      const kept = real.keepFirst(key, pair);
+      keeping();
+      return kept;
+    },
+  };
+  vi.spyOn(IDBTransaction.prototype, "abort").mockImplementation(() => {
+    throw new DOMException("The transaction is committing", "InvalidStateError");
+  });
+  const reported = vi.fn();
+  const access = createBrowserKeyAccess("http://127.0.0.1:8787", assistant, store, reported);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const first = provenBy(access, assistant);
+  await began;
+  await settle();
+  await vi.advanceTimersByTimeAsync(5000);
+  const visit = [await first];
+  vi.useRealTimers();
+  await release();
+  visit.push(await provenBy(access, assistant));
+  const stored = await keyOf(await createIndexedDBKeyStore().read(slot));
+  return { visit, made: await keyOf(made), stored, reports: reported.mock.calls.length };
 }
 
 afterEach(() => {
@@ -166,13 +262,47 @@ describe("the IndexedDB key store", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     vi.spyOn(indexedDB, "open").mockImplementation(() => ({}) as IDBOpenDBRequest);
     const silent = createIndexedDBKeyStore();
-    const reading = expect(silent.read(slot)).rejects.toThrow("IndexedDB did not open");
-    const keeping = expect(silent.keepFirst(slot, await generateBrowserKey())).rejects.toThrow("IndexedDB did not open");
+    const reading = expect(silent.read(slot)).rejects.toThrow("IndexedDB did not answer");
+    const keeping = expect(silent.keepFirst(slot, await generateBrowserKey())).rejects.toThrow("IndexedDB did not answer");
     await vi.advanceTimersByTimeAsync(5000);
     await reading;
     await keeping;
     vi.useRealTimers();
     vi.restoreAllMocks();
     expect(await createIndexedDBKeyStore().read(slot)).toBeUndefined();
+  });
+
+  it("fails a read and a keep that a frozen transaction holds past the wait, aborts the keep and writes nothing", async () => {
+    const slot = nextSlot();
+    const store = createIndexedDBKeyStore();
+    expect(await store.read(nextSlot())).toBeUndefined();
+    const release = await holdStore();
+    const pair = await generateBrowserKey();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const reading = expect(store.read(slot)).rejects.toThrow("IndexedDB did not answer");
+    const keeping = expect(store.keepFirst(slot, pair)).rejects.toThrow("IndexedDB did not answer");
+    await settle();
+    await vi.advanceTimersByTimeAsync(5000);
+    await reading;
+    await keeping;
+    vi.useRealTimers();
+    await release();
+    expect(await createIndexedDBKeyStore().read(slot)).toBeUndefined();
+    expect(await store.keepFirst(slot, pair)).toBe(pair);
+  });
+
+  it("keeps the visit on its own key when a keep commits after its wait, and leaves another tab's stored key alone", async () => {
+    const other = await generateBrowserKey();
+    const late = await lateKeep(other);
+    expect(late.visit).toEqual([late.made, late.made]);
+    expect(late.stored).toBe(await keyOf(other));
+    expect(late.reports).toBe(1);
+  });
+
+  it("keeps the visit on its own key when a keep commits after its wait and stores it", async () => {
+    const late = await lateKeep(undefined);
+    expect(late.visit).toEqual([late.made, late.made]);
+    expect(late.stored).toBe(late.made);
+    expect(late.reports).toBe(1);
   });
 });

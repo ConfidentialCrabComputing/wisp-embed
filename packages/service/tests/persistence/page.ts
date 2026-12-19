@@ -3,7 +3,15 @@ import type { AssistantClient } from "@usewisp/embed-sdk/client";
 import type { PageApi, StoredKey } from "./pageApi.js";
 
 const query = new URLSearchParams(location.search);
-const options = { serviceURL: query.get("service") ?? "", assistantID: query.get("assistant") ?? "", verification: "off" as const };
+let reports = 0;
+const options = {
+  serviceURL: query.get("service") ?? "",
+  assistantID: query.get("assistant") ?? "",
+  verification: "off" as const,
+  onBrowserKeyStorageUnavailable: () => {
+    reports += 1;
+  },
+};
 let client: AssistantClient | undefined;
 
 function shared(): AssistantClient {
@@ -73,6 +81,7 @@ const api: PageApi = {
       deleting.onsuccess = () => resolve();
       deleting.onerror = () => reject(deleting.error);
     }),
+  storageReports: async () => reports,
 };
 
 Object.assign(window, { wisp: api });

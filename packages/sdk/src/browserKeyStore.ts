@@ -5,7 +5,15 @@ export interface BrowserKeyStore {
 
 const databaseName = "wisp-embed";
 const storeName = "browserKeys";
-const openWaitMs = 5000;
+const answerWaitMs = 5000;
+const noAnswer = "IndexedDB did not answer";
+const unavailable = () => Promise.reject(new Error("IndexedDB is unavailable"));
+const unavailableKeyStore: BrowserKeyStore = { read: unavailable, keepFirst: unavailable };
+
+interface Deadline {
+  passed: boolean;
+  transaction?: IDBTransaction;
+}
 
 export function createMemoryKeyStore(): BrowserKeyStore {
   const pairs = new Map<string, CryptoKeyPair>();
@@ -61,11 +69,37 @@ function openDatabase(version?: number): Promise<IDBDatabase> {
   });
 }
 
-function withinWait<T>(work: Promise<T>): Promise<T> {
+function abortUnlessEnding(transaction: IDBTransaction | undefined): void {
+  try {
+    transaction?.abort();
+  } catch {
+    return;
+  }
+}
+
+/*
+ * Runs one store call within answerWaitMs. When the wait passes, the call
+ * fails, a transaction it began is aborted unless it is already committing,
+ * a transaction it has not begun never begins, and a late result is ignored.
+ */
+function withinWait<T>(work: (deadline: Deadline) => Promise<T>): Promise<T> {
+  const deadline: Deadline = { passed: false };
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("IndexedDB did not open")), openWaitMs);
-    void work.then(resolve, reject).finally(() => clearTimeout(timer));
+    const timer = setTimeout(() => {
+      deadline.passed = true;
+      abortUnlessEnding(deadline.transaction);
+      reject(new Error(noAnswer));
+    }, answerWaitMs);
+    void work(deadline).then(resolve, reject).finally(() => clearTimeout(timer));
   });
+}
+
+function begin(deadline: Deadline, connection: IDBDatabase, mode: IDBTransactionMode): IDBTransaction {
+  if (deadline.passed) {
+    throw new Error(noAnswer);
+  }
+  deadline.transaction = connection.transaction(storeName, mode);
+  return deadline.transaction;
 }
 
 /*
@@ -74,9 +108,8 @@ function withinWait<T>(work: Promise<T>): Promise<T> {
  * readwrite transaction; such transactions on one store run one at a time
  * across the tabs of an origin, so tabs that race on a first visit all keep
  * the first key stored. A record that is not a usable key is replaced; a
- * usable one never is. Opening IndexedDB can wait for ever, so a call whose
- * open has no answer within openWaitMs fails before any transaction starts;
- * a transaction on an open database always ends.
+ * usable one never is. Opening IndexedDB or running a transaction can wait
+ * for ever, so each call has answerWaitMs to end.
  */
 export function createIndexedDBKeyStore(): BrowserKeyStore {
   let database: Promise<IDBDatabase> | undefined;
@@ -98,30 +131,32 @@ export function createIndexedDBKeyStore(): BrowserKeyStore {
     return database;
   };
   return {
-    read: async (slot) => {
-      const transaction = (await withinWait(opened())).transaction(storeName, "readonly");
-      return usablePair(await settled(transaction.objectStore(storeName).get(slot)));
-    },
-    keepFirst: async (slot, pair) => {
-      const transaction = (await withinWait(opened())).transaction(storeName, "readwrite");
-      const completed = new Promise<void>((resolve, reject) => {
-        transaction.oncomplete = () => resolve();
-        transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
-      });
-      const store = transaction.objectStore(storeName);
-      const reading = store.get(slot);
-      let kept = pair;
-      reading.onsuccess = () => {
-        const stored = usablePair(reading.result);
-        if (stored) {
-          kept = stored;
-          return;
-        }
-        store.put(pair, slot);
-      };
-      await completed;
-      return kept;
-    },
+    read: (slot) =>
+      withinWait(async (deadline) => {
+        const transaction = begin(deadline, await opened(), "readonly");
+        return usablePair(await settled(transaction.objectStore(storeName).get(slot)));
+      }),
+    keepFirst: (slot, pair) =>
+      withinWait(async (deadline) => {
+        const transaction = begin(deadline, await opened(), "readwrite");
+        const completed = new Promise<void>((resolve, reject) => {
+          transaction.oncomplete = () => resolve();
+          transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
+        });
+        const store = transaction.objectStore(storeName);
+        const reading = store.get(slot);
+        let kept = pair;
+        reading.onsuccess = () => {
+          const stored = usablePair(reading.result);
+          if (stored) {
+            kept = stored;
+            return;
+          }
+          store.put(pair, slot);
+        };
+        await completed;
+        return kept;
+      }),
   };
 }
 
@@ -135,7 +170,7 @@ function hasIndexedDB(): boolean {
 
 export function defaultKeyStore(): BrowserKeyStore {
   if (!hasIndexedDB()) {
-    return createMemoryKeyStore();
+    return unavailableKeyStore;
   }
   return createIndexedDBKeyStore();
 }

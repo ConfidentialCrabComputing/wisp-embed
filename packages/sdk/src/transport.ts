@@ -19,6 +19,7 @@ export interface TransportOptions {
   assistantID?: string;
   getSessionToken?: GetSessionToken;
   browserKeyStore?: BrowserKeyStore;
+  onBrowserKeyStorageUnavailable?: () => void;
   verification?: "off";
   fetch?: typeof fetch;
 }
@@ -157,7 +158,7 @@ export function createTransport(options: TransportOptions): Transport & { close:
   if (options.getSessionToken) {
     keeper = createTokenKeeper(options.getSessionToken);
   } else if (options.assistantID !== undefined) {
-    const browserKey = createBrowserKeyAccess(options.serviceURL, options.assistantID, options.browserKeyStore);
+    const browserKey = createBrowserKeyAccess(options.serviceURL, options.assistantID, options.browserKeyStore, options.onBrowserKeyStorageUnavailable);
     keeper = createTokenKeeper(untilRetry(() => mintBrowserToken(channel, browserKey, cleanupClosing.signal)), "whenUsed");
     bindRequest = browserKey.bind("request");
   } else {

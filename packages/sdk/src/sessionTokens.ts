@@ -25,13 +25,14 @@ const expiryMarginMs = 10 * 1000;
  * background tabs. Concurrent callers share one call to getSessionToken, and
  * a tokenExpired answer only drops the token if it is still the current one.
  * Each token received counts one more generation, so a channel verified
- * before it is not used after it. A failed renewal counts none: it keeps the
- * current token until ten seconds before its expiry, so a refused mint does
- * not end the reads and the cleanup a token still allows, and after that
- * gives its callers the cause: what getSessionToken threw, the schema error
- * of what it returned, or an error for a token that expires too soon. Once closed it
- * asks for no token at all and gives undefined. With the renewal whenUsed
- * there is no timer: a token is fetched only when a request needs one.
+ * before it is not used after it. A failed renewal counts none, and gives
+ * its callers the cause: what getSessionToken threw, the schema error of what
+ * it returned, or an error for a token that expires too soon. Once closed it
+ * asks for no token at all and gives undefined. With the renewal whenUsed,
+ * the Browser Key's, there is no timer: a token is fetched only when a
+ * request needs one, and a failed renewal keeps the current token until ten
+ * seconds before its expiry, so a suspended Assistant, which mints no token,
+ * still admits the reads and the cleanup that token allows.
  */
 export function createTokenKeeper(getSessionToken: GetSessionToken, renewal: Renewal = "timer"): TokenKeeper {
   let current: { token: string; renewAt: number; expiresAt: number } | undefined;
@@ -40,13 +41,20 @@ export function createTokenKeeper(getSessionToken: GetSessionToken, renewal: Ren
   let closed = false;
   let generation = 0;
 
+  const kept = (cause: unknown): TokenResult => {
+    if (renewal === "whenUsed" && current && Date.now() < current.expiresAt) {
+      return current.token;
+    }
+    current = undefined;
+    return { cause };
+  };
+
   const renew = async (): Promise<TokenResult> => {
     try {
       const fresh = sessionTokenSchema.parse(await getSessionToken());
       const renewAt = Date.now() + fresh.expiresIn * 1000 - renewBeforeMs;
       if (renewAt <= Date.now()) {
-        current = undefined;
-        return { cause: new Error(`The Session Token expires in ${fresh.expiresIn} s, and the SDK needs more than ${renewBeforeMs / 1000} s`) };
+        return kept(new Error(`The Session Token expires in ${fresh.expiresIn} s, and the SDK needs more than ${renewBeforeMs / 1000} s`));
       }
       current = { token: fresh.token, renewAt, expiresAt: Date.now() + fresh.expiresIn * 1000 - expiryMarginMs };
       generation += 1;
@@ -56,11 +64,7 @@ export function createTokenKeeper(getSessionToken: GetSessionToken, renewal: Ren
       }
       return fresh.token;
     } catch (error) {
-      if (current && Date.now() < current.expiresAt) {
-        return current.token;
-      }
-      current = undefined;
-      return { cause: error ?? new Error("getSessionToken rejected without a value") };
+      return kept(error ?? new Error("getSessionToken rejected without a value"));
     }
   };
 

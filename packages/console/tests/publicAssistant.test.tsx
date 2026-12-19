@@ -51,7 +51,7 @@ function service(stored: ReturnType<typeof assistant>[], override: Handler = () 
       stored.push(created);
       return json(201, created);
     }
-    if (request.path.endsWith("/public-access")) {
+    if (request.path.split("?")[0]?.endsWith("/public-access")) {
       const index = stored.findIndex((entry) => request.path.includes(entry.assistantID));
       const kept = stored[index] as ReturnType<typeof assistant>;
       const { publicAccess } = request.body as { publicAccess: boolean };
@@ -171,14 +171,14 @@ describe("an Assistant without a backend in the Console", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Turn on public access" }));
     await screen.findByText("Public access of Docs helper is on.");
     expect(writes(client, "PUT")).toEqual([
-      { method: "PUT", path: "/v1/assistants/a1/public-access", body: { publicAccess: true } },
+      { method: "PUT", path: "/v1/assistants/a1/public-access?ifUpdatedAt=2026-01-02T00%3A00%3A00.000Z", body: { publicAccess: true } },
     ]);
     expect(screen.getByText(/Public access is on/)).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Suspend public access" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Suspend public access" }));
     await screen.findByText("Public access of Docs helper is suspended.");
-    expect(writes(client, "PUT")[1]?.body).toEqual({ publicAccess: false });
+    expect(writes(client, "PUT")[1]).toEqual({ method: "PUT", path: "/v1/assistants/a1/public-access", body: { publicAccess: false } });
   });
 
   it("asks to try again after an unconfirmed result or a refused document, and closes once it is confirmed", async () => {

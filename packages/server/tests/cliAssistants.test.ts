@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
+import { runCLI } from "../src/cliCommands.js";
 import { answers, asked, directory, inner, resetCLI, run } from "./cliHarness.js";
 
 const assistantID = "b1f0c4a2-5d3e-4c1b-9a8f-2e7d6c5b4a39";
@@ -98,6 +99,23 @@ describe("embed-server Assistant commands", () => {
     expect(result.stderr).toMatch(/^Error: The service did not answer \(\w+\)\. The Assistant may exist: run embed-server assistants before you create it again\n$/);
   });
 
+  it("says a request was not sent when the channel refuses it before sending", async () => {
+    const file = join(directory, "assistant.json");
+    writeFileSync(file, JSON.stringify(document));
+    let stderr = "";
+    const code = await runCLI(["create-assistant", "--file", file, "--directory", directory, "--verification", "off"], {
+      stdout: () => undefined,
+      stderr: (text) => {
+        stderr += text;
+      },
+      confirm: async () => true,
+      fetch: async () => {
+        throw new TypeError("offline");
+      },
+    });
+    expect([code, stderr]).toEqual([1, "Error: The request was not sent (channelFailed)\n"]);
+  });
+
   it("reads the API key from --api-key-file, and needs one", async () => {
     const other = join(directory, "other-key");
     writeFileSync(other, "wek_other\n");
@@ -113,10 +131,10 @@ describe("embed-server Assistant commands", () => {
     expect(restored).toMatchObject({ code: 0, stdout: "" });
     expect(restored.stderr).toContain("Public access of Docs helper is on.");
     expect(asked[0]).toContain("Turn on public access?");
-    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", path: `${path}/public-access`, search: "", body: { publicAccess: true } })]);
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", path: `${path}/public-access`, search: "?ifUpdatedAt=2026-12-02T00%3A00%3A00.000Z", body: { publicAccess: true } })]);
     answers[path] = { status: 200, body: { ...stored, document: { ...stored.document, publicAccess: true } } };
     expect((await run(["suspend-assistant", assistantID, "--yes"])).stderr).toContain("is suspended.");
-    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", body: { publicAccess: false } })]);
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", search: "", body: { publicAccess: false } })]);
   });
 
   it("changes nothing when public access is already there, when the question is declined, for an Assistant with a backend, or for restore with --yes", async () => {

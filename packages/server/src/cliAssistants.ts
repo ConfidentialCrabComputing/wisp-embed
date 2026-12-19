@@ -76,7 +76,10 @@ function refusalOf(status: number, body: unknown, refused: string): Refused {
 async function call(client: ServerClient, request: ServerRequest, expected: number, refused = "document"): Promise<unknown> {
   const answer = await client.request(request);
   if (!(answer instanceof Response)) {
-    throw new AnswerLost(`The service did not answer (${answer.failure})`);
+    if (["requestRejected", "responseLost", "streamBroken"].includes(answer.failure)) {
+      throw new AnswerLost(`The service did not answer (${answer.failure})`);
+    }
+    throw new Error(`The request was not sent (${answer.failure})`);
   }
   const body: unknown = await answer.json().catch(() => undefined);
   if (answer.status !== expected) {
@@ -207,7 +210,11 @@ export async function publicAccessCommand(on: boolean, assistantID: string | und
       return 1;
     }
     try {
-      await call(client, { method: "PUT", path: `${itemPath(target)}/public-access`, body: { publicAccess: on } }, 200, "change");
+      let path = `${itemPath(target)}/public-access`;
+      if (on) {
+        path += `?ifUpdatedAt=${encodeURIComponent(stored.updatedAt)}`;
+      }
+      await call(client, { method: "PUT", path, body: { publicAccess: on } }, 200, "change");
     } catch (error) {
       const unsure = error instanceof AnswerLost || (error instanceof Refused && error.code === "assistantChanged");
       if (!unsure) {

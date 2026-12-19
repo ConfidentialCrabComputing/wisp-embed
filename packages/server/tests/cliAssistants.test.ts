@@ -149,6 +149,18 @@ describe("embed-server Assistant commands", () => {
     expect(reads).toBe(2);
     answers[path] = { status: 200, body: on };
     expect((await run(["suspend-assistant", assistantID, "--yes"])).stderr).toMatch(/Error: Public access did not change: The service did not answer \(\w+\)\. Run the command again\n$/);
+    reads = 0;
+    answers[path] = () => {
+      reads += 1;
+      if (reads > 1) {
+        throw new TypeError("network down");
+      }
+      return { status: 200, body: on };
+    };
+    expect((await run(["suspend-assistant", assistantID, "--yes"])).stderr).toMatch(new RegExp(`Error: The service did not answer \\(\\w+\\), and the Assistant could not be read again: public access may have changed\\. Check it with embed-server assistant ${assistantID}\\n$`));
+    answers[path] = { status: 200, body: on };
+    answers[`PUT ${path}/public-access`] = { status: 400, body: { error: "invalidRequest", issues: [{ path: "publicAccess", message: "publicAccess is set only on an Assistant without a backend" }] } };
+    expect((await run(["suspend-assistant", assistantID, "--yes"])).stderr).toContain("Error: The service refused the change:\n  publicAccess: publicAccess is set only on an Assistant without a backend\n");
   });
 
   it("sends no public access for an Assistant with a backend, even from a document that has one", async () => {

@@ -138,7 +138,14 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
       if (stored.document.publicAccess === body.publicAccess) {
         return http.reply(context, 200, stored);
       }
-      const assistant = await replaceAssistant(pool, keyring, principal, assistantID, { ...stored.document, publicAccess: body.publicAccess }, stored.updatedAt, stored.modelWithdrawal);
+      const document = { ...stored.document, publicAccess: body.publicAccess };
+      if (body.publicAccess) {
+        const issues = accessIssues(document);
+        if (issues.length > 0) {
+          return invalidAccess(context, issues);
+        }
+      }
+      const assistant = await replaceAssistant(pool, keyring, principal, assistantID, document, stored.updatedAt, stored.modelWithdrawal);
       if (assistant === "changed") {
         continue;
       }

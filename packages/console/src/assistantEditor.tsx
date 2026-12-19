@@ -10,7 +10,6 @@ import {
   promptVariables,
 } from "./assistantForm.js";
 import type {
-  AccessMode,
   Assistant,
   Draft,
   FieldErrors,
@@ -108,13 +107,14 @@ export function AssistantEditor({
   if (withoutBackend) {
     budgetPlaceholder = "Required";
   }
-  const setAccess = (access: AccessMode) => {
-    if (access === "noBackend") {
-      onChange({ ...draft, access, dictation: false, realtimeDictation: false, imagesPerMessage: "0", documentsPerMessage: "0" });
-      return;
-    }
-    set("access", access);
-  };
+  let shownImages = draft.imagesPerMessage;
+  let shownDocuments = draft.documentsPerMessage;
+  let shownDictation = draft.dictation;
+  if (withoutBackend) {
+    shownImages = "0";
+    shownDocuments = "0";
+    shownDictation = false;
+  }
   let saveLabel = "Save Assistant";
   if (saving) {
     saveLabel = "Saving…";
@@ -160,7 +160,7 @@ export function AssistantEditor({
           saved={assistant !== undefined}
           access={draft.access}
           error={errors.access}
-          onChange={setAccess}
+          onChange={(access) => set("access", access)}
         >
           {publicAccess}
         </AccessField>
@@ -308,7 +308,7 @@ export function AssistantEditor({
               type="number"
               min="0"
               disabled={withoutBackend}
-              value={draft.imagesPerMessage}
+              value={shownImages}
               onChange={(event) => set("imagesPerMessage", event.target.value)}
             />
           </Field>
@@ -328,7 +328,7 @@ export function AssistantEditor({
               type="number"
               min="0"
               disabled={withoutBackend}
-              value={draft.documentsPerMessage}
+              value={shownDocuments}
               onChange={(event) =>
                 set("documentsPerMessage", event.target.value)
               }
@@ -356,7 +356,7 @@ export function AssistantEditor({
           <input
             type="checkbox"
             disabled={withoutBackend}
-            checked={draft.dictation}
+            checked={shownDictation}
             onChange={(event) =>
               onChange({
                 ...draft,
@@ -368,7 +368,7 @@ export function AssistantEditor({
             }
           />
         </Field>
-        {draft.dictation && (
+        {shownDictation && (
           <RealtimeDictationField
             checked={draft.realtimeDictation}
             error={errors.realtimeDictation}

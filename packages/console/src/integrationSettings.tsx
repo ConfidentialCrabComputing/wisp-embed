@@ -1,14 +1,21 @@
 import type { Assistant } from "./assistantForm.js";
 import { useCopy } from "./clipboard.js";
 import { CopyID } from "./copyID.js";
+import { verificationFor } from "./serviceVerification.js";
 
 export function integrationSnippet(serviceURL: string, assistantID: string): string {
+  const options = [
+    `  serviceURL: ${JSON.stringify(serviceURL)},`,
+    `  assistantID: ${JSON.stringify(assistantID)},`,
+  ];
+  if (verificationFor(serviceURL) === "off") {
+    options.push('  verification: "off",');
+  }
   return [
     'import { createAssistantClient } from "@usewisp/embed-sdk/client";',
     "",
     "const client = createAssistantClient({",
-    `  serviceURL: ${JSON.stringify(serviceURL)},`,
-    `  assistantID: ${JSON.stringify(assistantID)},`,
+    ...options,
     "});",
   ].join("\n");
 }

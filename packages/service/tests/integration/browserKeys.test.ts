@@ -302,28 +302,28 @@ describe("a request with a public Session Token", () => {
     const channel = await openChannel(stack.service.url);
     const token = String((await mint(channel, pair, assistant.assistantID)).body.token);
     const headers = { authorization: `Bearer ${token}`, [browserKeyHeader]: await proof(pair, channel, assistant.assistantID, { purpose: "request" }), "content-type": "application/json" };
-    const id = assistant.assistantID;
+    const assistantID = assistant.assistantID;
     const conversationID = conversation.conversationID;
     const unknown = randomUUID();
     await setPublicAccess(false);
     const statuses = {
-      mint: (await mint(channel, pair, id)).status,
-      turn: (await sealed(channel, "POST", turnPath(id, conversationID), headers, JSON.stringify({ messageID: randomUUID(), message: "Again" }))).status,
-      contextualUpdates: (await sealed(channel, "POST", contextualUpdatesPath(id, conversationID), headers, JSON.stringify({ updates: ["Opened the plans"] }))).status,
-      documentUpload: (await sealed(channel, "PUT", documentPath(id, conversationID, unknown), headers, "{}")).status,
-      dictation: (await sealed(channel, "POST", dictationPath(id), headers, "{}")).status,
-      realtimeStart: (await sealed(channel, "PUT", realtimeDictationPath(id, unknown), headers, "{}")).status,
+      mint: (await mint(channel, pair, assistantID)).status,
+      turn: (await sealed(channel, "POST", turnPath(assistantID, conversationID), headers, JSON.stringify({ messageID: randomUUID(), message: "Again" }))).status,
+      contextualUpdates: (await sealed(channel, "POST", contextualUpdatesPath(assistantID, conversationID), headers, JSON.stringify({ updates: ["Opened the plans"] }))).status,
+      documentUpload: (await sealed(channel, "PUT", documentPath(assistantID, conversationID, unknown), headers, "{}")).status,
+      dictation: (await sealed(channel, "POST", dictationPath(assistantID), headers, "{}")).status,
+      realtimeStart: (await sealed(channel, "PUT", realtimeDictationPath(assistantID, unknown), headers, "{}")).status,
       list: (await listConversations(channel, token, headers[browserKeyHeader])).status,
-      read: (await sealed(channel, "GET", conversationPath(id, conversationID), headers)).status,
-      capabilities: (await sealed(channel, "GET", capabilitiesPath(id), headers)).status,
-      cancel: (await sealed(channel, "POST", turnCancelPath(id, conversationID), headers, "{}")).status,
-      image: (await sealed(channel, "GET", imagePath(id, conversationID, 1, 0), headers)).status,
-      documentDelete: (await sealed(channel, "DELETE", documentPath(id, conversationID, unknown), headers)).status,
-      realtimeDelete: (await sealed(channel, "DELETE", realtimeDictationPath(id, unknown), headers)).status,
+      read: (await sealed(channel, "GET", conversationPath(assistantID, conversationID), headers)).status,
+      capabilities: (await sealed(channel, "GET", capabilitiesPath(assistantID), headers)).status,
+      cancel: (await sealed(channel, "POST", turnCancelPath(assistantID, conversationID), headers, "{}")).status,
+      image: (await sealed(channel, "GET", imagePath(assistantID, conversationID, 1, 0), headers)).status,
+      documentDelete: (await sealed(channel, "DELETE", documentPath(assistantID, conversationID, unknown), headers)).status,
+      realtimeDelete: (await sealed(channel, "DELETE", realtimeDictationPath(assistantID, unknown), headers)).status,
     };
     expect(Object.entries(statuses).filter(([, status]) => status === 403).map(([route]) => route)).toEqual(["mint", "turn", "contextualUpdates", "documentUpload", "dictation", "realtimeStart"]);
     expect([statuses.list, statuses.read, statuses.capabilities]).toEqual([200, 200, 200]);
-    expect((await sealed(channel, "POST", turnPath(id, conversationID), headers, "{}")).body).toEqual({ error: "publicAccessOff" });
+    expect((await sealed(channel, "POST", turnPath(assistantID, conversationID), headers, "{}")).body).toEqual({ error: "publicAccessOff" });
     expect(await listConversations(channel, token, undefined)).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
     const database = new pg.Pool({ connectionString: databaseURL, max: 1 });
     await database.query("UPDATE organizations SET approved_at = NULL WHERE organization_id = $1", [stack.organization.organizationID]);
@@ -333,10 +333,10 @@ describe("a request with a public Session Token", () => {
       await database.query("UPDATE organizations SET approved_at = now() WHERE organization_id = $1", [stack.organization.organizationID]);
       await database.end();
     }
-    expect((await sealed(channel, "DELETE", conversationPath(id, conversationID), headers)).status).toBe(204);
+    expect((await sealed(channel, "DELETE", conversationPath(assistantID, conversationID), headers)).status).toBe(204);
     await setPublicAccess(true);
-    expect((await mint(channel, pair, id)).status).toBe(201);
-    expect((await sealed(channel, "GET", conversationsPath(id), headers)).status).toBe(200);
+    expect((await mint(channel, pair, assistantID)).status).toBe(201);
+    expect((await sealed(channel, "GET", conversationsPath(assistantID), headers)).status).toBe(200);
   });
 
   it("lets a running Turn be stopped after suspension, keeps the history, and keeps the switch off through a replacement that omits it", async () => {

@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { AssistantDocument } from "../src/assistantForm.js";
 import { integrationSnippet } from "../src/integrationSettings.js";
 import { OrganizationConsole } from "../src/organizationConsole.js";
-import { refusalMessage } from "../src/workspaceMessages.js";
+import { refusalMessage, uncertainPublicAccess } from "../src/workspaceMessages.js";
 import { assistant, document, fakeClient, json, models } from "./fixtures.js";
 import type { Answer, FakeClient } from "./fixtures.js";
 
@@ -106,6 +106,10 @@ describe("an Assistant without a backend in the Console", () => {
     expect([field("Images per message").value, field("Documents per message").value]).toEqual(["0", "0"]);
     expect(field("Images per message").disabled).toBe(true);
     expect(field("Assistant tokens per day").placeholder).toBe("Required");
+    fireEvent.click(screen.getByRole("radio", { name: "Your backend signs in End Users" }));
+    expect([field("Images per message").value, field("Documents per message").value]).not.toEqual(["0", "0"]);
+    expect(field("Images per message").disabled).toBe(false);
+    fireEvent.click(screen.getByRole("radio", { name: "No backend: a static site" }));
     change("Name", "Docs helper");
     change("Model", "fake-model");
     change("Prompt template", "You help on the {{plan}} plan.");
@@ -138,6 +142,8 @@ describe("an Assistant without a backend in the Console", () => {
     expect(within(settings).getByText("https://embed.example.com")).toBeTruthy();
     expect(within(settings).getByText("https://app.example.com")).toBeTruthy();
     expect(settings.querySelector("pre")?.textContent).toBe(integrationSnippet("https://embed.example.com", "a1"));
+    expect(integrationSnippet("https://embed.example.com", "a1")).not.toContain("verification");
+    expect(integrationSnippet("http://localhost:8787", "a1")).toContain('  verification: "off",\n});');
     change("Name", "Docs helper v2");
     expect((screen.getByRole("button", { name: "Turn on public access" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Save or discard your changes first.")).toBeTruthy();
@@ -182,12 +188,36 @@ describe("an Assistant without a backend in the Console", () => {
     fireEvent.click(await screen.findByText("Docs helper"));
     fireEvent.click(screen.getByRole("button", { name: "Turn on public access" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn on public access" }));
-    expect(await screen.findByText("Public access did not change. Try again.")).toBeTruthy();
+    expect(await screen.findByText("The change was not confirmed. Check the state above and the message at the top, then try again.")).toBeTruthy();
     expect(client.requests.filter((request) => request.method === "GET" && request.path === "/v1/assistants/a1")).toHaveLength(1);
     stored[0] = assistant({ document: { ...publicDocument, publicAccess: true }, updatedAt: "2026-01-04T00:00:00.000Z" });
     answer = { failure: "responseLost" };
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn on public access" }));
     await screen.findByText("Public access of Docs helper is on.");
+  });
+
+  it("says the result is unknown when the answer and the read again are both lost, and lists the issues of a refused document", async () => {
+    let lost = true;
+    const client = service([assistant({ document: publicDocument })], (request) => {
+      if (request.method === "PUT" && lost) {
+        return { failure: "responseLost" };
+      }
+      if (request.method === "PUT") {
+        return json(400, { error: "invalidRequest", issues: [{ path: "model", message: "The model left the catalogue." }] });
+      }
+      if (request.method === "GET" && request.path === "/v1/assistants/a1" && lost) {
+        return { failure: "channelFailed" };
+      }
+      return undefined;
+    });
+    renderWith(client);
+    fireEvent.click(await screen.findByText("Docs helper"));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on public access" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn on public access" }));
+    expect(await screen.findByText(uncertainPublicAccess)).toBeTruthy();
+    lost = false;
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn on public access" }));
+    expect(await screen.findByText("The service refused the change: The model left the catalogue.")).toBeTruthy();
   });
 
   it("reports a refusal and leaves the switch where it was", async () => {
@@ -202,7 +232,7 @@ describe("an Assistant without a backend in the Console", () => {
     fireEvent.click(screen.getByRole("button", { name: "Turn on public access" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn on public access" }));
     expect(await screen.findByText("Your sign-in cannot do this.")).toBeTruthy();
-    expect(screen.getByText("Public access did not change. Try again.")).toBeTruthy();
+    expect(screen.getByText("The change was not confirmed. Check the state above and the message at the top, then try again.")).toBeTruthy();
   });
 
   it("offers no public access control for an Assistant with a backend, and explains the immutable mode", async () => {

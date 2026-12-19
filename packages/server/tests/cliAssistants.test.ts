@@ -63,12 +63,16 @@ describe("embed-server Assistant commands", () => {
     expect(writes()).toEqual([expect.objectContaining({ method: "POST", path: "/v1/assistants", body: { ...document, access: "noBackend", publicAccess: false } })]);
   });
 
-  it("keeps the document's own access and public access, and refuses a bad file or mode", async () => {
+  it("keeps the document's own access but always starts it suspended, and refuses a bad file or mode", async () => {
     const file = join(directory, "assistant.json");
     writeFileSync(file, JSON.stringify({ ...document, access: "noBackend", publicAccess: true }));
-    answers["POST /v1/assistants"] = { status: 201, body: { ...stored, document: { ...stored.document, publicAccess: true } } };
+    answers["POST /v1/assistants"] = { status: 201, body: stored };
     const created = await run(["create-assistant", "--file", file]);
-    expect(created.stderr).toBe("Created Docs helper (noBackend, public access on).\n");
+    expect(created.stderr).toContain("Created Docs helper (noBackend, public access suspended).\n");
+    expect(writes()[0]?.body).toMatchObject({ access: "noBackend", publicAccess: false });
+    writeFileSync(file, JSON.stringify({ ...document, publicAccess: true }));
+    answers["POST /v1/assistants"] = { status: 201, body: { ...stored, document } };
+    await run(["create-assistant", "--file", file]);
     expect(writes()[0]?.body).toMatchObject({ publicAccess: true });
     writeFileSync(file, "[]");
     expect((await run(["create-assistant", "--file", file])).stderr).toBe(`Error: ${file} is not a JSON object\n`);

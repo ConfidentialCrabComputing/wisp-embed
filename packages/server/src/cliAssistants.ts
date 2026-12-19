@@ -143,7 +143,7 @@ function readDocument(file: string | boolean | undefined, access: string | boole
     }
     created.access = access;
   }
-  if (created.access === "noBackend" && created.publicAccess === undefined) {
+  if (created.access === "noBackend") {
     created.publicAccess = false;
   }
   return created;

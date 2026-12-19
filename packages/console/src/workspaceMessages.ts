@@ -27,6 +27,8 @@ export const uncertainCreate =
   "We could not confirm whether the Assistant was created. The list was reloaded: check it, then choose New Assistant if you still need to create it.";
 export const unlistedAfterUncertainCreate =
   "We could not confirm whether the Assistant was created, and the list could not be reloaded. Reload the page and check the list before you create it again.";
+export const uncertainPublicAccess =
+  "We could not confirm whether public access changed, and the Assistant could not be read again. Select it in the list to reload it before you try again.";
 export const uncertainSave =
   "We could not confirm whether your changes were saved. The Assistant was reloaded from the service: review it before you save again.";
 export const unreadableAfterUncertainSave =

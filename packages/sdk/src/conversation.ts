@@ -289,15 +289,17 @@ function staleRound(record: ConversationRecord, context: ConversationContext): T
  * marked with a problem keeps its error), and the model answers it; a round
  * that answer ends on is declined without running anything. A round whose
  * results Turn is still open is left alone. Answers undefined when there was
- * nothing to close; closed tells whether the service took the results.
+ * nothing to close; closed tells whether the service took the results, and
+ * record is the Conversation as read before the results were sent.
  */
-async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOptions): Promise<{ outcome: TurnOutcome; closed: boolean } | undefined> {
-  const round = staleRound(await target.fetchRecord(options.signal), target.context);
+async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOptions): Promise<{ outcome: TurnOutcome; closed: boolean; record: ConversationRecord } | undefined> {
+  const record = await target.fetchRecord(options.signal);
+  const round = staleRound(record, target.context);
   if (!round) {
     return undefined;
   }
   if (chain.stopped) {
-    return { outcome: cancelledBeforeSending, closed: false };
+    return { outcome: cancelledBeforeSending, closed: false, record };
   }
   let closed = false;
   const onEvent = (event: ConversationEvent) => {
@@ -316,7 +318,7 @@ async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOp
       closed = true;
     },
   );
-  return { outcome, closed };
+  return { outcome, closed, record };
 }
 
 function isLocal(reason: StreamFailureReason | LocalFailureReason): reason is LocalFailureReason {
@@ -489,7 +491,7 @@ export function createConversationHandle(context: ConversationContext, conversat
           );
           const closure = await closing;
           if (closure && !closure.closed && closure.outcome.status === "failed" && closure.outcome.code === "publicAccessOff") {
-            return record;
+            return closure.record;
           }
           if (closure && !closure.closed && closure.outcome.status === "failed" && isLocal(closure.outcome.reason)) {
             const { reason, httpStatus, code, retryAt, cause } = closure.outcome;

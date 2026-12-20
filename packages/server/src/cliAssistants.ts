@@ -143,7 +143,13 @@ function readDocument(file: string | boolean | undefined, access: string | boole
   if (typeof file !== "string") {
     throw new Error("Give the document with --file <path>: the JSON of the Assistant");
   }
-  const document: unknown = JSON.parse(readFileSync(file, "utf8"));
+  const text = readFileSync(file, "utf8");
+  let document: unknown;
+  try {
+    document = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`${file} is not valid JSON (${String(error)})`, { cause: error });
+  }
   if (typeof document !== "object" || document === null || Array.isArray(document)) {
     throw new Error(`${file} is not a JSON object`);
   }
@@ -227,7 +233,8 @@ export async function publicAccessCommand(on: boolean, assistantID: string | und
     if (on) {
       const { allowedOrigins = [], limits = {} } = stored.document;
       output.stderr(`Allowed origins: ${allowedOrigins.map(shown).join(", ") || "none"}\n`);
-      output.stderr(`Budgets: ${limits.tokensPerDay} tokens a day, ${limits.tokensPerMonth} tokens a month, ${limits.concurrentTurns} concurrent Turns\n`);
+      const budget = (value: number | undefined) => String(value ?? "none");
+      output.stderr(`Budgets: ${budget(limits.tokensPerDay)} tokens a day, ${budget(limits.tokensPerMonth)} tokens a month, ${budget(limits.concurrentTurns)} concurrent Turns\n`);
     }
     if (!(await confirmed(values, output, question))) {
       output.stderr("Nothing changed.\n");

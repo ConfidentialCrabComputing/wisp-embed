@@ -123,11 +123,13 @@ describe("a client without getSessionToken", () => {
     const enclave = fakeEnclave();
     enclave.tunnels.push(answering(503, { error: "internalError" }, { "retry-after": "7" }));
     const transport = transportOn(enclave);
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now);
     const failed = await failureOf(await transport.send("/v1/items", { method: "GET" }));
     expect([failed.reason, failed.httpStatus]).toEqual(["refused", 503]);
     const shown = transport.statusFeed.get();
     expect(shown).toMatchObject({ state: "unavailable", retryAt: failed.retryAt });
-    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 5_000);
+    vi.spyOn(Date, "now").mockReturnValue(now + 5_000);
     expect(await failureOf(await transport.send("/v1/items", { method: "GET" }))).toBe(failed);
     expect([enclave.opened.length, transport.statusFeed.get()]).toEqual([1, shown]);
   });

@@ -110,6 +110,16 @@ describe("embed-server Assistant commands", () => {
     }
   });
 
+  it("names a document file that is not JSON, and shows a missing budget as none before restore asks", async () => {
+    const file = join(directory, "bad.json");
+    writeFileSync(file, "{ name");
+    const bad = await run(["create-assistant", "--file", file]);
+    expect([bad.code, bad.stderr.startsWith(`Error: ${file} is not valid JSON (SyntaxError: `)]).toEqual([1, true]);
+    answers[path] = { status: 200, body: { ...stored, document: { ...stored.document, limits: { tokensPerMonth: 1000000 } } } };
+    answers[`PUT ${path}/public-access`] = { status: 200, body: { ...stored, document: { ...stored.document, publicAccess: true } } };
+    expect((await run(["restore-assistant", assistantID])).stderr).toContain("Budgets: none tokens a day, 1000000 tokens a month, none concurrent Turns\n");
+  });
+
   it("says a request was not sent when the channel refuses it before sending", async () => {
     const file = join(directory, "assistant.json");
     writeFileSync(file, JSON.stringify(document));

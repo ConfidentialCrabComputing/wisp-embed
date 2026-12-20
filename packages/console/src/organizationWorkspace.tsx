@@ -328,7 +328,11 @@ export function OrganizationWorkspace({
           await reload(target, false);
           return;
         }
-        report(outcome);
+        if (shown) {
+          setNotice(`Public access of ${shown.document.name} did not change. Try again.`);
+        } else {
+          report(outcome);
+        }
         throw new Error("Public access did not change");
       }
     }

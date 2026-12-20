@@ -90,9 +90,18 @@ async function call(client: ServerClient, request: ServerRequest, expected: numb
     }
     throw new Error(`The request was not sent (${answer.failure})`);
   }
-  const body: unknown = await answer.json().catch(() => undefined);
+  let body: unknown;
+  let readable = true;
+  try {
+    body = await answer.json();
+  } catch {
+    readable = false;
+  }
   if (answer.status !== expected) {
     throw refusalOf(answer.status, body, refused);
+  }
+  if (!readable) {
+    throw new AnswerLost(unreadable);
   }
   return body;
 }
@@ -167,7 +176,8 @@ function readDocument(file: string | boolean | undefined, access: string | boole
   }
   if (created.access === "noBackend") {
     created.publicAccess = false;
-  } else {
+  }
+  if (created.access === "endUser") {
     delete created.publicAccess;
   }
   return created;

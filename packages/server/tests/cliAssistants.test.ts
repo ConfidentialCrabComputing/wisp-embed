@@ -102,10 +102,14 @@ describe("embed-server Assistant commands", () => {
   it("says the Assistant may exist after a creation answer it cannot read, and sends the creation once", async () => {
     const file = join(directory, "assistant.json");
     writeFileSync(file, JSON.stringify(document));
-    for (const reply of [{ status: 201 }, { status: 201, body: { unexpected: true } }]) {
+    const replies = [
+      { status: 201, said: "The service answered with a body the CLI cannot read" },
+      { status: 201, body: { unexpected: true }, said: "The service answered that it created the Assistant, but the CLI cannot read the answer" },
+    ];
+    for (const { said, ...reply } of replies) {
       answers["POST /v1/assistants"] = reply;
       const result = await run(["create-assistant", "--file", file]);
-      expect([result.code, result.stderr]).toEqual([1, "Error: The service answered that it created the Assistant, but the CLI cannot read the answer. The Assistant may exist: run embed-server assistants before you create it again\n"]);
+      expect([result.code, result.stderr]).toEqual([1, `Error: ${said}. The Assistant may exist: run embed-server assistants before you create it again\n`]);
       expect(writes().map((request) => request.method)).toEqual(["POST"]);
     }
   });
@@ -126,6 +130,15 @@ describe("embed-server Assistant commands", () => {
     const error = "Error: The service answered with a body the CLI cannot read\n";
     expect([(await run(["assistants"])).stderr, (await run(["suspend-assistant", assistantID, "--yes"])).stderr]).toEqual([error, error]);
     expect(writes()).toEqual([]);
+  });
+
+  it("fails a read whose answer cannot be read, and reads again after a switch whose answer cannot be read", async () => {
+    answers[path] = { status: 200 };
+    expect(await run(["assistant", assistantID])).toMatchObject({ code: 1, stdout: "", stderr: "Error: The service answered with a body the CLI cannot read\n" });
+    answers[path] = { status: 200, body: { ...stored, document: { ...stored.document, publicAccess: true } } };
+    answers[`PUT ${path}/public-access`] = { status: 200 };
+    const suspended = await run(["suspend-assistant", assistantID, "--yes"]);
+    expect([suspended.code, suspended.stderr]).toEqual([1, "Assistant: Docs helper (b1f0c4a2-5d3e-4c1b-9a8f-2e7d6c5b4a39)\nError: Public access did not change: The service answered with a body the CLI cannot read. Run the command again\n"]);
   });
 
   it("says a request was not sent when the channel refuses it before sending", async () => {
@@ -218,5 +231,14 @@ describe("embed-server Assistant commands", () => {
     answers["POST /v1/assistants"] = { status: 201, body: { ...stored, document } };
     await run(["create-assistant", "--file", file, "--access", "endUser"]);
     expect(writes()[0]?.body).toEqual({ ...document, access: "endUser" });
+  });
+
+  it("sends public access as written when the document gives no mode, so the service refuses it instead of creating an Assistant with a backend", async () => {
+    const file = join(directory, "assistant.json");
+    writeFileSync(file, JSON.stringify({ ...document, publicAccess: true }));
+    answers["POST /v1/assistants"] = { status: 400, body: { error: "invalidRequest", issues: [{ path: "publicAccess", message: "publicAccess is set only on an Assistant without a backend" }] } };
+    const result = await run(["create-assistant", "--file", file]);
+    expect(writes()[0]?.body).toEqual({ ...document, publicAccess: true });
+    expect([result.code, result.stderr]).toEqual([1, "Error: The service refused the document:\n  publicAccess: publicAccess is set only on an Assistant without a backend\n"]);
   });
 });

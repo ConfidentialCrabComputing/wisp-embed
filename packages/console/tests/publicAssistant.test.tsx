@@ -195,7 +195,7 @@ describe("an Assistant without a backend in the Console", () => {
     fireEvent.click(screen.getByRole("button", { name: "Turn on public access" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Turn on public access" }));
-    expect(await screen.findByText("The service did not confirm the result. Try again.")).toBeTruthy();
+    expect(await screen.findByText("Public access of Docs helper did not change. Try again.")).toBeTruthy();
     expect(within(dialog).getByText("Public access did not change, or the service did not confirm it. Read the message at the top, then try again.")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Turn on public access" }));
     expect(await screen.findByText("The service refused the change: publicAccess is set only on an Assistant without a backend")).toBeTruthy();

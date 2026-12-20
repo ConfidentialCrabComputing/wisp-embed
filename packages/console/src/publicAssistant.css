@@ -97,11 +97,11 @@
   margin: 0;
   overflow-x: auto;
 }
-.editor form[aria-label="Assistant"] .field input:disabled {
+.editor form[aria-label="Assistant"] .form-body:not(:disabled) .field input:disabled {
   background: #f1f0ed;
   color: #9a9893;
   cursor: not-allowed;
 }
-.editor form[aria-label="Assistant"] .field input[type="checkbox"]:disabled {
+.editor form[aria-label="Assistant"] .form-body:not(:disabled) .field input[type="checkbox"]:disabled {
   opacity: 0.5;
 }

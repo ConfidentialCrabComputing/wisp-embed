@@ -9,7 +9,13 @@ import type { ServerClient, ServerRequest } from "./serverClient.js";
 interface StoredAssistant {
   assistantID: string;
   updatedAt: string;
-  document: { name: string; access?: string; publicAccess?: boolean };
+  document: {
+    name: string;
+    access?: string;
+    publicAccess?: boolean;
+    allowedOrigins?: string[];
+    limits?: { tokensPerDay?: number; tokensPerMonth?: number; concurrentTurns?: number };
+  };
 }
 
 interface Issue {
@@ -218,6 +224,11 @@ export async function publicAccessCommand(on: boolean, assistantID: string | und
       return 0;
     }
     output.stderr(`Assistant: ${shown(stored.document.name)} (${shown(stored.assistantID)})\n`);
+    if (on) {
+      const { allowedOrigins = [], limits = {} } = stored.document;
+      output.stderr(`Allowed origins: ${allowedOrigins.map(shown).join(", ") || "none"}\n`);
+      output.stderr(`Budgets: ${limits.tokensPerDay} tokens a day, ${limits.tokensPerMonth} tokens a month, ${limits.concurrentTurns} concurrent Turns\n`);
+    }
     if (!(await confirmed(values, output, question))) {
       output.stderr("Nothing changed.\n");
       return 1;

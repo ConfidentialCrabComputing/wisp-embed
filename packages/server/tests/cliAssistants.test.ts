@@ -99,6 +99,17 @@ describe("embed-server Assistant commands", () => {
     expect(result.stderr).toMatch(/^Error: The service did not answer \(\w+\)\. The Assistant may exist: run embed-server assistants before you create it again\n$/);
   });
 
+  it("says the Assistant may exist after a creation answer it cannot read, and sends the creation once", async () => {
+    const file = join(directory, "assistant.json");
+    writeFileSync(file, JSON.stringify(document));
+    for (const reply of [{ status: 201 }, { status: 201, body: { unexpected: true } }]) {
+      answers["POST /v1/assistants"] = reply;
+      const result = await run(["create-assistant", "--file", file]);
+      expect([result.code, result.stderr]).toEqual([1, "Error: The service answered that it created the Assistant, but the CLI cannot read the answer. The Assistant may exist: run embed-server assistants before you create it again\n"]);
+      expect(writes().map((request) => request.method)).toEqual(["POST"]);
+    }
+  });
+
   it("says a request was not sent when the channel refuses it before sending", async () => {
     const file = join(directory, "assistant.json");
     writeFileSync(file, JSON.stringify(document));

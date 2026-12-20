@@ -236,6 +236,27 @@ describe("Session Tokens in the SDK", () => {
     keeper.close();
   });
 
+  it("wait 30 seconds before the next renewal of a kept token, and never past ten seconds before its expiry", async () => {
+    const getSessionToken = vi
+      .fn<() => Promise<SessionToken>>()
+      .mockResolvedValueOnce({ token: "wst_1", expiresIn: 900 })
+      .mockRejectedValue(new Error("publicAccessOff"));
+    const keeper = createTokenKeeper(getSessionToken, "whenUsed");
+    expect(await keeper.usable()).toBe("wst_1");
+    vi.setSystemTime(Date.now() + 14 * minute);
+    expect([await keeper.usable(), await keeper.usable()]).toEqual(["wst_1", "wst_1"]);
+    vi.setSystemTime(Date.now() + 29 * 1000);
+    expect([await keeper.usable(), getSessionToken.mock.calls.length]).toEqual(["wst_1", 2]);
+    vi.setSystemTime(Date.now() + 1000);
+    expect([await keeper.usable(), getSessionToken.mock.calls.length]).toEqual(["wst_1", 3]);
+    vi.setSystemTime(Date.now() + 19 * 1000);
+    expect([await keeper.usable(), getSessionToken.mock.calls.length]).toEqual(["wst_1", 3]);
+    vi.setSystemTime(Date.now() + 1000);
+    expect(await keeper.usable()).toMatchObject({ cause: expect.any(Error) });
+    expect(getSessionToken).toHaveBeenCalledTimes(4);
+    keeper.close();
+  });
+
   it("keep it as well when the renewal returns a token that expires too soon, but only with the renewal whenUsed", async () => {
     const tokens = () => vi
       .fn<() => Promise<SessionToken>>()

@@ -33,13 +33,15 @@ export function PublicAccessControl({
       <button
         type="button"
         className="secondary-button"
-        disabled={saving || edited}
+        disabled={saving || (edited && !on)}
         onClick={() => setAsking(true)}
       >
         {action}
       </button>
-      {edited && (
-        <p className="helper-text">Save or discard your changes first.</p>
+      {edited && !on && (
+        <p className="helper-text">
+          Save or discard your changes before you turn on public access.
+        </p>
       )}
       {asking && (
         <ConfirmModal

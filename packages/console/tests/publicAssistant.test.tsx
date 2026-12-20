@@ -153,7 +153,7 @@ describe("an Assistant without a backend in the Console", () => {
     expect(integrationSnippet("http://localhost:8787", "a1")).toContain('  verification: "off",\n});');
     change("Name", "Docs helper v2");
     expect((screen.getByRole("button", { name: "Turn on public access" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("Save or discard your changes first.")).toBeTruthy();
+    expect(screen.getByText("Save or discard your changes before you turn on public access.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
     await screen.findByText("Saved Docs helper v2. The next Turn uses this configuration.");
     const [put] = writes(client, "PUT");
@@ -222,10 +222,12 @@ describe("an Assistant without a backend in the Console", () => {
     expect(screen.getByRole("button", { name: "Suspend public access" })).toBeTruthy();
   });
 
-  it("reads the Assistant again after a conflict, and shows the switch where the service has it", async () => {
+  it("closes the confirmation after a conflict, shows the newer version, and asks again before it turns that version on", async () => {
     const stored = [assistant({ document: publicDocument })];
+    let conflicts = 1;
     const client = service(stored, (request) => {
-      if (request.method === "PUT") {
+      if (request.method === "PUT" && conflicts > 0) {
+        conflicts -= 1;
         stored[0] = assistant({ document: { ...publicDocument, name: "Docs helper v2" }, updatedAt: "2026-01-04T00:00:00.000Z" });
         return json(409, { error: "assistantChanged" });
       }
@@ -235,8 +237,38 @@ describe("an Assistant without a backend in the Console", () => {
     fireEvent.click(await screen.findByText("Docs helper"));
     fireEvent.click(screen.getByRole("button", { name: "Turn on public access" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn on public access" }));
-    expect(await screen.findByText(refusalMessage({ status: 409, error: "assistantChanged" }))).toBeTruthy();
+    expect(await screen.findByText("Public access did not change: Docs helper changed after you opened it. Check this version, then try again.")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByRole("heading", { name: "Edit Docs helper v2" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Turn on public access" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn on public access" }));
+    await screen.findByText("Public access of Docs helper v2 is on.");
+    expect(writes(client, "PUT").map((request) => request.path)).toEqual([
+      "/v1/assistants/a1/public-access?ifUpdatedAt=2026-01-02T00%3A00%3A00.000Z",
+      "/v1/assistants/a1/public-access?ifUpdatedAt=2026-01-04T00%3A00%3A00.000Z",
+    ]);
+  });
+
+  it("suspends public access over unsaved and invalid edits, keeps them, and a later save leaves access suspended", async () => {
+    const client = service([assistant({ document: { ...publicDocument, publicAccess: true } })]);
+    renderWith(client);
+    fireEvent.click(await screen.findByText("Docs helper"));
+    change("Name", "");
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    expect(await screen.findByText("Enter a name.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Suspend public access" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Suspend public access" }));
+    await screen.findByText("Public access of Docs helper is suspended.");
+    expect(screen.getByText("Enter a name.")).toBeTruthy();
+    expect((screen.getAllByLabelText(startingWith("Name"))[0] as HTMLInputElement).value).toBe("");
+    expect((screen.getByRole("button", { name: "Turn on public access" }) as HTMLButtonElement).disabled).toBe(true);
+    change("Name", "Docs helper v2");
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await screen.findByText("Saved Docs helper v2. The next Turn uses this configuration.");
+    const saved = writes(client, "PUT")[1];
+    expect(saved?.path).toBe("/v1/assistants/a1?ifUpdatedAt=2026-01-03T00%3A00%3A00.000Z");
+    expect(saved?.body).not.toHaveProperty("publicAccess");
+    expect(screen.getByRole("button", { name: "Turn on public access" })).toBeTruthy();
   });
 
   it("reports a refusal and leaves the switch where it was", async () => {

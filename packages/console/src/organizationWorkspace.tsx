@@ -25,6 +25,7 @@ import {
   isUnchanged,
   mayReplace,
   withDraft,
+  withPublicAccessOf,
 } from "./workspaceSelection.js";
 import type { Selection } from "./workspaceSelection.js";
 
@@ -300,11 +301,19 @@ export function OrganizationWorkspace({
       setNotice(`The service refused the change: ${outcome.issues.map((issue) => issue.message).join(" ")}`);
       throw new Error("Public access did not change");
     }
+    const adopt = (newer: Assistant) => {
+      if (isUnchanged(selection)) {
+        select(newer, toDraft(newer.document));
+        return;
+      }
+      setSelection((latest) => latest && withPublicAccessOf(latest, newer));
+    };
     let shown: Assistant | undefined;
     if (outcome.kind === "ok") {
       shown = outcome.value;
     } else {
-      if (outcome.kind === "unknown" || (outcome.kind === "refused" && outcome.error === "assistantChanged")) {
+      const conflict = outcome.kind === "refused" && outcome.error === "assistantChanged";
+      if (outcome.kind === "unknown" || conflict) {
         const reread = await target.readAssistant(assistantID);
         if (reread.kind === "ok" && current.current === target) {
           shown = reread.value;
@@ -312,13 +321,18 @@ export function OrganizationWorkspace({
       }
       if (shown?.document.publicAccess !== on) {
         if (shown) {
-          select(shown, toDraft(shown.document));
+          adopt(shown);
+        }
+        if (conflict) {
+          setNotice(`Public access did not change: ${opened.document.name} changed after you opened it. Check this version, then try again.`);
+          await reload(target, false);
+          return;
         }
         report(outcome);
         throw new Error("Public access did not change");
       }
     }
-    select(shown, toDraft(shown.document));
+    adopt(shown);
     let state = "suspended";
     if (on) {
       state = "on";

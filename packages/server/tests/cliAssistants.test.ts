@@ -120,6 +120,14 @@ describe("embed-server Assistant commands", () => {
     expect((await run(["restore-assistant", assistantID])).stderr).toContain("Budgets: none tokens a day, 1000000 tokens a month, none concurrent Turns\n");
   });
 
+  it("says the service answered a body it cannot read, for the list and for an Assistant", async () => {
+    answers["GET /v1/assistants"] = { status: 200 };
+    answers[path] = { status: 200, body: { assistantID } };
+    const error = "Error: The service answered with a body the CLI cannot read\n";
+    expect([(await run(["assistants"])).stderr, (await run(["suspend-assistant", assistantID, "--yes"])).stderr]).toEqual([error, error]);
+    expect(writes()).toEqual([]);
+  });
+
   it("says a request was not sent when the channel refuses it before sending", async () => {
     const file = join(directory, "assistant.json");
     writeFileSync(file, JSON.stringify(document));

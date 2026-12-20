@@ -396,7 +396,7 @@ export function OrganizationWorkspace({
                 assistant={opened}
                 saving={saving}
                 edited={!isUnchanged(selection)}
-                onChange={(on) => changePublicAccess(api, opened, on)}
+                onChange={(reviewed, on) => changePublicAccess(api, reviewed, on)}
               />
               <IntegrationSettings serviceURL={serviceURL} assistant={opened} />
             </>

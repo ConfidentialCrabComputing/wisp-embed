@@ -488,6 +488,9 @@ export function createConversationHandle(context: ConversationContext, conversat
             () => aborted,
           );
           const closure = await closing;
+          if (closure && !closure.closed && closure.outcome.status === "failed" && closure.outcome.code === "publicAccessOff") {
+            return record;
+          }
           if (closure && !closure.closed && closure.outcome.status === "failed" && isLocal(closure.outcome.reason)) {
             const { reason, httpStatus, code, retryAt, cause } = closure.outcome;
             throw new RequestFailed(reason, httpStatus, code, retryAt, cause);

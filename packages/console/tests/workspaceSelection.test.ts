@@ -24,8 +24,17 @@ describe("a draft kept over a public access change", () => {
     expect([kept.draft, kept.errors]).toEqual([edited().draft, edited().errors]);
   });
 
-  it("leaves another Assistant's draft alone", () => {
+  it("shows the returned version in a draft without edits", () => {
+    const newer = assistant({ updatedAt: "2026-01-03T00:00:00.000Z", document: { ...opened.document, name: "Renamed", publicAccess: false } });
+    const pristine = toDraft(opened.document);
+    const shown = withPublicAccessOf({ assistant: opened, draft: pristine, pristine, errors: {} }, newer);
+    expect(shown).toEqual({ assistant: newer, draft: toDraft(newer.document), pristine: toDraft(newer.document), errors: {} });
+  });
+
+  it("leaves another Assistant open, with or without edits, when the answer comes after the Member moved on", () => {
     const other = assistant({ assistantID: "a2", document: { ...opened.document, publicAccess: false } });
-    expect(withPublicAccessOf(edited(), other)).toEqual(edited());
+    const pristine = toDraft(opened.document);
+    const unedited: Selection = { assistant: opened, draft: pristine, pristine, errors: {} };
+    expect([withPublicAccessOf(edited(), other), withPublicAccessOf(unedited, other)]).toEqual([edited(), unedited]);
   });
 });

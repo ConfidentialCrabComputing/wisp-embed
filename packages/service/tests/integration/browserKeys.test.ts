@@ -384,6 +384,8 @@ describe("a request with a public Session Token", () => {
     expect([stale.status, stale.body, malformed.status]).toEqual([409, { error: "assistantChanged" }, 400]);
     const reviewed = await call<{ document: Record<string, unknown> }>(stack.service.url, "PUT", `${path}?ifUpdatedAt=${encodeURIComponent(off.body.updatedAt)}`, { key: stack.key, body: { publicAccess: true } });
     expect([reviewed.status, reviewed.body.document.publicAccess]).toEqual([200, true]);
+    const staleNoOp = await call(stack.service.url, "PUT", `${path}?ifUpdatedAt=${encodeURIComponent(off.body.updatedAt)}`, { key: stack.key, body: { publicAccess: true } });
+    expect([staleNoOp.status, staleNoOp.body]).toEqual([409, { error: "assistantChanged" }]);
     expect((await mint(await openChannel(stack.service.url), await generateBrowserKey(), assistant.assistantID)).status).toBe(201);
   });
 
@@ -509,6 +511,8 @@ describe("the access mode of an Assistant", () => {
       const repaired = await call<TestAssistant>(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ name: "repaired" }) });
       expect(repaired).toMatchObject({ status: 200, body: { document: { name: "repaired", access: "endUser" } } });
       await corrupt(assistant.assistantID);
+      const unreadable = await call(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}/public-access`, { key: stack.key, body: { publicAccess: false } });
+      expect([unreadable.status, unreadable.body]).toEqual([500, { error: "storedDataIntegrity" }]);
       const { publicAccess: _publicAccess, ...withoutSwitch } = publicDocument();
       const incomplete = await call<{ issues?: { path: string }[] }>(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}`, { key: stack.key, body: withoutSwitch });
       expect([incomplete.status, incomplete.body.issues?.map((issue) => issue.path)]).toEqual([400, ["publicAccess"]]);

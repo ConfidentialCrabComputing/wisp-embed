@@ -19,6 +19,23 @@ export function withDraft(selection: Selection, draft: Draft): Selection {
   return { ...selection, draft, errors };
 }
 
+/*
+ * Keeps the edited draft over the version a public access change returned.
+ * The draft takes the returned version as its base only when public access
+ * is the one difference, so a save still meets the change of another Member.
+ */
+export function withPublicAccessOf(selection: Selection, newer: Assistant): Selection {
+  const opened = selection.assistant;
+  if (!opened || opened.assistantID !== newer.assistantID) {
+    return selection;
+  }
+  const document = { ...opened.document, publicAccess: newer.document.publicAccess };
+  if (JSON.stringify(document) === JSON.stringify(newer.document)) {
+    return { ...selection, assistant: newer };
+  }
+  return { ...selection, assistant: { ...opened, document } };
+}
+
 export function isUnchanged(selection: Selection | undefined): boolean {
   if (!selection) {
     return true;

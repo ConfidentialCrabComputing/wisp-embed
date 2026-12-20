@@ -137,6 +137,9 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
       if (!stored) {
         return http.fail(context, 404, "assistantNotFound");
       }
+      if (ifUpdatedAt.data !== undefined && Date.parse(ifUpdatedAt.data) !== Date.parse(stored.updatedAt)) {
+        return http.fail(context, 409, "assistantChanged");
+      }
       if (stored.document.access !== "noBackend") {
         return invalidAccess(context, [publicAccessWithBackend]);
       }

@@ -16,6 +16,7 @@ export interface TokenKeeper {
 
 const renewBeforeMs = 2 * 60 * 1000;
 const expiryMarginMs = 10 * 1000;
+const keptRetryMs = 30 * 1000;
 
 /*
  * Holds the Session Token of one conversation. A token is usable until two
@@ -32,7 +33,8 @@ const expiryMarginMs = 10 * 1000;
  * the Browser Key's, there is no timer: a token is fetched only when a
  * request needs one, and a failed renewal keeps the current token until ten
  * seconds before its expiry, so a suspended Assistant, which mints no token,
- * still admits the reads and the cleanup that token allows.
+ * still admits the reads and the cleanup that token allows. The next renewal
+ * of a kept token waits 30 seconds, and never past that margin.
  */
 export function createTokenKeeper(getSessionToken: GetSessionToken, renewal: Renewal = "timer"): TokenKeeper {
   let current: { token: string; renewAt: number; expiresAt: number } | undefined;
@@ -43,6 +45,7 @@ export function createTokenKeeper(getSessionToken: GetSessionToken, renewal: Ren
 
   const kept = (cause: unknown): TokenResult => {
     if (renewal === "whenUsed" && current && Date.now() < current.expiresAt) {
+      current = { ...current, renewAt: Math.min(Date.now() + keptRetryMs, current.expiresAt) };
       return current.token;
     }
     current = undefined;

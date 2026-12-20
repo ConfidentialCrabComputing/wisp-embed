@@ -26,6 +26,8 @@ const refusals: Record<string, string> = {
   forbidden: "The API key cannot do this",
 };
 
+const mayExist = "The Assistant may exist: run embed-server assistants before you create it again";
+
 class AnswerLost extends Error {}
 
 class Refused extends Error {
@@ -154,17 +156,28 @@ function readDocument(file: string | boolean | undefined, access: string | boole
   return created;
 }
 
+function isStoredAssistant(body: unknown): body is StoredAssistant {
+  if (typeof body !== "object" || body === null) {
+    return false;
+  }
+  const { assistantID, document } = body as { assistantID?: unknown; document?: unknown };
+  return typeof assistantID === "string" && typeof document === "object" && document !== null && typeof (document as { name?: unknown }).name === "string";
+}
+
 export async function createAssistantCommand(values: CLIValues, output: CLIOutput): Promise<number> {
   const document = readDocument(values.file, values.access);
   return withClient(values, output, async (client) => {
-    let created: StoredAssistant;
+    let created: unknown;
     try {
-      created = (await call(client, { method: "POST", path: "/v1/assistants", body: document }, 201)) as StoredAssistant;
+      created = await call(client, { method: "POST", path: "/v1/assistants", body: document }, 201);
     } catch (error) {
       if (error instanceof AnswerLost) {
-        throw new Error(`${error.message}. The Assistant may exist: run embed-server assistants before you create it again`, { cause: error });
+        throw new Error(`${error.message}. ${mayExist}`, { cause: error });
       }
       throw error;
+    }
+    if (!isStoredAssistant(created)) {
+      throw new Error(`The service answered that it created the Assistant, but the CLI cannot read the answer. ${mayExist}`);
     }
     output.stderr(`Created ${shown(created.document.name)} (${publicState(created.document)}).\n`);
     if (created.document.access === "noBackend" && created.document.publicAccess !== true) {

@@ -33,8 +33,9 @@ const keptRetryMs = 30 * 1000;
  * the Browser Key's, there is no timer: a token is fetched only when a
  * request needs one, and a failed renewal keeps the current token until ten
  * seconds before its expiry, so a suspended Assistant, which mints no token,
- * still admits the reads and the cleanup that token allows. The next renewal
- * of a kept token waits 30 seconds, and never past that margin.
+ * still admits the reads and the cleanup that token allows. A renewal that
+ * gives a token too short to renew keeps whichever token expires later. The
+ * next renewal of a kept token waits 30 seconds, and never past that margin.
  */
 export function createTokenKeeper(getSessionToken: GetSessionToken, renewal: Renewal = "timer"): TokenKeeper {
   let current: { token: string; renewAt: number; expiresAt: number } | undefined;
@@ -56,10 +57,16 @@ export function createTokenKeeper(getSessionToken: GetSessionToken, renewal: Ren
     try {
       const fresh = sessionTokenSchema.parse(await getSessionToken());
       const renewAt = Date.now() + fresh.expiresIn * 1000 - renewBeforeMs;
+      const expiresAt = Date.now() + fresh.expiresIn * 1000 - expiryMarginMs;
       if (renewAt <= Date.now()) {
+        if (renewal === "whenUsed" && current && expiresAt > Math.max(current.expiresAt, Date.now())) {
+          current = { token: fresh.token, renewAt: Math.min(Date.now() + keptRetryMs, expiresAt), expiresAt };
+          generation += 1;
+          return fresh.token;
+        }
         return kept(new Error(`The Session Token expires in ${fresh.expiresIn} s, and the SDK needs more than ${renewBeforeMs / 1000} s`));
       }
-      current = { token: fresh.token, renewAt, expiresAt: Date.now() + fresh.expiresIn * 1000 - expiryMarginMs };
+      current = { token: fresh.token, renewAt, expiresAt };
       generation += 1;
       clearTimeout(timer);
       if (!closed && renewal === "timer") {

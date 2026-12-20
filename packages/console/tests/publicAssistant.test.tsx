@@ -249,6 +249,24 @@ describe("an Assistant without a backend in the Console", () => {
     ]);
   });
 
+  it("says the newer version could not be read after a conflict, and closes the confirmation", async () => {
+    const client = service([assistant({ document: publicDocument })], (request) => {
+      if (request.method === "PUT") {
+        return json(409, { error: "assistantChanged" });
+      }
+      if (request.method === "GET" && request.path === "/v1/assistants/a1") {
+        return { failure: "responseLost" };
+      }
+      return undefined;
+    });
+    renderWith(client);
+    fireEvent.click(await screen.findByText("Docs helper"));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on public access" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn on public access" }));
+    expect(await screen.findByText("Public access did not change: Docs helper changed after you opened it. The Console could not read the newer version: select Refresh, then try again.")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("suspends public access over unsaved and invalid edits, keeps them, and a later save leaves access suspended", async () => {
     const client = service([assistant({ document: { ...publicDocument, publicAccess: true } })]);
     renderWith(client);

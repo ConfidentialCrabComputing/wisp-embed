@@ -302,10 +302,6 @@ export function OrganizationWorkspace({
       throw new Error("Public access did not change");
     }
     const adopt = (newer: Assistant) => {
-      if (isUnchanged(selection)) {
-        select(newer, toDraft(newer.document));
-        return;
-      }
       setSelection((latest) => latest && withPublicAccessOf(latest, newer));
     };
     let shown: Assistant | undefined;
@@ -324,7 +320,11 @@ export function OrganizationWorkspace({
           adopt(shown);
         }
         if (conflict) {
-          setNotice(`Public access did not change: ${opened.document.name} changed after you opened it. Check this version, then try again.`);
+          let next = "Check this version, then try again.";
+          if (!shown) {
+            next = "The Console could not read the newer version: select Refresh, then try again.";
+          }
+          setNotice(`Public access did not change: ${opened.document.name} changed after you opened it. ${next}`);
           await reload(target, false);
           return;
         }

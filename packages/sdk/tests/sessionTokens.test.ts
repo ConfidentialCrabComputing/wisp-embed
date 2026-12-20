@@ -257,11 +257,11 @@ describe("Session Tokens in the SDK", () => {
     keeper.close();
   });
 
-  it("keep it as well when the renewal returns a token that expires too soon, but only with the renewal whenUsed", async () => {
+  it("keep it as well when the renewal returns a token that expires too soon and sooner, but only with the renewal whenUsed", async () => {
     const tokens = () => vi
       .fn<() => Promise<SessionToken>>()
       .mockResolvedValueOnce({ token: "wst_1", expiresIn: 900 })
-      .mockResolvedValue({ token: "wst_short", expiresIn: 100 });
+      .mockResolvedValue({ token: "wst_short", expiresIn: 30 });
     const browser = createTokenKeeper(tokens(), "whenUsed");
     const backend = createTokenKeeper(tokens());
     expect([await browser.usable(), await backend.usable()]).toEqual(["wst_1", "wst_1"]);
@@ -270,6 +270,21 @@ describe("Session Tokens in the SDK", () => {
     expect(await backend.usable()).toMatchObject({ cause: expect.any(Error) });
     browser.close();
     backend.close();
+  });
+
+  it("take a token too short to renew when it expires later than the kept one, and count its generation", async () => {
+    const getSessionToken = vi
+      .fn<() => Promise<SessionToken>>()
+      .mockResolvedValueOnce({ token: "wst_1", expiresIn: 900 })
+      .mockResolvedValueOnce({ token: "wst_sooner", expiresIn: 40 })
+      .mockResolvedValueOnce({ token: "wst_later", expiresIn: 100 });
+    const keeper = createTokenKeeper(getSessionToken, "whenUsed");
+    expect(await keeper.usable()).toBe("wst_1");
+    vi.setSystemTime(Date.now() + 14 * minute);
+    expect([await keeper.usable(), keeper.generation()]).toEqual(["wst_1", 1]);
+    vi.setSystemTime(Date.now() + 30 * 1000);
+    expect([await keeper.usable(), keeper.generation()]).toEqual(["wst_later", 2]);
+    keeper.close();
   });
 
   it("ask for no token once closed, not even after a tokenExpired answer", async () => {

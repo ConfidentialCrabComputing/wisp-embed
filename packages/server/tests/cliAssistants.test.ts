@@ -141,10 +141,12 @@ describe("embed-server Assistant commands", () => {
     const restored = await run(["restore-assistant", assistantID]);
     expect(restored).toMatchObject({ code: 0, stdout: "" });
     expect(restored.stderr).toContain("Public access of Docs helper is on.");
+    expect(restored.stderr).toContain("Allowed origins: https://docs.example.com\nBudgets: 50000 tokens a day, 1000000 tokens a month, 3 concurrent Turns\n");
     expect(asked[0]).toContain("Turn on public access?");
     expect(writes()).toEqual([expect.objectContaining({ method: "PUT", path: `${path}/public-access`, search: "?ifUpdatedAt=2026-12-02T00%3A00%3A00.000Z", body: { publicAccess: true } })]);
     answers[path] = { status: 200, body: { ...stored, document: { ...stored.document, publicAccess: true } } };
-    expect((await run(["suspend-assistant", assistantID, "--yes"])).stderr).toContain("is suspended.");
+    const suspended = await run(["suspend-assistant", assistantID, "--yes"]);
+    expect([suspended.stderr.includes("is suspended."), suspended.stderr.includes("Allowed origins")]).toEqual([true, false]);
     expect(writes()).toEqual([expect.objectContaining({ method: "PUT", search: "", body: { publicAccess: false } })]);
   });
 

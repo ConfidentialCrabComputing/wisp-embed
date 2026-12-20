@@ -41,6 +41,7 @@ class Refused extends Error {
   constructor(
     message: string,
     readonly code: string,
+    readonly status: number,
   ) {
     super(message);
   }
@@ -77,9 +78,9 @@ function refusalOf(status: number, body: unknown, refused: string): Refused {
   const code = String(answer.error ?? `HTTP ${status}`);
   if (Array.isArray(answer.issues)) {
     const lines = answer.issues.map((issue) => `  ${shown(String(issue.path))}: ${shown(String(issue.message))}`);
-    return new Refused(`The service refused the ${refused}:\n${lines.join("\n")}`, code);
+    return new Refused(`The service refused the ${refused}:\n${lines.join("\n")}`, code, status);
   }
-  return new Refused(`${refusals[code] ?? "The service refused the request"} (${shown(code)})`, code);
+  return new Refused(`${refusals[code] ?? "The service refused the request"} (${shown(code)})`, code, status);
 }
 
 async function call(client: ServerClient, request: ServerRequest, expected: number, refused = "document"): Promise<unknown> {
@@ -187,8 +188,13 @@ function isStoredAssistant(body: unknown): body is StoredAssistant {
   if (typeof body !== "object" || body === null) {
     return false;
   }
-  const { assistantID, document } = body as { assistantID?: unknown; document?: unknown };
-  return typeof assistantID === "string" && typeof document === "object" && document !== null && typeof (document as { name?: unknown }).name === "string";
+  const { assistantID, updatedAt, document } = body as { assistantID?: unknown; updatedAt?: unknown; document?: unknown };
+  if (typeof assistantID !== "string" || typeof updatedAt !== "string" || typeof document !== "object" || document === null) {
+    return false;
+  }
+  const { name, allowedOrigins } = document as { name?: unknown; allowedOrigins?: unknown };
+  const origins = allowedOrigins === undefined || (Array.isArray(allowedOrigins) && allowedOrigins.every((origin) => typeof origin === "string"));
+  return typeof name === "string" && origins;
 }
 
 export async function createAssistantCommand(values: CLIValues, output: CLIOutput): Promise<number> {
@@ -266,7 +272,7 @@ export async function publicAccessCommand(on: boolean, assistantID: string | und
       }
       await call(client, { method: "PUT", path, body: { publicAccess: on } }, 200, "change");
     } catch (error) {
-      const unsure = error instanceof AnswerLost || (error instanceof Refused && error.code === "assistantChanged");
+      const unsure = error instanceof AnswerLost || (error instanceof Refused && (error.code === "assistantChanged" || error.status >= 500));
       if (!unsure) {
         throw error;
       }

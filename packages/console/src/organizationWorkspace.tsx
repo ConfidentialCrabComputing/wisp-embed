@@ -320,11 +320,15 @@ export function OrganizationWorkspace({
           adopt(shown);
         }
         if (conflict) {
-          let next = "Check this version, then try again.";
-          if (!shown) {
-            next = "The Console could not read the newer version: select Refresh, then try again.";
+          let notice = `Public access did not change: other changes to ${opened.document.name} were saved at the same time. Try again.`;
+          if (on) {
+            let next = "Check this version, then try again.";
+            if (!shown) {
+              next = "The Console could not read the newer version: select Refresh, then try again.";
+            }
+            notice = `Public access did not change: ${opened.document.name} changed after you opened it. ${next}`;
           }
-          setNotice(`Public access did not change: ${opened.document.name} changed after you opened it. ${next}`);
+          setNotice(notice);
           await reload(target, false);
           return;
         }

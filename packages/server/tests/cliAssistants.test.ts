@@ -141,6 +141,20 @@ describe("embed-server Assistant commands", () => {
     expect([suspended.code, suspended.stderr]).toEqual([1, "Assistant: Docs helper (b1f0c4a2-5d3e-4c1b-9a8f-2e7d6c5b4a39)\nError: Public access did not change: The service answered with a body the CLI cannot read. Run the command again\n"]);
   });
 
+  it("reads the Assistant again after a server error, and refuses an Assistant without updatedAt", async () => {
+    let writes = 0;
+    answers[`PUT ${path}/public-access`] = () => {
+      writes += 1;
+      answers[path] = { status: 200, body: { ...stored, document: { ...stored.document, publicAccess: true } } };
+      return { status: 504 };
+    };
+    const restored = await run(["restore-assistant", assistantID]);
+    expect([restored.code, restored.stderr.endsWith("Public access of Docs helper is on.\n"), writes]).toEqual([0, true, 1]);
+    const { updatedAt: _updatedAt, ...withoutVersion } = stored;
+    answers[path] = { status: 200, body: withoutVersion };
+    expect((await run(["restore-assistant", assistantID])).stderr).toBe("Error: The service answered with a body the CLI cannot read\n");
+  });
+
   it("says a request was not sent when the channel refuses it before sending", async () => {
     const file = join(directory, "assistant.json");
     writeFileSync(file, JSON.stringify(document));

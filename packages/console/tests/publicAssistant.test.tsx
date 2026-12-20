@@ -250,6 +250,21 @@ describe("an Assistant without a backend in the Console", () => {
     ]);
   });
 
+  it("says other changes were saved at the same time when a suspension loses its races", async () => {
+    const client = service([assistant({ document: { ...publicDocument, publicAccess: true } })], (request) => {
+      if (request.method === "PUT") {
+        return json(409, { error: "assistantChanged" });
+      }
+      return undefined;
+    });
+    renderWith(client);
+    fireEvent.click(await screen.findByText("Docs helper"));
+    fireEvent.click(screen.getByRole("button", { name: "Suspend public access" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Suspend public access" }));
+    expect(await screen.findByText("Public access did not change: other changes to Docs helper were saved at the same time. Try again.")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("says the newer version could not be read after a conflict, and closes the confirmation", async () => {
     const client = service([assistant({ document: publicDocument })], (request) => {
       if (request.method === "PUT") {

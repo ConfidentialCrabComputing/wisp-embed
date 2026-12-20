@@ -32,6 +32,7 @@ const refusals: Record<string, string> = {
   forbidden: "The API key cannot do this",
 };
 
+const unreadable = "The service answered with a body the CLI cannot read";
 const mayExist = "The Assistant may exist: run embed-server assistants before you create it again";
 
 class AnswerLost extends Error {}
@@ -119,7 +120,11 @@ function needID(assistantID: string | undefined, command: string): string {
 
 export async function listAssistantsCommand(values: CLIValues, output: CLIOutput): Promise<number> {
   return withClient(values, output, async (client) => {
-    const { assistants } = (await call(client, { method: "GET", path: "/v1/assistants" }, 200)) as { assistants: StoredAssistant[] };
+    const listed = (await call(client, { method: "GET", path: "/v1/assistants" }, 200)) as { assistants?: unknown } | undefined;
+    const assistants = listed?.assistants;
+    if (!Array.isArray(assistants) || !assistants.every(isStoredAssistant)) {
+      throw new Error(unreadable);
+    }
     if (assistants.length === 0) {
       output.stderr("The Organization has no Assistant.\n");
     }
@@ -201,7 +206,11 @@ export async function createAssistantCommand(values: CLIValues, output: CLIOutpu
 }
 
 async function readStored(client: ServerClient, assistantID: string): Promise<StoredAssistant> {
-  return (await call(client, { method: "GET", path: itemPath(assistantID) }, 200)) as StoredAssistant;
+  const assistant = await call(client, { method: "GET", path: itemPath(assistantID) }, 200);
+  if (!isStoredAssistant(assistant)) {
+    throw new Error(unreadable);
+  }
+  return assistant;
 }
 
 /*

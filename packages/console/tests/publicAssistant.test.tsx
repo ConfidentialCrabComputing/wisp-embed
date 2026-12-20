@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { AssistantDocument } from "../src/assistantForm.js";
 import { integrationSnippet } from "../src/integrationSettings.js";
 import { OrganizationConsole } from "../src/organizationConsole.js";
+import { RefreshProvider } from "../src/refresh.js";
 import { refusalMessage } from "../src/workspaceMessages.js";
 import { assistant, document, fakeClient, json, models } from "./fixtures.js";
 import type { Answer, FakeClient } from "./fixtures.js";
@@ -265,6 +266,26 @@ describe("an Assistant without a backend in the Console", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn on public access" }));
     expect(await screen.findByText("Public access did not change: Docs helper changed after you opened it. The Console could not read the newer version: select Refresh, then try again.")).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("keeps the question and the version it asked about when a refresh changes the Assistant behind it", async () => {
+    const stored = [assistant({ document: publicDocument })];
+    const client = service(stored);
+    render(
+      <RefreshProvider>
+        <OrganizationConsole serviceURL="https://embed.example.com" createClient={() => client} route={{ view: "assistants" }} navigate={() => undefined} />
+      </RefreshProvider>,
+    );
+    fireEvent.click(await screen.findByText("Docs helper"));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on public access" }));
+    stored[0] = assistant({ document: { ...publicDocument, publicAccess: true, allowedOrigins: ["https://other.example.com"] }, updatedAt: "2026-01-04T00:00:00.000Z" });
+    fireEvent.focus(window);
+    await screen.findByRole("button", { name: "Suspend public access" });
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toContain("Turn on public access?");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Turn on public access" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(writes(client, "PUT")).toEqual([{ method: "PUT", path: "/v1/assistants/a1/public-access?ifUpdatedAt=2026-01-02T00%3A00%3A00.000Z", body: { publicAccess: true } }]);
   });
 
   it("suspends public access over unsaved and invalid edits, keeps them, and a later save leaves access suspended", async () => {

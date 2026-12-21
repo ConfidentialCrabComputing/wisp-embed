@@ -1,9 +1,11 @@
-import { createHmac, hkdfSync } from "node:crypto";
+import { createHash, createHmac, hkdfSync } from "node:crypto";
 import { DstackClient } from "@phala/dstack-sdk";
 
 const storageSalt = Buffer.from("wisp-embed/storage-keys/v1", "utf8");
 const endUserHashLabel = "wisp-embed/end-user-hash/v1";
 const usageGroupHashLabel = "wisp-embed/usage-group-hash/v1";
+const browserKeyDigestLabel = "wisp-embed/browser-key-digest/v1";
+const holderHashLabel = "wisp-embed/conversation-holder/v1";
 const endUserContentLabel = "wisp-embed/end-user-content/v1";
 const organizationContentLabel = "wisp-embed/organization-content/v1";
 
@@ -32,6 +34,7 @@ export async function resolveRootKey(source: Buffer | "dstack"): Promise<Buffer>
 export interface Keyring {
   endUserHash: (organizationID: string, endUserID: string) => Buffer;
   usageGroupHash: (organizationID: string, usageGroupID: string) => Buffer;
+  browserKeyDigest: (organizationID: string, assistantID: string, publicKey: string) => Buffer;
   endUserKey: (organizationID: string, endUserHash: Buffer) => Buffer;
   organizationKey: (organizationID: string) => Buffer;
 }
@@ -58,10 +61,24 @@ function storageKey(rootKey: Buffer, fields: (string | Buffer)[]): Buffer {
 export function createKeyring(rootKey: Buffer): Keyring {
   const hashKey = storageKey(rootKey, [endUserHashLabel]);
   const groupHashKey = storageKey(rootKey, [usageGroupHashLabel]);
+  const browserKeyKey = storageKey(rootKey, [browserKeyDigestLabel]);
   return {
     endUserHash: (organizationID, endUserID) => createHmac("sha256", hashKey).update(lengthPrefixed([organizationID, endUserID])).digest(),
     usageGroupHash: (organizationID, usageGroupID) => createHmac("sha256", groupHashKey).update(lengthPrefixed([organizationID, usageGroupID])).digest(),
+    browserKeyDigest: (organizationID, assistantID, publicKey) => createHmac("sha256", browserKeyKey).update(lengthPrefixed([organizationID, assistantID, publicKey])).digest(),
     endUserKey: (organizationID, endUserHash) => storageKey(rootKey, [endUserContentLabel, organizationID, endUserHash]),
     organizationKey: (organizationID) => storageKey(rootKey, [organizationContentLabel, organizationID]),
   };
+}
+
+/*
+ * The holder of a Conversation: its End User alone, or its End User and the
+ * Browser Key that created it. Migration 026 computes the same bytes in
+ * PostgreSQL for the generated column conversations.holder_hash.
+ */
+export function holderHash(endUserHash: Buffer, browserKeyDigest: Buffer | null): Buffer {
+  if (browserKeyDigest === null) {
+    return endUserHash;
+  }
+  return createHash("sha256").update(Buffer.concat([Buffer.from(holderHashLabel), endUserHash, browserKeyDigest])).digest();
 }

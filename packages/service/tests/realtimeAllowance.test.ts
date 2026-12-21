@@ -97,7 +97,7 @@ function inner() {
   return { ledger, reserved, closed };
 }
 
-const scope = { organizationID: "o", assistantID: "a", endUserHash: Buffer.alloc(32), endUserKey: Buffer.alloc(32), usageGroupHash: null };
+const scope = { organizationID: "o", assistantID: "a", endUserHash: Buffer.alloc(32), endUserKey: Buffer.alloc(32), browserKeyDigest: null, holderHash: Buffer.alloc(32), usageGroupHash: null };
 
 function allowance(state: Journal, limit: { value: number | undefined }) {
   const wrapped = inner();

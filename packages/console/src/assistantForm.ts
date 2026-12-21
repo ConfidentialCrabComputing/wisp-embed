@@ -1,4 +1,4 @@
-export type AccessMode = "endUser" | "noBackend";
+export type AccessMode = "endUser" | "browserKey" | "noBackend";
 
 export interface ClientTool {
   name: string;
@@ -467,6 +467,9 @@ export function toDocument(draft: Draft): {
   }
   if (draft.cancelOnDisconnect) {
     document.cancelOnDisconnect = true;
+  }
+  if (draft.access === "browserKey") {
+    document.access = "browserKey";
   }
   if (draft.access === "noBackend") {
     document.access = "noBackend";

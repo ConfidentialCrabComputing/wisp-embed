@@ -112,6 +112,9 @@ function itemPath(assistantID: string): string {
 }
 
 function publicState(document: StoredAssistant["document"]): string {
+  if (document.access === "browserKey") {
+    return "backend and Browser Key";
+  }
   if (document.access !== "noBackend") {
     return "backend";
   }
@@ -170,15 +173,15 @@ function readDocument(file: string | boolean | undefined, access: string | boole
   }
   const created = { ...(document as Record<string, unknown>) };
   if (access !== undefined) {
-    if (access !== "endUser" && access !== "noBackend") {
-      throw new Error("--access is endUser or noBackend");
+    if (access !== "endUser" && access !== "browserKey" && access !== "noBackend") {
+      throw new Error("--access is endUser, browserKey or noBackend");
     }
     created.access = access;
   }
   if (created.access === "noBackend") {
     created.publicAccess = false;
   }
-  if (created.access === "endUser") {
+  if (created.access === "endUser" || created.access === "browserKey") {
     delete created.publicAccess;
   }
   return created;

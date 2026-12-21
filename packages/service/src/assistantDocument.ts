@@ -122,7 +122,7 @@ const limitsSchema = z.strictObject({
 
 export type AssistantLimits = z.output<typeof limitsSchema>;
 
-const accessSchema = z.enum(["endUser", "noBackend"]);
+const accessSchema = z.enum(["endUser", "browserKey", "noBackend"]);
 
 export type AccessMode = z.output<typeof accessSchema>;
 
@@ -177,7 +177,7 @@ export const publicAccessWithBackend: DocumentIssue = { path: ["publicAccess"], 
  * daily allowance of seconds.
  */
 export function accessIssues(document: Pick<AssistantDocument, "access" | "publicAccess" | "limits" | "allowedOrigins" | "prompt" | "dictation">): DocumentIssue[] {
-  if (document.access === "endUser") {
+  if (document.access !== "noBackend") {
     if (document.publicAccess === undefined) {
       return [];
     }

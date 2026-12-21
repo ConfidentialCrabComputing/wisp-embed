@@ -41,6 +41,7 @@ export interface DocumentDependencies {
 const reservationRefusals = {
   documentProcessing: 409,
   tooManyUnsentDocuments: 409,
+  conversationNotFound: 404,
 } as const;
 
 const assistantReadsRetrySeconds = 5;

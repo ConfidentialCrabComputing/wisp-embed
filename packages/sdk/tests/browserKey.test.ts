@@ -5,6 +5,7 @@ import { fromB64u, toB64u } from "@usewisp/embed-protocol/channelBytes";
 import { tokenExpired } from "@usewisp/embed-protocol/sessionToken";
 import { RequestFailed, createTransport, failureOf, isResponse } from "../src/transport.js";
 import { createBrowserKeyAccess } from "../src/browserKeyAccess.js";
+import { createMemoryKeyStore } from "../src/browserKeyStore.js";
 import type { BrowserKeyStore } from "../src/browserKeyStore.js";
 import { channelError, echo, eventStream, fakeEnclave } from "./helpers/fakeEnclave.js";
 import type { FakeEnclave, TunnelScript } from "./helpers/fakeEnclave.js";
@@ -305,3 +306,46 @@ describe("a client without getSessionToken", () => {
     expect(() => createTransport({ serviceURL, verification: "off" })).toThrow(TypeError);
   });
 });
+
+describe("a client with getSessionToken and browserKey", () => {
+  const getSessionToken = async () => ({ token: "wst_backend", expiresIn: 900 });
+
+  it("sends the backend's token with a proof of its stored key on every request, and mints nothing through the channel", async () => {
+    const enclave = fakeEnclave();
+    const store = createMemoryKeyStore();
+    const unavailable = vi.fn();
+    const transport = createTransport({ serviceURL, assistantID, verification: "off", fetch: enclave.fetch, getSessionToken, browserKey: true, browserKeyStore: store, onBrowserKeyStorageUnavailable: unavailable });
+    closers.push(transport.close);
+    for (const path of ["/v1/items", "/v1/other"]) {
+      const answer = await transport.send(path, { method: "GET" });
+      expect(isResponse(answer) && answer.status).toBe(200);
+    }
+    expect(enclave.opened.map((request) => [request.head.path, request.head.headers.authorization])).toEqual([
+      ["/v1/items", "Bearer wst_backend"],
+      ["/v1/other", "Bearer wst_backend"],
+    ]);
+    const key = await proven(enclave, 0, "request");
+    expect(key).toEqual(expect.any(String));
+    expect(await proven(enclave, 1, "request")).toBe(key);
+    const again = createTransport({ serviceURL, assistantID, verification: "off", fetch: enclave.fetch, getSessionToken, browserKey: true, browserKeyStore: store });
+    closers.push(again.close);
+    await again.send("/v1/items", { method: "GET" });
+    expect(await proven(enclave, 2, "request")).toBe(key);
+    expect(unavailable).not.toHaveBeenCalled();
+  });
+
+  it("sends no proof without browserKey", async () => {
+    const enclave = fakeEnclave();
+    const transport = createTransport({ serviceURL, assistantID, verification: "off", fetch: enclave.fetch, getSessionToken });
+    closers.push(transport.close);
+    await transport.send("/v1/items", { method: "GET" });
+    expect(enclave.opened[0]?.head.headers[browserKeyHeader]).toBeUndefined();
+  });
+
+  it("refuses browserKey without getSessionToken, with another value than true, or without an Assistant", () => {
+    expect(() => createTransport({ serviceURL, assistantID, verification: "off", browserKey: true })).toThrow(TypeError);
+    expect(() => createTransport({ serviceURL, assistantID, verification: "off", getSessionToken, browserKey: false as unknown as true })).toThrow(TypeError);
+    expect(() => createTransport({ serviceURL, verification: "off", getSessionToken, browserKey: true })).toThrow(TypeError);
+  });
+});
+

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { verifierPurpose } from "../src/apiKeys.js";
-import { createKeyring, deriveKey, dstackRootKey, lengthPrefixed } from "../src/rootKey.js";
+import { createKeyring, deriveKey, dstackRootKey, holderHash, lengthPrefixed } from "../src/rootKey.js";
 import { sessionTokenPurpose } from "../src/sessionTokens.js";
 import { vectorEndUserHash, vectorEndUserID, vectorOrganizationID, vectorOrganizationKey, vectorRoot } from "./helpers/vectors.js";
 
@@ -39,6 +39,18 @@ describe("the root key derivations", () => {
     expect(groupHash).not.toEqual(keyring.endUserHash(vectorOrganizationID, vectorEndUserID));
     expect(keyring.usageGroupHash(otherOrganizationID, vectorEndUserID)).not.toEqual(groupHash);
     expect(createKeyring(Buffer.alloc(32, 7)).usageGroupHash(vectorOrganizationID, vectorEndUserID)).not.toEqual(groupHash);
+  });
+
+  it("derives the Browser Key digest from its own frozen label, and the holder of a Conversation from it", () => {
+    const keyring = createKeyring(vectorRoot);
+    const assistantID = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+    const digest = keyring.browserKeyDigest(vectorOrganizationID, assistantID, "BPublicKeyOfTheBrowser");
+    const endUserHash = Buffer.from(vectorEndUserHash, "hex");
+    expect(digest.toString("hex")).toBe("80d6a6677be2d7d5152071f4677559f72004618c4cf2d8cbdfa9f0e5a43aaeef");
+    expect(holderHash(endUserHash, digest).toString("hex")).toBe("c02c141c5c0f24ac126ddf471b05457a02727d36718dd83ff3cfe2e8c910b489");
+    expect(holderHash(endUserHash, null)).toBe(endUserHash);
+    expect(keyring.browserKeyDigest(vectorOrganizationID, assistantID, "AnotherKey")).not.toEqual(digest);
+    expect(keyring.browserKeyDigest(otherOrganizationID, assistantID, "BPublicKeyOfTheBrowser")).not.toEqual(digest);
   });
 
   it("takes the dstack root from one frozen path and only at 32 bytes", async () => {

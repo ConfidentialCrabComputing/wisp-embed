@@ -5,7 +5,7 @@ import { maxCallsPerRound, modelFailureDetailSchema, toolCallSchema, toolResultS
 import { z } from "zod";
 import { contextualUpdateData, entryData, historyStartData, imageData, titleData } from "./recordData.js";
 import type { Keyring } from "./rootKey.js";
-import { lengthPrefixed } from "./rootKey.js";
+import { holderHash, lengthPrefixed } from "./rootKey.js";
 import { open, openJSON, seal, sealJSON, StoredDataIntegrityError } from "./sealedBox.js";
 import type { SessionTokenClaims } from "./sessionTokens.js";
 
@@ -16,6 +16,8 @@ export interface ConversationScope {
   assistantID: string;
   endUserHash: Buffer;
   endUserKey: Buffer;
+  browserKeyDigest: Buffer | null;
+  holderHash: Buffer;
 }
 
 export interface TitleContext extends ConversationScope {
@@ -75,9 +77,19 @@ export function describedImages(content: EntryContent): ImageDescription[] {
   return content.images ?? [];
 }
 
-export function conversationScope(keyring: Keyring, subject: Pick<SessionTokenClaims, "organizationID" | "assistantID" | "endUserID">): ConversationScope {
+/*
+ * The scope of an End User's Conversations. With the public key of the
+ * Browser Key that a browserKey Assistant's request proved, the scope holds
+ * only the Conversations that key created; usage, limits and erasure still
+ * count by End User through endUserHash.
+ */
+export function conversationScope(keyring: Keyring, subject: Pick<SessionTokenClaims, "organizationID" | "assistantID" | "endUserID">, browserKey?: string): ConversationScope {
   const endUserHash = keyring.endUserHash(subject.organizationID, subject.endUserID);
-  return { organizationID: subject.organizationID, assistantID: subject.assistantID, endUserHash, endUserKey: keyring.endUserKey(subject.organizationID, endUserHash) };
+  let browserKeyDigest: Buffer | null = null;
+  if (browserKey !== undefined) {
+    browserKeyDigest = keyring.browserKeyDigest(subject.organizationID, subject.assistantID, browserKey);
+  }
+  return { organizationID: subject.organizationID, assistantID: subject.assistantID, endUserHash, endUserKey: keyring.endUserKey(subject.organizationID, endUserHash), browserKeyDigest, holderHash: holderHash(endUserHash, browserKeyDigest) };
 }
 
 export function sealEntry(context: EntryContext, entry: EntryPayload): Buffer {

@@ -1,4 +1,4 @@
-import { inScope, scopeParameters } from "./conversations.js";
+import { endUserInScope, endUserParameters } from "./conversations.js";
 import type { Queryable } from "./database.js";
 import type { ConversationScope } from "./entryCodec.js";
 
@@ -40,9 +40,9 @@ export async function listEndUserConversations(db: Queryable, scope: Conversatio
     `SELECT c.conversation_id, c.created_at, c.last_message_at, ${activity}::text AS position,
             (SELECT count(*) FROM conversation_entries e WHERE e.conversation_key = c.conversation_key)::int AS message_count
        FROM conversations c
-      WHERE ${inScope} AND ($4::timestamptz IS NULL OR (${activity}, c.conversation_id) < ($4::timestamptz, $5::uuid))
+      WHERE ${endUserInScope} AND ($4::timestamptz IS NULL OR (${activity}, c.conversation_id) < ($4::timestamptz, $5::uuid))
       ORDER BY ${activity} DESC, c.conversation_id DESC LIMIT $6`,
-    [...scopeParameters(scope), after?.activityAt ?? null, after?.conversationID ?? null, limit + 1],
+    [...endUserParameters(scope), after?.activityAt ?? null, after?.conversationID ?? null, limit + 1],
   );
   const page = rows.slice(0, limit);
   const conversations = page.map((row) => ({
@@ -59,6 +59,6 @@ export async function listEndUserConversations(db: Queryable, scope: Conversatio
 }
 
 export async function deleteEndUserConversations(db: Queryable, scope: ConversationScope, conversationIDs: string[] | undefined): Promise<number> {
-  const { rowCount } = await db.query(`DELETE FROM conversations WHERE ${inScope} AND ($4::uuid[] IS NULL OR conversation_id = ANY($4::uuid[]))`, [...scopeParameters(scope), conversationIDs ?? null]);
+  const { rowCount } = await db.query(`DELETE FROM conversations WHERE ${endUserInScope} AND ($4::uuid[] IS NULL OR conversation_id = ANY($4::uuid[]))`, [...endUserParameters(scope), conversationIDs ?? null]);
   return rowCount ?? 0;
 }

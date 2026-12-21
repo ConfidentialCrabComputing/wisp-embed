@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createRunningTurns, runningKey } from "../src/runningTurns.js";
 
-const scope = (endUser: string) => ({ organizationID: "o", assistantID: "a", endUserHash: Buffer.from(endUser), endUserKey: Buffer.alloc(32) });
+const scope = (endUser: string, holder = endUser) => ({ organizationID: "o", assistantID: "a", endUserHash: Buffer.from(endUser), endUserKey: Buffer.alloc(32), browserKeyDigest: null, holderHash: Buffer.from(holder) });
 
 function gate(): { opened: Promise<void>; open: () => void } {
   let open: () => void = () => undefined;
@@ -34,6 +34,18 @@ describe("the running Turns of an instance", () => {
     expect([running.runningBefore(first).endUser, running.runningBefore(second).endUser]).toEqual([0, 1]);
     running.drop(runningKey(scope("u"), "c1"), first.noteID);
     expect(running.runningBefore(second).endUser).toBe(0);
+  });
+
+  it("keys the Turns of two Browser Keys of one End User apart, and counts them as that End User's", () => {
+    const running = createRunningTurns();
+    const laptop = scope("u", "laptop");
+    const phone = scope("u", "phone");
+    expect(runningKey(laptop, "c")).not.toBe(runningKey(phone, "c"));
+    const first = running.reserve(runningKey(laptop, "c1"), laptop, { messageID: "m1", creates: false });
+    const second = running.reserve(runningKey(phone, "c2"), phone, { messageID: "m2", creates: false });
+    expect([running.runningBefore(first).endUser, running.runningBefore(second).endUser]).toEqual([0, 1]);
+    running.forbid(runningKey(laptop, "c1"), "m9");
+    expect([running.forbidden(runningKey(laptop, "c1"), "m9"), running.forbidden(runningKey(phone, "c1"), "m9")]).toEqual([true, false]);
   });
 
   it("counts on an Assistant only the Turns of every End User that were admitted, not the ones that wait for admission", () => {

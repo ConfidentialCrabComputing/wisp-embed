@@ -123,6 +123,14 @@ export default async function setup(project: TestProject): Promise<() => Promise
       }
       return { serviceURL, assistantID: ((await created.json()) as { assistantID: string }).assistantID };
     }
+    if (path === "/setupKeyBound") {
+      const prompt = { template: `${markers.prompt} for the {{plan}} plan.`, variables: ["plan"] };
+      const created = await server.request({ method: "POST", path: "/v1/assistants", body: testDocument({ access: "browserKey", allowedOrigins: [body.origin], prompt }) });
+      if (!(created instanceof Response) || created.status !== 201) {
+        throw new Error("Creating the Assistant failed");
+      }
+      return { serviceURL: service.url, assistantID: ((await created.json()) as { assistantID: string }).assistantID };
+    }
     if (path === "/setupCancelling") {
       const created = await stallingServer.request({ method: "POST", path: "/v1/assistants", body: testDocument({ allowedOrigins: [body.origin], cancelOnDisconnect: true }) });
       if (!(created instanceof Response) || created.status !== 201) {
@@ -134,7 +142,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
       return stallingServer.mintSessionToken({ assistantID: body.assistantID ?? "", endUserID: markers.endUser });
     }
     if (path === "/token") {
-      return server.mintSessionToken({ assistantID: body.assistantID ?? "", endUserID: markers.endUser, promptVariables: { plan: markers.variable } });
+      return server.mintSessionToken({ assistantID: body.assistantID ?? "", endUserID: body.endUserID ?? markers.endUser, promptVariables: { plan: markers.variable } });
     }
     return { exchanges, secrets: [apiKey] };
   });

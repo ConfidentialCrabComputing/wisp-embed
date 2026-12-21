@@ -12,7 +12,8 @@ interface Statement {
 }
 
 const hourMs = 3_600_000;
-const scope = { organizationID: "o", assistantID: "a", endUserHash: randomBytes(32), endUserKey: randomBytes(32), usageGroupHash: null };
+const endUserHash = randomBytes(32);
+const scope = { organizationID: "o", assistantID: "a", endUserHash, endUserKey: randomBytes(32), browserKeyDigest: null, holderHash: endUserHash, usageGroupHash: null };
 
 function dictationLedger(connections: LedgerConnections, identity: LedgerIdentity, now?: () => number): DictationLedger {
   return createDictationLedger(connections, createLedgerCorrections(connections, () => undefined), identity, now);

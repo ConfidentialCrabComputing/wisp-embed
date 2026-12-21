@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { inScope } from "./conversations.js";
+import { endUserInScope } from "./conversations.js";
 import { inTransaction } from "./database.js";
 import type { Queryable } from "./database.js";
 import { conversationScope } from "./entryCodec.js";
@@ -64,12 +64,12 @@ export const utcBounds = `SELECT date_trunc('month', now() AT TIME ZONE 'UTC') A
          date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS day_start,
          (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '1 day') AT TIME ZONE 'UTC' AS day_end`;
 
-export function usageScope(keyring: Keyring, claims: Pick<SessionTokenClaims, "organizationID" | "assistantID" | "endUserID" | "usageGroupID">): UsageScope {
+export function usageScope(keyring: Keyring, claims: Pick<SessionTokenClaims, "organizationID" | "assistantID" | "endUserID" | "usageGroupID">, browserKey?: string): UsageScope {
   let usageGroupHash: Buffer | null = null;
   if (claims.usageGroupID !== undefined) {
     usageGroupHash = keyring.usageGroupHash(claims.organizationID, claims.usageGroupID);
   }
-  return { ...conversationScope(keyring, claims), usageGroupHash };
+  return { ...conversationScope(keyring, claims, browserKey), usageGroupHash };
 }
 
 export async function recordUsage(db: Queryable, scope: UsageScope, records: UsageRecord[]): Promise<void> {
@@ -162,8 +162,8 @@ export async function usageWindows(db: Queryable, scope: UsageScope, assistantCa
             END::text AS usage_group_limit,
             ((SELECT coalesce(sum(input_tokens + output_tokens), 0) FROM usage_records WHERE organization_id = $1 AND usage_group_hash = $4 AND created_at >= b.month_start AND created_at < b.month_end)
               + ${usageGroupHeld})::text AS usage_group_used,
-            ((SELECT coalesce(sum(input_tokens + output_tokens), 0) FROM usage_records WHERE ${inScope} AND created_at >= b.day_start AND created_at < b.day_end)
-              + (SELECT coalesce(sum(tokens), 0) FROM usage_holds WHERE ${inScope} AND expires_at > now()))::text AS end_user_used,
+            ((SELECT coalesce(sum(input_tokens + output_tokens), 0) FROM usage_records WHERE ${endUserInScope} AND created_at >= b.day_start AND created_at < b.day_end)
+              + (SELECT coalesce(sum(tokens), 0) FROM usage_holds WHERE ${endUserInScope} AND expires_at > now()))::text AS end_user_used,
             (CASE WHEN $5::boolean THEN ${assistantUsed("b.day_start", "b.day_end")} ELSE 0 END)::text AS assistant_day_used,
             (CASE WHEN $5::boolean THEN ${assistantUsed("b.month_start", "b.month_end")} ELSE 0 END)::text AS assistant_month_used,
             b.month_end, b.day_end, now() + interval '5 seconds' AS concurrency_retry_at

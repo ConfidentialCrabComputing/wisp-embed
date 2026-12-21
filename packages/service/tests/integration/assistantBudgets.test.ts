@@ -505,6 +505,8 @@ describe("an Assistant's daily and monthly tokens", () => {
       assistantID,
       endUserHash: Buffer.alloc(32, 9),
       endUserKey: Buffer.alloc(32),
+      browserKeyDigest: null,
+      holderHash: Buffer.alloc(32, 9),
       usageGroupHash: null,
     };
     const placed: [number, Date][] = [

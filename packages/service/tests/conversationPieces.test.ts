@@ -62,14 +62,15 @@ describe("the entry codec", () => {
     expect(() => openTitle({ ...context, conversationID: otherConversationID }, Buffer.from(vectorSealedTitle, "hex"))).toThrow(StoredDataIntegrityError);
   });
 
-  it("refuses an entry read at another position, in another Conversation, for another End User or Assistant, or as a title", () => {
+  it("refuses an entry read at another position, in another Conversation, for another End User, Browser Key or Assistant, or as a title", () => {
     const sealed = sealEntry(context, { turnID, content: { kind: "endUserMessage", text: "Hi" } });
     const otherUser = conversationScope(keyring, { organizationID: vectorOrganizationID, assistantID: vectorAssistantID, endUserID: "someone-else" });
     for (const elsewhere of [
       { ...context, sequence: 4 },
       { ...context, conversationID: otherConversationID },
       { ...otherUser, conversationID: vectorConversationID, sequence: vectorSequence },
-      { ...context, endUserHash: otherUser.endUserHash },
+      { ...context, holderHash: otherUser.holderHash },
+      { ...context, holderHash: conversationScope(keyring, { organizationID: vectorOrganizationID, assistantID: vectorAssistantID, endUserID: vectorEndUserID }, "BPublicKeyOfTheBrowser").holderHash },
       { ...context, assistantID: "4d2c1b0a-9e8f-4a7b-8c6d-5e4f3a2b1c0d" },
       { ...context, organizationID: "0b9e3c7a-2f4d-4e1b-8a6c-5d7e9f0a1b2c" },
     ]) {

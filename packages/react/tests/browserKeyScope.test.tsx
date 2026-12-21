@@ -26,6 +26,7 @@ const getSessionToken = async () => ({ token: "wst_test", expiresIn: 900 });
 let microphone: FakeMicrophone | undefined;
 
 afterEach(() => {
+  vi.restoreAllMocks();
   microphone?.uninstall();
   microphone = undefined;
 });
@@ -257,7 +258,7 @@ describe("a switch of Browser Key scope", () => {
     expect(commits.filter(([wallet, count]) => wallet === "0xbbbb" && count > 0)).toEqual([]);
   });
 
-  it("is another End User for another Assistant without getSessionToken", async () => {
+  it("is the same End User for another spelling of the service's origin, and another one for another Assistant, without getSessionToken", async () => {
     const service = fakeService();
     let api: UseConversationValue | undefined;
     function ConversationView() {
@@ -265,9 +266,12 @@ describe("a switch of Browser Key scope", () => {
       return null;
     }
     const view = render(walletPage(service, { browserKeyScope: "0xaaaa" }, <ConversationView />));
+    let conversationID = "";
     act(() => {
-      api?.startSession();
+      conversationID = api?.startSession() ?? "";
     });
+    view.rerender(walletPage(service, { browserKeyScope: "0xaaaa", serviceURL: "http://127.0.0.1:8787/" }, <ConversationView />));
+    expect(api?.conversationID).toBe(conversationID);
     view.rerender(walletPage(service, { browserKeyScope: "0xaaaa", assistantID: "b" }, <ConversationView />));
     expect(api?.conversationID).toBeUndefined();
   });
@@ -383,14 +387,13 @@ describe("a switch of Browser Key scope", () => {
 
   it("refuses a scope together with getSessionToken, and an empty scope", () => {
     const service = fakeService();
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
     for (const [choice, error] of [
       [{ browserKeyScope: "0xaaaa", getSessionToken }, TypeError],
       [{ browserKeyScope: "" }, RangeError],
     ] as const) {
       expect(() => scoped(service, choice)).toThrow(error);
     }
-    quiet.mockRestore();
   });
 
   it("never gives a listing that A asked for to B", async () => {

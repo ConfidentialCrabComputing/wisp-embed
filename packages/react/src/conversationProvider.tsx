@@ -54,7 +54,7 @@ function endUserOf(props: ConversationProviderProps): string {
   if (!store) {
     return "sessionToken";
   }
-  return JSON.stringify([props.serviceURL, props.assistantID.toLowerCase(), props.browserKeyScope ?? null, storeName(store)]);
+  return JSON.stringify([new URL(props.serviceURL).origin, props.assistantID.toLowerCase(), props.browserKeyScope ?? null, storeName(store)]);
 }
 
 /*
@@ -63,7 +63,8 @@ function endUserOf(props: ConversationProviderProps): string {
  * setup leave one live client with every Client Tool and subscription
  * attached again. The callbacks, the token source and the storage report are
  * read through refs, so changing them never replaces the client; a different
- * service, Assistant, fetch or verification does, and keeps the session.
+ * service, Assistant, fetch or verification does, and keeps the open
+ * Conversation.
  */
 function EndUserProvider(props: ConversationProviderProps) {
   const [controller] = useState(createConversationController);
@@ -105,8 +106,8 @@ function EndUserProvider(props: ConversationProviderProps) {
  * and the Assistant. Another scope, store, service or Assistant without
  * getSessionToken, or adding or removing getSessionToken, is another End
  * User: the provider and its children mount again, with a new controller
- * whose view starts empty, and the previous one's client, session, dictation
- * and Client Tools end with it.
+ * whose view starts empty, and the previous one's client, open Conversation,
+ * dictation and Client Tools end with it.
  */
 export function ConversationProvider(props: ConversationProviderProps) {
   return <EndUserProvider key={endUserOf(props)} {...props} />;

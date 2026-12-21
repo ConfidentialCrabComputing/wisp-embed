@@ -11,7 +11,7 @@ import type { DocumentKind } from "@usewisp/embed-protocol/documentKind";
 import type { Hono, MiddlewareHandler } from "hono";
 import type pg from "pg";
 import type { AssistantLimits } from "./assistantDocument.js";
-import { attachmentBudgetExhausted, attachmentExceedsAssistantBudget, chargeAttachments } from "./attachmentUsage.js";
+import { attachmentBudgetExhausted, attachmentExceedsAssistantBudget, chargeAttachments, retryAfterSeconds } from "./attachmentUsage.js";
 import { requireSessionToken } from "./browserAccess.js";
 import type { DocumentReader } from "./documentChild.js";
 import { ReadingQueueFull, TooManyReadsOfAssistant, TooManyReadsOfEndUser } from "./documentQueue.js";
@@ -237,7 +237,7 @@ export function registerDocumentRoutes(
           if (retryAt === undefined) {
             return http.fail(context, 409, attachmentExceedsAssistantBudget);
           }
-          context.header("retry-after", String(Math.max(1, Math.ceil((Date.parse(retryAt) - Date.now()) / 1000))));
+          context.header("retry-after", retryAfterSeconds(retryAt));
           return http.reply(context, 429, { error: attachmentBudgetExhausted, retryAt });
         }
         if (error instanceof TooManyReadsOfEndUser || error instanceof TooManyReadsOfAssistant) {

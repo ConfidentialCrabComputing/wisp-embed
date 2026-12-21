@@ -96,7 +96,7 @@ describe("the attachments of a public Assistant", () => {
     expect(await conversation.sendMessage("Look", { images: [image()] })).toMatchObject({ status: "completed" });
     await expect(conversation.prepareDocument(new Blob(["Eleven byte"]), "notes.txt")).rejects.toMatchObject({ reason: "refused", httpStatus: 429, code: "attachmentBudgetExhausted", retryAt: await nextUTCMidnight() });
     const other = browserKeyClient(assistantID).startConversation();
-    expect(await other.sendMessage("Look again", { images: [image()] })).toEqual({ status: "limit", scope: "assistantAttachmentsDay", retryAt: await nextUTCMidnight() });
+    expect(await other.sendMessage("Look again", { images: [image()] })).toMatchObject({ status: "failed", reason: "refused", httpStatus: 429, code: "attachmentBudgetExhausted", retryAt: await nextUTCMidnight() });
     expect(await documentStates(conversation.conversationID)).toEqual([]);
     expect(await chargedBytes(assistantID)).toBe(invoicePNG.length);
     expect(await other.sendMessage("Just text")).toMatchObject({ status: "completed", text: "Seen" });

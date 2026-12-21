@@ -49,7 +49,7 @@ export interface TurnSettings {
   prepare: (snapshot: ConversationSnapshot) => PreparedRequest;
 }
 
-export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "notFound" | "busy" | "documentNotFound" | "attachmentExceedsAssistantBudget" | typeof exceedsAssistantBudget | Refusal };
+export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "attachmentBudgetExhausted"; retryAt: string } | { state: "notFound" | "busy" | "documentNotFound" | "attachmentExceedsAssistantBudget" | typeof exceedsAssistantBudget | Refusal };
 
 export type Settlement = "stored" | "deleted";
 export const settleAttempts = 3;
@@ -243,7 +243,7 @@ async function chargeImages(client: Queryable, scope: UsageScope, input: TurnInp
   }
   const outcome = await chargeAttachments(client, { organizationID: scope.organizationID, assistantID: scope.assistantID, bytes, limit });
   if (outcome.state === "exhausted") {
-    throw new Refused({ state: "limit", scope: "assistantAttachmentsDay", retryAt: outcome.retryAt });
+    throw new Refused({ state: "attachmentBudgetExhausted", retryAt: outcome.retryAt });
   }
   if (outcome.state === "exceedsBudget") {
     throw new Refused({ state: "attachmentExceedsAssistantBudget" });

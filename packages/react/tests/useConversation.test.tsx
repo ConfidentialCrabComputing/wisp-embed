@@ -198,7 +198,7 @@ describe("useConversation", () => {
     service.documents = true;
     const retryAt = "2026-12-22T00:00:00.000Z";
     service.others.push(() => Response.json({ error: "attachmentBudgetExhausted", retryAt }, { status: 429 }));
-    service.turns.push(() => sse([{ kind: "turn.limit", scope: "assistantAttachmentsDay", retryAt }]));
+    service.turns.push(() => Response.json({ error: "attachmentBudgetExhausted", retryAt }, { status: 429 }));
     service.turns.push(() => sse([started("t1"), ...completed("Text works")]));
     const { result } = renderHook(() => ({ status: useConversationStatus(), controls: useConversationControls() }), { wrapper: providerFor(service) });
     act(() => {
@@ -209,9 +209,9 @@ describe("useConversation", () => {
     });
     const png = new Blob([Uint8Array.from(imageFixtures.png)], { type: "image/png" });
     await act(async () => {
-      expect(await result.current.controls.sendUserMessage("Look", { images: [png] })).toEqual({ status: "limit", scope: "assistantAttachmentsDay", retryAt });
+      expect(await result.current.controls.sendUserMessage("Look", { images: [png] })).toMatchObject({ status: "failed", reason: "refused", httpStatus: 429, code: "attachmentBudgetExhausted", retryAt });
     });
-    expect(result.current.status).toEqual({ status: "limit", retryAt, limitScope: "assistantAttachmentsDay" });
+    expect(result.current.status).toMatchObject({ status: "error", message: "attachmentBudgetExhausted" });
     await act(async () => {
       expect(await result.current.controls.sendUserMessage("Only text")).toMatchObject({ status: "completed", text: "Text works" });
     });

@@ -107,9 +107,11 @@ export function AssistantEditor({
   const withoutBackend = draft.access === "noBackend";
   let budgetPlaceholder = "No limit";
   let attachmentPlaceholder = "No limit";
+  let readsPlaceholder = "No limit";
   if (withoutBackend) {
     budgetPlaceholder = "Required";
     attachmentPlaceholder = "Needed for attachments";
+    readsPlaceholder = "Needed for documents";
   }
   const attachmentsOff = withoutBackend && draft.attachmentBytesPerDay.trim() === "";
   let shownImages = draft.imagesPerMessage;
@@ -351,9 +353,18 @@ export function AssistantEditor({
               max={maximumAttachmentBytesPerDay}
               placeholder={attachmentPlaceholder}
               value={draft.attachmentBytesPerDay}
-              onChange={(event) =>
-                set("attachmentBytesPerDay", event.target.value)
-              }
+              onChange={(event) => {
+                if (attachmentsOff) {
+                  onChange({
+                    ...draft,
+                    attachmentBytesPerDay: event.target.value,
+                    imagesPerMessage: "0",
+                    documentsPerMessage: "0",
+                  });
+                  return;
+                }
+                set("attachmentBytesPerDay", event.target.value);
+              }}
             />
           </Field>
           <Field
@@ -364,7 +375,7 @@ export function AssistantEditor({
               type="number"
               min="1"
               max={maximumConcurrentDocumentReads}
-              placeholder={attachmentPlaceholder}
+              placeholder={readsPlaceholder}
               value={draft.concurrentDocumentReads}
               onChange={(event) =>
                 set("concurrentDocumentReads", event.target.value)

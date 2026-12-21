@@ -13,6 +13,10 @@ export const attachmentBudgetExhausted = "attachmentBudgetExhausted";
 
 export const attachmentExceedsAssistantBudget = "attachmentExceedsAssistantBudget";
 
+export function retryAfterSeconds(retryAt: string): string {
+  return String(Math.max(1, Math.ceil((Date.parse(retryAt) - Date.now()) / 1000)));
+}
+
 const utcDay = "(now() AT TIME ZONE 'UTC')::date";
 
 /*

@@ -118,6 +118,10 @@ describe("an Assistant without a backend in the Console", () => {
     expect([field("Images per message").value, field("Documents per message").value]).not.toEqual(["0", "0"]);
     expect(field("Images per message").disabled).toBe(false);
     fireEvent.click(screen.getByRole("radio", { name: "No backend: a static site" }));
+    expect(field("Concurrent document reads").placeholder).toBe("Needed for documents");
+    change("Attachment bytes per day", "5000");
+    expect([field("Images per message").value, field("Documents per message").value]).toEqual(["0", "0"]);
+    change("Attachment bytes per day", "");
     change("Name", "Docs helper");
     change("Model", "fake-model");
     change("Prompt template", "You help on the {{plan}} plan.");

@@ -133,6 +133,15 @@ describe("WalletConversation", () => {
     expect(input.value).toBe("B");
   });
 
+  it("says the history is empty only once it has loaded", async () => {
+    const conversation = freshConversation();
+    conversation.listConversations.mockRejectedValueOnce(new Error("offline"));
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
+    expect(screen.queryByText("No Conversation yet for this wallet.")).toBeNull();
+    expect(await screen.findByText("The history did not load: offline")).toBeTruthy();
+    expect(screen.queryByText("No Conversation yet for this wallet.")).toBeNull();
+  });
+
   it("starts a Conversation on the first message and lists it after the answer", async () => {
     const conversation = freshConversation();
     conversation.listConversations.mockResolvedValueOnce({ conversations: [] }).mockResolvedValueOnce({ conversations: [summary("c-new", "Holdings")] });
@@ -213,7 +222,7 @@ describe("WalletConversation", () => {
     freshConversation({ status: "limit", limitScope: "assistantDay", retryAt: "2026-12-22T00:00:00.000Z" });
     render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
     await act(async () => undefined);
-    expect(screen.getByRole("alert").textContent).toBe("This site's assistant used its shared budget for today. You can ask again at Tue, 22 Dec 2026 00:00:00 GMT.");
+    expect(screen.getByRole("alert").textContent).toBe(`This site's assistant used its shared budget for today. You can ask again at ${new Date("2026-12-22T00:00:00.000Z").toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.`);
     fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Again" } });
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
     await act(async () => vi.advanceTimersByTime(2_100));

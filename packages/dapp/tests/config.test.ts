@@ -22,6 +22,17 @@ describe("parseConfig", () => {
     }
   });
 
+  it("works in a browser without URL.canParse", () => {
+    const canParse = URL.canParse;
+    Reflect.deleteProperty(URL, "canParse");
+    try {
+      expect(parseConfig({ serviceURL: "https://embed.example", assistantID }, page).serviceURL).toBe("https://embed.example");
+      expect(() => parseConfig({ serviceURL: "embed.example.com", assistantID }, page)).toThrow("absolute URL");
+    } finally {
+      URL.canParse = canParse;
+    }
+  });
+
   it("accepts http and verification off only on the loopback interface", () => {
     expect(parseConfig({ serviceURL: "http://127.0.0.1:4000", assistantID, verification: "off" }, "http://localhost:5000/")).toMatchObject({ serviceURL: "http://127.0.0.1:4000", verification: "off" });
     expect(() => parseConfig({ serviceURL: "https://embed.example", assistantID, verification: "off" }, "http://localhost:5000/")).toThrow("verification");

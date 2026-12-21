@@ -11,8 +11,9 @@ const forbidden: readonly { pattern: RegExp; reason: string }[] = [
   { pattern: /\/api\/session-token/, reason: "a Session Token route of a backend" },
   { pattern: /\/session-tokens\b/, reason: "the Session Token route that needs an API key" },
   { pattern: /\/v1\/api-keys/, reason: "the API key route of an Organization" },
-  { pattern: /\/v1\/operator\//, reason: "an operator route" },
-  { pattern: /\/v1\/(organization|usage|approved-members|assistants\/check)\b/, reason: "an Organization route" },
+  { pattern: /\/v1\/operator\//, reason: "an Operator route" },
+  { pattern: /\/v1\/(organization|usage|approved-members|models|assistants\/check)\b/, reason: "an Organization route" },
+  { pattern: /\/v1\/assistants(\/\$\{[^}]*\})?[`"']/, reason: "an Assistant management route" },
   { pattern: /\/(knowledge-base|public-access|end-user-conversations)\b/, reason: "an Organization route" },
   { pattern: /EMBED_API_KEY|x-wisp-api-key/i, reason: "an API key setting" },
 ];

@@ -65,6 +65,7 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
   const [clock, setClock] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [paging, setPaging] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const generation = useRef(0);
 
   useConversationClientTool(portfolioTool.name, () => readPortfolio(source, wallet, provider));
@@ -89,6 +90,7 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
           return page.conversations;
         });
         setNextCursor(page.nextCursor);
+        setLoaded(true);
       })
       .catch((error: unknown) => {
         if (current()) {
@@ -166,7 +168,7 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
             </li>
           ))}
         </ul>
-        {listed.length === 0 && <p className="empty">No Conversation yet for this wallet.</p>}
+        {loaded && listed.length === 0 && <p className="empty">No Conversation yet for this wallet.</p>}
         {nextCursor && (
           <button type="button" disabled={refreshing || paging} onClick={more}>
             Load more

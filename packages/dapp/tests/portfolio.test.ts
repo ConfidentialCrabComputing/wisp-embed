@@ -38,8 +38,21 @@ describe("the portfolio tool", () => {
       source: "wallet",
       holdings: [{ symbol: "POL", amount: "2" }],
     });
-    expect(calls).toEqual([["eth_chainId"], ["eth_getBalance", wallet.address, "latest"]]);
+    expect(calls).toEqual([["eth_chainId"], ["eth_getBalance", wallet.address, "latest"], ["eth_chainId"]]);
     expect((await readPortfolio("wallet", { ...wallet, chainID: 99 }, balanceProvider("0x0", [], "0x63"))).holdings[0]?.symbol).toBe("native");
+  });
+
+  it("refuses when the wallet moves to another chain while the balance is read", async () => {
+    const chains = ["0x1", "0x89"];
+    const provider: WalletProvider = {
+      request: async ({ method }) => {
+        if (method === "eth_chainId") {
+          return chains.shift();
+        }
+        return "0x1";
+      },
+    };
+    await expect(readPortfolio("wallet", ada, provider)).rejects.toThrow("another chain");
   });
 
   it("refuses when the wallet moved to another chain since it connected", async () => {

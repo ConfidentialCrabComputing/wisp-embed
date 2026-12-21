@@ -5,7 +5,7 @@ import { readSavedWallet, saveWallet } from "../src/savedWallet.js";
 
 describe("limitNotice", () => {
   it("names the shared budget and when to ask again", () => {
-    expect(limitNotice("assistantDay", "2026-12-22T00:00:00.000Z")).toBe("This site's assistant used its shared budget for today. You can ask again at Tue, 22 Dec 2026 00:00:00 GMT.");
+    expect(limitNotice("assistantDay", "2026-12-22T00:00:00.000Z")).toBe(`This site's assistant used its shared budget for today. You can ask again at ${new Date("2026-12-22T00:00:00.000Z").toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.`);
     expect(limitNotice("organizationMonth", undefined)).toBe("This site used its budget for this month.");
     expect(limitNotice(undefined, "later")).toBe("This assistant cannot answer for now.");
     expect(limitNotice("endUserDay", undefined)).toBe("This wallet's browser used its budget for today.");

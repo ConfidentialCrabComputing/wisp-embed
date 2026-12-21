@@ -23,7 +23,7 @@ export function limitNotice(scope: LimitScope | undefined, retryAt: string | und
   if (Number.isNaN(at)) {
     return reason;
   }
-  return `${reason} You can ask again at ${new Date(at).toUTCString()}.`;
+  return `${reason} You can ask again at ${new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.`;
 }
 
 export function isWaiting(retryAt: string | undefined, now: number): boolean {

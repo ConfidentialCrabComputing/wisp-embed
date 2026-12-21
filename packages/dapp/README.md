@@ -52,7 +52,7 @@ With `"wallet"`, the page reads only the native balance, with `eth_getBalance`. 
 
 ## Wallets
 
-- The page calls only read methods of the wallet: `eth_requestAccounts` when the visitor clicks "Browser wallet", `eth_accounts` after a reload (no prompt), `eth_chainId` and `eth_getBalance`. Before it reads the balance, the tool reads the chain again and refuses if the wallet moved to another chain. It never calls `personal_sign`, `eth_sign*`, `eth_signTypedData*` or `eth_sendTransaction`.
+- The page calls only read methods of the wallet: `eth_requestAccounts` when the visitor clicks "Browser wallet", `eth_accounts` after a reload (no prompt), `eth_chainId` and `eth_getBalance`. The tool reads the chain again before and after the balance, and refuses if the wallet moved to another chain. It never calls `personal_sign`, `eth_sign*`, `eth_signTypedData*` or `eth_sendTransaction`.
 - To get a Session Token, the SDK signs a proof with its Browser Key, a WebCrypto key that the browser keeps. That signature is silent and does not use the wallet.
 - Each wallet and chain has its own Browser Key scope, `eip155:<chainID>:<lowercase address>`. A change of account or chain shows the history of the new wallet. An empty account list disconnects the wallet.
 - The scope is a local label, not authentication. Anyone who uses this browser profile can select any address and read its history.

@@ -54,14 +54,19 @@ export function formatUnits(value: bigint, decimals = nativeDecimals): string {
   return `${whole}.${fraction}`;
 }
 
+async function sameChain(provider: WalletProvider, wallet: Wallet): Promise<void> {
+  if (parseChainID(await provider.request({ method: "eth_chainId" })) !== wallet.chainID) {
+    throw new Error("The wallet moved to another chain; ask again");
+  }
+}
+
 async function nativeHolding(provider: WalletProvider | undefined, wallet: Wallet): Promise<Holding> {
   if (!provider) {
     throw new Error("No browser wallet can read this balance");
   }
-  if (parseChainID(await provider.request({ method: "eth_chainId" })) !== wallet.chainID) {
-    throw new Error("The wallet moved to another chain; ask again");
-  }
+  await sameChain(provider, wallet);
   const balance = parseQuantity(await provider.request({ method: "eth_getBalance", params: [wallet.address, "latest"] }));
+  await sameChain(provider, wallet);
   if (balance === undefined) {
     throw new Error("The wallet answered a balance this page cannot read");
   }

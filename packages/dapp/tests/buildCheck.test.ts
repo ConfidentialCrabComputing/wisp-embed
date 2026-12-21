@@ -22,6 +22,7 @@ describe("readBuild", () => {
 describe("buildProblems", () => {
   it("accepts the browser Session Token route and the Conversation routes", () => {
     expect(buildProblems([{ path: "assets/app.js", text: 'fetch(`${u}/v1/assistants/${a}/browser-session-tokens`); fetch("/v1/assistants/x/conversations")' }])).toEqual([]);
+    expect(buildProblems([{ path: "assets/app.js", text: "fetch(`/v1/assistants/${encodeURIComponent(a)}/capabilities`)" }])).toEqual([]);
     expect(buildProblems([{ path: "assets/runtimeconfig.json", text: "{}" }, { path: "tsconfig.json", text: "{}" }])).toEqual([]);
   });
 
@@ -35,6 +36,9 @@ describe("buildProblems", () => {
       { path: "f.js", text: "process.env.EMBED_API_KEY" },
       { path: "g.js", text: 'fetch("/v1/organization"); fetch("/v1/usage-groups/limit")' },
       { path: "h.js", text: 'fetch(`/v1/assistants/${a}/public-access`)' },
+      { path: "i.js", text: 'fetch("/v1/models")' },
+      { path: "j.js", text: 'fetch("/v1/assistants", { method: "POST" })' },
+      { path: "k.js", text: "fetch(`/v1/assistants/${encodeURIComponent(a)}`, { method: \"PUT\" })" },
       { path: "config.json", text: "{}" },
     ]);
     expect(problems).toEqual([
@@ -42,10 +46,13 @@ describe("buildProblems", () => {
       "b.js holds a Session Token route of a backend",
       "c.js holds the Session Token route that needs an API key",
       "d.js holds the API key route of an Organization",
-      "e.js holds an operator route",
+      "e.js holds an Operator route",
       "f.js holds an API key setting",
       "g.js holds an Organization route",
       "h.js holds an Organization route",
+      "i.js holds an Organization route",
+      "j.js holds an Assistant management route",
+      "k.js holds an Assistant management route",
       "config.json is in the build; the static host writes it",
     ]);
   });

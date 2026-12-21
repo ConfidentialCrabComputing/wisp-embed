@@ -18,10 +18,12 @@ function serviceURLOf(value: unknown): URL {
   if (typeof value !== "string") {
     throw new Error("config.json needs serviceURL");
   }
-  if (!URL.canParse(value)) {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
     throw new Error("serviceURL must be an absolute URL, such as https://embed.example.com");
   }
-  const url = new URL(value);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopback(url))) {
     throw new Error("serviceURL must use https, or http on the loopback interface");
   }

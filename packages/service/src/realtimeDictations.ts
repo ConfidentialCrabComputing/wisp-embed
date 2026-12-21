@@ -165,7 +165,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       return giveUp(owner, acceptanceID);
     }
     const inner = createDictationLedger(dependencies.ledger, dependencies.corrections, { scope: request.scope, modelID: dependencies.model.modelID, dictationKey: owner.key, acceptanceID });
-    const ledger = withAllowance(inner, { connections: dependencies.ledger, scope: request.scope, acceptanceID, limit: () => entries.get(owner.key)?.dictationSecondsPerDay });
+    const ledger = withAllowance(inner, { connections: dependencies.ledger, scope: request.scope, acceptanceID, limit: entries.get(owner.key)?.dictationSecondsPerDay });
     const stream = startRealtimeStream({
       upstream: opening.upstream,
       ledger,
@@ -191,7 +191,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       return Promise.resolve({ kind: "accepted", acceptanceID: entry.acceptanceID });
     }
     if (entry?.state === "ended") {
-      if (entry.refusal?.retryAt !== undefined && Date.parse(entry.refusal.retryAt) > Date.now()) {
+      if (entry.refusal?.retryAt !== undefined && Date.parse(entry.refusal.retryAt) > now()) {
         return Promise.resolve(entry.refusal);
       }
       return Promise.resolve({ kind: "refused", refusal: "dictationEnded" });

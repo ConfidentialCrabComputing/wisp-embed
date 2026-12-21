@@ -319,17 +319,20 @@ describe("the realtime dictations of the process", () => {
   });
 
   it("answers a repeated start with dictationEnded once the reset of its allowance refusal has passed", async () => {
-    const { registry: dictations } = await setup();
+    const clock = { at: Date.now() };
+    const { registry: dictations } = await setup(undefined, { now: () => clock.at });
     const limited = version({ ...realtimeOn, limits: { dictationSecondsPerDay: 60 } });
-    const spent = { ...request(randomUUID(), limited, limited), secondsLeft: () => Promise.resolve({ left: 0, retryAt: new Date(Date.now() + 20).toISOString() }) };
+    const spent = { ...request(randomUUID(), limited, limited), secondsLeft: () => Promise.resolve({ left: 0, retryAt: new Date(clock.at + 60_000).toISOString() }) };
     expect(await dictations.start(spent)).toMatchObject({ refusal: "dictationBudgetExhausted" });
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    clock.at += 59_000;
+    expect(await dictations.start(spent)).toMatchObject({ refusal: "dictationBudgetExhausted" });
+    clock.at += 1_000;
     expect(await dictations.start(spent)).toEqual({ kind: "refused", refusal: "dictationEnded" });
   });
 
   it.each<[string, AssistantSwitches, AssistantSwitches | undefined]>([
-    ["at its start", { ...realtimeOn, limits: { dictationSecondsPerDay: 1 } }, undefined],
-    ["set by a change while live", realtimeOn, { ...realtimeOn, limits: { dictationSecondsPerDay: 1 } }],
+    ["it was accepted with", { ...realtimeOn, limits: { dictationSecondsPerDay: 1 } }, undefined],
+    ["it was accepted with, though a Member raised it while live", { ...realtimeOn, limits: { dictationSecondsPerDay: 1 } }, { ...realtimeOn, limits: { dictationSecondsPerDay: 3_600 } }],
   ])("stops forwarding at the allowance %s, with a limit event, and still gives the final text", async (_label, first, changed) => {
     const { registry: dictations, fake } = await setup();
     const dictationID = randomUUID();
@@ -352,6 +355,23 @@ describe("the realtime dictations of the process", () => {
       throw new Error(response);
     }
     expect(await response.text()).toContain('"type":"limit"');
+  });
+
+  it("keeps forwarding a dictation accepted without an allowance when a Member sets one while it is live", async () => {
+    const { registry: dictations, fake } = await setup();
+    const dictationID = randomUUID();
+    const acceptanceID = await accepted(dictations, dictationID);
+    dictations.assistantChanged("o", "a", version({ ...realtimeOn, limits: { dictationSecondsPerDay: 1 } }, secondVersion));
+    const call = { owner: ownerOf(scope, dictationID), acceptanceID, origin: undefined };
+    const stream = dictations.live(call);
+    if (typeof stream === "string") {
+      throw new Error(stream);
+    }
+    for (let index = 0; index < 8; index += 1) {
+      stream.chunk(index, new Uint8Array(6400));
+    }
+    await expect.poll(() => fake.calls[0]?.bytes).toBe(8 * 6400);
+    expect(typeof dictations.live(call)).toBe("object");
   });
 
   it("ends an open event stream from an origin the Assistant no longer allows", async () => {

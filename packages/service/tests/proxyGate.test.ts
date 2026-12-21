@@ -92,6 +92,7 @@ describe("the attestation gate before each proxy POST", () => {
     const clip = { mediaType: "audio/webm" as const, bytes: new Uint8Array(8) };
     const signal = AbortSignal.timeout(10_000);
     expect(await transcribe(proxy(refuseWhen(() => true)), settings, clip, signal, undefined)).toEqual({ kind: "unbilled" });
+    expect(await transcribe(proxy(() => undefined), settings, clip, AbortSignal.abort(), undefined)).toEqual({ kind: "unbilled" });
     expect(fake.transcriptions).toHaveLength(0);
     fake.set({ transcriber: () => ({ status: 403, body: { error: "quota_exceeded" } }) });
     expect(await transcribe(proxy(() => undefined), settings, clip, signal, undefined)).toEqual({ kind: "unbilled" });

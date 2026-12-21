@@ -39,11 +39,12 @@ const takeAttempts = 3;
  * used and a reservation tried again counts once. A dictation that runs
  * past midnight keeps one total per day, in order. Audio forwarded while no
  * limit was set is not counted. Its close closes the ledger at once, stops
- * a reservation under way, and then sets each day's total to the seconds
- * forwarded in it, also when the ledger's close fails; after a take whose
- * result is unknown, it sets every day of the dictation, and the days it
- * does not know to zero. When that write fails, the hold stays. Without a
- * limit it reserves as asked and takes nothing.
+ * a reservation under way, waits for the end of every write it gave up on,
+ * and then sets each day's total to the seconds forwarded in it, also when
+ * the ledger's close fails; after a take whose result is unknown, it sets
+ * every day of the dictation, and the days it does not know to zero. When
+ * that write fails, the hold stays. Without a limit it reserves as asked
+ * and takes nothing.
  */
 export function withAllowance(inner: DictationLedger, options: AllowanceOptions): AllowanceLedger {
   const segments: Segment[] = [];
@@ -52,10 +53,11 @@ export function withAllowance(inner: DictationLedger, options: AllowanceOptions)
   let uncertain = false;
   let closed = false;
   let reserving: Promise<unknown> = Promise.resolve();
+  const backendsEnding: Promise<void>[] = [];
 
   const heldOutside = (day: string) => segments.filter((segment) => segment.day !== day).reduce((total, segment) => total + segment.seconds, 0);
 
-  const run = <T>(work: (client: pg.PoolClient) => Promise<T>) => options.connections.run(work, ledgerStatementMs, () => undefined);
+  const run = <T>(work: (client: pg.PoolClient) => Promise<T>) => options.connections.run(work, ledgerStatementMs, (ended) => void backendsEnding.push(ended));
 
   const take = async (wanted: (day: string) => number, limit: number): Promise<SecondsGrant> => {
     const request = { organizationID: options.scope.organizationID, assistantID: options.scope.assistantID, operationID: options.acceptanceID, wanted, least: 0, limit };
@@ -135,6 +137,7 @@ export function withAllowance(inner: DictationLedger, options: AllowanceOptions)
       await inner.close(forwardedMs);
     } finally {
       await reserving;
+      await Promise.all(backendsEnding);
       await settle(forwardedMs);
     }
   };

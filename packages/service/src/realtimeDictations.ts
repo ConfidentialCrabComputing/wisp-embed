@@ -191,7 +191,10 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       return Promise.resolve({ kind: "accepted", acceptanceID: entry.acceptanceID });
     }
     if (entry?.state === "ended") {
-      return Promise.resolve(entry.refusal ?? { kind: "refused", refusal: "dictationEnded" });
+      if (entry.refusal?.retryAt !== undefined && Date.parse(entry.refusal.retryAt) > Date.now()) {
+        return Promise.resolve(entry.refusal);
+      }
+      return Promise.resolve({ kind: "refused", refusal: "dictationEnded" });
     }
     if (closed) {
       return Promise.resolve({ kind: "refused", refusal: "dictationUnavailable" });

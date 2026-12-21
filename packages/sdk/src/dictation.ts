@@ -67,7 +67,7 @@ async function resultOf(answer: Awaited<ReturnType<Transport["send"]>>): Promise
   return { kind: "refused", reason: code ?? "failed" };
 }
 
-export function refusedUntil(reason: DictationFailure, retryAt: string | undefined): DictationResult {
+function refusedUntil(reason: DictationFailure, retryAt: string | undefined): DictationResult {
   if (retryAt === undefined) {
     return { kind: "refused", reason };
   }

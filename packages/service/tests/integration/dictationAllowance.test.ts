@@ -73,7 +73,7 @@ function nextMidnight(): string {
 }
 
 describe("the daily allowance of dictation seconds", () => {
-  it("names the allowance in the capabilities, holds a clip's read seconds, keeps the billed ones, frees a busy clip's and keeps an unknown one's", { timeout: 60_000 }, async () => {
+  it("names the allowance in the capabilities, holds a clip's read seconds, keeps the billed ones, frees a busy or refused clip's and keeps an unknown one's", { timeout: 60_000 }, async () => {
     await stackWith(limited(200));
     expect(await stack.client.capabilities()).toMatchObject({ dictation: true, maxDictationSecondsPerDay: 200 });
     const token = await tokenFor("ada");
@@ -85,7 +85,10 @@ describe("the daily allowance of dictation seconds", () => {
     expect(await used()).toEqual([0, 4]);
     stack.fake.set({ transcriber: () => ({ status: 500, body: { error: "boom" } }) });
     expect(await post(threeSeconds, token)).toMatchObject({ status: 502, body: { error: "dictationUnavailable" } });
-    expect(await used()).toEqual([0, 4, 4]);
+    expect(await used()).toEqual([0, 0, 4]);
+    stack.fake.set({ transcriber: () => ({ status: 200, body: { unreadable: true } }) });
+    expect(await post(threeSeconds, token)).toMatchObject({ status: 502, body: { error: "dictationUnavailable" } });
+    expect(await used()).toEqual([0, 0, 4, 4]);
     const { rows } = await database.query<{ seconds: string }>("SELECT sum(seconds)::text AS seconds FROM usage_records WHERE assistant_id = $1 AND kind = 'dictation'", [stack.assistant.assistantID]);
     expect(rows[0]?.seconds).toBe("3.700");
   });

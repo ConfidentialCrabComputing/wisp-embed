@@ -12,11 +12,13 @@ export type Transcription =
   | { kind: "withheld"; seconds: number }
   | { kind: "busy"; retryAfterSeconds: number }
   | { kind: "invalidClip" }
-  | { kind: "unavailable" };
+  | { kind: "unavailable" }
+  | { kind: "unbilled" };
 
 const rateLimitedRetrySeconds = 5;
 const maxAnswerBytes = 256 * 1024;
 const unavailable: Transcription = { kind: "unavailable" };
+const unbilled: Transcription = { kind: "unbilled" };
 
 const usageSchema = z.object({ seconds: z.number().nonnegative() });
 
@@ -62,7 +64,7 @@ function refusal(response: Response, text: string, arrivedAt: number): Transcrip
   if (response.status === 429 && code === "busy") {
     const seconds = dictationRetrySeconds(response.headers.get("retry-after"), arrivedAt);
     if (seconds === undefined) {
-      return unavailable;
+      return unbilled;
     }
     return { kind: "busy", retryAfterSeconds: seconds };
   }
@@ -72,7 +74,7 @@ function refusal(response: Response, text: string, arrivedAt: number): Transcrip
   if ([400, 413, 415, 422].includes(response.status) && code !== "invalid_request") {
     return { kind: "invalidClip" };
   }
-  return unavailable;
+  return unbilled;
 }
 
 /*
@@ -85,8 +87,16 @@ function refusal(response: Response, text: string, arrivedAt: number): Transcrip
  * without the proxy's body; a success whose identity or text is wrong still
  * keeps its billed seconds for the ledger. Busy carries its retry time in
  * whole seconds, and billed seconds over the clip limit withhold the text.
+ * Unbilled means that the clip was not sent, as wisp-proxy was not attested,
+ * or that wisp-proxy answered an error, which bills nothing; unavailable
+ * means that the provider may have billed it.
  */
 export async function transcribe(proxy: ProxySettings, settings: TranscriptionSettings, clip: { mediaType: ClipMediaType; bytes: Uint8Array<ArrayBuffer> }, signal: AbortSignal, clerkOrganizationID: string | undefined): Promise<Transcription> {
+  try {
+    proxy.assertProxyAttested();
+  } catch {
+    return unbilled;
+  }
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(settings.timeoutMs)]);
   const aborted = untilAborted(deadline);
   aborted.catch(() => undefined);

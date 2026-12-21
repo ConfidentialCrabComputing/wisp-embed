@@ -309,6 +309,15 @@ describe("the realtime dictations of the process", () => {
     expect(dictations.places.take(ownerOf(scope, dictationID).place)).toBe(true);
   });
 
+  it("answers a repeated start with dictationEnded once the reset of its allowance refusal has passed", async () => {
+    const { registry: dictations } = await setup();
+    const limited = version({ ...realtimeOn, limits: { dictationSecondsPerDay: 60 } });
+    const spent = { ...request(randomUUID(), limited, limited), secondsLeft: () => Promise.resolve({ left: 0, retryAt: new Date(Date.now() + 20).toISOString() }) };
+    expect(await dictations.start(spent)).toMatchObject({ refusal: "dictationBudgetExhausted" });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(await dictations.start(spent)).toEqual({ kind: "refused", refusal: "dictationEnded" });
+  });
+
   it.each<[string, AssistantSwitches, AssistantSwitches | undefined]>([
     ["at its start", { ...realtimeOn, limits: { dictationSecondsPerDay: 1 } }, undefined],
     ["set by a change while live", realtimeOn, { ...realtimeOn, limits: { dictationSecondsPerDay: 1 } }],

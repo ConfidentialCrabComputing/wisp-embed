@@ -8,7 +8,7 @@ import { requireSessionToken } from "./browserAccess.js";
 import { clipSeconds, hasClipSignature } from "./clipDuration.js";
 import { retryAfterSeconds } from "./attachmentUsage.js";
 import { inTransaction, withRetries } from "./database.js";
-import { dictationBudgetExhausted, dictationExceedsAssistantBudget, settleSeconds, takeSeconds } from "./dictationUsage.js";
+import { dictationBudgetExhausted, dictationExceedsAssistantBudget, dropOtherDays, settleSeconds, takeSeconds } from "./dictationUsage.js";
 import type { Environment, Http } from "./http.js";
 import type { ProxySettings } from "./modelStream.js";
 import { parseUUID } from "./fieldSchemas.js";
@@ -42,7 +42,8 @@ function clipMediaType(header: string | undefined): ClipMediaType | undefined {
  * in whole seconds; past the allowance it is refused with the next UTC
  * midnight. The hold becomes the billed seconds, which may pass it since
  * the timestamps are the client's word, and nothing when the provider
- * answered busy or refused the clip; it stays when the answer is unknown.
+ * answered busy, refused the clip or answered an error, or when the clip was
+ * not sent; it stays when the answer is unknown.
  * Billed seconds are recorded in the ledger before any text is returned;
  * audio and text stay in this request's memory.
  */
@@ -102,6 +103,7 @@ export function registerDictationRoute(
         const take = { organizationID: scope.organizationID, assistantID: scope.assistantID, operationID: dictationID, wanted: () => declared, least: declared, limit };
         const grant = await withRetries(() => inTransaction(dependencies.pool, (client) => takeSeconds(client, take)), recordAttempts, recordRetryMs);
         if (!grant) {
+          await dropOtherDays(dependencies.pool, dictationID, []).catch(() => undefined);
           return http.fail(context, 502, "dictationUnavailable");
         }
         if (grant.granted < declared) {
@@ -129,6 +131,10 @@ export function registerDictationRoute(
       if (result.kind === "invalidClip") {
         await settle(0);
         return http.fail(context, 400, "invalidClip");
+      }
+      if (result.kind === "unbilled") {
+        await settle(0);
+        return http.fail(context, 502, "dictationUnavailable");
       }
       if (result.kind === "unavailable") {
         return http.fail(context, 502, "dictationUnavailable");

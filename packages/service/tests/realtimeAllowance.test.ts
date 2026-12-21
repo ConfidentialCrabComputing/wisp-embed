@@ -208,6 +208,35 @@ describe("a realtime dictation under the daily allowance", () => {
     expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 0 }]);
   });
 
+  it("waits for a write it gave up on to end before it settles, so a late commit is given back", async () => {
+    const state = journal();
+    const base = connections(state);
+    let endBackend: () => void = () => undefined;
+    const ended = new Promise<void>((resolve) => {
+      endBackend = resolve;
+    });
+    let givenUp = 0;
+    const timingOut: LedgerConnections = {
+      run: async (work, timeoutMs, onGivenUp) => {
+        if (givenUp < 3) {
+          givenUp += 1;
+          onGivenUp(ended);
+          throw new Error("statement timeout");
+        }
+        return base.run(work, timeoutMs, onGivenUp);
+      },
+      close: base.close,
+    };
+    const ledger = withAllowance(inner().ledger, { connections: timingOut, scope, acceptanceID: "acc", limit: () => 10 });
+    await expect(ledger.reserve(6_000)).rejects.toThrow("statement timeout");
+    const closing = ledger.close(0);
+    await new Promise((resolve) => setImmediate(resolve));
+    state.rows.push({ operationID: "acc", day: "2026-12-21", seconds: 6 });
+    endBackend();
+    await closing;
+    expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 0 }]);
+  });
+
   it("follows a limit a Member sets, lowers or removes while the dictation is live", async () => {
     const state = journal();
     const limit: { value: number | undefined } = { value: undefined };

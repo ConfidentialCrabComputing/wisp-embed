@@ -19,6 +19,16 @@
     }
   },
   "endUserID": "bk_g2-1DZdXVQo1VHik5kxzCgQLq-0sZ5I0vFPAzbhcAeU",
+  "holder": {
+    "rootKey": "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+    "endUserHash": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+    "organizationID": "3a7e5c1d-9b2f-4e8a-b6d4-0c1e2f3a4b5c",
+    "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+    "publicKey": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck",
+    "browserKeyDigest": "dac4f6c2b4cec726c260f4128c01e98df12ca6d211e0cc89e2351181c190bd89",
+    "holderHash": "0dbcf048b8c4e9fb9677bb24dada237af24e61cf1990d5a0a2004e3792c8c9f0",
+    "holderHashWithoutKey": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+  },
   "rejected": [
     {
       "note": "a request proof checked as a sessionToken proof",

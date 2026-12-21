@@ -3,6 +3,7 @@ import { verifierPurpose } from "../src/apiKeys.js";
 import { createKeyring, deriveKey, dstackRootKey, holderHash, lengthPrefixed } from "../src/rootKey.js";
 import { sessionTokenPurpose } from "../src/sessionTokens.js";
 import { vectorEndUserHash, vectorEndUserID, vectorOrganizationID, vectorOrganizationKey, vectorRoot } from "./helpers/vectors.js";
+import vectors from "../../../docs/spec/browser-key-vectors.json" with { type: "json" };
 
 const otherOrganizationID = "0b9e3c7a-2f4d-4e1b-8a6c-5d7e9f0a1b2c";
 
@@ -39,6 +40,13 @@ describe("the root key derivations", () => {
     expect(groupHash).not.toEqual(keyring.endUserHash(vectorOrganizationID, vectorEndUserID));
     expect(keyring.usageGroupHash(otherOrganizationID, vectorEndUserID)).not.toEqual(groupHash);
     expect(createKeyring(Buffer.alloc(32, 7)).usageGroupHash(vectorOrganizationID, vectorEndUserID)).not.toEqual(groupHash);
+  });
+
+  it("computes the digest and the holder of the spec vectors", () => {
+    const { holder } = vectors;
+    const digest = createKeyring(Buffer.from(holder.rootKey, "hex")).browserKeyDigest(holder.organizationID, holder.assistantID, holder.publicKey);
+    const endUserHash = Buffer.from(holder.endUserHash, "hex");
+    expect([digest.toString("hex"), holderHash(endUserHash, digest).toString("hex"), holderHash(endUserHash, null).toString("hex")]).toEqual([holder.browserKeyDigest, holder.holderHash, holder.holderHashWithoutKey]);
   });
 
   it("derives the Browser Key digest from its own frozen label, and the holder of a Conversation from it", () => {

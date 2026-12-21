@@ -334,6 +334,18 @@ describe("a client with getSessionToken and browserKey", () => {
     expect(unavailable).not.toHaveBeenCalled();
   });
 
+  it("proves the key of its local scope, apart from the default key", async () => {
+    const enclave = fakeEnclave();
+    const store = createMemoryKeyStore();
+    for (const browserKeyScope of ["0xaaaa", undefined, "0xaaaa"]) {
+      const transport = createTransport({ serviceURL, assistantID, verification: "off", fetch: enclave.fetch, getSessionToken, browserKey: true, browserKeyStore: store, browserKeyScope });
+      closers.push(transport.close);
+      await transport.send("/v1/items", { method: "GET" });
+    }
+    const keys = [await proven(enclave, 0, "request"), await proven(enclave, 1, "request"), await proven(enclave, 2, "request")];
+    expect([keys[0] === keys[2], keys[0] === keys[1]]).toEqual([true, false]);
+  });
+
   it("sends no proof without browserKey", async () => {
     const enclave = fakeEnclave();
     const transport = createTransport({ serviceURL, assistantID, verification: "off", fetch: enclave.fetch, getSessionToken });

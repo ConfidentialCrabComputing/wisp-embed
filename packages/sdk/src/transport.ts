@@ -183,8 +183,8 @@ export function createTransport(options: TransportOptions): Transport & { close:
   if (options.browserKey && !options.getSessionToken) {
     throw new TypeError("browserKey adds a Browser Key to getSessionToken; a client without getSessionToken already uses one");
   }
-  if (options.getSessionToken && options.browserKeyScope !== undefined) {
-    throw new TypeError("browserKeyScope selects a Browser Key, which a client with getSessionToken does not use");
+  if (options.getSessionToken && !options.browserKey && options.browserKeyScope !== undefined) {
+    throw new TypeError("browserKeyScope selects a Browser Key, which a client with getSessionToken uses only with browserKey");
   }
   if (options.browserKeyScope === "" || loneSurrogate.test(options.browserKeyScope ?? "")) {
     throw new RangeError("browserKeyScope must be a non-empty, well-formed string");
@@ -195,7 +195,7 @@ export function createTransport(options: TransportOptions): Transport & { close:
       if (options.assistantID === undefined) {
         throw new TypeError("browserKey needs the assistantID");
       }
-      bindRequest = createBrowserKeyAccess(options.serviceURL, options.assistantID, options.browserKeyStore, options.onBrowserKeyStorageUnavailable).bind("request");
+      bindRequest = createBrowserKeyAccess(options.serviceURL, options.assistantID, options.browserKeyStore, options.onBrowserKeyStorageUnavailable, options.browserKeyScope).bind("request");
     }
   } else if (options.assistantID !== undefined) {
     const browserKey = createBrowserKeyAccess(options.serviceURL, options.assistantID, options.browserKeyStore, options.onBrowserKeyStorageUnavailable, options.browserKeyScope);

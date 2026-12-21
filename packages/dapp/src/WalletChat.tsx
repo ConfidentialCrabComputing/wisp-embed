@@ -1,0 +1,154 @@
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
+import type { Message } from "@usewisp/embed-react/conversationStore";
+import { useConversation } from "@usewisp/embed-react/useConversation";
+import { useConversationClientTool } from "@usewisp/embed-react/useConversationClientTool";
+import type { PortfolioSource } from "./config.js";
+import { errorMessage } from "./errorMessage.js";
+import { isWaiting, limitNotice } from "./limitNotice.js";
+import { portfolioTool, readPortfolio } from "./portfolio.js";
+import { shortAddress } from "./wallets.js";
+import type { Wallet, WalletProvider } from "./wallets.js";
+
+interface WalletChatProps {
+  wallet: Wallet;
+  source: PortfolioSource;
+  provider: WalletProvider | undefined;
+}
+
+type Summary = ConversationPage["conversations"][number];
+
+export function MessageView({ message }: { message: Message }) {
+  if (message.role !== "tools") {
+    return <li data-role={message.role}>{message.text}</li>;
+  }
+  return (
+    <li data-role="tools">
+      {message.calls.map((card) => (
+        <figure key={card.callID}>
+          <figcaption>
+            {card.name}: sent to the Assistant
+          </figcaption>
+          {card.outcome?.status === "ok" && <pre>{JSON.stringify(card.outcome.result, null, 2)}</pre>}
+          {card.outcome && card.outcome.status !== "ok" && <pre>{card.outcome.message}</pre>}
+        </figure>
+      ))}
+    </li>
+  );
+}
+
+export function WalletChat({ wallet, source, provider }: WalletChatProps) {
+  const conversation = useConversation();
+  const { status, retryAt, limitScope, messages, reply, isReplying, conversationID } = conversation;
+  const [draft, setDraft] = useState("");
+  const [listed, setListed] = useState<Summary[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | undefined>();
+  const [problem, setProblem] = useState("");
+  const [, setClock] = useState(0);
+
+  useConversationClientTool(portfolioTool.name, () => readPortfolio(source, wallet, provider));
+
+  const load = (cursor?: string) =>
+    conversation
+      .listConversations({ cursor })
+      .then((page) => {
+        setListed((shown) => {
+          if (cursor) {
+            return [...shown, ...page.conversations];
+          }
+          return page.conversations;
+        });
+        setNextCursor(page.nextCursor);
+      })
+      .catch((error: unknown) => setProblem(`The history did not load: ${errorMessage(error)}`));
+
+  const refresh = () => load();
+
+  useEffect(() => {
+    void refresh();
+  }, []);
+
+  useEffect(() => {
+    const delayMs = Date.parse(retryAt ?? "") - Date.now();
+    if (!(delayMs > 0)) {
+      return;
+    }
+    const timer = setTimeout(() => setClock(Date.now()), delayMs);
+    return () => clearTimeout(timer);
+  }, [retryAt]);
+
+  const send = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!conversation.getID()) {
+      conversation.startSession();
+    }
+    const text = draft;
+    setDraft("");
+    setProblem("");
+    await conversation.sendUserMessage(text).catch((error: unknown) => setProblem(`The message was not sent: ${errorMessage(error)}`));
+    await refresh();
+  };
+
+  const remove = async (summary: Summary) => {
+    if (summary.conversationID === conversationID) {
+      conversation.endSession();
+    }
+    await conversation.deleteConversation(summary.conversationID).catch((error: unknown) => setProblem(`The Conversation was not deleted: ${errorMessage(error)}`));
+    await refresh();
+  };
+
+  return (
+    <div className="chat">
+      <aside>
+        <h2>Conversations of {shortAddress(wallet.address)}</h2>
+        <button type="button" onClick={() => conversation.endSession()}>
+          New conversation
+        </button>
+        <ul aria-label="history">
+          {listed.map((summary) => (
+            <li key={summary.conversationID} aria-current={summary.conversationID === conversationID}>
+              <button type="button" onClick={() => conversation.startSession({ conversationID: summary.conversationID })}>
+                {summary.title ?? "Untitled"}
+              </button>
+              <button type="button" aria-label={`Delete ${summary.title ?? "Untitled"}`} onClick={() => void remove(summary)}>
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+        {listed.length === 0 && <p className="empty">No Conversation yet for this wallet.</p>}
+        {nextCursor && (
+          <button type="button" onClick={() => void load(nextCursor)}>
+            Load more
+          </button>
+        )}
+      </aside>
+      <section>
+        <ul aria-label="messages">
+          {messages.map((message) => (
+            <MessageView key={message.key} message={message} />
+          ))}
+          {isReplying && reply && <li data-role="assistant">{reply}</li>}
+        </ul>
+        {problem && <p className="notice">{problem}</p>}
+        {status === "attestation_failed" && (
+          <p className="notice" role="alert">
+            The assistant could not verify its server and stopped. Reload the page to try again.
+          </p>
+        )}
+        {status === "limit" && (
+          <p className="notice" role="alert">
+            {limitNotice(limitScope, retryAt)}
+          </p>
+        )}
+        <form onSubmit={(event) => void send(event)}>
+          <input aria-label="Your question" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="What does this wallet hold?" />
+          <button type="submit" disabled={isReplying || draft.length === 0 || isWaiting(retryAt, Date.now())}>
+            Send
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+}

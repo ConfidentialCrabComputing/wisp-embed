@@ -1,0 +1,128 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Message } from "@usewisp/embed-react/conversationStore";
+import { WalletChat } from "../src/WalletChat.js";
+import { demoWallets } from "../src/wallets.js";
+import type { Wallet } from "../src/wallets.js";
+import { fake, freshConversation } from "./fakeReact.js";
+
+vi.mock("@usewisp/embed-react/useConversation", () => ({ useConversation: () => fake.conversation }));
+vi.mock("@usewisp/embed-react/useConversationClientTool", () => ({
+  useConversationClientTool: (name: string, handler: () => unknown) => fake.tools.set(name, handler),
+}));
+
+const ada = demoWallets[0] as Wallet;
+const summary = (conversationID: string, title: string | null) => ({ conversationID, title, createdAt: "2026-12-21T10:00:00Z", lastMessageAt: "2026-12-21T10:00:00Z" });
+
+beforeEach(() => {
+  fake.tools.clear();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("WalletChat", () => {
+  it("registers getPortfolio for the connected wallet only", async () => {
+    freshConversation();
+    render(<WalletChat wallet={ada} source="fixtures" provider={undefined} />);
+    expect(await fake.tools.get("getPortfolio")?.()).toMatchObject({ address: ada.address, source: "fixtures" });
+  });
+
+  it("lists, opens, pages and deletes the wallet's Conversations", async () => {
+    const conversation = freshConversation({ conversationID: "c1" });
+    conversation.listConversations
+      .mockResolvedValueOnce({ conversations: [summary("c1", "Holdings"), summary("c2", null)], nextCursor: "n1" })
+      .mockResolvedValueOnce({ conversations: [summary("c3", "Older")] })
+      .mockResolvedValueOnce({ conversations: [summary("c1", "Holdings")] })
+      .mockResolvedValueOnce({ conversations: [] });
+    render(<WalletChat wallet={ada} source="fixtures" provider={undefined} />);
+    expect(await screen.findByRole("button", { name: "Holdings" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Untitled" }));
+    expect(conversation.startSession).toHaveBeenCalledWith({ conversationID: "c2" });
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    expect(await screen.findByRole("button", { name: "Older" })).toBeTruthy();
+    expect(conversation.listConversations).toHaveBeenLastCalledWith({ cursor: "n1" });
+    fireEvent.click(screen.getByRole("button", { name: "Delete Untitled" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Untitled" })).toBeNull());
+    expect(conversation.endSession).toHaveBeenCalledOnce();
+    expect(conversation.deleteConversation).toHaveBeenCalledWith("c2");
+    fireEvent.click(screen.getByRole("button", { name: "Delete Holdings" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Holdings" })).toBeNull());
+    expect(conversation.endSession).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    expect(conversation.endSession).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts a Conversation on the first message and lists it after the answer", async () => {
+    const conversation = freshConversation();
+    conversation.listConversations.mockResolvedValueOnce({ conversations: [] }).mockResolvedValueOnce({ conversations: [summary("c-new", "Holdings")] });
+    render(<WalletChat wallet={ada} source="fixtures" provider={undefined} />);
+    expect(await screen.findByText("No Conversation yet for this wallet.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "What do I hold?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByRole("button", { name: "Holdings" })).toBeTruthy();
+    expect(conversation.startSession).toHaveBeenCalledOnce();
+    expect(conversation.sendUserMessage).toHaveBeenCalledWith("What do I hold?");
+  });
+
+  it("shows what each tool call sent to the Assistant", async () => {
+    const messages: Message[] = [
+      { key: "u", role: "user", text: "What do I hold?", images: [], documents: [] },
+      {
+        key: "t",
+        role: "tools",
+        text: "",
+        outstanding: false,
+        calls: [
+          { callID: "a", name: "getPortfolio", arguments: {}, outcome: { status: "ok", result: { address: ada.address, holdings: [] } } },
+          { callID: "b", name: "getPortfolio", arguments: {}, outcome: { status: "error", message: "No browser wallet can read this balance" } },
+          { callID: "c", name: "getPortfolio", arguments: {} },
+        ],
+      },
+      { key: "a", role: "assistant", text: "You hold nothing." },
+    ];
+    freshConversation({ messages, isReplying: true, reply: "More soon" });
+    render(<WalletChat wallet={ada} source="fixtures" provider={undefined} />);
+    expect(screen.getAllByText("getPortfolio: sent to the Assistant")).toHaveLength(3);
+    expect(screen.getByText(/"address": "0xada0/)).toBeTruthy();
+    expect(screen.getByText("No browser wallet can read this balance")).toBeTruthy();
+    expect(screen.getByText("More soon")).toBeTruthy();
+    await act(async () => undefined);
+  });
+
+  it("says when the history, a message or a deletion fails, and when the server is not verified", async () => {
+    const conversation = freshConversation({ status: "attestation_failed" });
+    conversation.listConversations
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ conversations: [summary("c1", "Holdings")], nextCursor: "n1" })
+      .mockRejectedValueOnce(new Error("offline again"));
+    conversation.sendUserMessage.mockRejectedValueOnce(new Error("closed"));
+    conversation.deleteConversation.mockRejectedValueOnce(new Error("gone"));
+    render(<WalletChat wallet={ada} source="fixtures" provider={undefined} />);
+    expect(await screen.findByText("The history did not load: offline")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("could not verify its server");
+    fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Hi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("The message was not sent: closed")).toBeTruthy();
+    await screen.findByRole("button", { name: "Holdings" });
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    expect(await screen.findByText("The history did not load: offline again")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Holdings" }));
+    expect(await screen.findByText("The Conversation was not deleted: gone")).toBeTruthy();
+  });
+
+  it("explains a shared budget refusal and allows sending again at retryAt", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.setSystemTime(Date.parse("2026-12-21T23:59:58Z"));
+    freshConversation({ status: "limit", limitScope: "assistantDay", retryAt: "2026-12-22T00:00:00.000Z" });
+    render(<WalletChat wallet={ada} source="fixtures" provider={undefined} />);
+    await act(async () => undefined);
+    expect(screen.getByRole("alert").textContent).toBe("This site's assistant used its shared budget for today. You can ask again at Tue, 22 Dec 2026 00:00:00 GMT.");
+    fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Again" } });
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => vi.advanceTimersByTime(2_100));
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});

@@ -1,0 +1,47 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { errorMessage } from "../src/errorMessage.js";
+import { isWaiting, limitNotice } from "../src/limitNotice.js";
+import { readSavedWallet, saveWallet } from "../src/savedWallet.js";
+
+describe("limitNotice", () => {
+  it("names the shared budget and when to ask again", () => {
+    expect(limitNotice("assistantDay", "2026-12-22T00:00:00.000Z")).toBe("This site's assistant used its shared budget for today. You can ask again at Tue, 22 Dec 2026 00:00:00 GMT.");
+    expect(limitNotice("organizationMonth", undefined)).toBe("This site used its budget for this month.");
+    expect(limitNotice(undefined, "later")).toBe("This wallet's browser used its budget for today.");
+  });
+
+  it("waits only until retryAt", () => {
+    expect(isWaiting("2026-12-22T00:00:00.000Z", Date.parse("2026-12-21T23:59:59Z"))).toBe(true);
+    expect(isWaiting("2026-12-22T00:00:00.000Z", Date.parse("2026-12-22T00:00:01Z"))).toBe(false);
+    expect(isWaiting(undefined, 0)).toBe(false);
+  });
+});
+
+describe("the saved wallet", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("lives in sessionStorage", () => {
+    saveWallet("demo:0x1");
+    expect(readSavedWallet()).toBe("demo:0x1");
+    saveWallet(undefined);
+    expect(readSavedWallet()).toBeUndefined();
+  });
+
+  it("resets without failing when sessionStorage throws", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    expect(readSavedWallet()).toBeUndefined();
+    expect(() => saveWallet("browser")).not.toThrow();
+  });
+});
+
+describe("errorMessage", () => {
+  it("reads an Error or any value", () => {
+    expect(errorMessage(new Error("refused"))).toBe("refused");
+    expect(errorMessage(4001)).toBe("4001");
+  });
+});

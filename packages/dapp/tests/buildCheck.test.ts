@@ -1,0 +1,47 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { buildProblems, readBuild } from "../scripts/buildCheck.js";
+
+describe("readBuild", () => {
+  it("reads every file of the build, in subdirectories too", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "wisp-dapp-build-"));
+    await mkdir(join(directory, "assets"));
+    await writeFile(join(directory, "index.html"), "<html>");
+    await writeFile(join(directory, "assets", "app.js"), "run()");
+    const files = await readBuild(directory);
+    await rm(directory, { recursive: true });
+    expect(files.map((file) => [file.path.slice(directory.length), file.text]).sort()).toEqual([
+      ["/assets/app.js", "run()"],
+      ["/index.html", "<html>"],
+    ]);
+  });
+});
+
+describe("buildProblems", () => {
+  it("accepts the browser Session Token route and the Conversation routes", () => {
+    expect(buildProblems([{ path: "assets/app.js", text: 'fetch(`${u}/v1/assistants/${a}/browser-session-tokens`); fetch("/v1/assistants/x/conversations")' }])).toEqual([]);
+  });
+
+  it("names an API key, a token route, an Organization route and a bundled config.json", () => {
+    const problems = buildProblems([
+      { path: "a.js", text: 'const k = "wek_0123456789abcdef"' },
+      { path: "b.js", text: 'fetch("/api/session-token")' },
+      { path: "c.js", text: 'fetch(`/v1/assistants/${a}/session-tokens`)' },
+      { path: "d.js", text: 'fetch("/v1/api-keys")' },
+      { path: "e.js", text: 'fetch("/v1/operator/organizations")' },
+      { path: "f.js", text: "process.env.EMBED_API_KEY" },
+      { path: "config.json", text: "{}" },
+    ]);
+    expect(problems).toEqual([
+      "a.js holds an API key",
+      "b.js holds a Session Token route of a backend",
+      "c.js holds the Session Token route that needs an API key",
+      "d.js holds the API key route of an Organization",
+      "e.js holds an operator route",
+      "f.js holds an API key setting",
+      "config.json is in the build; the static host writes it",
+    ]);
+  });
+});

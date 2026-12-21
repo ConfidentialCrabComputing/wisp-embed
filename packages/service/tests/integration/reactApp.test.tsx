@@ -5,7 +5,8 @@ import type { ToolHandler } from "@usewisp/embed-sdk/toolRound";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installFakeMicrophone } from "../../../sdk/tests/helpers/fakeMicrophone.js";
 import type { FakeMicrophone } from "../../../sdk/tests/helpers/fakeMicrophone.js";
-import { call, testDocument } from "../helpers/api.js";
+import type { BrowserKeyStore } from "@usewisp/embed-sdk/browserKeyStore";
+import { call, createTestAssistant, publicDocument, testDocument } from "../helpers/api.js";
 import { ReactApp } from "../helpers/reactApp.js";
 import { modelRequests, startStack, tokenSource } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
@@ -65,6 +66,60 @@ function send(text: string): void {
 const eventually = (check: () => void) => waitFor(check, { timeout: 15_000 });
 const cards = () => [...document.querySelectorAll("li[data-role=tools] span")].map((element) => element.textContent);
 const texts = () => [...document.querySelectorAll("li")].map((element) => element.textContent);
+
+/*
+ * A store whose keys outlive the page, as IndexedDB does: each call is a new
+ * page load, with its own store instance and so its own visit cache.
+ */
+function disk(): () => BrowserKeyStore {
+  const pairs = new Map<string, CryptoKeyPair>();
+  return () => ({
+    read: async (slot) => pairs.get(slot),
+    keepFirst: async (slot, pair) => {
+      const kept = pairs.get(slot) ?? pair;
+      pairs.set(slot, kept);
+      return kept;
+    },
+  });
+}
+
+describe("a React app on a public Assistant, by wallet", () => {
+  it("keeps each wallet's Conversations apart, A then B, and gives A's back after a reload, with no token source and no signature", { timeout: 60_000 }, async () => {
+    const assistant = await createTestAssistant(stack.service.url, stack.key, publicDocument());
+    const load = disk();
+    const page = (scope: string, store: BrowserKeyStore) => (
+      <ReactApp serviceURL={stack.service.url} assistantID={assistant.assistantID} browserKeyScope={scope} browserKeyStore={store} handler={() => ({})} onControls={(next) => {
+          controls = next;
+        }}
+      />
+    );
+    const first = load();
+    const view = render(page("0xaaaa", first));
+    await eventually(() => expect(controls).toBeDefined());
+    act(() => {
+      controls?.startSession();
+    });
+    send("From A");
+    await eventually(() => expect(texts()).toEqual(["From A", "Answer to From A"]));
+    const fromA = controls?.getID();
+    view.rerender(page("0xbbbb", first));
+    expect(texts()).toEqual([]);
+    expect((await controls?.listConversations())?.conversations).toEqual([]);
+    act(() => {
+      controls?.startSession();
+    });
+    send("From B");
+    await eventually(() => expect(texts()).toEqual(["From B", "Answer to From B"]));
+    view.unmount();
+    render(page("0xaaaa", load()));
+    await eventually(() => expect(controls?.getID()).toBe(""));
+    expect((await controls?.listConversations())?.conversations.map((listed) => listed.conversationID)).toEqual([fromA]);
+    act(() => {
+      controls?.startSession({ conversationID: fromA });
+    });
+    await eventually(() => expect(texts()).toEqual(["From A", "Answer to From A"]));
+  });
+});
 
 describe("a React app on the hooks", () => {
   it("sends a message, completes a Client Tool round trip, cancels one by sending a new message, rebuilds its cards from history and dictates into its field", { timeout: 60_000 }, async () => {

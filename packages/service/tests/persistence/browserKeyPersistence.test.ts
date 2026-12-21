@@ -103,6 +103,26 @@ describe("a static site's Browser Key in Chromium", () => {
     expect(await run(await reloaded(back), "list")).toEqual([]);
   });
 
+  it("keeps one history per wallet scope, A then B then A in one page, across a reload and a restart, and stores no scope in the clear", async () => {
+    const directory = await profile();
+    const first = await persistent(directory);
+    const page = await opened(first);
+    const fromA = await run(page, "sendAs", "0xaaaa Hi from A");
+    expect(await run(page, "listAs", "0xbbbb")).toEqual([]);
+    const fromB = await run(page, "sendAs", "0xbbbb Hi from B");
+    expect([await run(page, "listAs", "0xaaaa"), await run(page, "list")]).toEqual([[fromA], []]);
+    await reloaded(page);
+    expect([await run(page, "listAs", "0xaaaa"), await run(page, "listAs", "0xbbbb")]).toEqual([[fromA], [fromB]]);
+    await first.close();
+
+    const back = await opened(await persistent(directory));
+    expect([await run(back, "listAs", "0xbbbb"), await run(back, "listAs", "0xaaaa")]).toEqual([[fromB], [fromA]]);
+    const slots = await run(back, "slots");
+    expect(slots).toHaveLength(3);
+    expect(slots.join()).not.toMatch(/aaaa|bbbb/);
+    expect(await run(back, "storageReports")).toBe(0);
+  });
+
   it("gives two first tabs opened at once the same key, so each finds the other's Conversation", async () => {
     const context = await persistent(await profile());
     const [one, two] = await Promise.all([opened(context), opened(context)]);
@@ -143,5 +163,19 @@ describe("a static site's Browser Key in Chromium", () => {
     expect(await run(page, "storageReports")).toBe(2);
     expect(await run(await reloaded(page), "list")).toEqual([]);
     expect(await run(page, "storageReports")).toBe(1);
+  });
+
+  it("keeps each wallet scope's key for the visit when storage is unavailable, and starts afresh on reload", async () => {
+    const context = await fresh();
+    await context.addInitScript(() => {
+      IDBFactory.prototype.open = () => {
+        throw new DOMException("The storage is blocked", "SecurityError");
+      };
+    });
+    const page = await opened(context);
+    const fromA = await run(page, "sendAs", "0xaaaa Hi from A");
+    expect(await run(page, "listAs", "0xbbbb")).toEqual([]);
+    expect(await run(page, "listAs", "0xaaaa")).toEqual([fromA]);
+    expect(await run(await reloaded(page), "listAs", "0xaaaa")).toEqual([]);
   });
 });

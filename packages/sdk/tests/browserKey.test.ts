@@ -5,6 +5,7 @@ import { fromB64u, toB64u } from "@usewisp/embed-protocol/channelBytes";
 import { tokenExpired } from "@usewisp/embed-protocol/sessionToken";
 import { RequestFailed, createTransport, failureOf, isResponse } from "../src/transport.js";
 import { createBrowserKeyAccess } from "../src/browserKeyAccess.js";
+import type { BrowserKeyStore } from "../src/browserKeyStore.js";
 import { channelError, echo, eventStream, fakeEnclave } from "./helpers/fakeEnclave.js";
 import type { FakeEnclave, TunnelScript } from "./helpers/fakeEnclave.js";
 
@@ -130,6 +131,55 @@ describe("a client without getSessionToken", () => {
     expect(keys).toHaveLength(3);
     expect(keys[0]).toBe(keys[1]);
     expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it("keeps one key per local scope across clients and reloads, apart from another scope and from the default key, and never sends the scope", async () => {
+    const enclave = fakeEnclave();
+    const outer: string[] = [];
+    const recording: typeof fetch = async (input, init) => {
+      outer.push(`${String(input)} ${JSON.stringify(init?.headers ?? {})}`);
+      return enclave.fetch(input, init);
+    };
+    const pairs = new Map<string, CryptoKeyPair>();
+    const page = (): BrowserKeyStore => ({
+      read: async (slot) => pairs.get(slot),
+      keepFirst: async (slot, pair) => {
+        const kept = pairs.get(slot) ?? pair;
+        pairs.set(slot, kept);
+        return kept;
+      },
+    });
+    const scopes = ["0xaaaa", "0xbbbb", undefined, "0xaaaa"];
+    const keys: (string | undefined)[] = [];
+    for (const scope of scopes) {
+      const store = page();
+      for (let client = 0; client < 2; client += 1) {
+        enclave.tunnels.push(minted());
+        const transport = createTransport({ serviceURL, assistantID, verification: "off", fetch: recording, browserKeyStore: store, browserKeyScope: scope });
+        closers.push(transport.close);
+        await transport.send("/v1/items", { method: "GET" });
+        keys.push(await proven(enclave, enclave.opened.length - 2, "sessionToken"));
+      }
+    }
+    expect(keys[0]).toBe(keys[1]);
+    expect(keys[6]).toBe(keys[0]);
+    expect(new Set([keys[0], keys[2], keys[4]]).size).toBe(3);
+    expect(new Set(keys.slice(2, 4)).size).toBe(1);
+    expect(new Set(keys.slice(4, 6)).size).toBe(1);
+    const slots = [...pairs.keys()];
+    expect(slots).toHaveLength(3);
+    expect(slots).toContain(`${serviceURL} ${assistantID}`);
+    expect(slots).toContain(`${serviceURL} ${assistantID} scope UuTY3G6Smt7qmbIn8ZA8Zi1wlFEt2QApyjUyfnEyCiY`);
+    const sent = JSON.stringify([outer, enclave.opened]);
+    for (const text of [...slots, ...outer, sent]) {
+      expect(text).not.toMatch(/aaaa|bbbb/);
+    }
+  });
+
+  it("refuses a local scope with getSessionToken, and an empty one", () => {
+    const getSessionToken = async () => ({ token: "wst_test", expiresIn: 900 });
+    expect(() => createTransport({ serviceURL, assistantID, verification: "off", getSessionToken, browserKeyScope: "0xaaaa" })).toThrow(TypeError);
+    expect(() => createTransport({ serviceURL, assistantID, verification: "off", browserKeyScope: "" })).toThrow(RangeError);
   });
 
   it("answers a mint the channel could not carry as the request's own channel failure, which the status feed sees", async () => {

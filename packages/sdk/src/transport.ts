@@ -19,6 +19,7 @@ export interface TransportOptions {
   assistantID?: string;
   getSessionToken?: GetSessionToken;
   browserKeyStore?: BrowserKeyStore;
+  browserKeyScope?: string;
   onBrowserKeyStorageUnavailable?: () => void;
   verification?: "off";
   fetch?: typeof fetch;
@@ -155,10 +156,16 @@ export function createTransport(options: TransportOptions): Transport & { close:
   const closing = new AbortController();
   let keeper: TokenKeeper;
   let bindRequest: ChannelRequest["bind"];
+  if (options.getSessionToken && options.browserKeyScope !== undefined) {
+    throw new TypeError("browserKeyScope selects a Browser Key, which a client with getSessionToken does not use");
+  }
+  if (options.browserKeyScope === "") {
+    throw new RangeError("browserKeyScope cannot be empty");
+  }
   if (options.getSessionToken) {
     keeper = createTokenKeeper(options.getSessionToken);
   } else if (options.assistantID !== undefined) {
-    const browserKey = createBrowserKeyAccess(options.serviceURL, options.assistantID, options.browserKeyStore, options.onBrowserKeyStorageUnavailable);
+    const browserKey = createBrowserKeyAccess(options.serviceURL, options.assistantID, options.browserKeyStore, options.onBrowserKeyStorageUnavailable, options.browserKeyScope);
     keeper = createTokenKeeper(untilRetry(() => mintBrowserToken(channel, browserKey, cleanupClosing.signal)), "whenUsed");
     bindRequest = browserKey.bind("request");
   } else {

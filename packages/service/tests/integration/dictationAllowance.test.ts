@@ -83,7 +83,7 @@ describe("the daily allowance of dictation seconds", () => {
     stack.fake.set({ transcriber: () => ({ status: 429, body: { code: "busy" }, headers: { "retry-after": "3" } }) });
     expect(await post(threeSeconds, token)).toMatchObject({ status: 503, body: { error: "busy" } });
     expect(await used()).toEqual([0, 4]);
-    stack.fake.set({ transcriber: () => ({ status: 500, body: { error: "boom" } }) });
+    stack.fake.set({ transcriber: () => ({ status: 403, body: { error: "quota_exceeded" } }) });
     expect(await post(threeSeconds, token)).toMatchObject({ status: 502, body: { error: "dictationUnavailable" } });
     expect(await used()).toEqual([0, 0, 4]);
     stack.fake.set({ transcriber: () => ({ status: 200, body: { unreadable: true } }) });

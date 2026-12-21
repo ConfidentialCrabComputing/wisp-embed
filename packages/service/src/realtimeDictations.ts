@@ -272,6 +272,9 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       entry.origins = assistant.document.allowedOrigins;
       entry.assistantUpdatedAt = assistant.updatedAt;
       entry.dictationSecondsPerDay = assistant.document.limits.dictationSecondsPerDay;
+      if (entry.state === "ended") {
+        entry.refusal = undefined;
+      }
       eventsOf(entry)?.closeOutside(entry.origins);
     }
     const suspended = assistant?.document.access === "noBackend" && assistant.document.publicAccess !== true;

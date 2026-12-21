@@ -208,6 +208,29 @@ describe("a realtime dictation under the daily allowance", () => {
     expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 0 }]);
   });
 
+  it("counts the audio reserved before a limit was set but forwarded after it", async () => {
+    const state = journal();
+    const limit: { value: number | undefined } = { value: undefined };
+    const { ledger } = allowance(state, limit);
+    await ledger.reserve(3_000);
+    ledger.forwarded(1_000);
+    limit.value = 10;
+    expect(await ledger.reserve(3_000)).toEqual({ throughMs: 3_000 });
+    expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 2 }]);
+  });
+
+  it("keeps the seconds forwarded under a limit when the limit is removed and the dictation fails before forwarding more", async () => {
+    const state = journal();
+    const limit: { value: number | undefined } = { value: 10 };
+    const { ledger } = allowance(state, limit);
+    await ledger.reserve(2_000);
+    ledger.forwarded(2_000);
+    limit.value = undefined;
+    await ledger.reserve(3_000);
+    await ledger.close(2_000);
+    expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 2 }]);
+  });
+
   it("waits for a write it gave up on to end before it settles, so a late commit is given back", async () => {
     const state = journal();
     const base = connections(state);
@@ -242,6 +265,7 @@ describe("a realtime dictation under the daily allowance", () => {
     const limit: { value: number | undefined } = { value: undefined };
     const { ledger, reserved } = allowance(state, limit);
     expect(await ledger.reserve(1_000)).toEqual({ throughMs: 1_000 });
+    ledger.forwarded(1_000);
     limit.value = 2;
     expect(await ledger.reserve(4_000)).toEqual({ throughMs: 3_000, retryAt: "2026-12-21T00:00:00.000Z" });
     limit.value = 1;

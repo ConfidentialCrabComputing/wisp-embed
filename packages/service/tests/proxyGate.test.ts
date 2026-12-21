@@ -93,8 +93,10 @@ describe("the attestation gate before each proxy POST", () => {
     const signal = AbortSignal.timeout(10_000);
     expect(await transcribe(proxy(refuseWhen(() => true)), settings, clip, signal, undefined)).toEqual({ kind: "unbilled" });
     expect(fake.transcriptions).toHaveLength(0);
-    fake.set({ transcriber: () => ({ status: 500, body: { error: "boom" } }) });
+    fake.set({ transcriber: () => ({ status: 403, body: { error: "quota_exceeded" } }) });
     expect(await transcribe(proxy(() => undefined), settings, clip, signal, undefined)).toEqual({ kind: "unbilled" });
+    fake.set({ transcriber: () => ({ status: 504, body: { error: "upstream_timeout" } }) });
+    expect(await transcribe(proxy(() => undefined), settings, clip, signal, undefined)).toEqual({ kind: "unavailable" });
     fake.set({ transcriber: () => ({ status: 200, body: { unreadable: true } }) });
     expect(await transcribe(proxy(() => undefined), settings, clip, signal, undefined)).toEqual({ kind: "unavailable" });
   });

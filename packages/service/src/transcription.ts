@@ -74,7 +74,10 @@ function refusal(response: Response, text: string, arrivedAt: number): Transcrip
   if ([400, 413, 415, 422].includes(response.status) && code !== "invalid_request") {
     return { kind: "invalidClip" };
   }
-  return unbilled;
+  if (response.status >= 400 && response.status < 500) {
+    return unbilled;
+  }
+  return unavailable;
 }
 
 /*
@@ -88,26 +91,25 @@ function refusal(response: Response, text: string, arrivedAt: number): Transcrip
  * keeps its billed seconds for the ledger. Busy carries its retry time in
  * whole seconds, and billed seconds over the clip limit withhold the text.
  * Unbilled means that the clip was not sent, as wisp-proxy was not attested,
- * or that wisp-proxy answered an error, which bills nothing; unavailable
- * means that the provider may have billed it.
+ * or that wisp-proxy refused it with a 4xx answer, which bills nothing;
+ * unavailable means that the provider may have billed it.
  */
 export async function transcribe(proxy: ProxySettings, settings: TranscriptionSettings, clip: { mediaType: ClipMediaType; bytes: Uint8Array<ArrayBuffer> }, signal: AbortSignal, clerkOrganizationID: string | undefined): Promise<Transcription> {
-  try {
-    proxy.assertProxyAttested();
-  } catch {
-    return unbilled;
-  }
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(settings.timeoutMs)]);
   const aborted = untilAborted(deadline);
   aborted.catch(() => undefined);
+  const form = new FormData();
+  form.append("model", settings.modelID);
+  form.append("file", new Blob([clip.bytes], { type: clip.mediaType }), `clip.${clip.mediaType.slice("audio/".length)}`);
+  let sending: Promise<Response>;
   try {
-    const form = new FormData();
-    form.append("model", settings.modelID);
-    form.append("file", new Blob([clip.bytes], { type: clip.mediaType }), `clip.${clip.mediaType.slice("audio/".length)}`);
-    const response = await Promise.race([
-      proxyFetch(proxy, "/v1/audio/transcriptions", { method: "POST", headers: { "x-wisp-proxy-auth": proxy.authorization, ...organizationHeader(clerkOrganizationID) }, body: form, redirect: "manual", signal: deadline }),
-      aborted,
-    ]);
+    sending = proxyFetch(proxy, "/v1/audio/transcriptions", { method: "POST", headers: { "x-wisp-proxy-auth": proxy.authorization, ...organizationHeader(clerkOrganizationID) }, body: form, redirect: "manual", signal: deadline });
+  } catch {
+    return unbilled;
+  }
+  sending.catch(() => undefined);
+  try {
+    const response = await Promise.race([sending, aborted]);
     const arrivedAt = Date.now();
     const text = await Promise.race([bodyText(response), aborted]);
     if (!response.ok) {

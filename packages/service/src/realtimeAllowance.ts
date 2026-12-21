@@ -50,6 +50,8 @@ export function withAllowance(inner: DictationLedger, options: AllowanceOptions)
   const segments: Segment[] = [];
   let reservedMs = 0;
   let freeMs = 0;
+  let forwardedSoFarMs = 0;
+  let limited = false;
   let uncertain = false;
   let closed = false;
   let reserving: Promise<unknown> = Promise.resolve();
@@ -87,8 +89,12 @@ export function withAllowance(inner: DictationLedger, options: AllowanceOptions)
     if (limit === undefined) {
       await inner.reserve(throughMs);
       reservedMs = Math.max(reservedMs, throughMs);
-      freeMs = Math.max(0, reservedMs - (heldOutside("") * 1000));
+      limited = false;
       return { throughMs };
+    }
+    if (!limited) {
+      freeMs = Math.max(0, forwardedSoFarMs - (heldOutside("") * 1000));
+      limited = true;
     }
     const wantedSeconds = Math.ceil(Math.max(0, throughMs - freeMs) / 1000);
     const grant = await take((day) => Math.max(0, wantedSeconds - heldOutside(day)), limit);
@@ -142,5 +148,10 @@ export function withAllowance(inner: DictationLedger, options: AllowanceOptions)
     }
   };
 
-  return { reserve, forwarded: (forwardedMs) => inner.forwarded(forwardedMs), close };
+  const forwarded = (forwardedMs: number) => {
+    forwardedSoFarMs = forwardedMs;
+    inner.forwarded(forwardedMs);
+  };
+
+  return { reserve, forwarded, close };
 }

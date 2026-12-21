@@ -44,7 +44,9 @@ export interface CatalogueModel {
 export interface Catalogue {
   readonly models: CatalogueModel[];
   readonly defaultModel: CatalogueModel | undefined;
+  readonly defaultModelID: string;
   find: (modelID: string) => CatalogueModel | undefined;
+  unlisted: (modelID: string) => CatalogueModel;
 }
 
 export interface LiveCatalogue extends Catalogue {
@@ -143,17 +145,29 @@ function sameModelIDs(first: CatalogueModel[], second: CatalogueModel[]): boolea
   return first.length === second.length && first.every((model, index) => model.modelID === second[index]?.modelID);
 }
 
-export function createCatalogue(initial: CatalogueModel[] = []): LiveCatalogue {
+/*
+ * Holds the catalogue that the last good read of wisp-proxy's model list
+ * gave, empty before the first one. The default model ID is the catalogue's
+ * default, else the policy's. unlisted() stands for a model that the
+ * catalogue does not hold: it has no provider, so a Turn on it fails
+ * modelUnavailable without a model call.
+ */
+export function createCatalogue(policy: CataloguePolicy, initial: CatalogueModel[] = []): LiveCatalogue {
   let models = initial;
   let byID = new Map(models.map((model) => [model.modelID, model]));
+  const defaultModel = () => models.find((model) => model.default);
   return {
     get models() {
       return models;
     },
     get defaultModel() {
-      return models.find((model) => model.default);
+      return defaultModel();
+    },
+    get defaultModelID() {
+      return defaultModel()?.modelID ?? policy.defaultModelID;
     },
     find: (modelID) => byID.get(modelID),
+    unlisted: (modelID) => ({ modelID, label: modelDisplayName(modelID), default: false, images: false, contextTokens: Number.MAX_SAFE_INTEGER, outputTokens: policy.outputTokens, providers: [] }),
     replace: (next) => {
       const changed = !sameModelIDs(models, next);
       models = next;

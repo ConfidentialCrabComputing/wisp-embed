@@ -261,7 +261,7 @@ export function registerTurnRoute(
       model = catalogue.defaultModel;
     }
     if (!model) {
-      return http.fail(context, 503, "proxyUnavailable");
+      model = catalogue.unlisted(document.model);
     }
     const checked = checkedImages(request.message?.images ?? [], document.limits, model.images);
     if ("issues" in checked) {

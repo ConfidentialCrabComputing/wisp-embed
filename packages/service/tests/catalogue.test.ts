@@ -86,9 +86,10 @@ describe("the model catalogue", () => {
     expect(() => catalogueModelsFrom(proxyModelsWith((model) => ({ ...model, providers: [] })), policy)).toThrow("The proxy lists no usable model");
   });
 
-  it("starts empty and tells whether a replacement changes the listed model IDs", () => {
-    const catalogue = createCatalogue();
-    expect([catalogue.models, catalogue.defaultModel, catalogue.find("fake-model")]).toEqual([[], undefined, undefined]);
+  it("starts empty with the policy's default model ID, stands in for an unlisted model, and tells whether a replacement changes the listed model IDs", () => {
+    const catalogue = createCatalogue(policy);
+    expect([catalogue.models, catalogue.defaultModel, catalogue.defaultModelID, catalogue.find("fake-model")]).toEqual([[], undefined, "fake-model", undefined]);
+    expect(catalogue.unlisted("qwen4-35b-a3b")).toMatchObject({ modelID: "qwen4-35b-a3b", label: "QWEN4 35B A3B", images: false, outputTokens: 4096, providers: [] });
     const models = catalogueModelsFrom(fixtureProxyModels(), policy);
     expect(catalogue.replace(models)).toBe(true);
     expect(catalogue.find("fake-model")?.label).toBe("Fake Model");

@@ -63,7 +63,7 @@ export interface RunningService {
  * opens and the catalogue holds a model.
  */
 export async function startService(config: ServiceConfig, log: ServiceLogSink = stderrSink, options: { quoteSource?: QuoteSource; onInnerRequest?: (request: Request) => void; readDocument?: DocumentReader } = {}): Promise<RunningService> {
-  const catalogue = createCatalogue();
+  const catalogue = createCatalogue(config.cataloguePolicy);
   const rootKey = await resolveRootKey(config.rootKey);
   const keyring = createKeyring(rootKey);
   const pool = createPool(config.databaseURL, requestPoolOptions);

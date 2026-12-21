@@ -19,5 +19,5 @@ export function proxyModelsWith(change: (model: Record<string, unknown>) => Reco
 }
 
 export function fixtureCatalogue(policy: CataloguePolicy = fixtureCataloguePolicy, models: ProxyModels = fixtureProxyModels()): LiveCatalogue {
-  return createCatalogue(catalogueModelsFrom(models, policy));
+  return createCatalogue(policy, catalogueModelsFrom(models, policy));
 }

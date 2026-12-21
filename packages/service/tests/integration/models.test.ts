@@ -74,13 +74,18 @@ describe("the model catalogue at startup", () => {
     expect(fake.modelListReads.map((request) => [request.authValid, request.headers["x-wisp-proxy-auth"]])).toEqual([[true, `Bearer ${serviceCredential}`]]);
   });
 
-  it("starts with an empty catalogue when the proxy lists no usable model, then lists nothing and refuses an Assistant without a model", async () => {
+  it("keeps Assistants manageable with an empty catalogue, and fails their Turns modelUnavailable without a model call", async () => {
     const service = await startOn({ models: { object: "list", data: [] }, defaultModelID: "fake-model" });
     const { key } = (await createTestOrganization(service.url)).apiKey;
     expect((await call(service.url, "GET", "/v1/models", { key })).body).toEqual({ models: [] });
     const { model: _model, ...withoutModel } = testDocument();
-    const refused = await call(service.url, "POST", "/v1/assistants", { key, body: withoutModel });
-    expect([refused.status, refused.body]).toEqual([400, { error: "invalidRequest", issues: [{ path: "model", message: "The model catalogue is not available yet" }] }]);
+    expect((await createTestAssistant(service.url, key, withoutModel)).document.model).toBe("fake-model");
+    const { assistantID } = await createTestAssistant(service.url, key, testDocument({ model: "not-listed-yet" }));
+    const opened = await createConversationFor(service.url, key, assistantID);
+    expect(await opened.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    opened.client.close();
+    expect(pinnedModels()).toEqual([]);
+    expect((await read(service, key, assistantID)).document.model).toBe("not-listed-yet");
   });
 
   it("leaves an Assistant on its model when the default changes", async () => {

@@ -23,7 +23,7 @@ afterEach(async () => {
 });
 
 function start(options: { attested?: () => boolean; credential?: string } = {}) {
-  const catalogue = createCatalogue();
+  const catalogue = createCatalogue(fixtureCataloguePolicy);
   const logs: LogRecord[] = [];
   let changes = 0;
   const attested = options.attested ?? (() => true);

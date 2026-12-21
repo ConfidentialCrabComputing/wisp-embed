@@ -244,7 +244,7 @@ async function main(): Promise<void> {
     cacheKeySecret: randomBytes(32),
   };
   const listed = await fetch(`${proxy.proxyURL}/v1/models`, { headers: { "x-wisp-proxy-auth": proxy.authorization } });
-  const catalogue = createCatalogue(catalogueModelsFrom(await listed.json(), productionCataloguePolicy));
+  const catalogue = createCatalogue(productionCataloguePolicy, catalogueModelsFrom(await listed.json(), productionCataloguePolicy));
   const model = catalogue.find(values.model);
   if (!model) {
     throw new Error(`${values.model} is not in the catalogue`);

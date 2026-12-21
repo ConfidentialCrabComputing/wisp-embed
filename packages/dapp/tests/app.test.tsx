@@ -115,7 +115,7 @@ describe("App with a browser wallet", () => {
 
   it("connects with read methods, follows account and chain changes and drops the wallet on an empty account list", async () => {
     const { provider, listeners, methods } = walletProvider({ eth_requestAccounts: [browserAddress], eth_chainId: "0x2105" });
-    render(<App config={walletConfig} provider={provider} />);
+    const view = render(<App config={walletConfig} provider={provider} />);
     fireEvent.click(screen.getByRole("button", { name: "Browser wallet" }));
     await waitFor(() => expect(scope()).toBe("eip155:8453:0xbeef000000000000000000000000000000000007"));
     expect(methods).toEqual(["eth_requestAccounts", "eth_chainId"]);
@@ -129,7 +129,29 @@ describe("App with a browser wallet", () => {
     await waitFor(() => expect(scope()).toBeDefined());
     act(() => listeners.get("accountsChanged")?.([]));
     expect(scope()).toBeUndefined();
+    view.unmount();
     expect(listeners.size).toBe(0);
+  });
+
+  it("applies a chain change that the wallet sends while the page still reads it", async () => {
+    let answerChain: (value: unknown) => void = () => undefined;
+    const listeners = new Map<string, (value: unknown) => void>();
+    const provider: WalletProvider = {
+      request: async ({ method }) => {
+        if (method === "eth_chainId") {
+          return new Promise((resolve) => (answerChain = resolve));
+        }
+        return [browserAddress];
+      },
+      on: (event, listener) => listeners.set(event, listener),
+      removeListener: (event) => listeners.delete(event),
+    };
+    render(<App config={walletConfig} provider={provider} />);
+    fireEvent.click(screen.getByRole("button", { name: "Browser wallet" }));
+    await waitFor(() => expect(listeners.size).toBe(2));
+    act(() => listeners.get("chainChanged")?.("0xa"));
+    await act(async () => answerChain("0x1"));
+    expect(scope()).toBe("eip155:10:0xbeef000000000000000000000000000000000007");
   });
 
   it("reconnects after a reload without a prompt and says when the wallet refuses", async () => {

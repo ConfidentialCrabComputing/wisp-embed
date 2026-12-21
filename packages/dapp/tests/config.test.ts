@@ -13,6 +13,7 @@ describe("parseConfig", () => {
   it("refuses a value that is not an object, a missing or plain-http service URL and a bad Assistant ID", () => {
     expect(() => parseConfig(null, page)).toThrow("JSON object");
     expect(() => parseConfig({ assistantID }, page)).toThrow("serviceURL");
+    expect(() => parseConfig({ serviceURL: "embed.example.com", assistantID }, page)).toThrow("absolute URL");
     expect(() => parseConfig({ serviceURL: "http://embed.example", assistantID }, page)).toThrow("https");
     expect(() => parseConfig({ serviceURL: "https://embed.example", assistantID: "x" }, page)).toThrow("assistantID");
     expect(() => parseConfig({ serviceURL: "https://embed.example", assistantID, portfolio: "chain" }, page)).toThrow("portfolio");

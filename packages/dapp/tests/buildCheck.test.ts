@@ -33,6 +33,8 @@ describe("buildProblems", () => {
       { path: "d.js", text: 'fetch("/v1/api-keys")' },
       { path: "e.js", text: 'fetch("/v1/operator/organizations")' },
       { path: "f.js", text: "process.env.EMBED_API_KEY" },
+      { path: "g.js", text: 'fetch("/v1/organization"); fetch("/v1/usage-groups/limit")' },
+      { path: "h.js", text: 'fetch(`/v1/assistants/${a}/public-access`)' },
       { path: "config.json", text: "{}" },
     ]);
     expect(problems).toEqual([
@@ -42,6 +44,8 @@ describe("buildProblems", () => {
       "d.js holds the API key route of an Organization",
       "e.js holds an operator route",
       "f.js holds an API key setting",
+      "g.js holds an Organization route",
+      "h.js holds an Organization route",
       "config.json is in the build; the static host writes it",
     ]);
   });

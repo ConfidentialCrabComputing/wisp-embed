@@ -60,7 +60,7 @@ With `"wallet"`, the page reads only the native balance, with `eth_getBalance`. 
 
 ## History
 
-The sidebar lists the Conversations of the connected wallet, the most recent first, 20 at a time with "Load more". A Conversation opens again after a reload. "Delete" removes it from the service.
+The sidebar lists the Conversations of the connected wallet, the most recent first, 20 at a time with "Load more". After a reload, the End User opens a Conversation again from the sidebar. "Delete" removes it from the service.
 
 ## Budget refusals
 

@@ -44,7 +44,12 @@ afterAll(async () => {
   await browser?.close();
   await stack?.close();
   await host?.close();
-  await rm(dist, { recursive: true, force: true });
+  if (dist) {
+    await rm(dist, { recursive: true, force: true });
+  }
+  if (!host || !stack) {
+    return;
+  }
   const allowed = new Set([host.origin, stack.service.url]);
   expect(pageRequests.filter((url) => url.startsWith("http") && !allowed.has(new URL(url).origin))).toEqual([]);
   expect(host.requests.filter((path) => path.startsWith("/api/"))).toEqual([]);

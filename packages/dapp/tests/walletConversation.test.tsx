@@ -101,6 +101,38 @@ describe("WalletConversation", () => {
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
   });
 
+  it("asks for one more page at a time", async () => {
+    const conversation = freshConversation();
+    let answerMore: (page: unknown) => void = () => undefined;
+    conversation.listConversations
+      .mockResolvedValueOnce({ conversations: [summary("c1", "First")], nextCursor: "n1" })
+      .mockReturnValueOnce(new Promise((resolve) => (answerMore = resolve)));
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
+    const button = await screen.findByRole("button", { name: "Load more" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(conversation.listConversations).toHaveBeenCalledTimes(2);
+    await act(async () => answerMore({ conversations: [summary("c2", "Second")] }));
+    expect(screen.getAllByRole("button", { name: "Second" })).toHaveLength(1);
+  });
+
+  it("sends no question of spaces and keeps what was typed during a failed Turn", async () => {
+    const conversation = freshConversation();
+    let failTurn: (error: Error) => void = () => undefined;
+    conversation.sendUserMessage.mockReturnValueOnce(new Promise((_, reject) => (failTurn = reject)));
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
+    const input = screen.getByLabelText("Your question") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "   " } });
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    expect(conversation.sendUserMessage).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "A" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.change(input, { target: { value: "B" } });
+    await act(async () => failTurn(new Error("closed")));
+    expect(input.value).toBe("B");
+  });
+
   it("starts a Conversation on the first message and lists it after the answer", async () => {
     const conversation = freshConversation();
     conversation.listConversations.mockResolvedValueOnce({ conversations: [] }).mockResolvedValueOnce({ conversations: [summary("c-new", "Holdings")] });

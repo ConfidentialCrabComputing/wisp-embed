@@ -44,5 +44,7 @@ describe("errorMessage", () => {
   it("reads an Error or any value", () => {
     expect(errorMessage(new Error("refused"))).toBe("refused");
     expect(errorMessage(4001)).toBe("4001");
+    expect(errorMessage({ code: 4001, message: "User rejected the request." })).toBe("User rejected the request.");
+    expect(errorMessage({ code: 4001 })).toBe("[object Object]");
   });
 });

@@ -33,6 +33,7 @@ export function App({ config, provider }: AppProps) {
   const [lostScope, setLostScope] = useState<string>();
   const [problem, setProblem] = useState("");
   const choices = useRef(0);
+  const seen = useRef<Partial<Pick<Wallet, "address" | "chainID">>>({});
 
   const choose = (next: Wallet | undefined) => {
     choices.current += 1;
@@ -41,7 +42,7 @@ export function App({ config, provider }: AppProps) {
   };
 
   const update = (change: Pick<Wallet, "address"> | Pick<Wallet, "chainID">) => {
-    choices.current += 1;
+    seen.current = { ...seen.current, ...change };
     setWallet((current) => {
       if (!current) {
         return current;
@@ -58,10 +59,11 @@ export function App({ config, provider }: AppProps) {
     setProblem("");
     choices.current += 1;
     const started = choices.current;
+    seen.current = {};
     readBrowserWallet(provider, method)
       .then((next) => {
         if (next && started === choices.current) {
-          choose(next);
+          choose({ ...next, ...seen.current });
         }
       })
       .catch((error: unknown) => {
@@ -78,7 +80,7 @@ export function App({ config, provider }: AppProps) {
   }, []);
 
   useEffect(() => {
-    if (!provider || wallet?.kind !== "browser") {
+    if (!provider || config.portfolio !== "wallet") {
       return;
     }
     return watchBrowserWallet(
@@ -98,7 +100,7 @@ export function App({ config, provider }: AppProps) {
         update({ chainID });
       },
     );
-  }, [provider, wallet?.kind]);
+  }, [provider, config.portfolio]);
 
   return (
     <main>

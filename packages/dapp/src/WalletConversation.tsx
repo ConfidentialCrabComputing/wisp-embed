@@ -64,6 +64,7 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
   const [problem, setProblem] = useState("");
   const [clock, setClock] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [paging, setPaging] = useState(false);
   const generation = useRef(0);
 
   useConversationClientTool(portfolioTool.name, () => readPortfolio(source, wallet, provider));
@@ -105,7 +106,8 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
 
   const more = () => {
     setProblem("");
-    void load(nextCursor);
+    setPaging(true);
+    void load(nextCursor).finally(() => setPaging(false));
   };
 
   useEffect(() => {
@@ -123,6 +125,9 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
+    if (draft.trim().length === 0) {
+      return;
+    }
     if (!conversation.getID()) {
       conversation.startSession();
     }
@@ -130,7 +135,7 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
     setDraft("");
     setProblem("");
     await conversation.sendUserMessage(text).catch((error: unknown) => {
-      setDraft(text);
+      setDraft((typed) => typed || text);
       setProblem(`The message was not sent: ${errorMessage(error)}`);
     });
     await refresh();
@@ -163,7 +168,7 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
         </ul>
         {listed.length === 0 && <p className="empty">No Conversation yet for this wallet.</p>}
         {nextCursor && (
-          <button type="button" disabled={refreshing} onClick={more}>
+          <button type="button" disabled={refreshing || paging} onClick={more}>
             Load more
           </button>
         )}
@@ -198,7 +203,7 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
         )}
         <form onSubmit={(event) => void send(event)}>
           <input aria-label="Your question" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="What does this wallet hold?" />
-          <button type="submit" disabled={isReplying || draft.length === 0 || isWaiting(retryAt, Date.now())}>
+          <button type="submit" disabled={isReplying || draft.trim().length === 0 || isWaiting(retryAt, Date.now())}>
             Send
           </button>
         </form>

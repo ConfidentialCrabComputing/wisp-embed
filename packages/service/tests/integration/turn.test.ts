@@ -228,7 +228,7 @@ describe("a Turn from the SDK through the service to the model", () => {
   it("fails Turns modelUnavailable when the proxy refuses the service credential", async () => {
     stack = await startStack({ proxyServiceCredential: "wrong-service-credential-000000000000" });
     expect((await send("one")).outcome).toEqual({ status: "failed", reason: "modelUnavailable" });
-    expect(modelRequests(stack.fake).map((request) => request.authValid)).toEqual([false]);
+    expect([stack.fake.modelListReads.map((request) => request.authValid), modelRequests(stack.fake)]).toEqual([[false], []]);
   });
 
   it("finishes and stores the Turn when the browser goes away", async () => {

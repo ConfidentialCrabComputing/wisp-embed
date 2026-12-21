@@ -8,7 +8,8 @@ import type { AddressInfo } from "node:net";
 import { verifierPurpose } from "./apiKeys.js";
 import { createApp } from "./app.js";
 import { reconcileWithdrawnModels } from "./assistants.js";
-import { loadCatalogue } from "./catalogue.js";
+import { createCatalogue } from "./catalogue.js";
+import { catalogueIntervalMs, catalogueRetryMs, startCatalogueRefresh } from "./catalogueRefresh.js";
 import type { ServiceConfig } from "./config.js";
 import { createPool, requestPoolOptions } from "./database.js";
 import { createChannelRoutes } from "./channelRoutes.js";
@@ -56,12 +57,13 @@ export interface RunningService {
  * nothing and every log record is the channel's own, the retention sweep's,
  * the proxy attestation's or the realtime ledger corrections'.
  * Tests pass their own quote source; everywhere else dstack produces quotes.
- * The first check of wisp-proxy's attestation is awaited, within its
- * timeout, before listening; the service listens whatever its outcome, and
- * model calls fail until the gate opens.
+ * The first check of wisp-proxy's attestation, then the first read of its
+ * model list, are awaited, within their timeouts, before listening; the
+ * service listens whatever their outcome, and model calls fail until the gate
+ * opens and the catalogue holds a model.
  */
 export async function startService(config: ServiceConfig, log: ServiceLogSink = stderrSink, options: { quoteSource?: QuoteSource; onInnerRequest?: (request: Request) => void; readDocument?: DocumentReader } = {}): Promise<RunningService> {
-  const catalogue = loadCatalogue(config.modelCataloguePath);
+  const catalogue = createCatalogue(config.cataloguePolicy);
   const rootKey = await resolveRootKey(config.rootKey);
   const keyring = createKeyring(rootKey);
   const pool = createPool(config.databaseURL, requestPoolOptions);
@@ -73,10 +75,9 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
   }
   try {
     await migrate(config.databaseURL);
-    await reconcileWithdrawnModels(pool, keyring, catalogue);
   } catch {
     await pool.end();
-    throw new Error("The database could not be migrated and reconciled with the model catalogue");
+    throw new Error("The database could not be migrated");
   }
   const proxyAttestation = startProxyAttestationUnlessOff(config, log);
   await proxyAttestation.firstCycle;
@@ -86,6 +87,8 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
   const knowledgeIndexer = startKnowledgeIndexer(indexerPool, keyring, isolatedProcessor(config.embeddingModelDirectory), log);
   const knowledgeRetriever = createKnowledgeRetriever(createKnowledgeCache(knowledgePool, keyring, embedder.model, config.knowledgeCacheBytes), embedder, config.knowledgeMinScore);
   const proxy = { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, authorization: `Bearer ${config.proxyServiceCredential}`, cacheKeySecret: deriveKey(rootKey, cacheKeyPurpose), assertProxyAttested: proxyAttestation.assertProxyAttested };
+  const catalogueRefresh = startCatalogueRefresh(catalogue, { proxy, policy: config.cataloguePolicy, intervalMs: catalogueIntervalMs, retryMs: catalogueRetryMs, onChange: () => reconcileWithdrawnModels(pool, keyring, catalogue) }, log);
+  await catalogueRefresh.firstRead;
   const ledgerConnections = createLedgerConnections(config.databaseURL, ledgerPoolSize);
   const startLimits = createStartLimits(defaultStartRates);
   const realtime = createRealtimeDictations({
@@ -127,6 +130,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
       server.once("error", reject);
     });
   } catch {
+    catalogueRefresh.stop();
     proxyAttestation.stop();
     await realtime.close();
     await ledgerConnections.close();
@@ -144,6 +148,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     documentReaders,
     close: async () => {
       await realtime.close();
+      catalogueRefresh.stop();
       proxyAttestation.stop();
       const sweepsStopped = sweeps.stop();
       await new Promise<void>((resolve) => {

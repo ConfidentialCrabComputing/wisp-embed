@@ -1,0 +1,30 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "fake-model",
+      "object": "model",
+      "created": 0,
+      "owned_by": "wisp",
+      "tiers": ["thinking"],
+      "capabilities": ["text", "images"],
+      "reasoning": true,
+      "context_length": 131072,
+      "providers": [
+        { "id": "fake-a", "inputCostPerMillion": 0.2, "outputCostPerMillion": 1 },
+        { "id": "fake-b", "inputCostPerMillion": 0.1, "cachedInputCostPerMillion": 0.05, "outputCostPerMillion": 2 }
+      ]
+    },
+    {
+      "id": "fake-other",
+      "object": "model",
+      "created": 0,
+      "owned_by": "wisp",
+      "tiers": ["thinking"],
+      "capabilities": ["text"],
+      "reasoning": false,
+      "context_length": 131072,
+      "providers": [{ "id": "fake-a", "inputCostPerMillion": 0.5, "cachedInputCostPerMillion": 0.25, "outputCostPerMillion": 3 }]
+    }
+  ]
+}

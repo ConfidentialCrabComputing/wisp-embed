@@ -1,0 +1,16 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "scripted-demo",
+      "object": "model",
+      "created": 0,
+      "owned_by": "wisp",
+      "tiers": ["thinking"],
+      "capabilities": ["text", "images"],
+      "reasoning": false,
+      "context_length": 131072,
+      "providers": [{ "id": "local-demo", "inputCostPerMillion": 0.2, "outputCostPerMillion": 1 }]
+    }
+  ]
+}

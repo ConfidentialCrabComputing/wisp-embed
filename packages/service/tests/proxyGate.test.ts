@@ -1,16 +1,15 @@
 import { randomBytes } from "node:crypto";
-import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { loadCatalogue } from "../src/catalogue.js";
 import type { CatalogueModel } from "../src/catalogue.js";
 import { streamModel } from "../src/modelStream.js";
 import type { ProxySettings } from "../src/modelStream.js";
 import { TurnFailure } from "../src/turnFailure.js";
 import { createMeter } from "../src/usageMeter.js";
+import { fixtureCatalogue } from "./helpers/catalogueFixture.js";
 import { serviceCredential, startFakeProxy } from "./helpers/fakeProxy.js";
 import type { FakeProxy } from "./helpers/fakeProxy.js";
 
-const catalogue = loadCatalogue(fileURLToPath(new URL("./fixtures/catalogue.json", import.meta.url)));
+const catalogue = fixtureCatalogue();
 const request = { messages: [{ role: "user" as const, content: "Hi" }], tools: [], toolsDisabled: false };
 
 let fake: FakeProxy;

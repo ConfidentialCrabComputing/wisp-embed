@@ -75,9 +75,9 @@ interface OpenedStream {
 }
 
 /*
- * Opens the proxy stream on the first evaluated provider of the model that
- * answers, pinning each pair as "<provider>:fixed:<model>" so the proxy never
- * routes the prompt to a pair Wisp did not evaluate. Only a failure before the
+ * Opens the proxy stream on the first provider of the model that answers, in
+ * wisp-proxy's order, pinning each pair as "<provider>:fixed:<model>" so the
+ * proxy never routes the prompt to a pair it did not list for the model. Only a failure before the
  * stream starts (unreachable proxy or a 5xx) moves on to the next provider;
  * a 402 (a quota refusal), a 429 or a closed attestation gate before any
  * POST, the fallback's included, stops at once; each attempt starts a fresh

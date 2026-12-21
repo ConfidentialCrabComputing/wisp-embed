@@ -59,11 +59,11 @@ Run from the repo root. `DEMO_ENV_FILE=/path/to/demo.env` can replace `--env-fil
 
 ## Modes
 
-**Scripted (default).** A fake wisp-proxy streams deterministic answers chosen by keyword (`scripts/demoResponder.ts`, `scripts/demoReplies.ts`), drives the Client Tool rounds and quotes the Knowledge Base passages the service retrieved. Proxy attestation is off (loopback), the model is `scripted-demo` from `catalogue.json`, dictation is off.
+**Scripted (default).** A fake wisp-proxy streams deterministic answers chosen by keyword (`scripts/demoResponder.ts`, `scripts/demoReplies.ts`), drives the Client Tool rounds and quotes the Knowledge Base passages the service retrieved. Proxy attestation is off (loopback), the model is `scripted-demo`, which the fake wisp-proxy lists from `proxyModels.json`, dictation is off.
 
 **Real model (`--real-model`).** The service talks to the real wisp-proxy at `PROXY_URL`:
 
-- the production catalogue (`packages/service/catalogue.json`) and its default model;
+- the models wisp-proxy lists on `GET /v1/models`, and the service's default model;
 - the proxy attestation on: the Runtime's signed pins (`https://pins.usewisp.io/signed-pins.json`) and Phala's PCCS. The first cycle runs before the service listens; any outcome other than `proxyAttested` stops the demo with its failure class (for example `attestationUnreachable`), instead of a demo where every Turn fails `modelUnavailable`;
 - dictation on (Whisper through the proxy), with a microphone button in the composer;
 - the Embed service credential, `PROXY_SERVICE_CREDENTIAL` from the env file. The demo never prints or writes it. After the first attestation cycle, the demo checks that wisp-proxy accepts it (`GET /v1/models`) and stops if not.

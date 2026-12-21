@@ -2,13 +2,12 @@ import { defaultOrganizationRequestAttempts } from "../../src/organizationReques
 import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { createApp } from "../../src/app.js";
-import { loadCatalogue } from "../../src/catalogue.js";
 import { createRealtimeDictations } from "../../src/realtimeDictations.js";
 import type { RealtimeDictations } from "../../src/realtimeDictations.js";
 import { createRealtimeMemory } from "../../src/realtimeMemory.js";
 import { createKeyring } from "../../src/rootKey.js";
 import { operatorToken } from "./api.js";
-import { fixtureCataloguePath } from "./stack.js";
+import { fixtureCatalogue } from "./catalogueFixture.js";
 
 export function unusedRealtime(): RealtimeDictations {
   return createRealtimeDictations({
@@ -31,7 +30,7 @@ export async function routeInventory(): Promise<string[]> {
     sessionTokenKey: randomBytes(32),
     keyring: createKeyring(randomBytes(32)),
     enrollmentBindingKey: randomBytes(32),
-    catalogue: loadCatalogue(fixtureCataloguePath),
+    catalogue: fixtureCatalogue(),
     proxy,
     turnMaxMs: 1000,
     knowledgeIndexer: { enqueue: () => undefined },

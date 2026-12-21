@@ -260,6 +260,9 @@ export function registerTurnRoute(
       await reconcileWithdrawnModel(pool, dependencies.keyring, catalogue, admission.assistant.assistantID);
       model = catalogue.defaultModel;
     }
+    if (!model) {
+      model = catalogue.unlisted(document.model);
+    }
     const checked = checkedImages(request.message?.images ?? [], document.limits, model.images);
     if ("issues" in checked) {
       return http.invalid(context, checked.issues);

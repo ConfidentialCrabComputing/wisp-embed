@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { toEd25519PublicKeyPem } from "@usewisp/attestation-schema";
 import { z } from "zod";
 import { uuidSchema } from "./fieldSchemas.js";
+import { productionCataloguePolicy } from "./catalogue.js";
+import type { CataloguePolicy } from "./catalogue.js";
 import { defaultChannelLimits } from "./channelRoutes.js";
 import type { ChannelLimits } from "./channelRoutes.js";
 import { embeddingModelID } from "./onnxEmbedder.js";
@@ -109,7 +111,6 @@ const environmentSchema = z.object({
   PORT: z.coerce.number().int().min(0).max(65535).default(8787),
   DATABASE_URL: z.string().min(1),
   PROXY_URL: endpoint,
-  MODEL_CATALOGUE_PATH: z.string().min(1).default(fileURLToPath(new URL("../catalogue.json", import.meta.url))),
   PROXY_SERVICE_CREDENTIAL: z
     .string()
     .regex(/^[\x21-\x7e]{32,}$/)
@@ -210,7 +211,7 @@ export interface ServiceConfig {
   port: number;
   databaseURL: string;
   proxyURL: string;
-  modelCataloguePath: string;
+  cataloguePolicy: CataloguePolicy;
   proxyServiceCredential: string;
   stallTimeoutMs: number;
   turnMaxMs: number;
@@ -257,7 +258,7 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     port: values.PORT,
     databaseURL: values.DATABASE_URL,
     proxyURL: values.PROXY_URL,
-    modelCataloguePath: values.MODEL_CATALOGUE_PATH,
+    cataloguePolicy: productionCataloguePolicy,
     proxyServiceCredential: values.PROXY_SERVICE_CREDENTIAL,
     stallTimeoutMs: values.STALL_TIMEOUT_MS,
     turnMaxMs,

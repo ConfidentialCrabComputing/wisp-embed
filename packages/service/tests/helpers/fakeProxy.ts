@@ -8,6 +8,8 @@ import type { AddressInfo } from "node:net";
 import { titlePrompt } from "../../src/titles.js";
 import { errorMarker, streamFrames, usageFrame } from "./fakeStreams.js";
 import type { Frame, Scenario } from "./fakeStreams.js";
+import { fixtureProxyModels } from "./catalogueFixture.js";
+import type { ProxyModels } from "./catalogueFixture.js";
 import { recordedAttestation } from "./proxyAttestationFixture.js";
 import type { ChatRequest } from "./tools.js";
 
@@ -40,6 +42,7 @@ export interface RecordedRequest {
 export interface FakeProxy {
   url: string;
   requests: RecordedRequest[];
+  modelListReads: RecordedRequest[];
   transcriptions: TranscriptionInput[];
   realtime: FakeRealtime;
   disconnects: () => number;
@@ -54,6 +57,7 @@ export interface FakeProxy {
     responder?: Responder;
     attestation?: AttestationAnswer;
     transcriber?: Transcriber;
+    models?: ProxyModels | AttestationAnswer;
   }) => void;
   close: () => Promise<void>;
 }
@@ -75,14 +79,15 @@ export function isTitleRequest(body: string): boolean {
 }
 
 /*
- * One port-0 server playing wisp-proxy's chat, transcription and attestation
- * routes. Every route but the attestation checks the service credential; the
+ * One port-0 server playing wisp-proxy's chat, transcription, model list and
+ * attestation routes. Every route but the attestation checks the service credential; the
  * chat route also checks the cache key and an X-Wisp-Org, when sent, and
  * answers with the current scenario; the attestation route answers the
  * recorded attestation unless told otherwise.
  */
 export async function startFakeProxy(): Promise<FakeProxy> {
   const requests: RecordedRequest[] = [];
+  const modelListReads: RecordedRequest[] = [];
   const transcriptions: TranscriptionInput[] = [];
   const realtime = createFakeRealtime();
   let transcriber: Transcriber = defaultTranscriber;
@@ -95,6 +100,7 @@ export async function startFakeProxy(): Promise<FakeProxy> {
   let titleDeltas: string[] | undefined;
   let responder: Responder | undefined;
   let attestation: AttestationAnswer = { status: 200, body: recordedAttestation.attestation };
+  let models: ProxyModels | AttestationAnswer = fixtureProxyModels();
   let disconnects = 0;
   let url = "";
 
@@ -202,6 +208,18 @@ export async function startFakeProxy(): Promise<FakeProxy> {
       const body = raw.toString("utf8");
       const authValid = incoming.headers["x-wisp-proxy-auth"] === `Bearer ${serviceCredential}`;
       const recorded = { method: incoming.method ?? "", path: incoming.url ?? "", headers: incoming.headers, body, authValid };
+      if (recorded.method === "GET" && recorded.path === "/v1/models") {
+        modelListReads.push(recorded);
+        let answer: AttestationAnswer = { status: 200, body: models };
+        if ("status" in models) {
+          answer = models;
+        }
+        if (!recorded.authValid) {
+          answer = { status: 401, body: { error: "bad token" } };
+        }
+        response.writeHead(answer.status, { "content-type": "application/json" }).end(JSON.stringify(answer.body ?? {}));
+        return;
+      }
       requests.push(recorded);
       if (recorded.path.startsWith("/attestation?")) {
         response.writeHead(attestation.status, { "content-type": "application/json", ...attestation.headers }).end(JSON.stringify(attestation.body ?? {}));
@@ -221,6 +239,7 @@ export async function startFakeProxy(): Promise<FakeProxy> {
   return {
     url,
     requests,
+    modelListReads,
     transcriptions,
     realtime,
     disconnects: () => disconnects,
@@ -235,6 +254,7 @@ export async function startFakeProxy(): Promise<FakeProxy> {
       responder = options.responder ?? responder;
       attestation = options.attestation ?? attestation;
       transcriber = options.transcriber ?? transcriber;
+      models = options.models ?? models;
     },
     close: () =>
       new Promise((resolve) => {

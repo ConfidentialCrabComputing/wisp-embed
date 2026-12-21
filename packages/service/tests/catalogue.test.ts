@@ -1,35 +1,45 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadCatalogue, parseCatalogue, publicModel } from "../src/catalogue.js";
-import { fixtureCatalogue, fixtureCataloguePath } from "./helpers/stack.js";
+import { catalogueModelsFrom, createCatalogue, modelDisplayName, publicModel } from "../src/catalogue.js";
+import { fixtureCatalogue, fixtureCataloguePolicy, fixtureProxyModels, proxyModelsWith } from "./helpers/catalogueFixture.js";
 
-const fixture = fixtureCatalogue();
-const [first = {}, second = {}] = fixture.models;
+const policy = fixtureCataloguePolicy;
 
-function withModels(models: unknown[]): unknown {
-  return { ...fixture, models };
+function modelIDs(value: unknown): string[] {
+  return catalogueModelsFrom(value, policy).map((model) => model.modelID);
 }
 
 describe("the model catalogue", () => {
-  it("finds models by id and names the single default", () => {
-    const catalogue = loadCatalogue(fixtureCataloguePath);
-    expect(catalogue.defaultModel.modelID).toBe("fake-model");
-    expect(catalogue.defaultModel.contextTokens).toBe(131072);
-    expect(catalogue.defaultModel.outputTokens).toBe(4096);
+  it("finds models by id and names the policy's default", () => {
+    const catalogue = fixtureCatalogue();
+    expect(catalogue.defaultModel?.modelID).toBe("fake-model");
+    expect(catalogue.defaultModel?.contextTokens).toBe(131072);
+    expect(catalogue.defaultModel?.outputTokens).toBe(4096);
     expect(catalogue.find("fake-other")?.label).toBe("Fake Other");
+    expect(catalogue.find("fake-other")?.images).toBe(false);
     expect(catalogue.find("fake-a:fixed:fake-model")).toBeUndefined();
   });
 
-  it("gives each model its own outputTokens, else the catalogue's, and keeps it out of the public listing", () => {
-    const catalogue = parseCatalogue(withModels([first, { ...second, outputTokens: 16_384 }]));
-    expect([catalogue.find("fake-model")?.outputTokens, catalogue.find("fake-other")?.outputTokens]).toEqual([4096, 16_384]);
-    expect(Object.keys(publicModel(catalogue.models[1] ?? catalogue.defaultModel))).not.toContain("outputTokens");
+  it("takes the first model as default when the proxy does not list the policy's", () => {
+    const models = catalogueModelsFrom(fixtureProxyModels(), { ...policy, defaultModelID: "gone" });
+    expect(models.map((model) => [model.modelID, model.default])).toEqual([
+      ["fake-model", true],
+      ["fake-other", false],
+    ]);
   });
 
-  it("publishes one price per model, the highest of its providers, and every provider's region", () => {
-    expect(loadCatalogue(fixtureCataloguePath).models.map(publicModel)).toEqual([
+  it("names each model from its ID, as the Wisp desktop does", () => {
+    const names = ["kimi-k2-6", "kimi-k3-1-pro", "qwen3-8-27b", "qwen4-35b-a3b", "qwen4-uncensored", "glm-5-3-flash", "deepseek-v4-1-flash"].map(modelDisplayName);
+    expect(names).toEqual(["Kimi K2.6", "Kimi K3.1 PRO", "QWEN3.8 27B", "QWEN4 35B A3B", "QWEN4 Uncensored", "GLM 5.3 Flash", "Deepseek V4.1 Flash"]);
+  });
+
+  it("gives each model the policy's outputTokens for it, else the policy's default, and keeps it out of the public listing", () => {
+    const models = catalogueModelsFrom(fixtureProxyModels(), { ...policy, outputTokensByModel: { "fake-other": 16_384 } });
+    expect(models.map((model) => model.outputTokens)).toEqual([4096, 16_384]);
+    expect(models.map((model) => Object.keys(publicModel(model)))).not.toContainEqual(expect.arrayContaining(["outputTokens"]));
+  });
+
+  it("publishes one price per model, the highest of its providers, and every provider with no published region", () => {
+    expect(fixtureCatalogue().models.map(publicModel)).toEqual([
       {
         modelID: "fake-model",
         label: "Fake Model",
@@ -37,7 +47,7 @@ describe("the model catalogue", () => {
         images: true,
         price: { usdPerMillionInputTokens: 0.2, usdPerMillionCachedInputTokens: 0.2, usdPerMillionOutputTokens: 2 },
         regions: [
-          { providerID: "fake-a", region: "eu-west" },
+          { providerID: "fake-a", region: null },
           { providerID: "fake-b", region: null },
         ],
       },
@@ -47,51 +57,45 @@ describe("the model catalogue", () => {
         default: false,
         images: false,
         price: { usdPerMillionInputTokens: 0.5, usdPerMillionCachedInputTokens: 0.25, usdPerMillionOutputTokens: 3 },
-        regions: [{ providerID: "fake-a", region: "eu-west" }],
+        regions: [{ providerID: "fake-a", region: null }],
       },
     ]);
   });
 
-  it("refuses an empty, duplicated or ambiguous catalogue at startup", () => {
-    const invalid: [unknown, string][] = [
-      [withModels([]), "models: Too small"],
-      [withModels([first, first]), "models: A model id is listed twice"],
-      [withModels([{ ...first, default: false }, second]), "models: Exactly one model must be the default"],
-      [withModels([first, { ...second, default: true }]), "models: Exactly one model must be the default"],
-      [withModels([{ ...first, modelID: "redpill:fixed:x" }]), "models.0.modelID: A model id is letters, digits, dots, dashes and underscores"],
-      [withModels([{ ...first, modelID: " spaced " }]), "models.0.modelID: A model id is letters, digits, dots, dashes and underscores"],
-      [withModels([{ ...first, providers: [] }]), "models.0.providers: Too small"],
-      [withModels([{ ...second, default: true, providers: [...(second.providers as unknown[]), ...(second.providers as unknown[])] }]), "models.0.providers: A provider is listed twice"],
-      [withModels([{ ...first, tiers: ["best"] }]), 'models.0: Unrecognized key: "tiers"'],
-      [{ models: fixture.models, outputTokens: 4096 }, "verdict: Invalid input"],
-      [{ ...fixture, outputTokens: 0 }, "outputTokens: Too small"],
-      [withModels([{ ...first, contextTokens: 1000 }]), "models.0.contextTokens: Too small"],
-      [withModels([{ ...first, contextTokens: undefined }]), "models.0.contextTokens: Invalid input"],
-      [{ ...fixture, outputTokens: 65_536, models: [{ ...first, contextTokens: 65_536 }] }, "models.0.contextTokens: The context of fake-model must be larger than its outputTokens"],
-      [withModels([first, { ...second, contextTokens: 32_768, outputTokens: 32_768 }]), "models.1.contextTokens: The context of fake-other must be larger than its outputTokens"],
-      [withModels([{ ...first, outputTokens: 255 }]), "models.0.outputTokens: Too small"],
-      [withModels([{ ...first, outputTokens: 65_537 }]), "models.0.outputTokens: Too big"],
-      [withModels([{ ...first, outputTokens: 1000.5 }]), "models.0.outputTokens: Invalid input"],
-      ["not an object", "catalogue: Invalid input"],
-    ];
-    for (const [value, message] of invalid) {
-      expect(() => parseCatalogue(value), message).toThrow(`The model catalogue is invalid: ${message}`);
-    }
-    const firstProvider = (first.providers as Record<string, unknown>[])[0];
-    for (const [provider, path] of [
-      [{ ...firstProvider, regionSource: "http://example.com/source" }, "regionSource"],
-      [{ ...firstProvider, regionRetrievedAt: "yesterday" }, "regionRetrievedAt"],
-    ] as const) {
-      expect(() => parseCatalogue(withModels([{ ...first, providers: [provider] }]))).toThrow(`models.0.providers.0.${path}`);
-    }
-    const negative = { ...first, providers: [{ ...firstProvider, rates: { inputPerMillion: -1, cachedInputPerMillion: null, outputPerMillion: 1 } }] };
-    expect(() => parseCatalogue(withModels([negative]))).toThrow("models.0.providers.0.rates.inputPerMillion");
+  it("leaves out models without a known context larger than their output budget, without a priced provider, or listed twice", () => {
+    const fakeOther = (change: Record<string, unknown>) => proxyModelsWith((model) => {
+      if (model.id === "fake-other") {
+        return { ...model, ...change };
+      }
+      return model;
+    });
+    expect(modelIDs(fakeOther({ context_length: undefined }))).toEqual(["fake-model"]);
+    expect(modelIDs(fakeOther({ context_length: 4096 }))).toEqual(["fake-model"]);
+    expect(modelIDs(fakeOther({ providers: [{ id: "fake-a", inputCostPerMillion: 1 }] }))).toEqual(["fake-model"]);
+    expect(modelIDs(fakeOther({ providers: undefined }))).toEqual(["fake-model"]);
+    expect(modelIDs(fakeOther({ id: "redpill:fixed:x" }))).toEqual(["fake-model"]);
+    expect(modelIDs(fakeOther({ id: "fake-model" }))).toEqual(["fake-model"]);
+    const partly = catalogueModelsFrom(fakeOther({ providers: [{ id: "fake-a" }, { id: "fake-b", inputCostPerMillion: 1, outputCostPerMillion: 2 }] }), policy);
+    expect(partly[1]?.providers).toEqual([{ providerID: "fake-b", rates: { inputPerMillion: 1, cachedInputPerMillion: null, outputPerMillion: 2 } }]);
   });
 
-  it("refuses a missing file or one that is not JSON", () => {
-    const directory = mkdtempSync(join(tmpdir(), "catalogue-"));
-    writeFileSync(join(directory, "broken.json"), "{");
-    expect(() => loadCatalogue(join(directory, "missing.json"))).toThrow("The model catalogue could not be read as JSON");
-    expect(() => loadCatalogue(join(directory, "broken.json"))).toThrow("The model catalogue could not be read as JSON");
+  it("refuses a body that is not a model list or keeps no model", () => {
+    expect(() => catalogueModelsFrom("not an object", policy)).toThrow("The proxy model list is invalid");
+    expect(() => catalogueModelsFrom({ object: "list" }, policy)).toThrow("The proxy model list is invalid");
+    expect(() => catalogueModelsFrom({ object: "list", data: [] }, policy)).toThrow("The proxy lists no usable model");
+    expect(() => catalogueModelsFrom(proxyModelsWith((model) => ({ ...model, providers: [] })), policy)).toThrow("The proxy lists no usable model");
+  });
+
+  it("starts empty with the policy's default model ID, stands in for an unlisted model, and tells whether a replacement changes the listed model IDs", () => {
+    const catalogue = createCatalogue(policy);
+    expect([catalogue.models, catalogue.defaultModel, catalogue.defaultModelID, catalogue.find("fake-model")]).toEqual([[], undefined, "fake-model", undefined]);
+    expect(catalogue.unlisted("qwen4-35b-a3b")).toMatchObject({ modelID: "qwen4-35b-a3b", label: "QWEN4 35B A3B", images: false, outputTokens: 4096, providers: [] });
+    const models = catalogueModelsFrom(fixtureProxyModels(), policy);
+    expect(catalogue.replace(models)).toBe(true);
+    expect(catalogue.find("fake-model")?.label).toBe("Fake Model");
+    expect(catalogue.replace(models.map((model) => ({ ...model, label: "Renamed" })))).toBe(false);
+    expect(catalogue.find("fake-model")?.label).toBe("Renamed");
+    expect(catalogue.replace(models.slice(0, 1))).toBe(true);
+    expect(catalogue.find("fake-other")).toBeUndefined();
   });
 });

@@ -8,7 +8,8 @@ import manifest from "../../src/embeddingModel.json" with { type: "json" };
 import { referenceReserveTokens } from "../../src/knowledgeRetrieval.js";
 import { cancelling, helpCenter, uploadKnowledge } from "../helpers/knowledge.js";
 import type { Refusal } from "../helpers/fakeProxy.js";
-import { createConversationFor, databaseURL, fixtureCatalogue, modelRequests, serviceConfig, startStack, startTestService, waitFor } from "../helpers/stack.js";
+import { fixtureCataloguePolicy, proxyModelsWith } from "../helpers/catalogueFixture.js";
+import { createConversationFor, databaseURL, modelRequests, serviceConfig, startStack, startTestService, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { requestBodies, tailBlock, textReply } from "../helpers/tools.js";
 
@@ -78,10 +79,8 @@ describe("Knowledge Base retrieval failures", () => {
   it("fails contextTooLong without retrieving when the request cannot fit even without passages", { timeout: 120_000 }, async () => {
     stack = await startStack();
     await uploadKnowledge(stack, "help-center.md", helpCenter);
-    const fixture = fixtureCatalogue();
-    const cataloguePath = join(mkdtempSync(join(tmpdir(), "tiny-window-")), "catalogue.json");
-    writeFileSync(cataloguePath, JSON.stringify({ ...fixture, outputTokens: 16_000, models: fixture.models.map((model) => ({ ...model, contextTokens: 16_384 })) }));
-    const tiny = await startTestService(serviceConfig(stack.fake, { modelCataloguePath: cataloguePath, embeddingModelDirectory: join(tmpdir(), "wisp-embed-missing-model") }));
+    stack.fake.set({ models: proxyModelsWith((model) => ({ ...model, context_length: 16_384 })) });
+    const tiny = await startTestService(serviceConfig(stack.fake, { cataloguePolicy: { ...fixtureCataloguePolicy, outputTokens: 16_000 }, embeddingModelDirectory: join(tmpdir(), "wisp-embed-missing-model") }));
     const { client, conversation } = await createConversationFor(tiny.url, stack.key, stack.assistant.assistantID);
     try {
       expect(await conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "contextTooLong" });

@@ -297,7 +297,7 @@ describe("the realtime dictations of the process", () => {
     }
   });
 
-  it("refuses a start once the Assistant's daily allowance is spent, with its reset, frees the place and keeps the mark", async () => {
+  it("refuses a start once the Assistant's daily allowance is spent, with its reset, frees the place and gives the same refusal to a repeated start", async () => {
     const { registry: dictations, fake } = await setup();
     const dictationID = randomUUID();
     const limited = version({ ...realtimeOn, limits: { dictationSecondsPerDay: 60 } });
@@ -305,7 +305,7 @@ describe("the realtime dictations of the process", () => {
     const answer = await dictations.start(spent);
     expect(answer).toMatchObject({ kind: "refused", refusal: "dictationBudgetExhausted", retryAt: expect.any(String) });
     expect(fake.calls).toHaveLength(0);
-    expect(await dictations.start(spent)).toEqual({ kind: "refused", refusal: "dictationEnded" });
+    expect(await dictations.start(spent)).toEqual(answer);
     expect(dictations.places.take(ownerOf(scope, dictationID).place)).toBe(true);
   });
 
@@ -347,6 +347,18 @@ describe("the realtime dictations of the process", () => {
     const reading = response.text();
     dictations.assistantChanged("o", "a", version({ ...realtimeOn, allowedOrigins: [otherOrigin] }, secondVersion));
     expect(await reading).toBe("");
+  });
+
+  it("ends a live dictation of an Assistant without a backend when its public access is suspended, and only then", async () => {
+    const { registry: dictations } = await setup();
+    const dictationID = randomUUID();
+    const open = { ...realtimeOn, access: "noBackend", publicAccess: true };
+    const acceptanceID = await accepted(dictations, dictationID, version(open));
+    const call = { owner: ownerOf(scope, dictationID), acceptanceID, origin: undefined };
+    dictations.assistantChanged("o", "a", version({ ...open, allowedOrigins: [appOrigin] }, secondVersion));
+    expect(typeof dictations.live(call)).toBe("object");
+    dictations.assistantChanged("o", "a", version({ ...open, publicAccess: false }, new Date(Date.parse(secondVersion) + 1_000).toISOString()));
+    expect(dictations.live(call)).toBe("dictationEnded");
   });
 
   it("drops the kept result of a dictation live when its Assistant is deleted", async () => {

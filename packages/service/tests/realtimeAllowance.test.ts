@@ -15,12 +15,13 @@ interface Journal {
   rows: Row[];
   others: number;
   failNext: number;
+  loseNext: number;
   failSettle: boolean;
   takes: number;
 }
 
 function journal(): Journal {
-  return { day: "2026-12-21", rows: [], others: 0, failNext: 0, failSettle: false, takes: 0 };
+  return { day: "2026-12-21", rows: [], others: 0, failNext: 0, loseNext: 0, failSettle: false, takes: 0 };
 }
 
 function connections(state: Journal): LedgerConnections {
@@ -44,6 +45,13 @@ function connections(state: Journal): LedgerConnections {
       }
       return { rows: [] };
     }
+    if (text.includes("NOT (day = ANY(")) {
+      const [operationID, days] = values as [string, string[]];
+      for (const row of state.rows.filter((each) => each.operationID === operationID && !days.includes(each.day))) {
+        row.seconds = 0;
+      }
+      return { rows: [] };
+    }
     if (text.startsWith("UPDATE dictation_usage")) {
       if (state.failSettle) {
         throw new Error("settle failed");
@@ -61,7 +69,12 @@ function connections(state: Journal): LedgerConnections {
         state.failNext -= 1;
         throw new Error("ledger connection lost");
       }
-      return work({ query: async (text: string, values?: unknown[]) => query(text, values) } as unknown as pg.PoolClient);
+      const answer = await work({ query: async (text: string, values?: unknown[]) => query(text, values) } as unknown as pg.PoolClient);
+      if (state.loseNext > 0) {
+        state.loseNext -= 1;
+        throw new Error("answer lost");
+      }
+      return answer;
     },
     close: () => Promise.resolve(),
   };
@@ -154,7 +167,7 @@ describe("a realtime dictation under the daily allowance", () => {
     expect(failing.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 4 }]);
   });
 
-  it("closes only after a reservation under way, so its seconds are held before they are settled", async () => {
+  it("closes the ledger at once, stops a reservation under way, and gives back what it took", async () => {
     const state = journal();
     const order: string[] = [];
     const base = inner();
@@ -172,7 +185,7 @@ describe("a realtime dictation under the daily allowance", () => {
     const closing = ledger.close(0);
     release();
     await Promise.all([reserving, closing]);
-    expect(order).toEqual(["reserve 2000", "close 0"]);
+    expect(order).toEqual(["close 0"]);
     expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 0 }]);
   });
 
@@ -185,17 +198,28 @@ describe("a realtime dictation under the daily allowance", () => {
     expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 2 }]);
   });
 
+  it("gives back a take whose every answer was lost, on the days it never learned", async () => {
+    const state = journal();
+    const ledger = withAllowance(inner().ledger, { connections: connections(state), scope, acceptanceID: "acc", limit: () => 10 });
+    state.loseNext = 3;
+    await expect(ledger.reserve(6_000)).rejects.toThrow("answer lost");
+    expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 6 }]);
+    await ledger.close(0);
+    expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 0 }]);
+  });
+
   it("follows a limit a Member sets, lowers or removes while the dictation is live", async () => {
     const state = journal();
     const limit: { value: number | undefined } = { value: undefined };
     const { ledger, reserved } = allowance(state, limit);
     expect(await ledger.reserve(1_000)).toEqual({ throughMs: 1_000 });
     limit.value = 2;
-    expect(await ledger.reserve(3_000)).toEqual({ throughMs: 2_000, retryAt: "2026-12-21T00:00:00.000Z" });
+    expect(await ledger.reserve(4_000)).toEqual({ throughMs: 3_000, retryAt: "2026-12-21T00:00:00.000Z" });
     limit.value = 1;
-    expect(await ledger.reserve(3_000)).toEqual({ throughMs: 2_000, retryAt: "2026-12-21T00:00:00.000Z" });
+    expect(await ledger.reserve(4_000)).toEqual({ throughMs: 3_000, retryAt: "2026-12-21T00:00:00.000Z" });
     limit.value = undefined;
-    expect(await ledger.reserve(4_000)).toEqual({ throughMs: 4_000 });
-    expect(reserved).toEqual([1_000, 2_000, 4_000]);
+    expect(await ledger.reserve(5_000)).toEqual({ throughMs: 5_000 });
+    expect(reserved).toEqual([1_000, 3_000, 5_000]);
+    expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 2 }]);
   });
 });

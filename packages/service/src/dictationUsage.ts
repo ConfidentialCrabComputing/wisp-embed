@@ -74,6 +74,10 @@ export async function settleSeconds(db: Queryable, operationID: string, day: str
   await db.query("UPDATE dictation_usage SET seconds = $3 WHERE operation_id = $1 AND day = $2::date", [operationID, day, seconds]);
 }
 
+export async function dropOtherDays(db: Queryable, operationID: string, days: readonly string[]): Promise<void> {
+  await db.query("UPDATE dictation_usage SET seconds = 0 WHERE operation_id = $1 AND NOT (day = ANY($2::date[]))", [operationID, days]);
+}
+
 export async function secondsLeft(db: Queryable, assistantID: string, limit: number): Promise<{ left: number; retryAt: string }> {
   const { rows } = await db.query<{ used: number; retryAt: Date }>(
     `SELECT coalesce((SELECT sum(seconds) FROM dictation_usage WHERE assistant_id = $1 AND day = ${utcDay}), 0)::int AS used, ${nextUTCMidnight} AS "retryAt"`,

@@ -44,8 +44,8 @@ const provenProofs = new Map<string, string>();
  * A Browser Key's token is honoured only on a request that proves that key
  * for the channel it came on and for the token's Assistant. The proof needs
  * no database, so it is checked before the Assistant is read. The SDK sends
- * the same proof on every request of a channel, so the keys of the last 4096
- * proofs verified are kept by channel, Assistant and proof: a request still
+ * the same proof on every request of a channel, so the keys of the 4096
+ * proofs used last are kept by channel, Assistant and proof: a request still
  * carries its proof, and a new channel verifies its own.
  */
 async function provesBrowserKey(context: AppContext, claims: SessionTokenClaims): Promise<boolean> {
@@ -59,7 +59,10 @@ async function provesBrowserKey(context: AppContext, claims: SessionTokenClaims)
   }
   const cacheKey = `${toB64u(channelID)}|${claims.assistantID}|${header}`;
   let proven = provenProofs.get(cacheKey);
-  if (proven === undefined) {
+  if (proven !== undefined) {
+    provenProofs.delete(cacheKey);
+    provenProofs.set(cacheKey, proven);
+  } else {
     const key = await verifyProof(header, "request", channelID, claims.assistantID);
     if (key === undefined) {
       return false;

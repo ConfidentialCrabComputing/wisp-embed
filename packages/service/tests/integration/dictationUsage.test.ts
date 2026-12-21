@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { inTransaction } from "../../src/database.js";
-import { expiredDictationUsage, secondsLeft, settleSeconds, takeSeconds } from "../../src/dictationUsage.js";
+import { dropOtherDays, expiredDictationUsage, secondsLeft, settleSeconds, takeSeconds } from "../../src/dictationUsage.js";
 import { databaseURL, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
@@ -57,6 +57,17 @@ describe("the journal of dictation seconds", () => {
     await database.query(expiredDictationUsage);
     const { rows } = await database.query<{ seconds: number }>("SELECT seconds FROM dictation_usage WHERE assistant_id = $1 ORDER BY seconds", [stack.assistant.assistantID]);
     expect(rows.map((row) => row.seconds)).toEqual([4, 9]);
+  });
+
+  it("sets to zero the days of an operation outside the days it knows", async () => {
+    const operationID = randomUUID();
+    const { day } = await take(operationID, 5, 0, 200);
+    await database.query("INSERT INTO dictation_usage (organization_id, assistant_id, day, operation_id, seconds) VALUES ($1, $2, (now() AT TIME ZONE 'UTC')::date - 1, $3, 7)", [stack.organization.organizationID, stack.assistant.assistantID, operationID]);
+    await dropOtherDays(database, operationID, [day]);
+    const { rows } = await database.query<{ seconds: number }>("SELECT seconds FROM dictation_usage WHERE operation_id = $1 ORDER BY day", [operationID]);
+    expect(rows.map((row) => row.seconds)).toEqual([0, 5]);
+    await dropOtherDays(database, operationID, []);
+    expect(await secondsLeft(database, stack.assistant.assistantID, 200)).toMatchObject({ left: 200 });
   });
 
   it("is deleted with its Organization", async () => {

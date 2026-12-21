@@ -108,6 +108,10 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       places.release(owner.place);
       memory.release(owner.key);
       markEnded(owner.key, owner.place, acceptanceID, undefined, noAccess);
+      const ended = entries.get(owner.key);
+      if (ended?.state === "ended" && answer.kind === "refused" && answer.retryAt !== undefined) {
+        ended.refusal = answer;
+      }
     }
     return answer;
   };
@@ -187,7 +191,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       return Promise.resolve({ kind: "accepted", acceptanceID: entry.acceptanceID });
     }
     if (entry?.state === "ended") {
-      return Promise.resolve({ kind: "refused", refusal: "dictationEnded" });
+      return Promise.resolve(entry.refusal ?? { kind: "refused", refusal: "dictationEnded" });
     }
     if (closed) {
       return Promise.resolve({ kind: "refused", refusal: "dictationUnavailable" });
@@ -267,7 +271,8 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       entry.dictationSecondsPerDay = assistant.document.limits.dictationSecondsPerDay;
       eventsOf(entry)?.closeOutside(entry.origins);
     }
-    if (assistant?.document.dictation && assistant.document.realtimeDictation) {
+    const suspended = assistant?.document.access === "noBackend" && assistant.document.publicAccess !== true;
+    if (assistant?.document.dictation && assistant.document.realtimeDictation && !suspended) {
       return;
     }
     if (entry.state === "live") {

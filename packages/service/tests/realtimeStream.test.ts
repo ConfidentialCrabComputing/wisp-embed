@@ -192,8 +192,10 @@ describe("a realtime dictation stream", () => {
 
   it("keeps the limit event of a spent allowance, with its reset, when a later delta comes near the room", async () => {
     const f = fixture(2_048);
-    f.ledger.grantMs = 0;
-    f.stream.chunk(0, audio());
+    f.ledger.grantMs = 1_000;
+    for (let index = 0; index < 8; index += 1) {
+      f.stream.chunk(index, audio());
+    }
     await settle();
     f.stream.delta("x".repeat(1_500));
     f.upstream.answer({ kind: "done", text: "Bonjour." });
@@ -202,16 +204,19 @@ describe("a realtime dictation stream", () => {
     expect(seen.filter((event) => (event as { type: string }).type === "limit")).toEqual([{ type: "limit", eventID: 1, retryAt: "2026-01-02T00:00:00.000Z" }]);
   });
 
-  it("commits at once with no audio when the allowance grants nothing, and fails as the provider when the final text never comes", async () => {
+  it("ends with an empty final text, without an empty commit, when the allowance grants nothing", async () => {
     const f = fixture();
     f.ledger.grantMs = 0;
     f.stream.chunk(0, audio());
     await settle();
     expect(f.writes).toEqual([]);
-    expect(f.upstream.committed).toBe(true);
-    f.clock.at = 30_000;
-    f.stream.tick();
-    expect(f.ends).toEqual([{ kind: "failed", forwardedMs: 0 }]);
+    expect(f.upstream.committed).toBe(false);
+    expect(f.upstream.aborted).toBe(true);
+    expect(f.ends).toEqual([{ kind: "final", forwardedMs: 0 }]);
+    expect(await events(f)).toEqual([
+      { type: "limit", eventID: 1, retryAt: "2026-01-02T00:00:00.000Z" },
+      { type: "final", eventID: 2, text: "", confirmed: true },
+    ]);
   });
 
   it("fails as distrusted, without committing, when the allowance ends after wisp-proxy is no longer trusted", async () => {

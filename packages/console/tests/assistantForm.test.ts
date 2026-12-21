@@ -232,6 +232,7 @@ describe("an Assistant without a backend", () => {
     expect(sent).toMatchObject({ dictation: true, realtimeDictation: true, limits: { dictationSecondsPerDay: 600 } });
     expect(toDraft(sent).dictationSecondsPerDay).toBe("600");
     expect(toDocument({ ...draft, dictationSecondsPerDay: "86401" }).errors).toHaveProperty("dictationSecondsPerDay");
+    expect(fieldOf("limits.dictationSecondsPerDay")).toBe("dictationSecondsPerDay");
   });
 
   it("ignores upload counts the editor no longer shows, and keeps them for a switch back", () => {

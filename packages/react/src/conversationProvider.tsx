@@ -49,12 +49,20 @@ function usedStore(props: ConversationProviderProps): BrowserKeyStore | undefine
   return props.browserKeyStore ?? defaultKeyStore();
 }
 
+function originOf(serviceURL: string): string {
+  try {
+    return new URL(serviceURL).origin;
+  } catch {
+    return serviceURL;
+  }
+}
+
 function endUserOf(props: ConversationProviderProps): string {
   const store = usedStore(props);
   if (!store) {
     return "sessionToken";
   }
-  return JSON.stringify([new URL(props.serviceURL).origin, props.assistantID.toLowerCase(), props.browserKeyScope ?? null, storeName(store)]);
+  return JSON.stringify([originOf(props.serviceURL), props.assistantID.toLowerCase(), props.browserKeyScope ?? null, storeName(store)]);
 }
 
 /*
@@ -62,9 +70,9 @@ function endUserOf(props: ConversationProviderProps): string {
  * once, the client by an effect, so that StrictMode's setup, cleanup and
  * setup leave one live client with every Client Tool and subscription
  * attached again. The callbacks, the token source and the storage report are
- * read through refs, so changing them never replaces the client; a different
- * service, Assistant, fetch or verification does, and keeps the open
- * Conversation.
+ * read through refs, so changing them never replaces the client; another
+ * fetch or verification does, and keeps the open Conversation, as another
+ * service or Assistant does beside getSessionToken.
  */
 function EndUserProvider(props: ConversationProviderProps) {
   const [controller] = useState(createConversationController);

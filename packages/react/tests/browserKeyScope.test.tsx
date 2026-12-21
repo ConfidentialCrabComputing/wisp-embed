@@ -1,5 +1,6 @@
 import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode, useLayoutEffect } from "react";
+import { renderToString } from "react-dom/server";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryKeyStore, defaultKeyStore } from "@usewisp/embed-sdk/browserKeyStore";
@@ -383,6 +384,10 @@ describe("a switch of Browser Key scope", () => {
     held.open();
     expect(await prepared).toBeInstanceOf(Error);
     expect(result.current.conversationID).toBeUndefined();
+  });
+
+  it("renders on the server with a service URL it cannot parse, and leaves that error to the client's effect", () => {
+    expect(renderToString(walletPage(fakeService(), { serviceURL: "not a URL", browserKeyScope: "0xaaaa" }, <p>Panel</p>))).toContain("Panel");
   });
 
   it("refuses a scope together with getSessionToken, and an empty scope", () => {

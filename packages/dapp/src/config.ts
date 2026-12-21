@@ -22,6 +22,9 @@ function serviceURLOf(value: unknown): URL {
   if (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopback(url))) {
     throw new Error("serviceURL must use https, or http on the loopback interface");
   }
+  if (url.pathname !== "/" || url.search || url.hash) {
+    throw new Error("serviceURL must be an origin, with no path");
+  }
   return url;
 }
 

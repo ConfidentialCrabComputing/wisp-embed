@@ -52,10 +52,11 @@ export function App({ config, provider }: AppProps) {
 
   const connectBrowser = (method: "eth_requestAccounts" | "eth_accounts") => {
     if (!provider) {
-      setProblem("No browser wallet is installed. This page needs none to read the demo wallets.");
+      setProblem("No browser wallet is installed in this browser.");
       return;
     }
     setProblem("");
+    choices.current += 1;
     const started = choices.current;
     readBrowserWallet(provider, method)
       .then((next) => {
@@ -63,7 +64,11 @@ export function App({ config, provider }: AppProps) {
           choose(next);
         }
       })
-      .catch((error: unknown) => setProblem(`The wallet did not connect: ${errorMessage(error)}`));
+      .catch((error: unknown) => {
+        if (started === choices.current) {
+          setProblem(`The wallet did not connect: ${errorMessage(error)}`);
+        }
+      });
   };
 
   useEffect(() => {

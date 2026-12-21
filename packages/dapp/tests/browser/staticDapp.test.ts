@@ -163,7 +163,7 @@ describe("the static dapp with a browser wallet", () => {
     await page.getByText("No Conversation yet for this wallet.").waitFor();
     expect(await ask(page, "What is my balance?")).toContain('"amount":"2"');
     expect(await toolResultTurn(browserWallet.address.toLowerCase())).toBeDefined();
-    expect(await walletCalls(page)).toEqual(["eth_requestAccounts", "eth_chainId", "eth_getBalance"]);
+    expect(await walletCalls(page)).toEqual(["eth_requestAccounts", "eth_chainId", "eth_chainId", "eth_getBalance"]);
     await page.reload();
     await expect.poll(() => history(page).count()).toBe(1);
     const calls = await walletCalls(page);

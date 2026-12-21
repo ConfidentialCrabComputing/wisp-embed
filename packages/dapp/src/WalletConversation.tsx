@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
-import type { Message } from "@usewisp/embed-react/conversationStore";
+import type { Message, ToolCard } from "@usewisp/embed-react/conversationStore";
 import { useConversation } from "@usewisp/embed-react/useConversation";
 import { useConversationClientTool } from "@usewisp/embed-react/useConversationClientTool";
 import type { PortfolioSource } from "./config.js";
@@ -21,6 +21,13 @@ type Summary = ConversationPage["conversations"][number];
 
 const maxTimerMs = 2 ** 31 - 1;
 
+function captionOf(card: ToolCard): string {
+  if (card.outcome) {
+    return "sent to the Assistant";
+  }
+  return "running";
+}
+
 export function MessageView({ message }: { message: Message }) {
   if (message.role === "assistant" && message.failure) {
     return (
@@ -38,7 +45,7 @@ export function MessageView({ message }: { message: Message }) {
       {message.calls.map((card) => (
         <figure key={card.callID}>
           <figcaption>
-            {card.name}: sent to the Assistant
+            {card.name}: {captionOf(card)}
           </figcaption>
           {card.outcome?.status === "ok" && <pre>{JSON.stringify(card.outcome.result, null, 2)}</pre>}
           {card.outcome && card.outcome.status !== "ok" && <pre>{card.outcome.message}</pre>}
@@ -56,17 +63,22 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
   const [nextCursor, setNextCursor] = useState<string | undefined>();
   const [problem, setProblem] = useState("");
   const [clock, setClock] = useState(0);
-  const listing = useRef(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const generation = useRef(0);
 
   useConversationClientTool(portfolioTool.name, () => readPortfolio(source, wallet, provider));
 
   const load = (cursor?: string) => {
-    listing.current += 1;
-    const request = listing.current;
+    if (!cursor) {
+      generation.current += 1;
+      setRefreshing(true);
+    }
+    const started = generation.current;
+    const current = () => started === generation.current;
     return conversation
       .listConversations({ cursor })
       .then((page) => {
-        if (request !== listing.current) {
+        if (!current()) {
           return;
         }
         setListed((shown) => {
@@ -77,10 +89,24 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
         });
         setNextCursor(page.nextCursor);
       })
-      .catch((error: unknown) => setProblem(`The history did not load: ${errorMessage(error)}`));
+      .catch((error: unknown) => {
+        if (current()) {
+          setProblem(`The history did not load: ${errorMessage(error)}`);
+        }
+      })
+      .finally(() => {
+        if (!cursor && current()) {
+          setRefreshing(false);
+        }
+      });
   };
 
   const refresh = () => load();
+
+  const more = () => {
+    setProblem("");
+    void load(nextCursor);
+  };
 
   useEffect(() => {
     void refresh();
@@ -103,11 +129,15 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
     const text = draft;
     setDraft("");
     setProblem("");
-    await conversation.sendUserMessage(text).catch((error: unknown) => setProblem(`The message was not sent: ${errorMessage(error)}`));
+    await conversation.sendUserMessage(text).catch((error: unknown) => {
+      setDraft(text);
+      setProblem(`The message was not sent: ${errorMessage(error)}`);
+    });
     await refresh();
   };
 
   const remove = async (summary: Summary) => {
+    setProblem("");
     await conversation.deleteConversation(summary.conversationID).catch((error: unknown) => setProblem(`The Conversation was not deleted: ${errorMessage(error)}`));
     await refresh();
   };
@@ -116,13 +146,13 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
     <div className="conversation">
       <aside>
         <h2>Conversations of {shortAddress(wallet.address)}</h2>
-        <button type="button" onClick={() => conversation.endSession()}>
+        <button type="button" onClick={() => conversation.endSession({ cancelRunning: true })}>
           New conversation
         </button>
         <ul aria-label="history">
           {listed.map((summary) => (
             <li key={summary.conversationID} aria-current={summary.conversationID === conversationID}>
-              <button type="button" onClick={() => conversation.startSession({ conversationID: summary.conversationID })}>
+              <button type="button" onClick={() => conversation.startSession({ conversationID: summary.conversationID, cancelRunning: true })}>
                 {summary.title ?? "Untitled"}
               </button>
               <button type="button" aria-label={`Delete ${summary.title ?? "Untitled"}`} onClick={() => void remove(summary)}>
@@ -133,7 +163,7 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
         </ul>
         {listed.length === 0 && <p className="empty">No Conversation yet for this wallet.</p>}
         {nextCursor && (
-          <button type="button" onClick={() => void load(nextCursor)}>
+          <button type="button" disabled={refreshing} onClick={more}>
             Load more
           </button>
         )}

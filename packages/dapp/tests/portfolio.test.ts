@@ -5,10 +5,13 @@ import type { Wallet, WalletProvider } from "../src/wallets.js";
 
 const [ada, bao, cleo] = demoWallets as [Wallet, Wallet, Wallet];
 
-function balanceProvider(balance: unknown, calls: unknown[][] = []): WalletProvider {
+function balanceProvider(balance: unknown, calls: unknown[][] = [], chainID = "0x89"): WalletProvider {
   return {
     request: async ({ method, params }) => {
       calls.push([method, ...(params ?? [])]);
+      if (method === "eth_chainId") {
+        return chainID;
+      }
       return balance;
     },
   };
@@ -35,13 +38,19 @@ describe("the portfolio tool", () => {
       source: "wallet",
       holdings: [{ symbol: "POL", amount: "2" }],
     });
-    expect(calls).toEqual([["eth_getBalance", wallet.address, "latest"]]);
-    expect((await readPortfolio("wallet", { ...wallet, chainID: 99 }, balanceProvider("0x0"))).holdings[0]?.symbol).toBe("native");
+    expect(calls).toEqual([["eth_chainId"], ["eth_getBalance", wallet.address, "latest"]]);
+    expect((await readPortfolio("wallet", { ...wallet, chainID: 99 }, balanceProvider("0x0", [], "0x63"))).holdings[0]?.symbol).toBe("native");
+  });
+
+  it("refuses when the wallet moved to another chain since it connected", async () => {
+    const calls: unknown[][] = [];
+    await expect(readPortfolio("wallet", ada, balanceProvider("0x1", calls, "0x89"))).rejects.toThrow("another chain");
+    expect(calls).toEqual([["eth_chainId"]]);
   });
 
   it("refuses without a provider or with a balance it cannot read", async () => {
     await expect(readPortfolio("wallet", ada, undefined)).rejects.toThrow("No browser wallet");
-    await expect(readPortfolio("wallet", ada, balanceProvider(12))).rejects.toThrow("cannot read");
+    await expect(readPortfolio("wallet", ada, balanceProvider(12, [], "0x1"))).rejects.toThrow("cannot read");
   });
 });
 

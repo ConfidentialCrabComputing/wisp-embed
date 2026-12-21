@@ -1,4 +1,5 @@
 import type { PortfolioSource } from "./config.js";
+import { parseChainID } from "./wallets.js";
 import type { Wallet, WalletProvider } from "./wallets.js";
 
 export interface Holding {
@@ -57,6 +58,9 @@ async function nativeHolding(provider: WalletProvider | undefined, wallet: Walle
   if (!provider) {
     throw new Error("No browser wallet can read this balance");
   }
+  if (parseChainID(await provider.request({ method: "eth_chainId" })) !== wallet.chainID) {
+    throw new Error("The wallet moved to another chain; ask again");
+  }
   const balance = parseQuantity(await provider.request({ method: "eth_getBalance", params: [wallet.address, "latest"] }));
   if (balance === undefined) {
     throw new Error("The wallet answered a balance this page cannot read");
@@ -68,7 +72,7 @@ async function nativeHolding(provider: WalletProvider | undefined, wallet: Walle
  * The result of getPortfolio, and the only data it sends to the model: the
  * connected address, its chain, where the numbers come from and the
  * holdings. With "fixtures" they are the fixed demo holdings; with "wallet"
- * only the native balance, read by eth_getBalance, a read method.
+ * only the native balance, read by eth_getBalance on the connected chain.
  */
 export async function readPortfolio(source: PortfolioSource, wallet: Wallet, provider: WalletProvider | undefined): Promise<Portfolio> {
   const address = wallet.address.toLowerCase();

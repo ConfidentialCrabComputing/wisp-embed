@@ -40,7 +40,7 @@ describe("WalletConversation", () => {
     render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
     expect(await screen.findByRole("button", { name: "Holdings" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Untitled" }));
-    expect(conversation.startSession).toHaveBeenCalledWith({ conversationID: "c2" });
+    expect(conversation.startSession).toHaveBeenCalledWith({ conversationID: "c2", cancelRunning: true });
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     expect(await screen.findByRole("button", { name: "Older" })).toBeTruthy();
     expect(conversation.listConversations).toHaveBeenLastCalledWith({ cursor: "n1" });
@@ -51,7 +51,7 @@ describe("WalletConversation", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Holdings" })).toBeNull());
     expect(conversation.endSession).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
-    expect(conversation.endSession).toHaveBeenCalledOnce();
+    expect(conversation.endSession).toHaveBeenCalledExactlyOnceWith({ cancelRunning: true });
   });
 
   it("keeps the open Conversation when its deletion fails", async () => {
@@ -79,6 +79,26 @@ describe("WalletConversation", () => {
     expect(await screen.findByRole("button", { name: "Newest" })).toBeTruthy();
     await act(async () => answerMore({ conversations: [summary("c1", "First")] }));
     expect(screen.getAllByRole("button", { name: "First" })).toHaveLength(1);
+  });
+
+  it("keeps the refresh after a send and holds Load more until it ends", async () => {
+    const conversation = freshConversation();
+    let answerRefresh: (page: unknown) => void = () => undefined;
+    let failStale: (error: Error) => void = () => undefined;
+    conversation.listConversations
+      .mockResolvedValueOnce({ conversations: [summary("c1", "First")], nextCursor: "n1" })
+      .mockReturnValueOnce(new Promise((_, reject) => (failStale = reject)))
+      .mockReturnValueOnce(new Promise((resolve) => (answerRefresh = resolve)));
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
+    fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Hi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Load more" }) as HTMLButtonElement).disabled).toBe(true));
+    await act(async () => failStale(new Error("offline")));
+    expect(screen.queryByText(/did not load/)).toBeNull();
+    await act(async () => answerRefresh({ conversations: [summary("c0", "Newest")] }));
+    expect(screen.getByRole("button", { name: "Newest" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
   });
 
   it("starts a Conversation on the first message and lists it after the answer", async () => {
@@ -111,7 +131,8 @@ describe("WalletConversation", () => {
     ];
     freshConversation({ messages, isReplying: true, reply: "More soon" });
     render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
-    expect(screen.getAllByText("getPortfolio: sent to the Assistant")).toHaveLength(3);
+    expect(screen.getAllByText("getPortfolio: sent to the Assistant")).toHaveLength(2);
+    expect(screen.getByText("getPortfolio: running")).toBeTruthy();
     expect(screen.getByText(/"address": "0xada0/)).toBeTruthy();
     expect(screen.getByText("No browser wallet can read this balance")).toBeTruthy();
     expect(screen.getByText("More soon")).toBeTruthy();
@@ -132,6 +153,7 @@ describe("WalletConversation", () => {
     fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Hi" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("The message was not sent: closed")).toBeTruthy();
+    expect((screen.getByLabelText("Your question") as HTMLInputElement).value).toBe("Hi");
     await screen.findByRole("button", { name: "Holdings" });
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     expect(await screen.findByText("The history did not load: offline again")).toBeTruthy();

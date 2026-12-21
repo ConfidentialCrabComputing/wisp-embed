@@ -1,5 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 export interface BuiltFile {
   path: string;
@@ -35,7 +35,7 @@ export function buildProblems(files: readonly BuiltFile[]): string[] {
         problems.push(`${file.path} holds ${rule.reason}`);
       }
     }
-    if (file.path.endsWith("config.json")) {
+    if (basename(file.path) === "config.json") {
       problems.push(`${file.path} is in the build; the static host writes it`);
     }
   }

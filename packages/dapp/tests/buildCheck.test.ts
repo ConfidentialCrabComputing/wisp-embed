@@ -22,6 +22,7 @@ describe("readBuild", () => {
 describe("buildProblems", () => {
   it("accepts the browser Session Token route and the Conversation routes", () => {
     expect(buildProblems([{ path: "assets/app.js", text: 'fetch(`${u}/v1/assistants/${a}/browser-session-tokens`); fetch("/v1/assistants/x/conversations")' }])).toEqual([]);
+    expect(buildProblems([{ path: "assets/runtimeconfig.json", text: "{}" }, { path: "tsconfig.json", text: "{}" }])).toEqual([]);
   });
 
   it("names an API key, a token route, an Organization route and a bundled config.json", () => {

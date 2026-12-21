@@ -178,6 +178,30 @@ describe("App with a browser wallet", () => {
     expect(scope()).toBe("eip155:1:0xbeef000000000000000000000000000000000007");
   });
 
+  it("keeps a click made while a silent reconnection still runs and hides that reconnection's failure", async () => {
+    sessionStorage.setItem("wisp-dapp-wallet", "browser");
+    let failSilent: (error: Error) => void = () => undefined;
+    let answerClick: (value: unknown) => void = () => undefined;
+    const provider: WalletProvider = {
+      request: async ({ method }) => {
+        if (method === "eth_accounts") {
+          return new Promise((_, reject) => (failSilent = reject));
+        }
+        if (method === "eth_requestAccounts") {
+          return new Promise((resolve) => (answerClick = resolve));
+        }
+        return "0x1";
+      },
+    };
+    render(<App config={walletConfig} provider={provider} />);
+    fireEvent.click(screen.getByRole("button", { name: "Browser wallet" }));
+    await act(async () => failSilent(new Error("locked")));
+    expect(scope()).toBeUndefined();
+    await act(async () => answerClick([browserAddress]));
+    expect(screen.queryByText(/did not connect/)).toBeNull();
+    expect(scope()).toBe("eip155:1:0xbeef000000000000000000000000000000000007");
+  });
+
   it("stays disconnected when the wallet shares no account", async () => {
     const { provider } = walletProvider({ eth_requestAccounts: [] });
     render(<App config={walletConfig} provider={provider} />);

@@ -122,8 +122,12 @@ describe("the attachments of a public Assistant", () => {
     const secondPDF = pdfOf(["Second report"]);
     const reading = first.prepareDocument(new Blob([Uint8Array.from(firstPDF)]), "first.pdf");
     await waitFor(() => held.length === 1, 5_000);
+    const puts = () => stack.innerRequests.filter((request) => request.method === "PUT" && request.path.includes(second.conversationID)).length;
     const waiting = second.prepareDocument(new Blob([Uint8Array.from(secondPDF)]), "second.pdf");
-    await waitFor(() => stack.innerRequests.filter((request) => request.method === "PUT" && request.path.includes(second.conversationID)).length >= 2, 10_000);
+    await waitFor(() => puts() === 1, 5_000);
+    const refusedAt = Date.now();
+    await waitFor(() => puts() >= 2, 10_000);
+    expect(Date.now() - refusedAt).toBeGreaterThanOrEqual(4_000);
     expect(held).toHaveLength(1);
     expect(await chargedBytes(assistantID)).toBe(firstPDF.length);
     held[0]?.();

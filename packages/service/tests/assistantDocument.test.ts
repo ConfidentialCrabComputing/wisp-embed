@@ -48,9 +48,9 @@ describe("the access mode", () => {
   it("takes images or documents without a backend only under a daily attachment budget, and documents only under a cap on concurrent reads", () => {
     const caps = { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, tokensPerDay: 50_000_000, tokensPerMonth: 500_000_000, concurrentTurns: 20 };
     const withLimits = (limits: Record<string, number>) => issuesOf(publicDocument({ limits: { ...caps, ...limits } }));
-    expect(withLimits({ imagesPerMessage: 2, documentsPerMessage: 0 })).toEqual(["limits.attachmentBytesPerDay: An Assistant without a backend needs limits.attachmentBytesPerDay to take images or documents"]);
+    expect(withLimits({ imagesPerMessage: 2, documentsPerMessage: 0 })).toEqual(["limits.attachmentBytesPerDay: An Assistant without a backend needs limits.attachmentBytesPerDay to take images or documents; for text only, set limits.imagesPerMessage and limits.documentsPerMessage to 0"]);
     expect(withLimits({ imagesPerMessage: 2, documentsPerMessage: 0, attachmentBytesPerDay: 100_000_000 })).toEqual([]);
-    expect(withLimits({ imagesPerMessage: 0, documentsPerMessage: 2, attachmentBytesPerDay: 100_000_000 })).toEqual(["limits.concurrentDocumentReads: An Assistant without a backend needs limits.concurrentDocumentReads to take documents"]);
+    expect(withLimits({ imagesPerMessage: 0, documentsPerMessage: 2, attachmentBytesPerDay: 100_000_000 })).toEqual(["limits.concurrentDocumentReads: An Assistant without a backend needs limits.concurrentDocumentReads to take documents; without documents, set limits.documentsPerMessage to 0"]);
     expect(withLimits({ imagesPerMessage: 2, documentsPerMessage: 2, attachmentBytesPerDay: 100_000_000, concurrentDocumentReads: 2 })).toEqual([]);
   });
 

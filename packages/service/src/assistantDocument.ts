@@ -199,10 +199,10 @@ export function accessIssues(document: Pick<AssistantDocument, "access" | "publi
   }
   const { imagesPerMessage, documentsPerMessage, attachmentBytesPerDay, concurrentDocumentReads } = document.limits;
   if ((imagesPerMessage > 0 || documentsPerMessage > 0) && attachmentBytesPerDay === undefined) {
-    issues.push({ path: ["limits", "attachmentBytesPerDay"], message: `${noBackend} needs limits.attachmentBytesPerDay to take images or documents` });
+    issues.push({ path: ["limits", "attachmentBytesPerDay"], message: `${noBackend} needs limits.attachmentBytesPerDay to take images or documents; for text only, set limits.imagesPerMessage and limits.documentsPerMessage to 0` });
   }
   if (documentsPerMessage > 0 && concurrentDocumentReads === undefined) {
-    issues.push({ path: ["limits", "concurrentDocumentReads"], message: `${noBackend} needs limits.concurrentDocumentReads to take documents` });
+    issues.push({ path: ["limits", "concurrentDocumentReads"], message: `${noBackend} needs limits.concurrentDocumentReads to take documents; without documents, set limits.documentsPerMessage to 0` });
   }
   return issues;
 }

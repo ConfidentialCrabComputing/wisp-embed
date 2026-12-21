@@ -49,6 +49,7 @@ export type Outcome =
   | "documentsNotAccepted"
   | "documentProcessing"
   | "documentReaderBusy"
+  | "assistantDocumentReaderBusy"
   | "tooManyUnsentDocuments"
   | "unsupportedDocument"
   | "legacyOffice"

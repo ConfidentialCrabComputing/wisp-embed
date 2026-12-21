@@ -43,6 +43,8 @@ const reservationRefusals = {
   tooManyUnsentDocuments: 409,
 } as const;
 
+const assistantReadsRetrySeconds = 5;
+
 class AttachmentBudgetRefused extends Error {
   constructor(readonly retryAt: string | undefined) {
     super("The Assistant's daily attachment budget refuses this document");
@@ -244,7 +246,11 @@ export function registerDocumentRoutes(
           context.header("retry-after", retryAfterSeconds(retryAt));
           return http.reply(context, 429, { error: attachmentBudgetExhausted, retryAt });
         }
-        if (error instanceof TooManyReadsOfEndUser || error instanceof TooManyReadsOfAssistant) {
+        if (error instanceof TooManyReadsOfAssistant) {
+          context.header("retry-after", String(assistantReadsRetrySeconds));
+          return http.fail(context, 429, "assistantDocumentReaderBusy");
+        }
+        if (error instanceof TooManyReadsOfEndUser) {
           return http.fail(context, 429, "documentReaderBusy");
         }
         if (error instanceof ReadingQueueFull) {

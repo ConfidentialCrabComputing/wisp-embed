@@ -377,7 +377,11 @@ export async function failureOf(answer: Answer): Promise<RequestFailed> {
     return new RequestFailed("refused", answer.status, code, new Date(retryAt).toISOString());
   }
   if (answer.status === 429) {
-    return new RequestFailed("refused", 429, code, statedRetryAt(text));
+    let stated = statedRetryAt(text);
+    if (stated === undefined && retryAt !== undefined) {
+      stated = new Date(retryAt).toISOString();
+    }
+    return new RequestFailed("refused", 429, code, stated);
   }
   return new RequestFailed("refused", answer.status, code);
 }

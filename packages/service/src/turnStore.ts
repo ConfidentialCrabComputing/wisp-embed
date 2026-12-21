@@ -49,7 +49,7 @@ export interface TurnSettings {
   prepare: (snapshot: ConversationSnapshot) => PreparedRequest;
 }
 
-export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "notFound" | "busy" | "documentNotFound" | typeof exceedsAssistantBudget | Refusal };
+export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "notFound" | "busy" | "documentNotFound" | "attachmentExceedsAssistantBudget" | typeof exceedsAssistantBudget | Refusal };
 
 export type Settlement = "stored" | "deleted";
 export const settleAttempts = 3;
@@ -230,7 +230,8 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
  * Charges a message's images to the Assistant's daily attachment budget,
  * inside the admission transaction, so a Turn that a limit refuses later
  * charges nothing. A message without images, or an Assistant without the
- * budget, charges nothing and is never refused by it.
+ * budget, charges nothing and is never refused by it. Images larger than the
+ * whole budget can never fit, and are refused as such.
  */
 async function chargeImages(client: Queryable, scope: UsageScope, input: TurnInput, limit: number | undefined): Promise<void> {
   if (limit === undefined || input.kind !== "message") {
@@ -241,8 +242,11 @@ async function chargeImages(client: Queryable, scope: UsageScope, input: TurnInp
     return;
   }
   const outcome = await chargeAttachments(client, { organizationID: scope.organizationID, assistantID: scope.assistantID, bytes, limit });
-  if (!outcome.charged) {
+  if (outcome.state === "exhausted") {
     throw new Refused({ state: "limit", scope: "assistantAttachmentsDay", retryAt: outcome.retryAt });
+  }
+  if (outcome.state === "exceedsBudget") {
+    throw new Refused({ state: "attachmentExceedsAssistantBudget" });
   }
 }
 

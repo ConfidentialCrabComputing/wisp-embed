@@ -101,7 +101,7 @@ const defaultDocumentsPerMessage = 5;
 export const maximumAssistantTokens = 1_000_000_000_000;
 export const maximumAssistantTurns = 10_000;
 export const maximumAttachmentBytesPerDay = 10 * 1024 * 1024 * 1024;
-export const maximumConcurrentDocumentReads = 6;
+export const maximumConcurrentDocumentReads = 5;
 
 const slotPattern = /(?<!\{)\{\{([a-z][A-Za-z0-9]{0,63})\}\}(?!\})/g;
 

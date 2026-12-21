@@ -74,8 +74,10 @@ export function AccessField({
       {!saved && access === "noBackend" && (
         <p className="helper-text">
           It needs the three Assistant budgets and an allowed origin, and keeps
-          Prompt Variables, dictation, images and documents off. It is created
-          with public access suspended: turn it on once you have checked it.
+          Prompt Variables and dictation off. Images and documents need the
+          daily attachment budget, and documents also the cap on concurrent
+          reads. It is created with public access suspended: turn it on once
+          you have checked it.
         </p>
       )}
       {children}

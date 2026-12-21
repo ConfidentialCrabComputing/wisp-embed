@@ -57,8 +57,8 @@ describe("the access mode", () => {
   it("bounds the attachment limits, and keeps them optional with a backend", () => {
     const limits = (extra: Record<string, number>) => ({ tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, ...extra });
     expect(issuesOf(testDocument({ limits: limits({}) }))).toEqual([]);
-    expect(issuesOf(testDocument({ limits: limits({ attachmentBytesPerDay: 10 * 1024 ** 3, concurrentDocumentReads: 6 }) }))).toEqual([]);
-    expect(issuesOf(testDocument({ limits: limits({ attachmentBytesPerDay: 10 * 1024 ** 3 + 1, concurrentDocumentReads: 7 }) })).map((issue) => issue.split(":")[0])).toEqual(["limits.attachmentBytesPerDay", "limits.concurrentDocumentReads"]);
+    expect(issuesOf(testDocument({ limits: limits({ attachmentBytesPerDay: 10 * 1024 ** 3, concurrentDocumentReads: 5 }) }))).toEqual([]);
+    expect(issuesOf(testDocument({ limits: limits({ attachmentBytesPerDay: 10 * 1024 ** 3 + 1, concurrentDocumentReads: 6 }) })).map((issue) => issue.split(":")[0])).toEqual(["limits.attachmentBytesPerDay", "limits.concurrentDocumentReads"]);
     expect(issuesOf(testDocument({ limits: limits({ attachmentBytesPerDay: 0, concurrentDocumentReads: 0 }) })).map((issue) => issue.split(":")[0])).toEqual(["limits.attachmentBytesPerDay", "limits.concurrentDocumentReads"]);
   });
 

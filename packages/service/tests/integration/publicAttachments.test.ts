@@ -67,9 +67,9 @@ async function documentStates(conversationID: string): Promise<string[]> {
   return rows.map((row) => row.state);
 }
 
-function nextUTCMidnight(): string {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
+async function nextUTCMidnight(): Promise<string> {
+  const { rows } = await database.query<{ midnight: Date }>("SELECT ((now() AT TIME ZONE 'UTC')::date + 1)::timestamp AT TIME ZONE 'UTC' AS midnight");
+  return (rows[0]?.midnight ?? new Date()).toISOString();
 }
 
 describe("the attachments of a public Assistant", () => {
@@ -94,14 +94,24 @@ describe("the attachments of a public Assistant", () => {
     const client = browserKeyClient(assistantID);
     const conversation = client.startConversation();
     expect(await conversation.sendMessage("Look", { images: [image()] })).toMatchObject({ status: "completed" });
-    await expect(conversation.prepareDocument(new Blob(["Eleven byte"]), "notes.txt")).rejects.toMatchObject({ reason: "refused", httpStatus: 429, code: "attachmentBudgetExhausted", retryAt: nextUTCMidnight() });
+    await expect(conversation.prepareDocument(new Blob(["Eleven byte"]), "notes.txt")).rejects.toMatchObject({ reason: "refused", httpStatus: 429, code: "attachmentBudgetExhausted", retryAt: await nextUTCMidnight() });
     const other = browserKeyClient(assistantID).startConversation();
-    expect(await other.sendMessage("Look again", { images: [image()] })).toEqual({ status: "limit", scope: "assistantAttachmentsDay", retryAt: nextUTCMidnight() });
+    expect(await other.sendMessage("Look again", { images: [image()] })).toEqual({ status: "limit", scope: "assistantAttachmentsDay", retryAt: await nextUTCMidnight() });
     expect(await documentStates(conversation.conversationID)).toEqual([]);
     expect(await chargedBytes(assistantID)).toBe(invoicePNG.length);
     expect(await other.sendMessage("Just text")).toMatchObject({ status: "completed", text: "Seen" });
     expect((await other.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "assistantMessage"]);
     expect(client.getStatus().state).toBe("ok");
+  });
+
+  it("refuse a document or images larger than the whole daily budget for good, with no retry time", async () => {
+    const assistantID = await publicAssistant({ attachmentBytesPerDay: 100, concurrentDocumentReads: 2 });
+    const conversation = browserKeyClient(assistantID).startConversation();
+    const failure = await conversation.prepareDocument(new Blob(["x".repeat(101)]), "notes.txt").catch((error: unknown) => error);
+    expect(failure).toMatchObject({ reason: "refused", httpStatus: 409, code: "attachmentExceedsAssistantBudget", retryAt: undefined });
+    expect(await conversation.sendMessage("Look", { images: [image()] })).toMatchObject({ status: "failed", reason: "refused", httpStatus: 409, code: "attachmentExceedsAssistantBudget" });
+    expect(await chargedBytes(assistantID)).toBe(0);
+    expect(await conversation.sendMessage("Just text")).toMatchObject({ status: "completed" });
   });
 
   it("cap PDF reads across Browser Keys, and charge a read the queue refused once, when it runs", async () => {

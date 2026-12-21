@@ -11,7 +11,7 @@ import type { DocumentKind } from "@usewisp/embed-protocol/documentKind";
 import type { Hono, MiddlewareHandler } from "hono";
 import type pg from "pg";
 import type { AssistantLimits } from "./assistantDocument.js";
-import { attachmentBudgetExhausted, chargeAttachments } from "./attachmentUsage.js";
+import { attachmentBudgetExhausted, attachmentExceedsAssistantBudget, chargeAttachments } from "./attachmentUsage.js";
 import { requireSessionToken } from "./browserAccess.js";
 import type { DocumentReader } from "./documentChild.js";
 import { ReadingQueueFull, TooManyReadsOfAssistant, TooManyReadsOfEndUser } from "./documentQueue.js";
@@ -44,8 +44,8 @@ const reservationRefusals = {
 } as const;
 
 class AttachmentBudgetRefused extends Error {
-  constructor(readonly retryAt: string) {
-    super("The Assistant took all the attachment bytes of its day");
+  constructor(readonly retryAt: string | undefined) {
+    super("The Assistant's daily attachment budget refuses this document");
     this.name = "AttachmentBudgetRefused";
   }
 }
@@ -55,8 +55,11 @@ async function chargeUpload(pool: pg.Pool, documentContext: DocumentContext, byt
     return;
   }
   const outcome = await chargeAttachments(pool, { organizationID: documentContext.organizationID, assistantID: documentContext.assistantID, bytes: byteLength, limit });
-  if (!outcome.charged) {
+  if (outcome.state === "exhausted") {
     throw new AttachmentBudgetRefused(outcome.retryAt);
+  }
+  if (outcome.state === "exceedsBudget") {
+    throw new AttachmentBudgetRefused(undefined);
   }
 }
 
@@ -122,10 +125,7 @@ async function readLogged(dependencies: DocumentDependencies, documentContext: D
     dependencies.log({ route: "documentRead", reader: "service", waitMs: 0, durationMs: Math.round(performance.now() - queued) });
     return read;
   }
-  let assistantReads: AssistantReads | undefined;
-  if (limits.concurrentDocumentReads !== undefined) {
-    assistantReads = { assistantID: documentContext.assistantID, limit: limits.concurrentDocumentReads };
-  }
+  const assistantReads: AssistantReads = { assistantID: documentContext.assistantID, limit: limits.concurrentDocumentReads };
   let started = queued;
   const read = await dependencies.readingQueue.run(
     documentContext.organizationID,
@@ -233,8 +233,12 @@ export function registerDocumentRoutes(
         return http.reply(context, 201, record.description);
       } catch (error) {
         if (error instanceof AttachmentBudgetRefused) {
-          context.header("retry-after", String(Math.max(1, Math.ceil((Date.parse(error.retryAt) - Date.now()) / 1000))));
-          return http.reply(context, 429, { error: attachmentBudgetExhausted, retryAt: error.retryAt });
+          const { retryAt } = error;
+          if (retryAt === undefined) {
+            return http.fail(context, 409, attachmentExceedsAssistantBudget);
+          }
+          context.header("retry-after", String(Math.max(1, Math.ceil((Date.parse(retryAt) - Date.now()) / 1000))));
+          return http.reply(context, 429, { error: attachmentBudgetExhausted, retryAt });
         }
         if (error instanceof TooManyReadsOfEndUser || error instanceof TooManyReadsOfAssistant) {
           return http.fail(context, 429, "documentReaderBusy");

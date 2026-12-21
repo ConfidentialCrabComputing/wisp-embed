@@ -114,7 +114,7 @@ const limitsSchema = z.strictObject({
     .default(10 * 1024 * 1024),
   documentsPerMessage: z.int().min(0).max(maxDocumentsPerMessageCeiling).default(5),
   attachmentBytesPerDay: z.int().min(1).max(maxAttachmentBytesPerDay).optional(),
-  concurrentDocumentReads: z.int().min(1).max(maxReadsPerOrganization).optional(),
+  concurrentDocumentReads: z.int().min(1).max(maxReadsPerOrganization - 1).optional(),
 });
 
 export type AssistantLimits = z.output<typeof limitsSchema>;

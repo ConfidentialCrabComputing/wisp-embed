@@ -28,32 +28,34 @@ async function charged(): Promise<number> {
   return Number(rows[0]?.bytes);
 }
 
-function nextUTCMidnight(): string {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
+async function nextUTCMidnight(): Promise<string> {
+  const { rows } = await database.query<{ midnight: Date }>("SELECT ((now() AT TIME ZONE 'UTC')::date + 1)::timestamp AT TIME ZONE 'UTC' AS midnight");
+  return (rows[0]?.midnight ?? new Date()).toISOString();
 }
 
 describe("the daily attachment budget", () => {
-  it("refuses a first charge of the day larger than the limit, and stores nothing", async () => {
-    expect(await charge(101, 100)).toEqual({ charged: false, retryAt: nextUTCMidnight() });
-    expect(await charged()).toBe(0);
+  it("refuses a charge larger than the whole limit for good, with no retry time, and stores nothing", async () => {
+    expect(await charge(101, 100)).toEqual({ state: "exceedsBudget" });
+    expect(await charge(100, 100)).toEqual({ state: "charged" });
+    expect(await charge(101, 100)).toEqual({ state: "exceedsBudget" });
+    expect(await charged()).toBe(100);
   });
 
   it("adds charges up to the limit exactly, then refuses the next one until the next UTC day", async () => {
-    expect(await charge(60, 100)).toEqual({ charged: true });
-    expect(await charge(40, 100)).toEqual({ charged: true });
-    expect(await charge(1, 100)).toEqual({ charged: false, retryAt: nextUTCMidnight() });
+    expect(await charge(60, 100)).toEqual({ state: "charged" });
+    expect(await charge(40, 100)).toEqual({ state: "charged" });
+    expect(await charge(1, 100)).toEqual({ state: "exhausted", retryAt: await nextUTCMidnight() });
     expect(await charged()).toBe(100);
   });
 
   it("never lets charges made at once pass the limit together", async () => {
     const outcomes = await Promise.all(Array.from({ length: 20 }, () => charge(10, 55)));
-    expect(outcomes.filter((outcome) => outcome.charged)).toHaveLength(5);
+    expect(outcomes.filter((outcome) => outcome.state === "charged")).toHaveLength(5);
     expect(await charged()).toBe(50);
   });
 
   it("counts bytes past 2 GiB, and keeps yesterday's day while the sweep deletes the older ones", async () => {
-    expect(await charge(3 * 1024 ** 3, 10 * 1024 ** 3)).toEqual({ charged: true });
+    expect(await charge(3 * 1024 ** 3, 10 * 1024 ** 3)).toEqual({ state: "charged" });
     const insert = "INSERT INTO attachment_usage (organization_id, assistant_id, day, bytes) VALUES ($1, $2, (now() AT TIME ZONE 'UTC')::date - $3::int, 1)";
     for (const daysAgo of [1, 2, 30]) {
       await database.query(insert, [stack.organization.organizationID, stack.assistant.assistantID, daysAgo]);

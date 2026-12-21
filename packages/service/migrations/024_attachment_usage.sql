@@ -7,3 +7,5 @@ CREATE TABLE attachment_usage (
 );
 
 CREATE INDEX attachment_usage_organization ON attachment_usage (organization_id, day);
+
+CREATE INDEX attachment_usage_day ON attachment_usage (day);

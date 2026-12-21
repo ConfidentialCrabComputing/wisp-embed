@@ -240,7 +240,7 @@ describe("an Assistant without a backend", () => {
     const sent = toDocument({ ...draft, concurrentDocumentReads: "2" });
     expect(sent).toMatchObject({ errors: {}, document: { limits: { imagesPerMessage: 2, documentsPerMessage: 3, attachmentBytesPerDay: 100_000_000, concurrentDocumentReads: 2 } } });
     expect(toDraft(sent.document)).toMatchObject({ attachmentBytesPerDay: "100000000", concurrentDocumentReads: "2" });
-    expect(Object.keys(toDocument({ ...draft, attachmentBytesPerDay: String(10 * 1024 ** 3 + 1), concurrentDocumentReads: "7", access: "endUser" }).errors).sort()).toEqual(["attachmentBytesPerDay", "concurrentDocumentReads"]);
+    expect(Object.keys(toDocument({ ...draft, attachmentBytesPerDay: String(10 * 1024 ** 3 + 1), concurrentDocumentReads: "6", access: "endUser" }).errors).sort()).toEqual(["attachmentBytesPerDay", "concurrentDocumentReads"]);
     expect(["limits.attachmentBytesPerDay", "limits.concurrentDocumentReads"].map(fieldOf)).toEqual(["attachmentBytesPerDay", "concurrentDocumentReads"]);
   });
 

@@ -24,7 +24,7 @@ export class TooManyReadsOfAssistant extends Error {
 
 export interface AssistantReads {
   assistantID: string;
-  limit: number;
+  limit: number | undefined;
 }
 
 export interface ReadingQueue {
@@ -69,9 +69,10 @@ export function machineReadingConcurrency(): number {
  * deleting a document or its Conversation during a read frees no place. An
  * Organization has at most six reads running or waiting, counted the same way,
  * so the End Users of one Organization cannot take every place from the others.
- * An Assistant given a limit has at most that many reads running or waiting,
- * counted the same way, so many Browser Keys of a public Assistant cannot take
- * every place of its Organization.
+ * The reads of an Assistant are counted the same way, with or without a
+ * limit, so a limit set while reads run counts them. An Assistant given a
+ * limit has at most that many reads running or waiting, so many Browser Keys
+ * of a public Assistant cannot take every place of its Organization.
  * ponytail: a fixed share per Organization; switch to round-robin across
  * Organizations if it proves too coarse.
  */
@@ -108,7 +109,7 @@ export function createReadingQueue(concurrency = minReadingConcurrency, maxWaiti
       if (reads >= perEndUser) {
         throw new TooManyReadsOfEndUser();
       }
-      if (assistant && (readsOfAssistant.get(assistant.assistantID) ?? 0) >= assistant.limit) {
+      if (assistant?.limit !== undefined && (readsOfAssistant.get(assistant.assistantID) ?? 0) >= assistant.limit) {
         throw new TooManyReadsOfAssistant();
       }
       const organizationReads = readsOfOrganization.get(organizationID) ?? 0;

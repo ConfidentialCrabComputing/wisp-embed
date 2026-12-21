@@ -126,6 +126,16 @@ describe("the document reading queue", () => {
     await reads[1];
     await expect(Promise.all([otherAssistant, withoutLimit, next])).resolves.toEqual(["read", "read", "read"]);
   });
+
+  it("counts an Assistant's reads started before it had a limit", async () => {
+    const queue = createReadingQueue(2, 16, 2, 6);
+    const blocker = gate();
+    const before = queue.run("acme", "key0", () => blocker.wait, { assistantID: "public", limit: undefined });
+    await expect(queue.run("acme", "key1", async () => undefined, { assistantID: "public", limit: 1 })).rejects.toBeInstanceOf(TooManyReadsOfAssistant);
+    blocker.open();
+    await before;
+    await expect(queue.run("acme", "key1", async () => "read", { assistantID: "public", limit: 1 })).resolves.toBe("read");
+  });
 });
 
 describe("the number of document readers", () => {

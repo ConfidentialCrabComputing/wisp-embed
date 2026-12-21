@@ -43,6 +43,7 @@ export type Outcome =
   | "imageNotFound"
   | "turnInProgress"
   | "turnExceedsAssistantBudget"
+  | "attachmentExceedsAssistantBudget"
   | "turnCancelled"
   | "documentNotFound"
   | "documentsNotAccepted"

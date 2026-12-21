@@ -336,3 +336,16 @@ input[type="checkbox"]:checked {
   font-size: 13px;
   margin: -12px 0 0;
 }
+.delete-assistant {
+  border-top: 1px solid #edece8;
+  display: grid;
+  gap: 8px;
+  margin-top: 32px;
+  padding-top: 24px;
+}
+.delete-assistant h3 {
+  margin: 0;
+}
+.delete-assistant .helper-text {
+  margin: 0;
+}

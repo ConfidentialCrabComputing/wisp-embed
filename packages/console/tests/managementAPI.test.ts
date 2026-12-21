@@ -189,6 +189,8 @@ describe("the management API", () => {
     const empty = fakeClient(() => new Response(null, { status: 204 }));
     expect(await createManagementAPI(empty).deleteFile("a1", "f1")).toEqual({ kind: "ok", value: undefined });
     expect(await createManagementAPI(empty).revokeAPIKey("k1")).toEqual({ kind: "ok", value: undefined });
+    expect(await createManagementAPI(empty).deleteAssistant("a1")).toEqual({ kind: "ok", value: undefined });
+    expect(empty.requests.at(-1)).toMatchObject({ method: "DELETE", path: "/v1/assistants/a1" });
     expect(
       await createManagementAPI(fakeClient(() => json(404, { error: "knowledgeFileNotFound" }))).deleteFile("a1", "f1"),
     ).toEqual({ kind: "refused", status: 404, error: "knowledgeFileNotFound" });

@@ -49,6 +49,7 @@ describe("buildProblems", () => {
       { path: "f.js", text: 'fetch(base + "/v1/assistants/" + encodeURIComponent(a), { method: "DELETE" })' },
       { path: "g.js", text: 'fetch("/v1/assistants/6f1c2b9e-3a4d-4e5f-8a7b-9c0d1e2f3a4b")' },
       { path: "h.js", text: "fetch(`/v1/assistants/${a}/public-access`)" },
+      { path: "i.js", text: "fetch(`${config.serviceURL}/v1/organization`)" },
       { path: "config.json", text: "{}" },
     ]);
     expect(problems).toEqual([
@@ -60,6 +61,7 @@ describe("buildProblems", () => {
       "f.js holds /v1/assistants/, which is not a browser route",
       "g.js holds /v1/assistants/6f1c2b9e-3a4d-4e5f-8a7b-9c0d1e2f3a4b, which is not a browser route",
       "h.js holds /v1/assistants/${a}/public-access, which is not a browser route",
+      "i.js holds /v1/organization, which is not a browser route",
       "config.json is in the build; the static host writes it",
     ]);
   });

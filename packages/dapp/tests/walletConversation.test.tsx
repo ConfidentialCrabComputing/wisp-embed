@@ -189,6 +189,24 @@ describe("WalletConversation", () => {
     await act(async () => undefined);
   });
 
+  it("gives the question back when the send fails before the Turn starts", async () => {
+    const conversation = freshConversation();
+    conversation.sendUserMessage.mockResolvedValueOnce({ status: "failed", reason: "cancelled" });
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
+    fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Long question" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect((screen.getByLabelText("Your question") as HTMLInputElement).value).toBe("Long question"));
+  });
+
+  it("loads the history again after a failed first listing", async () => {
+    const conversation = freshConversation();
+    conversation.listConversations.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ conversations: [summary("c1", "Holdings")] });
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Load the history again" }));
+    expect(await screen.findByRole("button", { name: "Holdings" })).toBeTruthy();
+    expect(screen.queryByText(/did not load/)).toBeNull();
+  });
+
   it("gives the question back when a limit refuses it", async () => {
     const conversation = freshConversation();
     conversation.sendUserMessage.mockResolvedValueOnce({ status: "limit", scope: "assistantDay", retryAt: "2026-12-22T00:00:00.000Z" });
@@ -223,7 +241,7 @@ describe("WalletConversation", () => {
     const messages: Message[] = [{ key: "a", role: "assistant", text: "Partial", failure: "modelFailed" }];
     freshConversation({ status: "error", message: "modelFailed", messages });
     const view = render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
-    expect(screen.getByRole("alert").textContent).toBe("The assistant could not answer: modelFailed");
+    expect(screen.getByRole("alert").textContent).toBe("The last request to the assistant failed: modelFailed");
     expect(screen.getByText("The answer stopped: modelFailed")).toBeTruthy();
     await act(async () => undefined);
     view.unmount();

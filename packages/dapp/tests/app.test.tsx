@@ -152,6 +152,28 @@ describe("App with a browser wallet", () => {
     expect(scope()).toBe("eip155:1:0xbeef000000000000000000000000000000000007");
   });
 
+  it("does not reconnect after a reload a wallet that reported no account meanwhile", async () => {
+    sessionStorage.setItem("wisp-dapp-wallet", "browser");
+    let answerSilent: (value: unknown) => void = () => undefined;
+    const listeners = new Map<string, (value: unknown) => void>();
+    const provider: WalletProvider = {
+      request: async ({ method }) => {
+        if (method === "eth_accounts") {
+          return new Promise((resolve) => (answerSilent = resolve));
+        }
+        return "0x1";
+      },
+      on: (event, listener) => listeners.set(event, listener),
+      removeListener: (event) => listeners.delete(event),
+    };
+    render(<App config={walletConfig} provider={provider} />);
+    await waitFor(() => expect(listeners.size).toBe(2));
+    act(() => listeners.get("accountsChanged")?.([]));
+    await act(async () => answerSilent([browserAddress]));
+    expect(scope()).toBeUndefined();
+    expect(sessionStorage.getItem("wisp-dapp-wallet")).toBeNull();
+  });
+
   it("applies a chain change that the wallet sends while the page still reads it", async () => {
     let answerChain: (value: unknown) => void = () => undefined;
     const listeners = new Map<string, (value: unknown) => void>();

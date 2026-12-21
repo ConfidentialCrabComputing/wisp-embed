@@ -2,7 +2,7 @@
 
 A portfolio assistant for a Web3 site that has no backend. The page is static files. It talks to a public Assistant with the browser SDK, and its Client Tool `getPortfolio` reads public wallet data in the page.
 
-The build holds no API key, no Session Token route and no Organization route. `pnpm --filter @wisp-embed/dapp build` fails if the build holds an API key or a service route that is not one of the browser routes of the SDK (`scripts/buildCheck.ts`), and the browser check runs the same check in the CI job `browser-tests`. Opening a Conversation asks the wallet for no signature and no transaction.
+The build holds no API key, no Session Token route and no Organization route. `pnpm --filter @wisp-embed/dapp build` fails if the build holds an API key, or a service route that opens a string or follows a template value (`${base}/v1/...`) and is not one of the browser routes of the SDK (`scripts/buildCheck.ts`), and the browser check runs the same check in the CI job `browser-tests`. Opening a Conversation asks the wallet for no signature and no transaction.
 
 ## Run it
 

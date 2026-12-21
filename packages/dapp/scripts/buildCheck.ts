@@ -19,7 +19,7 @@ const browserRoutes: readonly RegExp[] = [
   /^\/v1\/assistants\/:p\/conversations(\/:p\/(turns|contextual-updates|documents\/:p|images\/:p\/:p))?$/,
 ];
 
-const quotedRoute = /(?<=["'`])\/v1\/[^"'`\s]*/g;
+const quotedRoute = /(?<=["'`}])\/v1\/[^"'`\s]*/g;
 
 export async function readBuild(directory: string): Promise<BuiltFile[]> {
   const entries = await readdir(directory, { withFileTypes: true, recursive: true });
@@ -35,7 +35,8 @@ function isBrowserRoute(route: string): boolean {
 /*
  * Lists what a static build must not carry: an API key, a Session Token
  * route of a backend, a bundled config.json, or any service route that
- * opens a string and is not one of the browser routes of the SDK. A route
+ * opens a string or follows a template value, and is not one of the
+ * browser routes of the SDK. A route
  * of an Organization, a Member or an Operator is therefore refused.
  */
 export function buildProblems(files: readonly BuiltFile[]): string[] {

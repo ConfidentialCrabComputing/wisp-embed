@@ -62,6 +62,7 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
   const [listed, setListed] = useState<Summary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | undefined>();
   const [problem, setProblem] = useState("");
+  const [historyProblem, setHistoryProblem] = useState("");
   const [clock, setClock] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [paging, setPaging] = useState(false);
@@ -91,10 +92,11 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
         });
         setNextCursor(page.nextCursor);
         setLoaded(true);
+        setHistoryProblem("");
       })
       .catch((error: unknown) => {
         if (current()) {
-          setProblem(`The history did not load: ${errorMessage(error)}`);
+          setHistoryProblem(`The history did not load: ${errorMessage(error)}`);
         }
       })
       .finally(() => {
@@ -107,7 +109,6 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
   const refresh = () => load();
 
   const more = () => {
-    setProblem("");
     setPaging(true);
     void load(nextCursor).finally(() => setPaging(false));
   };
@@ -140,7 +141,7 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
       setProblem(`The message was not sent: ${errorMessage(error)}`);
       return undefined;
     });
-    if (outcome?.status !== "completed" && outcome?.status !== "failed") {
+    if (outcome?.status !== "completed") {
       setDraft((typed) => typed || text);
     }
     await refresh();
@@ -171,6 +172,14 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
             </li>
           ))}
         </ul>
+        {historyProblem && (
+          <div className="notice">
+            <p>{historyProblem}</p>
+            <button type="button" disabled={refreshing} onClick={() => void refresh()}>
+              Load the history again
+            </button>
+          </div>
+        )}
         {loaded && listed.length === 0 && <p className="empty">No Conversation yet for this wallet.</p>}
         {nextCursor && (
           <button type="button" disabled={refreshing || paging} onClick={more}>
@@ -188,7 +197,7 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
         {problem && <p className="notice">{problem}</p>}
         {status === "error" && (
           <p className="notice" role="alert">
-            The assistant could not answer: {conversation.message}
+            The last request to the assistant failed: {conversation.message}
           </p>
         )}
         {status === "unavailable" && (

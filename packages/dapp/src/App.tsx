@@ -34,6 +34,7 @@ export function App({ config, provider }: AppProps) {
   const [problem, setProblem] = useState("");
   const choices = useRef(0);
   const seen = useRef<Partial<Pick<Wallet, "address" | "chainID">>>({});
+  const silentRead = useRef(false);
 
   const choose = (next: Wallet | undefined) => {
     choices.current += 1;
@@ -42,6 +43,9 @@ export function App({ config, provider }: AppProps) {
   };
 
   const drop = () => {
+    if (silentRead.current) {
+      choices.current += 1;
+    }
     saveWallet(undefined);
     setWallet(undefined);
   };
@@ -65,6 +69,7 @@ export function App({ config, provider }: AppProps) {
     choices.current += 1;
     const started = choices.current;
     seen.current = {};
+    silentRead.current = method === "eth_accounts";
     readBrowserWallet(provider, method)
       .then((next) => {
         if (next && started === choices.current) {

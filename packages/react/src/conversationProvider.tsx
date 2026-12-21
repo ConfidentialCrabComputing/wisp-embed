@@ -54,7 +54,7 @@ function endUserOf(props: ConversationProviderProps): string {
   if (!store) {
     return "sessionToken";
   }
-  return JSON.stringify([props.browserKeyScope ?? null, storeName(store)]);
+  return JSON.stringify([props.serviceURL, props.assistantID.toLowerCase(), props.browserKeyScope ?? null, storeName(store)]);
 }
 
 /*
@@ -101,11 +101,12 @@ function EndUserProvider(props: ConversationProviderProps) {
 
 /*
  * The provider of one End User at a time. Without getSessionToken the client
- * uses the Browser Key of browserKeyScope in browserKeyStore. Another scope
- * or store, or adding or removing getSessionToken, is another End User: the
- * provider and its children mount again, with a new controller whose view
- * starts empty, and the previous one's client, session, dictation and Client
- * Tools end with it.
+ * uses the Browser Key of browserKeyScope in browserKeyStore, for the service
+ * and the Assistant. Another scope, store, service or Assistant without
+ * getSessionToken, or adding or removing getSessionToken, is another End
+ * User: the provider and its children mount again, with a new controller
+ * whose view starts empty, and the previous one's client, session, dictation
+ * and Client Tools end with it.
  */
 export function ConversationProvider(props: ConversationProviderProps) {
   return <EndUserProvider key={endUserOf(props)} {...props} />;

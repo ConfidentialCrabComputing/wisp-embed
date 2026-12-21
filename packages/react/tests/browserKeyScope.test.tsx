@@ -257,6 +257,21 @@ describe("a switch of Browser Key scope", () => {
     expect(commits.filter(([wallet, count]) => wallet === "0xbbbb" && count > 0)).toEqual([]);
   });
 
+  it("is another End User for another Assistant without getSessionToken", async () => {
+    const service = fakeService();
+    let api: UseConversationValue | undefined;
+    function ConversationView() {
+      api = useConversation();
+      return null;
+    }
+    const view = render(walletPage(service, { browserKeyScope: "0xaaaa" }, <ConversationView />));
+    act(() => {
+      api?.startSession();
+    });
+    view.rerender(walletPage(service, { browserKeyScope: "0xaaaa", assistantID: "b" }, <ConversationView />));
+    expect(api?.conversationID).toBeUndefined();
+  });
+
   it("is another End User for another key store with the same scope, and the same one for another fetch", async () => {
     const service = fakeService();
     const other = fakeService();

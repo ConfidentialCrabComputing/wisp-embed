@@ -176,10 +176,11 @@ describe("a client without getSessionToken", () => {
     }
   });
 
-  it("refuses a local scope with getSessionToken, an empty one, and one with a lone surrogate that UTF-8 cannot keep apart", () => {
+  it("refuses a local scope with getSessionToken, one that is not a string, an empty one, and one with a lone surrogate that UTF-8 cannot keep apart", () => {
     const getSessionToken = async () => ({ token: "wst_test", expiresIn: 900 });
     expect(() => createTransport({ serviceURL, assistantID, verification: "off", getSessionToken, browserKeyScope: "0xaaaa" })).toThrow(TypeError);
     expect(() => createTransport({ serviceURL, assistantID, verification: "off", browserKeyScope: "" })).toThrow(RangeError);
+    expect(() => createTransport({ serviceURL, assistantID, verification: "off", browserKeyScope: null as unknown as string })).toThrow(TypeError);
     expect(() => createTransport({ serviceURL, assistantID, verification: "off", browserKeyScope: "0xaaaa\uD800" })).toThrow(RangeError);
     closers.push(createTransport({ serviceURL, assistantID, verification: "off", browserKeyScope: "wallet \uD83E\uDD8A" }).close);
   });

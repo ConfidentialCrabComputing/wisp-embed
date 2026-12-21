@@ -158,6 +158,9 @@ export function createTransport(options: TransportOptions): Transport & { close:
   const closing = new AbortController();
   let keeper: TokenKeeper;
   let bindRequest: ChannelRequest["bind"];
+  if (options.browserKeyScope !== undefined && typeof options.browserKeyScope !== "string") {
+    throw new TypeError("browserKeyScope must be a string");
+  }
   if (options.getSessionToken && options.browserKeyScope !== undefined) {
     throw new TypeError("browserKeyScope selects a Browser Key, which a client with getSessionToken does not use");
   }

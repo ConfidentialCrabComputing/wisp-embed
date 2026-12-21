@@ -1,4 +1,6 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
+import { ConfirmModal } from "./confirmModal.js";
 import { CopyID } from "./copyID.js";
 import { RefreshButton } from "./refresh.js";
 import { emptyTool, promptVariables } from "./assistantForm.js";
@@ -25,7 +27,47 @@ export interface AssistantEditorProps {
   saveBlocked: boolean;
   onChange: (draft: Draft) => void;
   onSave: () => void;
+  onDelete?: () => Promise<void>;
   knowledgeBase?: ReactNode;
+}
+
+function DeleteSection({
+  assistant,
+  disabled,
+  onDelete,
+}: {
+  assistant: Assistant;
+  disabled: boolean;
+  onDelete: () => Promise<void>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const name = assistant.document.name;
+  return (
+    <section className="delete-assistant" aria-label="Delete Assistant">
+      <h3>Delete Assistant</h3>
+      <p className="helper-text">
+        Its Conversations and its Knowledge Base files are deleted with it.
+      </p>
+      <button
+        type="button"
+        className="danger-button"
+        disabled={disabled}
+        onClick={() => setConfirming(true)}
+      >
+        Delete Assistant
+      </button>
+      {confirming && (
+        <ConfirmModal
+          title={`Delete ${name}?`}
+          text={`${name}, its Conversations and its Knowledge Base files are deleted. End Users can no longer open it. This cannot be undone.`}
+          actionLabel="Delete"
+          failure="The Assistant could not be deleted. Try again."
+          onConfirm={onDelete}
+          onClose={() => setConfirming(false)}
+        />
+      )}
+    </section>
+  );
 }
 
 function WithdrawalNotice({
@@ -67,6 +109,7 @@ export function AssistantEditor({
   saveBlocked,
   onChange,
   onSave,
+  onDelete,
   knowledgeBase,
 }: AssistantEditorProps) {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
@@ -307,6 +350,14 @@ export function AssistantEditor({
           onChange={(checked) => set("cancelOnDisconnect", checked)}
         />
       </fieldset>
+      {assistant && onDelete && (
+        <DeleteSection
+          key={assistant.assistantID}
+          assistant={assistant}
+          disabled={saving}
+          onDelete={onDelete}
+        />
+      )}
     </form>
   );
 }

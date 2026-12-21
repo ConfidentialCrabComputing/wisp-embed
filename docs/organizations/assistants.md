@@ -123,4 +123,8 @@ To change a prompt: change the staging Assistant, try it, then make the same cha
 
 ## Delete an Assistant
 
-Over the API only: `DELETE /v1/assistants/{assistantID}`. It deletes the Assistant's Conversations and its Knowledge Base files too.
+**In the Console.** Open the Assistant, select **Delete Assistant** at the bottom of the form, then confirm.
+
+**Over the API:** `DELETE /v1/assistants/{assistantID}`.
+
+Both delete the Assistant's Conversations and its Knowledge Base files too. Session Tokens for the Assistant then get 404 `assistantNotFound`. You cannot undo it.

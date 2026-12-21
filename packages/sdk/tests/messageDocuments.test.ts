@@ -171,9 +171,11 @@ describe("documents in the SDK", () => {
       new Response(JSON.stringify({ error: "tooManyUnsentDocuments" }), { status: 409 }),
     ];
     const signals: (AbortSignal | undefined)[] = [];
-    const upload = vi.fn(async (_path: string, init: { signal?: AbortSignal }) => {
+    const calls: string[] = [];
+    const upload = vi.fn(async (path: string, init: { method?: string; signal?: AbortSignal }) => {
       signals.push(init.signal);
-      return answers.shift() ?? new Response(null, { status: 500 });
+      calls.push(`${init.method} ${path}`);
+      return answers.shift() ?? new Response(null, { status: 204 });
     });
     const target = { transport: { send: upload } as unknown as Transport, assistantID: "a", conversationID, uploads: uploadSlots() };
     const first = prepared(firstID);
@@ -183,7 +185,8 @@ describe("documents in the SDK", () => {
     expect(await sendWithDocuments(target, [first, second], send, signal)).toMatchObject({ status: "failed", httpStatus: 409, code: "tooManyUnsentDocuments" });
     expect(send).toHaveBeenCalledTimes(1);
     expect([first.documentID, second.documentID]).toEqual([firstID, secondID]);
-    expect(signals).toEqual([signal, signal]);
+    expect(signals).toEqual([signal, signal, undefined]);
+    expect(calls[2]).toBe(calls[0]?.replace(/^PUT /, "DELETE "));
   });
 
   it("keeps a document unsent when the message is refused before the service takes it, and refuses a document of another Conversation", async () => {

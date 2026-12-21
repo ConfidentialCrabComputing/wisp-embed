@@ -258,7 +258,8 @@ function refusedAsMissing(outcome: TurnOutcome): boolean {
  * it), each document is uploaded again under a new ID, with the send's
  * signal, and the message is sent once more. The handles take their new IDs
  * only once every upload succeeded; a failed upload ends the send as a failed
- * outcome. The documents count as sent once the service stores the message,
+ * outcome, and the uploads before it are deleted, at best effort, since
+ * nothing could send them. The documents count as sent once the service stores the message,
  * which is when it took them, even when a lost response leaves the Turn to
  * be recovered from a read.
  */
@@ -290,6 +291,7 @@ export async function sendWithDocuments(
       uploaded.push({ document, documentID, description: await uploadDocument(target, document.file, document.description.name, documentID, signal) });
     }
   } catch (error) {
+    await Promise.allSettled(uploaded.map(({ documentID }) => deleteDocument(target, documentID)));
     return failedSendOutcome(error);
   }
   for (const { document, documentID, description } of uploaded) {

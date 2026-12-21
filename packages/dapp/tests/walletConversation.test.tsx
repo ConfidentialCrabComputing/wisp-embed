@@ -180,8 +180,26 @@ describe("WalletConversation", () => {
     await act(async () => undefined);
   });
 
-  it("says when the history, a message or a deletion fails, and when the server is not verified", async () => {
-    const conversation = freshConversation({ status: "attestation_failed" });
+  it("says when the server is not verified and sends nothing more", async () => {
+    freshConversation({ status: "attestation_failed" });
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
+    expect(screen.getByRole("alert").textContent).toContain("could not verify its server");
+    fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Hi" } });
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => undefined);
+  });
+
+  it("gives the question back when a limit refuses it", async () => {
+    const conversation = freshConversation();
+    conversation.sendUserMessage.mockResolvedValueOnce({ status: "limit", scope: "assistantDay", retryAt: "2026-12-22T00:00:00.000Z" });
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
+    fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Hi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect((screen.getByLabelText("Your question") as HTMLInputElement).value).toBe("Hi"));
+  });
+
+  it("says when the history, a message or a deletion fails", async () => {
+    const conversation = freshConversation();
     conversation.listConversations
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce({ conversations: [summary("c1", "Holdings")], nextCursor: "n1" })
@@ -190,7 +208,6 @@ describe("WalletConversation", () => {
     conversation.deleteConversation.mockRejectedValueOnce(new Error("gone"));
     render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
     expect(await screen.findByText("The history did not load: offline")).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toContain("could not verify its server");
     fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Hi" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("The message was not sent: closed")).toBeTruthy();

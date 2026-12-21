@@ -136,10 +136,13 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
     const text = draft;
     setDraft("");
     setProblem("");
-    await conversation.sendUserMessage(text).catch((error: unknown) => {
-      setDraft((typed) => typed || text);
+    const outcome = await conversation.sendUserMessage(text).catch((error: unknown) => {
       setProblem(`The message was not sent: ${errorMessage(error)}`);
+      return undefined;
     });
+    if (outcome?.status !== "completed" && outcome?.status !== "failed") {
+      setDraft((typed) => typed || text);
+    }
     await refresh();
   };
 
@@ -205,7 +208,7 @@ export function WalletConversation({ wallet, source, provider }: WalletConversat
         )}
         <form onSubmit={(event) => void send(event)}>
           <input aria-label="Your question" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="What does this wallet hold?" />
-          <button type="submit" disabled={isReplying || draft.trim().length === 0 || isWaiting(retryAt, Date.now())}>
+          <button type="submit" disabled={status === "attestation_failed" || isReplying || draft.trim().length === 0 || isWaiting(retryAt, Date.now())}>
             Send
           </button>
         </form>

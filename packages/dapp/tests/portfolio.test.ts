@@ -39,7 +39,7 @@ describe("the portfolio tool", () => {
       holdings: [{ symbol: "POL", amount: "2" }],
     });
     expect(calls).toEqual([["eth_chainId"], ["eth_getBalance", wallet.address, "latest"], ["eth_chainId"]]);
-    expect((await readPortfolio("wallet", { ...wallet, chainID: 99 }, balanceProvider("0x0", [], "0x63"))).holdings[0]?.symbol).toBe("native");
+    await expect(readPortfolio("wallet", { ...wallet, chainID: 99 }, balanceProvider("0x0", [], "0x63"))).rejects.toThrow("native token of chain 99");
   });
 
   it("refuses when the wallet moves to another chain while the balance is read", async () => {

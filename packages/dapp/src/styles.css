@@ -24,3 +24,8 @@ input { flex: 1; border: 1px solid #ccc; border-radius: 10px; padding: 8px 12px;
 .failure { display: block; margin-top: 4px; color: #8a2b1a; }
 .notice { background: #fde8e4; color: #8a2b1a; border-radius: 10px; padding: 8px 14px; font-size: 14px; }
 .empty { color: #777; }
+@media (max-width: 720px) {
+  main { margin: 0; border-radius: 0; padding: 16px; }
+  .conversation { grid-template-columns: 1fr; }
+  nav { margin-left: 0; }
+}

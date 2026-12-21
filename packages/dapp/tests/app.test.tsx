@@ -113,7 +113,7 @@ describe("App with a browser wallet", () => {
     expect(screen.getByText(/No browser wallet is installed/)).toBeTruthy();
   });
 
-  it("connects with read methods, follows account and chain changes and drops the wallet on an empty account list", async () => {
+  it("connects with read methods, follows account and chain changes, ignores an unreadable chain and drops the wallet on an empty account list", async () => {
     const { provider, listeners, methods } = walletProvider({ eth_requestAccounts: [browserAddress], eth_chainId: "0x2105" });
     const view = render(<App config={walletConfig} provider={provider} />);
     fireEvent.click(screen.getByRole("button", { name: "Browser wallet" }));
@@ -124,13 +124,32 @@ describe("App with a browser wallet", () => {
     act(() => listeners.get("accountsChanged")?.(["0x00000000000000000000000000000000000000AA"]));
     expect(scope()).toBe("eip155:1:0x00000000000000000000000000000000000000aa");
     act(() => listeners.get("chainChanged")?.("bad"));
-    expect(scope()).toBeUndefined();
-    fireEvent.click(screen.getByRole("button", { name: "Browser wallet" }));
-    await waitFor(() => expect(scope()).toBeDefined());
+    expect(scope()).toBe("eip155:1:0x00000000000000000000000000000000000000aa");
     act(() => listeners.get("accountsChanged")?.([]));
     expect(scope()).toBeUndefined();
     view.unmount();
     expect(listeners.size).toBe(0);
+  });
+
+  it("keeps a connection that the visitor approves after the wallet sent an empty account list", async () => {
+    let answerClick: (value: unknown) => void = () => undefined;
+    const listeners = new Map<string, (value: unknown) => void>();
+    const provider: WalletProvider = {
+      request: async ({ method }) => {
+        if (method === "eth_requestAccounts") {
+          return new Promise((resolve) => (answerClick = resolve));
+        }
+        return "0x1";
+      },
+      on: (event, listener) => listeners.set(event, listener),
+      removeListener: (event) => listeners.delete(event),
+    };
+    render(<App config={walletConfig} provider={provider} />);
+    fireEvent.click(screen.getByRole("button", { name: "Browser wallet" }));
+    await waitFor(() => expect(listeners.size).toBe(2));
+    act(() => listeners.get("accountsChanged")?.([]));
+    await act(async () => answerClick([browserAddress]));
+    expect(scope()).toBe("eip155:1:0xbeef000000000000000000000000000000000007");
   });
 
   it("applies a chain change that the wallet sends while the page still reads it", async () => {

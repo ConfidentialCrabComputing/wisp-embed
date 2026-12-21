@@ -20,11 +20,21 @@ export const demoWallets: readonly Wallet[] = [
 const addressPattern = /^0x[0-9a-fA-F]{40}$/;
 const chainIDPattern = /^0x[0-9a-fA-F]{1,16}$/;
 
-export function parseChainID(value: unknown): number | undefined {
+function chainNumberOf(value: unknown): number | undefined {
+  if (typeof value === "number") {
+    return value;
+  }
   if (typeof value !== "string" || !chainIDPattern.test(value)) {
     return undefined;
   }
-  const chainID = Number.parseInt(value, 16);
+  return Number.parseInt(value, 16);
+}
+
+export function parseChainID(value: unknown): number | undefined {
+  const chainID = chainNumberOf(value);
+  if (chainID === undefined) {
+    return undefined;
+  }
   if (chainID <= 0 || !Number.isSafeInteger(chainID)) {
     return undefined;
   }

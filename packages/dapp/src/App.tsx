@@ -41,6 +41,11 @@ export function App({ config, provider }: AppProps) {
     setWallet(next);
   };
 
+  const drop = () => {
+    saveWallet(undefined);
+    setWallet(undefined);
+  };
+
   const update = (change: Pick<Wallet, "address"> | Pick<Wallet, "chainID">) => {
     seen.current = { ...seen.current, ...change };
     setWallet((current) => {
@@ -87,17 +92,15 @@ export function App({ config, provider }: AppProps) {
       provider,
       (address) => {
         if (!address) {
-          choose(undefined);
+          drop();
           return;
         }
         update({ address });
       },
       (chainID) => {
-        if (chainID === undefined) {
-          choose(undefined);
-          return;
+        if (chainID !== undefined) {
+          update({ chainID });
         }
-        update({ chainID });
       },
     );
   }, [provider, config.portfolio]);

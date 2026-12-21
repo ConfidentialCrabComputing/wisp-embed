@@ -2,7 +2,7 @@
 
 A portfolio assistant for a Web3 site that has no backend. The page is static files. It talks to a public Assistant with the browser SDK, and its Client Tool `getPortfolio` reads public wallet data in the page.
 
-The build holds no API key, no Session Token route and no Organization route. `pnpm --filter @wisp-embed/dapp build` fails if it finds one (`scripts/buildCheck.ts`), and the browser check runs the same check in the CI job `browser-tests`. Opening a Conversation asks the wallet for no signature and no transaction.
+The build holds no API key, no Session Token route and no Organization route. `pnpm --filter @wisp-embed/dapp build` fails if the build holds an API key or a service route that is not one of the browser routes of the SDK (`scripts/buildCheck.ts`), and the browser check runs the same check in the CI job `browser-tests`. Opening a Conversation asks the wallet for no signature and no transaction.
 
 ## Run it
 
@@ -48,7 +48,7 @@ An Organization makes the Assistant in the Console or with its API. The static p
 | `source`   | `"fixtures"` or `"wallet"`                                                  |
 | `holdings` | `{ symbol, amount, usdValue? }` items; `amount` is a decimal string         |
 
-With `"wallet"`, the page reads only the native balance, with `eth_getBalance`. It does not find tokens or NFTs. The page shows the exact result under each tool call ("sent to the Assistant"). The result is in the Conversation history, so it shows again when the Conversation opens again.
+With `"wallet"`, the page reads only the native balance, with `eth_getBalance`, on Ethereum, Optimism, Polygon, Base and Arbitrum One. On another chain the tool answers an error. It does not find tokens or NFTs. The page shows the exact result under each tool call ("sent to the Assistant"). The result is in the Conversation history, so it shows again when the Conversation opens again.
 
 ## Wallets
 

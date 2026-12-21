@@ -20,39 +20,46 @@ describe("readBuild", () => {
 });
 
 describe("buildProblems", () => {
-  it("accepts the browser Session Token route and the Conversation routes", () => {
-    expect(buildProblems([{ path: "assets/app.js", text: 'fetch(`${u}/v1/assistants/${a}/browser-session-tokens`); fetch("/v1/assistants/x/conversations")' }])).toEqual([]);
-    expect(buildProblems([{ path: "assets/app.js", text: "fetch(`/v1/assistants/${encodeURIComponent(a)}/capabilities`)" }])).toEqual([]);
+  it("accepts the browser routes of the SDK and strings that only contain /v1/", () => {
+    const sdk = [
+      "`/v1/handshake`",
+      "`/v1/c/`",
+      "`/v1/assistants/${encodeURIComponent(e)}/browser-session-tokens`",
+      "`/v1/assistants/${encodeURIComponent(e)}/capabilities`",
+      "`/v1/assistants/${encodeURIComponent(e)}/dictations`",
+      "`/v1/assistants/${encodeURIComponent(e)}/realtime-dictations/${encodeURIComponent(t)}`",
+      "`/v1/assistants/${encodeURIComponent(e)}/conversations`",
+      "`/v1/assistants/${encodeURIComponent(e)}/conversations/${encodeURIComponent(t)}/turns`",
+      "`/v1/assistants/${encodeURIComponent(e)}/conversations/${encodeURIComponent(t)}/contextual-updates`",
+      "`/v1/assistants/${encodeURIComponent(e)}/conversations/${encodeURIComponent(t)}/documents/${encodeURIComponent(n)}`",
+      "`/v1/assistants/${encodeURIComponent(e)}/conversations/${encodeURIComponent(t)}/images/${n}/${r}`",
+      "`wisp-embed/channel/v1/kdf`",
+    ].join(";");
+    expect(buildProblems([{ path: "assets/app.js", text: sdk }])).toEqual([]);
     expect(buildProblems([{ path: "assets/runtimeconfig.json", text: "{}" }, { path: "tsconfig.json", text: "{}" }])).toEqual([]);
   });
 
-  it("names an API key, a token route, an Organization route and a bundled config.json", () => {
+  it("names an API key, a backend token route, every other service route and a bundled config.json", () => {
     const problems = buildProblems([
       { path: "a.js", text: 'const k = "wek_Zq3-x_Pt9LmNa0bQrS7uVw_secretpart"' },
       { path: "b.js", text: 'fetch("/api/session-token")' },
-      { path: "c.js", text: 'fetch(`/v1/assistants/${a}/session-tokens`)' },
-      { path: "d.js", text: 'fetch("/v1/api-keys")' },
-      { path: "e.js", text: 'fetch("/v1/operator/organizations")' },
-      { path: "f.js", text: "process.env.EMBED_API_KEY" },
-      { path: "g.js", text: 'fetch("/v1/organization"); fetch("/v1/usage-groups/limit")' },
-      { path: "h.js", text: 'fetch(`/v1/assistants/${a}/public-access`)' },
-      { path: "i.js", text: 'fetch("/v1/models")' },
-      { path: "j.js", text: 'fetch("/v1/assistants", { method: "POST" })' },
-      { path: "k.js", text: "fetch(`/v1/assistants/${encodeURIComponent(a)}`, { method: \"PUT\" })" },
+      { path: "c.js", text: "process.env.EMBED_API_KEY" },
+      { path: "d.js", text: "fetch(`/v1/assistants/${a}/session-tokens`)" },
+      { path: "e.js", text: 'fetch("/v1/passkeys"); fetch("/v1/passkeys")' },
+      { path: "f.js", text: 'fetch(base + "/v1/assistants/" + encodeURIComponent(a), { method: "DELETE" })' },
+      { path: "g.js", text: 'fetch("/v1/assistants/6f1c2b9e-3a4d-4e5f-8a7b-9c0d1e2f3a4b")' },
+      { path: "h.js", text: "fetch(`/v1/assistants/${a}/public-access`)" },
       { path: "config.json", text: "{}" },
     ]);
     expect(problems).toEqual([
       "a.js holds an API key",
       "b.js holds a Session Token route of a backend",
-      "c.js holds the Session Token route that needs an API key",
-      "d.js holds the API key route of an Organization",
-      "e.js holds an Operator route",
-      "f.js holds an API key setting",
-      "g.js holds an Organization route",
-      "h.js holds an Organization route",
-      "i.js holds an Organization route",
-      "j.js holds an Assistant management route",
-      "k.js holds an Assistant management route",
+      "c.js holds an API key setting",
+      "d.js holds /v1/assistants/${a}/session-tokens, which is not a browser route",
+      "e.js holds /v1/passkeys, which is not a browser route",
+      "f.js holds /v1/assistants/, which is not a browser route",
+      "g.js holds /v1/assistants/6f1c2b9e-3a4d-4e5f-8a7b-9c0d1e2f3a4b, which is not a browser route",
+      "h.js holds /v1/assistants/${a}/public-access, which is not a browser route",
       "config.json is in the build; the static host writes it",
     ]);
   });

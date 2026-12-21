@@ -16,10 +16,11 @@ function providerAnswering(answers: Record<string, unknown>): WalletProvider & {
 }
 
 describe("the wallet values", () => {
-  it("read a chain ID only from a positive hex quantity", () => {
+  it("read a chain ID from a positive hex quantity or a positive integer", () => {
     expect(parseChainID("0x1")).toBe(1);
     expect(parseChainID("0x2105")).toBe(8453);
-    for (const bad of ["1", "0x", "0x0", "0xzz", 1, undefined, "0x20000000000000"]) {
+    expect(parseChainID(8453)).toBe(8453);
+    for (const bad of ["1", "0x", "0x0", "0xzz", 0, -1, 1.5, undefined, "0x20000000000000"]) {
       expect(parseChainID(bad)).toBeUndefined();
     }
   });

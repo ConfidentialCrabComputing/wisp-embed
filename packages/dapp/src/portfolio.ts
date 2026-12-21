@@ -64,13 +64,17 @@ async function nativeHolding(provider: WalletProvider | undefined, wallet: Walle
   if (!provider) {
     throw new Error("No browser wallet can read this balance");
   }
+  const symbol = nativeSymbols[wallet.chainID];
+  if (!symbol) {
+    throw new Error(`This page does not know the native token of chain ${wallet.chainID}`);
+  }
   await sameChain(provider, wallet);
   const balance = parseQuantity(await provider.request({ method: "eth_getBalance", params: [wallet.address, "latest"] }));
   await sameChain(provider, wallet);
   if (balance === undefined) {
     throw new Error("The wallet answered a balance this page cannot read");
   }
-  return { symbol: nativeSymbols[wallet.chainID] ?? "native", amount: formatUnits(balance) };
+  return { symbol, amount: formatUnits(balance) };
 }
 
 /*

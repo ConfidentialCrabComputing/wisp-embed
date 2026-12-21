@@ -70,7 +70,8 @@ interface Waiting {
  * the Assistant's daily allowance grants less than the next chunk, the audio
  * granted is all forwarded, the rest is dropped, a limit event gives the next
  * UTC midnight, and the stream commits on its own, or ends with an empty
- * final text when it forwarded nothing; later chunks and the stop are taken
+ * final text when it forwarded nothing; that final text is not confirmed,
+ * since audio was dropped; later chunks and the stop are taken
  * and dropped, so the final text still comes. tick() runs the
  * clocks.
  */
@@ -149,7 +150,7 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
     }
     if (forwardedMs === 0) {
       upstream.abort();
-      events.finish("", true);
+      events.finish("", false);
       return end("final");
     }
     phase = "committing";
@@ -334,7 +335,7 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
       return fail("proxyDistrusted");
     }
     const fitted = fitToRoom(outcome.text, roomBytes, language);
-    events.finish(fitted.text, !fitted.cut);
+    events.finish(fitted.text, !fitted.cut && !exhausted);
     end("final");
   });
 

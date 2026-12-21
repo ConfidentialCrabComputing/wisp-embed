@@ -137,7 +137,7 @@ describe("the daily allowance of dictation seconds", () => {
     expect(seen.filter((event) => (event as { type: string }).type !== "partial")).toEqual([
       { type: "limit", eventID: expect.any(Number), retryAt: nextMidnight() },
       { type: "commit", eventID: expect.any(Number) },
-      { type: "final", eventID: expect.any(Number), text: "mot ", confirmed: true },
+      { type: "final", eventID: expect.any(Number), text: "mot ", confirmed: false },
     ]);
     expect(stack.fake.realtime.calls[0]?.bytes).toBe(5 * chunkBytes);
     expect((await send(realtimeStopPath(stack.assistant.assistantID, dictationID, acceptanceID), "PUT", token, JSON.stringify({ lastIndex: 9 }))).status).toBe(409);

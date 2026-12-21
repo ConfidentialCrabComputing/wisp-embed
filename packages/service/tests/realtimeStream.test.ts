@@ -164,7 +164,7 @@ describe("a realtime dictation stream", () => {
     expect(await events(f)).toEqual([{ type: "failed", eventID: 1, reason }]);
   });
 
-  it("forwards only the audio the allowance grants, then gives the limit with its reset, commits on its own and drops later chunks and the stop", async () => {
+  it("forwards only the audio the allowance grants, then gives the limit with its reset, commits on its own, drops later chunks and the stop, and does not confirm the final text", async () => {
     const f = fixture();
     f.ledger.grantMs = 1_000;
     for (let index = 0; index < 8; index += 1) {
@@ -186,7 +186,7 @@ describe("a realtime dictation stream", () => {
     expect(await events(f)).toEqual([
       { type: "limit", eventID: 1, retryAt: "2026-01-02T00:00:00.000Z" },
       { type: "commit", eventID: 2 },
-      { type: "final", eventID: 3, text: "Bonjour.", confirmed: true },
+      { type: "final", eventID: 3, text: "Bonjour.", confirmed: false },
     ]);
   });
 
@@ -215,7 +215,7 @@ describe("a realtime dictation stream", () => {
     expect(f.ends).toEqual([{ kind: "final", forwardedMs: 0 }]);
     expect(await events(f)).toEqual([
       { type: "limit", eventID: 1, retryAt: "2026-01-02T00:00:00.000Z" },
-      { type: "final", eventID: 2, text: "", confirmed: true },
+      { type: "final", eventID: 2, text: "", confirmed: false },
     ]);
   });
 

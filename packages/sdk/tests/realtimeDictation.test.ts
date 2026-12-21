@@ -460,8 +460,8 @@ describe("realtime dictation in the SDK", () => {
     await vi.waitFor(() => expect(service.eventReads).toEqual([0]));
     service.send({ type: "limit", eventID: 1, retryAt });
     service.send({ type: "commit", eventID: 2 });
-    service.send({ type: "final", eventID: 3, text: "short text", confirmed: true });
-    expect((await settled()).result).toEqual({ kind: "text", text: "short text", confirmed: true, retryAt });
+    service.send({ type: "final", eventID: 3, text: "short text", confirmed: false });
+    expect((await settled()).result).toEqual({ kind: "text", text: "short text", confirmed: false, retryAt });
   });
 
   it("fails as a protocol error on an event whose SSE id is not its ID, and frees the dictation", async () => {

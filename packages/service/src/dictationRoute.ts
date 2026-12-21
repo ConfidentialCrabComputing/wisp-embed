@@ -101,10 +101,21 @@ export function registerDictationRoute(
       let charged: { day: string } | undefined;
       if (limit !== undefined) {
         const take = { organizationID: scope.organizationID, assistantID: scope.assistantID, operationID: dictationID, wanted: () => declared, least: declared, limit };
-        const grant = await withRetries(() => inTransaction(dependencies.pool, (client) => takeSeconds(client, take)), recordAttempts, recordRetryMs);
+        let tries = 0;
+        const grant = await withRetries(
+          () => {
+            tries += 1;
+            return inTransaction(dependencies.pool, (client) => takeSeconds(client, take));
+          },
+          recordAttempts,
+          recordRetryMs,
+        );
         if (!grant) {
           await dropOtherDays(dependencies.pool, dictationID, []).catch(() => undefined);
           return http.fail(context, 502, "dictationUnavailable");
+        }
+        if (tries > 1) {
+          await dropOtherDays(dependencies.pool, dictationID, [grant.day]).catch(() => undefined);
         }
         if (grant.granted < declared) {
           context.header("retry-after", retryAfterSeconds(grant.retryAt));
@@ -114,7 +125,8 @@ export function registerDictationRoute(
       }
       const settle = async (billed: number) => {
         if (charged) {
-          await settleSeconds(dependencies.pool, dictationID, charged.day, billed).catch(() => undefined);
+          const day = charged.day;
+          await withRetries(() => settleSeconds(dependencies.pool, dictationID, day, billed), recordAttempts, recordRetryMs);
         }
       };
       const organization = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((clerkOrganizationID) => ({ clerkOrganizationID })), recordAttempts, recordRetryMs);

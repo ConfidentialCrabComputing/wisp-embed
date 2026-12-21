@@ -1,11 +1,9 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { call, operatorToken, testDocument } from "../helpers/api.js";
 import { chunk } from "../helpers/fakeStreams.js";
-import { databaseURL, fixtureCatalogue, startStack, waitFor } from "../helpers/stack.js";
+import { fixtureCataloguePolicy, proxyModelsWith } from "../helpers/catalogueFixture.js";
+import { databaseURL, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { clientTools, requestBodies, textReply, toolCallReply, transcript } from "../helpers/tools.js";
 import type { ChatRequest } from "../helpers/tools.js";
@@ -13,12 +11,10 @@ import type { ChatRequest } from "../helpers/tools.js";
 let stack: Stack;
 const database = new pg.Pool({ connectionString: databaseURL });
 
-function budgetCatalogue(contextTokens: number): string {
-  const fixture = fixtureCatalogue();
-  const models = fixture.models.map((model) => ({ ...model, contextTokens }));
-  const path = join(mkdtempSync(join(tmpdir(), "budget-")), "catalogue.json");
-  writeFileSync(path, JSON.stringify({ ...fixture, models: [models[0], { ...models[1], outputTokens: 16_384 }] }));
-  return path;
+const budgetPolicy = { cataloguePolicy: { ...fixtureCataloguePolicy, outputTokensByModel: { "fake-other": 16_384 } } };
+
+function budgetModels(contextTokens: number): { proxyModels: ReturnType<typeof proxyModelsWith> } {
+  return { proxyModels: proxyModelsWith((model) => ({ ...model, context_length: contextTokens })) };
 }
 
 async function useModel(model: string): Promise<void> {
@@ -49,7 +45,7 @@ afterAll(async () => {
 
 describe("a model's own output budget", () => {
   beforeEach(async () => {
-    stack = await startStack({ modelCataloguePath: budgetCatalogue(131_072) });
+    stack = await startStack({ ...budgetPolicy }, undefined, budgetModels(131_072));
   });
 
   it("is sent as max_tokens and held for the Turn: 4,096 by default, 16,384 for the model that sets it", async () => {
@@ -86,7 +82,7 @@ describe("a model's own output budget", () => {
 
   it("fails a length finish as soon as its usage arrives, without reading the rest of the stream", async () => {
     await stack.close();
-    stack = await startStack({ modelCataloguePath: budgetCatalogue(131_072), stallTimeoutMs: 20_000 });
+    stack = await startStack({ ...budgetPolicy, stallTimeoutMs: 20_000 }, undefined, budgetModels(131_072));
     await useModel("fake-other");
     const usage = { data: { choices: [], usage: { prompt_tokens: 900, completion_tokens: 16_384 } } };
     const filler = Array.from({ length: 60 }, () => ({ data: { choices: [] } }));
@@ -99,7 +95,7 @@ describe("a model's own output budget", () => {
 
   it("stops waiting for the usage of a length finish after 5 s, even when empty chunks keep coming", async () => {
     await stack.close();
-    stack = await startStack({ modelCataloguePath: budgetCatalogue(131_072), stallTimeoutMs: 20_000 });
+    stack = await startStack({ ...budgetPolicy, stallTimeoutMs: 20_000 }, undefined, budgetModels(131_072));
     await useModel("fake-other");
     const filler = Array.from({ length: 60 }, () => ({ data: { choices: [] } }));
     stack.fake.set({ frameDelayMs: 200, responder: () => [chunk(null, "length"), ...filler] });
@@ -140,7 +136,7 @@ describe("a model's own output budget", () => {
 
 describe("a model's own output budget near the end of the context", () => {
   beforeEach(async () => {
-    stack = await startStack({ modelCataloguePath: budgetCatalogue(32_768) });
+    stack = await startStack({ ...budgetPolicy }, undefined, budgetModels(32_768));
   });
 
   it("leaves out the oldest messages for the model with the larger budget only", async () => {
@@ -159,7 +155,7 @@ describe("a model's own output budget near the end of the context", () => {
 
 describe("a model's own output budget close to the Organization's quota", () => {
   beforeEach(async () => {
-    stack = await startStack({ modelCataloguePath: budgetCatalogue(131_072) });
+    stack = await startStack({ ...budgetPolicy }, undefined, budgetModels(131_072));
     await call(stack.service.url, "PUT", `/v1/operator/organizations/${stack.organization.organizationID}/monthly-token-limit`, { operator: operatorToken, body: { monthlyTokenLimit: 10_000 } });
   });
 

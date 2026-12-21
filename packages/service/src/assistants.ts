@@ -160,6 +160,10 @@ function isIntactAndWithdrawn(keyring: Keyring, catalogue: Catalogue, row: Assis
  * so a model withdrawn twice still reports the one the Organization chose.
  */
 export async function reconcileWithdrawnModel(pool: pg.Pool, keyring: Keyring, catalogue: Catalogue, assistantID: string): Promise<void> {
+  const defaultModel = catalogue.defaultModel;
+  if (!defaultModel) {
+    return;
+  }
   await inTransaction(pool, async (client) => {
     const [row] = (await client.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE assistant_id = $1 FOR UPDATE`, [assistantID])).rows;
     if (!row) {
@@ -170,7 +174,7 @@ export async function reconcileWithdrawnModel(pool: pg.Pool, keyring: Keyring, c
       return;
     }
     const modelWithdrawal = stored.modelWithdrawal ?? { previousModelID: stored.document.model, movedAt: new Date().toISOString() };
-    const moved = { document: { ...stored.document, model: catalogue.defaultModel.modelID }, modelWithdrawal };
+    const moved = { document: { ...stored.document, model: defaultModel.modelID }, modelWithdrawal };
     await client.query("UPDATE assistants SET document = $3, updated_at = greatest(now(), date_trunc('milliseconds', updated_at) + interval '1 millisecond') WHERE organization_id = $1 AND assistant_id = $2", [
       row.organization_id,
       row.assistant_id,
@@ -180,11 +184,14 @@ export async function reconcileWithdrawnModel(pool: pg.Pool, keyring: Keyring, c
 }
 
 /*
- * Reconciles every Assistant at boot. One whose stored document fails its
+ * Reconciles every Assistant after each change of the catalogue. One whose stored document fails its
  * integrity check is left as it is, for every read of it to refuse, rather
  * than stopping the service.
  */
 export async function reconcileWithdrawnModels(pool: pg.Pool, keyring: Keyring, catalogue: Catalogue): Promise<void> {
+  if (!catalogue.defaultModel) {
+    return;
+  }
   const { rows } = await pool.query<AssistantRow>(`SELECT ${columns} FROM assistants`);
   for (const row of rows.filter((candidate) => isIntactAndWithdrawn(keyring, catalogue, candidate))) {
     await reconcileWithdrawnModel(pool, keyring, catalogue, row.assistant_id).catch(rethrowUnlessDamaged);

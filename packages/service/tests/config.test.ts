@@ -15,7 +15,7 @@ describe("parseConfig", () => {
       port: 8787,
       databaseURL: "postgres://localhost/embed",
       proxyURL: "https://proxy.example",
-      modelCataloguePath: expect.stringMatching(/packages\/service\/catalogue\.json$/),
+      cataloguePolicy: { defaultModelID: "qwen3-8-27b", outputTokens: 8192, outputTokensByModel: { "kimi-k3-1-pro": 16_384 } },
       proxyServiceCredential: "secret-service-credential-0123456789",
       stallTimeoutMs: 60000,
       turnMaxMs: 300000,
@@ -108,8 +108,8 @@ describe("parseConfig", () => {
     expect(() => parseConfig(invalid[0] ?? {})).toThrow("Invalid or missing environment variables: PROXY_URL");
     expect(() => parseConfig(invalid[1] ?? {})).toThrow(/^Invalid or missing environment variables: PROXY_SERVICE_CREDENTIAL$/);
     expect(() => parseConfig(invalid[2] ?? {})).toThrow("PROXY_URL");
-    expect(() => parseConfig({ ...environment, PROXY_SERVICE_CREDENTIAL: undefined, MODEL_CATALOGUE_PATH: "" })).toThrow(
-      "Invalid or missing environment variables: MODEL_CATALOGUE_PATH, PROXY_SERVICE_CREDENTIAL",
+    expect(() => parseConfig({ ...environment, PROXY_SERVICE_CREDENTIAL: undefined, DATABASE_URL: "" })).toThrow(
+      "Invalid or missing environment variables: DATABASE_URL, PROXY_SERVICE_CREDENTIAL",
     );
     expect(() => parseConfig({ ...environment, ROOT_KEY: "ab".repeat(31), OPERATOR_TOKEN: "short" })).toThrow("Invalid or missing environment variables: ROOT_KEY, OPERATOR_TOKEN");
     expect(() => parseConfig({ ...environment, PROXY_URL: "not a url secret-service-credential-0123456789" })).toThrow(/^Invalid or missing environment variables: PROXY_URL$/);

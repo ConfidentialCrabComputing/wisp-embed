@@ -90,7 +90,7 @@ The service adds its own rules to every Assistant, so you do not write them:
 
 ## Model
 
-Each Assistant uses one model of the catalogue. The Console's **Model** field lists them with their price and region; over the API, `GET /v1/models` does.
+Each Assistant uses one model of the catalogue. The Console's **Model** field lists them with their price; over the API, `GET /v1/models` does. The list is the one wisp-proxy serves, read again every 15 minutes.
 
 - A new Assistant without a model gets the default one.
 - To accept [images](images.md), choose a model that reads them (`images: true`).

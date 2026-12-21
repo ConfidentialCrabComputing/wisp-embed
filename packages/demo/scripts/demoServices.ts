@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import { parseConfig } from "../../service/src/config.js";
 import {
   isTitleRequest,
@@ -9,6 +9,7 @@ import {
   serviceConfig,
   startTestService,
 } from "../../service/tests/helpers/stack.js";
+import type { ProxyModels } from "../../service/tests/helpers/catalogueFixture.js";
 import { textReply } from "../../service/tests/helpers/tools.js";
 import type { ChatRequest } from "../../service/tests/helpers/tools.js";
 import type { DemoEnv } from "./demoEnv.js";
@@ -92,6 +93,9 @@ export async function startScriptedService(
 ): Promise<DemoService> {
   const fake = await startFakeProxy();
   fake.set({
+    models: JSON.parse(
+      readFileSync(new URL("../proxyModels.json", import.meta.url), "utf8"),
+    ) as ProxyModels,
     frameDelayMs: 28,
     responder: (request) => {
       if (isTitleRequest(JSON.stringify(request))) {
@@ -107,9 +111,11 @@ export async function startScriptedService(
     databaseURL,
     rootKey: randomBytes(32),
     operatorToken,
-    modelCataloguePath: fileURLToPath(
-      new URL("../catalogue.json", import.meta.url),
-    ),
+    cataloguePolicy: {
+      defaultModelID: "scripted-demo",
+      outputTokens: 4096,
+      outputTokensByModel: {},
+    },
     stallTimeoutMs: 30_000,
     turnMaxMs: 60_000,
     memberAuth: memberAuthOf(env),

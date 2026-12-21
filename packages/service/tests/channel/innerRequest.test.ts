@@ -1,10 +1,9 @@
 import { defaultOrganizationRequestAttempts } from "../../src/organizationRequests.js";
 import { randomBytes } from "node:crypto";
-import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { fixtureCatalogue } from "../helpers/catalogueFixture.js";
 import { unusedRealtime } from "../helpers/routes.js";
 import { createApp } from "../../src/app.js";
-import { loadCatalogue } from "../../src/catalogue.js";
 import { createPool, requestPoolOptions } from "../../src/database.js";
 import { createKeyring } from "../../src/rootKey.js";
 import { startHarness } from "../helpers/channelHarness.js";
@@ -12,7 +11,6 @@ import type { Harness } from "../helpers/channelHarness.js";
 import { exchange, openChannel } from "../helpers/fakeEnclave.js";
 import type { PostOptions, TestChannel } from "../helpers/fakeEnclave.js";
 
-const cataloguePath = fileURLToPath(new URL("../fixtures/catalogue.json", import.meta.url));
 
 let harness: Harness | undefined;
 
@@ -85,7 +83,7 @@ describe("the inner request", () => {
       keyring: createKeyring(randomBytes(32)),
       enrollmentBindingKey: randomBytes(32),
       operatorToken: undefined,
-      catalogue: loadCatalogue(cataloguePath),
+      catalogue: fixtureCatalogue(),
       proxy: { proxyURL: "http://127.0.0.1:1", stallTimeoutMs: 1000, authorization: "unused", cacheKeySecret: randomBytes(32), assertProxyAttested: () => undefined },
       turnMaxMs: 1000,
       knowledgeIndexer: { enqueue: () => undefined },

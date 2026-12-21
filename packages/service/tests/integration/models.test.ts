@@ -1,21 +1,19 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { loadCatalogue, publicModel } from "../../src/catalogue.js";
+import { publicModel } from "../../src/catalogue.js";
 import type { RunningService } from "../../src/service.js";
 import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
-import { startFakeProxy } from "../helpers/fakeProxy.js";
+import { fixtureCatalogue, fixtureCataloguePolicy, fixtureProxyModels } from "../helpers/catalogueFixture.js";
+import type { ProxyModels } from "../helpers/catalogueFixture.js";
+import { serviceCredential, startFakeProxy } from "../helpers/fakeProxy.js";
 import type { FakeProxy } from "../helpers/fakeProxy.js";
 import type { Scenario } from "../helpers/fakeStreams.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
-import { createConversationFor, fixtureCatalogue, fixtureCataloguePath, modelRequests, serviceConfig, startTestService } from "../helpers/stack.js";
+import { createConversationFor, modelRequests, serviceConfig, startTestService } from "../helpers/stack.js";
 
 const database = isolatedDatabase("wisp_embed_models");
-const fixture = fixtureCatalogue();
-const directory = mkdtempSync(join(tmpdir(), "models-"));
+const fixture = { models: fixtureProxyModels(), defaultModelID: "fake-model" };
 
 let fake: FakeProxy;
 let services: RunningService[] = [];
@@ -40,15 +38,19 @@ afterEach(async () => {
   await fake.close();
 });
 
-function catalogueOf(modelIDs: string[], defaultModelID: string): string {
-  const path = join(directory, `${modelIDs.join("-")}-${defaultModelID}.json`);
-  const models = modelIDs.map((modelID) => ({ ...fixture.models[0], modelID, label: modelID, default: modelID === defaultModelID }));
-  writeFileSync(path, JSON.stringify({ verdict: fixture.verdict, outputTokens: fixture.outputTokens, models }));
-  return path;
+interface ListedModels {
+  models: ProxyModels;
+  defaultModelID: string;
 }
 
-async function startOn(modelCataloguePath: string): Promise<RunningService> {
-  const service = await startTestService(serviceConfig(fake, { databaseURL: database.url, modelCataloguePath }), () => undefined);
+function catalogueOf(modelIDs: string[], defaultModelID: string): ListedModels {
+  const [first = {}] = fixture.models.data;
+  return { models: { ...fixture.models, data: modelIDs.map((modelID) => ({ ...first, id: modelID, label: modelID })) }, defaultModelID };
+}
+
+async function startOn(listed: ListedModels): Promise<RunningService> {
+  fake.set({ models: listed.models });
+  const service = await startTestService(serviceConfig(fake, { databaseURL: database.url, cataloguePolicy: { ...fixtureCataloguePolicy, defaultModelID: listed.defaultModelID } }), () => undefined);
   services.push(service);
   return service;
 }
@@ -67,16 +69,22 @@ function read(service: RunningService, key: string, assistantID: string): Promis
 }
 
 describe("the model catalogue at startup", () => {
-  it("refuses to start on an invalid catalogue", async () => {
-    const path = join(directory, "two-defaults.json");
-    writeFileSync(path, JSON.stringify({ ...fixture, models: fixture.models.map((model) => ({ ...model, default: true })) }));
-    await expect(startTestService(serviceConfig(fake, { databaseURL: database.url, modelCataloguePath: path }), () => undefined)).rejects.toThrow(
-      "The model catalogue is invalid: models: Exactly one model must be the default",
-    );
+  it("reads wisp-proxy's model list with the service credential", async () => {
+    await startOn(fixture);
+    expect(fake.modelListReads.map((request) => [request.authValid, request.headers["x-wisp-proxy-auth"]])).toEqual([[true, `Bearer ${serviceCredential}`]]);
+  });
+
+  it("starts with an empty catalogue when the proxy lists no usable model, then lists nothing and refuses an Assistant without a model", async () => {
+    const service = await startOn({ models: { object: "list", data: [] }, defaultModelID: "fake-model" });
+    const { key } = (await createTestOrganization(service.url)).apiKey;
+    expect((await call(service.url, "GET", "/v1/models", { key })).body).toEqual({ models: [] });
+    const { model: _model, ...withoutModel } = testDocument();
+    const refused = await call(service.url, "POST", "/v1/assistants", { key, body: withoutModel });
+    expect([refused.status, refused.body]).toEqual([400, { error: "invalidRequest", issues: [{ path: "model", message: "The model catalogue is not available yet" }] }]);
   });
 
   it("leaves an Assistant on its model when the default changes", async () => {
-    const before = await startOn(fixtureCataloguePath);
+    const before = await startOn(fixture);
     const { key } = (await createTestOrganization(before.url)).apiKey;
     const { model: _model, ...withoutModel } = testDocument();
     const { assistantID } = await createTestAssistant(before.url, key, withoutModel);
@@ -88,16 +96,16 @@ describe("the model catalogue at startup", () => {
 });
 
 describe("the models API", () => {
-  it("lists the catalogue to any API key, without provenance", async () => {
-    const service = await startOn(fixtureCataloguePath);
+  it("lists the catalogue to any API key, without the proxy's own fields", async () => {
+    const service = await startOn(fixture);
     const organization = await createTestOrganization(service.url);
     const assistant = await createTestAssistant(service.url, organization.apiKey.key);
     const scoped = await createTestKey(service.url, organization.apiKey.key, { name: "scoped", assistantIDs: [assistant.assistantID] });
-    const expected = { models: loadCatalogue(fixtureCataloguePath).models.map(publicModel) };
+    const expected = { models: fixtureCatalogue().models.map(publicModel) };
     for (const key of [organization.apiKey.key, scoped.key]) {
       const response = await call(service.url, "GET", "/v1/models", { key });
       expect([response.status, response.body]).toEqual([200, expected]);
-      expect(JSON.stringify(response.body)).not.toContain("example.com");
+      expect(JSON.stringify(response.body)).not.toContain("inputCostPerMillion");
     }
     expect((await call(service.url, "GET", "/v1/models")).status).toBe(401);
   });
@@ -105,7 +113,7 @@ describe("the models API", () => {
 
 describe("an Assistant's model", () => {
   it("is the default when a new Assistant names none, must be listed, and must be named on replace", async () => {
-    const service = await startOn(fixtureCataloguePath);
+    const service = await startOn(fixture);
     const { key } = (await createTestOrganization(service.url)).apiKey;
     const { model: _model, ...withoutModel } = testDocument();
     const created = await createTestAssistant(service.url, key, withoutModel);
@@ -124,7 +132,7 @@ describe("an Assistant's model", () => {
   });
 
   it("moves to the default when its model is withdrawn, serves the default on the next Turn, and reports the move until a save", async () => {
-    const before = await startOn(fixtureCataloguePath);
+    const before = await startOn(fixture);
     const { key } = (await createTestOrganization(before.url)).apiKey;
     const { assistantID } = await createTestAssistant(before.url, key, testDocument({ model: "fake-other" }));
     await stop(before);
@@ -145,7 +153,7 @@ describe("an Assistant's model", () => {
   });
 
   it("gives a moved Assistant a new version, so a save built on the version before the move is refused", async () => {
-    const before = await startOn(fixtureCataloguePath);
+    const before = await startOn(fixture);
     const { key } = (await createTestOrganization(before.url)).apiKey;
     const created = await createTestAssistant(before.url, key, testDocument({ model: "fake-other" }));
     await stop(before);
@@ -174,7 +182,7 @@ describe("an Assistant's model", () => {
   });
 
   it("is reconciled before a Turn when another instance stored a model this catalogue does not list", async () => {
-    const service = await startOn(fixtureCataloguePath);
+    const service = await startOn(fixture);
     const other = await startOn(catalogueOf(["fake-model", "retired"], "fake-model"));
     const { key } = (await createTestOrganization(service.url)).apiKey;
     const { assistantID } = await createTestAssistant(other.url, key, testDocument({ model: "retired" }));
@@ -188,7 +196,7 @@ describe("an Assistant's model", () => {
 
 describe("pinned providers", () => {
   async function conversation(): Promise<Conversation> {
-    const service = await startOn(fixtureCataloguePath);
+    const service = await startOn(fixture);
     const { key } = (await createTestOrganization(service.url)).apiKey;
     const { assistantID } = await createTestAssistant(service.url, key);
     return (await createConversationFor(service.url, key, assistantID)).conversation;

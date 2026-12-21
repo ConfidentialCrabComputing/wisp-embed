@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { loadCatalogue } from "../src/catalogue.js";
 import { reportPeriodSchema, tokenCost } from "../src/usageReports.js";
-import { fixtureCataloguePath } from "./helpers/stack.js";
+import { fixtureCatalogue } from "./helpers/catalogueFixture.js";
 
-const catalogue = loadCatalogue(fixtureCataloguePath);
+const catalogue = fixtureCatalogue();
 
 function issuesOf(query: Record<string, string>): { path: string; message: string }[] {
   const parsed = reportPeriodSchema.safeParse(query);

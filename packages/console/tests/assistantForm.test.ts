@@ -7,7 +7,7 @@ import {
   toDraft,
 } from "../src/assistantForm.js";
 import { fieldOf, issueErrors } from "../src/assistantIssues.js";
-import { modelLabel, priceLabel, regionLabel } from "../src/modelLabels.js";
+import { modelLabel, priceLabel, modelOptionLabel, regionLabel } from "../src/modelLabels.js";
 import { document, models } from "./fixtures.js";
 
 describe("promptVariables", () => {
@@ -186,6 +186,9 @@ describe("model labels", () => {
     }
     expect(priceLabel(model)).toBe("$1 in / $2 out per million tokens");
     expect(regionLabel(model)).toBe("eu-west, us-east");
+    expect(modelOptionLabel(model)).toBe("Fake Model — $1 in / $2 out per million tokens — eu-west, us-east");
+    const unpublished = { ...model, regions: [{ providerID: "a", region: null }] };
+    expect([regionLabel(unpublished), modelOptionLabel(unpublished)]).toEqual(["", "Fake Model — $1 in / $2 out per million tokens"]);
     expect(modelLabel(models, "fake-model")).toBe("Fake Model");
     expect(modelLabel(models, "withdrawn-model")).toBe("withdrawn-model");
   });

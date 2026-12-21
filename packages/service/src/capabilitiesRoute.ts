@@ -17,7 +17,7 @@ export function registerCapabilitiesRoute(app: Hono<Environment>, http: Http, de
   const { catalogue } = dependencies;
   app.get(capabilitiesRoute, requireSessionToken(http, dependencies), (context) => {
     const { model, limits, dictation, realtimeDictation } = context.get("admission").assistant.document;
-    const readable = (catalogue.find(model) ?? catalogue.defaultModel).images;
+    const readable = (catalogue.find(model) ?? catalogue.defaultModel)?.images === true;
     let maxImagesPerMessage = 0;
     if (readable) {
       maxImagesPerMessage = Math.min(limits.imagesPerMessage, imagesWithinBudget(limits.imageBytes));

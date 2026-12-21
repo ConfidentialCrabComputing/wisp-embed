@@ -51,7 +51,7 @@ async function setup(openingMs?: number, overrides: Partial<RealtimeDependencies
   return { fake, registry, trust, holdOpening };
 }
 
-const realtimeOn = { dictation: true, realtimeDictation: true, allowedOrigins: [] };
+const realtimeOn: AssistantSwitches = { dictation: true, realtimeDictation: true, allowedOrigins: [], limits: {} };
 const firstVersion = "2026-01-01T00:00:00.000Z";
 const secondVersion = "2026-01-01T00:00:00.001Z";
 const appOrigin = "https://app.example";
@@ -62,7 +62,7 @@ function version(document: AssistantSwitches = realtimeOn, updatedAt = firstVers
 }
 
 function request(dictationID: string, current: AssistantVersion = version(), assistant: AssistantVersion = version()) {
-  return { scope, dictationID, language: "fr", roomBytes: 4_096, assistant, currentAssistant: () => Promise.resolve<AssistantVersion | undefined>(current), clerkOrganizationID: () => Promise.resolve(undefined) };
+  return { scope, dictationID, language: "fr", roomBytes: 4_096, assistant, currentAssistant: () => Promise.resolve<AssistantVersion | undefined>(current), clerkOrganizationID: () => Promise.resolve(undefined), secondsLeft: () => Promise.resolve({ left: 1, retryAt: "2026-01-02T00:00:00.000Z" }) };
 }
 
 async function accepted(dictations: RealtimeDictations, dictationID: string, assistant: AssistantVersion = version()) {
@@ -297,6 +297,45 @@ describe("the realtime dictations of the process", () => {
     }
   });
 
+  it("refuses a start once the Assistant's daily allowance is spent, with its reset, frees the place and keeps the mark", async () => {
+    const { registry: dictations, fake } = await setup();
+    const dictationID = randomUUID();
+    const limited = version({ ...realtimeOn, limits: { dictationSecondsPerDay: 60 } });
+    const spent = { ...request(dictationID, limited, limited), secondsLeft: () => Promise.resolve({ left: 0, retryAt: new Date(Date.now() + 90_000).toISOString() }) };
+    const answer = await dictations.start(spent);
+    expect(answer).toMatchObject({ kind: "refused", refusal: "dictationBudgetExhausted", retryAt: expect.any(String) });
+    expect(fake.calls).toHaveLength(0);
+    expect(await dictations.start(spent)).toEqual({ kind: "refused", refusal: "dictationEnded" });
+    expect(dictations.places.take(ownerOf(scope, dictationID).place)).toBe(true);
+  });
+
+  it.each<[string, AssistantSwitches, AssistantSwitches | undefined]>([
+    ["at its start", { ...realtimeOn, limits: { dictationSecondsPerDay: 1 } }, undefined],
+    ["set by a change while live", realtimeOn, { ...realtimeOn, limits: { dictationSecondsPerDay: 1 } }],
+  ])("stops forwarding at the allowance %s, with a limit event, and still gives the final text", async (_label, first, changed) => {
+    const { registry: dictations, fake } = await setup();
+    const dictationID = randomUUID();
+    const acceptanceID = await accepted(dictations, dictationID, version(first));
+    if (changed) {
+      dictations.assistantChanged("o", "a", version(changed, secondVersion));
+    }
+    const call = { owner: ownerOf(scope, dictationID), acceptanceID, origin: undefined };
+    const stream = dictations.live(call);
+    if (typeof stream === "string") {
+      throw new Error(stream);
+    }
+    for (let index = 0; index < 8; index += 1) {
+      stream.chunk(index, new Uint8Array(6400));
+    }
+    await expect.poll(() => dictations.live(call)).toBe("dictationEnded");
+    expect(fake.calls[0]?.bytes).toBe(5 * 6400);
+    const response = dictations.events(call, 0);
+    if (typeof response === "string") {
+      throw new Error(response);
+    }
+    expect(await response.text()).toContain('"type":"limit"');
+  });
+
   it("ends an open event stream from an origin the Assistant no longer allows", async () => {
     const { registry: dictations } = await setup();
     const dictationID = randomUUID();
@@ -322,7 +361,7 @@ describe("the realtime dictations of the process", () => {
     const { registry: dictations } = await setup();
     const dictationID = randomUUID();
     const acceptanceID = await finished(dictations, dictationID, version({ ...realtimeOn, allowedOrigins: [appOrigin] }));
-    dictations.assistantChanged("o", "a", version({ dictation: true, realtimeDictation: false, allowedOrigins: [otherOrigin] }, secondVersion));
+    dictations.assistantChanged("o", "a", version({ dictation: true, realtimeDictation: false, allowedOrigins: [otherOrigin], limits: {} }, secondVersion));
     expect(dictations.events({ owner: ownerOf(scope, dictationID), acceptanceID, origin: appOrigin }, 0)).toBe("originNotAllowed");
   });
 });

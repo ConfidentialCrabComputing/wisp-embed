@@ -1,3 +1,4 @@
+import { budgetRetryAt } from "@usewisp/embed-protocol/dictation";
 import { readSSE } from "@usewisp/embed-protocol/sse";
 import { realtimeChunkPath, realtimeDictationPath, realtimeEventSchema, realtimeEventsPath, realtimeRefusalSchema, realtimeStopPath } from "@usewisp/embed-protocol/realtimeDictation";
 import type { RealtimeEvent, RealtimeFailureReason } from "@usewisp/embed-protocol/realtimeDictation";
@@ -11,7 +12,7 @@ import type { Answer, Transport } from "./transport.js";
 
 export type RealtimeEndReason = RealtimeFailureReason | UploadFailure | "captureIncomplete" | "dictationExpired" | "noCommit" | "noFinal" | "protocolError";
 
-export type RealtimeEnd = { kind: "final"; text: string; confirmed: boolean } | { kind: "failed"; text: string; reason: RealtimeEndReason };
+export type RealtimeEnd = { kind: "final"; text: string; confirmed: boolean; retryAt?: string } | { kind: "failed"; text: string; reason: RealtimeEndReason; retryAt?: string };
 
 export interface RealtimeTarget {
   transport: Transport;
@@ -85,7 +86,9 @@ export function sendDelete(target: RealtimeTarget): void {
  * Follows one accepted realtime dictation (ADR 0005, Path, Length and
  * Failure). It starts the chunk uploader, and reads the event stream from
  * the last event applied, resumed after a stream that breaks: partial text
- * goes to onText, an idle or limit event asks the caller to stop capture.
+ * goes to onText, an idle or limit event asks the caller to stop capture,
+ * and the reset a limit event gives for a spent daily allowance goes on the
+ * end.
  *
  * stop() sends the stop with the last index once every chunk is
  * acknowledged. It fails when the stop has not left 10 seconds after that,
@@ -113,6 +116,7 @@ export function followAcceptedDictation(target: RealtimeTarget, acceptanceID: st
   let lastEventID = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let committed = false;
+  let limitRetryAt: string | undefined;
   let stopAttempt: AbortController | undefined;
   let stopping = false;
   let settle: (end: RealtimeEnd) => void = () => undefined;
@@ -127,6 +131,9 @@ export function followAcceptedDictation(target: RealtimeTarget, acceptanceID: st
     clearTimeout(timer);
     uploader.close();
     sendDelete(target);
+    if (limitRetryAt !== undefined) {
+      result.retryAt = limitRetryAt;
+    }
     settle(result);
   };
   const fail = (reason: RealtimeEndReason) => end({ kind: "failed", text: partial.text, reason });
@@ -141,6 +148,9 @@ export function followAcceptedDictation(target: RealtimeTarget, acceptanceID: st
       partial = applyPartial(partial, event);
       callbacks.onText(partial.text);
     } else if (event.type === "idle" || event.type === "limit") {
+      if (event.type === "limit") {
+        limitRetryAt = budgetRetryAt(event, null, Date.now());
+      }
       callbacks.onStopNeeded();
     } else if (event.type === "commit") {
       committed = true;

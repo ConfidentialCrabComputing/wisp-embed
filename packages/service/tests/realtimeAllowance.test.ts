@@ -1,0 +1,170 @@
+import type pg from "pg";
+import { describe, expect, it } from "vitest";
+import type { LedgerConnections } from "../src/ledgerConnections.js";
+import { withAllowance } from "../src/realtimeAllowance.js";
+import type { DictationLedger } from "../src/realtimeLedger.js";
+
+interface Row {
+  operationID: string;
+  day: string;
+  seconds: number;
+}
+
+interface Journal {
+  day: string;
+  rows: Row[];
+  others: number;
+  failNext: number;
+  failSettle: boolean;
+  takes: number;
+}
+
+function journal(): Journal {
+  return { day: "2026-12-21", rows: [], others: 0, failNext: 0, failSettle: false, takes: 0 };
+}
+
+function connections(state: Journal): LedgerConnections {
+  const query = (text: string, values: unknown[] = []) => {
+    if (text.startsWith("SELECT (now()")) {
+      return { rows: [{ day: state.day, retryAt: new Date(`${state.day}T00:00:00.000Z`) }] };
+    }
+    if (text.includes("FROM dictation_usage WHERE assistant_id")) {
+      const day = values[1];
+      const mine = state.rows.find((row) => row.operationID === values[2] && row.day === day);
+      return { rows: [{ others: state.others, mine: mine?.seconds ?? 0 }] };
+    }
+    if (text.startsWith("INSERT INTO dictation_usage")) {
+      state.takes += 1;
+      const [, , day, operationID, seconds] = values as [string, string, string, string, number];
+      const row = state.rows.find((each) => each.operationID === operationID && each.day === day);
+      if (row) {
+        row.seconds = Math.max(row.seconds, seconds);
+      } else {
+        state.rows.push({ operationID, day, seconds });
+      }
+      return { rows: [] };
+    }
+    if (text.startsWith("UPDATE dictation_usage")) {
+      if (state.failSettle) {
+        throw new Error("settle failed");
+      }
+      const row = state.rows.find((each) => each.operationID === values[0] && each.day === values[1]);
+      if (row) {
+        row.seconds = values[2] as number;
+      }
+    }
+    return { rows: [] };
+  };
+  return {
+    run: async (work) => {
+      if (state.failNext > 0) {
+        state.failNext -= 1;
+        throw new Error("ledger connection lost");
+      }
+      return work({ query: async (text: string, values?: unknown[]) => query(text, values) } as unknown as pg.PoolClient);
+    },
+    close: () => Promise.resolve(),
+  };
+}
+
+function inner() {
+  const reserved: number[] = [];
+  const closed: number[] = [];
+  const ledger: DictationLedger = {
+    reserve: (throughMs) => {
+      reserved.push(throughMs);
+      return Promise.resolve();
+    },
+    forwarded: () => undefined,
+    close: (forwardedMs) => {
+      closed.push(forwardedMs);
+      return Promise.resolve();
+    },
+  };
+  return { ledger, reserved, closed };
+}
+
+const scope = { organizationID: "o", assistantID: "a", endUserHash: Buffer.alloc(32), endUserKey: Buffer.alloc(32), usageGroupHash: null };
+
+function allowance(state: Journal, limit: { value: number | undefined }) {
+  const wrapped = inner();
+  const ledger = withAllowance(wrapped.ledger, { connections: connections(state), scope, acceptanceID: "acc", limit: () => limit.value });
+  return { ...wrapped, ledger };
+}
+
+describe("a realtime dictation under the daily allowance", () => {
+  it("reserves as asked and takes nothing without a limit", async () => {
+    const state = journal();
+    const { ledger, reserved } = allowance(state, { value: undefined });
+    expect(await ledger.reserve(3_000)).toEqual({ throughMs: 3_000 });
+    expect(reserved).toEqual([3_000]);
+    expect(state.rows).toEqual([]);
+  });
+
+  it("holds whole seconds as one total, grants what the others leave, and gives the reset when it grants less", async () => {
+    const state = journal();
+    state.others = 8;
+    const { ledger, reserved } = allowance(state, { value: 10 });
+    expect(await ledger.reserve(1_000)).toEqual({ throughMs: 1_000 });
+    expect(await ledger.reserve(3_000)).toEqual({ throughMs: 2_000, retryAt: "2026-12-21T00:00:00.000Z" });
+    expect(await ledger.reserve(3_000)).toEqual({ throughMs: 2_000, retryAt: "2026-12-21T00:00:00.000Z" });
+    expect(reserved).toEqual([1_000, 2_000]);
+    expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 2 }]);
+  });
+
+  it("tries a take again after a lost connection and counts it once", async () => {
+    const state = journal();
+    state.failNext = 2;
+    const { ledger } = allowance(state, { value: 10 });
+    expect(await ledger.reserve(2_000)).toEqual({ throughMs: 2_000 });
+    expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 2 }]);
+    state.failNext = 3;
+    await expect(ledger.reserve(4_000)).rejects.toThrow("ledger connection lost");
+  });
+
+  it("keeps one total per UTC day across midnight, and on close sets each day to the seconds forwarded in it", async () => {
+    const state = journal();
+    const { ledger, closed } = allowance(state, { value: 10 });
+    expect(await ledger.reserve(3_000)).toEqual({ throughMs: 3_000 });
+    state.day = "2026-12-22";
+    expect(await ledger.reserve(5_000)).toEqual({ throughMs: 5_000 });
+    expect(state.rows).toEqual([
+      { operationID: "acc", day: "2026-12-21", seconds: 3 },
+      { operationID: "acc", day: "2026-12-22", seconds: 2 },
+    ]);
+    await ledger.close(3_400);
+    expect(closed).toEqual([3_400]);
+    expect(state.rows).toEqual([
+      { operationID: "acc", day: "2026-12-21", seconds: 3 },
+      { operationID: "acc", day: "2026-12-22", seconds: 1 },
+    ]);
+  });
+
+  it("gives back every unforwarded second, and keeps the hold when that write fails", async () => {
+    const state = journal();
+    const { ledger } = allowance(state, { value: 10 });
+    await ledger.reserve(4_000);
+    await ledger.close(0);
+    expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 0 }]);
+    const failing = journal();
+    failing.failSettle = true;
+    const second = allowance(failing, { value: 10 });
+    await second.ledger.reserve(4_000);
+    await second.ledger.close(1_000);
+    expect(failing.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 4 }]);
+  });
+
+  it("follows a limit a Member sets, lowers or removes while the dictation is live", async () => {
+    const state = journal();
+    const limit: { value: number | undefined } = { value: undefined };
+    const { ledger, reserved } = allowance(state, limit);
+    expect(await ledger.reserve(1_000)).toEqual({ throughMs: 1_000 });
+    limit.value = 2;
+    expect(await ledger.reserve(3_000)).toEqual({ throughMs: 2_000, retryAt: "2026-12-21T00:00:00.000Z" });
+    limit.value = 1;
+    expect(await ledger.reserve(3_000)).toEqual({ throughMs: 2_000, retryAt: "2026-12-21T00:00:00.000Z" });
+    limit.value = undefined;
+    expect(await ledger.reserve(4_000)).toEqual({ throughMs: 4_000 });
+    expect(reserved).toEqual([1_000, 2_000, 4_000]);
+  });
+});

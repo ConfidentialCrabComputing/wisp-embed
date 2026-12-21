@@ -8,6 +8,7 @@ import {
   maximumAssistantTokens,
   maximumAssistantTurns,
   maximumAttachmentBytesPerDay,
+  maximumDictationSecondsPerDay,
   maximumConcurrentDocumentReads,
   promptVariables,
   withAccess,
@@ -109,16 +110,20 @@ export function AssistantEditor({
   let budgetPlaceholder = "No limit";
   let attachmentPlaceholder = "No limit";
   let readsPlaceholder = "No limit";
+  let dictationPlaceholder = "No limit";
   if (withoutBackend) {
     budgetPlaceholder = "Required";
     attachmentPlaceholder = "Needed for attachments";
     readsPlaceholder = "Needed for documents";
+    dictationPlaceholder = "Needed for dictation";
   }
   const attachmentsOff = withoutBackend && draft.attachmentBytesPerDay.trim() === "";
   let shownImages = draft.imagesPerMessage;
   let shownDocuments = draft.documentsPerMessage;
+  const dictationOff =
+    withoutBackend && draft.dictationSecondsPerDay.trim() === "";
   let shownDictation = draft.dictation;
-  if (withoutBackend) {
+  if (dictationOff) {
     shownDictation = false;
   }
   if (attachmentsOff) {
@@ -374,6 +379,21 @@ export function AssistantEditor({
               }
             />
           </Field>
+          <Field
+            label="Dictation seconds per day"
+            error={errors.dictationSecondsPerDay}
+          >
+            <input
+              type="number"
+              min="1"
+              max={maximumDictationSecondsPerDay}
+              placeholder={dictationPlaceholder}
+              value={draft.dictationSecondsPerDay}
+              onChange={(event) =>
+                set("dictationSecondsPerDay", event.target.value)
+              }
+            />
+          </Field>
         </fieldset>
         <Field label="Retention (minutes)" error={errors.retentionMinutes}>
           <input
@@ -395,7 +415,7 @@ export function AssistantEditor({
         <Field label="Enable dictation" error={errors.dictation}>
           <input
             type="checkbox"
-            disabled={withoutBackend}
+            disabled={dictationOff}
             checked={shownDictation}
             onChange={(event) =>
               onChange({

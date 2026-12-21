@@ -3,12 +3,13 @@ import type { RealtimeEvents } from "./realtimeEvents.js";
 import type { RealtimeStream } from "./realtimeStream.js";
 import type { UsageScope } from "./usageLedger.js";
 
-export type StartAnswer = { kind: "accepted"; acceptanceID: string } | { kind: "refused"; refusal: RealtimeRefusal; retryAfterSeconds?: number };
+export type StartAnswer = { kind: "accepted"; acceptanceID: string } | { kind: "refused"; refusal: RealtimeRefusal; retryAfterSeconds?: number; retryAt?: string };
 
 export interface AssistantSwitches {
   dictation: boolean;
   realtimeDictation: boolean;
   allowedOrigins: readonly string[];
+  limits: { dictationSecondsPerDay?: number };
 }
 
 export interface AssistantVersion {
@@ -19,6 +20,7 @@ export interface AssistantVersion {
 export interface RealtimeAccess {
   origins: readonly string[];
   assistantUpdatedAt: string;
+  dictationSecondsPerDay: number | undefined;
 }
 
 export interface RealtimeStartRequest {
@@ -29,6 +31,7 @@ export interface RealtimeStartRequest {
   assistant: AssistantVersion;
   currentAssistant: () => Promise<AssistantVersion | undefined>;
   clerkOrganizationID: () => Promise<string | undefined>;
+  secondsLeft: (limit: number) => Promise<{ left: number; retryAt: string }>;
 }
 
 export interface RealtimeOwner {

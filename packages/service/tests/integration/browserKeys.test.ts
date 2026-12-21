@@ -432,13 +432,20 @@ describe("a request with a public Session Token", () => {
     }
   });
 
-  it("is refused by the realtime dictation routes, which run without the database", async () => {
+  it("needs the proof of its key on the realtime dictation routes, which run without the database", async () => {
     const pair = await generateBrowserKey();
+    const other = await generateBrowserKey();
     const channel = await openChannel(stack.service.url);
     const token = String((await mint(channel, pair, assistant.assistantID)).body.token);
-    const headers = { authorization: `Bearer ${token}`, [browserKeyHeader]: await proof(pair, channel, assistant.assistantID, { purpose: "request" }) };
     const chunk = realtimeChunkPath(assistant.assistantID, crypto.randomUUID(), crypto.randomUUID(), 0);
-    expect(await sealed(channel, "PUT", chunk, headers, "")).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
+    const send = async (headers: Record<string, string>) => sealed(channel, "PUT", chunk, { authorization: `Bearer ${token}`, ...headers }, "");
+    const proven = await proof(pair, channel, assistant.assistantID, { purpose: "request" });
+    expect(await send({})).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
+    expect(await send({ [browserKeyHeader]: await proof(other, channel, assistant.assistantID, { purpose: "request" }) })).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
+    expect(await send({ [browserKeyHeader]: proven })).toMatchObject({ status: 404, body: { error: "dictationNotFound" } });
+    expect(await send({ [browserKeyHeader]: proven })).toMatchObject({ status: 404, body: { error: "dictationNotFound" } });
+    const elsewhere = await openChannel(stack.service.url);
+    expect(await sealed(elsewhere, "PUT", chunk, { authorization: `Bearer ${token}`, [browserKeyHeader]: proven }, "")).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
   });
 
   it("is admitted without a usage group when the Organization requires one", async () => {
@@ -520,11 +527,11 @@ describe("the access mode of an Assistant", () => {
     expect(withSwitch).toMatchObject({ status: 400, body: { issues: [{ path: "publicAccess" }] } });
   });
 
-  it("needs budgets, an origin and the switch, keeps Prompt Variables and dictation off, and takes attachments only under their own limits", async () => {
+  it("needs budgets, an origin and the switch, keeps Prompt Variables off, and takes attachments and dictation only under their own limits", async () => {
     const bare = testDocument({ access: "noBackend", dictation: true, allowedOrigins: [] });
     const refused = await call<{ issues: { path: string }[] }>(stack.service.url, "POST", "/v1/assistants", { key: stack.key, body: bare });
     expect(refused.status).toBe(400);
-    expect(refused.body.issues.map((issue) => issue.path)).toEqual(["publicAccess", "limits.tokensPerDay", "limits.tokensPerMonth", "limits.concurrentTurns", "allowedOrigins", "prompt.variables", "dictation", "limits.attachmentBytesPerDay", "limits.concurrentDocumentReads"]);
+    expect(refused.body.issues.map((issue) => issue.path)).toEqual(["publicAccess", "limits.tokensPerDay", "limits.tokensPerMonth", "limits.concurrentTurns", "allowedOrigins", "prompt.variables", "limits.dictationSecondsPerDay", "limits.attachmentBytesPerDay", "limits.concurrentDocumentReads"]);
   });
 
   it("is checked by the dry run when the document names it", async () => {

@@ -1,5 +1,6 @@
 import { maxMessageBytes } from "@usewisp/embed-protocol/turn";
-import { minRoomBytes, realtimeAcceptanceSchema, realtimeDictationPath, realtimeLanguageOf } from "@usewisp/embed-protocol/realtimeDictation";
+import { budgetRetryAt } from "@usewisp/embed-protocol/dictation";
+import { minRoomBytes, realtimeAcceptanceSchema, realtimeDictationPath, realtimeLanguageOf, realtimeRefusalSchema } from "@usewisp/embed-protocol/realtimeDictation";
 import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
 import { pcmCaptureSupported, startPcmCapture } from "./pcmCapture.js";
 import { createChunkUploader } from "./realtimeChunks.js";
@@ -24,7 +25,11 @@ export interface RealtimeCallbacks {
   onText: (text: string) => void;
   onStopping: () => void;
   onEnd: (end: RealtimeEnd) => void;
-  onGiveUp: (dictationID: string) => void;
+  onGiveUp: (dictationID: string, budgetSpent?: BudgetSpent) => void;
+}
+
+export interface BudgetSpent {
+  retryAt: string | undefined;
 }
 
 export const startWaitMs = 3_000;
@@ -55,9 +60,10 @@ export function realtimeStartOf(capabilities: Capabilities, options: DictationSt
  * channel's handshake included, whichever comes first. The clock decides
  * too, before each try and once the answer is read, so an answer that comes
  * after the deadline is not taken even when the timers fire late. The answer
- * is the acceptance ID, or undefined on a refusal, a failure or a deadline.
+ * is the acceptance ID, the reset of a spent daily allowance, or undefined
+ * on another refusal, a failure or a deadline.
  */
-async function requestAcceptance(target: RealtimeTarget, start: DictationStart, captureStartedAt: number, signal: AbortSignal): Promise<string | undefined> {
+async function requestAcceptance(target: RealtimeTarget, start: DictationStart, captureStartedAt: number, signal: AbortSignal): Promise<string | BudgetSpent | undefined> {
   const expired = new AbortController();
   let deadline = captureStartedAt + captureWaitMs;
   const captureTimer = setTimeout(() => expired.abort(), Math.max(0, deadline - Date.now()));
@@ -74,6 +80,14 @@ async function requestAcceptance(target: RealtimeTarget, start: DictationStart, 
     while (!late()) {
       const answer = await target.transport.send(realtimeDictationPath(target.assistantID, target.dictationID), { method: "PUT", body: JSON.stringify(start), signal: stop, observeStatus: false, onSent });
       if (isResponse(answer)) {
+        if (answer.status === 429) {
+          const arrivedAt = Date.now();
+          const refusal: unknown = await answer.json().catch(() => undefined);
+          if (realtimeRefusalSchema.safeParse(refusal).data?.error === "dictationBudgetExhausted") {
+            return { retryAt: budgetRetryAt(refusal, answer.headers.get("retry-after"), arrivedAt) };
+          }
+          return undefined;
+        }
         if (answer.status !== 200) {
           discardBody(answer);
           return undefined;
@@ -102,7 +116,8 @@ async function requestAcceptance(target: RealtimeTarget, start: DictationStart, 
  * sends the start once the caller's clip records too. On acceptance the
  * caller drops its clip and the kept chunks go out; otherwise the dictation
  * ID gets a DELETE, the chunks are dropped and onGiveUp hands the dictation
- * back to the clip, naming the abandoned ID. A stop ends the capture, takes
+ * back to the clip, naming the abandoned ID, or with the reset of a spent
+ * daily allowance, which no clip can use. A stop ends the capture, takes
  * its last chunk and, once accepted, sends the stop. When the capture could
  * not take every frame, the final text ends as a failure with
  * captureIncomplete, so that it stays not confirmed. The answer is
@@ -139,24 +154,25 @@ export async function prepareRealtimeCapture(target: Omit<RealtimeTarget, "dicta
       void finishing.then(() => running.stop());
     }
   };
-  const accepted = (acceptanceID: string | undefined) => {
+  const accepted = (answer: string | BudgetSpent | undefined) => {
     if (pending.signal.aborted) {
       return;
     }
-    if (!acceptanceID) {
+    if (typeof answer !== "string") {
       pending.abort();
       handedBack = true;
       sendDelete(realtimeTarget);
       pcm.release();
       uploader.close();
-      callbacks.onGiveUp(realtimeTarget.dictationID);
+      callbacks.onGiveUp(realtimeTarget.dictationID, answer);
       return;
     }
+    const acceptanceID = answer;
     acceptedDictation = followAcceptedDictation(realtimeTarget, acceptanceID, uploader, { onText: callbacks.onText, onStopNeeded: endCapture });
     void acceptedDictation.ended.then((end) => {
       pcm.release();
       if (end.kind === "final" && !captureComplete) {
-        callbacks.onEnd({ kind: "failed", text: end.text, reason: "captureIncomplete" });
+        callbacks.onEnd({ kind: "failed", text: end.text, reason: "captureIncomplete", retryAt: end.retryAt });
         return;
       }
       callbacks.onEnd(end);

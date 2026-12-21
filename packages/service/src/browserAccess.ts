@@ -37,21 +37,40 @@ export function channelOf(context: AppContext): Uint8Array | undefined {
   return channelID;
 }
 
+const maxProvenProofs = 4096;
+const provenProofs = new Map<string, string>();
+
 /*
  * A Browser Key's token is honoured only on a request that proves that key
  * for the channel it came on and for the token's Assistant. The proof needs
- * no database, so it is checked before the Assistant is read.
+ * no database, so it is checked before the Assistant is read. The SDK sends
+ * the same proof on every request of a channel, so the keys of the last 4096
+ * proofs verified are kept by channel, Assistant and proof: a request still
+ * carries its proof, and a new channel verifies its own.
  */
 async function provesBrowserKey(context: AppContext, claims: SessionTokenClaims): Promise<boolean> {
   if (claims.browserKey === undefined) {
     return true;
   }
   const channelID = channelOf(context);
-  if (!channelID) {
+  const header = context.req.header(browserKeyHeader);
+  if (!channelID || header === undefined) {
     return false;
   }
-  const proven = await verifyProof(context.req.header(browserKeyHeader), "request", channelID, claims.assistantID);
-  return proven !== undefined && toB64u(proven) === claims.browserKey;
+  const cacheKey = `${toB64u(channelID)}|${claims.assistantID}|${header}`;
+  let proven = provenProofs.get(cacheKey);
+  if (proven === undefined) {
+    const key = await verifyProof(header, "request", channelID, claims.assistantID);
+    if (key === undefined) {
+      return false;
+    }
+    proven = toB64u(key);
+    if (provenProofs.size >= maxProvenProofs) {
+      provenProofs.delete(provenProofs.keys().next().value ?? "");
+    }
+    provenProofs.set(cacheKey, proven);
+  }
+  return proven === claims.browserKey;
 }
 
 /*
@@ -122,15 +141,15 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
  * at its start, and the caller checks that the token's End User owns it and
  * that the origin is one the Assistant allowed then. An expired or stale
  * token is answered tokenExpired so that the SDK asks for a new one. A
- * Browser Key's token is refused: an Assistant without a backend keeps
- * dictation off.
+ * Browser Key's token needs the proof of its key on this channel, as on every
+ * other request, so a copied token alone continues nothing.
  */
-export function sessionTokenScope(http: Http, context: AppContext, dependencies: { sessionTokenKey: Buffer; keyring: Keyring }): UsageScope | Response {
+export async function sessionTokenScope(http: Http, context: AppContext, dependencies: { sessionTokenKey: Buffer; keyring: Keyring }): Promise<UsageScope | Response> {
   const verification = verifySessionToken(dependencies.sessionTokenKey, bearerToken(context), Math.floor(Date.now() / 1000));
   if (verification.state === "invalid" || verification.claims.assistantID !== parseUUID(context.req.param("assistantID") ?? "")) {
     return http.fail(context, 401, "unauthenticated");
   }
-  if (verification.claims.browserKey !== undefined) {
+  if (!(await provesBrowserKey(context, verification.claims))) {
     return http.fail(context, 401, "unauthenticated");
   }
   if (verification.state !== "valid") {

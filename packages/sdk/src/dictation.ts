@@ -1,4 +1,4 @@
-import { autoStopMs, dictationAnswerSchema, dictationPath, dictationRefusalSchema, dictationRetrySeconds, maxClipSeconds, minClipMs } from "@usewisp/embed-protocol/dictation";
+import { autoStopMs, budgetRetryAt, dictationAnswerSchema, dictationPath, dictationRefusalSchema, dictationRetrySeconds, maxClipSeconds, minClipMs } from "@usewisp/embed-protocol/dictation";
 import type { DictationRefusal } from "@usewisp/embed-protocol/dictation";
 import { readCapabilities } from "./capabilities.js";
 import { prepareRealtimeCapture, realtimeStartOf } from "./realtimeCapture.js";
@@ -13,7 +13,7 @@ export type DictationState = "idle" | "starting" | "recording" | "transcribing";
 
 export type DictationFailure = DictationRefusal | "clipTooShort" | "microphoneDenied" | "unsupported" | "failed";
 
-export type DictationResult = { kind: "text"; text: string; confirmed: boolean; reason?: RealtimeEndReason } | { kind: "refused"; reason: DictationFailure; retryAt?: string };
+export type DictationResult = { kind: "text"; text: string; confirmed: boolean; reason?: RealtimeEndReason; retryAt?: string } | { kind: "refused"; reason: DictationFailure; retryAt?: string };
 
 export interface DictationSnapshot {
   state: DictationState;
@@ -54,6 +54,9 @@ async function resultOf(answer: Awaited<ReturnType<Transport["send"]>>): Promise
     return { kind: "refused", reason: "failed" };
   }
   const code = dictationRefusalSchema.safeParse(body).data?.error;
+  if (code === "dictationBudgetExhausted") {
+    return refusedUntil(code, budgetRetryAt(body, answer.headers.get("retry-after"), arrivedAt));
+  }
   if (code === "busy") {
     const seconds = dictationRetrySeconds(answer.headers.get("retry-after"), arrivedAt);
     if (seconds === undefined) {
@@ -64,11 +67,24 @@ async function resultOf(answer: Awaited<ReturnType<Transport["send"]>>): Promise
   return { kind: "refused", reason: code ?? "failed" };
 }
 
-function resultOfRealtime(end: RealtimeEnd): DictationResult {
-  if (end.kind === "final") {
-    return { kind: "text", text: end.text, confirmed: end.confirmed };
+export function refusedUntil(reason: DictationFailure, retryAt: string | undefined): DictationResult {
+  if (retryAt === undefined) {
+    return { kind: "refused", reason };
   }
-  return { kind: "text", text: end.text, confirmed: false, reason: end.reason };
+  return { kind: "refused", reason, retryAt };
+}
+
+function resultOfRealtime(end: RealtimeEnd): DictationResult {
+  const result: Extract<DictationResult, { kind: "text" }> = { kind: "text", text: end.text, confirmed: false };
+  if (end.kind === "final") {
+    result.confirmed = end.confirmed;
+  } else {
+    result.reason = end.reason;
+  }
+  if (end.retryAt !== undefined) {
+    result.retryAt = end.retryAt;
+  }
+  return result;
 }
 
 /*
@@ -87,7 +103,9 @@ function resultOfRealtime(end: RealtimeEnd): DictationResult {
  * the stream itself. Until the service accepts, the clip goes on; on
  * acceptance it is dropped and the dictation has no time limit, its partial
  * text in the snapshot. When the realtime start gives up, the clip goes on
- * under the clip limits and its request names the abandoned dictation ID.
+ * under the clip limits and its request names the abandoned dictation ID,
+ * except when the Assistant's daily allowance of seconds is spent: the
+ * recording then ends and the result is that refusal with its reset.
  */
 export function createDictation(transport: Transport, assistantID: string): Dictation & { close: () => void } {
   let snapshot: DictationSnapshot = { state: "idle", level: 0 };
@@ -228,8 +246,13 @@ export function createDictation(transport: Transport, assistantID: string): Dict
             }
           },
           onEnd: (end) => finish(mine, resultOfRealtime(end)),
-          onGiveUp: (dictationID) => {
+          onGiveUp: (dictationID, budgetSpent) => {
             if (mine !== generation) {
+              return;
+            }
+            if (budgetSpent) {
+              started?.release();
+              finish(mine, refusedUntil("dictationBudgetExhausted", budgetSpent.retryAt));
               return;
             }
             outcome = "clip";

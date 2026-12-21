@@ -1,12 +1,12 @@
 import type { RealtimeEvent, RealtimeFailureReason } from "@usewisp/embed-protocol/realtimeDictation";
 import { sseFrame } from "@usewisp/embed-protocol/sse";
 
-type Control = { type: "idle" | "limit"; eventID: number };
+type Control = { type: "idle" | "limit"; eventID: number; retryAt?: string };
 type Terminal = { type: "final"; eventID: number; text: string; confirmed: boolean } | { type: "failed"; eventID: number; reason: RealtimeFailureReason };
 
 export interface RealtimeEvents {
   setText: (text: string) => void;
-  control: (type: "idle" | "limit") => void;
+  control: (type: "idle" | "limit", retryAt?: string) => void;
   commit: () => void;
   finish: (text: string, confirmed: boolean) => void;
   fail: (reason: RealtimeFailureReason) => void;
@@ -143,8 +143,11 @@ export function createRealtimeEvents(): RealtimeEvents {
       sentPartial.changedFrom = Math.min(sentPartial.changedFrom, offset);
       changed(offset);
     },
-    control: (type) => {
+    control: (type, retryAt) => {
       control = { type, eventID: takeID() };
+      if (retryAt !== undefined) {
+        control.retryAt = retryAt;
+      }
       changed(text.length);
     },
     commit: () => {

@@ -116,6 +116,22 @@ afterEach(() => {
 });
 
 describe("an accepted realtime dictation", () => {
+  it("ends with the final text and the reset of a limit event when the service commits on its own at a spent allowance", async () => {
+    const retryAt = "2026-12-22T00:00:00.000Z";
+    const { transport } = fakeTransport([() => streamOf([{ type: "limit", eventID: 1, retryAt }, { type: "commit", eventID: 2 }, { type: "final", eventID: 3, text: "Bonjour.", confirmed: true }], true)]);
+    const { dictation, stopsNeeded } = follow(transport);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(stopsNeeded).toHaveLength(1);
+    expect(await dictation.ended).toEqual({ kind: "final", text: "Bonjour.", confirmed: true, retryAt });
+  });
+
+  it("keeps no reset from a limit event without one, or with one that is not a time", async () => {
+    const { transport } = fakeTransport([() => rawStream([sseFrame("1", JSON.stringify({ type: "limit", eventID: 1, retryAt: "soon" })), sseFrame("2", JSON.stringify({ type: "final", eventID: 2, text: "Oui.", confirmed: true }))])]);
+    const { dictation } = follow(transport);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await dictation.ended).toStrictEqual({ kind: "final", text: "Oui.", confirmed: true });
+  });
+
   it("fails with noCommit 30 seconds after the stop is acknowledged, and frees the dictation", async () => {
     const { transport, sent } = fakeTransport([]);
     const { dictation } = follow(transport);

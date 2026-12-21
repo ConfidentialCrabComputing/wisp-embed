@@ -214,6 +214,7 @@ describe("the field changes of a proposal", () => {
       "Concurrent Turns on the Assistant",
       "Assistant attachment bytes per day",
       "Concurrent document reads on the Assistant",
+      "Assistant dictation seconds per day",
       "Retention (minutes)",
       "Prompt",
     ]);
@@ -238,6 +239,9 @@ describe("the field changes of a proposal", () => {
     ]);
     const without = proposedDocument(attachments, { attachmentBytesPerDay: null, concurrentDocumentReads: null }).limits;
     expect([without.attachmentBytesPerDay, without.concurrentDocumentReads]).toEqual([undefined, undefined]);
+    const allowance = proposedDocument(document, { dictationSecondsPerDay: 600 });
+    expect(changedFields(document, allowance, models)).toEqual([{ label: "Assistant dictation seconds per day", before: "No limit", after: "600" }]);
+    expect(proposedDocument(allowance, { dictationSecondsPerDay: null }).limits).not.toHaveProperty("dictationSecondsPerDay");
     expect(proposedDocument(document, { tokensPerEndUserPerDay: null }).limits.tokensPerEndUserPerDay).toBe(document.limits.tokensPerEndUserPerDay);
   });
 

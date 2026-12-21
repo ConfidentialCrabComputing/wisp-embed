@@ -1,6 +1,6 @@
 import { readSSE } from "@usewisp/embed-protocol/sse";
 import { describe, expect, it } from "vitest";
-import type { DictationLedger } from "../src/realtimeLedger.js";
+import type { AllowanceLedger } from "../src/realtimeAllowance.js";
 import type { RealtimeOutcome, RealtimeUpstream } from "../src/realtimeProxy.js";
 import { startRealtimeStream } from "../src/realtimeStream.js";
 import type { StreamEnd } from "../src/realtimeStream.js";
@@ -11,7 +11,7 @@ interface Fixture {
   reserved: number[];
   ends: StreamEnd[];
   upstream: { committed: boolean; aborted: boolean; answer: (outcome: RealtimeOutcome) => void; holdWrites: boolean; failWrites: boolean };
-  ledger: { fail: boolean; closed: number[]; onReserve: () => void };
+  ledger: { fail: boolean; closed: number[]; onReserve: () => void; grantMs: number | undefined };
   trust: { trusted: boolean };
   stream: ReturnType<typeof startRealtimeStream>;
 }
@@ -61,16 +61,19 @@ function fixture(roomBytes = 16_384): Fixture {
       answer = resolve;
     }),
   };
-  const ledgerState = { fail: false, closed: [] as number[], onReserve: () => undefined };
+  const ledgerState: Fixture["ledger"] = { fail: false, closed: [], onReserve: () => undefined, grantMs: undefined };
   const trust = { trusted: true };
-  const ledger: DictationLedger = {
+  const ledger: AllowanceLedger = {
     reserve: (throughMs) => {
       if (ledgerState.fail) {
         return Promise.reject(new Error("ledger down"));
       }
       reserved.push(throughMs);
       ledgerState.onReserve();
-      return Promise.resolve();
+      if (ledgerState.grantMs !== undefined && ledgerState.grantMs < throughMs) {
+        return Promise.resolve({ throughMs: ledgerState.grantMs, retryAt: "2026-01-02T00:00:00.000Z" });
+      }
+      return Promise.resolve({ throughMs });
     },
     forwarded: () => undefined,
     close: (forwardedMs) => {
@@ -159,6 +162,56 @@ describe("a realtime dictation stream", () => {
     expect(f.ends).toEqual([{ kind: "failed", forwardedMs: expect.any(Number) }]);
     expect(f.upstream.aborted).toBe(true);
     expect(await events(f)).toEqual([{ type: "failed", eventID: 1, reason }]);
+  });
+
+  it("forwards only the audio the allowance grants, then gives the limit with its reset, commits on its own and drops later chunks and the stop", async () => {
+    const f = fixture();
+    f.ledger.grantMs = 1_000;
+    for (let index = 0; index < 8; index += 1) {
+      expect(f.stream.chunk(index, audio())).toBe("ok");
+    }
+    await settle();
+    expect(f.writes).toHaveLength(5);
+    expect(f.upstream.committed).toBe(true);
+    expect(f.stream.chunk(8, audio())).toBe("ok");
+    expect(f.stream.chunk(40, audio())).toBe("ok");
+    expect(f.stream.stop(9)).toBe("ok");
+    f.clock.at = 20_000;
+    f.stream.tick();
+    expect(f.ends).toEqual([]);
+    f.upstream.answer({ kind: "done", text: "Bonjour." });
+    await settle();
+    expect(f.writes).toHaveLength(5);
+    expect(f.ends).toEqual([{ kind: "final", forwardedMs: 1_000 }]);
+    expect(await events(f)).toEqual([
+      { type: "limit", eventID: 1, retryAt: "2026-01-02T00:00:00.000Z" },
+      { type: "commit", eventID: 2 },
+      { type: "final", eventID: 3, text: "Bonjour.", confirmed: true },
+    ]);
+  });
+
+  it("commits at once with no audio when the allowance grants nothing, and fails as the provider when the final text never comes", async () => {
+    const f = fixture();
+    f.ledger.grantMs = 0;
+    f.stream.chunk(0, audio());
+    await settle();
+    expect(f.writes).toEqual([]);
+    expect(f.upstream.committed).toBe(true);
+    f.clock.at = 30_000;
+    f.stream.tick();
+    expect(f.ends).toEqual([{ kind: "failed", forwardedMs: 0 }]);
+  });
+
+  it("fails as distrusted, without committing, when the allowance ends after wisp-proxy is no longer trusted", async () => {
+    const f = fixture();
+    f.ledger.grantMs = 0;
+    f.ledger.onReserve = () => {
+      f.trust.trusted = false;
+    };
+    f.stream.chunk(0, audio());
+    await settle();
+    expect(f.upstream.committed).toBe(false);
+    expect(f.ends).toEqual([{ kind: "failed", forwardedMs: 0 }]);
   });
 
   it("commits once every chunk up to the stop is forwarded, and gives the done text as the final text", async () => {

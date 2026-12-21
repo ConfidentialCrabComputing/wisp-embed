@@ -10,6 +10,7 @@ import {
   maximumAttachmentBytesPerDay,
   maximumConcurrentDocumentReads,
   promptVariables,
+  withAccess,
 } from "./assistantForm.js";
 import type {
   Assistant,
@@ -169,7 +170,7 @@ export function AssistantEditor({
           saved={assistant !== undefined}
           access={draft.access}
           error={errors.access}
-          onChange={(access) => set("access", access)}
+          onChange={(access) => onChange(withAccess(draft, access))}
         >
           {publicAccess}
         </AccessField>
@@ -353,18 +354,9 @@ export function AssistantEditor({
               max={maximumAttachmentBytesPerDay}
               placeholder={attachmentPlaceholder}
               value={draft.attachmentBytesPerDay}
-              onChange={(event) => {
-                if (attachmentsOff) {
-                  onChange({
-                    ...draft,
-                    attachmentBytesPerDay: event.target.value,
-                    imagesPerMessage: "0",
-                    documentsPerMessage: "0",
-                  });
-                  return;
-                }
-                set("attachmentBytesPerDay", event.target.value);
-              }}
+              onChange={(event) =>
+                set("attachmentBytesPerDay", event.target.value)
+              }
             />
           </Field>
           <Field

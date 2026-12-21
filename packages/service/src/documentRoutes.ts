@@ -202,6 +202,10 @@ export function registerDocumentRoutes(
       if (typeof kind === "string") {
         return http.fail(context, 415, kind);
       }
+      const { attachmentBytesPerDay } = context.get("admission").assistant.document.limits;
+      if (attachmentBytesPerDay !== undefined && bytes.length > attachmentBytesPerDay) {
+        return http.fail(context, 409, attachmentExceedsAssistantBudget);
+      }
       const documentContext = {
         ...context.get("admission").scope,
         conversationID,

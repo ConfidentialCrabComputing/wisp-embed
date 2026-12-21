@@ -109,6 +109,7 @@ describe("the attachments of a public Assistant", () => {
     const conversation = browserKeyClient(assistantID).startConversation();
     const failure = await conversation.prepareDocument(new Blob(["x".repeat(101)]), "notes.txt").catch((error: unknown) => error);
     expect(failure).toMatchObject({ reason: "refused", httpStatus: 409, code: "attachmentExceedsAssistantBudget", retryAt: undefined });
+    expect(await documentStates(conversation.conversationID)).toEqual([]);
     expect(await conversation.sendMessage("Look", { images: [image()] })).toMatchObject({ status: "failed", reason: "refused", httpStatus: 409, code: "attachmentExceedsAssistantBudget" });
     expect(await chargedBytes(assistantID)).toBe(0);
     expect(await conversation.sendMessage("Just text")).toMatchObject({ status: "completed" });

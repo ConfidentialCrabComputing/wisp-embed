@@ -98,6 +98,7 @@ export const minimumToolTimeoutSeconds = 1;
 export const maximumToolTimeoutSeconds = 120;
 const defaultDocumentBytes = 10 * 1024 * 1024;
 const defaultDocumentsPerMessage = 5;
+const defaultImagesPerMessage = 5;
 export const maximumAssistantTokens = 1_000_000_000_000;
 export const maximumAssistantTurns = 10_000;
 export const maximumAttachmentBytesPerDay = 10 * 1024 * 1024 * 1024;
@@ -125,7 +126,7 @@ export function emptyDraft(model: string): Draft {
     tokensPerMonth: "",
     concurrentTurns: "",
     imageBytes: String(2 * 1024 * 1024),
-    imagesPerMessage: "5",
+    imagesPerMessage: String(defaultImagesPerMessage),
     documentBytes: String(defaultDocumentBytes),
     documentsPerMessage: String(defaultDocumentsPerMessage),
     attachmentBytesPerDay: "",
@@ -137,6 +138,19 @@ export function emptyDraft(model: string): Draft {
     cancelOnDisconnect: false,
     access: "endUser",
   };
+}
+
+/*
+ * Sets the access mode of an Assistant being created. Without a backend,
+ * images and documents start at 0, so the attachment budget turns on only
+ * the counts the Member then sets; with a backend, they start at the
+ * defaults.
+ */
+export function withAccess(draft: Draft, access: AccessMode): Draft {
+  if (access === "noBackend") {
+    return { ...draft, access, imagesPerMessage: "0", documentsPerMessage: "0" };
+  }
+  return { ...draft, access, imagesPerMessage: String(defaultImagesPerMessage), documentsPerMessage: String(defaultDocumentsPerMessage) };
 }
 
 export function emptyTool(): ToolDraft {

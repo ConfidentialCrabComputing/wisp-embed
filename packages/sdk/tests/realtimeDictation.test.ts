@@ -391,6 +391,26 @@ describe("realtime dictation in the SDK", () => {
     expect(service.clips).toEqual([`?replaces=${service.starts[0]?.dictationID ?? ""}`]);
   });
 
+  it("goes on as a clip when the allowance refusal of the start is read after the deadline", { timeout: 10_000 }, async () => {
+    microphone = installFakeMicrophone({ bytes: webm });
+    const late = () => {
+      const body = new ReadableStream<Uint8Array>({
+        start: (controller) => {
+          setTimeout(() => {
+            controller.enqueue(new TextEncoder().encode(JSON.stringify({ error: "dictationBudgetExhausted", retryAt: "2026-12-22T00:00:00.000Z" })));
+            controller.close();
+          }, 3_300);
+        },
+      });
+      return new Response(body, { status: 429, headers: { "content-type": "application/json" } });
+    };
+    const service = serve(late);
+    await client?.dictation.start({ language: "en", roomBytes: 4_096 });
+    await vi.waitFor(() => expect(service.deletes).toHaveLength(1), { timeout: 6_000 });
+    client?.dictation.stop();
+    expect((await settled()).result).toEqual({ kind: "text", text: "from the clip", confirmed: true });
+  });
+
   it("sends the chunks and the stop when the End User stopped before the acceptance came", async () => {
     microphone = installFakeMicrophone({ bytes: webm });
     let accept: () => void = () => undefined;

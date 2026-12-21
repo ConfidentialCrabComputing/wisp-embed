@@ -190,6 +190,18 @@ describe("a realtime dictation stream", () => {
     ]);
   });
 
+  it("keeps the limit event of a spent allowance, with its reset, when a later delta comes near the room", async () => {
+    const f = fixture(2_048);
+    f.ledger.grantMs = 0;
+    f.stream.chunk(0, audio());
+    await settle();
+    f.stream.delta("x".repeat(1_500));
+    f.upstream.answer({ kind: "done", text: "Bonjour." });
+    await settle();
+    const seen = await events(f);
+    expect(seen.filter((event) => (event as { type: string }).type === "limit")).toEqual([{ type: "limit", eventID: 1, retryAt: "2026-01-02T00:00:00.000Z" }]);
+  });
+
   it("commits at once with no audio when the allowance grants nothing, and fails as the provider when the final text never comes", async () => {
     const f = fixture();
     f.ledger.grantMs = 0;

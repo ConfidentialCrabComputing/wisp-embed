@@ -36,13 +36,15 @@ const takeAttempts = 3;
  * whole seconds it needs from the allowance, as one absolute total per UTC
  * day, and reserves only the audio granted, so the last seconds left are
  * used and a reservation tried again counts once. A dictation that runs
- * past midnight keeps one total per day, in order. Its close sets each day's
- * total to the seconds forwarded in it, and keeps the hold when that write
- * fails. Without a limit it reserves as asked and takes nothing.
+ * past midnight keeps one total per day, in order. Its close waits for a
+ * reservation under way, then sets each day's total to the seconds forwarded
+ * in it, and keeps the hold when that write fails. Without a limit it
+ * reserves as asked and takes nothing.
  */
 export function withAllowance(inner: DictationLedger, options: AllowanceOptions): AllowanceLedger {
   const segments: Segment[] = [];
   let reservedMs = 0;
+  let reserving: Promise<unknown> = Promise.resolve();
 
   const heldOutside = (day: string) => segments.filter((segment) => segment.day !== day).reduce((total, segment) => total + segment.seconds, 0);
 
@@ -68,7 +70,7 @@ export function withAllowance(inner: DictationLedger, options: AllowanceOptions)
     segments.push({ day: grant.day, seconds: grant.granted });
   };
 
-  const reserve = async (throughMs: number): Promise<Reserved> => {
+  const reserveNow = async (throughMs: number): Promise<Reserved> => {
     const limit = options.limit();
     if (limit === undefined) {
       await inner.reserve(throughMs);
@@ -89,8 +91,13 @@ export function withAllowance(inner: DictationLedger, options: AllowanceOptions)
     return { throughMs: grantedMs };
   };
 
-  const close = async (forwardedMs: number) => {
-    await inner.close(forwardedMs);
+  const reserve = (throughMs: number) => {
+    const reserved = reserveNow(throughMs);
+    reserving = reserved.catch(() => undefined);
+    return reserved;
+  };
+
+  const settle = async (forwardedMs: number) => {
     let start = 0;
     const forwardedSeconds = Math.ceil(forwardedMs / 1000);
     const settlings = segments.map((segment) => {
@@ -102,6 +109,15 @@ export function withAllowance(inner: DictationLedger, options: AllowanceOptions)
       return options.connections.run((client) => settleSeconds(client, options.acceptanceID, segment.day, used), ledgerStatementMs, () => undefined).catch(() => undefined);
     });
     await Promise.all(settlings);
+  };
+
+  const close = async (forwardedMs: number) => {
+    await reserving;
+    try {
+      await inner.close(forwardedMs);
+    } finally {
+      await settle(forwardedMs);
+    }
   };
 
   return { reserve, forwarded: (forwardedMs) => inner.forwarded(forwardedMs), close };

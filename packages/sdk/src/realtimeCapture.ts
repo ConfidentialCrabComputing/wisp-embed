@@ -83,7 +83,7 @@ async function requestAcceptance(target: RealtimeTarget, start: DictationStart, 
         if (answer.status === 429) {
           const arrivedAt = Date.now();
           const refusal: unknown = await answer.json().catch(() => undefined);
-          if (realtimeRefusalSchema.safeParse(refusal).data?.error === "dictationBudgetExhausted") {
+          if (!late() && realtimeRefusalSchema.safeParse(refusal).data?.error === "dictationBudgetExhausted") {
             return { retryAt: budgetRetryAt(refusal, answer.headers.get("retry-after"), arrivedAt) };
           }
           return undefined;

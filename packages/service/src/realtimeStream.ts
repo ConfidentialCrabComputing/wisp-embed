@@ -141,6 +141,7 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
     waiting.length = 0;
     outOfOrder.clear();
     gapSince = undefined;
+    endingEventAt = now();
     events.control("limit", retryAt);
     if (!options.trusted()) {
       return fail("proxyDistrusted");

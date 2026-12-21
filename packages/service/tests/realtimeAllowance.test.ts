@@ -154,6 +154,37 @@ describe("a realtime dictation under the daily allowance", () => {
     expect(failing.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 4 }]);
   });
 
+  it("closes only after a reservation under way, so its seconds are held before they are settled", async () => {
+    const state = journal();
+    const order: string[] = [];
+    const base = inner();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow = connections(state);
+    const gated: LedgerConnections = { run: async (work, timeoutMs, onGivenUp) => held.then(() => slow.run(work, timeoutMs, onGivenUp)), close: slow.close };
+    const ledger = withAllowance(
+      { ...base.ledger, reserve: (throughMs) => base.ledger.reserve(throughMs).then(() => void order.push(`reserve ${throughMs}`)), close: (forwardedMs) => base.ledger.close(forwardedMs).then(() => void order.push(`close ${forwardedMs}`)) },
+      { connections: gated, scope, acceptanceID: "acc", limit: () => 10 },
+    );
+    const reserving = ledger.reserve(2_000);
+    const closing = ledger.close(0);
+    release();
+    await Promise.all([reserving, closing]);
+    expect(order).toEqual(["reserve 2000", "close 0"]);
+    expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 0 }]);
+  });
+
+  it("still gives back unforwarded seconds when the usage ledger's own close fails", async () => {
+    const state = journal();
+    const base = inner();
+    const ledger = withAllowance({ ...base.ledger, close: () => Promise.reject(new Error("close failed")) }, { connections: connections(state), scope, acceptanceID: "acc", limit: () => 10 });
+    await ledger.reserve(4_000);
+    await expect(ledger.close(1_200)).rejects.toThrow("close failed");
+    expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 2 }]);
+  });
+
   it("follows a limit a Member sets, lowers or removes while the dictation is live", async () => {
     const state = journal();
     const limit: { value: number | undefined } = { value: undefined };

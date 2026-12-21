@@ -38,13 +38,13 @@ function clipMediaType(header: string | undefined): ClipMediaType | undefined {
  * realtime, runs at a time per End User of an Organization in this process;
  * a clip that replaces a realtime start that was not accepted names it, and
  * once the clip passes these checks, that realtime dictation ends and keeps
- * its mark. With a daily allowance, the clip then holds, from it, the 120
- * seconds a clip may last, or at least its read duration, since its
- * timestamps are the client's word; past the allowance it is refused with
- * the next UTC midnight. The hold becomes the billed seconds, which may pass
- * it, and nothing when the provider answered busy or refused the clip; it
- * stays when the answer is unknown. Billed seconds are recorded in the ledger
- * before any text is returned; audio and text stay in this request's memory.
+ * its mark. With a daily allowance, the clip then holds its read duration
+ * in whole seconds; past the allowance it is refused with the next UTC
+ * midnight. The hold becomes the billed seconds, which may pass it since
+ * the timestamps are the client's word, and nothing when the provider
+ * answered busy or refused the clip; it stays when the answer is unknown.
+ * Billed seconds are recorded in the ledger before any text is returned;
+ * audio and text stay in this request's memory.
  */
 export function registerDictationRoute(
   app: Hono<Environment>,
@@ -99,7 +99,7 @@ export function registerDictationRoute(
       const dictationID = randomUUID();
       let charged: { day: string } | undefined;
       if (limit !== undefined) {
-        const take = { organizationID: scope.organizationID, assistantID: scope.assistantID, operationID: dictationID, wanted: () => maxClipSeconds, least: declared, limit };
+        const take = { organizationID: scope.organizationID, assistantID: scope.assistantID, operationID: dictationID, wanted: () => declared, least: declared, limit };
         const grant = await withRetries(() => inTransaction(dependencies.pool, (client) => takeSeconds(client, take)), recordAttempts, recordRetryMs);
         if (!grant) {
           return http.fail(context, 502, "dictationUnavailable");

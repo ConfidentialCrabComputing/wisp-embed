@@ -394,13 +394,15 @@ describe("realtime dictation in the SDK", () => {
   it("goes on as a clip when the allowance refusal of the start is read after the deadline", { timeout: 10_000 }, async () => {
     microphone = installFakeMicrophone({ bytes: webm });
     const late = () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const body = new ReadableStream<Uint8Array>({
         start: (controller) => {
-          setTimeout(() => {
+          timer = setTimeout(() => {
             controller.enqueue(new TextEncoder().encode(JSON.stringify({ error: "dictationBudgetExhausted", retryAt: "2026-12-22T00:00:00.000Z" })));
             controller.close();
           }, 3_300);
         },
+        cancel: () => clearTimeout(timer),
       });
       return new Response(body, { status: 429, headers: { "content-type": "application/json" } });
     };

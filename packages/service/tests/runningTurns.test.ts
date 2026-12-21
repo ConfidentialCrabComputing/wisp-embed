@@ -12,10 +12,10 @@ function gate(): { opened: Promise<void>; open: () => void } {
 }
 
 describe("the running Turns of an instance", () => {
-  it("keys a note by Organization, Assistant, End User and Conversation, and drops it only by its own identity", () => {
+  it("keys a note by Organization, Assistant, End User, holder and Conversation, and drops it only by its own identity", () => {
     const running = createRunningTurns();
     const key = runningKey(scope("u"), "c");
-    expect([key, runningKey(scope("v"), "c") === key]).toEqual([`o/a/${Buffer.from("u").toString("hex")}/c`, false]);
+    expect([key, runningKey(scope("v"), "c") === key]).toEqual([`o/a/${Buffer.from("u").toString("hex")}/${Buffer.from("u").toString("hex")}/c`, false]);
     const note = running.reserve(key, scope("u"), { messageID: "m", creates: true });
     running.drop(key, "another note");
     expect(running.note(key)).toBe(note);
@@ -120,6 +120,16 @@ describe("the running Turns of an instance", () => {
     running.forbid(key, "m0");
     running.forbid(key, "last");
     expect([running.forbidden(key, "m0"), running.forbidden(key, "m1"), running.forbidden(key, "last")]).toEqual([true, false, true]);
+  });
+
+  it("keeps at most 100 forbidden message ids per End User across their Browser Keys", () => {
+    const running = createRunningTurns();
+    const first = runningKey(scope("u", "key-0"), "c");
+    running.forbid(first, "m");
+    for (let index = 1; index <= 100; index += 1) {
+      running.forbid(runningKey(scope("u", `key-${index}`), "c"), "m");
+    }
+    expect([running.forbidden(first, "m"), running.forbidden(runningKey(scope("u", "key-100"), "c"), "m")]).toEqual([false, true]);
   });
 
   it("keeps the oldest forbidden message id when a forbidden one comes again on a full End User", () => {

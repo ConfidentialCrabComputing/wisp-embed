@@ -45,7 +45,7 @@ export interface RunningTurns {
 
 const forbiddenMs = 15 * 60 * 1000;
 
-const maxForbiddenPerHolder = 100;
+const maxForbiddenPerEndUser = 100;
 
 interface Forbidden {
   until: number;
@@ -55,11 +55,11 @@ interface Forbidden {
 export const disconnectGraceMs = 5_000;
 
 export function runningKey(scope: ConversationScope, conversationID: string): string {
-  return `${assistantKey(scope.organizationID, scope.assistantID)}/${scope.holderHash.toString("hex")}/${conversationID}`;
+  return `${endUserKey(scope)}/${scope.holderHash.toString("hex")}/${conversationID}`;
 }
 
-function holderOfKey(key: string): string {
-  return key.slice(0, key.lastIndexOf("/"));
+function endUserOfKey(key: string): string {
+  return key.slice(0, key.lastIndexOf("/", key.lastIndexOf("/") - 1));
 }
 
 function assistantKey(organizationID: string, assistantID: string): string {
@@ -71,23 +71,23 @@ function endUserKey(scope: ConversationScope): string {
 }
 
 /*
- * Keeps, in this process's memory only, the one Turn running on each of a
- * holder's Conversations, keyed before any row exists by the holder (the
- * End User, with the Browser Key on a browserKey Assistant), with a
+ * Keeps, in this process's memory only, the one Turn running on each of an
+ * End User's Conversations, keyed before any row exists by the End User and
+ * the holder of the Conversation (the End User, with the Browser Key on a
+ * browserKey Assistant), with a
  * writer-preferring read/write lock per key: reads share it, while setting
  * or dropping a note and storing what a Turn writes take it alone, and a
  * waiting writer goes before readers that arrive after it. A key's lock and
  * entry are forgotten once nothing holds, waits on or runs under it. A note
  * that is dropped undecided is decided failed. A message id cancelled before
  * its Turn arrived stays forbidden on its key for 15 minutes, the life of a
- * Session Token, in this process only. Each holder keeps at most 100 such
- * ids, the oldest going first, so one holder cannot push out another's.
- * Concurrent Turns are still counted by End User, across Browser Keys.
+ * Session Token, in this process only. Each End User keeps at most 100 such
+ * ids, the oldest going first, so one End User cannot push out another's.
  */
 export function createRunningTurns(): RunningTurns {
   const notes = new Map<string, RunningNote>();
   const locks = new Map<string, KeyLock>();
-  const forbiddenByHolder = new Map<string, Forbidden>();
+  const forbiddenByEndUser = new Map<string, Forbidden>();
   let reserved = 0;
   const lockOf = (key: string): KeyLock => {
     let lock = locks.get(key);
@@ -171,28 +171,28 @@ export function createRunningTurns(): RunningTurns {
     },
     forbid: (key, messageID) => {
       const now = performance.now();
-      for (const [holder, held] of forbiddenByHolder) {
+      for (const [endUser, held] of forbiddenByEndUser) {
         if (held.until > now) {
           break;
         }
-        forbiddenByHolder.delete(holder);
+        forbiddenByEndUser.delete(endUser);
       }
-      const holder = holderOfKey(key);
-      const held = forbiddenByHolder.get(holder) ?? { until: 0, messageIDs: new Map<string, number>() };
-      forbiddenByHolder.delete(holder);
+      const endUser = endUserOfKey(key);
+      const held = forbiddenByEndUser.get(endUser) ?? { until: 0, messageIDs: new Map<string, number>() };
+      forbiddenByEndUser.delete(endUser);
       held.until = now + forbiddenMs;
-      forbiddenByHolder.set(holder, held);
+      forbiddenByEndUser.set(endUser, held);
       const entry = `${key}/${messageID}`;
       held.messageIDs.delete(entry);
       for (const [oldest, until] of held.messageIDs) {
-        if (until > now && held.messageIDs.size < maxForbiddenPerHolder) {
+        if (until > now && held.messageIDs.size < maxForbiddenPerEndUser) {
           break;
         }
         held.messageIDs.delete(oldest);
       }
       held.messageIDs.set(entry, held.until);
     },
-    forbidden: (key, messageID) => (forbiddenByHolder.get(holderOfKey(key))?.messageIDs.get(`${key}/${messageID}`) ?? 0) > performance.now(),
+    forbidden: (key, messageID) => (forbiddenByEndUser.get(endUserOfKey(key))?.messageIDs.get(`${key}/${messageID}`) ?? 0) > performance.now(),
     runningBefore: (note) => {
       const others = [...notes.values()].filter((other) => other.assistant === note.assistant && other !== note);
       const assistantTurnIDs = others.map((other) => other.admittedTurnID).filter((turnID) => turnID !== undefined);

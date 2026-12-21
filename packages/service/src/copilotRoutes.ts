@@ -45,7 +45,7 @@ export function registerCopilotRoutes(
       return http.fail(context, 404, "copilotUnavailable");
     }
     const assistant = await readAssistant(pool, keyring, { organizationID: copilot.organizationID, assistantIDs: null }, copilot.assistantID);
-    if (!assistant || assistant.document.access === "noBackend") {
+    if (!assistant || assistant.document.access !== "endUser") {
       return http.fail(context, 404, "copilotUnavailable");
     }
     const endUserID = copilotEndUserID(copilot.endUserKey, member.organizationID, member.userID);

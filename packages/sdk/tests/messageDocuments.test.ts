@@ -299,4 +299,17 @@ describe("documents in the SDK", () => {
       vi.useRealTimers();
     }
   });
+
+  it("gives up at once when the Assistant took all the attachment bytes of its day, with the time the budget comes back", async () => {
+    const retryAt = "2026-12-22T00:00:00.000Z";
+    const exhausted = vi.fn(async () => new Response(JSON.stringify({ error: "attachmentBudgetExhausted", retryAt }), { status: 429, headers: { "retry-after": "3600" } }));
+    const target = { transport: { send: exhausted } as unknown as Transport, assistantID: "a", conversationID, uploads: uploadSlots() };
+    await expect(uploadDocument(target, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000f5")).rejects.toMatchObject({ reason: "refused", httpStatus: 429, code: "attachmentBudgetExhausted", retryAt });
+    expect(exhausted).toHaveBeenCalledTimes(1);
+    for (const body of [{ error: "attachmentBudgetExhausted", retryAt: "tomorrow" }, { error: "attachmentBudgetExhausted", retryAt: 1 }, { error: "attachmentBudgetExhausted" }]) {
+      const send = vi.fn(async () => new Response(JSON.stringify(body), { status: 429 }));
+      const failure = await uploadDocument({ ...target, transport: { send } as unknown as Transport }, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000f6").catch((error: unknown) => error);
+      expect(failure).toMatchObject({ code: "attachmentBudgetExhausted", retryAt: undefined });
+    }
+  });
 });

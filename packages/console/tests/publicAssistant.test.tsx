@@ -137,6 +137,17 @@ describe("an Assistant without a backend in the Console", () => {
       expect.objectContaining({ access: "noBackend", publicAccess: false, dictation: false, limits: expect.objectContaining({ imagesPerMessage: 0, documentsPerMessage: 0, tokensPerDay: 50000 }) }),
     ]);
     expect(screen.queryByRole("radio", { name: "No backend: a static site" })).toBeNull();
+    expect(field("Attachment bytes per day").placeholder).toBe("Needed for attachments");
+    change("Attachment bytes per day", "100000000");
+    expect(field("Images per message").disabled).toBe(false);
+    change("Images per message", "2");
+    change("Documents per message", "2");
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    expect(await screen.findByText("An Assistant without a backend needs this cap to take documents.")).toBeTruthy();
+    change("Concurrent document reads", "2");
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await waitFor(() => expect(writes(client, "PUT")).toHaveLength(1));
+    expect(writes(client, "PUT")[0]?.body).toEqual(expect.objectContaining({ limits: expect.objectContaining({ imagesPerMessage: 2, documentsPerMessage: 2, attachmentBytesPerDay: 100_000_000, concurrentDocumentReads: 2 }) }));
     expect(screen.getByText("Set when the Assistant was created. It cannot change.")).toBeTruthy();
     expect(screen.getByText(/Public access is suspended/)).toBeTruthy();
   });

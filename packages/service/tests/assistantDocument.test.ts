@@ -39,10 +39,27 @@ describe("the access mode", () => {
       "allowedOrigins",
       "prompt.variables",
       "dictation",
-      "limits.imagesPerMessage",
-      "limits.documentsPerMessage",
+      "limits.attachmentBytesPerDay",
+      "limits.concurrentDocumentReads",
     ]);
     expect(issuesOf(publicDocument({ publicAccess: false }))).toEqual([]);
+  });
+
+  it("takes images or documents without a backend only under a daily attachment budget, and documents only under a cap on concurrent reads", () => {
+    const caps = { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, tokensPerDay: 50_000_000, tokensPerMonth: 500_000_000, concurrentTurns: 20 };
+    const withLimits = (limits: Record<string, number>) => issuesOf(publicDocument({ limits: { ...caps, ...limits } }));
+    expect(withLimits({ imagesPerMessage: 2, documentsPerMessage: 0 })).toEqual(["limits.attachmentBytesPerDay: An Assistant without a backend needs limits.attachmentBytesPerDay to take images or documents"]);
+    expect(withLimits({ imagesPerMessage: 2, documentsPerMessage: 0, attachmentBytesPerDay: 100_000_000 })).toEqual([]);
+    expect(withLimits({ imagesPerMessage: 0, documentsPerMessage: 2, attachmentBytesPerDay: 100_000_000 })).toEqual(["limits.concurrentDocumentReads: An Assistant without a backend needs limits.concurrentDocumentReads to take documents"]);
+    expect(withLimits({ imagesPerMessage: 2, documentsPerMessage: 2, attachmentBytesPerDay: 100_000_000, concurrentDocumentReads: 2 })).toEqual([]);
+  });
+
+  it("bounds the attachment limits, and keeps them optional with a backend", () => {
+    const limits = (extra: Record<string, number>) => ({ tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, ...extra });
+    expect(issuesOf(testDocument({ limits: limits({}) }))).toEqual([]);
+    expect(issuesOf(testDocument({ limits: limits({ attachmentBytesPerDay: 10 * 1024 ** 3, concurrentDocumentReads: 6 }) }))).toEqual([]);
+    expect(issuesOf(testDocument({ limits: limits({ attachmentBytesPerDay: 10 * 1024 ** 3 + 1, concurrentDocumentReads: 7 }) })).map((issue) => issue.split(":")[0])).toEqual(["limits.attachmentBytesPerDay", "limits.concurrentDocumentReads"]);
+    expect(issuesOf(testDocument({ limits: limits({ attachmentBytesPerDay: 0, concurrentDocumentReads: 0 }) })).map((issue) => issue.split(":")[0])).toEqual(["limits.attachmentBytesPerDay", "limits.concurrentDocumentReads"]);
   });
 
   it("keeps publicAccess to Assistants without a backend", () => {

@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
 import { describe, expect, it, vi } from "vitest";
+import { imageFixtures } from "../../protocol/tests/fixtures/images.js";
 import { channelError } from "../../sdk/tests/helpers/fakeEnclave.js";
 import { outer } from "../../sdk/tests/helpers/sealedFetch.js";
 import { entry, json, record, sse, started } from "../../sdk/tests/helpers/scripted.js";
@@ -190,6 +191,31 @@ describe("useConversation", () => {
     });
     expect(result.current.status).toEqual({ status: "connected" });
     expect(onError.mock.calls.map(([message]) => message)).toEqual(["conversationNotFound", "limit", "busy"]);
+  });
+
+  it("reports an Assistant out of attachment bytes for the day, for a document and for an image, and lets the End User go on with text", async () => {
+    const service = fakeService();
+    service.documents = true;
+    const retryAt = "2026-12-22T00:00:00.000Z";
+    service.others.push(() => Response.json({ error: "attachmentBudgetExhausted", retryAt }, { status: 429 }));
+    service.turns.push(() => sse([{ kind: "turn.limit", scope: "assistantAttachmentsDay", retryAt }]));
+    service.turns.push(() => sse([started("t1"), ...completed("Text works")]));
+    const { result } = renderHook(() => ({ status: useConversationStatus(), controls: useConversationControls() }), { wrapper: providerFor(service) });
+    act(() => {
+      result.current.controls.startSession();
+    });
+    await act(async () => {
+      await expect(result.current.controls.prepareDocument(new Blob(["Notes"], { type: "text/plain" }), "notes.txt")).rejects.toMatchObject({ httpStatus: 429, code: "attachmentBudgetExhausted", retryAt });
+    });
+    const png = new Blob([Uint8Array.from(imageFixtures.png)], { type: "image/png" });
+    await act(async () => {
+      expect(await result.current.controls.sendUserMessage("Look", { images: [png] })).toEqual({ status: "limit", scope: "assistantAttachmentsDay", retryAt });
+    });
+    expect(result.current.status).toEqual({ status: "limit", retryAt, limitScope: "assistantAttachmentsDay" });
+    await act(async () => {
+      expect(await result.current.controls.sendUserMessage("Only text")).toMatchObject({ status: "completed", text: "Text works" });
+    });
+    expect(result.current.status).toEqual({ status: "connected" });
   });
 
   it("sets no error status and calls no onError for a document its checks refuse before the upload", async () => {

@@ -7,6 +7,8 @@ import {
   emptyTool,
   maximumAssistantTokens,
   maximumAssistantTurns,
+  maximumAttachmentBytesPerDay,
+  maximumConcurrentDocumentReads,
   promptVariables,
 } from "./assistantForm.js";
 import type {
@@ -104,16 +106,21 @@ export function AssistantEditor({
   }
   const withoutBackend = draft.access === "noBackend";
   let budgetPlaceholder = "No limit";
+  let attachmentPlaceholder = "No limit";
   if (withoutBackend) {
     budgetPlaceholder = "Required";
+    attachmentPlaceholder = "Needed for attachments";
   }
+  const attachmentsOff = withoutBackend && draft.attachmentBytesPerDay.trim() === "";
   let shownImages = draft.imagesPerMessage;
   let shownDocuments = draft.documentsPerMessage;
   let shownDictation = draft.dictation;
   if (withoutBackend) {
+    shownDictation = false;
+  }
+  if (attachmentsOff) {
     shownImages = "0";
     shownDocuments = "0";
-    shownDictation = false;
   }
   let saveLabel = "Save Assistant";
   if (saving) {
@@ -307,7 +314,7 @@ export function AssistantEditor({
             <input
               type="number"
               min="0"
-              disabled={withoutBackend}
+              disabled={attachmentsOff}
               value={shownImages}
               onChange={(event) => set("imagesPerMessage", event.target.value)}
             />
@@ -327,10 +334,40 @@ export function AssistantEditor({
             <input
               type="number"
               min="0"
-              disabled={withoutBackend}
+              disabled={attachmentsOff}
               value={shownDocuments}
               onChange={(event) =>
                 set("documentsPerMessage", event.target.value)
+              }
+            />
+          </Field>
+          <Field
+            label="Attachment bytes per day"
+            error={errors.attachmentBytesPerDay}
+          >
+            <input
+              type="number"
+              min="1"
+              max={maximumAttachmentBytesPerDay}
+              placeholder={attachmentPlaceholder}
+              value={draft.attachmentBytesPerDay}
+              onChange={(event) =>
+                set("attachmentBytesPerDay", event.target.value)
+              }
+            />
+          </Field>
+          <Field
+            label="Concurrent document reads"
+            error={errors.concurrentDocumentReads}
+          >
+            <input
+              type="number"
+              min="1"
+              max={maximumConcurrentDocumentReads}
+              placeholder={attachmentPlaceholder}
+              value={draft.concurrentDocumentReads}
+              onChange={(event) =>
+                set("concurrentDocumentReads", event.target.value)
               }
             />
           </Field>

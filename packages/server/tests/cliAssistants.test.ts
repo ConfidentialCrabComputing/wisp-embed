@@ -119,9 +119,9 @@ describe("embed-server Assistant commands", () => {
     writeFileSync(file, "{ name");
     const bad = await run(["create-assistant", "--file", file]);
     expect([bad.code, bad.stderr.startsWith(`Error: ${file} is not valid JSON (SyntaxError: `)]).toEqual([1, true]);
-    answers[path] = { status: 200, body: { ...stored, document: { ...stored.document, limits: { tokensPerMonth: 1000000 } } } };
+    answers[path] = { status: 200, body: { ...stored, document: { ...stored.document, limits: { tokensPerMonth: 1000000, attachmentBytesPerDay: 50000000 } } } };
     answers[`PUT ${path}/public-access`] = { status: 200, body: { ...stored, document: { ...stored.document, publicAccess: true } } };
-    expect((await run(["restore-assistant", assistantID])).stderr).toContain("Budgets: none tokens a day, 1000000 tokens a month, none concurrent Turns\n");
+    expect((await run(["restore-assistant", assistantID])).stderr).toContain("Budgets: none tokens a day, 1000000 tokens a month, none concurrent Turns\nAttachments: 50000000 bytes a day, none concurrent document reads\n");
   });
 
   it("says the service answered a body it cannot read, for the list and for an Assistant", async () => {

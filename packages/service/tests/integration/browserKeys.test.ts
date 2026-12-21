@@ -21,6 +21,7 @@ import { defaultBrowserTokenIssuance } from "../../src/issuanceGate.js";
 import { call, createTestAssistant, publicDocument, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
 import { exchange, openChannel } from "../helpers/fakeEnclave.js";
+import { invoicePNG } from "../helpers/images.js";
 import type { TestChannel } from "../helpers/fakeEnclave.js";
 import { databaseURL, modelRequests, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
@@ -451,6 +452,39 @@ describe("a request with a public Session Token", () => {
   });
 });
 
+describe("the attachments of a public Assistant", () => {
+  beforeEach(() => start());
+
+  it("are bound to the Browser Key that sent them, so another key cannot attach, delete or read them", async () => {
+    const caps = { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, tokensPerDay: 50_000_000, tokensPerMonth: 500_000_000, concurrentTurns: 20 };
+    const limits = { ...caps, imagesPerMessage: 2, documentsPerMessage: 2, attachmentBytesPerDay: 1_000_000, concurrentDocumentReads: 2 };
+    const { assistantID } = await createTestAssistant(stack.service.url, stack.key, publicDocument({ name: "attachments", limits }));
+    const owner = createAssistantClient({ serviceURL: stack.service.url, assistantID, verification: "off", browserKeyStore: createMemoryKeyStore() });
+    try {
+      const conversation = owner.startConversation();
+      expect(await conversation.sendMessage("Look", { images: [new Blob([Uint8Array.from(invoicePNG)], { type: "image/png" })] })).toMatchObject({ status: "completed" });
+      const notes = await conversation.prepareDocument(new Blob(["Private notes"]), "notes.txt");
+      const { conversationID } = conversation;
+      const pair = await generateBrowserKey();
+      const channel = await openChannel(stack.service.url);
+      const token = String((await mint(channel, pair, assistantID)).body.token);
+      const as = async (method: string, path: string, body?: string) => {
+        const headers = { authorization: `Bearer ${token}`, "content-type": "application/json", [browserKeyHeader]: await proof(pair, channel, assistantID, { purpose: "request" }) };
+        return sealed(channel, method, path, headers, body);
+      };
+      const turn = JSON.stringify({ messageID: randomUUID(), message: { text: "Read it", documents: [notes.documentID] }, createsConversation: true });
+      expect(await as("POST", turnPath(assistantID, conversationID), turn)).toMatchObject({ status: 404, body: { error: "documentNotFound" } });
+      expect(await as("DELETE", documentPath(assistantID, conversationID, notes.documentID))).toMatchObject({ status: 404, body: { error: "documentNotFound" } });
+      expect((await as("GET", conversationPath(assistantID, conversationID))).status).toBe(404);
+      expect((await as("GET", imagePath(assistantID, conversationID, 1, 0))).status).toBe(404);
+      expect(await conversation.sendMessage("Read it", { documents: [notes] })).toMatchObject({ status: "completed" });
+      expect((await conversation.read()).entries.at(-2)).toMatchObject({ kind: "endUserMessage", documents: [{ documentID: notes.documentID, name: "notes.txt" }] });
+    } finally {
+      owner.close();
+    }
+  });
+});
+
 describe("the access mode of an Assistant", () => {
   beforeEach(() => start());
 
@@ -461,11 +495,11 @@ describe("the access mode of an Assistant", () => {
     expect(withSwitch).toMatchObject({ status: 400, body: { issues: [{ path: "publicAccess" }] } });
   });
 
-  it("needs budgets, an origin and the switch, and keeps Prompt Variables, dictation, images and documents off", async () => {
+  it("needs budgets, an origin and the switch, keeps Prompt Variables and dictation off, and takes attachments only under their own limits", async () => {
     const bare = testDocument({ access: "noBackend", dictation: true, allowedOrigins: [] });
     const refused = await call<{ issues: { path: string }[] }>(stack.service.url, "POST", "/v1/assistants", { key: stack.key, body: bare });
     expect(refused.status).toBe(400);
-    expect(refused.body.issues.map((issue) => issue.path)).toEqual(["publicAccess", "limits.tokensPerDay", "limits.tokensPerMonth", "limits.concurrentTurns", "allowedOrigins", "prompt.variables", "dictation", "limits.imagesPerMessage", "limits.documentsPerMessage"]);
+    expect(refused.body.issues.map((issue) => issue.path)).toEqual(["publicAccess", "limits.tokensPerDay", "limits.tokensPerMonth", "limits.concurrentTurns", "allowedOrigins", "prompt.variables", "dictation", "limits.attachmentBytesPerDay", "limits.concurrentDocumentReads"]);
   });
 
   it("is checked by the dry run when the document names it", async () => {
@@ -473,7 +507,7 @@ describe("the access mode of an Assistant", () => {
     expect((await check(publicDocument())).status).toBe(204);
     expect((await check(testDocument())).status).toBe(204);
     const refused = await check(testDocument({ access: "noBackend" }));
-    expect([refused.status, refused.body.issues?.map((issue) => issue.path)]).toEqual([400, ["publicAccess", "limits.tokensPerDay", "limits.tokensPerMonth", "limits.concurrentTurns", "prompt.variables", "limits.imagesPerMessage", "limits.documentsPerMessage"]]);
+    expect([refused.status, refused.body.issues?.map((issue) => issue.path)]).toEqual([400, ["publicAccess", "limits.tokensPerDay", "limits.tokensPerMonth", "limits.concurrentTurns", "prompt.variables", "limits.attachmentBytesPerDay", "limits.concurrentDocumentReads"]]);
   });
 
   it("is needed by the dry run to check publicAccess, as at creation", async () => {

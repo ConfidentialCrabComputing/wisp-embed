@@ -7,6 +7,7 @@ import { isUnique, nameSchema, storedText } from "./fieldSchemas.js";
 import { compiles, isJSONSchema, patternBudget, unsupportedSchemaFeatures } from "./jsonSchema.js";
 import type { PatternBudget } from "./jsonSchema.js";
 import { imagesWithinBudget } from "./imageCheck.js";
+import { maxReadsPerOrganization } from "./documentQueue.js";
 
 const maxTemplateBytes = 32 * 1024;
 const variableName = "[a-z][A-Za-z0-9]{0,63}";
@@ -92,6 +93,8 @@ export type ClientTool = z.output<typeof clientToolSchema>;
 
 const maxAssistantTokens = 1_000_000_000_000;
 
+export const maxAttachmentBytesPerDay = 10 * 1024 * 1024 * 1024;
+
 const limitsSchema = z.strictObject({
   tokensPerEndUserPerDay: z.int().min(1).max(1_000_000_000),
   concurrentTurnsPerEndUser: z.int().min(1).max(100),
@@ -110,6 +113,8 @@ const limitsSchema = z.strictObject({
     .max(maxDocumentBytesCeiling)
     .default(10 * 1024 * 1024),
   documentsPerMessage: z.int().min(0).max(maxDocumentsPerMessageCeiling).default(5),
+  attachmentBytesPerDay: z.int().min(1).max(maxAttachmentBytesPerDay).optional(),
+  concurrentDocumentReads: z.int().min(1).max(maxReadsPerOrganization).optional(),
 });
 
 export type AssistantLimits = z.output<typeof limitsSchema>;
@@ -163,8 +168,9 @@ export const publicAccessWithBackend: DocumentIssue = { path: ["publicAccess"], 
  * The rules of the access mode. An Assistant without a backend has no
  * Organization backend to limit spending, fill Prompt Variables or vouch
  * for uploads, so it needs all three Assistant budgets, at least one allowed
- * origin and an explicit public access switch, and keeps Prompt Variables,
- * dictation, images and documents off until their own controls exist.
+ * origin and an explicit public access switch, and keeps Prompt Variables
+ * and dictation off. It takes images or documents only under a daily
+ * attachment budget, and documents only under a cap on concurrent reads.
  */
 export function accessIssues(document: Pick<AssistantDocument, "access" | "publicAccess" | "limits" | "allowedOrigins" | "prompt" | "dictation">): DocumentIssue[] {
   if (document.access === "endUser") {
@@ -191,11 +197,12 @@ export function accessIssues(document: Pick<AssistantDocument, "access" | "publi
   if (document.dictation) {
     issues.push({ path: ["dictation"], message: `${noBackend} keeps dictation off` });
   }
-  if (document.limits.imagesPerMessage > 0) {
-    issues.push({ path: ["limits", "imagesPerMessage"], message: `${noBackend} keeps images off: set limits.imagesPerMessage to 0` });
+  const { imagesPerMessage, documentsPerMessage, attachmentBytesPerDay, concurrentDocumentReads } = document.limits;
+  if ((imagesPerMessage > 0 || documentsPerMessage > 0) && attachmentBytesPerDay === undefined) {
+    issues.push({ path: ["limits", "attachmentBytesPerDay"], message: `${noBackend} needs limits.attachmentBytesPerDay to take images or documents` });
   }
-  if (document.limits.documentsPerMessage > 0) {
-    issues.push({ path: ["limits", "documentsPerMessage"], message: `${noBackend} keeps documents off: set limits.documentsPerMessage to 0` });
+  if (documentsPerMessage > 0 && concurrentDocumentReads === undefined) {
+    issues.push({ path: ["limits", "concurrentDocumentReads"], message: `${noBackend} needs limits.concurrentDocumentReads to take documents` });
   }
   return issues;
 }

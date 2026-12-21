@@ -108,6 +108,18 @@ function errorCodeOf(text: string): string | undefined {
   return undefined;
 }
 
+function statedRetryAt(text: string): string | undefined {
+  const body = parseJSON(text);
+  if (typeof body !== "object" || body === null || !("retryAt" in body) || typeof body.retryAt !== "string") {
+    return undefined;
+  }
+  const time = Date.parse(body.retryAt);
+  if (Number.isNaN(time)) {
+    return undefined;
+  }
+  return new Date(time).toISOString();
+}
+
 function failureKind(error: unknown): Failure {
   if (error instanceof StreamBroken) {
     return { failure: "streamBroken" };
@@ -363,6 +375,9 @@ export async function failureOf(answer: Answer): Promise<RequestFailed> {
   const retryAt = retryAtFrom(answer.headers.get("retry-after"), Date.now());
   if (answer.status >= 500 && retryAt !== undefined) {
     return new RequestFailed("refused", answer.status, code, new Date(retryAt).toISOString());
+  }
+  if (answer.status === 429) {
+    return new RequestFailed("refused", 429, code, statedRetryAt(text));
   }
   return new RequestFailed("refused", answer.status, code);
 }

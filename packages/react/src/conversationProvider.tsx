@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
+import { defaultKeyStore } from "@usewisp/embed-sdk/browserKeyStore";
+import type { BrowserKeyStore } from "@usewisp/embed-sdk/browserKeyStore";
 import type { ClientOptions } from "@usewisp/embed-sdk/client";
 import { createConversationController } from "./conversationController.js";
 import type { ConversationCallbacks } from "./conversationTypes.js";
@@ -27,13 +29,10 @@ function tokenSource(tokens: RefObject<GetSessionToken | undefined>): GetSession
   return () => (tokens.current ?? first)();
 }
 
-const storeNames = new WeakMap<object, number>();
+const storeNames = new WeakMap<BrowserKeyStore, number>();
 let namedStores = 0;
 
-function storeName(store: ConversationProviderProps["browserKeyStore"]): number {
-  if (!store) {
-    return 0;
-  }
+function storeName(store: BrowserKeyStore): number {
   let name = storeNames.get(store);
   if (name === undefined) {
     namedStores += 1;
@@ -43,13 +42,20 @@ function storeName(store: ConversationProviderProps["browserKeyStore"]): number 
   return name;
 }
 
+function endUserOf(props: ConversationProviderProps): string {
+  if (props.getSessionToken) {
+    return "sessionToken";
+  }
+  return JSON.stringify([props.browserKeyScope ?? null, storeName(props.browserKeyStore ?? defaultKeyStore())]);
+}
+
 /*
  * Owns one Wisp Embed client for its children: the controller is created
  * once, the client by an effect, so that StrictMode's setup, cleanup and
  * setup leave one live client with every Client Tool and subscription
- * attached again. The callbacks and the token source are read through refs,
- * so changing them never replaces the client; a different service, Assistant
- * or fetch does.
+ * attached again. The callbacks, the token source and the storage report are
+ * read through refs, so changing them never replaces the client; a different
+ * service, Assistant, fetch or verification does, and keeps the session.
  */
 function EndUserProvider(props: ConversationProviderProps) {
   const [controller] = useState(createConversationController);
@@ -93,6 +99,5 @@ function EndUserProvider(props: ConversationProviderProps) {
  * Tools end with it.
  */
 export function ConversationProvider(props: ConversationProviderProps) {
-  const endUser = JSON.stringify([props.getSessionToken !== undefined, props.browserKeyScope ?? null, storeName(props.browserKeyStore)]);
-  return <EndUserProvider key={endUser} {...props} />;
+  return <EndUserProvider key={endUserOf(props)} {...props} />;
 }

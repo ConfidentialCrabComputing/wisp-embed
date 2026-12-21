@@ -2,7 +2,7 @@ import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode, useLayoutEffect } from "react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createMemoryKeyStore } from "@usewisp/embed-sdk/browserKeyStore";
+import { createMemoryKeyStore, defaultKeyStore } from "@usewisp/embed-sdk/browserKeyStore";
 import type { BrowserKeyStore } from "@usewisp/embed-sdk/browserKeyStore";
 import type { ToolHandler } from "@usewisp/embed-sdk/toolRound";
 import { entry, json, record, started, toolCall } from "../../sdk/tests/helpers/scripted.js";
@@ -264,6 +264,28 @@ describe("a switch of Browser Key scope", () => {
     expect(result.current.conversationID).toBe(conversationID);
     switchTo({ browserKeyScope: "0xaaaa", browserKeyStore: store });
     expect(result.current.conversationID).toBeUndefined();
+  });
+
+  it("is the same End User with no store and with the page's default store, and with any store beside getSessionToken", async () => {
+    const service = fakeService();
+    let api: UseConversationValue | undefined;
+    function Chat() {
+      api = useConversation();
+      return null;
+    }
+    const view = render(walletPage(service, { browserKeyScope: "0xaaaa" }, <Chat />));
+    let conversationID = "";
+    act(() => {
+      conversationID = api?.startSession() ?? "";
+    });
+    view.rerender(walletPage(service, { browserKeyScope: "0xaaaa", browserKeyStore: defaultKeyStore() }, <Chat />));
+    expect(api?.conversationID).toBe(conversationID);
+    view.rerender(walletPage(service, { getSessionToken, browserKeyStore: createMemoryKeyStore() }, <Chat />));
+    act(() => {
+      conversationID = api?.startSession() ?? "";
+    });
+    view.rerender(walletPage(service, { getSessionToken, browserKeyStore: createMemoryKeyStore() }, <Chat />));
+    expect(api?.conversationID).toBe(conversationID);
   });
 
   it("reports only the storage failure of the current scope, not a late one of the scope it left", async () => {

@@ -158,6 +158,9 @@ export async function reserveDocument(pool: pg.Pool, context: DocumentContext): 
       opened = await insertConversation(client, context, context.conversationID);
       locked = await lockConversation(client, context, context.conversationID);
     }
+    if (!locked && context.browserKeyDigest === null) {
+      throw new Error("The Conversation was inserted and locked in this transaction");
+    }
     if (!locked) {
       return { kind: "conversationNotFound" };
     }

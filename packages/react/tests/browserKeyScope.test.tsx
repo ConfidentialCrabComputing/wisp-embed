@@ -83,7 +83,7 @@ describe("a provider without getSessionToken", () => {
 });
 
 describe("a switch of Browser Key scope", () => {
-  it("clears the view and ends the session at once, and shows nothing of a reply that completes afterwards", async () => {
+  it("clears the view and ends the open Conversation at once, and shows nothing of a reply that completes afterwards", async () => {
     const service = fakeService();
     const held = gate();
     service.turns.push(() => heldStream(frames([started("t1"), ...completed("Late")]), held.opened));
@@ -108,7 +108,7 @@ describe("a switch of Browser Key scope", () => {
     expect(onMessage.mock.calls).toEqual([[{ message: "Hi", role: "user" }]]);
   });
 
-  it("keeps the session when the scope stays, under StrictMode and across renders", async () => {
+  it("keeps the open Conversation when the scope stays, under StrictMode and across renders", async () => {
     const service = fakeService();
     service.turns.push(() => heldStream(frames([started("t1"), ...completed("Hello")]), Promise.resolve()));
     service.reads.push(() => json(record([])));
@@ -127,8 +127,10 @@ describe("a switch of Browser Key scope", () => {
   it("ends with an empty view after A, B and A again in a row, and never shows the history the first A was reading", async () => {
     const service = fakeService();
     const held = gate();
+    let answered = false;
     service.reads.push(async () => {
       await held.opened;
+      answered = true;
       return json(record([entry(1, "t1", { kind: "endUserMessage", text: "From A", messageID })]));
     });
     service.reads.push(() => json(record([entry(1, "t1", { kind: "endUserMessage", text: "A again", messageID })])));
@@ -140,6 +142,7 @@ describe("a switch of Browser Key scope", () => {
     switchTo({ browserKeyScope: "0xbbbb" });
     switchTo({ browserKeyScope: "0xaaaa" });
     held.open();
+    await waitFor(() => expect(answered).toBe(true));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
@@ -154,8 +157,10 @@ describe("a switch of Browser Key scope", () => {
     const service = fakeService();
     const held = gate();
     service.turns.push(() => heldStream(frames([started("t1"), toolCall, roundEnd]), Promise.resolve()));
+    let handled = false;
     const handler: ToolHandler = async () => {
       await held.opened;
+      handled = true;
       return { balance: 2 };
     };
     let api: UseConversationValue | undefined;
@@ -177,6 +182,7 @@ describe("a switch of Browser Key scope", () => {
     await waitFor(() => expect(api?.messages.map((message) => message.role)).toEqual(["user", "tools"]));
     view.rerender(page("0xbbbb"));
     held.open();
+    await waitFor(() => expect(handled).toBe(true));
     await act(async () => {
       await sent;
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -208,7 +214,7 @@ describe("a switch of Browser Key scope", () => {
     expect([dictation?.text, service.requests.filter((request) => request.path.includes("dictation"))]).toEqual(["", []]);
   });
 
-  it("ends the session when getSessionToken replaces the Browser Key, or the Browser Key replaces it", async () => {
+  it("ends the open Conversation when getSessionToken replaces the Browser Key, or the Browser Key replaces it", async () => {
     const service = fakeService();
     const { result, switchTo } = scoped(service, { browserKeyScope: "0xaaaa" });
     act(() => {
@@ -229,7 +235,7 @@ describe("a switch of Browser Key scope", () => {
     service.reads.push(() => json(record([])));
     const commits: [string, number][] = [];
     let api: UseConversationValue | undefined;
-    function Chat({ wallet }: { wallet: string }) {
+    function ConversationView({ wallet }: { wallet: string }) {
       api = useConversation();
       const count = api.messages.length;
       useLayoutEffect(() => {
@@ -238,7 +244,7 @@ describe("a switch of Browser Key scope", () => {
       return null;
     }
     const store = createMemoryKeyStore();
-    const page = (wallet: string) => walletPage(service, { browserKeyScope: wallet, browserKeyStore: store }, <Chat wallet={wallet} />);
+    const page = (wallet: string) => walletPage(service, { browserKeyScope: wallet, browserKeyStore: store }, <ConversationView wallet={wallet} />);
     const view = render(page("0xaaaa"));
     act(() => {
       api?.startSession();
@@ -266,37 +272,48 @@ describe("a switch of Browser Key scope", () => {
     expect(result.current.conversationID).toBeUndefined();
   });
 
-  it("is the same End User with no store and with the page's default store, and with any store beside getSessionToken", async () => {
+  it("keeps the client and its Turn under way with no store or the page's default store, and with any store beside getSessionToken", async () => {
     const service = fakeService();
     let api: UseConversationValue | undefined;
-    function Chat() {
+    function ConversationView() {
       api = useConversation();
       return null;
     }
-    const view = render(walletPage(service, { browserKeyScope: "0xaaaa" }, <Chat />));
-    let conversationID = "";
-    act(() => {
-      conversationID = api?.startSession() ?? "";
-    });
-    view.rerender(walletPage(service, { browserKeyScope: "0xaaaa", browserKeyStore: defaultKeyStore() }, <Chat />));
-    expect(api?.conversationID).toBe(conversationID);
-    view.rerender(walletPage(service, { getSessionToken, browserKeyStore: createMemoryKeyStore() }, <Chat />));
-    act(() => {
-      conversationID = api?.startSession() ?? "";
-    });
-    view.rerender(walletPage(service, { getSessionToken, browserKeyStore: createMemoryKeyStore() }, <Chat />));
-    expect(api?.conversationID).toBe(conversationID);
+    const sendAcross = async (before: Partial<ConversationProviderProps>, after: Partial<ConversationProviderProps>) => {
+      const held = gate();
+      service.turns.push(() => heldStream(frames([started("t1"), ...completed("Kept")]), held.opened));
+      service.reads.push(() => json(record([])));
+      const view = render(walletPage(service, before, <ConversationView />));
+      act(() => {
+        api?.startSession();
+      });
+      let sent: Promise<unknown> = Promise.resolve();
+      act(() => {
+        sent = api?.sendUserMessage("Hi") ?? sent;
+      });
+      await waitFor(() => expect(api?.isReplying).toBe(true));
+      view.rerender(walletPage(service, after, <ConversationView />));
+      held.open();
+      await act(async () => {
+        expect(await sent).toEqual({ status: "completed", text: "Kept" });
+      });
+      view.unmount();
+    };
+    await sendAcross({ browserKeyScope: "0xaaaa" }, { browserKeyScope: "0xaaaa", browserKeyStore: defaultKeyStore() });
+    await sendAcross({ getSessionToken, browserKeyStore: createMemoryKeyStore() }, { getSessionToken, browserKeyStore: createMemoryKeyStore() });
   });
 
   it("reports only the storage failure of the current scope, not a late one of the scope it left", async () => {
     const service = fakeService();
     const held = gate();
     let reads = 0;
+    let lateFailure = false;
     const failing: BrowserKeyStore = {
       read: async () => {
         reads += 1;
         if (reads === 1) {
           await held.opened;
+          lateFailure = true;
         }
         throw new Error("blocked");
       },
@@ -306,11 +323,11 @@ describe("a switch of Browser Key scope", () => {
     };
     const reports: string[] = [];
     let api: UseConversationValue | undefined;
-    function Chat() {
+    function ConversationView() {
       api = useConversation();
       return null;
     }
-    const page = (wallet: string) => walletPage(service, { browserKeyScope: wallet, browserKeyStore: failing, onBrowserKeyStorageUnavailable: () => reports.push(wallet) }, <Chat />);
+    const page = (wallet: string) => walletPage(service, { browserKeyScope: wallet, browserKeyStore: failing, onBrowserKeyStorageUnavailable: () => reports.push(wallet) }, <ConversationView />);
     const view = render(page("0xaaaa"));
     await waitFor(() => expect(reads).toBe(1));
     view.rerender(page("0xbbbb"));
@@ -318,6 +335,7 @@ describe("a switch of Browser Key scope", () => {
       await api?.listConversations().catch(() => undefined);
     });
     held.open();
+    await waitFor(() => expect(lateFailure).toBe(true));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });

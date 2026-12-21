@@ -42,11 +42,19 @@ function storeName(store: BrowserKeyStore): number {
   return name;
 }
 
-function endUserOf(props: ConversationProviderProps): string {
+function usedStore(props: ConversationProviderProps): BrowserKeyStore | undefined {
   if (props.getSessionToken) {
+    return undefined;
+  }
+  return props.browserKeyStore ?? defaultKeyStore();
+}
+
+function endUserOf(props: ConversationProviderProps): string {
+  const store = usedStore(props);
+  if (!store) {
     return "sessionToken";
   }
-  return JSON.stringify([props.browserKeyScope ?? null, storeName(props.browserKeyStore ?? defaultKeyStore())]);
+  return JSON.stringify([props.browserKeyScope ?? null, storeName(store)]);
 }
 
 /*
@@ -65,7 +73,8 @@ function EndUserProvider(props: ConversationProviderProps) {
   storageAlert.current = props.onBrowserKeyStorageUnavailable;
   const { onMessage, onStatusChange, onError } = props;
   controller.setCallbacks({ onMessage, onStatusChange, onError });
-  const { serviceURL, assistantID, fetch, verification, browserKeyScope, browserKeyStore } = props;
+  const { serviceURL, assistantID, fetch, verification, browserKeyScope } = props;
+  const browserKeyStore = usedStore(props);
   useEffect(() => {
     let live = true;
     const detach = controller.attach({

@@ -189,6 +189,16 @@ describe("a realtime dictation under the daily allowance", () => {
     expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 0 }]);
   });
 
+  it("gives back unforwarded seconds while the usage ledger's own close still waits", async () => {
+    const state = journal();
+    const base = inner();
+    const ledger = withAllowance({ ...base.ledger, close: () => new Promise<void>(() => undefined) }, { connections: connections(state), scope, acceptanceID: "acc", limit: () => 10 });
+    await ledger.reserve(4_000);
+    void ledger.close(1_200);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 2 }]);
+  });
+
   it("still gives back unforwarded seconds when the usage ledger's own close fails", async () => {
     const state = journal();
     const base = inner();
@@ -229,6 +239,19 @@ describe("a realtime dictation under the daily allowance", () => {
     await ledger.reserve(3_000);
     await ledger.close(2_000);
     expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 2 }]);
+  });
+
+  it("takes at the close the audio forwarded under a limit set while earlier reserved audio still covered it", async () => {
+    const state = journal();
+    const limit: { value: number | undefined } = { value: undefined };
+    const { ledger } = allowance(state, limit);
+    await ledger.reserve(5_000);
+    ledger.forwarded(1_000);
+    limit.value = 3;
+    ledger.forwarded(2_000);
+    ledger.forwarded(5_000);
+    await ledger.close(5_000);
+    expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 3 }]);
   });
 
   it("waits for a write it gave up on to end before it settles, so a late commit is given back", async () => {

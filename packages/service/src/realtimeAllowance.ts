@@ -38,13 +38,14 @@ const takeAttempts = 3;
  * day, and reserves only the audio granted, so the last seconds left are
  * used and a reservation tried again counts once. A dictation that runs
  * past midnight keeps one total per day, in order. Audio forwarded while no
- * limit was set is not counted. Its close closes the ledger at once, stops
- * a reservation under way, waits for the end of every write it gave up on,
- * and then sets each day's total to the seconds forwarded in it, also when
- * the ledger's close fails; after a take whose result is unknown, it sets
- * every day of the dictation, and the days it does not know to zero. When
- * that write fails, the hold stays. Without a limit it reserves as asked
- * and takes nothing.
+ * limit was set is not counted; audio forwarded under a limit set after its
+ * reservation is taken at the close. Its close closes the ledger at once
+ * and, beside it, stops a reservation under way, waits for the end of every
+ * write it gave up on, and then sets each day's total to the seconds
+ * forwarded in it, also when the ledger's close fails; after a take whose
+ * result is unknown, it sets every day of the dictation, and the days it
+ * does not know to zero. When that write fails, the hold stays. Without a
+ * limit it reserves as asked and takes nothing.
  */
 export function withAllowance(inner: DictationLedger, options: AllowanceOptions): AllowanceLedger {
   const segments: Segment[] = [];
@@ -61,8 +62,15 @@ export function withAllowance(inner: DictationLedger, options: AllowanceOptions)
 
   const run = <T>(work: (client: pg.PoolClient) => Promise<T>) => options.connections.run(work, ledgerStatementMs, (ended) => void backendsEnding.push(ended));
 
+  const requestFor = (wanted: (day: string) => number, limit: number) => ({ organizationID: options.scope.organizationID, assistantID: options.scope.assistantID, operationID: options.acceptanceID, wanted, least: 0, limit });
+
+  const startLimit = () => {
+    freeMs = Math.max(0, forwardedSoFarMs - (heldOutside("") * 1000));
+    limited = true;
+  };
+
   const take = async (wanted: (day: string) => number, limit: number): Promise<SecondsGrant> => {
-    const request = { organizationID: options.scope.organizationID, assistantID: options.scope.assistantID, operationID: options.acceptanceID, wanted, least: 0, limit };
+    const request = requestFor(wanted, limit);
     let failure: unknown;
     for (let attempt = 0; attempt < takeAttempts && !closed; attempt += 1) {
       try {
@@ -93,8 +101,7 @@ export function withAllowance(inner: DictationLedger, options: AllowanceOptions)
       return { throughMs };
     }
     if (!limited) {
-      freeMs = Math.max(0, forwardedSoFarMs - (heldOutside("") * 1000));
-      limited = true;
+      startLimit();
     }
     const wantedSeconds = Math.ceil(Math.max(0, throughMs - freeMs) / 1000);
     const grant = await take((day) => Math.max(0, wantedSeconds - heldOutside(day)), limit);
@@ -119,9 +126,19 @@ export function withAllowance(inner: DictationLedger, options: AllowanceOptions)
     return reserved;
   };
 
+  const takeUncovered = async (forwardedSeconds: number) => {
+    const limit = options.limit();
+    if (!limited || limit === undefined || forwardedSeconds <= heldOutside("")) {
+      return;
+    }
+    const request = requestFor((day) => Math.max(0, forwardedSeconds - heldOutside(day)), limit);
+    await run((client) => takeSecondsOn(client, request)).then(keep, () => undefined);
+  };
+
   const settle = async (forwardedMs: number) => {
     let start = 0;
     const forwardedSeconds = Math.ceil(Math.max(0, forwardedMs - freeMs) / 1000);
+    await takeUncovered(forwardedSeconds);
     const settlings = segments.map((segment) => {
       const used = Math.min(segment.seconds, Math.max(0, forwardedSeconds - start));
       start += segment.seconds;
@@ -137,18 +154,24 @@ export function withAllowance(inner: DictationLedger, options: AllowanceOptions)
     await Promise.all(settlings);
   };
 
+  const settleAfterWrites = async (forwardedMs: number) => {
+    await reserving;
+    await Promise.all(backendsEnding);
+    await settle(forwardedMs);
+  };
+
   const close = async (forwardedMs: number) => {
     closed = true;
-    try {
-      await inner.close(forwardedMs);
-    } finally {
-      await reserving;
-      await Promise.all(backendsEnding);
-      await settle(forwardedMs);
+    const [closing] = await Promise.allSettled([inner.close(forwardedMs), settleAfterWrites(forwardedMs)]);
+    if (closing.status === "rejected") {
+      throw closing.reason;
     }
   };
 
   const forwarded = (forwardedMs: number) => {
+    if (!limited && options.limit() !== undefined) {
+      startLimit();
+    }
     forwardedSoFarMs = forwardedMs;
     inner.forwarded(forwardedMs);
   };

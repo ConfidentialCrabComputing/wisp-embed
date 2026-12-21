@@ -483,6 +483,31 @@ describe("the attachments of a public Assistant", () => {
       owner.close();
     }
   });
+
+  it("advertise no file larger than the daily budget, and refuse one before reserving it", async () => {
+    const caps = { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, tokensPerDay: 50_000_000, tokensPerMonth: 500_000_000, concurrentTurns: 20 };
+    const limits = { ...caps, imagesPerMessage: 2, documentsPerMessage: 2, attachmentBytesPerDay: 100, concurrentDocumentReads: 2 };
+    const { assistantID } = await createTestAssistant(stack.service.url, stack.key, publicDocument({ name: "attachments", limits }));
+    const owner = createAssistantClient({ serviceURL: stack.service.url, assistantID, verification: "off", browserKeyStore: createMemoryKeyStore() });
+    try {
+      expect(await owner.capabilities()).toMatchObject({ maxAttachmentBytesPerDay: 100, images: { maxImageBytes: 100 }, documents: { maxDocumentBytes: 100 } });
+      const pair = await generateBrowserKey();
+      const channel = await openChannel(stack.service.url);
+      const token = String((await mint(channel, pair, assistantID)).body.token);
+      const conversationID = randomUUID();
+      const headers = { authorization: `Bearer ${token}`, "content-type": "application/octet-stream", "x-document-name": "notes.txt", [browserKeyHeader]: await proof(pair, channel, assistantID, { purpose: "request" }) };
+      expect(await sealed(channel, "PUT", documentPath(assistantID, conversationID, randomUUID()), headers, "x".repeat(101))).toMatchObject({ status: 409, body: { error: "attachmentExceedsAssistantBudget" } });
+      const database = new pg.Pool({ connectionString: databaseURL, max: 1 });
+      try {
+        const { rows } = await database.query("SELECT count(*)::int AS count FROM conversations WHERE conversation_id = $1", [conversationID]);
+        expect(rows[0]).toEqual({ count: 0 });
+      } finally {
+        await database.end();
+      }
+    } finally {
+      owner.close();
+    }
+  });
 });
 
 describe("the access mode of an Assistant", () => {

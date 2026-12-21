@@ -48,6 +48,12 @@ describe("the daily attachment budget", () => {
     expect(await charged()).toBe(100);
   });
 
+  it("charges an Assistant whose row a deletion already removed, since nothing waits on the Assistant", async () => {
+    const assistantID = "00000000-0000-4000-8000-00000000dead";
+    expect(await chargeAttachments(database, { organizationID: stack.organization.organizationID, assistantID, bytes: 10, limit: 100 })).toEqual({ state: "charged" });
+    await database.query("DELETE FROM attachment_usage WHERE assistant_id = $1", [assistantID]);
+  });
+
   it("never lets charges made at once pass the limit together", async () => {
     const outcomes = await Promise.all(Array.from({ length: 20 }, () => charge(10, 55)));
     expect(outcomes.filter((outcome) => outcome.state === "charged")).toHaveLength(5);

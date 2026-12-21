@@ -105,12 +105,11 @@ describe("the attachments of a public Assistant", () => {
   });
 
   it("refuse a document or images larger than the whole daily budget for good, with no retry time", async () => {
-    const assistantID = await publicAssistant({ attachmentBytesPerDay: 100, concurrentDocumentReads: 2 });
+    const budget = invoicePNG.length + 10;
+    const assistantID = await publicAssistant({ attachmentBytesPerDay: budget, concurrentDocumentReads: 2 });
     const conversation = browserKeyClient(assistantID).startConversation();
-    const failure = await conversation.prepareDocument(new Blob(["x".repeat(101)]), "notes.txt").catch((error: unknown) => error);
-    expect(failure).toMatchObject({ reason: "refused", httpStatus: 409, code: "attachmentExceedsAssistantBudget", retryAt: undefined });
-    expect(await documentStates(conversation.conversationID)).toEqual([]);
-    expect(await conversation.sendMessage("Look", { images: [image()] })).toMatchObject({ status: "failed", reason: "refused", httpStatus: 409, code: "attachmentExceedsAssistantBudget" });
+    await expect(conversation.prepareDocument(new Blob(["x".repeat(budget + 1)]), "notes.txt")).rejects.toMatchObject({ reason: "documentTooLarge" });
+    expect(await conversation.sendMessage("Look", { images: [image(), image()] })).toMatchObject({ status: "failed", reason: "refused", httpStatus: 409, code: "attachmentExceedsAssistantBudget" });
     expect(await chargedBytes(assistantID)).toBe(0);
     expect(await conversation.sendMessage("Just text")).toMatchObject({ status: "completed" });
   });
@@ -151,7 +150,7 @@ describe("the attachments of a public Assistant", () => {
     expect(await documentStates(cancelled.conversationID)).toEqual([]);
     const conversation = client.startConversation();
     const notes = await conversation.prepareDocument(new Blob(["Old notes"]), "notes.txt");
-    await database.query("UPDATE conversation_documents SET created_at = now() - interval '1 hour'");
+    await database.query("UPDATE conversation_documents SET created_at = now() - interval '1 hour' WHERE document_id = $1", [notes.documentID]);
     await database.query(expiredUnsentDocuments);
     expect(await conversation.sendMessage("Read it", { documents: [notes] })).toMatchObject({ status: "completed" });
     expect(await chargedBytes(assistantID)).toBe("Memo".length + 2 * "Old notes".length);

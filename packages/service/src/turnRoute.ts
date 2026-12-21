@@ -266,6 +266,10 @@ export function registerTurnRoute(
     if ("issues" in checked) {
       return http.invalid(context, checked.issues);
     }
+    const imageBytes = checked.images.reduce((total, image) => total + image.bytes.length, 0);
+    if (document.limits.attachmentBytesPerDay !== undefined && imageBytes > document.limits.attachmentBytesPerDay) {
+      return http.fail(context, 409, "attachmentExceedsAssistantBudget");
+    }
     const documentCount = request.message?.documents?.length ?? 0;
     if (documentCount > document.limits.documentsPerMessage) {
       return http.invalid(context, [{ path: "message.documents", message: `A message carries at most ${document.limits.documentsPerMessage} documents` }]);

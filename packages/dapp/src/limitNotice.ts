@@ -17,13 +17,15 @@ function reasonOf(scope: LimitScope | undefined): string {
   return reasons[scope];
 }
 
+const retryFormat: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" };
+
 export function limitNotice(scope: LimitScope | undefined, retryAt: string | undefined): string {
   const reason = reasonOf(scope);
   const at = Date.parse(retryAt ?? "");
   if (Number.isNaN(at)) {
     return reason;
   }
-  return `${reason} You can ask again at ${new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.`;
+  return `${reason} You can ask again at ${new Date(at).toLocaleString("en", retryFormat)}.`;
 }
 
 export function isWaiting(retryAt: string | undefined, now: number): boolean {

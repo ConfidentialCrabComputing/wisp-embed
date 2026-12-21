@@ -257,7 +257,7 @@ describe("WalletConversation", () => {
     freshConversation({ status: "limit", limitScope: "assistantDay", retryAt: "2026-12-22T00:00:00.000Z" });
     render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
     await act(async () => undefined);
-    expect(screen.getByRole("alert").textContent).toBe(`This site's assistant used its shared budget for today. You can ask again at ${new Date("2026-12-22T00:00:00.000Z").toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.`);
+    expect(screen.getByRole("alert").textContent).toBe(`This site's assistant used its shared budget for today. You can ask again at ${new Date("2026-12-22T00:00:00.000Z").toLocaleString("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" })}.`);
     fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Again" } });
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
     await act(async () => vi.advanceTimersByTime(2_100));

@@ -14,6 +14,8 @@ import type { BrowserKeyAccess } from "./browserKeyAccess.js";
 import { sessionTokenSchema, tokenExpired } from "@usewisp/embed-protocol/sessionToken";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 
+const loneSurrogate = /\p{Cs}/u;
+
 export interface TransportOptions {
   serviceURL: string;
   assistantID?: string;
@@ -159,8 +161,8 @@ export function createTransport(options: TransportOptions): Transport & { close:
   if (options.getSessionToken && options.browserKeyScope !== undefined) {
     throw new TypeError("browserKeyScope selects a Browser Key, which a client with getSessionToken does not use");
   }
-  if (options.browserKeyScope === "") {
-    throw new RangeError("browserKeyScope cannot be empty");
+  if (options.browserKeyScope === "" || loneSurrogate.test(options.browserKeyScope ?? "")) {
+    throw new RangeError("browserKeyScope must be a non-empty, well-formed string");
   }
   if (options.getSessionToken) {
     keeper = createTokenKeeper(options.getSessionToken);

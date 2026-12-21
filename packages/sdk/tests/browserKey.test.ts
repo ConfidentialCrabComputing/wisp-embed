@@ -176,10 +176,12 @@ describe("a client without getSessionToken", () => {
     }
   });
 
-  it("refuses a local scope with getSessionToken, and an empty one", () => {
+  it("refuses a local scope with getSessionToken, an empty one, and one with a lone surrogate that UTF-8 cannot keep apart", () => {
     const getSessionToken = async () => ({ token: "wst_test", expiresIn: 900 });
     expect(() => createTransport({ serviceURL, assistantID, verification: "off", getSessionToken, browserKeyScope: "0xaaaa" })).toThrow(TypeError);
     expect(() => createTransport({ serviceURL, assistantID, verification: "off", browserKeyScope: "" })).toThrow(RangeError);
+    expect(() => createTransport({ serviceURL, assistantID, verification: "off", browserKeyScope: "0xaaaa\uD800" })).toThrow(RangeError);
+    closers.push(createTransport({ serviceURL, assistantID, verification: "off", browserKeyScope: "wallet \uD83E\uDD8A" }).close);
   });
 
   it("answers a mint the channel could not carry as the request's own channel failure, which the status feed sees", async () => {

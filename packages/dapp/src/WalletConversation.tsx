@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
 import type { Message } from "@usewisp/embed-react/conversationStore";
@@ -11,7 +11,7 @@ import { portfolioTool, readPortfolio } from "./portfolio.js";
 import { shortAddress } from "./wallets.js";
 import type { Wallet, WalletProvider } from "./wallets.js";
 
-interface WalletChatProps {
+interface WalletConversationProps {
   wallet: Wallet;
   source: PortfolioSource;
   provider: WalletProvider | undefined;
@@ -19,7 +19,17 @@ interface WalletChatProps {
 
 type Summary = ConversationPage["conversations"][number];
 
+const maxTimerMs = 2 ** 31 - 1;
+
 export function MessageView({ message }: { message: Message }) {
+  if (message.role === "assistant" && message.failure) {
+    return (
+      <li data-role="assistant">
+        {message.text}
+        <small className="failure">The answer stopped: {message.failure}</small>
+      </li>
+    );
+  }
   if (message.role !== "tools") {
     return <li data-role={message.role}>{message.text}</li>;
   }
@@ -38,21 +48,27 @@ export function MessageView({ message }: { message: Message }) {
   );
 }
 
-export function WalletChat({ wallet, source, provider }: WalletChatProps) {
+export function WalletConversation({ wallet, source, provider }: WalletConversationProps) {
   const conversation = useConversation();
   const { status, retryAt, limitScope, messages, reply, isReplying, conversationID } = conversation;
   const [draft, setDraft] = useState("");
   const [listed, setListed] = useState<Summary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | undefined>();
   const [problem, setProblem] = useState("");
-  const [, setClock] = useState(0);
+  const [clock, setClock] = useState(0);
+  const listing = useRef(0);
 
   useConversationClientTool(portfolioTool.name, () => readPortfolio(source, wallet, provider));
 
-  const load = (cursor?: string) =>
-    conversation
+  const load = (cursor?: string) => {
+    listing.current += 1;
+    const request = listing.current;
+    return conversation
       .listConversations({ cursor })
       .then((page) => {
+        if (request !== listing.current) {
+          return;
+        }
         setListed((shown) => {
           if (cursor) {
             return [...shown, ...page.conversations];
@@ -62,6 +78,7 @@ export function WalletChat({ wallet, source, provider }: WalletChatProps) {
         setNextCursor(page.nextCursor);
       })
       .catch((error: unknown) => setProblem(`The history did not load: ${errorMessage(error)}`));
+  };
 
   const refresh = () => load();
 
@@ -74,9 +91,9 @@ export function WalletChat({ wallet, source, provider }: WalletChatProps) {
     if (!(delayMs > 0)) {
       return;
     }
-    const timer = setTimeout(() => setClock(Date.now()), delayMs);
+    const timer = setTimeout(() => setClock(Date.now()), Math.min(delayMs, maxTimerMs));
     return () => clearTimeout(timer);
-  }, [retryAt]);
+  }, [retryAt, clock]);
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
@@ -91,15 +108,12 @@ export function WalletChat({ wallet, source, provider }: WalletChatProps) {
   };
 
   const remove = async (summary: Summary) => {
-    if (summary.conversationID === conversationID) {
-      conversation.endSession();
-    }
     await conversation.deleteConversation(summary.conversationID).catch((error: unknown) => setProblem(`The Conversation was not deleted: ${errorMessage(error)}`));
     await refresh();
   };
 
   return (
-    <div className="chat">
+    <div className="conversation">
       <aside>
         <h2>Conversations of {shortAddress(wallet.address)}</h2>
         <button type="button" onClick={() => conversation.endSession()}>
@@ -132,6 +146,16 @@ export function WalletChat({ wallet, source, provider }: WalletChatProps) {
           {isReplying && reply && <li data-role="assistant">{reply}</li>}
         </ul>
         {problem && <p className="notice">{problem}</p>}
+        {status === "error" && (
+          <p className="notice" role="alert">
+            The assistant could not answer: {conversation.message}
+          </p>
+        )}
+        {status === "unavailable" && (
+          <p className="notice" role="alert">
+            The assistant is unavailable for now. Try again in a moment.
+          </p>
+        )}
         {status === "attestation_failed" && (
           <p className="notice" role="alert">
             The assistant could not verify its server and stopped. Reload the page to try again.

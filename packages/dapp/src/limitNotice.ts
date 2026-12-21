@@ -10,8 +10,15 @@ const reasons: Record<LimitScope, string> = {
   concurrentTurns: "Too many answers run at once in this browser.",
 };
 
+function reasonOf(scope: LimitScope | undefined): string {
+  if (!scope) {
+    return "This assistant cannot answer for now.";
+  }
+  return reasons[scope];
+}
+
 export function limitNotice(scope: LimitScope | undefined, retryAt: string | undefined): string {
-  const reason = reasons[scope ?? "endUserDay"];
+  const reason = reasonOf(scope);
   const at = Date.parse(retryAt ?? "");
   if (Number.isNaN(at)) {
     return reason;

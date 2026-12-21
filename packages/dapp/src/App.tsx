@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
 import type { DappConfig } from "./config.js";
 import { errorMessage } from "./errorMessage.js";
 import { readSavedWallet, saveWallet } from "./savedWallet.js";
-import { WalletChat } from "./WalletChat.js";
+import { WalletConversation } from "./WalletConversation.js";
 import { demoWallets, readBrowserWallet, scopeOf, shortAddress, watchBrowserWallet } from "./wallets.js";
 import type { Wallet, WalletProvider } from "./wallets.js";
 
@@ -24,16 +24,30 @@ function savedChoiceOf(wallet: Wallet | undefined): string | undefined {
 
 export function App({ config, provider }: AppProps) {
   const [wallet, setWallet] = useState<Wallet | undefined>(() => {
+    if (config.portfolio !== "fixtures") {
+      return undefined;
+    }
     const saved = readSavedWallet();
     return demoWallets.find((each) => saved === savedChoiceOf(each));
   });
-  const [storageLost, setStorageLost] = useState(false);
+  const [lostScope, setLostScope] = useState<string>();
   const [problem, setProblem] = useState("");
+  const choices = useRef(0);
 
   const choose = (next: Wallet | undefined) => {
+    choices.current += 1;
     saveWallet(savedChoiceOf(next));
-    setStorageLost(false);
     setWallet(next);
+  };
+
+  const update = (change: Pick<Wallet, "address"> | Pick<Wallet, "chainID">) => {
+    choices.current += 1;
+    setWallet((current) => {
+      if (!current) {
+        return current;
+      }
+      return { ...current, ...change };
+    });
   };
 
   const connectBrowser = (method: "eth_requestAccounts" | "eth_accounts") => {
@@ -42,9 +56,10 @@ export function App({ config, provider }: AppProps) {
       return;
     }
     setProblem("");
+    const started = choices.current;
     readBrowserWallet(provider, method)
       .then((next) => {
-        if (next) {
+        if (next && started === choices.current) {
           choose(next);
         }
       })
@@ -68,17 +83,17 @@ export function App({ config, provider }: AppProps) {
           choose(undefined);
           return;
         }
-        choose({ ...wallet, address });
+        update({ address });
       },
       (chainID) => {
         if (chainID === undefined) {
           choose(undefined);
           return;
         }
-        choose({ ...wallet, chainID });
+        update({ chainID });
       },
     );
-  }, [provider, wallet]);
+  }, [provider, wallet?.kind]);
 
   return (
     <main>
@@ -103,7 +118,7 @@ export function App({ config, provider }: AppProps) {
         </nav>
       </header>
       {problem && <p className="notice">{problem}</p>}
-      {storageLost && (
+      {wallet && lostScope === scopeOf(wallet) && (
         <p className="notice" role="status">
           This browser did not keep this wallet's key. Its Conversations stay readable during this visit only: after a reload the page starts a new history, and the history kept before comes back once storage works again.
         </p>
@@ -116,9 +131,9 @@ export function App({ config, provider }: AppProps) {
           assistantID={config.assistantID}
           browserKeyScope={scopeOf(wallet)}
           verification={config.verification}
-          onBrowserKeyStorageUnavailable={() => setStorageLost(true)}
+          onBrowserKeyStorageUnavailable={() => setLostScope(scopeOf(wallet))}
         >
-          <WalletChat wallet={wallet} source={config.portfolio} provider={provider} />
+          <WalletConversation wallet={wallet} source={config.portfolio} provider={provider} />
         </ConversationProvider>
       )}
     </main>

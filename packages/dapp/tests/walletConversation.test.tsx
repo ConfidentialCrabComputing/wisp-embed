@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@usewisp/embed-react/conversationStore";
-import { WalletChat } from "../src/WalletChat.js";
+import { WalletConversation } from "../src/WalletConversation.js";
 import { demoWallets } from "../src/wallets.js";
 import type { Wallet } from "../src/wallets.js";
 import { fake, freshConversation } from "./fakeReact.js";
@@ -23,10 +23,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("WalletChat", () => {
+describe("WalletConversation", () => {
   it("registers getPortfolio for the connected wallet only", async () => {
     freshConversation();
-    render(<WalletChat wallet={ada} source="fixtures" provider={undefined} />);
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
     expect(await fake.tools.get("getPortfolio")?.()).toMatchObject({ address: ada.address, source: "fixtures" });
   });
 
@@ -37,7 +37,7 @@ describe("WalletChat", () => {
       .mockResolvedValueOnce({ conversations: [summary("c3", "Older")] })
       .mockResolvedValueOnce({ conversations: [summary("c1", "Holdings")] })
       .mockResolvedValueOnce({ conversations: [] });
-    render(<WalletChat wallet={ada} source="fixtures" provider={undefined} />);
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
     expect(await screen.findByRole("button", { name: "Holdings" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Untitled" }));
     expect(conversation.startSession).toHaveBeenCalledWith({ conversationID: "c2" });
@@ -46,19 +46,45 @@ describe("WalletChat", () => {
     expect(conversation.listConversations).toHaveBeenLastCalledWith({ cursor: "n1" });
     fireEvent.click(screen.getByRole("button", { name: "Delete Untitled" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Untitled" })).toBeNull());
-    expect(conversation.endSession).toHaveBeenCalledOnce();
     expect(conversation.deleteConversation).toHaveBeenCalledWith("c2");
     fireEvent.click(screen.getByRole("button", { name: "Delete Holdings" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Holdings" })).toBeNull());
-    expect(conversation.endSession).toHaveBeenCalledOnce();
+    expect(conversation.endSession).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
-    expect(conversation.endSession).toHaveBeenCalledTimes(2);
+    expect(conversation.endSession).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the open Conversation when its deletion fails", async () => {
+    const conversation = freshConversation({ conversationID: "c1" });
+    conversation.listConversations.mockResolvedValue({ conversations: [summary("c1", "Holdings")] });
+    conversation.deleteConversation.mockRejectedValueOnce(new Error("offline"));
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Holdings" }));
+    expect(await screen.findByText("The Conversation was not deleted: offline")).toBeTruthy();
+    expect(conversation.endSession).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Holdings" })).toBeTruthy();
+  });
+
+  it("drops a page that arrives after a newer listing started", async () => {
+    const conversation = freshConversation();
+    let answerMore: (page: unknown) => void = () => undefined;
+    conversation.listConversations
+      .mockResolvedValueOnce({ conversations: [summary("c1", "First")], nextCursor: "n1" })
+      .mockReturnValueOnce(new Promise((resolve) => (answerMore = resolve)))
+      .mockResolvedValueOnce({ conversations: [summary("c0", "Newest"), summary("c1", "First")], nextCursor: "n2" });
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
+    fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Hi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByRole("button", { name: "Newest" })).toBeTruthy();
+    await act(async () => answerMore({ conversations: [summary("c1", "First")] }));
+    expect(screen.getAllByRole("button", { name: "First" })).toHaveLength(1);
   });
 
   it("starts a Conversation on the first message and lists it after the answer", async () => {
     const conversation = freshConversation();
     conversation.listConversations.mockResolvedValueOnce({ conversations: [] }).mockResolvedValueOnce({ conversations: [summary("c-new", "Holdings")] });
-    render(<WalletChat wallet={ada} source="fixtures" provider={undefined} />);
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
     expect(await screen.findByText("No Conversation yet for this wallet.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "What do I hold?" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -84,7 +110,7 @@ describe("WalletChat", () => {
       { key: "a", role: "assistant", text: "You hold nothing." },
     ];
     freshConversation({ messages, isReplying: true, reply: "More soon" });
-    render(<WalletChat wallet={ada} source="fixtures" provider={undefined} />);
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
     expect(screen.getAllByText("getPortfolio: sent to the Assistant")).toHaveLength(3);
     expect(screen.getByText(/"address": "0xada0/)).toBeTruthy();
     expect(screen.getByText("No browser wallet can read this balance")).toBeTruthy();
@@ -100,7 +126,7 @@ describe("WalletChat", () => {
       .mockRejectedValueOnce(new Error("offline again"));
     conversation.sendUserMessage.mockRejectedValueOnce(new Error("closed"));
     conversation.deleteConversation.mockRejectedValueOnce(new Error("gone"));
-    render(<WalletChat wallet={ada} source="fixtures" provider={undefined} />);
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
     expect(await screen.findByText("The history did not load: offline")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("could not verify its server");
     fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Hi" } });
@@ -113,16 +139,43 @@ describe("WalletChat", () => {
     expect(await screen.findByText("The Conversation was not deleted: gone")).toBeTruthy();
   });
 
+  it("says why a Turn failed and when the service is unavailable", async () => {
+    const messages: Message[] = [{ key: "a", role: "assistant", text: "Partial", failure: "modelFailed" }];
+    freshConversation({ status: "error", message: "modelFailed", messages });
+    const view = render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
+    expect(screen.getByRole("alert").textContent).toBe("The assistant could not answer: modelFailed");
+    expect(screen.getByText("The answer stopped: modelFailed")).toBeTruthy();
+    await act(async () => undefined);
+    view.unmount();
+    freshConversation({ status: "unavailable" });
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
+    expect(screen.getByRole("alert").textContent).toContain("unavailable for now");
+    await act(async () => undefined);
+  });
+
   it("explains a shared budget refusal and allows sending again at retryAt", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     vi.setSystemTime(Date.parse("2026-12-21T23:59:58Z"));
     freshConversation({ status: "limit", limitScope: "assistantDay", retryAt: "2026-12-22T00:00:00.000Z" });
-    render(<WalletChat wallet={ada} source="fixtures" provider={undefined} />);
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
     await act(async () => undefined);
     expect(screen.getByRole("alert").textContent).toBe("This site's assistant used its shared budget for today. You can ask again at Tue, 22 Dec 2026 00:00:00 GMT.");
     fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Again" } });
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
     await act(async () => vi.advanceTimersByTime(2_100));
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("allows sending again at a retryAt further away than one timer can wait", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.setSystemTime(Date.parse("2026-12-01T00:00:00Z"));
+    freshConversation({ status: "limit", limitScope: "assistantMonth", retryAt: "2027-01-01T00:00:00.000Z" });
+    render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
+    await act(async () => undefined);
+    fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Again" } });
+    await act(async () => vi.advanceTimersByTime(2 ** 31 - 1));
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => vi.advanceTimersByTime(31 * 86_400_000 - (2 ** 31 - 1) + 1_000));
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

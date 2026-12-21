@@ -26,7 +26,7 @@ describe("buildProblems", () => {
 
   it("names an API key, a token route, an Organization route and a bundled config.json", () => {
     const problems = buildProblems([
-      { path: "a.js", text: 'const k = "wek_0123456789abcdef"' },
+      { path: "a.js", text: 'const k = "wek_Zq3-x_Pt9LmNa0bQrS7uVw_secretpart"' },
       { path: "b.js", text: 'fetch("/api/session-token")' },
       { path: "c.js", text: 'fetch(`/v1/assistants/${a}/session-tokens`)' },
       { path: "d.js", text: 'fetch("/v1/api-keys")' },

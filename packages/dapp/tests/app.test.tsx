@@ -85,6 +85,12 @@ describe("App with the demo wallets", () => {
     expect(scope()).toBeUndefined();
   });
 
+  it("does not restore a demo wallet in wallet mode", () => {
+    sessionStorage.setItem("wisp-dapp-wallet", "demo:0xada0000000000000000000000000000000000001");
+    render(<App config={{ ...config, portfolio: "wallet" }} provider={undefined} />);
+    expect(scope()).toBeUndefined();
+  });
+
   it("says what a lost Browser Key means and clears the notice on the next wallet", () => {
     render(<App config={config} provider={undefined} />);
     fireEvent.click(screen.getByRole("button", { name: /^Ada/ }));
@@ -137,6 +143,39 @@ describe("App with a browser wallet", () => {
     render(<App config={walletConfig} provider={refusing.provider} />);
     fireEvent.click(screen.getByRole("button", { name: "Browser wallet" }));
     expect(await screen.findByText("The wallet did not connect: User rejected the request.")).toBeTruthy();
+  });
+
+  it("applies an account change and a chain change sent together", async () => {
+    const { provider, listeners } = walletProvider({ eth_requestAccounts: [browserAddress], eth_chainId: "0x1" });
+    render(<App config={walletConfig} provider={provider} />);
+    fireEvent.click(screen.getByRole("button", { name: "Browser wallet" }));
+    await waitFor(() => expect(scope()).toBe("eip155:1:0xbeef000000000000000000000000000000000007"));
+    act(() => {
+      listeners.get("accountsChanged")?.(["0x00000000000000000000000000000000000000AA"]);
+      listeners.get("chainChanged")?.("0xa");
+    });
+    expect(scope()).toBe("eip155:10:0x00000000000000000000000000000000000000aa");
+  });
+
+  it("keeps the storage notice while the wallet stays the same and ignores a late silent reconnection", async () => {
+    sessionStorage.setItem("wisp-dapp-wallet", "browser");
+    let answerSilent: (value: unknown) => void = () => undefined;
+    const { provider, listeners } = walletProvider({ eth_requestAccounts: [browserAddress], eth_chainId: "0x1" });
+    const request = provider.request;
+    provider.request = (call) => {
+      if (call.method === "eth_accounts") {
+        return new Promise((resolve) => (answerSilent = resolve));
+      }
+      return request(call);
+    };
+    render(<App config={walletConfig} provider={provider} />);
+    fireEvent.click(screen.getByRole("button", { name: "Browser wallet" }));
+    await waitFor(() => expect(scope()).toBe("eip155:1:0xbeef000000000000000000000000000000000007"));
+    act(() => fake.providers.at(-1)?.onBrowserKeyStorageUnavailable?.());
+    act(() => listeners.get("accountsChanged")?.([browserAddress.toLowerCase()]));
+    expect(screen.getByRole("status")).toBeTruthy();
+    await act(async () => answerSilent(["0x00000000000000000000000000000000000000AA"]));
+    expect(scope()).toBe("eip155:1:0xbeef000000000000000000000000000000000007");
   });
 
   it("stays disconnected when the wallet shares no account", async () => {

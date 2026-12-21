@@ -4,6 +4,7 @@ import type { Message } from "@usewisp/embed-react/conversationStore";
 
 export interface FakeConversation {
   status: string;
+  message?: string;
   retryAt?: string;
   limitScope?: string;
   messages: Message[];

@@ -7,7 +7,7 @@ export interface BuiltFile {
 }
 
 const forbidden: readonly { pattern: RegExp; reason: string }[] = [
-  { pattern: /wek_[0-9a-f]{8,}/i, reason: "an API key" },
+  { pattern: /wek_[A-Za-z0-9_-]{16,}/, reason: "an API key" },
   { pattern: /\/api\/session-token/, reason: "a Session Token route of a backend" },
   { pattern: /\/session-tokens\b/, reason: "the Session Token route that needs an API key" },
   { pattern: /\/v1\/api-keys/, reason: "the API key route of an Organization" },

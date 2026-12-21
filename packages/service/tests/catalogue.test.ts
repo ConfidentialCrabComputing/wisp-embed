@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogueModelsFrom, createCatalogue, publicModel } from "../src/catalogue.js";
+import { catalogueModelsFrom, createCatalogue, modelDisplayName, publicModel } from "../src/catalogue.js";
 import { fixtureCatalogue, fixtureCataloguePolicy, fixtureProxyModels, proxyModelsWith } from "./helpers/catalogueFixture.js";
 
 const policy = fixtureCataloguePolicy;
@@ -19,14 +19,17 @@ describe("the model catalogue", () => {
     expect(catalogue.find("fake-a:fixed:fake-model")).toBeUndefined();
   });
 
-  it("takes the first model as default when the proxy does not list the policy's, and the model ID when it gives no label", () => {
+  it("takes the first model as default when the proxy does not list the policy's", () => {
     const models = catalogueModelsFrom(fixtureProxyModels(), { ...policy, defaultModelID: "gone" });
     expect(models.map((model) => [model.modelID, model.default])).toEqual([
       ["fake-model", true],
       ["fake-other", false],
     ]);
-    const unlabelled = proxyModelsWith((model) => ({ ...model, label: undefined }));
-    expect(catalogueModelsFrom(unlabelled, policy).map((model) => model.label)).toEqual(["fake-model", "fake-other"]);
+  });
+
+  it("names each model from its ID, as the Wisp desktop does", () => {
+    const names = ["kimi-k2-6", "kimi-k3-1-pro", "qwen3-8-27b", "qwen4-35b-a3b", "qwen4-uncensored", "glm-5-3-flash", "deepseek-v4-1-flash"].map(modelDisplayName);
+    expect(names).toEqual(["Kimi K2.6", "Kimi K3.1 PRO", "QWEN3.8 27B", "QWEN4 35B A3B", "QWEN4 Uncensored", "GLM 5.3 Flash", "Deepseek V4.1 Flash"]);
   });
 
   it("gives each model the policy's outputTokens for it, else the policy's default, and keeps it out of the public listing", () => {

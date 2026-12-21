@@ -3,7 +3,6 @@
   "data": [
     {
       "id": "scripted-demo",
-      "label": "Scripted demo model (local)",
       "object": "model",
       "created": 0,
       "owned_by": "wisp",

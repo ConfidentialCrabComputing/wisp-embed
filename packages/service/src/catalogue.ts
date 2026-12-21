@@ -11,7 +11,6 @@ const proxyProviderSchema = z.looseObject({
 
 const proxyModelSchema = z.looseObject({
   id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
-  label: z.string().min(1).max(60).optional(),
   capabilities: z.array(z.string()).default([]),
   context_length: z.int().min(16_384).optional(),
   providers: z.array(z.unknown()).default([]),
@@ -61,6 +60,28 @@ interface PublicModel {
   regions: { providerID: string; region: null }[];
 }
 
+/*
+ * Names a model from its ID, as the Wisp desktop does: "kimi-k2-6" gives
+ * "Kimi K2.6" and "qwen4-35b-a3b" gives "QWEN4 35B A3B". A token of digits
+ * after a token with a digit joins it with a dot; a token with a digit or of
+ * three letters or fewer is written in capitals; any other token starts with
+ * a capital.
+ */
+export function modelDisplayName(modelID: string): string {
+  const words: string[] = [];
+  for (const token of modelID.split("-")) {
+    const previous = words.at(-1);
+    if (/^\d+$/.test(token) && previous !== undefined && /\d/.test(previous)) {
+      words[words.length - 1] = `${previous}.${token}`;
+    } else if (/\d/.test(token) || token.length <= 3) {
+      words.push(token.toUpperCase());
+    } else {
+      words.push(token.charAt(0).toUpperCase() + token.slice(1));
+    }
+  }
+  return words.join(" ");
+}
+
 function pricedProvider(value: unknown): CatalogueProvider | undefined {
   const parsed = proxyProviderSchema.safeParse(value);
   if (!parsed.success) {
@@ -85,7 +106,7 @@ function usableModel(value: unknown, policy: CataloguePolicy): Omit<CatalogueMod
   if (contextTokens === undefined || contextTokens <= outputTokens || providers.length === 0) {
     return undefined;
   }
-  return { modelID: model.id, label: model.label ?? model.id, images: model.capabilities.includes("images"), contextTokens, outputTokens, providers };
+  return { modelID: model.id, label: modelDisplayName(model.id), images: model.capabilities.includes("images"), contextTokens, outputTokens, providers };
 }
 
 /*

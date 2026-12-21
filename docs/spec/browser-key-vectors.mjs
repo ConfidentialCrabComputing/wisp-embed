@@ -71,7 +71,7 @@ async function holderVectors(organizationID, assistantID, pub) {
   const hkdfKey = await subtle.importKey("raw", rootKey, "HKDF", false, ["deriveBits"]);
   const storageKey = new Uint8Array(await subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: utf8("wisp-embed/storage-keys/v1"), info: lengthPrefixed(utf8("wisp-embed/browser-key-digest/v1")) }, hkdfKey, 256));
   const hmacKey = await subtle.importKey("raw", storageKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const digestInput = lengthPrefixed(utf8(organizationID), utf8(assistantID), utf8(publicKey));
+  const digestInput = lengthPrefixed(utf8(organizationID), utf8(assistantID), endUserHash, utf8(publicKey));
   const browserKeyDigest = new Uint8Array(await subtle.sign("HMAC", hmacKey, digestInput));
   const holderHash = new Uint8Array(await subtle.digest("SHA-256", cat(utf8("wisp-embed/conversation-holder/v1"), endUserHash, browserKeyDigest)));
   const nodeStorageKey = Buffer.from(nodeCrypto.hkdfSync("sha256", rootKey, utf8("wisp-embed/storage-keys/v1"), lengthPrefixed(utf8("wisp-embed/browser-key-digest/v1")), 32));

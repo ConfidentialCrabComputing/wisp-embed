@@ -87,7 +87,7 @@ export function conversationScope(keyring: Keyring, subject: Pick<SessionTokenCl
   const endUserHash = keyring.endUserHash(subject.organizationID, subject.endUserID);
   let browserKeyDigest: Buffer | null = null;
   if (browserKey !== undefined) {
-    browserKeyDigest = keyring.browserKeyDigest(subject.organizationID, subject.assistantID, browserKey);
+    browserKeyDigest = keyring.browserKeyDigest(subject.organizationID, subject.assistantID, endUserHash, browserKey);
   }
   return { organizationID: subject.organizationID, assistantID: subject.assistantID, endUserHash, endUserKey: keyring.endUserKey(subject.organizationID, endUserHash), browserKeyDigest, holderHash: holderHash(endUserHash, browserKeyDigest) };
 }

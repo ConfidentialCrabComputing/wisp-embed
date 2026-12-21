@@ -133,7 +133,7 @@ describe("a browserKey Assistant", () => {
     expect(await first).toMatchObject({ status: "completed" });
   });
 
-  it("keeps apart two End Users who share one browser", async () => {
+  it("keeps apart two End Users who share one browser, and stores no digest that links them", async () => {
     const shared = createMemoryKeyStore();
     const alice = browser(shared, "alice").startConversation();
     await alice.sendMessage("Alice here");
@@ -141,6 +141,8 @@ describe("a browserKey Assistant", () => {
     await bob.sendMessage("Bob here");
     expect(await listed(browser(shared, "alice"))).toEqual([alice.conversationID]);
     expect(await listed(browser(shared, "bob"))).toEqual([bob.conversationID]);
+    const { rows } = await database.query<{ digests: number }>("SELECT count(DISTINCT browser_key_digest)::int AS digests FROM conversations WHERE conversation_id = ANY($1::uuid[])", [[alice.conversationID, bob.conversationID]]);
+    expect(rows[0]?.digests).toBe(2);
   });
 
   it("lets the backend search and erase an End User's Conversations in every browser", async () => {

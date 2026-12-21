@@ -34,7 +34,7 @@ export async function resolveRootKey(source: Buffer | "dstack"): Promise<Buffer>
 export interface Keyring {
   endUserHash: (organizationID: string, endUserID: string) => Buffer;
   usageGroupHash: (organizationID: string, usageGroupID: string) => Buffer;
-  browserKeyDigest: (organizationID: string, assistantID: string, publicKey: string) => Buffer;
+  browserKeyDigest: (organizationID: string, assistantID: string, endUserHash: Buffer, publicKey: string) => Buffer;
   endUserKey: (organizationID: string, endUserHash: Buffer) => Buffer;
   organizationKey: (organizationID: string) => Buffer;
 }
@@ -65,7 +65,7 @@ export function createKeyring(rootKey: Buffer): Keyring {
   return {
     endUserHash: (organizationID, endUserID) => createHmac("sha256", hashKey).update(lengthPrefixed([organizationID, endUserID])).digest(),
     usageGroupHash: (organizationID, usageGroupID) => createHmac("sha256", groupHashKey).update(lengthPrefixed([organizationID, usageGroupID])).digest(),
-    browserKeyDigest: (organizationID, assistantID, publicKey) => createHmac("sha256", browserKeyKey).update(lengthPrefixed([organizationID, assistantID, publicKey])).digest(),
+    browserKeyDigest: (organizationID, assistantID, endUserHash, publicKey) => createHmac("sha256", browserKeyKey).update(lengthPrefixed([organizationID, assistantID, endUserHash, publicKey])).digest(),
     endUserKey: (organizationID, endUserHash) => storageKey(rootKey, [endUserContentLabel, organizationID, endUserHash]),
     organizationKey: (organizationID) => storageKey(rootKey, [organizationContentLabel, organizationID]),
   };

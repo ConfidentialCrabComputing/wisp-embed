@@ -86,7 +86,7 @@ The enclave keeps the history of the End User and the key apart from every other
 
 ```
 storageKey(label)  = HKDF-SHA256(rootKey, salt = utf8("wisp-embed/storage-keys/v1"), info = lengthPrefixed(utf8(label)), 32)
-browserKeyDigest   = HMAC-SHA256(storageKey("wisp-embed/browser-key-digest/v1"), lengthPrefixed(utf8(organizationID), utf8(assistantID), utf8(b64u(publicKey))))
+browserKeyDigest   = HMAC-SHA256(storageKey("wisp-embed/browser-key-digest/v1"), lengthPrefixed(utf8(organizationID), utf8(assistantID), endUserHash, utf8(b64u(publicKey))))
 holderHash         = SHA-256(utf8("wisp-embed/conversation-holder/v1") ‖ endUserHash ‖ browserKeyDigest)
 ```
 

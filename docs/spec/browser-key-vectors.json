@@ -25,8 +25,8 @@
     "organizationID": "3a7e5c1d-9b2f-4e8a-b6d4-0c1e2f3a4b5c",
     "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
     "publicKey": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck",
-    "browserKeyDigest": "dac4f6c2b4cec726c260f4128c01e98df12ca6d211e0cc89e2351181c190bd89",
-    "holderHash": "0dbcf048b8c4e9fb9677bb24dada237af24e61cf1990d5a0a2004e3792c8c9f0",
+    "browserKeyDigest": "c742b3c8ea00a5ebeab387de5bf72205c0ec8904faa0b1c198f6fa71bc44e7bb",
+    "holderHash": "e367e3954cff660244bff6b07bbbac2a776eb9b3ebbd079945daf6ef181b8cfd",
     "holderHashWithoutKey": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
   },
   "rejected": [

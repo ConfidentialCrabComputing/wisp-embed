@@ -44,7 +44,7 @@ x-wisp-browser-key: <proof, purpose sessionToken>
 | The channel's bucket (1 a second, burst 5) or the route's bucket (100 a second, burst 200) is empty | 429 `sessionTokensBusy`, `Retry-After` in seconds |
 | No proof or a proof that fails section 2 | 401 `unauthenticated` |
 | Unknown Assistant | 404 `assistantNotFound` |
-| Assistant in `endUser` mode | 409 `sessionTokenRequired` |
+| Assistant in `endUser` or `browserKey` mode | 409 `sessionTokenRequired` |
 | Organization pending approval | 403 `organizationPendingApproval` |
 | `publicAccess` off | 403 `publicAccessOff` |
 | `Origin` present and not in `allowedOrigins` | 403 `originNotAllowed` |

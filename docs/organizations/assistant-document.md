@@ -57,7 +57,7 @@ The six limits of the whole Assistant are optional with a backend. When you set 
 
 `access` says who mints the Session Tokens and who holds each Conversation. The guide is [Choose the access mode](assistants.md#choose-the-access-mode).
 
-- **It is set at creation.** A replace that omits it keeps the stored mode. A replace that names another mode gets 409 `accessModeImmutable`.
+- **It is set at creation.** A replace that omits it keeps the stored mode, except when the stored document failed its integrity check (`storedDataIntegrity`): such a replace repairs the Assistant as `endUser`, so name the mode when you repair one. A replace that names another mode gets 409 `accessModeImmutable`.
 - **A `browserKey` Assistant** has the rules of an `endUser` one: Prompt Variables, usage groups and the limits per End User. It has no `publicAccess`.
 - **A `noBackend` Assistant** needs `publicAccess`, `limits.tokensPerDay`, `limits.tokensPerMonth`, `limits.concurrentTurns` and at least one allowed origin. It has no Prompt Variables: `prompt.variables` is empty.
 - **Attachments and dictation without a backend.** A `noBackend` Assistant takes images or documents only with `limits.attachmentBytesPerDay`, documents only with `limits.concurrentDocumentReads`, and dictation only with `limits.dictationSecondsPerDay`. `imagesPerMessage` and `documentsPerMessage` are 5 by default, so for text only set both to 0.

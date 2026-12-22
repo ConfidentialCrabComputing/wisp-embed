@@ -69,7 +69,7 @@ A `{ status: "limit" }` outcome is not a failure: see [Usage and limits](usage-a
 | `assistantMonth` | `tokensPerMonth` of the whole Assistant | When running Turns free enough tokens, else the start of the next UTC month |
 | `assistantConcurrentTurns` | `concurrentTurns` of the whole Assistant | Five seconds later |
 
-See [Read the retry time](usage-and-limits.md#read-the-retry-time).
+See [Read the retry time](usage-and-limits.md#read-the-retry-time). An SDK older than 0.5.0 does not know the three `assistant…` scopes and reports each of them as `endUserDay`.
 
 ### Why the model failed
 

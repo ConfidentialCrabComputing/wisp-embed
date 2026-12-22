@@ -91,7 +91,7 @@ export function createPublicClient(assistantID: string, onStorageUnavailable: ()
 - The client gets its Session Token from the public route of the service, through the encrypted channel, when a request needs one. It never mints on a timer. It proves the key on each channel it sends on.
 - The clients of the page share the key through the same store instance. Tabs that open at the same time use the first key that the store keeps.
 - Every script of the origin can use the stored key and read that history, also later. Keep third-party scripts off the page.
-- When IndexedDB is missing, blocked or fails, or does not answer within 5 seconds, the client uses a key in memory for the whole visit. It never changes keys during a visit and never replaces a stored key. The next page load tries the storage again. `onBrowserKeyStorageUnavailable` runs once, when the client first uses such a key, so the page can tell the End User that this visit's Conversations may not come back after a reload. When the store keeps the key after the wait, the call was a false alarm, and the history comes back after a reload.
+- When IndexedDB is missing, blocked or fails, or does not answer a store call within 5 seconds, the client uses a key in memory for the whole visit. It never changes keys during a visit and never replaces a stored key. The next page load tries the storage again. `onBrowserKeyStorageUnavailable` runs once, when the client first uses such a key, so the page can tell the End User that this visit's Conversations may not come back after a reload. When the store keeps the key after the wait, the call was a false alarm, and the history comes back after a reload.
 - `browserKeyScope` selects a key of its own, for example `eip155:1:0xabc…` for one wallet on one chain. Give the same value for the same wallet each time: the client compares it as it is. No scope is the default key, which no scope sees. The scope stays in the browser and is not authentication: anyone with the same browser profile can select any scope and read its history.
 
 [The Browser Key](static-sites.md#the-browser-key) explains when the browser clears this storage, and [one history per wallet](static-sites.md#one-history-per-wallet) explains the wallet scope.
@@ -145,7 +145,7 @@ A mint that the channel could not carry keeps its channel outcome, such as `busy
 
 The client renews its token two minutes before the token expires, counted from when it received the token. When a renewal fails, the client keeps the current token until ten seconds before its expiry. It tries the next renewal 30 seconds later, and never before `retryAt`. The request goes out with the current token. Only when the current token is too old does the refusal become the outcome of the request.
 
-So after a [suspension of public access](static-sites.md#suspend-public-access), the page can still list, read and delete its Conversations, and stop a running Turn, while its token lasts: at most 15 minutes. A new Turn, a Contextual Update, an upload and a dictation get 403 `publicAccessOff` at once.
+So after a [suspension of public access](static-sites.md#suspend-public-access), the page can still list, read and delete its Conversations, and stop a running Turn, while its token lasts: at most 15 minutes. A new Turn, an upload and a dictation get 403 `publicAccessOff` at once. So does a Contextual Update on a Conversation that has a message; on a new Conversation the client keeps the update until the first send, which gets the refusal.
 
 ## Documents
 

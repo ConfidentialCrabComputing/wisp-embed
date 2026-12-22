@@ -106,7 +106,7 @@ When the service refuses an upload, `prepareDocument` throws an error with the `
 | `documentProcessing` | 409 | The service still reads a document with the same ID |
 | `documentReaderBusy` | 429 | The service already has 2 PDF or Office files of this End User on this Assistant being read or waiting. The SDK sends at most 2 documents at a time, so this comes only from another tab or client. The SDK sends the document again at most three times, after an exponential backoff from one second with jitter, never before the service's retry time, within two minutes |
 | `documentReaderBusy` | 503 | The service reads too many PDF or Office files now, or 6 of them from your Organization are being read or waiting. The SDK sends it again in the same way |
-| `assistantDocumentReaderBusy` | 429 | The Assistant's `concurrentDocumentReads` are all taken: that many PDF or Office files of its End Users are being read or waiting. The answer has `Retry-After: 5`. The SDK sends it again in the same way |
+| `assistantDocumentReaderBusy` | 429 | The Assistant's `concurrentDocumentReads` are all taken: that many PDF or Office files of its End Users are being read or waiting. The answer has `Retry-After: 5`. The SDK sends it again in the same way from 0.5.0; an older SDK does not know this code and fails the upload at once |
 | `attachmentBudgetExhausted` | 429 | The file does not fit in what is left of the Assistant's `attachmentBytesPerDay` today. The error has `retryAt`, the next UTC midnight. The SDK does not send it again. The End User can still send text |
 | `attachmentExceedsAssistantBudget` | 409 | The file is larger than the whole `attachmentBytesPerDay`. No `retryAt` |
 | `publicAccessOff` | 403 | The public access of an Assistant without a backend is off |

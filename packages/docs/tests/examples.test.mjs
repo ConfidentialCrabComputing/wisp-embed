@@ -45,6 +45,10 @@ function fingerprint(block) {
   return createHash("sha256").update(block).digest("hex").slice(0, 16);
 }
 
+function isExcerpt(text, block) {
+  return text.startsWith(block) || text.includes(`\n${block}`);
+}
+
 function isShortened(page, block) {
   return shortenedBlocks.some(([name, hash]) => name === page && fingerprint(block) === hash);
 }
@@ -54,7 +58,7 @@ test("every TypeScript block of the guides is an excerpt of an example file, exc
   const drifted = [];
   for (const page of pages()) {
     for (const block of codeBlocks(page)) {
-      if (!isShortened(page, block) && !files.some((file) => file.text.startsWith(block) || file.text.includes(`\n${block}`))) {
+      if (!isShortened(page, block) && !files.some((file) => isExcerpt(file.text, block))) {
         drifted.push(`${page}.md: ${block.split("\n")[0]}`);
       }
     }
@@ -62,12 +66,16 @@ test("every TypeScript block of the guides is an excerpt of an example file, exc
   assert.deepEqual(drifted, []);
 });
 
-test("every shortened block listed here still exists unchanged, so editing one fails until its entry is removed or updated", () => {
-  const missing = shortenedBlocks.filter(([page, hash]) => !codeBlocks(page).some((block) => fingerprint(block) === hash));
-  assert.deepEqual(missing, []);
+test("every shortened block listed here still exists unchanged and is not an excerpt, so the list holds no stale entry", () => {
+  const files = examples();
+  const stale = shortenedBlocks.filter(([page, hash]) => {
+    const block = codeBlocks(page).find((candidate) => fingerprint(candidate) === hash);
+    return block === undefined || files.some((file) => isExcerpt(file.text, block));
+  });
+  assert.deepEqual(stale, []);
 });
 
-test("the two code blocks of the agent guide equal the quick start examples", () => {
+test("the first two TypeScript code blocks of the agent guide equal the quick start examples", () => {
   const [backend, panel] = codeBlocks("agent-guide");
   assert.equal(backend, readFileSync(new URL("packages/server/examples/quickStartBackend.ts", repository), "utf8"));
   assert.equal(panel, readFileSync(new URL("packages/react/examples/quickStartPanel.tsx", repository), "utf8"));

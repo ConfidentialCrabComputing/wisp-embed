@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useConversation } from "@usewisp/embed-react/useConversation";
 import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
+import { InvalidMessage } from "@usewisp/embed-sdk/messageImages";
+import { RequestFailed } from "@usewisp/embed-sdk/transport";
 
 const serviceURL = "https://api.embed.usewisp.io";
 const assistantID = "<public Assistant ID>";
@@ -35,11 +37,21 @@ function isSharedLimit(scope: string | undefined): boolean {
   return scope === "organizationMonth" || scope?.startsWith("assistant") === true;
 }
 
-function refusalNotice(code: string, retryAt: string | undefined): string {
+function failureNotice(code: string, retryAt: string | undefined): string {
   if (retryAt) {
-    return `The message was refused (${code}). Ask again after ${new Date(retryAt).toLocaleString()}.`;
+    return `The message failed (${code}). Ask again after ${new Date(retryAt).toLocaleString()}.`;
   }
-  return `The message was refused (${code}).`;
+  return `The message failed (${code}).`;
+}
+
+function errorNotice(error: unknown): string {
+  if (error instanceof RequestFailed) {
+    return failureNotice(error.code ?? error.reason, error.retryAt);
+  }
+  if (error instanceof InvalidMessage) {
+    return "The message is too long. Shorten it and send it again.";
+  }
+  return "Something went wrong. Try again.";
 }
 
 function ConversationPanel() {
@@ -65,7 +77,7 @@ function ConversationPanel() {
           startSession({ conversationID: latest.conversationID });
         }
       })
-      .catch(() => setNotice("The earlier Conversations could not be loaded. Reload the page to try again."));
+      .catch((error: unknown) => setNotice(errorNotice(error)));
   }, [listConversations, getID, startSession]);
 
   const send = async (event: FormEvent) => {
@@ -79,13 +91,13 @@ function ConversationPanel() {
     try {
       const outcome = await sendUserMessage(text);
       if (outcome.status === "failed") {
-        setNotice(refusalNotice(outcome.code ?? outcome.reason, outcome.retryAt));
+        setNotice(failureNotice(outcome.code ?? outcome.reason, outcome.retryAt));
       }
       if (outcome.status === "failed" || outcome.status === "limit") {
         setDraft((current) => current || text);
       }
-    } catch {
-      setNotice("The message could not be sent. Check its length and try again.");
+    } catch (error) {
+      setNotice(errorNotice(error));
       setDraft((current) => current || text);
     }
   };

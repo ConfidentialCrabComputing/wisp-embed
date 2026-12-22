@@ -196,6 +196,7 @@ describe("a Conversation created by its first Turn", () => {
   });
 
   it("keeps one public id separate under two End Users and two Assistants, each scoped on every route", async () => {
+    stack.fake.set({ titleDeltas: [] });
     const conversationID = randomUUID();
     const other = await createTestAssistant(stack.service.url, stack.key);
     const owners = [

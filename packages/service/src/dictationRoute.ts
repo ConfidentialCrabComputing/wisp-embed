@@ -6,7 +6,9 @@ import type pg from "pg";
 import { declaredTooLarge, readBounded } from "./boundedBody.js";
 import { requireSessionToken } from "./browserAccess.js";
 import { clipSeconds, hasClipSignature } from "./clipDuration.js";
-import { withRetries } from "./database.js";
+import { retryAfterSeconds } from "./attachmentUsage.js";
+import { inTransaction, withRetries } from "./database.js";
+import { dictationBudgetExhausted, dictationExceedsAssistantBudget, dropOtherDays, settleSeconds, takeSeconds } from "./dictationUsage.js";
 import type { Environment, Http } from "./http.js";
 import type { ProxySettings } from "./modelStream.js";
 import { parseUUID } from "./fieldSchemas.js";
@@ -36,9 +38,14 @@ function clipMediaType(header: string | undefined): ClipMediaType | undefined {
  * realtime, runs at a time per End User of an Organization in this process;
  * a clip that replaces a realtime start that was not accepted names it, and
  * once the clip passes these checks, that realtime dictation ends and keeps
- * its mark. Billed seconds are
- * recorded in the ledger before any text is returned; audio and text stay in
- * this request's memory.
+ * its mark. With a daily allowance, the clip then holds its read duration
+ * in whole seconds; past the allowance it is refused with the next UTC
+ * midnight. The hold becomes the billed seconds, which may pass it since
+ * the timestamps are the client's word, and nothing when the provider
+ * answered busy, refused the clip or answered an error, or when the clip was
+ * not sent; it stays when the answer is unknown.
+ * Billed seconds are recorded in the ledger before any text is returned;
+ * audio and text stay in this request's memory.
  */
 export function registerDictationRoute(
   app: Hono<Environment>,
@@ -77,6 +84,11 @@ export function registerDictationRoute(
     if (seconds > maxClipSeconds) {
       return http.fail(context, 413, "clipTooLong");
     }
+    const limit = assistant.document.limits.dictationSecondsPerDay;
+    const declared = Math.max(1, Math.ceil(seconds));
+    if (limit !== undefined && declared > limit) {
+      return http.fail(context, 409, dictationExceedsAssistantBudget);
+    }
     if (replacedID) {
       dependencies.realtime.end(ownerOf(scope, replacedID), false);
     }
@@ -86,21 +98,60 @@ export function registerDictationRoute(
     }
     try {
       const dictationID = randomUUID();
+      let charged: { day: string } | undefined;
+      if (limit !== undefined) {
+        const take = { organizationID: scope.organizationID, assistantID: scope.assistantID, operationID: dictationID, wanted: () => declared, least: declared, limit };
+        let tries = 0;
+        const grant = await withRetries(
+          () => {
+            tries += 1;
+            return inTransaction(dependencies.pool, (client) => takeSeconds(client, take));
+          },
+          recordAttempts,
+          recordRetryMs,
+        );
+        if (!grant) {
+          await dropOtherDays(dependencies.pool, dictationID, []).catch(() => undefined);
+          return http.fail(context, 502, "dictationUnavailable");
+        }
+        if (tries > 1) {
+          await dropOtherDays(dependencies.pool, dictationID, [grant.day]).catch(() => undefined);
+        }
+        if (grant.granted < declared) {
+          context.header("retry-after", retryAfterSeconds(grant.retryAt));
+          return http.reply(context, 429, { error: dictationBudgetExhausted, retryAt: grant.retryAt });
+        }
+        charged = { day: grant.day };
+      }
+      const settle = async (billed: number) => {
+        if (charged) {
+          const day = charged.day;
+          await withRetries(() => settleSeconds(dependencies.pool, dictationID, day, billed), recordAttempts, recordRetryMs);
+        }
+      };
       const organization = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((clerkOrganizationID) => ({ clerkOrganizationID })), recordAttempts, recordRetryMs);
       if (!organization) {
+        await settle(0);
         return http.fail(context, 502, "dictationUnavailable");
       }
       const result = await transcribe(dependencies.proxy, dependencies.transcription, { mediaType, bytes: new Uint8Array(bytes) }, context.req.raw.signal, organization.clerkOrganizationID);
       if (result.kind === "busy") {
+        await settle(0);
         context.header("retry-after", String(result.retryAfterSeconds));
         return http.fail(context, 503, "busy");
       }
       if (result.kind === "invalidClip") {
+        await settle(0);
         return http.fail(context, 400, "invalidClip");
+      }
+      if (result.kind === "unbilled") {
+        await settle(0);
+        return http.fail(context, 502, "dictationUnavailable");
       }
       if (result.kind === "unavailable") {
         return http.fail(context, 502, "dictationUnavailable");
       }
+      await settle(Math.ceil(result.seconds));
       const recorded = await withRetries(() => recordDictation(dependencies.pool, scope, dictationID, dependencies.transcription.modelID, result.seconds).then(() => true), recordAttempts, recordRetryMs);
       if (!recorded) {
         return http.fail(context, 502, "dictationUnavailable");

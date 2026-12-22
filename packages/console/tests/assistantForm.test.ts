@@ -225,6 +225,16 @@ describe("an Assistant without a backend", () => {
     expect(creation(document)).toBe(document);
   });
 
+  it("keeps dictation, realtime included, once the daily allowance of dictation seconds is set, and refuses one out of range", () => {
+    const draft = { ...toDraft({ ...capped, dictation: true, realtimeDictation: true }), access: "noBackend" as const, dictationSecondsPerDay: "600" };
+    const { document: sent, errors } = toDocument(draft);
+    expect(errors).toEqual({});
+    expect(sent).toMatchObject({ dictation: true, realtimeDictation: true, limits: { dictationSecondsPerDay: 600 } });
+    expect(toDraft(sent).dictationSecondsPerDay).toBe("600");
+    expect(toDocument({ ...draft, dictationSecondsPerDay: "86401" }).errors).toHaveProperty("dictationSecondsPerDay");
+    expect(fieldOf("limits.dictationSecondsPerDay")).toBe("dictationSecondsPerDay");
+  });
+
   it("ignores upload counts the editor no longer shows, and keeps them for a switch back", () => {
     const draft = { ...toDraft(capped), imagesPerMessage: "", documentsPerMessage: "x", access: "noBackend" as const };
     const { document: sent, errors } = toDocument(draft);

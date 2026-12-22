@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadCatalogue } from "../src/catalogue.js";
+import { transcribe } from "../src/transcription.js";
 import type { CatalogueModel } from "../src/catalogue.js";
 import { streamModel } from "../src/modelStream.js";
 import type { ProxySettings } from "../src/modelStream.js";
@@ -84,5 +85,20 @@ describe("the attestation gate before each proxy POST", () => {
     let asked = 0;
     expect(await drain(proxy(refuseWhen(() => (asked += 1) > 1)))).toMatchObject({ reason: "modelUnavailable", outcome: "proxyUnattested" });
     expect(chatModels()).toEqual([`fake-a:fixed:${model().modelID}`]);
+  });
+
+  it("tells a clip that was not sent, or that wisp-proxy refused, from one the provider may have billed", async () => {
+    const settings = { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 5_000 };
+    const clip = { mediaType: "audio/webm" as const, bytes: new Uint8Array(8) };
+    const signal = AbortSignal.timeout(10_000);
+    expect(await transcribe(proxy(refuseWhen(() => true)), settings, clip, signal, undefined)).toEqual({ kind: "unbilled" });
+    expect(await transcribe(proxy(() => undefined), settings, clip, AbortSignal.abort(), undefined)).toEqual({ kind: "unbilled" });
+    expect(fake.transcriptions).toHaveLength(0);
+    fake.set({ transcriber: () => ({ status: 403, body: { error: "quota_exceeded" } }) });
+    expect(await transcribe(proxy(() => undefined), settings, clip, signal, undefined)).toEqual({ kind: "unbilled" });
+    fake.set({ transcriber: () => ({ status: 504, body: { error: "upstream_timeout" } }) });
+    expect(await transcribe(proxy(() => undefined), settings, clip, signal, undefined)).toEqual({ kind: "unavailable" });
+    fake.set({ transcriber: () => ({ status: 200, body: { unreadable: true } }) });
+    expect(await transcribe(proxy(() => undefined), settings, clip, signal, undefined)).toEqual({ kind: "unavailable" });
   });
 });

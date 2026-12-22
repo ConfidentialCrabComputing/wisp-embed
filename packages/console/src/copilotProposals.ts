@@ -49,6 +49,7 @@ const limitLabels: Record<Limit, string> = {
   concurrentTurns: "Concurrent Turns on the Assistant",
   attachmentBytesPerDay: "Assistant attachment bytes per day",
   concurrentDocumentReads: "Concurrent document reads on the Assistant",
+  dictationSecondsPerDay: "Assistant dictation seconds per day",
 };
 
 const limitNames = Object.keys(limitLabels).filter(
@@ -142,6 +143,9 @@ export function proposedDocument(
   }
   if (args.concurrentDocumentReads === null) {
     delete limits.concurrentDocumentReads;
+  }
+  if (args.dictationSecondsPerDay === null) {
+    delete limits.dictationSecondsPerDay;
   }
   const template = text(args, "promptTemplate") ?? base.prompt.template;
   let dictation = base.dictation;

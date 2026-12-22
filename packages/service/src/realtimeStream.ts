@@ -3,7 +3,7 @@ import type { RealtimeFailureReason } from "@usewisp/embed-protocol/realtimeDict
 import { createRealtimeEvents } from "./realtimeEvents.js";
 import { createIdleRule } from "./realtimeIdle.js";
 import type { RealtimeEvents } from "./realtimeEvents.js";
-import type { DictationLedger } from "./realtimeLedger.js";
+import type { AllowanceLedger } from "./realtimeAllowance.js";
 import type { RealtimeUpstream } from "./realtimeProxy.js";
 import { fitToRoom, utf8Length } from "./realtimeText.js";
 
@@ -28,7 +28,7 @@ export type ChunkAnswer = "ok" | "invalidChunk" | "ended";
 
 export interface StreamOptions {
   upstream: RealtimeUpstream;
-  ledger: DictationLedger;
+  ledger: AllowanceLedger;
   language: string;
   roomBytes: number;
   now: () => number;
@@ -66,8 +66,14 @@ interface Waiting {
  * done text, cut at a word boundary to the room, is the final text, not
  * confirmed when the cut dropped words. The check of wisp-proxy must still
  * trust the stream right before each chunk goes out, each partial text, the
- * commit and the final text, or the stream fails as proxyDistrusted. tick()
- * runs the clocks.
+ * commit and the final text, or the stream fails as proxyDistrusted. When
+ * the Assistant's daily allowance grants less than the next chunk, the audio
+ * granted is all forwarded, the rest is dropped, a limit event gives the next
+ * UTC midnight, and the stream commits on its own, or ends with an empty
+ * final text when it forwarded nothing; that final text is not confirmed,
+ * since audio was dropped; later chunks and the stop are taken
+ * and dropped, so the final text still comes. tick() runs the
+ * clocks.
  */
 export function startRealtimeStream(options: StreamOptions): RealtimeStream {
   const { upstream, ledger, language, roomBytes, now } = options;
@@ -86,6 +92,7 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
   let committedAt: number | undefined;
   let forwardedMs = 0;
   let reservedMs = 0;
+  let exhausted = false;
   let rawText = "";
   let pumping = false;
 
@@ -128,6 +135,30 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
     events.commit();
   };
 
+  const exhaust = (retryAt: string | undefined) => {
+    if (phase !== "live") {
+      return;
+    }
+    exhausted = true;
+    waiting.length = 0;
+    outOfOrder.clear();
+    gapSince = undefined;
+    endingEventAt = now();
+    events.control("limit", retryAt);
+    if (!options.trusted()) {
+      return fail("proxyDistrusted");
+    }
+    if (forwardedMs === 0) {
+      upstream.abort();
+      events.finish("", false);
+      return end("final");
+    }
+    phase = "committing";
+    committedAt = now();
+    upstream.commit();
+    events.commit();
+  };
+
   const pump = async () => {
     if (pumping) {
       return;
@@ -137,8 +168,11 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
       while (phase === "live" && waiting[0]) {
         if (reservedMs < forwardedMs + chunkMs) {
           const throughMs = Math.ceil((forwardedMs + waiting.length * chunkMs) / 1000) * 1000;
-          await ledger.reserve(throughMs);
-          reservedMs = throughMs;
+          const reserved = await ledger.reserve(throughMs);
+          reservedMs = reserved.throughMs;
+          if (reservedMs < forwardedMs + chunkMs) {
+            return exhaust(reserved.retryAt);
+          }
         }
         const next = waiting[0];
         if (phase !== "live" || !next) {
@@ -168,6 +202,9 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
   const chunk = (index: number, audio: Uint8Array): ChunkAnswer => {
     if (phase === "ended") {
       return "ended";
+    }
+    if (exhausted) {
+      return "ok";
     }
     if (audio.byteLength !== chunkBytes) {
       fail("invalidChunk");
@@ -202,6 +239,9 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
   const stop = (lastIndex: number) => {
     if (phase === "ended") {
       return "ended";
+    }
+    if (exhausted) {
+      return "ok";
     }
     if (stopIndex !== undefined) {
       if (lastIndex === stopIndex) {
@@ -257,6 +297,12 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
       return;
     }
     const at = now();
+    if (committedAt !== undefined) {
+      if (at - committedAt >= realtimeTimings.commitMs) {
+        fail("providerFailed");
+      }
+      return;
+    }
     const oldestArrival = Math.min(...waiting.map((each) => each.arrivedAt));
     if (lastNewChunkAt === undefined && at - acceptedAt >= realtimeTimings.noAudioMs) {
       return fail("noAudio");
@@ -272,9 +318,6 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
     }
     if (endingEventAt !== undefined && stopIndex === undefined && at - endingEventAt >= realtimeTimings.stopAfterEventMs) {
       return fail("noStop");
-    }
-    if (committedAt !== undefined && at - committedAt >= realtimeTimings.commitMs) {
-      return fail("providerFailed");
     }
     if (idleRule.idle(at)) {
       ending("idle");
@@ -292,7 +335,7 @@ export function startRealtimeStream(options: StreamOptions): RealtimeStream {
       return fail("proxyDistrusted");
     }
     const fitted = fitToRoom(outcome.text, roomBytes, language);
-    events.finish(fitted.text, !fitted.cut);
+    events.finish(fitted.text, !fitted.cut && !exhausted);
     end("final");
   });
 

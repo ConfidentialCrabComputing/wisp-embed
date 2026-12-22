@@ -2,6 +2,7 @@ import { pendingOrganizationLifetimeDays } from "@usewisp/embed-protocol/onboard
 import { minimumRetentionMinutes } from "./assistantDocument.js";
 import { retentionPolicy } from "./assistants.js";
 import { expiredAttachmentUsage } from "./attachmentUsage.js";
+import { expiredDictationUsage } from "./dictationUsage.js";
 import type pg from "pg";
 import type { PoolOptions, Queryable } from "./database.js";
 import { abandonedConversationBatch, deleteAbandonedConversations, expiredUnsentDocuments } from "./documentStore.js";
@@ -39,7 +40,8 @@ const idleLongerThanMinutesInFirstValue = `${lastMessageOrCreation} < now() - ma
  * each Organization still pending approval after its 30 days, with all it holds,
  * the documents no message took within 15 minutes, and the Conversations an
  * upload created that hold neither a message nor a document after 15 minutes,
- * and the attachment bytes of the UTC days before yesterday.
+ * and the attachment bytes and dictation seconds of the UTC days before
+ * yesterday.
  */
 export async function sweepRetention(db: SweepDatabase, keyring: Keyring, report: (outcome: SweepOutcome) => void): Promise<void> {
   await db.query(expiredEnrollmentRequests);
@@ -47,6 +49,7 @@ export async function sweepRetention(db: SweepDatabase, keyring: Keyring, report
   await db.query(expiredOrganizationRequests);
   await db.query(expiredUnsentDocuments);
   await db.query(expiredAttachmentUsage);
+  await db.query(expiredDictationUsage);
   while ((await deleteAbandonedConversations(db)) === abandonedConversationBatch) {
     await new Promise((resolve) => setImmediate(resolve));
   }

@@ -12,11 +12,13 @@ export type Transcription =
   | { kind: "withheld"; seconds: number }
   | { kind: "busy"; retryAfterSeconds: number }
   | { kind: "invalidClip" }
-  | { kind: "unavailable" };
+  | { kind: "unavailable" }
+  | { kind: "unbilled" };
 
 const rateLimitedRetrySeconds = 5;
 const maxAnswerBytes = 256 * 1024;
 const unavailable: Transcription = { kind: "unavailable" };
+const unbilled: Transcription = { kind: "unbilled" };
 
 const usageSchema = z.object({ seconds: z.number().nonnegative() });
 
@@ -62,7 +64,7 @@ function refusal(response: Response, text: string, arrivedAt: number): Transcrip
   if (response.status === 429 && code === "busy") {
     const seconds = dictationRetrySeconds(response.headers.get("retry-after"), arrivedAt);
     if (seconds === undefined) {
-      return unavailable;
+      return unbilled;
     }
     return { kind: "busy", retryAfterSeconds: seconds };
   }
@@ -71,6 +73,9 @@ function refusal(response: Response, text: string, arrivedAt: number): Transcrip
   }
   if ([400, 413, 415, 422].includes(response.status) && code !== "invalid_request") {
     return { kind: "invalidClip" };
+  }
+  if (response.status >= 400 && response.status < 500) {
+    return unbilled;
   }
   return unavailable;
 }
@@ -85,19 +90,30 @@ function refusal(response: Response, text: string, arrivedAt: number): Transcrip
  * without the proxy's body; a success whose identity or text is wrong still
  * keeps its billed seconds for the ledger. Busy carries its retry time in
  * whole seconds, and billed seconds over the clip limit withhold the text.
+ * Unbilled means that the clip was not sent, as the caller had already gone
+ * or wisp-proxy was not attested, or that wisp-proxy refused it with a 4xx
+ * answer, which bills nothing;
+ * unavailable means that the provider may have billed it.
  */
 export async function transcribe(proxy: ProxySettings, settings: TranscriptionSettings, clip: { mediaType: ClipMediaType; bytes: Uint8Array<ArrayBuffer> }, signal: AbortSignal, clerkOrganizationID: string | undefined): Promise<Transcription> {
+  if (signal.aborted) {
+    return unbilled;
+  }
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(settings.timeoutMs)]);
   const aborted = untilAborted(deadline);
   aborted.catch(() => undefined);
+  const form = new FormData();
+  form.append("model", settings.modelID);
+  form.append("file", new Blob([clip.bytes], { type: clip.mediaType }), `clip.${clip.mediaType.slice("audio/".length)}`);
+  let sending: Promise<Response>;
   try {
-    const form = new FormData();
-    form.append("model", settings.modelID);
-    form.append("file", new Blob([clip.bytes], { type: clip.mediaType }), `clip.${clip.mediaType.slice("audio/".length)}`);
-    const response = await Promise.race([
-      proxyFetch(proxy, "/v1/audio/transcriptions", { method: "POST", headers: { "x-wisp-proxy-auth": proxy.authorization, ...organizationHeader(clerkOrganizationID) }, body: form, redirect: "manual", signal: deadline }),
-      aborted,
-    ]);
+    sending = proxyFetch(proxy, "/v1/audio/transcriptions", { method: "POST", headers: { "x-wisp-proxy-auth": proxy.authorization, ...organizationHeader(clerkOrganizationID) }, body: form, redirect: "manual", signal: deadline });
+  } catch {
+    return unbilled;
+  }
+  sending.catch(() => undefined);
+  try {
+    const response = await Promise.race([sending, aborted]);
     const arrivedAt = Date.now();
     const text = await Promise.race([bodyText(response), aborted]);
     if (!response.ok) {

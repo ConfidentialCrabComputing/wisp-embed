@@ -188,6 +188,25 @@ describe("dictation in the SDK", () => {
     expect([microphone.stoppedTracks, microphone.closedContexts, client?.dictation.getSnapshot().state]).toEqual([2, 2, "idle"]);
   });
 
+  it("gives a clip past the Assistant's daily allowance its reset, from the body or else from Retry-After", async () => {
+    microphone = installFakeMicrophone({ bytes: webm });
+    const retryAt = "2026-12-22T00:00:00.000Z";
+    const answers = [
+      () => Response.json({ error: "dictationBudgetExhausted", retryAt }, { status: 429, headers: { "retry-after": "60" } }),
+      () => Response.json({ error: "dictationBudgetExhausted" }, { status: 429, headers: { "retry-after": "60" } }),
+      () => Response.json({ error: "dictationBudgetExhausted" }, { status: 429 }),
+      () => Response.json({ error: "dictationExceedsAssistantBudget" }, { status: 409 }),
+    ];
+    serve(true, () => (answers.shift() ?? (() => Response.json({})))());
+    expect((await recordAndStop()).result).toEqual({ kind: "refused", reason: "dictationBudgetExhausted", retryAt });
+    const before = Date.now();
+    const second = (await recordAndStop()).result;
+    expect(second?.kind === "refused" && second.reason).toBe("dictationBudgetExhausted");
+    expect(Date.parse((second?.kind === "refused" && second.retryAt) || "") - before).toBeGreaterThanOrEqual(59_000);
+    expect((await recordAndStop()).result).toStrictEqual({ kind: "refused", reason: "dictationBudgetExhausted" });
+    expect((await recordAndStop()).result).toEqual({ kind: "refused", reason: "dictationExceedsAssistantBudget" });
+  });
+
   it("keeps busy without a retry time when Retry-After is unusable", async () => {
     microphone = installFakeMicrophone({ bytes: webm });
     serve(true, () => Response.json({ error: "busy" }, { status: 503, headers: { "retry-after": "99999999999999999999" } }));

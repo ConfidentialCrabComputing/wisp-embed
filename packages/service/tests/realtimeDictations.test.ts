@@ -9,6 +9,7 @@ import { ownerOf } from "../src/realtimeOwner.js";
 import type { AssistantSwitches, AssistantVersion } from "../src/realtimeOwner.js";
 import type { RealtimeDependencies, RealtimeDictations } from "../src/realtimeDictations.js";
 import { createRealtimeMemory } from "../src/realtimeMemory.js";
+import { createStartLimits } from "../src/realtimeStartLimits.js";
 import { createFakeRealtime } from "./helpers/fakeRealtime.js";
 import type { FakeRealtime } from "./helpers/fakeRealtime.js";
 
@@ -45,13 +46,14 @@ async function setup(openingMs?: number, overrides: Partial<RealtimeDependencies
     corrections: { correct: () => Promise.resolve() },
     memory: (onEvict) => createRealtimeMemory(1024 ** 3, onEvict),
     takeStart: () => undefined,
+    takePublicStart: () => undefined,
     openingMs,
     ...overrides,
   });
   return { fake, registry, trust, holdOpening };
 }
 
-const realtimeOn = { dictation: true, realtimeDictation: true, allowedOrigins: [] };
+const realtimeOn: AssistantSwitches = { dictation: true, realtimeDictation: true, allowedOrigins: [], limits: {} };
 const firstVersion = "2026-01-01T00:00:00.000Z";
 const secondVersion = "2026-01-01T00:00:00.001Z";
 const appOrigin = "https://app.example";
@@ -62,7 +64,7 @@ function version(document: AssistantSwitches = realtimeOn, updatedAt = firstVers
 }
 
 function request(dictationID: string, current: AssistantVersion = version(), assistant: AssistantVersion = version()) {
-  return { scope, dictationID, language: "fr", roomBytes: 4_096, assistant, currentAssistant: () => Promise.resolve<AssistantVersion | undefined>(current), clerkOrganizationID: () => Promise.resolve(undefined) };
+  return { scope, dictationID, language: "fr", roomBytes: 4_096, assistant, currentAssistant: () => Promise.resolve<AssistantVersion | undefined>(current), clerkOrganizationID: () => Promise.resolve(undefined), secondsLeft: () => Promise.resolve({ left: 1, retryAt: "2026-01-02T00:00:00.000Z" }) };
 }
 
 async function accepted(dictations: RealtimeDictations, dictationID: string, assistant: AssistantVersion = version()) {
@@ -297,6 +299,83 @@ describe("the realtime dictations of the process", () => {
     }
   });
 
+  it("refuses a start once the Assistant's daily allowance is spent, with its reset, frees the place and gives the same refusal to a repeated start", async () => {
+    const { registry: dictations, fake } = await setup();
+    const dictationID = randomUUID();
+    const limited = version({ ...realtimeOn, limits: { dictationSecondsPerDay: 60 } });
+    const spent = { ...request(dictationID, limited, limited), secondsLeft: () => Promise.resolve({ left: 0, retryAt: new Date(Date.now() + 90_000).toISOString() }) };
+    const answer = await dictations.start(spent);
+    expect(answer).toMatchObject({ kind: "refused", refusal: "dictationBudgetExhausted", retryAt: expect.any(String) });
+    expect(fake.calls).toHaveLength(0);
+    expect(await dictations.start(spent)).toEqual(answer);
+    expect(dictations.places.take(ownerOf(scope, dictationID).place)).toBe(true);
+  });
+
+  it("stops giving the allowance refusal to a repeated start once the Assistant changed", async () => {
+    const { registry: dictations } = await setup();
+    const limited = version({ ...realtimeOn, limits: { dictationSecondsPerDay: 60 } });
+    const spent = { ...request(randomUUID(), limited, limited), secondsLeft: () => Promise.resolve({ left: 0, retryAt: new Date(Date.now() + 90_000).toISOString() }) };
+    expect(await dictations.start(spent)).toMatchObject({ refusal: "dictationBudgetExhausted" });
+    dictations.assistantChanged("o", "a", version({ ...realtimeOn, limits: { dictationSecondsPerDay: 3_600 } }, secondVersion));
+    expect(await dictations.start(spent)).toEqual({ kind: "refused", refusal: "dictationEnded" });
+  });
+
+  it("answers a repeated start with dictationEnded once the reset of its allowance refusal has passed", async () => {
+    const clock = { at: Date.now() };
+    const { registry: dictations } = await setup(undefined, { now: () => clock.at });
+    const limited = version({ ...realtimeOn, limits: { dictationSecondsPerDay: 60 } });
+    const spent = { ...request(randomUUID(), limited, limited), secondsLeft: () => Promise.resolve({ left: 0, retryAt: new Date(clock.at + 60_000).toISOString() }) };
+    expect(await dictations.start(spent)).toMatchObject({ refusal: "dictationBudgetExhausted" });
+    clock.at += 59_000;
+    expect(await dictations.start(spent)).toMatchObject({ refusal: "dictationBudgetExhausted" });
+    clock.at += 1_000;
+    expect(await dictations.start(spent)).toEqual({ kind: "refused", refusal: "dictationEnded" });
+  });
+
+  it.each<[string, AssistantSwitches, AssistantSwitches | undefined]>([
+    ["it was accepted with", { ...realtimeOn, limits: { dictationSecondsPerDay: 1 } }, undefined],
+    ["it was accepted with, though a Member raised it while live", { ...realtimeOn, limits: { dictationSecondsPerDay: 1 } }, { ...realtimeOn, limits: { dictationSecondsPerDay: 3_600 } }],
+  ])("stops forwarding at the allowance %s, with a limit event, and still gives the final text", async (_label, first, changed) => {
+    const { registry: dictations, fake } = await setup();
+    const dictationID = randomUUID();
+    const acceptanceID = await accepted(dictations, dictationID, version(first));
+    if (changed) {
+      dictations.assistantChanged("o", "a", version(changed, secondVersion));
+    }
+    const call = { owner: ownerOf(scope, dictationID), acceptanceID, origin: undefined };
+    const stream = dictations.live(call);
+    if (typeof stream === "string") {
+      throw new Error(stream);
+    }
+    for (let index = 0; index < 8; index += 1) {
+      stream.chunk(index, new Uint8Array(6400));
+    }
+    await expect.poll(() => dictations.live(call)).toBe("dictationEnded");
+    expect(fake.calls[0]?.bytes).toBe(5 * 6400);
+    const response = dictations.events(call, 0);
+    if (typeof response === "string") {
+      throw new Error(response);
+    }
+    expect(await response.text()).toContain('"type":"limit"');
+  });
+
+  it("keeps forwarding a dictation accepted without an allowance when a Member sets one while it is live", async () => {
+    const { registry: dictations, fake } = await setup();
+    const dictationID = randomUUID();
+    const acceptanceID = await accepted(dictations, dictationID);
+    dictations.assistantChanged("o", "a", version({ ...realtimeOn, limits: { dictationSecondsPerDay: 1 } }, secondVersion));
+    const call = { owner: ownerOf(scope, dictationID), acceptanceID, origin: undefined };
+    const stream = dictations.live(call);
+    if (typeof stream === "string") {
+      throw new Error(stream);
+    }
+    for (let index = 0; index < 8; index += 1) {
+      stream.chunk(index, new Uint8Array(6400));
+    }
+    await expect.poll(() => fake.calls[0]?.bytes).toBe(8 * 6400);
+    expect(typeof dictations.live(call)).toBe("object");
+  });
+
   it("ends an open event stream from an origin the Assistant no longer allows", async () => {
     const { registry: dictations } = await setup();
     const dictationID = randomUUID();
@@ -308,6 +387,18 @@ describe("the realtime dictations of the process", () => {
     const reading = response.text();
     dictations.assistantChanged("o", "a", version({ ...realtimeOn, allowedOrigins: [otherOrigin] }, secondVersion));
     expect(await reading).toBe("");
+  });
+
+  it("ends a live dictation of an Assistant without a backend when its public access is suspended, and only then", async () => {
+    const { registry: dictations } = await setup();
+    const dictationID = randomUUID();
+    const open = { ...realtimeOn, access: "noBackend", publicAccess: true };
+    const acceptanceID = await accepted(dictations, dictationID, version(open));
+    const call = { owner: ownerOf(scope, dictationID), acceptanceID, origin: undefined };
+    dictations.assistantChanged("o", "a", version({ ...open, allowedOrigins: [appOrigin] }, secondVersion));
+    expect(typeof dictations.live(call)).toBe("object");
+    dictations.assistantChanged("o", "a", version({ ...open, publicAccess: false }, new Date(Date.parse(secondVersion) + 1_000).toISOString()));
+    expect(dictations.live(call)).toBe("dictationEnded");
   });
 
   it("drops the kept result of a dictation live when its Assistant is deleted", async () => {
@@ -322,7 +413,103 @@ describe("the realtime dictations of the process", () => {
     const { registry: dictations } = await setup();
     const dictationID = randomUUID();
     const acceptanceID = await finished(dictations, dictationID, version({ ...realtimeOn, allowedOrigins: [appOrigin] }));
-    dictations.assistantChanged("o", "a", version({ dictation: true, realtimeDictation: false, allowedOrigins: [otherOrigin] }, secondVersion));
+    dictations.assistantChanged("o", "a", version({ dictation: true, realtimeDictation: false, allowedOrigins: [otherOrigin], limits: {} }, secondVersion));
     expect(dictations.events({ owner: ownerOf(scope, dictationID), acceptanceID, origin: appOrigin }, 0)).toBe("originNotAllowed");
+  });
+});
+
+describe("the starts of an Assistant without a backend", () => {
+  const publicOn: AssistantSwitches = { ...realtimeOn, access: "noBackend", publicAccess: true, limits: { dictationSecondsPerDay: 600 } };
+
+  function counted(publicWait?: number, sharedWait?: number) {
+    const taken = { public: 0, shared: 0, reads: 0 };
+    const waits = { public: publicWait, shared: sharedWait };
+    const overrides = {
+      takePublicStart: () => {
+        taken.public += 1;
+        return waits.public;
+      },
+      takeStart: () => {
+        taken.shared += 1;
+        return waits.shared;
+      },
+    };
+    return { taken, waits, overrides };
+  }
+
+  function publicRequest(dictationID: string, taken: { reads: number }, left = 1) {
+    const assistant = version(publicOn);
+    return {
+      ...request(dictationID, assistant, assistant),
+      currentAssistant: () => {
+        taken.reads += 1;
+        return Promise.resolve<AssistantVersion | undefined>(assistant);
+      },
+      secondsLeft: () => Promise.resolve({ left, retryAt: new Date(Date.now() + 90_000).toISOString() }),
+    };
+  }
+
+  it("refuses with tooManyStarts from the Assistant's bucket before any database read or shared bucket", async () => {
+    const { taken, overrides } = counted(5);
+    const { registry: dictations } = await setup(undefined, overrides);
+    expect(await dictations.start(publicRequest(randomUUID(), taken))).toEqual({ kind: "refused", refusal: "tooManyStarts", retryAfterSeconds: 5 });
+    expect(taken).toEqual({ public: 1, shared: 0, reads: 0 });
+  });
+
+  it("refuses a spent allowance with its reset and takes nothing from the shared buckets", async () => {
+    const { taken, overrides } = counted();
+    const { registry: dictations } = await setup(undefined, overrides);
+    expect(await dictations.start(publicRequest(randomUUID(), taken, 0))).toMatchObject({ kind: "refused", refusal: "dictationBudgetExhausted", retryAt: expect.any(String) });
+    expect([taken.public, taken.shared]).toEqual([1, 0]);
+  });
+
+  it("takes from the shared buckets once the allowance has room, refuses with their wait, and frees the place", async () => {
+    const { taken, waits, overrides } = counted(undefined, 7);
+    const { registry: dictations } = await setup(undefined, overrides);
+    expect(await dictations.start(publicRequest(randomUUID(), taken))).toEqual({ kind: "refused", refusal: "tooManyStarts", retryAfterSeconds: 7 });
+    expect([taken.public, taken.shared]).toEqual([1, 1]);
+    waits.shared = undefined;
+    expect((await dictations.start(publicRequest(randomUUID(), taken))).kind).toBe("accepted");
+    expect([taken.public, taken.shared]).toEqual([2, 2]);
+  });
+
+  it("charges an unseen DELETE to the Assistant's bucket first, and to the shared buckets only when it has room", async () => {
+    const { taken, waits, overrides } = counted(5);
+    const { registry: dictations } = await setup(undefined, overrides);
+    expect(dictations.end(ownerOf(scope, randomUUID()), true, scope.assistantID)).toEqual({ refusal: "tooManyStarts", retryAfterSeconds: 5 });
+    expect([taken.public, taken.shared]).toEqual([1, 0]);
+    waits.public = undefined;
+    expect(dictations.end(ownerOf(scope, randomUUID()), true, scope.assistantID)).toBeUndefined();
+    expect([taken.public, taken.shared]).toEqual([2, 1]);
+  });
+
+  it("keeps a busy public Assistant from emptying the Organization's bucket, so another Assistant of the Organization still starts", async () => {
+    const limits = createStartLimits({ endUser: { burst: 6, perSecond: 0.1 }, publicAssistant: { burst: 2, perSecond: 0.001 }, organization: { burst: 3, perSecond: 0.001 }, provider: { burst: 100, perSecond: 10 } });
+    const { registry: dictations } = await setup(undefined, { takeStart: limits.take, takePublicStart: limits.takePublic });
+    const reads = { reads: 0 };
+    const visitor = (dictationID: string) => ({ ...publicRequest(dictationID, reads), scope: { ...scope, endUserHash: randomBytes(32) } });
+    expect((await dictations.start(visitor(randomUUID()))).kind).toBe("accepted");
+    expect((await dictations.start(visitor(randomUUID()))).kind).toBe("accepted");
+    expect(await dictations.start(visitor(randomUUID()))).toMatchObject({ kind: "refused", refusal: "tooManyStarts" });
+    const sibling = { ...request(randomUUID()), scope: { ...scope, assistantID: "b", endUserHash: randomBytes(32) } };
+    expect((await dictations.start(sibling)).kind).toBe("accepted");
+  });
+
+  it("answers a repeated PUT with dictationEnded and charges a later DELETE nothing after the shared buckets refused a public start", async () => {
+    const { taken, overrides } = counted(undefined, 7);
+    const { registry: dictations } = await setup(undefined, overrides);
+    const dictationID = randomUUID();
+    expect(await dictations.start(publicRequest(dictationID, taken))).toEqual({ kind: "refused", refusal: "tooManyStarts", retryAfterSeconds: 7 });
+    expect(await dictations.start(publicRequest(dictationID, taken))).toEqual({ kind: "refused", refusal: "dictationEnded" });
+    expect(dictations.end(ownerOf(scope, dictationID), true, scope.assistantID)).toBeUndefined();
+    expect([taken.public, taken.shared]).toEqual([1, 1]);
+  });
+
+  it("leaves an Assistant with a backend on the shared buckets alone", async () => {
+    const { taken, overrides } = counted(5);
+    const { registry: dictations } = await setup(undefined, overrides);
+    expect((await dictations.start(request(randomUUID()))).kind).toBe("accepted");
+    expect(dictations.end(ownerOf(scope, randomUUID()), true)).toBeUndefined();
+    expect([taken.public, taken.shared]).toEqual([0, 2]);
   });
 });

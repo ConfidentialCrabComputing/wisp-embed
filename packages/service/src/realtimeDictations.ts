@@ -3,6 +3,7 @@ import type { RealtimeRefusal } from "@usewisp/embed-protocol/realtimeDictation"
 import type { TranscriptionModel } from "./config.js";
 import type { LedgerConnections } from "./ledgerConnections.js";
 import type { ProxySettings } from "./modelStream.js";
+import { withAllowance } from "./realtimeAllowance.js";
 import { createDictationLedger } from "./realtimeLedger.js";
 import type { LedgerCorrections } from "./realtimeLedger.js";
 import type { RealtimeMemory } from "./realtimeMemory.js";
@@ -21,6 +22,7 @@ export interface RealtimeDependencies {
   corrections: LedgerCorrections;
   memory: (onEvict: (key: string) => void) => RealtimeMemory;
   takeStart: (organizationID: string, place: string) => number | undefined;
+  takePublicStart: (organizationID: string, assistantID: string) => number | undefined;
   now?: () => number;
   openingMs?: number;
 }
@@ -28,9 +30,17 @@ export interface RealtimeDependencies {
 const tickMs = 250;
 const defaultOpeningMs = 40_000;
 const shutdownWaitMs = 10_000;
-const noAccess: RealtimeAccess = { origins: [], assistantUpdatedAt: "" };
+const noAccess: RealtimeAccess = { origins: [], assistantUpdatedAt: "", dictationSecondsPerDay: undefined };
 
 const liveDictationOverheadBytes = 707_232;
+
+function isPublic(assistant: AssistantVersion): boolean {
+  return assistant.document.access === "noBackend";
+}
+
+function accessOf(assistant: AssistantVersion): RealtimeAccess {
+  return { origins: assistant.document.allowedOrigins, assistantUpdatedAt: assistant.updatedAt, dictationSecondsPerDay: assistant.document.limits.dictationSecondsPerDay };
+}
 
 /*
  * The memory one live dictation counts against the realtime share: its room
@@ -59,7 +69,11 @@ export function liveDictationBytes(roomBytes: number): number {
  * read to itself only, so a change that raced the start reaches it. A start
  * that took from the start limits and then ends without an acceptance, for
  * want of memory or because its opening failed, leaves a mark, so a repeated
- * PUT or the SDK's DELETE for that ID takes nothing more.
+ * PUT or the SDK's DELETE for that ID takes nothing more. On an Assistant
+ * without a backend, a start or an unseen DELETE takes from the Assistant's
+ * own bucket before anything else, and a start reads the daily allowance
+ * before it takes from the shared buckets, so a spent allowance or a busy
+ * Assistant costs the Organization and the provider nothing.
  */
 export function createRealtimeDictations(dependencies: RealtimeDependencies) {
   const now = dependencies.now ?? Date.now;
@@ -80,8 +94,8 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
 
   const ended = (owner: RealtimeOwner, acceptanceID: string, stream: RealtimeStream, end: StreamEnd, close: (forwardedMs: number) => Promise<void>) => {
     const { key, place } = owner;
-    const { origins, assistantUpdatedAt } = entries.get(key) ?? noAccess;
-    const access: RealtimeAccess = { origins, assistantUpdatedAt };
+    const { origins, assistantUpdatedAt, dictationSecondsPerDay } = entries.get(key) ?? noAccess;
+    const access: RealtimeAccess = { origins, assistantUpdatedAt, dictationSecondsPerDay };
     places.release(place);
     const closing = close(end.forwardedMs).finally(() => ledgerClosings.delete(closing));
     ledgerClosings.add(closing);
@@ -98,13 +112,17 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     return entry?.state === "opening" && entry.acceptanceID === acceptanceID;
   };
 
-  const giveUp = (owner: RealtimeOwner, acceptanceID: string): StartAnswer => {
+  const giveUp = (owner: RealtimeOwner, acceptanceID: string, answer: StartAnswer = { kind: "refused", refusal: "dictationUnavailable" }): StartAnswer => {
     if (isOwnOpening(owner, acceptanceID)) {
       places.release(owner.place);
       memory.release(owner.key);
       markEnded(owner.key, owner.place, acceptanceID, undefined, noAccess);
+      const ended = entries.get(owner.key);
+      if (ended?.state === "ended" && answer.kind === "refused" && answer.retryAt !== undefined) {
+        ended.refusal = answer;
+      }
     }
-    return { kind: "refused", refusal: "dictationUnavailable" };
+    return answer;
   };
 
   const stoppedOpening = (owner: RealtimeOwner, acceptanceID: string): StartAnswer => {
@@ -114,13 +132,26 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     return { kind: "refused", refusal: "dictationEnded" };
   };
 
-  const open = async (owner: RealtimeOwner, request: RealtimeStartRequest, acceptanceID: string, abort: AbortController): Promise<StartAnswer> => {
+  const open = async (owner: RealtimeOwner, request: RealtimeStartRequest, acceptanceID: string, abort: AbortController, sharedTaken: boolean): Promise<StartAnswer> => {
     const started: { stream?: RealtimeStream } = {};
     let clerkOrganizationID: string | undefined;
     try {
       const current = await request.currentAssistant();
       if (isOwnOpening(owner, acceptanceID)) {
         applyAssistant(owner.key, owner.organizationID, current);
+      }
+      const limit = entries.get(owner.key)?.dictationSecondsPerDay;
+      if (limit !== undefined && isOwnOpening(owner, acceptanceID)) {
+        const budget = await request.secondsLeft(limit);
+        if (budget.left <= 0) {
+          return giveUp(owner, acceptanceID, { kind: "refused", refusal: "dictationBudgetExhausted", retryAt: budget.retryAt });
+        }
+      }
+      if (!sharedTaken && isOwnOpening(owner, acceptanceID)) {
+        const retryAfterSeconds = dependencies.takeStart(owner.organizationID, owner.place);
+        if (retryAfterSeconds !== undefined) {
+          return giveUp(owner, acceptanceID, { kind: "refused", refusal: "tooManyStarts", retryAfterSeconds });
+        }
       }
       clerkOrganizationID = await request.clerkOrganizationID();
     } catch {
@@ -148,7 +179,8 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     if (opening.kind !== "accepted" || !dependencies.proxy.liveStreamTrusted()) {
       return giveUp(owner, acceptanceID);
     }
-    const ledger = createDictationLedger(dependencies.ledger, dependencies.corrections, { scope: request.scope, modelID: dependencies.model.modelID, dictationKey: owner.key, acceptanceID });
+    const inner = createDictationLedger(dependencies.ledger, dependencies.corrections, { scope: request.scope, modelID: dependencies.model.modelID, dictationKey: owner.key, acceptanceID });
+    const ledger = withAllowance(inner, { connections: dependencies.ledger, scope: request.scope, acceptanceID, limit: entries.get(owner.key)?.dictationSecondsPerDay });
     const stream = startRealtimeStream({
       upstream: opening.upstream,
       ledger,
@@ -159,8 +191,8 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       onEnd: (end) => started.stream && ended(owner, acceptanceID, started.stream, end, ledger.close),
     });
     started.stream = stream;
-    const { origins, assistantUpdatedAt } = entries.get(owner.key) ?? { origins: request.assistant.document.allowedOrigins, assistantUpdatedAt: request.assistant.updatedAt };
-    entries.set(owner.key, { state: "live", acceptanceID, place: owner.place, stream, origins, assistantUpdatedAt });
+    const { origins, assistantUpdatedAt, dictationSecondsPerDay } = entries.get(owner.key) ?? accessOf(request.assistant);
+    entries.set(owner.key, { state: "live", acceptanceID, place: owner.place, stream, origins, assistantUpdatedAt, dictationSecondsPerDay });
     return { kind: "accepted", acceptanceID };
   };
 
@@ -174,6 +206,9 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       return Promise.resolve({ kind: "accepted", acceptanceID: entry.acceptanceID });
     }
     if (entry?.state === "ended") {
+      if (entry.refusal?.retryAt !== undefined && Date.parse(entry.refusal.retryAt) > now()) {
+        return Promise.resolve(entry.refusal);
+      }
       return Promise.resolve({ kind: "refused", refusal: "dictationEnded" });
     }
     if (closed) {
@@ -182,7 +217,13 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     if (places.has(owner.place)) {
       return Promise.resolve({ kind: "refused", refusal: "dictationInProgress" });
     }
-    const retryAfterSeconds = dependencies.takeStart(owner.organizationID, owner.place);
+    const sharedFirst = !isPublic(request.assistant);
+    let retryAfterSeconds: number | undefined;
+    if (sharedFirst) {
+      retryAfterSeconds = dependencies.takeStart(owner.organizationID, owner.place);
+    } else {
+      retryAfterSeconds = dependencies.takePublicStart(owner.organizationID, request.scope.assistantID);
+    }
     if (retryAfterSeconds !== undefined) {
       return Promise.resolve({ kind: "refused", refusal: "tooManyStarts", retryAfterSeconds });
     }
@@ -193,15 +234,18 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     places.take(owner.place);
     const acceptanceID = randomUUID();
     const abort = new AbortController();
-    const answer = open(owner, request, acceptanceID, abort).catch(() => giveUp(owner, acceptanceID));
-    entries.set(owner.key, { state: "opening", acceptanceID, place: owner.place, abort, answer, origins: request.assistant.document.allowedOrigins, assistantUpdatedAt: request.assistant.updatedAt });
+    const answer = open(owner, request, acceptanceID, abort, sharedFirst).catch(() => giveUp(owner, acceptanceID));
+    entries.set(owner.key, { state: "opening", acceptanceID, place: owner.place, abort, answer, ...accessOf(request.assistant) });
     return answer;
   };
 
-  const end = (owner: RealtimeOwner, chargeUnseen: boolean): { refusal: RealtimeRefusal; retryAfterSeconds: number } | undefined => {
+  const end = (owner: RealtimeOwner, chargeUnseen: boolean, publicAssistantID?: string): { refusal: RealtimeRefusal; retryAfterSeconds: number } | undefined => {
     const entry = entries.get(owner.key);
     let retryAfterSeconds: number | undefined;
-    if (!entry && chargeUnseen) {
+    if (!entry && chargeUnseen && publicAssistantID !== undefined) {
+      retryAfterSeconds = dependencies.takePublicStart(owner.organizationID, publicAssistantID);
+    }
+    if (!entry && chargeUnseen && retryAfterSeconds === undefined) {
       retryAfterSeconds = dependencies.takeStart(owner.organizationID, owner.place);
     }
     if (retryAfterSeconds !== undefined) {
@@ -251,9 +295,14 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       }
       entry.origins = assistant.document.allowedOrigins;
       entry.assistantUpdatedAt = assistant.updatedAt;
+      entry.dictationSecondsPerDay = assistant.document.limits.dictationSecondsPerDay;
+      if (entry.state === "ended") {
+        entry.refusal = undefined;
+      }
       eventsOf(entry)?.closeOutside(entry.origins);
     }
-    if (assistant?.document.dictation && assistant.document.realtimeDictation) {
+    const suspended = assistant?.document.access === "noBackend" && assistant.document.publicAccess !== true;
+    if (assistant?.document.dictation && assistant.document.realtimeDictation && !suspended) {
       return;
     }
     if (entry.state === "live") {

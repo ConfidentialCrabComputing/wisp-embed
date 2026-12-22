@@ -142,8 +142,8 @@ export function WalletPanel({ assistantID, wallet }: { assistantID: string; wall
 | `browserKeyStore` when the client uses no Browser Key (`getSessionToken` without `browserKey`) | Nothing. The store is not used |
 | `fetch` or `verification` | Replaces the client. The open Conversation stays open, but a streaming reply and a dictation stop |
 | `serviceURL` or `assistantID` when the client uses no Browser Key, or a `serviceURL` with the same origin | Replaces the client, as above |
-| With a Browser Key: `browserKeyScope`, `browserKeyStore`, the origin of `serviceURL`, or `assistantID` | Another End User. The provider mounts its children again with a new client, and the view starts empty. The Turn, the upload, the dictation and the Client Tool results of the previous client end with it |
-| Adding or removing `getSessionToken` or `browserKey` | Another End User, as above |
+| With a Browser Key: `browserKeyScope`, `browserKeyStore`, the origin of `serviceURL`, or `assistantID` | Another history: another End User without a backend, or the same End User with another Browser Key in `browserKey` mode, whose usage and limits stay shared across keys. The provider mounts its children again with a new client, and the view starts empty. The Turn, the upload, the dictation and the Client Tool results of the previous client end with it |
+| Adding or removing `getSessionToken` or `browserKey` | Another history, as above |
 | `key` | Another End User, as above. Use it when the signed-in End User changes |
 
 An inline `fetch` arrow is a new function at each render, so it replaces the client at each render. An inline `createMemoryKeyStore()` is a new store at each render, so with a Browser Key it mounts the children again at each render.

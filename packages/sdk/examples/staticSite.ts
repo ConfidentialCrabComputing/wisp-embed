@@ -20,10 +20,10 @@ export async function ask(conversation: Conversation, text: string): Promise<str
     return outcome.text;
   }
   if (outcome.status === "limit" && (outcome.scope === "organizationMonth" || outcome.scope.startsWith("assistant"))) {
-    return `The shared budget is used up for every visitor. Ask again after ${outcome.retryAt}.`;
+    return `The shared budget is used up for every visitor. Ask again after ${new Date(outcome.retryAt).toLocaleString()}.`;
   }
   if (outcome.status === "limit") {
-    return `You reached a limit. Ask again after ${outcome.retryAt}.`;
+    return `You reached a limit. Ask again after ${new Date(outcome.retryAt).toLocaleString()}.`;
   }
   return `The message failed: ${outcome.code ?? outcome.reason}.`;
 }

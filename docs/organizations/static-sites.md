@@ -76,10 +76,10 @@ export async function ask(conversation: Conversation, text: string): Promise<str
     return outcome.text;
   }
   if (outcome.status === "limit" && (outcome.scope === "organizationMonth" || outcome.scope.startsWith("assistant"))) {
-    return `The shared budget is used up for every visitor. Ask again after ${outcome.retryAt}.`;
+    return `The shared budget is used up for every visitor. Ask again after ${new Date(outcome.retryAt).toLocaleString()}.`;
   }
   if (outcome.status === "limit") {
-    return `You reached a limit. Ask again after ${outcome.retryAt}.`;
+    return `You reached a limit. Ask again after ${new Date(outcome.retryAt).toLocaleString()}.`;
   }
   return `The message failed: ${outcome.code ?? outcome.reason}.`;
 }
@@ -119,6 +119,7 @@ export function StaticSitePanel(props: { wallet: ConnectedWallet | undefined }) 
 ```
 
 - **The mode follows `getSessionToken`.** A client created without it is in this mode, and so is a provider rendered without it, even for one render. On a site with a backend, render no provider until the token source is ready: the service refuses the public mint of an Assistant with a backend with 409 `sessionTokenRequired`.
+- **Find the history again.** After a reload, list the Conversations of the key with `listConversations()` and open one with `startSession({ conversationID })`, as `ConversationPanel` does with the latest one.
 - **Minting.** The client mints its Session Token through the public route when a request needs one, and renews it before it expires. A refused mint is the outcome of the request that needed it: 403 `publicAccessOff`, `originNotAllowed` or `organizationPendingApproval`, or 429 `sessionTokensBusy` with `retryAt`.
 - **Supported versions.** The Browser Key modes need `@usewisp/embed-protocol`, `@usewisp/embed-sdk`, `@usewisp/embed-react` and `@usewisp/embed-server` 0.5.0 or later. An older SDK on a `browserKey` Assistant gets 401 `browserKeyRequired`.
 
@@ -169,7 +170,7 @@ The per-End-User limits still apply to each Browser Key. But a visitor who makes
 | 409 `dictationExceedsAssistantBudget` | One clip is longer than the whole `dictationSecondsPerDay` | Never |
 | 429 `sessionTokensBusy` | The public route minted too many Session Tokens | `retryAt`, from `Retry-After`. The client mints again only after it |
 
-A Turn limit is the `{ status: "limit", scope, retryAt }` outcome of the send: keep Send off until `retryAt`. The other refusals are failed outcomes with `httpStatus`, `code` and, when the service gives one, `retryAt`. Each 429 also carries `Retry-After`. An attachment refusal is not a Turn limit: keep Send on, and tell the End User to send the text without the attachment.
+A Turn limit is the `{ status: "limit", scope, retryAt }` outcome of the send: keep Send off until `retryAt`. The other refusals of a send or an upload are failed outcomes with `httpStatus`, `code` and, when the service gives one, `retryAt`. The two dictation refusals come back in the dictation `result` instead, as `{ kind: "refused", reason, retryAt }`: see [Daily allowance](dictation.md#daily-allowance). Each 429 also carries `Retry-After`. An attachment refusal is not a Turn limit: keep Send on, and tell the End User to send the text without the attachment.
 
 **Account for uploads and dictation.** The attachment budget counts the bytes of each document upload that the service reads, and the images of each admitted message. After `documentNotFound`, the SDK uploads every document of the message again, and the service charges them again. The dictation allowance counts the whole seconds of audio that clips and realtime dictations transcribe. One Browser Key can take the whole day's allowance: dictation is then refused for every visitor until UTC midnight.
 

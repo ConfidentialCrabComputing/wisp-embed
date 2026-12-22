@@ -36,7 +36,7 @@ function isSharedLimit(scope: string | undefined): boolean {
 }
 
 function ConversationPanel() {
-  const { status, messages, reply, isReplying, retryAt, limitScope, startSession, sendUserMessage, getID } = useConversation();
+  const { status, messages, reply, isReplying, retryAt, limitScope, startSession, sendUserMessage, getID, listConversations } = useConversation();
   const [draft, setDraft] = useState("");
   const [clock, setClock] = useState(0);
 
@@ -49,6 +49,17 @@ function ConversationPanel() {
     return () => clearTimeout(timer);
   }, [retryAt, clock]);
 
+  useEffect(() => {
+    void listConversations()
+      .then((page) => {
+        const latest = page.conversations[0];
+        if (latest && !getID()) {
+          startSession({ conversationID: latest.conversationID });
+        }
+      })
+      .catch(() => undefined);
+  }, [listConversations, getID, startSession]);
+
   const send = async (event: FormEvent) => {
     event.preventDefault();
     if (!getID()) {
@@ -56,8 +67,12 @@ function ConversationPanel() {
     }
     const text = draft;
     setDraft("");
-    const outcome = await sendUserMessage(text);
-    if (outcome.status === "failed" || outcome.status === "limit") {
+    try {
+      const outcome = await sendUserMessage(text);
+      if (outcome.status === "failed" || outcome.status === "limit") {
+        setDraft((current) => current || text);
+      }
+    } catch {
       setDraft((current) => current || text);
     }
   };

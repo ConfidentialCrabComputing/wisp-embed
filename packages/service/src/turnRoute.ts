@@ -15,6 +15,7 @@ import { conversationExists } from "./conversations.js";
 import type { StoredEntry } from "./conversations.js";
 import type { UsageScope } from "./usageLedger.js";
 import { parseUUID } from "./fieldSchemas.js";
+import { attachmentBudgetExhausted, retryAfterSeconds } from "./attachmentUsage.js";
 import type { Environment, Http } from "./http.js";
 import { base64Length, checkedImages } from "./imageCheck.js";
 import type { CheckedImage } from "./imageCheck.js";
@@ -187,7 +188,7 @@ function leaseAfterLeaving(runningTurns: RunningTurns, key: string, note: Runnin
   setTimeout(check, disconnectGraceMs).unref();
 }
 
-const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"], forbidden: [409, "turnCancelled"], exceedsAssistantBudget: [409, "turnExceedsAssistantBudget"] } as const;
+const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"], forbidden: [409, "turnCancelled"], exceedsAssistantBudget: [409, "turnExceedsAssistantBudget"], attachmentExceedsAssistantBudget: [409, "attachmentExceedsAssistantBudget"] } as const;
 
 type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance, { state: "accepted" }> & { note: RunningNote }) | { state: "forbidden" };
 
@@ -265,6 +266,10 @@ export function registerTurnRoute(
     if ("issues" in checked) {
       return http.invalid(context, checked.issues);
     }
+    const imageBytes = checked.images.reduce((total, image) => total + image.bytes.length, 0);
+    if (document.limits.attachmentBytesPerDay !== undefined && imageBytes > document.limits.attachmentBytesPerDay) {
+      return http.fail(context, 409, "attachmentExceedsAssistantBudget");
+    }
     const documentCount = request.message?.documents?.length ?? 0;
     if (documentCount > document.limits.documentsPerMessage) {
       return http.invalid(context, [{ path: "message.documents", message: `A message carries at most ${document.limits.documentsPerMessage} documents` }]);
@@ -301,6 +306,10 @@ export function registerTurnRoute(
     const accepted = await admit(runningTurns, pool, scope, conversationID, turnInput(request, checked.images), settings);
     if (accepted.state === "limit") {
       return sseResponse(async (send) => send({ kind: "turn.limit", scope: accepted.scope, retryAt: accepted.retryAt }));
+    }
+    if (accepted.state === "attachmentBudgetExhausted") {
+      context.header("retry-after", retryAfterSeconds(accepted.retryAt));
+      return http.reply(context, 429, { error: attachmentBudgetExhausted, retryAt: accepted.retryAt });
     }
     if (accepted.state === "cancelled") {
       const { turnID } = accepted;

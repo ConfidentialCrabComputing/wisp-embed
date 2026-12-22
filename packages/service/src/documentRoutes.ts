@@ -10,10 +10,12 @@ import {
 import type { DocumentKind } from "@usewisp/embed-protocol/documentKind";
 import type { Hono, MiddlewareHandler } from "hono";
 import type pg from "pg";
+import type { AssistantLimits } from "./assistantDocument.js";
+import { attachmentBudgetExhausted, attachmentExceedsAssistantBudget, chargeAttachments, retryAfterSeconds } from "./attachmentUsage.js";
 import { requireSessionToken } from "./browserAccess.js";
 import type { DocumentReader } from "./documentChild.js";
-import { ReadingQueueFull, TooManyReadsOfEndUser } from "./documentQueue.js";
-import type { ReadingQueue } from "./documentQueue.js";
+import { ReadingQueueFull, TooManyReadsOfAssistant, TooManyReadsOfEndUser } from "./documentQueue.js";
+import type { AssistantReads, ReadingQueue } from "./documentQueue.js";
 import { readPlainText } from "./documentPlainText.js";
 import type { ReadDocument } from "./documentRead.js";
 import { completeDocument, deleteUnsentDocument, dropReservation, endUserKey, reserveDocument } from "./documentStore.js";
@@ -40,6 +42,28 @@ const reservationRefusals = {
   documentProcessing: 409,
   tooManyUnsentDocuments: 409,
 } as const;
+
+const assistantReadsRetrySeconds = 5;
+
+class AttachmentBudgetRefused extends Error {
+  constructor(readonly retryAt: string | undefined) {
+    super("The Assistant's daily attachment budget refuses this document");
+    this.name = "AttachmentBudgetRefused";
+  }
+}
+
+async function chargeUpload(pool: pg.Pool, documentContext: DocumentContext, byteLength: number, limit: number | undefined): Promise<void> {
+  if (limit === undefined) {
+    return;
+  }
+  const outcome = await chargeAttachments(pool, { organizationID: documentContext.organizationID, assistantID: documentContext.assistantID, bytes: byteLength, limit });
+  if (outcome.state === "exhausted") {
+    throw new AttachmentBudgetRefused(outcome.retryAt);
+  }
+  if (outcome.state === "exceedsBudget") {
+    throw new AttachmentBudgetRefused(undefined);
+  }
+}
 
 function nameOf(context: AppContext): string | undefined {
   const encoded = context.req.header(documentNameHeader) ?? "";
@@ -88,21 +112,33 @@ function recordOf(
 /*
  * Reads a text file in the service process, since decoding UTF-8 runs no
  * parser to isolate, and any other file in a child process once the reading
- * queue gives it a reader. Logs the time the read waited in the queue and the
- * time it took, never the file's name.
+ * queue gives it a reader, within the Assistant's cap on concurrent reads.
+ * The file's bytes are charged to the Assistant's daily attachment budget
+ * just before the read, so a read the queue refuses charges nothing, and a
+ * refused charge reads nothing. Logs the time the read waited in the queue
+ * and the time it took, never the file's name.
  */
-async function readLogged(dependencies: DocumentDependencies, documentContext: DocumentContext, name: string, bytes: Uint8Array, kind: DocumentKind): Promise<ReadDocument> {
+async function readLogged(dependencies: DocumentDependencies, documentContext: DocumentContext, limits: AssistantLimits, name: string, bytes: Uint8Array, kind: DocumentKind): Promise<ReadDocument> {
   const queued = performance.now();
+  const charge = () => chargeUpload(dependencies.pool, documentContext, bytes.length, limits.attachmentBytesPerDay);
   if (kind.kind === "text") {
+    await charge();
     const read = readPlainText(bytes);
     dependencies.log({ route: "documentRead", reader: "service", waitMs: 0, durationMs: Math.round(performance.now() - queued) });
     return read;
   }
+  const assistantReads: AssistantReads = { assistantID: documentContext.assistantID, limit: limits.concurrentDocumentReads };
   let started = queued;
-  const read = await dependencies.readingQueue.run(documentContext.organizationID, endUserKey(documentContext), () => {
-    started = performance.now();
-    return dependencies.readDocument(name, bytes, mediaTypeOf(kind));
-  });
+  const read = await dependencies.readingQueue.run(
+    documentContext.organizationID,
+    endUserKey(documentContext),
+    async () => {
+      started = performance.now();
+      await charge();
+      return dependencies.readDocument(name, bytes, mediaTypeOf(kind));
+    },
+    assistantReads,
+  );
   dependencies.log({ route: "documentRead", reader: "child", waitMs: Math.round(started - queued), durationMs: Math.round(performance.now() - started) });
   return read;
 }
@@ -168,6 +204,10 @@ export function registerDocumentRoutes(
       if (typeof kind === "string") {
         return http.fail(context, 415, kind);
       }
+      const { attachmentBytesPerDay } = context.get("admission").assistant.document.limits;
+      if (attachmentBytesPerDay !== undefined && bytes.length > attachmentBytesPerDay) {
+        return http.fail(context, 409, attachmentExceedsAssistantBudget);
+      }
       const documentContext = {
         ...context.get("admission").scope,
         conversationID,
@@ -187,7 +227,7 @@ export function registerDocumentRoutes(
       const { conversationKey } = reservation;
       let completed = false;
       try {
-        const read = await readLogged(dependencies, documentContext, name, bytes, kind);
+        const read = await readLogged(dependencies, documentContext, context.get("admission").assistant.document.limits, name, bytes, kind);
         if (read.kind === "refused") {
           return http.fail(context, 415, read.reason);
         }
@@ -198,6 +238,18 @@ export function registerDocumentRoutes(
         }
         return http.reply(context, 201, record.description);
       } catch (error) {
+        if (error instanceof AttachmentBudgetRefused) {
+          const { retryAt } = error;
+          if (retryAt === undefined) {
+            return http.fail(context, 409, attachmentExceedsAssistantBudget);
+          }
+          context.header("retry-after", retryAfterSeconds(retryAt));
+          return http.reply(context, 429, { error: attachmentBudgetExhausted, retryAt });
+        }
+        if (error instanceof TooManyReadsOfAssistant) {
+          context.header("retry-after", String(assistantReadsRetrySeconds));
+          return http.fail(context, 429, "assistantDocumentReaderBusy");
+        }
         if (error instanceof TooManyReadsOfEndUser) {
           return http.fail(context, 429, "documentReaderBusy");
         }

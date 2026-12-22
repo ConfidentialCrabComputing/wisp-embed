@@ -14,7 +14,7 @@ export const exceedsAssistantBudget = "exceedsAssistantBudget";
 
 export type AdmissionRefusal = LimitHit | typeof exceedsAssistantBudget;
 
-export type TurnLimits = Pick<AssistantLimits, "tokensPerEndUserPerDay" | "concurrentTurnsPerEndUser" | "tokensPerDay" | "tokensPerMonth" | "concurrentTurns">;
+export type TurnLimits = Pick<AssistantLimits, "tokensPerEndUserPerDay" | "concurrentTurnsPerEndUser" | "tokensPerDay" | "tokensPerMonth" | "concurrentTurns" | "attachmentBytesPerDay">;
 
 /*
  * Says when the holds on the Assistant free at least the tokens asked: the

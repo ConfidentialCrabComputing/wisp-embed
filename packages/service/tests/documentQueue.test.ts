@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createReadingQueue, readingConcurrencyOf, ReadingQueueFull, TooManyReadsOfEndUser } from "../src/documentQueue.js";
+import { createReadingQueue, readingConcurrencyOf, ReadingQueueFull, TooManyReadsOfAssistant, TooManyReadsOfEndUser } from "../src/documentQueue.js";
 
 function gate(): { open: () => void; wait: Promise<void> } {
   const opener: { open?: () => void } = {};
@@ -109,6 +109,32 @@ describe("the document reading queue", () => {
     blocker.open();
     await Promise.all(reads);
     await expect(other).resolves.toBe("read");
+  });
+
+  it("refuses a read past an Assistant's limit, running or waiting, from any End User, and frees its place when a read ends", async () => {
+    const queue = createReadingQueue(1, 16, 2, 6);
+    const publicAssistant = { assistantID: "public", limit: 2 };
+    const blockers = [gate(), gate()];
+    const reads = blockers.map((blocker, index) => queue.run("acme", `key${index}`, () => blocker.wait, publicAssistant));
+    await expect(queue.run("acme", "key2", async () => undefined, publicAssistant)).rejects.toBeInstanceOf(TooManyReadsOfAssistant);
+    const otherAssistant = queue.run("acme", "key2", async () => "read", { assistantID: "other", limit: 2 });
+    const withoutLimit = queue.run("acme", "key3", async () => "read");
+    blockers[0]?.open();
+    await reads[0];
+    const next = queue.run("acme", "key4", async () => "read", publicAssistant);
+    blockers[1]?.open();
+    await reads[1];
+    await expect(Promise.all([otherAssistant, withoutLimit, next])).resolves.toEqual(["read", "read", "read"]);
+  });
+
+  it("counts an Assistant's reads started before it had a limit", async () => {
+    const queue = createReadingQueue(2, 16, 2, 6);
+    const blocker = gate();
+    const before = queue.run("acme", "key0", () => blocker.wait, { assistantID: "public", limit: undefined });
+    await expect(queue.run("acme", "key1", async () => undefined, { assistantID: "public", limit: 1 })).rejects.toBeInstanceOf(TooManyReadsOfAssistant);
+    blocker.open();
+    await before;
+    await expect(queue.run("acme", "key1", async () => "read", { assistantID: "public", limit: 1 })).resolves.toBe("read");
   });
 });
 

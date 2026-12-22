@@ -15,8 +15,20 @@ export class TooManyReadsOfEndUser extends Error {
   }
 }
 
+export class TooManyReadsOfAssistant extends Error {
+  constructor() {
+    super("The Assistant already has as many documents read as allowed");
+    this.name = "TooManyReadsOfAssistant";
+  }
+}
+
+export interface AssistantReads {
+  assistantID: string;
+  limit: number | undefined;
+}
+
 export interface ReadingQueue {
-  run: <T>(organizationID: string, endUser: string, task: () => Promise<T>) => Promise<T>;
+  run: <T>(organizationID: string, endUser: string, task: () => Promise<T>, assistant?: AssistantReads) => Promise<T>;
 }
 
 export const minReadingConcurrency = 2;
@@ -57,6 +69,10 @@ export function machineReadingConcurrency(): number {
  * deleting a document or its Conversation during a read frees no place. An
  * Organization has at most six reads running or waiting, counted the same way,
  * so the End Users of one Organization cannot take every place from the others.
+ * The reads of an Assistant are counted the same way, with or without a
+ * limit, so a limit set while reads run counts them. An Assistant given a
+ * limit has at most that many reads running or waiting, so many Browser Keys
+ * of a public Assistant cannot take every place of its Organization.
  * ponytail: a fixed share per Organization; switch to round-robin across
  * Organizations if it proves too coarse.
  */
@@ -64,6 +80,7 @@ export function createReadingQueue(concurrency = minReadingConcurrency, maxWaiti
   const runningOf = new Set<string>();
   const readsOf = new Map<string, number>();
   const readsOfOrganization = new Map<string, number>();
+  const readsOfAssistant = new Map<string, number>();
   const leave = (counts: Map<string, number>, key: string) => {
     const left = (counts.get(key) ?? 1) - 1;
     if (left === 0) {
@@ -87,10 +104,13 @@ export function createReadingQueue(concurrency = minReadingConcurrency, maxWaiti
     }
   };
   return {
-    run: async (organizationID, endUser, task) => {
+    run: async (organizationID, endUser, task, assistant) => {
       const reads = readsOf.get(endUser) ?? 0;
       if (reads >= perEndUser) {
         throw new TooManyReadsOfEndUser();
+      }
+      if (assistant?.limit !== undefined && (readsOfAssistant.get(assistant.assistantID) ?? 0) >= assistant.limit) {
+        throw new TooManyReadsOfAssistant();
       }
       const organizationReads = readsOfOrganization.get(organizationID) ?? 0;
       const startsNow = canStart(endUser);
@@ -99,6 +119,9 @@ export function createReadingQueue(concurrency = minReadingConcurrency, maxWaiti
       }
       readsOf.set(endUser, reads + 1);
       readsOfOrganization.set(organizationID, organizationReads + 1);
+      if (assistant) {
+        readsOfAssistant.set(assistant.assistantID, (readsOfAssistant.get(assistant.assistantID) ?? 0) + 1);
+      }
       try {
         if (startsNow) {
           runningOf.add(endUser);
@@ -113,6 +136,9 @@ export function createReadingQueue(concurrency = minReadingConcurrency, maxWaiti
       } finally {
         leave(readsOf, endUser);
         leave(readsOfOrganization, organizationID);
+        if (assistant) {
+          leave(readsOfAssistant, assistant.assistantID);
+        }
       }
     },
   };

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ToolResult } from "@usewisp/embed-protocol/turn";
 import type pg from "pg";
+import { chargeAttachments } from "./attachmentUsage.js";
 import { appendImages, imagesOf } from "./conversationImages.js";
 import { documentsOf, markSent, readyDocuments } from "./documentStore.js";
 import type { StoredDocumentRecord } from "./documentStore.js";
@@ -48,7 +49,7 @@ export interface TurnSettings {
   prepare: (snapshot: ConversationSnapshot) => PreparedRequest;
 }
 
-export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "notFound" | "busy" | "documentNotFound" | typeof exceedsAssistantBudget | Refusal };
+export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "attachmentBudgetExhausted"; retryAt: string } | { state: "notFound" | "busy" | "documentNotFound" | "attachmentExceedsAssistantBudget" | typeof exceedsAssistantBudget | Refusal };
 
 export type Settlement = "stored" | "deleted";
 export const settleAttempts = 3;
@@ -134,6 +135,8 @@ async function lockOrInsert(client: Queryable, scope: ConversationScope, convers
  * shown). Only then does it check the limits, so the Organization waits for
  * no image or request: a message over a limit is rolled back, results over a
  * limit stay stored, stamping the last message time, without a model call.
+ * A message's images are charged to the Assistant's daily attachment budget
+ * once the other limits pass, and a refused charge rolls the message back.
  * An admitted Turn stamps the last message time, titles an untitled
  * Conversation with a message's provisional title and holds the tokens its
  * request may use. A creating message Turn inserts a missing Conversation
@@ -216,10 +219,35 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
     await stampLastMessage(client, scope, conversationID);
     return refusalOf(hit);
   }
+  await chargeImages(client, scope, input, settings.limits.attachmentBytesPerDay);
   await stampAccepted(client, scope, conversationID, title);
   await placeHold(client, scope, turnID, prepared.holdTokens, settings.holdSeconds);
   settings.admit(turnID);
   return { state: "accepted", prepared, conversationKey: locked.conversationKey, ...snapshot };
+}
+
+/*
+ * Charges a message's images to the Assistant's daily attachment budget,
+ * inside the admission transaction, so a Turn that a limit refuses later
+ * charges nothing. A message without images, or an Assistant without the
+ * budget, charges nothing and is never refused by it. Images larger than the
+ * whole budget can never fit, and are refused as such.
+ */
+async function chargeImages(client: Queryable, scope: UsageScope, input: TurnInput, limit: number | undefined): Promise<void> {
+  if (limit === undefined || input.kind !== "message") {
+    return;
+  }
+  const bytes = input.images.reduce((total, image) => total + image.bytes.length, 0);
+  if (bytes === 0) {
+    return;
+  }
+  const outcome = await chargeAttachments(client, { organizationID: scope.organizationID, assistantID: scope.assistantID, bytes, limit });
+  if (outcome.state === "exhausted") {
+    throw new Refused({ state: "attachmentBudgetExhausted", retryAt: outcome.retryAt });
+  }
+  if (outcome.state === "exceedsBudget") {
+    throw new Refused({ state: "attachmentExceedsAssistantBudget" });
+  }
 }
 
 function settledBefore(entries: StoredEntry[], turnID: string): boolean {

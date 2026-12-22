@@ -89,6 +89,7 @@ describe("the database schema", () => {
       "api_keys",
       "approved_members",
       "assistants",
+      "attachment_usage",
       "contextual_updates",
       "conversation_documents",
       "conversation_entries",

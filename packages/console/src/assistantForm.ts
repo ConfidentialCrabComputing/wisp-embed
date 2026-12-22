@@ -22,6 +22,8 @@ export interface AssistantDocument {
     imagesPerMessage: number;
     documentBytes?: number;
     documentsPerMessage?: number;
+    attachmentBytesPerDay?: number;
+    concurrentDocumentReads?: number;
   };
   retentionMinutes: number;
   allowedOrigins: string[];
@@ -79,6 +81,8 @@ export interface Draft {
   imagesPerMessage: string;
   documentBytes: string;
   documentsPerMessage: string;
+  attachmentBytesPerDay: string;
+  concurrentDocumentReads: string;
   retentionMinutes: string;
   allowedOrigins: string;
   dictation: boolean;
@@ -94,8 +98,11 @@ export const minimumToolTimeoutSeconds = 1;
 export const maximumToolTimeoutSeconds = 120;
 const defaultDocumentBytes = 10 * 1024 * 1024;
 const defaultDocumentsPerMessage = 5;
+const defaultImagesPerMessage = 5;
 export const maximumAssistantTokens = 1_000_000_000_000;
 export const maximumAssistantTurns = 10_000;
+export const maximumAttachmentBytesPerDay = 10 * 1024 * 1024 * 1024;
+export const maximumConcurrentDocumentReads = 5;
 
 const slotPattern = /(?<!\{)\{\{([a-z][A-Za-z0-9]{0,63})\}\}(?!\})/g;
 
@@ -119,9 +126,11 @@ export function emptyDraft(model: string): Draft {
     tokensPerMonth: "",
     concurrentTurns: "",
     imageBytes: String(2 * 1024 * 1024),
-    imagesPerMessage: "5",
+    imagesPerMessage: String(defaultImagesPerMessage),
     documentBytes: String(defaultDocumentBytes),
     documentsPerMessage: String(defaultDocumentsPerMessage),
+    attachmentBytesPerDay: "",
+    concurrentDocumentReads: "",
     retentionMinutes: "60",
     allowedOrigins: "",
     dictation: false,
@@ -129,6 +138,19 @@ export function emptyDraft(model: string): Draft {
     cancelOnDisconnect: false,
     access: "endUser",
   };
+}
+
+/*
+ * Sets the access mode of an Assistant being created. Without a backend,
+ * images and documents start at 0, so the attachment budget turns on only
+ * the counts the Member then sets; with a backend, they start at the
+ * defaults.
+ */
+export function withAccess(draft: Draft, access: AccessMode): Draft {
+  if (access === "noBackend") {
+    return { ...draft, access, imagesPerMessage: "0", documentsPerMessage: "0" };
+  }
+  return { ...draft, access, imagesPerMessage: String(defaultImagesPerMessage), documentsPerMessage: String(defaultDocumentsPerMessage) };
 }
 
 export function emptyTool(): ToolDraft {
@@ -171,6 +193,8 @@ export function toDraft(document: AssistantDocument): Draft {
     documentsPerMessage: String(
       document.limits.documentsPerMessage ?? defaultDocumentsPerMessage,
     ),
+    attachmentBytesPerDay: optionalText(document.limits.attachmentBytesPerDay),
+    concurrentDocumentReads: optionalText(document.limits.concurrentDocumentReads),
     retentionMinutes: String(document.retentionMinutes),
     allowedOrigins: document.allowedOrigins.join("\n"),
     dictation: document.dictation,
@@ -261,8 +285,9 @@ const withoutBackend = "An Assistant without a backend";
 /*
  * Applies the rules of an Assistant without a backend, which has no backend
  * to fill Prompt Variables or vouch for uploads and dictation: it needs the
- * three Assistant budgets and an allowed origin, and keeps those features
- * off.
+ * three Assistant budgets and an allowed origin, and keeps dictation off. It
+ * keeps images and documents off until the daily attachment budget is set,
+ * and then needs the cap on concurrent reads to take documents.
  */
 function applyNoBackend(document: AssistantDocument, errors: FieldErrors): void {
   for (const cap of ["tokensPerDay", "tokensPerMonth", "concurrentTurns"] as const) {
@@ -279,10 +304,15 @@ function applyNoBackend(document: AssistantDocument, errors: FieldErrors): void 
   }
   document.dictation = false;
   delete document.realtimeDictation;
-  document.limits.imagesPerMessage = 0;
-  document.limits.documentsPerMessage = 0;
-  delete errors.imagesPerMessage;
-  delete errors.documentsPerMessage;
+  if (document.limits.attachmentBytesPerDay === undefined) {
+    document.limits.imagesPerMessage = 0;
+    document.limits.documentsPerMessage = 0;
+    delete errors.imagesPerMessage;
+    delete errors.documentsPerMessage;
+  }
+  if ((document.limits.documentsPerMessage ?? 0) > 0 && document.limits.concurrentDocumentReads === undefined) {
+    errors.concurrentDocumentReads ??= `${withoutBackend} needs this cap to take documents.`;
+  }
 }
 
 export function creation(document: AssistantDocument): AssistantDocument {
@@ -393,6 +423,18 @@ export function toDocument(draft: Draft): {
       "tokensPerMonth",
       errors,
       maximumAssistantTokens,
+    ),
+    attachmentBytesPerDay: optionalInteger(
+      draft.attachmentBytesPerDay,
+      "attachmentBytesPerDay",
+      errors,
+      maximumAttachmentBytesPerDay,
+    ),
+    concurrentDocumentReads: optionalInteger(
+      draft.concurrentDocumentReads,
+      "concurrentDocumentReads",
+      errors,
+      maximumConcurrentDocumentReads,
     ),
     concurrentTurns: optionalInteger(
       draft.concurrentTurns,

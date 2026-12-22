@@ -15,8 +15,10 @@ export const capabilitiesSchema = z.object({
       mediaTypes: z.array(z.string()),
       maxDocumentBytes: z.int().nonnegative(),
       maxDocumentsPerMessage: z.int().nonnegative(),
+      maxConcurrentReads: z.int().positive().optional(),
     })
     .optional(),
+  maxAttachmentBytesPerDay: z.int().positive().optional(),
   dictation: z.boolean(),
   realtimeDictation: z.boolean().optional(),
   realtimeLanguages: realtimeLanguagesSchema.optional(),

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useConversation } from "@usewisp/embed-react/useConversation";
 import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
@@ -28,8 +28,21 @@ export function StaticSitePanel(props: { wallet: ConnectedWallet | undefined }) 
 }
 
 function Chat() {
-  const { status, messages, reply, isReplying, retryAt, startSession, sendUserMessage, getID } = useConversation();
+  const { status, messages, reply, isReplying, retryAt, limitScope, startSession, sendUserMessage, getID } = useConversation();
   const [draft, setDraft] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  let limitedUntil = 0;
+  if (status === "limit" && retryAt) {
+    limitedUntil = Date.parse(retryAt);
+  }
+
+  useEffect(() => {
+    if (limitedUntil <= now) {
+      return;
+    }
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(limitedUntil - now, 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [limitedUntil, now]);
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
@@ -38,7 +51,10 @@ function Chat() {
     }
     const text = draft;
     setDraft("");
-    await sendUserMessage(text);
+    const outcome = await sendUserMessage(text);
+    if (outcome.status === "failed") {
+      setDraft(text);
+    }
   };
 
   return (
@@ -47,10 +63,11 @@ function Chat() {
         <p key={message.key}>{message.text}</p>
       ))}
       {isReplying && <p>{reply}</p>}
-      {status === "limit" && retryAt && <p>The Assistant's shared budget is used up. Ask again after {new Date(retryAt).toLocaleTimeString()}.</p>}
+      {limitedUntil > now && limitScope?.startsWith("assistant") && <p>The Assistant's shared budget is used up. Ask again after {new Date(limitedUntil).toLocaleTimeString()}.</p>}
+      {limitedUntil > now && !limitScope?.startsWith("assistant") && <p>You reached a limit. Ask again after {new Date(limitedUntil).toLocaleTimeString()}.</p>}
       <form onSubmit={send}>
         <textarea value={draft} onChange={(event) => setDraft(event.target.value)} />
-        <button type="submit" disabled={isReplying || draft.length === 0}>
+        <button type="submit" disabled={isReplying || draft.length === 0 || limitedUntil > now}>
           Send
         </button>
       </form>

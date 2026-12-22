@@ -51,11 +51,12 @@ A public Assistant is an Assistant with `access: "noBackend"`. Create it in the 
 
 The page needs only the service URL and the ID of the public Assistant. Both are public values. The page holds no API key and has no Session Token route.
 
-With the [JavaScript SDK](javascript-sdk.md), create the client without `getSessionToken`:
+With the [JavaScript SDK](javascript-sdk.md), create the client without `getSessionToken`. Start one Conversation with `client.startConversation()` and pass it to `ask` for each question, so that the model keeps the context:
 
 ```ts
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import type { AssistantClient } from "@usewisp/embed-sdk/client";
+import type { Conversation } from "@usewisp/embed-sdk/conversation";
 
 const serviceURL = "https://api.embed.usewisp.io";
 const assistantID = "<public Assistant ID>";
@@ -68,13 +69,16 @@ export function createPageClient(warnStorageUnavailable: () => void, scope?: str
   return createAssistantClient({ serviceURL, assistantID, browserKeyScope: scope, onBrowserKeyStorageUnavailable: warnStorageUnavailable });
 }
 
-export async function ask(client: AssistantClient, text: string): Promise<string> {
-  const outcome = await client.startConversation().sendMessage(text);
+export async function ask(conversation: Conversation, text: string): Promise<string> {
+  const outcome = await conversation.sendMessage(text);
   if (outcome.status === "completed") {
     return outcome.text;
   }
-  if (outcome.status === "limit") {
+  if (outcome.status === "limit" && outcome.scope.startsWith("assistant")) {
     return `The Assistant's shared budget is used up. Ask again after ${outcome.retryAt}.`;
+  }
+  if (outcome.status === "limit") {
+    return `You reached a limit. Ask again after ${outcome.retryAt}.`;
   }
   return `The message failed: ${outcome.code ?? outcome.reason}.`;
 }
@@ -83,7 +87,7 @@ export async function ask(client: AssistantClient, text: string): Promise<string
 With [React](react.md), render `ConversationProvider` without `getSessionToken`. `Chat`, further down in the same example file, is a panel as on the React page:
 
 ```tsx
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useConversation } from "@usewisp/embed-react/useConversation";
 import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
@@ -188,7 +192,7 @@ Only a `noBackend` Assistant has public access. Turn it off to stop new spending
 
 The route changes only `publicAccess`. It checks the rules of a public Assistant only to turn access on, and answers 400 `invalidRequest` for an Assistant with a backend.
 
-- **What stops at once.** No page gets a new Session Token. A new Turn, a Contextual Update, a document upload, a dictation and the start of a realtime dictation get 403 `publicAccessOff`. A live realtime dictation ends when the service sees the change.
+- **What stops at once.** No page gets a new Session Token. A new Turn, a Contextual Update, a document upload, a dictation and the start of a realtime dictation get 403 `publicAccessOff`. A Contextual Update on a Conversation that has no message yet waits in the client: the request that later sends it gets the refusal, so a queued update does not show that public access is on. A live realtime dictation ends when the service sees the change.
 - **What continues for up to 15 minutes.** The service does not revoke the Session Tokens it minted. Until they expire, at most 15 minutes later, a page still lists, reads and deletes its Conversations, reads their images and the capabilities, stops a running Turn and ends a realtime dictation. A Turn that the service already admitted runs to its end.
 
 ## What allowed origins do not stop

@@ -46,7 +46,7 @@ The refused message is not stored and uses no tokens. The send resolves with `{ 
 
 `useConversationStatus().limitScope` gives the `scope` of the latest refusal. An SDK older than 0.5.0 does not know the three `assistant…` scopes and reports a `protocolError`.
 
-Tell the End User when to come back, and disable Send until `retryAt`. For `organizationMonth`, every user of every Assistant is stopped: watch your usage so that it does not happen. For the three `assistant…` scopes, every End User of that Assistant is stopped.
+Tell the End User when to come back, and disable Send until `retryAt`. For `organizationMonth`, every End User of every Assistant is stopped: watch your usage so that it does not happen. For the three `assistant…` scopes, every End User of that Assistant is stopped.
 
 ### Read the retry time
 

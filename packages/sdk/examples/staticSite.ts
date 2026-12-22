@@ -1,5 +1,6 @@
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import type { AssistantClient } from "@usewisp/embed-sdk/client";
+import type { Conversation } from "@usewisp/embed-sdk/conversation";
 
 const serviceURL = "https://api.embed.usewisp.io";
 const assistantID = "<public Assistant ID>";
@@ -12,13 +13,16 @@ export function createPageClient(warnStorageUnavailable: () => void, scope?: str
   return createAssistantClient({ serviceURL, assistantID, browserKeyScope: scope, onBrowserKeyStorageUnavailable: warnStorageUnavailable });
 }
 
-export async function ask(client: AssistantClient, text: string): Promise<string> {
-  const outcome = await client.startConversation().sendMessage(text);
+export async function ask(conversation: Conversation, text: string): Promise<string> {
+  const outcome = await conversation.sendMessage(text);
   if (outcome.status === "completed") {
     return outcome.text;
   }
-  if (outcome.status === "limit") {
+  if (outcome.status === "limit" && outcome.scope.startsWith("assistant")) {
     return `The Assistant's shared budget is used up. Ask again after ${outcome.retryAt}.`;
+  }
+  if (outcome.status === "limit") {
+    return `You reached a limit. Ask again after ${outcome.retryAt}.`;
   }
   return `The message failed: ${outcome.code ?? outcome.reason}.`;
 }

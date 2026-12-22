@@ -52,7 +52,7 @@ Your integration also follows six rules on your side, such as confirming every c
 
 ## What to tell your users
 
-In your own interface, help pages and marketing, promise your users only what [the guarantee](guarantee.md) says. With a Browser Key, also tell them:
+In your own interface, help pages and marketing, promise your End Users only what [the guarantee](guarantee.md) says. With a Browser Key, also tell them:
 
 - **A shared browser profile shares the history.** Whoever uses the same browser profile reads its Conversations, in `browserKey` mode when your backend signs them in as that End User. On a shared computer, an End User uses a profile of their own, or deletes their Conversations before they leave.
 - **A lost key loses the history.** Cleared site data, another browser or profile, and a browser that clears the storage on its own start an empty history. Safari does this after seven days of browser use without a visit to your site. Nobody can recover the old history. It stays sealed until the retention time or an erasure deletes it.

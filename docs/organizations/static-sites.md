@@ -219,16 +219,18 @@ The caps of the whole Assistant bound the cost. Watch them, and suspend public a
 
 ```ts
 export async function deleteHistory(client: AssistantClient): Promise<void> {
-  let page = await client.listConversations();
-  while (page.conversations.length > 0) {
-    for (const conversation of page.conversations) {
+  const tried = new Set<string>();
+  let fresh = (await client.listConversations()).conversations.filter((conversation) => !tried.has(conversation.conversationID));
+  while (fresh.length > 0) {
+    for (const conversation of fresh) {
+      tried.add(conversation.conversationID);
       await client.deleteConversation(conversation.conversationID).catch((error: unknown) => {
         if (!(error instanceof RequestFailed && error.code === "conversationNotFound")) {
           throw error;
         }
       });
     }
-    page = await client.listConversations();
+    fresh = (await client.listConversations()).conversations.filter((conversation) => !tried.has(conversation.conversationID));
   }
 }
 ```

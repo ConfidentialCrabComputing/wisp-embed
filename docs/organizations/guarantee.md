@@ -81,7 +81,7 @@ In the clear, because listing, limits, retention and billing need them:
 
 The length of every sealed record is visible too, so the rough size of each message, image, document text and file.
 
-Never stored at all: End User IDs, usage group IDs, Session Tokens, Browser Keys (the private key never leaves the browser, and the service keeps no public key, only the digest above), dictated audio and transcripts, the original bytes of attached documents, and channel keys. The text of a realtime dictation is kept in memory only, until the page reads its end or at most 10 minutes after it. Which Turn is running is kept in memory only, though a usage hold shows that a Turn of that End User was admitted and has not settled.
+Never stored at all: End User IDs, usage group IDs, Session Tokens, Browser Keys (the private key never leaves the browser, and the service keeps no public key: in `browserKey` mode only the digest above, and in `noBackend` mode only the End User hash of the ID derived from the key), dictated audio and transcripts, the original bytes of attached documents, and channel keys. The text of a realtime dictation is kept in memory only, until the page reads its end or at most 10 minutes after it. Which Turn is running is kept in memory only, though a usage hold shows that a Turn of that End User was admitted and has not settled.
 
 **The database operator** sees this metadata and its changes over time, but cannot read or forge content. The database is a managed PostgreSQL service in the same region as the Embed service, outside the TEE and not part of the trusted chain.
 

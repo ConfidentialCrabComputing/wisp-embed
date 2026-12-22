@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { URL } from "node:url";
 
@@ -7,28 +8,31 @@ const repository = new URL("../../../", import.meta.url);
 const contentDirectory = new URL("docs/organizations/", repository);
 const exampleDirectories = ["packages/react/examples/", "packages/sdk/examples/", "packages/server/examples/"];
 const shortenedBlocks = [
-  ["agent-guide", "export async function readUsage(server: ServerClient): Promise<Usage> {"],
-  ["api", 'import type { ServerClient, ServerRequest } from "@usewisp/embed-server/serverClient";'],
-  ["assistants", "export function helpAssistant(name: string, origin: string) {"],
-  ["client-tools", 'useConversationClientTool("createTask", async (args, { signal }) => {'],
-  ["dictation", "const dictation = useDictation();"],
-  ["key-recovery", 'import { enroll } from "@usewisp/embed-server/enrollment";'],
-  ["quick-start", 'import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";'],
-  ["quick-start", 'import { useState } from "react";'],
-  ["quick-start", 'useConversationClientTool("createTask", async (args, { signal }) => {'],
-  ["session-tokens", "server.mintSessionToken({ assistantID, endUserID: user.userID, usageGroupID: user.accountID, promptVariables: { firstName: user.firstName } });"],
+  ["agent-guide", "cb482be76ed6131c"],
+  ["api", "d1daf5fb6058fd7e"],
+  ["assistants", "276ae72b7e76b098"],
+  ["client-tools", "e246eb258da28237"],
+  ["dictation", "8dcf58494f066eb9"],
+  ["key-recovery", "acb1219e9249dcea"],
+  ["quick-start", "a79b7c0f163db348"],
+  ["quick-start", "da2bb3694b6f29fd"],
+  ["quick-start", "e246eb258da28237"],
+  ["session-tokens", "0370fd71bed67adf"],
 ];
+const fence = /^( *)```(ts|tsx|typescript)\b[^\n]*\n([\s\S]*?)^\1```$/gm;
 
 function examples() {
   return exampleDirectories.flatMap((directory) => {
     const folder = new URL(directory, repository);
-    return readdirSync(folder).map((name) => ({ path: `${directory}${name}`, text: readFileSync(new URL(name, folder), "utf8") }));
+    return readdirSync(folder)
+      .filter((name) => name.endsWith(".ts") || name.endsWith(".tsx"))
+      .map((name) => ({ path: `${directory}${name}`, text: readFileSync(new URL(name, folder), "utf8") }));
   });
 }
 
 function codeBlocks(page) {
   const text = readFileSync(new URL(`${page}.md`, contentDirectory), "utf8");
-  return [...text.matchAll(/^```(ts|tsx)\n([\s\S]*?)^```$/gm)].map((match) => match[2]);
+  return [...text.matchAll(fence)].map((match) => match[3].split("\n").map((line) => line.slice(match[1].length)).join("\n"));
 }
 
 function pages() {
@@ -37,11 +41,15 @@ function pages() {
     .map((name) => name.slice(0, -3));
 }
 
-function isShortened(page, block) {
-  return shortenedBlocks.some(([name, firstLine]) => name === page && block.split("\n")[0] === firstLine);
+function fingerprint(block) {
+  return createHash("sha256").update(block).digest("hex").slice(0, 16);
 }
 
-test("every TypeScript block of the guides is an excerpt of an example file, except the shortened blocks listed here", () => {
+function isShortened(page, block) {
+  return shortenedBlocks.some(([name, hash]) => name === page && fingerprint(block) === hash);
+}
+
+test("every TypeScript block of the guides is an excerpt of an example file, except the shortened blocks listed here by the SHA-256 of their whole text", () => {
   const files = examples();
   const drifted = [];
   for (const page of pages()) {
@@ -54,8 +62,8 @@ test("every TypeScript block of the guides is an excerpt of an example file, exc
   assert.deepEqual(drifted, []);
 });
 
-test("every shortened block listed here still exists, so the list shrinks when a guide changes", () => {
-  const missing = shortenedBlocks.filter(([page, firstLine]) => !codeBlocks(page).some((block) => block.split("\n")[0] === firstLine));
+test("every shortened block listed here still exists unchanged, so editing one fails until its entry is removed or updated", () => {
+  const missing = shortenedBlocks.filter(([page, hash]) => !codeBlocks(page).some((block) => fingerprint(block) === hash));
   assert.deepEqual(missing, []);
 });
 

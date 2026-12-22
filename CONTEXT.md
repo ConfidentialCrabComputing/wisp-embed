@@ -1,6 +1,6 @@
 # Wisp Embed
 
-An assistant that companies embed in their own web product for their signed-in users, or for the visitors of a site without a backend, processed only inside attested TEEs. Its terms are deliberately not the Runtime's: one Runtime is one owner, while here thousands of unrelated End Users share one service.
+An assistant that companies embed in their own web product for their signed-in End Users, or for the visitors of a site without a backend, processed only inside attested TEEs. Its terms are deliberately not the Runtime's: one Runtime is one owner, while here thousands of unrelated End Users share one service.
 
 ## Language
 

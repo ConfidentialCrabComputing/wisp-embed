@@ -69,8 +69,8 @@ function ConversationPanel() {
         <p key={message.key}>{message.text}</p>
       ))}
       {isReplying && <p>{reply}</p>}
-      {limited && isSharedLimit(limitScope) && <p>The shared budget is used up for every visitor. Ask again after {new Date(retryAt ?? "").toLocaleTimeString()}.</p>}
-      {limited && !isSharedLimit(limitScope) && <p>You reached a limit. Ask again after {new Date(retryAt ?? "").toLocaleTimeString()}.</p>}
+      {limited && isSharedLimit(limitScope) && <p>The shared budget is used up for every visitor. Ask again after {new Date(retryAt ?? "").toLocaleString()}.</p>}
+      {limited && !isSharedLimit(limitScope) && <p>You reached a limit. Ask again after {new Date(retryAt ?? "").toLocaleString()}.</p>}
       <form onSubmit={send}>
         <textarea value={draft} onChange={(event) => setDraft(event.target.value)} />
         <button type="submit" disabled={isReplying || draft.length === 0 || limited}>

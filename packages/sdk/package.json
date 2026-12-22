@@ -24,7 +24,8 @@
     "./channelHandshake": "./src/channelHandshake.ts",
     "./clientStatus": "./src/clientStatus.ts",
     "./transport": "./src/transport.ts",
-    "./managementClient": "./src/managementClient.ts"
+    "./managementClient": "./src/managementClient.ts",
+    "./browserKeyStore": "./src/browserKeyStore.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -98,6 +99,10 @@
       "./managementClient": {
         "types": "./dist/managementClient.d.ts",
         "default": "./dist/managementClient.js"
+      },
+      "./browserKeyStore": {
+        "types": "./dist/browserKeyStore.d.ts",
+        "default": "./dist/browserKeyStore.js"
       }
     },
     "typesVersions": {
@@ -140,6 +145,9 @@
         ],
         "managementClient": [
           "dist/managementClient.d.ts"
+        ],
+        "browserKeyStore": [
+          "dist/browserKeyStore.d.ts"
         ]
       }
     }

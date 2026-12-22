@@ -57,6 +57,7 @@ With the [JavaScript SDK](javascript-sdk.md), create the client without `getSess
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import type { AssistantClient } from "@usewisp/embed-sdk/client";
 import type { Conversation } from "@usewisp/embed-sdk/conversation";
+import { RequestFailed } from "@usewisp/embed-sdk/transport";
 
 const serviceURL = "https://api.embed.usewisp.io";
 const assistantID = "<public Assistant ID>";
@@ -74,8 +75,8 @@ export async function ask(conversation: Conversation, text: string): Promise<str
   if (outcome.status === "completed") {
     return outcome.text;
   }
-  if (outcome.status === "limit" && outcome.scope.startsWith("assistant")) {
-    return `The Assistant's shared budget is used up. Ask again after ${outcome.retryAt}.`;
+  if (outcome.status === "limit" && (outcome.scope === "organizationMonth" || outcome.scope.startsWith("assistant"))) {
+    return `The shared budget is used up for every visitor. Ask again after ${outcome.retryAt}.`;
   }
   if (outcome.status === "limit") {
     return `You reached a limit. Ask again after ${outcome.retryAt}.`;
@@ -84,7 +85,7 @@ export async function ask(conversation: Conversation, text: string): Promise<str
 }
 ```
 
-With [React](react.md), render `ConversationProvider` without `getSessionToken`. `Chat`, further down in the same example file, is a panel as on the React page:
+With [React](react.md), render `ConversationProvider` without `getSessionToken`. `ConversationPanel`, further down in the same example file, is a panel as on the React page:
 
 ```tsx
 import { useEffect, useState } from "react";
@@ -110,7 +111,7 @@ export function StaticSitePanel(props: { wallet: ConnectedWallet | undefined }) 
     <section>
       {unkeptScope === walletScope && <p role="status">This browser did not keep this wallet's key. The Conversations of this visit may not come back after a reload.</p>}
       <ConversationProvider serviceURL={serviceURL} assistantID={assistantID} browserKeyScope={walletScope} onBrowserKeyStorageUnavailable={() => setUnkeptScope(walletScope)}>
-        <Chat />
+        <ConversationPanel />
       </ConversationProvider>
     </section>
   );
@@ -221,7 +222,11 @@ export async function deleteHistory(client: AssistantClient): Promise<void> {
   let page = await client.listConversations();
   while (page.conversations.length > 0) {
     for (const conversation of page.conversations) {
-      await client.deleteConversation(conversation.conversationID);
+      await client.deleteConversation(conversation.conversationID).catch((error: unknown) => {
+        if (!(error instanceof RequestFailed && error.code === "conversationNotFound")) {
+          throw error;
+        }
+      });
     }
     page = await client.listConversations();
   }

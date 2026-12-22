@@ -21,28 +21,33 @@ export function StaticSitePanel(props: { wallet: ConnectedWallet | undefined }) 
     <section>
       {unkeptScope === walletScope && <p role="status">This browser did not keep this wallet's key. The Conversations of this visit may not come back after a reload.</p>}
       <ConversationProvider serviceURL={serviceURL} assistantID={assistantID} browserKeyScope={walletScope} onBrowserKeyStorageUnavailable={() => setUnkeptScope(walletScope)}>
-        <Chat />
+        <ConversationPanel />
       </ConversationProvider>
     </section>
   );
 }
 
-function Chat() {
+function limitedUntil(status: string, retryAt: string | undefined): boolean {
+  return status === "limit" && retryAt !== undefined && Date.parse(retryAt) > Date.now();
+}
+
+function isSharedLimit(scope: string | undefined): boolean {
+  return scope === "organizationMonth" || scope?.startsWith("assistant") === true;
+}
+
+function ConversationPanel() {
   const { status, messages, reply, isReplying, retryAt, limitScope, startSession, sendUserMessage, getID } = useConversation();
   const [draft, setDraft] = useState("");
-  const [now, setNow] = useState(() => Date.now());
-  let limitedUntil = 0;
-  if (status === "limit" && retryAt) {
-    limitedUntil = Date.parse(retryAt);
-  }
+  const [clock, setClock] = useState(0);
 
   useEffect(() => {
-    if (limitedUntil <= now) {
+    const delayMs = Date.parse(retryAt ?? "") - Date.now();
+    if (!(delayMs > 0)) {
       return;
     }
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(limitedUntil - now, 2_147_483_647));
+    const timer = setTimeout(() => setClock(Date.now()), Math.min(delayMs, 2_147_483_647));
     return () => clearTimeout(timer);
-  }, [limitedUntil, now]);
+  }, [retryAt, clock]);
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
@@ -52,22 +57,23 @@ function Chat() {
     const text = draft;
     setDraft("");
     const outcome = await sendUserMessage(text);
-    if (outcome.status === "failed") {
-      setDraft(text);
+    if (outcome.status === "failed" || outcome.status === "limit") {
+      setDraft((current) => current || text);
     }
   };
 
+  const limited = limitedUntil(status, retryAt);
   return (
     <div>
       {messages.map((message) => (
         <p key={message.key}>{message.text}</p>
       ))}
       {isReplying && <p>{reply}</p>}
-      {limitedUntil > now && limitScope?.startsWith("assistant") && <p>The Assistant's shared budget is used up. Ask again after {new Date(limitedUntil).toLocaleTimeString()}.</p>}
-      {limitedUntil > now && !limitScope?.startsWith("assistant") && <p>You reached a limit. Ask again after {new Date(limitedUntil).toLocaleTimeString()}.</p>}
+      {limited && isSharedLimit(limitScope) && <p>The shared budget is used up for every visitor. Ask again after {new Date(retryAt ?? "").toLocaleTimeString()}.</p>}
+      {limited && !isSharedLimit(limitScope) && <p>You reached a limit. Ask again after {new Date(retryAt ?? "").toLocaleTimeString()}.</p>}
       <form onSubmit={send}>
         <textarea value={draft} onChange={(event) => setDraft(event.target.value)} />
-        <button type="submit" disabled={isReplying || draft.length === 0 || limitedUntil > now}>
+        <button type="submit" disabled={isReplying || draft.length === 0 || limited}>
           Send
         </button>
       </form>

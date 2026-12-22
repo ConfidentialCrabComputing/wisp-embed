@@ -44,7 +44,7 @@ The refused message is not stored and uses no tokens. The send resolves with `{ 
 | `assistantDay` | `tokensPerDay` of the Assistant | When the Turns that run now can free enough tokens: five seconds later, or when older holds expire. Otherwise the next UTC midnight |
 | `assistantConcurrentTurns` | `concurrentTurns` of the Assistant | Five seconds later |
 
-`useConversationStatus().limitScope` gives the `scope` of the latest refusal. An SDK older than 0.5.0 does not know the three `assistant…` scopes and reports a `protocolError`.
+`useConversationStatus().limitScope` gives the `scope` of the latest refusal. An SDK older than 0.5.0 does not know the three `assistant…` scopes and reports each of them as `endUserDay`, which reads as a limit of the End User: use 0.5.0 or later on an Assistant with these caps.
 
 Tell the End User when to come back, and disable Send until `retryAt`. For `organizationMonth`, every End User of every Assistant is stopped: watch your usage so that it does not happen. For the three `assistant…` scopes, every End User of that Assistant is stopped.
 

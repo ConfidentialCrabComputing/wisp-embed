@@ -80,7 +80,7 @@ A request with a `keyBound` token is admitted only when:
 - the Assistant of the path is in `browserKey` mode, and
 - its `x-wisp-browser-key` proof, purpose `request`, verifies for the channel the frame came on and the Assistant of the path. Any key is accepted: the key selects the history, it does not authenticate the End User.
 
-The proof is checked before the Assistant is read. A request without the header gets 401 with the body `{"error":"browserKeyRequired","message":…}`, the message telling an integration to create its client with `getSessionToken` and `browserKey: true`. A header that does not verify gets 401 `unauthenticated`. A `browserKey` Assistant refuses a token without `keyBound` the same way, and the public mint route refuses to mint for it. The realtime dictation routes, which run without the database, check the same proof.
+The proof is checked before the Assistant is read. A request without the header gets 401 with the body `{"error":"browserKeyRequired","message":…}`, the message telling an integration to create its client with `getSessionToken` and `browserKey: true`. A header that does not verify gets 401 `unauthenticated`. A `browserKey` Assistant refuses a token without `keyBound` with 401 `unauthenticated` too, and the public mint route refuses to mint for it. The realtime dictation routes, which run without the database, check the same proof.
 
 The enclave keeps the history of the End User and the key apart from every other key's:
 

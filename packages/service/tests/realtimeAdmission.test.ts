@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { maxMessageBytes } from "@usewisp/embed-protocol/turn";
 import { liveDictationBytes } from "../src/realtimeDictations.js";
 import { createRealtimeMemory } from "../src/realtimeMemory.js";
-import { createStartLimits } from "../src/realtimeStartLimits.js";
+import { createStartLimits, defaultStartRates } from "../src/realtimeStartLimits.js";
 
 const total = 32_000;
 
@@ -81,7 +81,7 @@ describe("realtime memory, when the largest holder only has live dictations", ()
 describe("realtime start limits", () => {
   it("takes a start from the End User's, the Organization's and the provider's buckets, and answers when one is empty", () => {
     let clock = 0;
-    const limits = createStartLimits({ endUser: { burst: 2, perSecond: 0.1 }, organization: { burst: 3, perSecond: 1 }, provider: { burst: 100, perSecond: 10 } }, () => clock);
+    const limits = createStartLimits({ endUser: { burst: 2, perSecond: 0.1 }, publicAssistant: { burst: 1, perSecond: 1 }, organization: { burst: 3, perSecond: 1 }, provider: { burst: 100, perSecond: 10 } }, () => clock);
     expect(limits.take("o", "u1")).toBeUndefined();
     expect(limits.take("o", "u1")).toBeUndefined();
     expect(limits.take("o", "u1")).toBe(10);
@@ -89,5 +89,20 @@ describe("realtime start limits", () => {
     expect(limits.take("o", "u3")).toBe(1);
     clock = 1_000;
     expect(limits.take("o", "u3")).toBeUndefined();
+  });
+
+  it("gives each Assistant without a backend a bucket of its own, apart from the shared ones, of 12 starts and one more every 5 seconds by default", () => {
+    let clock = 0;
+    const limits = createStartLimits(defaultStartRates, () => clock);
+    for (let count = 0; count < 12; count += 1) {
+      expect(limits.takePublic("o", "a1")).toBeUndefined();
+    }
+    expect(limits.takePublic("o", "a1")).toBe(5);
+    expect(limits.takePublic("o", "a2")).toBeUndefined();
+    expect(limits.takePublic("p", "a1")).toBeUndefined();
+    expect(limits.take("o", "u1")).toBeUndefined();
+    clock = 5_000;
+    expect(limits.takePublic("o", "a1")).toBeUndefined();
+    expect(limits.takePublic("o", "a1")).toBe(5);
   });
 });

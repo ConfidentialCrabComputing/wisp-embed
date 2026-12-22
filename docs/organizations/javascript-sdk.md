@@ -59,6 +59,94 @@ export async function askOnce(assistantID: string, question: string, lookUpOrder
 | `client.getStatus()`, `client.subscribeStatus(listener)` | The state of the connection | `status` |
 | `client.close()` | Closes the connection | Unmounting the provider |
 
+## Client options
+
+`createAssistantClient` takes these options:
+
+| Option | Meaning |
+|---|---|
+| `serviceURL` | `https://api.embed.usewisp.io` |
+| `assistantID` | The Assistant of this environment |
+| `getSessionToken` | An async function that asks your backend for a [Session Token](session-tokens.md) and returns the whole object. Leave it out only for an [Assistant without a backend](static-sites.md) (`noBackend`) |
+| `browserKey` | Optional, `true` only. With `getSessionToken`, for an Assistant in `browserKey` mode: the client also proves the Browser Key of this browser |
+| `browserKeyScope` | Optional. Selects a Browser Key of its own in this browser, for example one per wallet. Only without `getSessionToken`, or with `browserKey` |
+| `browserKeyStore` | Optional. Where the client keeps the Browser Key. The default is `defaultKeyStore()` |
+| `onBrowserKeyStorageUnavailable` | Optional. Called once per client when the browser did not keep the Browser Key in time |
+| `fetch` | Optional. The `fetch` function of the client |
+| `verification` | Optional. `"off"` skips the check of the service, on `localhost`, `127.0.0.1` or `[::1]` only. Never in production |
+
+The Browser Key options need the packages at 0.5.0 or later. An older SDK on an Assistant in `browserKey` mode gets 401 `browserKeyRequired`. The [access modes](static-sites.md#choose-an-access-mode) page tells you which mode your Assistant uses.
+
+### Without a backend
+
+For an Assistant in `noBackend` mode, create the client without `getSessionToken`:
+
+```ts
+export function createPublicClient(assistantID: string, onStorageUnavailable: () => void): AssistantClient {
+  return createAssistantClient({ serviceURL, assistantID, onBrowserKeyStorageUnavailable: onStorageUnavailable });
+}
+```
+
+- The client keeps a non-extractable P-256 Browser Key in IndexedDB, in the database `wisp-embed`. The key is for the origin of the page, the service and the Assistant. The End User finds their Conversations again after a reload, in another tab or after a browser restart.
+- The client gets its Session Token from the public route of the service, through the encrypted channel, when a request needs one. It never mints on a timer. It proves the key on each channel it sends on.
+- The clients of the page share the key through the same store instance. Tabs that open at the same time use the first key that the store keeps.
+- Every script of the origin can use the stored key and read that history, also later. Keep third-party scripts off the page.
+- When IndexedDB is missing, blocked or fails, or does not answer within 5 seconds, the client uses a key in memory for the whole visit. It never changes keys during a visit and never replaces a stored key. The next page load tries the storage again. `onBrowserKeyStorageUnavailable` runs once, when the client first uses such a key, so the page can tell the End User that this visit's Conversations may not come back after a reload. When the store keeps the key after the wait, the call was a false alarm, and the history comes back after a reload.
+- `browserKeyScope` selects a key of its own, for example `eip155:1:0xabc…` for one wallet on one chain. Give the same value for the same wallet each time: the client compares it as it is. No scope is the default key, which no scope sees. The scope stays in the browser and is not authentication: anyone with the same browser profile can select any scope and read its history.
+
+[The Browser Key](static-sites.md#the-browser-key) explains when the browser clears this storage, and [one history per wallet](static-sites.md#one-history-per-wallet) explains the wallet scope.
+
+### With a backend and a Browser Key
+
+For an Assistant in `browserKey` mode, give `getSessionToken` and `browserKey: true`:
+
+```ts
+export function createBrowserBoundClient(assistantID: string): AssistantClient {
+  return createAssistantClient({ serviceURL, assistantID, getSessionToken, browserKey: true });
+}
+```
+
+Your backend mints the Session Token as for `endUser`. The client keeps a Browser Key as above and proves it on every request, so a Conversation opens only for this End User in the browser that created it. `browserKeyScope`, `browserKeyStore` and `onBrowserKeyStorageUnavailable` work as without a backend. Another browser or profile, or cleared site storage, starts an empty history. Without `browserKey: true`, every request to such an Assistant gets 401 `browserKeyRequired`. See [One history per browser](session-tokens.md#one-history-per-browser).
+
+### Your own key store
+
+`@usewisp/embed-sdk/browserKeyStore` exports `createMemoryKeyStore()`, `createIndexedDBKeyStore()`, `defaultKeyStore()` and the `BrowserKeyStore` type. `defaultKeyStore()` is the one store of the page: IndexedDB when the page can read it. Otherwise it is a store that fails, so the visit uses a key in memory and reports it. A store that you write yourself must:
+
+- answer in bounded time;
+- return only key pairs that sign;
+- keep the first pair of a slot, and return the pair that it keeps from `keepFirst`, atomically across tabs;
+- be one instance for the page. Clients share a key only through the same store instance.
+
+There is no call that deletes or replaces a stored Browser Key.
+
+### Options that the client refuses
+
+`createAssistantClient` throws at once for an invalid combination:
+
+| Options | Error |
+|---|---|
+| `browserKey` with a value other than `true` | `TypeError` |
+| `browserKey` without `getSessionToken`. A client without `getSessionToken` already uses a Browser Key | `TypeError` |
+| `browserKeyScope` with `getSessionToken` and without `browserKey` | `TypeError` |
+| `browserKeyScope` that is not a string | `TypeError` |
+| `browserKeyScope` that is empty, or that holds a lone UTF-16 surrogate | `RangeError` |
+
+### Session Token refusals and retry times
+
+Without a backend, the client gets its Session Token from the service. A mint that the service refuses becomes the outcome of the request that needed the token. `sendMessage` resolves `{ status: "failed", reason: "refused", httpStatus, code, retryAt? }`, and the other calls reject with a `RequestFailed` (from `@usewisp/embed-sdk/transport`) that has the same fields.
+
+| Refusal | What the client does |
+|---|---|
+| 409 `sessionTokenRequired` | The Assistant has a backend: create the client with `getSessionToken`. The client keeps this refusal for its whole life and does not mint again |
+| 429 `sessionTokensBusy`, with `retryAt` | Until `retryAt`, the client gives the same refusal to each request that needs a token, and sends no new mint. After `retryAt`, the next request mints again |
+| 403 `publicAccessOff`, `originNotAllowed` or `organizationPendingApproval` | The outcome of the request. See [Statuses and errors](statuses-and-errors.md#refusal-codes) |
+
+A mint that the channel could not carry keeps its channel outcome, such as `busy` or `channelFailed`, and its `retryAt` when the service gave one.
+
+The client renews its token two minutes before the token expires, counted from when it received the token. When a renewal fails, the client keeps the current token until ten seconds before its expiry. It tries the next renewal 30 seconds later, and never before `retryAt`. The request goes out with the current token. Only when the current token is too old does the refusal become the outcome of the request.
+
+So after a [suspension of public access](static-sites.md#suspend-public-access), the page can still list, read and delete its Conversations, and stop a running Turn, while its token lasts: at most 15 minutes. A new Turn, a Contextual Update, an upload and a dictation get 403 `publicAccessOff` at once.
+
 ## Documents
 
 A document goes to the service before its message:

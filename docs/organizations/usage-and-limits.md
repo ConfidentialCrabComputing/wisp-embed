@@ -13,6 +13,11 @@ Usage is counted in tokens: the text that goes to the model and the text that co
 | **Monthly tokens of a usage group** | You, for every group and for one group. See [Limit usage groups](#limit-usage-groups) | At the start of each UTC month |
 | **Tokens per End User per day** | You, on each Assistant | At UTC midnight |
 | **Concurrent Turns per End User** | You, on each Assistant | When a running Turn ends |
+| **Tokens of the whole Assistant per day and per month** | You, on each Assistant, when you need it. See [Assistant-wide caps](#assistant-wide-caps) | At UTC midnight, and at the start of each UTC month |
+| **Concurrent Turns of the whole Assistant** | You, on each Assistant, when you need it | When a running Turn ends |
+| **Attachment bytes of the whole Assistant per day** | You, on each Assistant, when you need it | At UTC midnight |
+| **Document reads at once on the whole Assistant** | You, on each Assistant, when you need it | When a read ends |
+| **Dictation seconds of the whole Assistant per day** | You, on each Assistant, when you need it | At UTC midnight |
 
 The daily limit keeps one user from spending the whole month. The concurrency limit keeps one user from running many answers at once: 1 fits most products.
 
@@ -20,7 +25,8 @@ The daily limit keeps one user from spending the whole month. The concurrency li
 
 - Every Turn: the prompt, the history that is sent, Knowledge Base passages, tool results, images, and the answer.
 - The short title that the model writes for a new Conversation.
-- Not dictation: its seconds are reported apart and count against no token limit.
+- Not dictation: its seconds are reported apart and count against no token limit. They count against `dictationSecondsPerDay` when you set it.
+- Not the bytes of attachments: the text of a document and the images count as tokens, and their bytes count against `attachmentBytesPerDay` when you set it.
 
 A long Conversation costs more per message, because its history is sent each time.
 
@@ -34,8 +40,74 @@ The refused message is not stored and uses no tokens. The send resolves with `{ 
 | `organizationMonth` | The Organization's monthly tokens | The start of the next UTC month |
 | `usageGroupMonth` | The monthly tokens of the token's usage group | The start of the next UTC month |
 | `concurrentTurns` | Concurrent Turns per End User | Five seconds later |
+| `assistantMonth` | `tokensPerMonth` of the Assistant | When the Turns that run now can free enough tokens: five seconds later, or when older holds expire. Otherwise the start of the next UTC month |
+| `assistantDay` | `tokensPerDay` of the Assistant | When the Turns that run now can free enough tokens: five seconds later, or when older holds expire. Otherwise the next UTC midnight |
+| `assistantConcurrentTurns` | `concurrentTurns` of the Assistant | Five seconds later |
 
-Tell the End User when to come back, and disable Send until `retryAt`. For `organizationMonth`, every user of every Assistant is stopped: watch your usage so that it does not happen.
+`useConversationStatus().limitScope` gives the `scope` of the latest refusal. An SDK older than 0.5.0 does not know the three `assistant…` scopes and reports a `protocolError`.
+
+Tell the End User when to come back, and disable Send until `retryAt`. For `organizationMonth`, every user of every Assistant is stopped: watch your usage so that it does not happen. For the three `assistant…` scopes, every End User of that Assistant is stopped.
+
+### Read the retry time
+
+- `retryAt` is the earliest time at which the same message can fit. It is not a promise. A send at that time can be refused again, with a new `retryAt`.
+- For `assistantDay` and `assistantMonth`, an early `retryAt` means that Turns run now and hold tokens. When they end, they keep only the tokens they used. A `retryAt` at the next UTC midnight or month means that no running Turn can free enough tokens.
+- Tell the End User the time in their own time zone. Every window of the service is in UTC.
+
+### Refusals that are not limits
+
+These refusals are failed outcomes, `{ status: "failed", reason: "refused", code, httpStatus }`. The status does not become `limit`, so keep Send open.
+
+| `code` | Status | Meaning | `retryAt` |
+|---|---|---|---|
+| `turnExceedsAssistantBudget` | 409 | The Turn alone holds more tokens than `tokensPerDay` or `tokensPerMonth`: its request and the whole output budget of the model. It can never fit. Raise the cap | None |
+| `attachmentBudgetExhausted` | 429 | The images of the message do not fit in what is left of `attachmentBytesPerDay` today. The End User can send the text without the images at once | The next UTC midnight, also in `Retry-After` |
+| `attachmentExceedsAssistantBudget` | 409 | The images of the message together are larger than the whole `attachmentBytesPerDay` | None |
+
+The upload of a document gets the same two attachment codes: see [Documents](documents.md#shared-daily-budget). Dictation has its own: see [Daily allowance](dictation.md#daily-allowance).
+
+## Assistant-wide caps
+
+The limits per End User bound one End User. The Assistant-wide caps bound one Assistant, for every End User and every Browser Key together. Set them in the Assistant document under `limits`, or in the Console on the Assistant. The bounds are in [Limits](limits.md#assistant-wide-caps).
+
+| Field of `limits` | Console field | Refusal |
+|---|---|---|
+| `tokensPerDay` | **Assistant tokens per day** | `limit` with `assistantDay`, or 409 `turnExceedsAssistantBudget` |
+| `tokensPerMonth` | **Assistant tokens per month** | `limit` with `assistantMonth`, or 409 `turnExceedsAssistantBudget` |
+| `concurrentTurns` | **Concurrent Turns on the Assistant** | `limit` with `assistantConcurrentTurns` |
+| `attachmentBytesPerDay` | **Attachment bytes per day** | 429 `attachmentBudgetExhausted`, or 409 `attachmentExceedsAssistantBudget` |
+| `concurrentDocumentReads` | **Concurrent document reads** | 429 `assistantDocumentReaderBusy`. The SDK sends the document again |
+| `dictationSecondsPerDay` | **Dictation seconds per day** | 429 `dictationBudgetExhausted`, or 409 `dictationExceedsAssistantBudget` |
+
+- The token caps count the tokens used and the tokens that running Turns hold, as for a usage group. The Organization's monthly limit applies first.
+- The service counts the concurrent Turns and the document reads of an Assistant in the memory of its process.
+- A change takes effect at the next Turn, upload or dictation. A realtime dictation keeps the allowance it was accepted with: see [Daily allowance](dictation.md#daily-allowance).
+
+### With a backend and without one
+
+On an Assistant with a backend, every cap is optional. Your backend gives each End User their ID, so the limits per End User bound each person.
+
+On an Assistant without a backend, the End User ID comes from the Browser Key. A visitor who makes a new key, for example in a private window, is a new End User with new limits per End User. The Assistant-wide caps are then the real bound of your cost:
+
+- `tokensPerDay`, `tokensPerMonth` and `concurrentTurns` are required.
+- `attachmentBytesPerDay` is required when the Assistant takes images or documents. `concurrentDocumentReads` is required when it takes documents.
+- `dictationSecondsPerDay` is required when dictation is on.
+
+No cap has a share per End User. One Browser Key can take the whole day of a cap, and the cap then refuses every visitor until it resets. Text still works when the attachment budget or the dictation allowance is spent. Choose each cap for that case. See [Shared budgets](static-sites.md#shared-budgets).
+
+### Monitor the caps
+
+| What | Where you see it |
+|---|---|
+| Tokens of the Assistant today and this month | `GET /v1/usage`, in `assistantBudgets`, and the **Assistant caps** table of the Console's **Usage** screen |
+| Turns that run now on the Assistant | The same, in `concurrentTurns.running` |
+| Attachment bytes used today | Nowhere. No route gives them |
+| Document reads that run now | Nowhere. No route gives them |
+| Dictation seconds | The usage report gives the billed `dictatedSeconds` per bucket, not the seconds left today |
+
+The capabilities of the page give `maxAttachmentBytesPerDay`, `documents.maxConcurrentReads` and `maxDictationSecondsPerDay`. These are the values you set, not what is left: every visitor shares what is left, so it would be stale at once.
+
+To account for attachments, count what your pages upload. A document that expired before its message was sent is uploaded again by the SDK, and the upload counts again: see [A document is sent once](documents.md#a-document-is-sent-once).
 
 ## Read your usage
 
@@ -58,6 +130,8 @@ export async function readUsage(server: ServerClient): Promise<Usage> {
 - The numbers are for the current UTC month.
 - `remainingTokens` also leaves out what the Turns running now may use.
 - A restricted key sees the Organization's totals and the rows of its own Assistants.
+- `assistantBudgets` has one row for each Assistant that sets a token cap or `concurrentTurns`: `{ assistantID, day, month, concurrentTurns, organizationBindsFirst }`. `day` and `month` are `{ limit, usedTokens, heldTokens, remainingTokens, resetsAt }`, or `null` without that cap. `concurrentTurns` is `{ limit, running }`, or `null`. `organizationBindsFirst` is `true` when the Organization has fewer tokens left this month than the tightest token cap of the Assistant.
+- `unavailableAssistantBudgets` lists the Assistants whose caps could not be read. Their tokens still count in the totals.
 
 A simple alert: read the usage once an hour, and warn your team when `remainingTokens` is under a fifth of `monthlyTokenLimit`.
 

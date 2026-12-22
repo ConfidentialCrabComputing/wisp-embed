@@ -65,16 +65,88 @@ The [quick start](quick-start.md#5-add-the-panel-to-your-frontend) has the same 
 |---|---|
 | `serviceURL` | `https://api.embed.usewisp.io` |
 | `assistantID` | The Assistant of this environment |
-| `getSessionToken` | An async function that asks your backend for a [Session Token](session-tokens.md) and returns the whole object |
+| `getSessionToken` | An async function that asks your backend for a [Session Token](session-tokens.md) and returns the whole object. Leave it out only for an [Assistant without a backend](static-sites.md) (`noBackend`) |
+| `browserKey` | Optional, `true` only. With `getSessionToken`, for an Assistant in `browserKey` mode: the client also proves the Browser Key of this browser. See [One history per browser](session-tokens.md#one-history-per-browser) |
+| `browserKeyScope` | Optional. Selects a Browser Key of its own in this browser, for example [one per wallet](#one-history-per-wallet). Only without `getSessionToken`, or with `browserKey` |
+| `browserKeyStore` | Optional. Where the client keeps the Browser Key. The default is the page's IndexedDB store, `defaultKeyStore()` from `@usewisp/embed-sdk/browserKeyStore`. Use another store for tests or a page without IndexedDB, and give it a stable identity |
+| `onBrowserKeyStorageUnavailable` | Optional. Called once per client when the browser did not keep the Browser Key in time. The Conversations of this visit may not come back after a reload |
+| `fetch` | Optional. The `fetch` function of the client. Give it a stable identity: a module-level function or `useCallback` |
+| `verification` | Optional. `"off"` skips the check of the service. See the rules below |
 | `onMessage` | Optional. Called with `{ message, role, turnID? }` for each message the End User sends and each completed answer |
 | `onStatusChange` | Optional. Called with `{ status }` when the [status](statuses-and-errors.md) changes |
 | `onError` | Optional. Called with `(message, context?)` when an operation fails |
 
-Three rules:
+Four rules:
 
 - **Remount the provider when the signed-in user changes**: `key={endUserID}`. Nothing then carries over from one user to the next.
 - **Keep it mounted while the user works.** Unmounting it closes the connection and stops a streaming reply.
 - **Never pass `verification="off"` in production.** It skips the check of the service, and the SDK accepts it only on `localhost`.
+- **Render no provider until the token source is ready.** See below.
+
+The Browser Key props need the packages at 0.5.0 or later. The [access modes](static-sites.md#choose-an-access-mode) page tells you which mode your Assistant uses.
+
+### Render no provider until the token source is ready
+
+A provider without `getSessionToken` uses a Browser Key, as for an Assistant without a backend. This is true even for one render. If your page renders the provider with `getSessionToken={undefined}` while its authentication loads, the client of that render asks the public route of the service for its Session Token. For an Assistant with a backend, the service refuses with 409 `sessionTokenRequired`, and each request of that client that needs a token fails with this refusal. Render no provider until your token source is ready:
+
+```tsx
+type Auth = { ready: false } | { ready: true; endUserID: string; fetchToken: () => Promise<SessionToken> };
+
+export function SignedInPanel({ auth, assistantID }: { auth: Auth; assistantID: string }) {
+  if (!auth.ready) {
+    return <p>Loading the assistant…</p>;
+  }
+  return (
+    <ConversationProvider key={auth.endUserID} serviceURL={serviceURL} assistantID={assistantID} getSessionToken={auth.fetchToken}>
+      <Chat />
+    </ConversationProvider>
+  );
+}
+```
+
+For an Assistant in `browserKey` mode, add the `browserKey` prop to this provider. Each Conversation then opens only for this End User in the browser that created it: see [One history per browser](session-tokens.md#one-history-per-browser).
+
+### One history per wallet
+
+Without a backend, the pages of one origin in one browser profile share one Browser Key for an Assistant, so they share one history. A dapp can give each wallet its own history with `browserKeyScope`. When the wallet disconnects, render no provider: a provider without a scope uses the default key, whose history belongs to no wallet.
+
+```tsx
+export function WalletPanel({ assistantID, wallet }: { assistantID: string; wallet: { chainID: number; address: string } | undefined }) {
+  const [lostScope, setLostScope] = useState<string>();
+  if (!wallet) {
+    return <p>Connect a wallet to see its Conversations.</p>;
+  }
+  const scope = `eip155:${wallet.chainID}:${wallet.address.toLowerCase()}`;
+  return (
+    <ConversationProvider serviceURL={serviceURL} assistantID={assistantID} browserKeyScope={scope} onBrowserKeyStorageUnavailable={() => setLostScope(scope)}>
+      {lostScope === scope && <p>This browser does not keep your Conversations now. They may not come back after a reload.</p>}
+      <Chat />
+    </ConversationProvider>
+  );
+}
+```
+
+- Give the same value for the same wallet each time. The provider compares the scope as it is, so write the address in lowercase. Put the chain in the scope when one address must not share a history across chains.
+- A new scope is another End User: the provider mounts its children again by itself. You do not need a `key`.
+- The provider refuses an empty scope. It also refuses a scope with `getSessionToken` and without `browserKey`. It throws from its effect, and an error boundary catches the error. So never write `browserKeyScope={address ?? ""}`: render no provider instead.
+- The scope is not authentication. It does not prove that the visitor owns the wallet, and the provider asks for no wallet signature. Anyone who uses the same browser profile can select any address and read the history of that scope.
+- The scope stays in the browser: the client never sends it. IndexedDB keeps its SHA-256 digest without a salt, so anyone with the browser profile who knows an address can tell whether that scope was used there.
+
+[Without a backend](static-sites.md#one-history-per-wallet) explains the wallet scope, and [the Browser Key](static-sites.md#the-browser-key) explains how the browser keeps the key and when it loses it.
+
+### What a prop change does
+
+| Change | What the provider does |
+|---|---|
+| `onMessage`, `onStatusChange`, `onError`, `onBrowserKeyStorageUnavailable` or another `getSessionToken` function | Nothing. It reads them at each call |
+| `browserKeyStore` when the client uses no Browser Key (`getSessionToken` without `browserKey`) | Nothing. The store is not used |
+| `fetch` or `verification` | Replaces the client. The open Conversation stays open, but a streaming reply and a dictation stop |
+| `serviceURL` or `assistantID` when the client uses no Browser Key, or a `serviceURL` with the same origin | Replaces the client, as above |
+| With a Browser Key: `browserKeyScope`, `browserKeyStore`, the origin of `serviceURL`, or `assistantID` | Another End User. The provider mounts its children again with a new client, and the view starts empty. The Turn, the upload, the dictation and the Client Tool results of the previous client end with it |
+| Adding or removing `getSessionToken` or `browserKey` | Another End User, as above |
+| `key` | Another End User, as above. Use it when the signed-in End User changes |
+
+An inline `fetch` arrow is a new function at each render, so it replaces the client at each render. An inline `createMemoryKeyStore()` is a new store at each render, so with a Browser Key it mounts the children again at each render.
 
 ## `useConversation()`
 

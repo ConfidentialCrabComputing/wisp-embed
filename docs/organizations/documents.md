@@ -18,7 +18,7 @@ An End User can attach documents to a message: a contract, an invoice, a spreads
 
 The service finds the format from the first bytes of the file and from its name, never from the type that the browser gives. A file with no NUL byte in its first 8 KB is read as UTF-8 text, so a `.csv`, `.md` or `.json` file is plain text. Text must be UTF-8: a text file in another encoding, such as a CSV that Excel on Windows saves in windows-1251 or windows-1252, is unreadable when more than 1% of the characters the service reads are not valid UTF-8. Old Office files (`.doc`, `.xls`, `.ppt`) and Office files with a password are refused.
 
-`useConversation().capabilities.documents` gives the page the values of this Assistant: `mediaTypes`, `maxDocumentBytes` and `maxDocumentsPerMessage`. Use them to show or hide the attach button. When `documents` is missing or `maxDocumentsPerMessage` is 0, the Assistant accepts no document.
+`useConversation().capabilities.documents` gives the page the values of this Assistant: `mediaTypes`, `maxDocumentBytes` and `maxDocumentsPerMessage`. Use them to show or hide the attach button. When `documents` is missing or `maxDocumentsPerMessage` is 0, the Assistant accepts no document. With the caps of [Shared daily budget](#shared-daily-budget), `documents.maxConcurrentReads` and `maxAttachmentBytesPerDay` give their values too.
 
 ## Attach documents
 
@@ -90,7 +90,7 @@ A prepared document has a `description`:
 
 After a message takes a document, its `sent` is `true`. To send the same file with another message, prepare it again.
 
-The service keeps a document that no message took for 15 minutes. When the user sends after that time, the service answers `documentNotFound`, and `sendUserMessage` uploads every document of the message again under a new ID and sends the message once more. Your page does nothing.
+The service keeps a document that no message took for 15 minutes. When the End User sends after that time, the service answers `documentNotFound`, and `sendUserMessage` uploads every document of the message again under a new ID and sends the message once more. Your page does nothing. On an Assistant with `attachmentBytesPerDay`, each of these uploads counts again, also for the documents that had not expired.
 
 ## Refusals
 
@@ -104,13 +104,35 @@ When the service refuses an upload, `prepareDocument` throws an error with the `
 | `documentsNotAccepted` | 409 | The Assistant's `documentsPerMessage` is 0 |
 | `tooManyUnsentDocuments` | 409 | The user has 20 documents on this Assistant that no message took. Send or remove one first |
 | `documentProcessing` | 409 | The service still reads a document with the same ID |
-| `documentReaderBusy` | 429 | The service already has 2 PDF or Office files of this End User on this Assistant being read or waiting. The SDK sends at most 2 documents at a time, so this comes only from another tab or client; it waits a second and sends the document again, for at most two minutes |
-| `documentReaderBusy` | 503 | The service reads too many PDF or Office files now, or 6 of them from your Organization are being read or waiting. The SDK waits and sends it again in the same way |
+| `documentReaderBusy` | 429 | The service already has 2 PDF or Office files of this End User on this Assistant being read or waiting. The SDK sends at most 2 documents at a time, so this comes only from another tab or client. The SDK sends the document again at most three times, after an exponential backoff from one second with jitter, never before the service's retry time, within two minutes |
+| `documentReaderBusy` | 503 | The service reads too many PDF or Office files now, or 6 of them from your Organization are being read or waiting. The SDK sends it again in the same way |
+| `assistantDocumentReaderBusy` | 429 | The Assistant's `concurrentDocumentReads` are all taken: that many PDF or Office files of its End Users are being read or waiting. The answer has `Retry-After: 5`. The SDK sends it again in the same way |
+| `attachmentBudgetExhausted` | 429 | The file does not fit in what is left of the Assistant's `attachmentBytesPerDay` today. The error has `retryAt`, the next UTC midnight. The SDK does not send it again. The End User can still send text |
+| `attachmentExceedsAssistantBudget` | 409 | The file is larger than the whole `attachmentBytesPerDay`. No `retryAt` |
+| `publicAccessOff` | 403 | The public access of an Assistant without a backend is off |
 | `conversationNotFound` | 404 | The Conversation was deleted while the document was read |
 
 `removeDocument` gets 404 `documentNotFound` when the document was already sent, expired or does not exist.
 
 A message with more documents than **Documents per message** is refused with 400 `invalidRequest`. The SDK does not check this count before it sends.
+
+## Shared daily budget
+
+Two optional caps of the Assistant bound the documents of every End User and every Browser Key together. Set them in the Assistant document under `limits`, or in the Console.
+
+| Field of `limits` | Console field | What it counts |
+|---|---|---|
+| `attachmentBytesPerDay` | **Attachment bytes per day** | The bytes of the document uploads that the service reads, and of the images of the messages it admits, in one UTC day. 1 byte to 10 GiB |
+| `concurrentDocumentReads` | **Concurrent document reads** | The PDF and Office files of the Assistant that are being read or wait for a reader. Plain text is read at once and is not counted. 1 to 5 |
+
+- An upload counts when the service starts to read it. An upload that the readers refuse as busy counts nothing, so the SDK's retries count once.
+- An upload stays counted when the reader then fails, finds no text or finds a format it refuses, and when the document is deleted later.
+- The same document ID sent again after its read counts nothing. A document uploaded again under a new ID counts again.
+- With `attachmentBytesPerDay`, `maxDocumentBytes` is at most that budget, so the SDK refuses a larger file before it sends it.
+- The budget has no share per End User. One Browser Key that uploads in a loop can take the whole day, and every visitor's attachments are then refused until UTC midnight. Text still works.
+- No route gives the bytes used today. See [Monitor the caps](usage-and-limits.md#monitor-the-caps).
+
+An Assistant without a backend needs `attachmentBytesPerDay` to take documents or images, and `concurrentDocumentReads` to take documents. Without the first, the save of the Assistant is refused with 400 `invalidRequest`, and the message says to set `imagesPerMessage` and `documentsPerMessage` to 0 for text only. Without the second, the message says to set `documentsPerMessage` to 0. Both counts are 5 by default.
 
 ## What the model reads
 
@@ -152,4 +174,4 @@ A user message in `messages` lists its documents as `documents`, each with the f
 - The service keeps only the text, encrypted, with the Conversation. It never stores the original file: the file stays in the service's memory while its text is read.
 - A document that no message took is deleted after 15 minutes. A sent document is deleted with its Conversation.
 - The text goes to the model provider through wisp-proxy, the same as the message text. See [the guarantee](guarantee.md#documents).
-- The text counts toward the token limits.
+- The text counts toward the token limits. The file counts toward `attachmentBytesPerDay` when you set it.

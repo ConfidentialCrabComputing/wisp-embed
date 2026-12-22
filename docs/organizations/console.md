@@ -11,11 +11,30 @@ The Console at `https://embed.usewisp.io` is where your team configures the Orga
 
 | Screen | What you do there |
 |---|---|
-| **Assistants** | Create an Assistant and edit it: name, model, prompt template, Client Tools, limits, retention, allowed origins, dictation and realtime dictation. The editor shows the Assistant's ID under its name, with **Copy**, and holds the Assistant's Knowledge Base. See [Assistants](assistants.md) and [Knowledge Base](knowledge-base.md) |
+| **Assistants** | Create an Assistant and edit it: access mode, name, model, prompt template, Client Tools, limits and the budgets of the whole Assistant, retention, allowed origins, dictation and realtime dictation. The editor shows the Assistant's ID under its name, with **Copy**, and holds the Assistant's Knowledge Base. For a `noBackend` Assistant, it also holds the public access switch. See [Assistants](assistants.md), [Access and public access](#access-and-public-access) and [Knowledge Base](knowledge-base.md) |
 | **API keys** | See every key with its reach, state, creator and last use. Request a key, approve a request, and revoke a key. See [API keys](api-keys.md) |
-| **Usage** | The Organization's monthly limit, with this month's used and remaining tokens. A chart of the tokens or estimated cost per hour, day, week or month, and a table of the tokens, cached input, dictated seconds and estimated cost per Assistant and model. When some calls ended without a usage report, the screen says how many calls the service estimated. Hours, days and weeks cover a chosen month; months cover a chosen year. In **Show**, type a usage group's exact ID and press Enter to see the same for that group, and to change its own limit. **Show** also opens the **Usage group settings**: the default limit and whether a usage group is required. See [Usage and limits](usage-and-limits.md) and [Limit usage groups](usage-and-limits.md#limit-usage-groups) |
+| **Usage** | The Organization's monthly limit, with this month's used and remaining tokens. A chart of the tokens or estimated cost per hour, day, week or month, and a table of the tokens, cached input, dictated seconds and estimated cost per Assistant and model. When some calls ended without a usage report, the screen says how many calls the service estimated. Hours, days and weeks cover a chosen month; months cover a chosen year. For each Assistant with a budget of tokens or of concurrent Turns, a table of what all its End Users used this UTC day and month, and the Turns that run now. In **Show**, type a usage group's exact ID and press Enter to see the same for that group, and to change its own limit. **Show** also opens the **Usage group settings**: the default limit and whether a usage group is required. See [Usage and limits](usage-and-limits.md) and [Limit usage groups](usage-and-limits.md#limit-usage-groups) |
 | **Members** | Invite people, approve them, and remove them. See [Members and passkeys](members.md) |
 | **Enrollment key** | Add or remove passkeys, set the recovery key, and replace the enrollment key. See [Lost or leaked keys](key-recovery.md) |
+
+## Access and public access
+
+The **Access** card of a new Assistant has three tiles, one for each [access mode](assistants.md#choose-the-access-mode):
+
+| Tile | Mode |
+|---|---|
+| **Your backend signs in End Users** | `endUser`: your backend mints each Session Token, and history follows the End User ID |
+| **Your backend, and one history per browser** | `browserKey`: your backend mints the tokens, and a Conversation opens only in the browser whose key created it. See [One history per browser](session-tokens.md#one-history-per-browser) |
+| **No backend: a static site** | `noBackend`: the page mints its tokens with its Browser Key, and anyone on an allowed origin can start Turns within the budgets. See [Without a backend](static-sites.md) |
+
+Under the selected tile, the card says what the mode means for history. After the save, the card shows the mode read-only, with **Set when the Assistant was created. It cannot change.**
+
+The Console creates a `noBackend` Assistant with public access suspended. Its editor then shows:
+
+- **The public access switch**: the state of public access, with **Turn on public access** or **Suspend public access**. Each asks for a confirmation. Save or discard your changes before you turn access on: the Console turns on only the version that you reviewed, and says so when the Assistant changed since.
+- **Integration settings**: the service URL and the Assistant ID, each with **Copy**, the allowed origins, and the code that creates the client, with **Copy**.
+
+While public access is suspended, no page gets a new Session Token or starts a Turn. Conversations stay, and a running Turn can still be stopped. See [Suspend public access](static-sites.md#suspend-public-access).
 
 ## Good to know
 

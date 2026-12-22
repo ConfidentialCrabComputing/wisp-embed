@@ -1,6 +1,6 @@
 # Wisp Embed
 
-An assistant that companies embed in their own web product for their signed-in users, processed only inside attested TEEs. Its terms are deliberately not the Runtime's: one Runtime is one owner, while here thousands of unrelated End Users share one service.
+An assistant that companies embed in their own web product for their signed-in users, or for the visitors of a site without a backend, processed only inside attested TEEs. Its terms are deliberately not the Runtime's: one Runtime is one owner, while here thousands of unrelated End Users share one service.
 
 ## Language
 
@@ -19,7 +19,7 @@ Wisp's own staff, who create Organizations and set their monthly token limit. Ne
 _Avoid_: admin, superuser
 
 **End User**:
-A person signed in to the Organization's product who talks to an Assistant, known to Wisp Embed only by an opaque id.
+A person who talks to an Assistant, known to Wisp Embed only by an opaque ID: the one the Organization's backend gives for a person signed in to its product, or, on an Assistant in `noBackend` mode, one the service derives from the Browser Key.
 _Avoid_: user, customer, merchant
 
 **Console**:
@@ -31,6 +31,14 @@ _Avoid_: dashboard, admin panel
 **Assistant**:
 One configured assistant of an Organization, one per environment: its prompt template, Client Tools, Knowledge Base, model, limits, retention and allowed origins.
 _Avoid_: agent, bot, widget, environment
+
+**Access mode**:
+How an Assistant knows its End Users, set at creation and never changed: `endUser` (the Organization's backend names them), `browserKey` (the backend names them, and each Conversation also belongs to the Browser Key that created it) or `noBackend` (no backend; each Browser Key is an End User).
+_Avoid_: auth mode, access type
+
+**Public Assistant**:
+An Assistant in `noBackend` mode, which any visitor of its allowed origins can use without signing in, within Assistant-wide caps that every visitor shares.
+_Avoid_: anonymous assistant, guest mode
 
 **Client Tool**:
 A tool the model may call, defined on an Assistant and executed by the Organization's code in the End User's browser.
@@ -47,8 +55,12 @@ _Avoid_: dynamic variable, client variable
 ### Conversation
 
 **Session Token**:
-A short-lived credential for one End User and one Assistant, minted by the Organization's backend.
+A short-lived credential for one End User and one Assistant, minted by the Organization's backend, or, on an Assistant in `noBackend` mode, by the service for the page's Browser Key.
 _Avoid_: session, conversation token, JWT
+
+**Browser Key**:
+A non-extractable signing key that the SDK keeps in the browser for one page origin, service and Assistant, and proves on each request. It selects a history in the `browserKey` and `noBackend` modes; it proves a browser profile, not a person or a wallet.
+_Avoid_: device key, wallet key, browser session
 
 **Usage group**:
 An opaque ID the Organization's backend puts into a Session Token, so that the usage of several End Users counts together, such as the members of one account of the Organization's product. A monthly token limit can bound each group on every Assistant of the Organization.

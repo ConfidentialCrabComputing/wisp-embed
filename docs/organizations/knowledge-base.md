@@ -78,3 +78,4 @@ There is no replace. A file with the same name is a second file, and the Assista
 - **Write the way your users ask.** A section titled "Cancel a subscription" is found by "how do I cancel".
 - **Keep the language of your users.** A question finds a passage best when both are in the same language. For users in two languages, upload both versions.
 - **Leave out what End Users must not read.** Whatever the model reads can appear in its answer.
+- **On a public Assistant, write for any visitor.** An Assistant in `noBackend` mode answers anyone who opens your page. No route lets a visitor download the files, but the model reads the passages that fit a message and can repeat them. Upload only what any visitor may read: [The public Assistant](static-sites.md#the-public-assistant).

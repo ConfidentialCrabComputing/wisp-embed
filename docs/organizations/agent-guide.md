@@ -19,7 +19,9 @@ Three parts, and only these three:
 2. **Frontend (the Organization's React app).** Shows the panel, asks the backend for Session Tokens, runs Client Tools in the user's browser session. Uses `@usewisp/embed-react`.
 3. **Assistant configuration.** A JSON document per Assistant (prompt, model, tools, limits, retention, origins), saved through the backend's encrypted API client or in the Console. One Assistant for staging, one for production.
 
-Terms: an **Organization** is the customer company; a **Member** is a person of its team who uses the Console (`https://embed.usewisp.io`); an **End User** is a signed-in user of the Organization's product; an **Assistant** is one configured assistant; a **Conversation** is one chat; a **Turn** is one request to the model; a **Client Tool** is a function the model can ask the browser to run; a **Prompt Variable** is a per-End-User value filled into the prompt template; a **Knowledge Base** is an Assistant's documents; a **Contextual Update** is text about what the End User is doing on the page.
+A static site with no backend has no backend part: its page gets Session Tokens from the service with a Browser Key. See [Choose the access mode](#choose-the-access-mode).
+
+Terms: an **Organization** is the customer company; a **Member** is a person of its team who uses the Console (`https://embed.usewisp.io`); an **End User** is a signed-in user of the Organization's product; an **Assistant** is one configured assistant; a **Conversation** is one chat; a **Turn** is one request to the model; a **Client Tool** is a function the model can ask the browser to run; a **Prompt Variable** is a per-End-User value filled into the prompt template; a **Knowledge Base** is an Assistant's documents; a **Contextual Update** is text about what the End User is doing on the page; a **Browser Key** is a key pair that the SDK keeps in the browser, which proves that a request comes from the browser profile that holds it.
 
 ## Ask the human first
 
@@ -29,6 +31,7 @@ Stop and ask for anything below that the project does not already answer. Do not
 |---|---|---|
 | The API key, in the secret store | Every backend call needs it | The human creates the Organization (step 1) and puts the API key in the secret store. It works once Wisp approves the Organization |
 | Where secrets are stored | The API key and the enrollment private key must never be in code, the repo or the browser | The API key: the project's secret store (environment, vault, KMS). The enrollment private key: only with the human who created the Organization, on their trusted machine, never the secret store |
+| Whether the product has a backend that signs End Users in, and whether a history must open only in the browser that created it | It sets the access mode of each Assistant, which cannot change later | The human. See [Choose the access mode](#choose-the-access-mode) |
 | How the backend knows the signed-in user | The End User ID must come from the backend's own session | The project's existing auth |
 | Which user fields the assistant may know | They become Prompt Variables, and the End User can read them | The human; keep it minimal |
 | The exact origins of staging and production | Requests from other origins are refused | The deployment, e.g. `https://app.example.com` |
@@ -39,6 +42,33 @@ Stop and ask for anything below that the project does not already answer. Do not
 | Whether users attach images | It needs a model that reads images, and limits on the Assistant | The human |
 | Whether users attach documents to messages | Their text goes to the model with the message; limits on the Assistant | The human |
 | Which interface is wanted | The packages ship no interface | The human: a chat panel, a command bar, a button |
+
+## Choose the access mode
+
+Each Assistant has an access mode, set when it is created. It cannot change later: a replace with another `access` gets 409 `accessModeImmutable`.
+
+| `access` | Use it for | Session Token | Who opens a Conversation |
+|---|---|---|---|
+| `endUser` (default) | A product whose backend signs End Users in | Your backend mints it | The End User, on any device |
+| `browserKey` | The same, when a history must open only in the browser that created it | Your backend mints it, and the client also proves its Browser Key | The End User, in the browser whose Browser Key created it |
+| `noBackend` | A static site, such as a dapp | The page gets it from the public route of the service, with its Browser Key | The browser profile that holds the Browser Key |
+
+- The Browser Key modes need the packages at 0.5.0 or later. An older SDK on a `browserKey` Assistant gets 401 `browserKeyRequired`.
+- A Browser Key proves control of a key that the browser keeps. It does not authenticate a person, a device or a wallet. Every script of the page's origin can use the stored key and read its history.
+- Cleared site data, another browser or another profile starts an empty history. The old history stays on the service until Retention, a deletion or an erasure removes it.
+
+**For `browserKey`**, generate the backend of the `endUser` mode without change: `mintSessionToken` is the same call. In the frontend, add `browserKey` to the provider. Erasure by End User ID covers the Conversations of every Browser Key of the End User. See [session-tokens.md](session-tokens.md#one-history-per-browser).
+
+**For `noBackend`**, generate no backend code, no Session Token endpoint and no `getSessionToken`:
+
+- **Agent:** do not create the Assistant yourself. Give the human the command: `npx @usewisp/embed-server@<version> create-assistant --file <document.json> --access noBackend --api-key-file <file>`. The Assistant starts with `publicAccess` off. The human turns it on with `restore-assistant <assistantID>`, which refuses `--yes`, and turns it off again with `suspend-assistant <assistantID>`. The Console has the same choice and the same switch.
+- The document needs at least one allowed origin, `limits.tokensPerDay`, `limits.tokensPerMonth` and `limits.concurrentTurns`, and no Prompt Variables. Images or documents also need `limits.attachmentBytesPerDay`, documents need `limits.concurrentDocumentReads`, and dictation needs `limits.dictationSecondsPerDay`. Images and documents default to 5 per message: for text only, set `imagesPerMessage` and `documentsPerMessage` to 0.
+- These caps are the cost boundary, and every visitor shares them: one visitor can use the budget of the whole day. The per-End-User limits apply to each Browser Key, and a new key resets them.
+- `allowedOrigins` is not authentication. A caller outside a browser can leave out or forge the `Origin` header.
+- Any visitor can make the model repeat the prompt and the Knowledge Base passages: put nothing there that a visitor may not read. A Client Tool handler runs in the visitor's page: read public data only, or call an API that checks permissions itself.
+- In the frontend, render the provider without `getSessionToken`. For one history per wallet, give `browserKeyScope` and render no provider while no wallet is connected. Use `onBrowserKeyStorageUnavailable` to tell the visitor that this visit's Conversations may not come back after a reload. See [Access modes in the frontend](#access-modes-in-the-frontend).
+
+[static-sites.md](static-sites.md) has the full page: [the Browser Key](static-sites.md#the-browser-key), [shared budgets](static-sites.md#shared-budgets), [suspend public access](static-sites.md#suspend-public-access) and [what allowed origins do not stop](static-sites.md#what-allowed-origins-do-not-stop).
 
 ## Hard rules
 
@@ -52,9 +82,9 @@ Each rule is a requirement for the guarantee. None is enforced by the service.
 6. **MUST** return from a Client Tool only what the model needs. Fields the user may not see, other users' data and secrets stay out of tool results.
 7. **MUST** render assistant replies as plain text, or as Markdown **without raw HTML and without loading images or any other resource from outside the Organization's origins**. Links stay links the user clicks. Never use `dangerouslySetInnerHTML` on reply text.
 8. **MUST NOT** send the arguments of a read-only Client Tool (search, lookup, preview) to any third party (external search, analytics, logging SaaS). Send them only to the Organization's own API.
-9. **MUST** keep only trusted scripts on the pages that host the panel. Any script there (tag managers, analytics, chat widgets) runs as the End User and can read the Session Token and the Conversations.
+9. **MUST** keep only trusted scripts on the pages that host the panel. Any script there (tag managers, analytics, chat widgets) runs as the End User and can read the Session Token and the Conversations. With a Browser Key, any script of the origin can use the stored key at any later time and read the Conversations of earlier visits too.
 10. **MUST NOT** set `verification="off"` outside local development. The SDK accepts it only on `localhost`, `127.0.0.1` or `[::1]`; production code must not pass it at all.
-11. **MUST** remount the provider when the signed-in user changes (`key={endUserID}`), so nothing carries over between users.
+11. **MUST** remount the provider when the signed-in user changes (`key={endUserID}`), so nothing carries over between users. With a backend, **MUST** render no provider until the token source is ready: a provider without `getSessionToken` uses a Browser Key, even for one render.
 12. **MUST NOT** tell End Users that voice features served by another provider (a voice call, a speech API) have these guarantees. Only dictation through `useDictation` does.
 
 ## Step 1. Create the Organization (the human, once)
@@ -492,7 +522,46 @@ export async function eraseEndUser(server: ServerClient, assistantIDs: string[],
 }
 ```
 
-A send that meets a limit resolves `{ status: "limit", scope, retryAt }`, with `scope` being `endUserDay`, `organizationMonth`, `usageGroupMonth` or `concurrentTurns`.
+A send that meets a limit resolves `{ status: "limit", scope, retryAt }`, with `scope` being `endUserDay`, `organizationMonth`, `usageGroupMonth`, `concurrentTurns`, or one of the Assistant's own caps: `assistantDay`, `assistantMonth` or `assistantConcurrentTurns`.
+
+### Access modes in the frontend
+
+With a backend, render no provider while the authentication loads. Otherwise the provider of that render uses a Browser Key, and the service refuses its mint with 409 `sessionTokenRequired`. For a `browserKey` Assistant, add the `browserKey` prop to this provider:
+
+```tsx
+type Auth = { ready: false } | { ready: true; endUserID: string; fetchToken: () => Promise<SessionToken> };
+
+export function SignedInPanel({ auth, assistantID }: { auth: Auth; assistantID: string }) {
+  if (!auth.ready) {
+    return <p>Loading the assistant…</p>;
+  }
+  return (
+    <ConversationProvider key={auth.endUserID} serviceURL={serviceURL} assistantID={assistantID} getSessionToken={auth.fetchToken}>
+      <Chat />
+    </ConversationProvider>
+  );
+}
+```
+
+Without a backend, a dapp gives each wallet its own history with `browserKeyScope`, and renders no provider while no wallet is connected. A new scope mounts the children again by itself. The scope does not prove that the visitor owns the wallet: anyone with the same browser profile can select any address.
+
+```tsx
+export function WalletPanel({ assistantID, wallet }: { assistantID: string; wallet: { chainID: number; address: string } | undefined }) {
+  const [lostScope, setLostScope] = useState<string>();
+  if (!wallet) {
+    return <p>Connect a wallet to see its Conversations.</p>;
+  }
+  const scope = `eip155:${wallet.chainID}:${wallet.address.toLowerCase()}`;
+  return (
+    <ConversationProvider serviceURL={serviceURL} assistantID={assistantID} browserKeyScope={scope} onBrowserKeyStorageUnavailable={() => setLostScope(scope)}>
+      {lostScope === scope && <p>This browser does not keep your Conversations now. They may not come back after a reload.</p>}
+      <Chat />
+    </ConversationProvider>
+  );
+}
+```
+
+Never pass an empty scope, such as `browserKeyScope={address ?? ""}`: the provider throws from its effect. [react.md](react.md#what-a-prop-change-does) says which prop changes start another End User.
 
 ## Reference
 
@@ -504,7 +573,7 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 |---|---|
 | `@usewisp/embed-server/enrollment` | `generateEnrollmentKeyPair()`, `enroll({ serviceURL, organizationID, privateKey, name? })`, `EnrollmentFailed` |
 | `@usewisp/embed-server/serverClient` | `createServerClient({ serviceURL, apiKey })` → `{ mintSessionToken({ assistantID, endUserID, usageGroupID?, promptVariables? }), request({ method, path, body? }), close() }`; `MintFailed` |
-| `@usewisp/embed-react/conversationProvider` | `ConversationProvider` props: `serviceURL`, `assistantID`, `getSessionToken`, `onMessage?`, `onStatusChange?`, `onError?` |
+| `@usewisp/embed-react/conversationProvider` | `ConversationProvider` props: `serviceURL`, `assistantID`, `getSessionToken?` (left out only for `noBackend`), `browserKey?` (`true`, with `getSessionToken`, for `browserKey`), `browserKeyScope?`, `browserKeyStore?`, `onBrowserKeyStorageUnavailable?`, `fetch?`, `verification?`, `onMessage?`, `onStatusChange?`, `onError?` |
 | `@usewisp/embed-react/useConversation` | `status`, `message`, `retryAt`, `messages`, `reply`, `isReplying`, `capabilities`, `conversationID`, `startSession({ conversationID? })`, `sendUserMessage(text, { images?, documents? })`, `prepareDocument(file, name)`, `removeDocument(document)`, `sendContextualUpdate(text)`, `listConversations({ cursor? })`, `deleteConversation(id)`, `readImage(sequence, position)`, `getID()`, `endSession()`, `startSideConversation({ contextualUpdates? })` |
 | `@usewisp/embed-react/useConversationStatus` | `useConversationStatus()` → `{ status, message?, retryAt? }` |
 | `@usewisp/embed-react/useConversationControls` | `useConversationControls()` → the actions of `useConversation()` only |
@@ -515,6 +584,7 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 | `@usewisp/embed-sdk/messageImages` | `InvalidMessage` |
 | `@usewisp/embed-sdk/messageDocuments` | `InvalidDocument`, the type `PreparedDocument` |
 | `@usewisp/embed-sdk/client` | `createAssistantClient(...)`, the framework-free client for a frontend without React |
+| `@usewisp/embed-sdk/browserKeyStore` | `defaultKeyStore()`, `createMemoryKeyStore()`, `createIndexedDBKeyStore()`, the type `BrowserKeyStore` |
 | `@usewisp/embed-protocol/sessionToken` | `sessionTokenSchema`, `SessionToken` (`{ token, expiresIn, expiresAt? }`) |
 | `@usewisp/embed-protocol/turn` | `maxMessageBytes`: the largest message, 16,384 UTF-8 bytes |
 
@@ -538,7 +608,9 @@ Service URL: `https://api.embed.usewisp.io`.
 - `name`: 1 to 100 characters. No text field may contain a NUL character; the whole document is at most 256 KB.
 - `prompt.template`: 1 character to 32 KB. `prompt.variables`: at most 50 unique camelCase names of at most 64 characters. Every `{{name}}` is declared in `variables` and every declared variable is used; `{{ name }}` with spaces or `{{{name}}}` is refused.
 - `model`: an ID from `GET /v1/models`; optional on create (the default model is stored), required when replacing.
+- `access`: `endUser` (default), `browserKey` or `noBackend`. Set on create; another value on a replace gets 409 `accessModeImmutable`. `publicAccess`: `true` or `false`, required on a `noBackend` Assistant and refused on the others.
 - `limits`: `tokensPerEndUserPerDay` 1 to 1,000,000,000 and `concurrentTurnsPerEndUser` 1 to 100 are required; `imageBytes` 1 byte to 10 MB (default 2 MB), `imagesPerMessage` 0 to 20 (default 5, 0 for none), `documentBytes` 1 byte to 25 MB (default 10 MB) and `documentsPerMessage` 0 to 10 (default 5, 0 for none) are optional; `imagesPerMessage` × `imageBytes` must stay within 16 MB once encoded, for example 5 × 2 MB or 1 × 10 MB.
+- Assistant-wide caps in `limits`, optional with a backend: `tokensPerDay` and `tokensPerMonth` 1 to 1,000,000,000,000, `concurrentTurns` 1 to 10,000, `attachmentBytesPerDay` 1 byte to 10 GiB, `concurrentDocumentReads` 1 to 5, `dictationSecondsPerDay` 1 to 86,400. A `noBackend` Assistant needs them as [Choose the access mode](#choose-the-access-mode) says.
 - `retentionMinutes`: 15 to 5,256,000. Never 0.
 - `allowedOrigins`: exact `https://host[:port]`, unique, at most 50; `http://` only on localhost.
 - `realtimeDictation`: optional, default `false`; `true` needs `dictation: true`. It shows the text while the End User speaks, in the measured languages only: see the [dictation guide](dictation.md#follow-the-text-live).
@@ -617,7 +689,8 @@ Check each line, and report the result to the human.
 - [ ] Every Client Tool handler calls the Organization's API with the user's own credentials; no handler sends arguments to a third party.
 - [ ] Replies are rendered as text, or as Markdown with raw HTML disabled and no external images or resources.
 - [ ] No `verification` prop in production code.
-- [ ] The provider has `key={endUserID}`.
+- [ ] With a backend, the provider has `key={endUserID}`, and no provider renders before the token source is ready.
+- [ ] Each Assistant has the access mode that the human chose. A `noBackend` Assistant has the Assistant-wide caps, `imagesPerMessage` and `documentsPerMessage` at 0 unless the human wants attachments, and a prompt and Knowledge Base that any visitor may read. With a wallet scope, no provider renders while no wallet is connected.
 - [ ] `attestation_failed` shows a stop message with a reload, and nothing else.
 - [ ] Staging and production use different Assistants, and the Assistant documents are in the repository.
 - [ ] The prompt template and every Prompt Variable hold nothing the End User may not read: no secret, internal URL, other user's data or confidential rule.

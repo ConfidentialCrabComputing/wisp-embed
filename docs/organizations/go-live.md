@@ -35,7 +35,19 @@ The service cannot check these. Read the [integration requirements](integration-
 - [ ] Replies are shown as text, or as Markdown without raw HTML and without outside images. [Render replies safely](react.md#render-replies-safely)
 - [ ] The pages that host the panel load only scripts that you trust.
 - [ ] No `verification` prop in production code.
-- [ ] The provider has `key={endUserID}`.
+- [ ] With a backend, the provider has `key={endUserID}`.
+
+## Browser Key modes
+
+For an Assistant in `browserKey` or `noBackend` mode. See [Choose an access mode](static-sites.md#choose-an-access-mode).
+
+- [ ] The page uses `@usewisp/embed-sdk` or `@usewisp/embed-react` 0.5.0 or later, with `@usewisp/embed-protocol` 0.5.0 or later. Any `@usewisp/embed-server` that you use is 0.5.0 or later too. [Supported versions](session-tokens.md#supported-versions)
+- [ ] The pages on the allowed origins load no third-party script. Every script of the origin can use the stored Browser Key and read its history. [The Browser Key](static-sites.md#the-browser-key)
+- [ ] `browserKey`: the page creates its client with `getSessionToken` and `browserKey: true`. [One history per browser](session-tokens.md#one-history-per-browser)
+- [ ] `noBackend`: `tokensPerDay`, `tokensPerMonth` and `concurrentTurns` fit what you accept to pay for all visitors together, and so do the attachment and dictation budgets, if the Assistant takes attachments or dictation. [Shared budgets](static-sites.md#shared-budgets)
+- [ ] `noBackend`: the allowed origins are only your production origins, and your team knows that they do not stop a script that calls the service directly. [What allowed origins do not stop](static-sites.md#what-allowed-origins-do-not-stop)
+- [ ] `noBackend`: the prompt, the Knowledge Base and the Client Tools hold nothing that a visitor may not read. [The public Assistant](static-sites.md#the-public-assistant)
+- [ ] `noBackend`: your team knows who suspends public access, and how: in the Console, or with `embed-server suspend-assistant`. [Suspend public access](static-sites.md#suspend-public-access)
 
 ## Privacy
 

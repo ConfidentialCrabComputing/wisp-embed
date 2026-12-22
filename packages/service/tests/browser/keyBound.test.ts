@@ -62,7 +62,7 @@ describe("a browserKey Assistant in Chromium", () => {
     const elsewhere = signedIn(serviceURL, assistantID, ada, keptPairs(createMemoryKeyStore(), pairs), tokens);
     const mine = here.startConversation();
     const theirs = elsewhere.startConversation();
-    expect(await Promise.all([mine.sendMessage("From this browser"), theirs.sendMessage("From another browser")])).toEqual([
+    expect(await Promise.all([mine.sendMessage(`${markers.message} from this browser`), theirs.sendMessage(`${markers.message} from another browser`)])).toEqual([
       { status: "completed", text: markers.reply },
       { status: "completed", text: markers.reply },
     ]);

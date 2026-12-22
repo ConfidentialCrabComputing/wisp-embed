@@ -64,7 +64,9 @@ export function BrowserKeyNotes() {
       <li>
         The key proves a browser, not a person: anyone who uses that browser
         profile while signed in as the End User, and any script on the page,
-        reads its Conversations. Clearing the site&apos;s data loses them.
+        reads its Conversations. Clearing the site&apos;s data starts an empty
+        history in that browser; the old one stays until Retention deletes it or
+        the backend erases it.
       </li>
     </ul>
   );

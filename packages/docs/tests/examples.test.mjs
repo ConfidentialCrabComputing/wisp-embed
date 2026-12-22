@@ -19,7 +19,7 @@ const shortenedBlocks = [
   ["quick-start", "e246eb258da28237"],
   ["session-tokens", "0370fd71bed67adf"],
 ];
-const fence = /^( *)```(ts|tsx|typescript)\b[^\n]*\n([\s\S]*?)^\1```$/gm;
+const fence = /^( *)(`{3,}|~{3,})(ts|tsx|typescript)\b[^\n]*\n([\s\S]*?)^\1\2$/gim;
 
 function examples() {
   return exampleDirectories.flatMap((directory) => {
@@ -32,7 +32,7 @@ function examples() {
 
 function codeBlocks(page) {
   const text = readFileSync(new URL(`${page}.md`, contentDirectory), "utf8");
-  return [...text.matchAll(fence)].map((match) => match[3].split("\n").map((line) => line.slice(match[1].length)).join("\n"));
+  return [...text.matchAll(fence)].map((match) => match[4].replace(new RegExp(`^ {0,${match[1].length}}`, "gm"), ""));
 }
 
 function pages() {

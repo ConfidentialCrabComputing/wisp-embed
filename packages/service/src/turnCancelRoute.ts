@@ -43,7 +43,7 @@ function storedState(entries: StoredEntry[], messageID: string): TurnCancelRespo
  */
 export function registerTurnCancelRoute(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; runningTurns: RunningTurns }): void {
   const { pool, runningTurns } = dependencies;
-  app.post(cancelRoute, requireSessionToken(http, dependencies), http.limitBody(cancelBodyBytes), async (context) => {
+  app.post(cancelRoute, requireSessionToken(http, dependencies, "admit"), http.limitBody(cancelBodyBytes), async (context) => {
     const { scope } = context.get("admission");
     const request = await http.readBody(context, turnCancelRequestSchema);
     if (request instanceof Response) {

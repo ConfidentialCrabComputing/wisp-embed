@@ -1,7 +1,7 @@
 import type { Hono } from "hono";
 import { z } from "zod";
 import type pg from "pg";
-import { accessIssues, documentSchemaFor } from "./assistantDocument.js";
+import { accessIssues, documentSchemaFor, publicAccessWithBackend } from "./assistantDocument.js";
 import type { AssistantDocument, DocumentIssue } from "./assistantDocument.js";
 import { createAssistant, deleteAssistant, listAssistants, readAssistant, readReplaced, replaceAssistant } from "./assistants.js";
 import type { StoredAssistant } from "./assistants.js";
@@ -18,6 +18,9 @@ const collectionRoute = "/v1/assistants";
 const checkRoute = "/v1/assistants/check";
 const ifUpdatedAtSchema = z.iso.datetime().optional();
 const itemRoute = "/v1/assistants/:assistantID";
+const publicAccessRoute = "/v1/assistants/:assistantID/public-access";
+const publicAccessSchema = z.object({ publicAccess: z.boolean() }).strict();
+const publicAccessAttempts = 3;
 const maxDocumentBytes = 256 * 1024;
 
 export function registerAssistantRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; catalogue: Catalogue; memberAuth: MemberAuthSettings | undefined; realtime: Pick<RealtimeDictations, "assistantChanged"> }): void {
@@ -26,6 +29,7 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
   const replaceSchema = documentSchemaFor(dependencies.catalogue, "replace");
   const requireAccess = (access: KeyAccess) => requireCredential(http, pool, verifierKey, dependencies.memberAuth, access, "apiKeyOrMember");
   const invalidAccess = (context: AppContext, issues: DocumentIssue[]) => http.invalid(context, issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })));
+  const invalidIfUpdatedAt = (context: AppContext) => http.invalid(context, [{ path: "ifUpdatedAt", message: "ifUpdatedAt is an ISO 8601 date and time, as updatedAt gives it" }]);
   const withAssistantID = async <T>(context: AppContext, use: (assistantID: string) => Promise<T>): Promise<T | undefined> => {
     const assistantID = parseUUID(context.req.param("assistantID") ?? "");
     if (!assistantID) {
@@ -71,7 +75,7 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
   app.put(itemRoute, requireAccess("anyKey"), http.limitBody(maxDocumentBytes), async (context) => {
     const ifUpdatedAt = ifUpdatedAtSchema.safeParse(context.req.query("ifUpdatedAt"));
     if (!ifUpdatedAt.success) {
-      return http.invalid(context, [{ path: "ifUpdatedAt", message: "ifUpdatedAt is an ISO 8601 date and time, as updatedAt gives it" }]);
+      return invalidIfUpdatedAt(context);
     }
     const document = await http.readBody(context, replaceSchema);
     if (document instanceof Response) {
@@ -113,6 +117,56 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     }
     dependencies.realtime.assistantChanged(context.get("principal").organizationID, assistant.assistantID, assistant);
     return http.reply(context, 200, assistant);
+  });
+  app.put(publicAccessRoute, requireAccess("anyKey"), http.limitBody(1024), async (context) => {
+    const body = await http.readBody(context, publicAccessSchema);
+    if (body instanceof Response) {
+      return body;
+    }
+    const principal = context.get("principal");
+    const assistantID = parseUUID(context.req.param("assistantID") ?? "");
+    if (!assistantID) {
+      return http.fail(context, 404, "assistantNotFound");
+    }
+    const ifUpdatedAt = ifUpdatedAtSchema.safeParse(context.req.query("ifUpdatedAt"));
+    if (!ifUpdatedAt.success) {
+      return invalidIfUpdatedAt(context);
+    }
+    for (let attempt = 0; attempt < publicAccessAttempts; attempt += 1) {
+      const stored = await readAssistant(pool, keyring, principal, assistantID);
+      if (!stored) {
+        return http.fail(context, 404, "assistantNotFound");
+      }
+      if (ifUpdatedAt.data !== undefined && Date.parse(ifUpdatedAt.data) !== Date.parse(stored.updatedAt)) {
+        return http.fail(context, 409, "assistantChanged");
+      }
+      if (stored.document.access !== "noBackend") {
+        return invalidAccess(context, [publicAccessWithBackend]);
+      }
+      if (stored.document.publicAccess === body.publicAccess) {
+        return http.reply(context, 200, stored);
+      }
+      const document = { ...stored.document, publicAccess: body.publicAccess };
+      if (body.publicAccess) {
+        const issues = accessIssues(document);
+        if (issues.length > 0) {
+          return invalidAccess(context, issues);
+        }
+      }
+      const assistant = await replaceAssistant(pool, keyring, principal, assistantID, document, ifUpdatedAt.data ?? stored.updatedAt, stored.modelWithdrawal);
+      if (assistant === "changed" && ifUpdatedAt.data !== undefined) {
+        return http.fail(context, 409, "assistantChanged");
+      }
+      if (assistant === "changed") {
+        continue;
+      }
+      if (!assistant) {
+        return http.fail(context, 404, "assistantNotFound");
+      }
+      dependencies.realtime.assistantChanged(principal.organizationID, assistant.assistantID, assistant);
+      return http.reply(context, 200, assistant);
+    }
+    return http.fail(context, 409, "assistantChanged");
   });
   app.delete(itemRoute, requireAccess("anyKey"), async (context) => {
     const deleted = await withAssistantID(context, async (assistantID) => {

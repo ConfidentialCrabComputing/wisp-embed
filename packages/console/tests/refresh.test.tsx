@@ -32,6 +32,7 @@ function renderConsole(listed: { assistants: Assistant[] }) {
   render(
     <RefreshProvider>
       <OrganizationConsole
+        serviceURL="https://embed.example.com"
         createClient={() => client}
         route={{ view: "assistants" }}
         navigate={() => undefined}

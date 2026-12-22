@@ -9,6 +9,15 @@ describe("history reads and aborted requests", () => {
     expect(urls.map((url) => url.split(" ")[0])).toEqual(["GET"]);
   });
 
+  it("gives the history with its outstanding round when a suspension refuses to close it", async () => {
+    const stale = () => json(record([entry(1, "t1", { kind: "endUserMessage", text: "Hi" }), entry(2, "t1", { kind: "toolCalls", text: "", calls: [storedCall], outstanding: true })]));
+    const newer = () => json(record([entry(1, "t1", { kind: "endUserMessage", text: "Hi, read again" }), entry(2, "t1", { kind: "toolCalls", text: "", calls: [storedCall], outstanding: true })]));
+    const { conversation, urls } = scripted([stale, newer, () => Response.json({ error: "publicAccessOff" }, { status: 403 })]);
+    const read = await conversation.read();
+    expect([read.entries.map((stored) => stored.kind), read.entries[0]]).toEqual([["endUserMessage", "toolCalls"], expect.objectContaining({ text: "Hi, read again" })]);
+    expect(urls.map((url) => url.split(" ")[0])).toEqual(["GET", "GET", "POST"]);
+  });
+
   it("stops a read that would close a stale round once its caller aborts, sending nothing", async () => {
     const controller = new AbortController();
     const stale = () => {

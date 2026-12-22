@@ -88,6 +88,29 @@ describe("a client without getSessionToken", () => {
     expect(enclave.opened).toHaveLength(2);
   });
 
+  it("keeps its token when a renewal is refused, sends no mint before the retry time, and stops ten seconds before its expiry", async () => {
+    const enclave = fakeEnclave();
+    enclave.tunnels.push(minted(), echo, answering(429, { error: "sessionTokensBusy" }, { "retry-after": "60" }), echo, echo);
+    const transport = transportOn(enclave);
+    const start = Date.now();
+    const at = (ms: number) => vi.spyOn(Date, "now").mockReturnValue(start + ms);
+    expect(isResponse(await transport.send("/v1/items", { method: "GET" }))).toBe(true);
+    at(14 * 60_000);
+    expect(isResponse(await transport.send("/v1/items", { method: "GET" }))).toBe(true);
+    at(14 * 60_000 + 30_000);
+    expect(isResponse(await transport.send("/v1/items", { method: "GET" }))).toBe(true);
+    expect(enclave.opened.map((request) => request.head.headers.authorization ?? request.head.path)).toEqual([
+      browserSessionTokenPath(assistantID),
+      "Bearer wst_first",
+      browserSessionTokenPath(assistantID),
+      "Bearer wst_first",
+      "Bearer wst_first",
+    ]);
+    at(14 * 60_000 + 51_000);
+    expect(await failureOf(await transport.send("/v1/items", { method: "GET" }))).toMatchObject({ httpStatus: 429, code: "sessionTokensBusy" });
+    expect(enclave.opened).toHaveLength(5);
+  });
+
   it("mints a new token on tokenExpired and keeps its channel", async () => {
     const enclave = fakeEnclave();
     enclave.tunnels.push(minted(), answering(401, { error: tokenExpired }), minted("wst_second"));

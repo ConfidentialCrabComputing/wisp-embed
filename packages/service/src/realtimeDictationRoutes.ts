@@ -104,7 +104,7 @@ export function registerRealtimeDictationRoutes(
     return refuse(http, context, answer.refusal);
   });
 
-  app.delete(dictationPath, requireSessionToken(http, dependencies), (context) => {
+  app.delete(dictationPath, requireSessionToken(http, dependencies, "admit"), (context) => {
     const dictationID = parseUUID(context.req.param("dictationID"));
     if (!dictationID) {
       return refuse(http, context, "dictationNotFound");

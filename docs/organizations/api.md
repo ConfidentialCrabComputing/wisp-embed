@@ -54,7 +54,7 @@ A refused request has an HTTP status and a body `{ "error": "<code>" }`.
 | Route | Key | Answer |
 |---|---|---|
 | `GET /v1/organization` | Any | `{ organizationID, name, hasRecoveryKey, hasPasskeys }` |
-| `GET /v1/models` | Any | `{ models: [{ modelID, label, default, images, price, regions }] }`. `price` is in USD per million tokens |
+| `GET /v1/models` | Any | `{ models: [{ modelID, label, default, images, outputTokens, price, regions }] }`. `outputTokens` is the model's output budget, which a Turn holds before it starts. `price` is in USD per million tokens |
 
 ## Assistants
 

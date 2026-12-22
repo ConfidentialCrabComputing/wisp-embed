@@ -46,6 +46,7 @@ An Assistant is one JSON document. `POST /v1/assistants` creates it, and `PUT /v
 | `allowedOrigins` | Yes | At most 50 unique origins, each exactly `https://host[:port]`. `http://` only on localhost |
 | `dictation` | Yes | `true` or `false` |
 | `realtimeDictation` | No | `true` or `false`. Default `false`. `true` needs `dictation: true`. See [Dictation](dictation.md#follow-the-text-live) |
+| `cancelOnDisconnect` | No | `true` or `false`. Default `false`: a Turn runs to its end when the page goes away. With `true`, when the browser closes the stream of a running Turn, the Turn goes on for 5 seconds. Each read of the Conversation that names the Turn as running renews these 5 seconds. When they run out, the service cancels the Turn as Stop does: the Turn ends with a `turnFailed` entry whose reason is `cancelled`. A round that waits for Client Tool results runs no Turn, so it is not cancelled |
 | `clientTools` | No | At most 128. Default `[]` |
 
 The whole document is at most 256 KB. No text may contain a NUL character. A slot written `{{ name }}` with spaces, or `{{{name}}}`, is refused.

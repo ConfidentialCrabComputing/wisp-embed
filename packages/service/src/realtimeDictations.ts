@@ -22,6 +22,7 @@ export interface RealtimeDependencies {
   corrections: LedgerCorrections;
   memory: (onEvict: (key: string) => void) => RealtimeMemory;
   takeStart: (organizationID: string, place: string) => number | undefined;
+  takePublicStart: (organizationID: string, assistantID: string) => number | undefined;
   now?: () => number;
   openingMs?: number;
 }
@@ -32,6 +33,10 @@ const shutdownWaitMs = 10_000;
 const noAccess: RealtimeAccess = { origins: [], assistantUpdatedAt: "", dictationSecondsPerDay: undefined };
 
 const liveDictationOverheadBytes = 707_232;
+
+function isPublic(assistant: AssistantVersion): boolean {
+  return assistant.document.access === "noBackend";
+}
 
 function accessOf(assistant: AssistantVersion): RealtimeAccess {
   return { origins: assistant.document.allowedOrigins, assistantUpdatedAt: assistant.updatedAt, dictationSecondsPerDay: assistant.document.limits.dictationSecondsPerDay };
@@ -64,7 +69,11 @@ export function liveDictationBytes(roomBytes: number): number {
  * read to itself only, so a change that raced the start reaches it. A start
  * that took from the start limits and then ends without an acceptance, for
  * want of memory or because its opening failed, leaves a mark, so a repeated
- * PUT or the SDK's DELETE for that ID takes nothing more.
+ * PUT or the SDK's DELETE for that ID takes nothing more. On an Assistant
+ * without a backend, a start or an unseen DELETE takes from the Assistant's
+ * own bucket before anything else, and a start reads the daily allowance
+ * before it takes from the shared buckets, so a spent allowance or a busy
+ * Assistant costs the Organization and the provider nothing.
  */
 export function createRealtimeDictations(dependencies: RealtimeDependencies) {
   const now = dependencies.now ?? Date.now;
@@ -123,7 +132,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     return { kind: "refused", refusal: "dictationEnded" };
   };
 
-  const open = async (owner: RealtimeOwner, request: RealtimeStartRequest, acceptanceID: string, abort: AbortController): Promise<StartAnswer> => {
+  const open = async (owner: RealtimeOwner, request: RealtimeStartRequest, acceptanceID: string, abort: AbortController, sharedTaken: boolean): Promise<StartAnswer> => {
     const started: { stream?: RealtimeStream } = {};
     let clerkOrganizationID: string | undefined;
     try {
@@ -136,6 +145,12 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
         const budget = await request.secondsLeft(limit);
         if (budget.left <= 0) {
           return giveUp(owner, acceptanceID, { kind: "refused", refusal: "dictationBudgetExhausted", retryAt: budget.retryAt });
+        }
+      }
+      if (!sharedTaken && isOwnOpening(owner, acceptanceID)) {
+        const retryAfterSeconds = dependencies.takeStart(owner.organizationID, owner.place);
+        if (retryAfterSeconds !== undefined) {
+          return giveUp(owner, acceptanceID, { kind: "refused", refusal: "tooManyStarts", retryAfterSeconds });
         }
       }
       clerkOrganizationID = await request.clerkOrganizationID();
@@ -202,7 +217,13 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     if (places.has(owner.place)) {
       return Promise.resolve({ kind: "refused", refusal: "dictationInProgress" });
     }
-    const retryAfterSeconds = dependencies.takeStart(owner.organizationID, owner.place);
+    const sharedFirst = !isPublic(request.assistant);
+    let retryAfterSeconds: number | undefined;
+    if (sharedFirst) {
+      retryAfterSeconds = dependencies.takeStart(owner.organizationID, owner.place);
+    } else {
+      retryAfterSeconds = dependencies.takePublicStart(owner.organizationID, request.scope.assistantID);
+    }
     if (retryAfterSeconds !== undefined) {
       return Promise.resolve({ kind: "refused", refusal: "tooManyStarts", retryAfterSeconds });
     }
@@ -213,15 +234,18 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     places.take(owner.place);
     const acceptanceID = randomUUID();
     const abort = new AbortController();
-    const answer = open(owner, request, acceptanceID, abort).catch(() => giveUp(owner, acceptanceID));
+    const answer = open(owner, request, acceptanceID, abort, sharedFirst).catch(() => giveUp(owner, acceptanceID));
     entries.set(owner.key, { state: "opening", acceptanceID, place: owner.place, abort, answer, ...accessOf(request.assistant) });
     return answer;
   };
 
-  const end = (owner: RealtimeOwner, chargeUnseen: boolean): { refusal: RealtimeRefusal; retryAfterSeconds: number } | undefined => {
+  const end = (owner: RealtimeOwner, chargeUnseen: boolean, publicAssistantID?: string): { refusal: RealtimeRefusal; retryAfterSeconds: number } | undefined => {
     const entry = entries.get(owner.key);
     let retryAfterSeconds: number | undefined;
-    if (!entry && chargeUnseen) {
+    if (!entry && chargeUnseen && publicAssistantID !== undefined) {
+      retryAfterSeconds = dependencies.takePublicStart(owner.organizationID, publicAssistantID);
+    }
+    if (!entry && chargeUnseen && retryAfterSeconds === undefined) {
       retryAfterSeconds = dependencies.takeStart(owner.organizationID, owner.place);
     }
     if (retryAfterSeconds !== undefined) {

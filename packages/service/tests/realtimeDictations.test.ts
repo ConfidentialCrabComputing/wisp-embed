@@ -45,6 +45,7 @@ async function setup(openingMs?: number, overrides: Partial<RealtimeDependencies
     corrections: { correct: () => Promise.resolve() },
     memory: (onEvict) => createRealtimeMemory(1024 ** 3, onEvict),
     takeStart: () => undefined,
+    takePublicStart: () => undefined,
     openingMs,
     ...overrides,
   });
@@ -413,5 +414,79 @@ describe("the realtime dictations of the process", () => {
     const acceptanceID = await finished(dictations, dictationID, version({ ...realtimeOn, allowedOrigins: [appOrigin] }));
     dictations.assistantChanged("o", "a", version({ dictation: true, realtimeDictation: false, allowedOrigins: [otherOrigin], limits: {} }, secondVersion));
     expect(dictations.events({ owner: ownerOf(scope, dictationID), acceptanceID, origin: appOrigin }, 0)).toBe("originNotAllowed");
+  });
+});
+
+describe("the starts of an Assistant without a backend", () => {
+  const publicOn: AssistantSwitches = { ...realtimeOn, access: "noBackend", publicAccess: true, limits: { dictationSecondsPerDay: 600 } };
+
+  function counted(publicWait?: number, sharedWait?: number) {
+    const taken = { public: 0, shared: 0, reads: 0 };
+    const waits = { public: publicWait, shared: sharedWait };
+    const overrides = {
+      takePublicStart: () => {
+        taken.public += 1;
+        return waits.public;
+      },
+      takeStart: () => {
+        taken.shared += 1;
+        return waits.shared;
+      },
+    };
+    return { taken, waits, overrides };
+  }
+
+  function publicRequest(dictationID: string, taken: { reads: number }, left = 1) {
+    const assistant = version(publicOn);
+    return {
+      ...request(dictationID, assistant, assistant),
+      currentAssistant: () => {
+        taken.reads += 1;
+        return Promise.resolve<AssistantVersion | undefined>(assistant);
+      },
+      secondsLeft: () => Promise.resolve({ left, retryAt: new Date(Date.now() + 90_000).toISOString() }),
+    };
+  }
+
+  it("refuses with tooManyStarts from the Assistant's bucket before any database read or shared bucket", async () => {
+    const { taken, overrides } = counted(5);
+    const { registry: dictations } = await setup(undefined, overrides);
+    expect(await dictations.start(publicRequest(randomUUID(), taken))).toEqual({ kind: "refused", refusal: "tooManyStarts", retryAfterSeconds: 5 });
+    expect(taken).toEqual({ public: 1, shared: 0, reads: 0 });
+  });
+
+  it("refuses a spent allowance with its reset and takes nothing from the shared buckets", async () => {
+    const { taken, overrides } = counted();
+    const { registry: dictations } = await setup(undefined, overrides);
+    expect(await dictations.start(publicRequest(randomUUID(), taken, 0))).toMatchObject({ kind: "refused", refusal: "dictationBudgetExhausted", retryAt: expect.any(String) });
+    expect([taken.public, taken.shared]).toEqual([1, 0]);
+  });
+
+  it("takes from the shared buckets once the allowance has room, refuses with their wait, and frees the place", async () => {
+    const { taken, waits, overrides } = counted(undefined, 7);
+    const { registry: dictations } = await setup(undefined, overrides);
+    expect(await dictations.start(publicRequest(randomUUID(), taken))).toEqual({ kind: "refused", refusal: "tooManyStarts", retryAfterSeconds: 7 });
+    expect([taken.public, taken.shared]).toEqual([1, 1]);
+    waits.shared = undefined;
+    expect((await dictations.start(publicRequest(randomUUID(), taken))).kind).toBe("accepted");
+    expect([taken.public, taken.shared]).toEqual([2, 2]);
+  });
+
+  it("charges an unseen DELETE to the Assistant's bucket first, and to the shared buckets only when it has room", async () => {
+    const { taken, waits, overrides } = counted(5);
+    const { registry: dictations } = await setup(undefined, overrides);
+    expect(dictations.end(ownerOf(scope, randomUUID()), true, scope.assistantID)).toEqual({ refusal: "tooManyStarts", retryAfterSeconds: 5 });
+    expect([taken.public, taken.shared]).toEqual([1, 0]);
+    waits.public = undefined;
+    expect(dictations.end(ownerOf(scope, randomUUID()), true, scope.assistantID)).toBeUndefined();
+    expect([taken.public, taken.shared]).toEqual([2, 1]);
+  });
+
+  it("leaves an Assistant with a backend on the shared buckets alone", async () => {
+    const { taken, overrides } = counted(5);
+    const { registry: dictations } = await setup(undefined, overrides);
+    expect((await dictations.start(request(randomUUID()))).kind).toBe("accepted");
+    expect(dictations.end(ownerOf(scope, randomUUID()), true)).toBeUndefined();
+    expect([taken.public, taken.shared]).toEqual([0, 2]);
   });
 });

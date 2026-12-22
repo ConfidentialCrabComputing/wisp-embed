@@ -117,7 +117,12 @@ export function registerRealtimeDictationRoutes(
     if (!dictationID) {
       return refuse(http, context, "dictationNotFound");
     }
-    const refusal = realtime.end(ownerOf(context.get("admission").scope, dictationID), true);
+    const { scope, assistant } = context.get("admission");
+    let publicAssistantID: string | undefined;
+    if (assistant.document.access === "noBackend") {
+      publicAssistantID = assistant.assistantID;
+    }
+    const refusal = realtime.end(ownerOf(scope, dictationID), true, publicAssistantID);
     if (refusal) {
       context.header("retry-after", String(refusal.retryAfterSeconds));
       return refuse(http, context, refusal.refusal);

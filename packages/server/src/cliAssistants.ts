@@ -15,6 +15,7 @@ interface StoredAssistant {
     publicAccess?: boolean;
     allowedOrigins?: string[];
     dictation?: boolean;
+    realtimeDictation?: boolean;
     limits?: { tokensPerDay?: number; tokensPerMonth?: number; concurrentTurns?: number; attachmentBytesPerDay?: number; concurrentDocumentReads?: number; dictationSecondsPerDay?: number };
   };
 }
@@ -260,15 +261,21 @@ export async function publicAccessCommand(on: boolean, assistantID: string | und
     }
     output.stderr(`Assistant: ${shown(stored.document.name)} (${shown(stored.assistantID)})\n`);
     if (on) {
-      const { allowedOrigins = [], dictation = false, limits = {} } = stored.document;
+      const { allowedOrigins = [], dictation, realtimeDictation, limits = {} } = stored.document;
       output.stderr(`Allowed origins: ${allowedOrigins.map(shown).join(", ") || "none"}\n`);
-      const budget = (value: number | undefined) => String(value ?? "none");
+      const budget = (value: number | undefined) => String(value ?? "no cap");
       output.stderr(`Budgets: ${budget(limits.tokensPerDay)} tokens a day, ${budget(limits.tokensPerMonth)} tokens a month, ${budget(limits.concurrentTurns)} concurrent Turns\n`);
       output.stderr(`Attachments: ${budget(limits.attachmentBytesPerDay)} bytes a day, ${budget(limits.concurrentDocumentReads)} concurrent document reads\n`);
-      if (dictation) {
-        output.stderr(`Dictation: ${budget(limits.dictationSecondsPerDay)} seconds a day\n`);
-      } else {
+      if (dictation === true) {
+        let realtime = "realtime off";
+        if (realtimeDictation === true) {
+          realtime = "realtime on";
+        }
+        output.stderr(`Dictation: ${budget(limits.dictationSecondsPerDay)} seconds a day, ${realtime}\n`);
+      } else if (dictation === false) {
         output.stderr("Dictation: off\n");
+      } else {
+        output.stderr("Dictation: unknown, the service did not say\n");
       }
     }
     if (!(await confirmed(values, output, question))) {

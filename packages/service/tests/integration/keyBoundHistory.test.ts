@@ -9,13 +9,14 @@ import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import type { AssistantClient } from "@usewisp/embed-sdk/client";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { holderHash } from "../../src/rootKey.js";
+import { deriveKey, holderHash } from "../../src/rootKey.js";
+import { sealSessionToken, sessionTokenPurpose } from "../../src/sessionTokens.js";
 import { call, createTestAssistant, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
 import { exchange, openChannel } from "../helpers/fakeEnclave.js";
 import type { TestChannel } from "../helpers/fakeEnclave.js";
 import { mintSessionToken } from "../helpers/sealed.js";
-import { databaseURL, endUserID, modelRequests, startStack, waitFor } from "../helpers/stack.js";
+import { databaseURL, endUserID, modelRequests, rootKey, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
@@ -183,6 +184,15 @@ describe("a browserKey Assistant", () => {
     const { token } = await getSessionToken();
     const listing = await sealed(channel, "GET", conversationsPath(assistant.assistantID), { authorization: `Bearer ${token}` });
     expect(listing).toMatchObject({ status: 401, body: { error: "browserKeyRequired", message: expect.stringContaining("browserKey: true") } });
+  });
+
+  it("refuses a token without keyBound with unauthenticated, with or without a proof", async () => {
+    const channel = await openChannel(stack.service.url);
+    const subject = { organizationID: stack.organization.organizationID, assistantID: assistant.assistantID, endUserID, promptVariables: { plan: "pro" } };
+    const { token } = sealSessionToken(deriveKey(rootKey, sessionTokenPurpose), subject, Math.floor(Date.now() / 1000));
+    const list = (headers: Record<string, string>) => sealed(channel, "GET", conversationsPath(assistant.assistantID), { authorization: `Bearer ${token}`, ...headers });
+    expect(await list({})).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
+    expect(await list({ [browserKeyHeader]: await requestProof(await generateBrowserKey(), channel) })).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
   });
 
   it("needs a Browser Key's proof on the realtime dictation routes, which run without the database", async () => {

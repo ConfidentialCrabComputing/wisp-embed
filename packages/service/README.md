@@ -175,7 +175,8 @@ These routes carry prompts, so ADR 0001 puts them behind the encrypted channel: 
 | `DELETE /v1/api-keys/{keyID}` | 204: the key is refused from its next request on; a pending key is deleted. 409 for the Organization's last active key that reaches every Assistant. |
 | `GET /v1/models` | `{models: [{modelID, label, default, images, outputTokens, price, regions}]}`, for any key |
 | `GET /v1/organization` | `{organizationID, name}`, for any key and for an approved Member |
-| `POST /v1/assistants/{assistantID}/session-tokens` `{endUserID, usageGroupID?, promptVariables?}` | 201 `{token, expiresAt, expiresIn}`, for a key that reaches the Assistant |
+| `POST /v1/assistants/{assistantID}/session-tokens` `{endUserID, usageGroupID?, promptVariables?}` | 201 `{token, expiresAt, expiresIn}`, for a key that reaches the Assistant. 409 `noBackendAssistant` for an Assistant without a backend |
+| `POST /v1/assistants/{assistantID}/browser-session-tokens` `{}` | No credential: a Browser Key's Session Token for an Assistant without a backend (see [Assistants without a backend](#assistants-without-a-backend)) |
 | `POST /v1/assistants/{assistantID}/end-user-conversations/search` `{endUserID, cursor?, limit?}` | `{conversations: [{conversationID, createdAt, lastMessageAt, messageCount}], nextCursor?}`: one End User's Conversations on the Assistant, newest activity first, `limit` 1 to 100 (default 50). An unknown End User gets an empty list |
 | `POST /v1/assistants/{assistantID}/end-user-conversations/delete` `{endUserID, conversationIDs?}` | `{deletedCount}`: the named Conversations of that End User, or all of them on the Assistant when `conversationIDs` (1 to 100) is omitted. IDs of another End User or Assistant delete nothing |
 
@@ -220,6 +221,7 @@ The document, validated whole on every create and replace:
   - `tokensPerEndUserPerDay` and `concurrentTurnsPerEndUser` are required and enforced at every Turn (see Limits under [Turns](#turns)). `tokensPerDay`, `tokensPerMonth` (1 to 10^12) and `concurrentTurns` (1 to 10,000) are optional caps of the whole Assistant.
 - **`retentionMinutes`:** required, at least 15 (never zero). A change applies to existing Conversations at the next retention sweep.
 - **`allowedOrigins`:** each origin is written exactly as a browser sends it: `https://host[:port]`, or `http://` on localhost.
+- **`access`:** `endUser`, the default, or `noBackend`, set at creation and never changed. A replace that omits it keeps the stored mode and `publicAccess`; one that names another mode gets 409 `accessModeImmutable`. A replace that keeps the stored `publicAccess` is written only while the Assistant is unchanged since the service read it, as with `ifUpdatedAt`, so it can answer 409 `assistantChanged` without one. The dry run knows no stored Assistant: it checks the access rules only when the document names `access`, and then needs `publicAccess` too, so send both to check a replacement of a `noBackend` Assistant; `publicAccess` without `access` gets 400. A replace of an Assistant whose stored document no longer opens keeps nothing from it: it is checked as a creation, with `access` `endUser` when it omits it. `publicAccess` (true or false) is required on a `noBackend` Assistant and refused on another. A `noBackend` Assistant also needs `tokensPerDay`, `tokensPerMonth`, `concurrentTurns` and at least one origin, and has no Prompt Variables, `dictation` false and `imagesPerMessage` and `documentsPerMessage` 0 (see [Assistants without a backend](#assistants-without-a-backend)).
 - **`clientTools`:** at most 128, `[]` by default.
   - `name`: 1 to 64 letters, digits, `_` or `-`, unique in the Assistant.
   - `description`: 1 to 1,024 characters.
@@ -270,6 +272,16 @@ The Organization's backend mints a Session Token for one End User of one Assista
   - It fetches a token before the first Turn and renews it two minutes before expiry, counted from when the browser received it.
   - It checks again before every request, because background tabs delay timers.
   - It retries once after `tokenExpired`. When it cannot get a usable token, it reports `unauthenticated`.
+
+## Assistants without a backend
+
+A `noBackend` Assistant answers a static site with no Organization backend. The decision is [ADR 0006](../../docs/adr/0006-browser-key-proof-bound-to-the-channel.md) and the bytes are in [docs/spec/browser-key.md](../../docs/spec/browser-key.md).
+
+- **Browser Key:** the SDK makes a non-extractable P-256 signing key and signs, for each channel, the channel ID, the Assistant ID and a purpose. Every request carries that proof in the sealed header `x-wisp-browser-key`.
+- **Mint:** `POST /v1/assistants/{assistantID}/browser-session-tokens` takes `{}` and no credential, with a proof for the purpose `sessionToken`. It mints only for an approved Organization, with `publicAccess` on and from an allowed origin when the request has one. Before the proof is verified or the database read, each channel mints 1 token a second with a burst of 5 and the route 100 a second with a burst of 200; then each Assistant mints 2 tokens a second with a burst of 120, renewals included. Past any of them it answers 429 `sessionTokensBusy` with `Retry-After`. The limits are `BROWSER_MINTS_PER_CHANNEL_PER_SECOND` and `BROWSER_MINT_CHANNEL_BURST`, `BROWSER_MINTS_PER_SECOND` and `BROWSER_MINT_BURST`, and `BROWSER_MINTS_PER_ASSISTANT_PER_SECOND` and `BROWSER_MINT_ASSISTANT_BURST`. A request that the route refuses keeps its channel's token. An Assistant with a backend answers 409 `sessionTokenRequired`.
+- **Token:** an ordinary Session Token whose claims add `browserKey`, with no Prompt Variables and no usage group. The End User ID is `bk_` and a SHA-256 of the Organization, the Assistant and the public key, so the same key is the same End User on every visit.
+- **Requests:** a token with `browserKey` is honoured only on a `noBackend` Assistant of an approved Organization whose `publicAccess` is on: otherwise every visitor gets 403 `organizationPendingApproval` or `publicAccessOff` from the next request, and a Turn already admitted runs to its end. The approval comes with the read of the Assistant, and a backend's token does not depend on it. It also needs a proof of that key for the purpose `request`, for the channel the request came on and for the Assistant of the path. Otherwise 401 `unauthenticated`, which also refuses a copied token presented under another key. It needs no usage group, even when the Organization requires one.
+- **Limits of origins:** only an honest browser vouches for `Origin`, and a request without one is accepted. An origin list cannot control spending: the required Assistant budgets do. Anyone can make keys, so a script minting at the bucket's rate keeps an Assistant's bucket empty for as long as it runs: the bucket protects the budgets, not the availability of one Assistant. The route bucket is shared by every Assistant without a backend: a script that keeps it empty, from enough channels, stops minting for all of them while it runs. It bounds the proof checks and database reads that the public route costs.
 
 ## Conversations
 
@@ -528,6 +540,7 @@ pnpm --filter @wisp-embed/service start
 | `RETENTION_SWEEP_MS` | Time between the starts of two retention sweeps; default `60000`. |
 | `MAX_CHANNELS`, `MAX_OPEN_RESPONSES`, `MAX_PENDING_UPLOADS`, `MAX_SMALL_PENDING_UPLOADS` | Live channels, open tunnel responses, tunnel bodies being read (each up to 32 MiB) and, apart from them, tunnel bodies that declare at most 64 KiB, such as realtime dictation chunks; defaults `10000`, `4000`, `64` and `512`. The realtime figures are provisional until the measurements of #180. |
 | `HANDSHAKES_PER_SECOND`, `HANDSHAKE_BURST`, `MAX_PENDING_QUOTES` | The handshake token bucket and the quotes waiting on dstack; defaults `10`, `30` and `16`. |
+| `BROWSER_MINTS_PER_CHANNEL_PER_SECOND`, `BROWSER_MINT_CHANNEL_BURST`, `BROWSER_MINTS_PER_SECOND`, `BROWSER_MINT_BURST`, `BROWSER_MINTS_PER_ASSISTANT_PER_SECOND`, `BROWSER_MINT_ASSISTANT_BURST` | The token buckets of the public Browser Key mint, per channel, for the route and per Assistant; defaults `1` and `5`, `100` and `200`, `2` and `120`. |
 | `DSTACK_ENDPOINT` | dstack's socket or URL; the SDK's default when unset. |
 | `EMBEDDING_MODEL_DIR` | The pinned embedding model; default `models/multilingual-e5-small` in this package. |
 | `KNOWLEDGE_MIN_SCORE` | Lowest similarity a retrieved passage needs, from -1 to 1; default 0.82. |

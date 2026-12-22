@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { documentSchemaFor, storedDocumentSchema } from "../src/assistantDocument.js";
+import { accessIssues, documentSchemaFor, storedDocumentSchema } from "../src/assistantDocument.js";
 import { unsupportedSchemaFeatures } from "../src/jsonSchema.js";
 import { loadCatalogue } from "../src/catalogue.js";
-import { testDocument } from "./helpers/api.js";
+import { publicDocument, testDocument } from "./helpers/api.js";
 import { fixtureCataloguePath } from "./helpers/stack.js";
 
 const catalogue = loadCatalogue(fixtureCataloguePath);
@@ -20,6 +20,41 @@ function issuesOf(document: Record<string, unknown>): string[] {
 function withPrompt(template: string, variables: string[]): Record<string, unknown> {
   return testDocument({ prompt: { template, variables } });
 }
+
+describe("the access mode", () => {
+  it("reads a stored document without one as endUser, and leaves it out of a new document for the route to fill", () => {
+    const stored = { ...testDocument(), model: catalogue.defaultModel.modelID };
+    expect(storedDocumentSchema.parse(stored).access).toBe("endUser");
+    expect(storedDocumentSchema.parse({ ...publicDocument(), model: catalogue.defaultModel.modelID })).toMatchObject({ access: "noBackend", publicAccess: true });
+    expect("access" in schema.parse(testDocument())).toBe(false);
+  });
+
+  it("accepts a complete Assistant without a backend and names every rule a bare one breaks", () => {
+    expect(issuesOf(publicDocument())).toEqual([]);
+    expect(issuesOf(testDocument({ access: "noBackend", dictation: true, allowedOrigins: [] })).map((issue) => issue.split(":")[0])).toEqual([
+      "publicAccess",
+      "limits.tokensPerDay",
+      "limits.tokensPerMonth",
+      "limits.concurrentTurns",
+      "allowedOrigins",
+      "prompt.variables",
+      "dictation",
+      "limits.imagesPerMessage",
+      "limits.documentsPerMessage",
+    ]);
+    expect(issuesOf(publicDocument({ publicAccess: false }))).toEqual([]);
+  });
+
+  it("keeps publicAccess to Assistants without a backend", () => {
+    expect(issuesOf(testDocument({ publicAccess: false }))).toEqual(["publicAccess: publicAccess is set only on an Assistant without a backend"]);
+    expect(accessIssues({ ...storedDocumentSchema.parse({ ...testDocument(), model: "fake-model" }), publicAccess: true })).toHaveLength(1);
+  });
+
+  it("leaves the rules of a replacement to the route, which knows the stored mode", () => {
+    expect(replaceSchema.safeParse(testDocument({ access: "noBackend" })).success).toBe(true);
+    expect(replaceSchema.safeParse(testDocument({ access: "wallet" })).success).toBe(false);
+  });
+});
 
 describe("the Assistant document", () => {
   it("accepts a complete document and fills the image limits and the Client Tools with their defaults", () => {

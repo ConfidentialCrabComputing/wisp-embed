@@ -57,6 +57,7 @@ function draft(overrides: Partial<AssistantDocument>): AssistantDocument {
       variables: [],
     },
     model: defaultModel,
+    access: "endUser",
     limits: {
       tokensPerEndUserPerDay: 100_000,
       concurrentTurnsPerEndUser: 2,

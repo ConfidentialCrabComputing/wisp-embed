@@ -3,6 +3,8 @@ import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 
 export type GetSessionToken = () => Promise<SessionToken>;
 
+export type Renewal = "timer" | "whenUsed";
+
 export type TokenResult = string | { cause: unknown } | undefined;
 
 export interface TokenKeeper {
@@ -25,9 +27,10 @@ const renewBeforeMs = 2 * 60 * 1000;
  * before it is not used after it; a failed renewal counts none, and gives
  * its callers the cause: what getSessionToken threw, the schema error of what
  * it returned, or an error for a token that expires too soon. Once closed it
- * asks for no token at all and gives undefined.
+ * asks for no token at all and gives undefined. With the renewal whenUsed
+ * there is no timer: a token is fetched only when a request needs one.
  */
-export function createTokenKeeper(getSessionToken: GetSessionToken): TokenKeeper {
+export function createTokenKeeper(getSessionToken: GetSessionToken, renewal: Renewal = "timer"): TokenKeeper {
   let current: { token: string; renewAt: number } | undefined;
   let pending: Promise<TokenResult> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -45,7 +48,7 @@ export function createTokenKeeper(getSessionToken: GetSessionToken): TokenKeeper
       current = { token: fresh.token, renewAt };
       generation += 1;
       clearTimeout(timer);
-      if (!closed) {
+      if (!closed && renewal === "timer") {
         timer = setTimeout(() => void fetchToken(), renewAt - Date.now());
       }
       return fresh.token;

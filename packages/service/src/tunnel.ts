@@ -10,8 +10,12 @@ import type { PumpTiming } from "./framePump.js";
 import { innerRequest } from "./innerRequest.js";
 import type { WindowDecision } from "./replayWindow.js";
 
+export interface ChannelBinding {
+  channelID: string;
+}
+
 export interface InnerApp {
-  fetch: (request: Request) => Response | Promise<Response>;
+  fetch: (request: Request, binding: ChannelBinding) => Response | Promise<Response>;
 }
 
 export interface TunnelOptions {
@@ -57,7 +61,8 @@ function declaredSmall(contentLength: string | null): boolean {
  * the record and the hold on the channel run in one synchronous step, so of
  * two copies of a frame only one reaches the router. The outer 200 leaves
  * at once; the router's answer follows in sealed frames, and the slot and
- * the hold end with the stream.
+ * the hold end with the stream. The router learns the channel the frame
+ * came on, to which a Browser Key proof is bound.
  */
 export function createTunnel(options: TunnelOptions): Tunnel {
   let openResponses = 0;
@@ -120,7 +125,7 @@ export function createTunnel(options: TunnelOptions): Tunnel {
     options.onInnerRequest?.(request);
     openResponses += 1;
     const release = options.table.hold(channel);
-    const response = Promise.resolve(request).then((inner) => options.innerApp.fetch(inner));
+    const response = Promise.resolve(request).then((inner) => options.innerApp.fetch(inner, { channelID }));
     const body = sealedStream({
       key: channel.keys.enclaveToClient,
       counter,

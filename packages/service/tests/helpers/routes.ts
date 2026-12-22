@@ -9,6 +9,7 @@ import { createRealtimeMemory } from "../../src/realtimeMemory.js";
 import { createKeyring } from "../../src/rootKey.js";
 import { operatorToken } from "./api.js";
 import { fixtureCataloguePath } from "./stack.js";
+import { defaultBrowserTokenIssuance } from "../../src/issuanceGate.js";
 
 export function unusedRealtime(): RealtimeDictations {
   return createRealtimeDictations({
@@ -31,6 +32,7 @@ export async function routeInventory(): Promise<string[]> {
     sessionTokenKey: randomBytes(32),
     keyring: createKeyring(randomBytes(32)),
     enrollmentBindingKey: randomBytes(32),
+    browserTokenIssuance: defaultBrowserTokenIssuance,
     catalogue: loadCatalogue(fixtureCataloguePath),
     proxy,
     turnMaxMs: 1000,

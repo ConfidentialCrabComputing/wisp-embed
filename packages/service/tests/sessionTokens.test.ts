@@ -44,6 +44,15 @@ describe("Session Tokens", () => {
     expect(ungrouped.state === "valid" && "usageGroupID" in ungrouped.claims).toBe(false);
   });
 
+  it("carries a Browser Key sealed when one is given, and leaves it out otherwise", () => {
+    const browserKey = "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck";
+    const keyed = sealSessionToken(key, { ...subject, promptVariables: {}, browserKey }, now);
+    expect(keyed.token).not.toContain(browserKey);
+    expect(verifySessionToken(key, keyed.token, now)).toEqual({ state: "valid", claims: { ...subject, promptVariables: {}, browserKey, issuedAt: now, expiresAt: now + 900 } });
+    const unkeyed = verifySessionToken(key, sealSessionToken(key, subject, now).token, now);
+    expect(unkeyed.state === "valid" && "browserKey" in unkeyed.claims).toBe(false);
+  });
+
   it("tells an expired token apart for five minutes, then calls it stale", () => {
     const { token } = sealSessionToken(key, subject, now);
     expect(verifySessionToken(key, token, now + 900).state).toBe("expired");

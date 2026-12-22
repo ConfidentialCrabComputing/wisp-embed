@@ -5,8 +5,9 @@ import { z } from "zod";
 import type { Principal } from "./apiKeys.js";
 import type { Admission } from "./browserAccess.js";
 import type { Outcome } from "./log.js";
+import type { ChannelBinding } from "./tunnel.js";
 
-export type Environment = { Variables: { principal: Principal; admission: Admission } };
+export type Environment = { Variables: { principal: Principal; admission: Admission }; Bindings: Partial<ChannelBinding> | undefined };
 
 export type AppContext = Context<Environment>;
 

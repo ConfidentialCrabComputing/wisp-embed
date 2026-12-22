@@ -3,7 +3,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    include: ["tests/channelVectors.test.ts", "tests/channelPrimitives.test.ts"],
+    include: ["tests/channelVectors.test.ts", "tests/channelPrimitives.test.ts", "tests/browserKey.test.ts"],
     testTimeout: 20000,
     browser: {
       enabled: true,

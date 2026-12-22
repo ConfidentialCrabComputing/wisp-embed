@@ -43,7 +43,7 @@ Every fixed bound of the service. The usage limits that you set yourself are in 
 | Dictation seconds per Assistant per UTC day | Your Assistant's `dictationSecondsPerDay`, 1 to 86,400, when you set it |
 | Room of a realtime dictation | 2,048 to 16,384 bytes of UTF-8. Below 2,048, the dictation is a clip |
 | End of a realtime dictation | About 35 seconds after the last new text, or when its text nears the room |
-| Realtime starts | 6 in a row per End User, then 1 every 10 seconds; 120 in a row per Organization, then 2 a second; 600 in a row for all Organizations, then 10 a second. An Assistant without a backend also has its own limit, checked first: 12 in a row for all its visitors, then 1 every 5 seconds |
+| Realtime starts | 6 in a row per End User, then 1 every 10 seconds; 120 in a row per Organization, then 2 a second; 600 in a row for all Organizations, then 10 a second. An Assistant without a backend also has its own limit, checked first: 12 in a row for all its visitors, then 1 every 5 seconds. It bounds that Assistant's share of the Organization's and the service's starts, and does not isolate them |
 | Live realtime dictations | 1.7 MB each from a quarter of the service's memory, one Organization at most an eighth of it: see [Capacity](dictation.md#capacity) |
 
 ## Documents

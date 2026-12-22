@@ -269,7 +269,7 @@ Live realtime dictations and their kept texts get a quarter of the service's mem
 | 8 GiB | 1,263 | 157 |
 | 16 GiB | 2,526 | 315 |
 
-An End User can start 6 realtime dictations in a row, then one every 10 seconds; an Organization 120 in a row, then 2 a second; all Organizations together 600 in a row, then 10 a second. On an Assistant without a backend, every Browser Key is a new End User, so the Assistant also has a limit of its own, checked first: all its visitors together can start 12 realtime dictations in a row, then one every 5 seconds. Its starts read the daily allowance before they count against the Organization's limit, so visitors of a busy public Assistant, or of one whose allowance is spent, do not keep the other Assistants of the Organization from starting. A start beyond these limits or beyond the ceilings becomes a clip.
+An End User can start 6 realtime dictations in a row, then one every 10 seconds; an Organization 120 in a row, then 2 a second; all Organizations together 600 in a row, then 10 a second. On an Assistant without a backend, every Browser Key is a new End User, so the Assistant also has a limit of its own, checked first: all its visitors together can start 12 realtime dictations in a row, then one every 5 seconds. Its starts read the daily allowance before they count against the Organization's limit, so a busy public Assistant, or one whose allowance is spent, takes at most its own limit from the Organization's starts. Several public Assistants together can still use up the Organization's or the service's starts. A start beyond these limits or beyond the ceilings becomes a clip.
 
 ## Daily allowance
 

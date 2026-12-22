@@ -44,6 +44,13 @@ function failureNotice(code: string, retryAt: string | undefined): string {
   return `The message failed (${code}).`;
 }
 
+function loadNotice(error: unknown): string {
+  if (error instanceof RequestFailed) {
+    return `Your earlier Conversations could not be loaded (${error.code ?? error.reason}).`;
+  }
+  return "Your earlier Conversations could not be loaded.";
+}
+
 function errorNotice(error: unknown): string {
   if (error instanceof RequestFailed) {
     return failureNotice(error.code ?? error.reason, error.retryAt);
@@ -77,7 +84,7 @@ function ConversationPanel() {
           startSession({ conversationID: latest.conversationID });
         }
       })
-      .catch((error: unknown) => setNotice(errorNotice(error)));
+      .catch((error: unknown) => setNotice(loadNotice(error)));
   }, [listConversations, getID, startSession]);
 
   const send = async (event: FormEvent) => {

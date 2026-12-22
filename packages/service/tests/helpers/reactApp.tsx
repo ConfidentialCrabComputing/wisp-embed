@@ -11,7 +11,9 @@ import { useDictation } from "@usewisp/embed-react/useDictation";
 export interface ReactAppProps {
   serviceURL: string;
   assistantID: string;
-  getSessionToken: NonNullable<ClientOptions["getSessionToken"]>;
+  getSessionToken?: ClientOptions["getSessionToken"];
+  browserKeyScope?: string;
+  browserKeyStore?: ClientOptions["browserKeyStore"];
   handler: ToolHandler;
   onControls: (controls: ConversationControls) => void;
   fetch?: typeof fetch;
@@ -65,7 +67,7 @@ function Chat({ handler, onControls }: Pick<ReactAppProps, "handler" | "onContro
 
 export function ReactApp(props: ReactAppProps) {
   return (
-    <ConversationProvider serviceURL={props.serviceURL} assistantID={props.assistantID} getSessionToken={props.getSessionToken} fetch={props.fetch} verification="off">
+    <ConversationProvider serviceURL={props.serviceURL} assistantID={props.assistantID} getSessionToken={props.getSessionToken} browserKeyScope={props.browserKeyScope} browserKeyStore={props.browserKeyStore} fetch={props.fetch} verification="off">
       <Chat handler={props.handler} onControls={props.onControls} />
     </ConversationProvider>
   );

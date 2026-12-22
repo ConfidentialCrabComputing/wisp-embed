@@ -5,6 +5,9 @@ export interface StoredKey {
 
 export interface PageApi {
   send: (text: string) => Promise<string>;
+  sendAs: (scopeAndText: string) => Promise<string>;
+  listAs: (scope: string) => Promise<string[]>;
+  slots: () => Promise<string[]>;
   list: () => Promise<string[]>;
   kinds: (conversationID: string) => Promise<string[]>;
   reply: (conversationIDAndText: string) => Promise<string>;

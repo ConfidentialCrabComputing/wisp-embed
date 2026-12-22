@@ -14,11 +14,14 @@ import type { BrowserKeyAccess } from "./browserKeyAccess.js";
 import { sessionTokenSchema, tokenExpired } from "@usewisp/embed-protocol/sessionToken";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 
+const loneSurrogate = /\p{Cs}/u;
+
 export interface TransportOptions {
   serviceURL: string;
   assistantID?: string;
   getSessionToken?: GetSessionToken;
   browserKeyStore?: BrowserKeyStore;
+  browserKeyScope?: string;
   onBrowserKeyStorageUnavailable?: () => void;
   verification?: "off";
   fetch?: typeof fetch;
@@ -155,10 +158,19 @@ export function createTransport(options: TransportOptions): Transport & { close:
   const closing = new AbortController();
   let keeper: TokenKeeper;
   let bindRequest: ChannelRequest["bind"];
+  if (options.browserKeyScope !== undefined && typeof options.browserKeyScope !== "string") {
+    throw new TypeError("browserKeyScope must be a string");
+  }
+  if (options.getSessionToken && options.browserKeyScope !== undefined) {
+    throw new TypeError("browserKeyScope selects a Browser Key, which a client with getSessionToken does not use");
+  }
+  if (options.browserKeyScope === "" || loneSurrogate.test(options.browserKeyScope ?? "")) {
+    throw new RangeError("browserKeyScope must be a non-empty, well-formed string");
+  }
   if (options.getSessionToken) {
     keeper = createTokenKeeper(options.getSessionToken);
   } else if (options.assistantID !== undefined) {
-    const browserKey = createBrowserKeyAccess(options.serviceURL, options.assistantID, options.browserKeyStore, options.onBrowserKeyStorageUnavailable);
+    const browserKey = createBrowserKeyAccess(options.serviceURL, options.assistantID, options.browserKeyStore, options.onBrowserKeyStorageUnavailable, options.browserKeyScope);
     keeper = createTokenKeeper(untilRetry(() => mintBrowserToken(channel, browserKey, cleanupClosing.signal)), "whenUsed");
     bindRequest = browserKey.bind("request");
   } else {

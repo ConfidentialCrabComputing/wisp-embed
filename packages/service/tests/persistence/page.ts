@@ -13,41 +13,59 @@ const options = {
   },
 };
 let client: AssistantClient | undefined;
+const scopedClients = new Map<string, AssistantClient>();
 
 function shared(): AssistantClient {
   client ??= createAssistantClient(options);
   return client;
 }
 
+function scoped(scope: string): AssistantClient {
+  let found = scopedClients.get(scope);
+  if (!found) {
+    found = createAssistantClient({ ...options, browserKeyScope: scope });
+    scopedClients.set(scope, found);
+  }
+  return found;
+}
+
+async function started(from: AssistantClient, text: string): Promise<string> {
+  const conversation = from.startConversation();
+  const outcome = await conversation.sendMessage(text);
+  if (outcome.status !== "completed") {
+    throw new Error(`The Turn ended ${outcome.status}`);
+  }
+  return conversation.conversationID;
+}
+
 async function listed(from: AssistantClient): Promise<string[]> {
   return (await from.listConversations()).conversations.map((conversation) => conversation.conversationID).sort();
 }
 
-function stored(): Promise<unknown> {
+function readAll<T>(read: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     const opening = indexedDB.open("wisp-embed");
     opening.onerror = () => reject(opening.error);
     opening.onsuccess = () => {
-      const reading = opening.result.transaction("browserKeys", "readonly").objectStore("browserKeys").getAll();
+      const reading = read(opening.result.transaction("browserKeys", "readonly").objectStore("browserKeys"));
       reading.onerror = () => reject(reading.error);
       reading.onsuccess = () => {
         opening.result.close();
-        resolve(reading.result[0]);
+        resolve(reading.result);
       };
     };
   });
 }
 
 const api: PageApi = {
-  send: async (text) => {
-    const conversation = shared().startConversation();
-    const outcome = await conversation.sendMessage(text);
-    if (outcome.status !== "completed") {
-      throw new Error(`The Turn ended ${outcome.status}`);
-    }
-    return conversation.conversationID;
+  send: (text) => started(shared(), text),
+  sendAs: (scopeAndText) => {
+    const [scope = "", ...words] = scopeAndText.split(" ");
+    return started(scoped(scope), words.join(" "));
   },
   list: () => listed(shared()),
+  listAs: (scope) => listed(scoped(scope)),
+  slots: async () => (await readAll((store) => store.getAllKeys())).map(String),
   kinds: async (conversationID) => (await shared().openConversation(conversationID).read()).entries.map((entry) => entry.kind),
   reply: async (conversationIDAndText) => {
     const [conversationID = "", ...words] = conversationIDAndText.split(" ");
@@ -64,7 +82,7 @@ const api: PageApi = {
     }
   },
   storedKey: async (): Promise<StoredKey> => {
-    const record = (await stored()) as CryptoKeyPair | undefined;
+    const record = (await readAll((store) => store.getAll()))[0] as CryptoKeyPair | undefined;
     let exported: StoredKey["exported"] = "exported";
     try {
       await crypto.subtle.exportKey("pkcs8", record?.privateKey as CryptoKey);

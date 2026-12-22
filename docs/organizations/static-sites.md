@@ -215,6 +215,7 @@ These abuse risks stay with a correct origin list:
 - A script can use the whole budgets of the Assistant. Every visitor then gets the refusals above until the window ends.
 - A script that mints at the bucket rate keeps the Assistant's mint bucket empty while it runs, and honest visitors get `sessionTokensBusy`. The bucket protects the budgets, not the availability of one Assistant.
 - The bucket of the public route is shared by every public Assistant of the service. A script that keeps it empty, from enough channels, stops minting for all of them while it runs.
+- A script can use the realtime dictation starts of the Assistant: 12 in a row, then one every 5 seconds, for all its visitors. Other visitors then record clips instead until the limit refills. This limit keeps the script from using the realtime starts of your other Assistants and of other Organizations.
 - The per-End-User limits do not slow such a script, because each new key is a new End User.
 
 The caps of the whole Assistant bound the cost. Watch them, and suspend public access when you see abuse.

@@ -9,6 +9,7 @@ import { ownerOf } from "../src/realtimeOwner.js";
 import type { AssistantSwitches, AssistantVersion } from "../src/realtimeOwner.js";
 import type { RealtimeDependencies, RealtimeDictations } from "../src/realtimeDictations.js";
 import { createRealtimeMemory } from "../src/realtimeMemory.js";
+import { createStartLimits } from "../src/realtimeStartLimits.js";
 import { createFakeRealtime } from "./helpers/fakeRealtime.js";
 import type { FakeRealtime } from "./helpers/fakeRealtime.js";
 
@@ -480,6 +481,28 @@ describe("the starts of an Assistant without a backend", () => {
     waits.public = undefined;
     expect(dictations.end(ownerOf(scope, randomUUID()), true, scope.assistantID)).toBeUndefined();
     expect([taken.public, taken.shared]).toEqual([2, 1]);
+  });
+
+  it("keeps a busy public Assistant from emptying the Organization's bucket, so another Assistant of the Organization still starts", async () => {
+    const limits = createStartLimits({ endUser: { burst: 6, perSecond: 0.1 }, publicAssistant: { burst: 2, perSecond: 0.001 }, organization: { burst: 3, perSecond: 0.001 }, provider: { burst: 100, perSecond: 10 } });
+    const { registry: dictations } = await setup(undefined, { takeStart: limits.take, takePublicStart: limits.takePublic });
+    const reads = { reads: 0 };
+    const visitor = (dictationID: string) => ({ ...publicRequest(dictationID, reads), scope: { ...scope, endUserHash: randomBytes(32) } });
+    expect((await dictations.start(visitor(randomUUID()))).kind).toBe("accepted");
+    expect((await dictations.start(visitor(randomUUID()))).kind).toBe("accepted");
+    expect(await dictations.start(visitor(randomUUID()))).toMatchObject({ kind: "refused", refusal: "tooManyStarts" });
+    const sibling = { ...request(randomUUID()), scope: { ...scope, assistantID: "b", endUserHash: randomBytes(32) } };
+    expect((await dictations.start(sibling)).kind).toBe("accepted");
+  });
+
+  it("answers a repeated PUT with dictationEnded and charges a later DELETE nothing after the shared buckets refused a public start", async () => {
+    const { taken, overrides } = counted(undefined, 7);
+    const { registry: dictations } = await setup(undefined, overrides);
+    const dictationID = randomUUID();
+    expect(await dictations.start(publicRequest(dictationID, taken))).toEqual({ kind: "refused", refusal: "tooManyStarts", retryAfterSeconds: 7 });
+    expect(await dictations.start(publicRequest(dictationID, taken))).toEqual({ kind: "refused", refusal: "dictationEnded" });
+    expect(dictations.end(ownerOf(scope, dictationID), true, scope.assistantID)).toBeUndefined();
+    expect([taken.public, taken.shared]).toEqual([1, 1]);
   });
 
   it("leaves an Assistant with a backend on the shared buckets alone", async () => {

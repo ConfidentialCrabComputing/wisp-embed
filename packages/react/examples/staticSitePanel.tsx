@@ -35,9 +35,17 @@ function isSharedLimit(scope: string | undefined): boolean {
   return scope === "organizationMonth" || scope?.startsWith("assistant") === true;
 }
 
+function refusalNotice(code: string, retryAt: string | undefined): string {
+  if (retryAt) {
+    return `The message was refused (${code}). Ask again after ${new Date(retryAt).toLocaleString()}.`;
+  }
+  return `The message was refused (${code}).`;
+}
+
 function ConversationPanel() {
   const { status, messages, reply, isReplying, retryAt, limitScope, startSession, sendUserMessage, getID, listConversations } = useConversation();
   const [draft, setDraft] = useState("");
+  const [notice, setNotice] = useState<string>();
   const [clock, setClock] = useState(0);
 
   useEffect(() => {
@@ -57,7 +65,7 @@ function ConversationPanel() {
           startSession({ conversationID: latest.conversationID });
         }
       })
-      .catch(() => undefined);
+      .catch(() => setNotice("The earlier Conversations could not be loaded. Reload the page to try again."));
   }, [listConversations, getID, startSession]);
 
   const send = async (event: FormEvent) => {
@@ -67,12 +75,17 @@ function ConversationPanel() {
     }
     const text = draft;
     setDraft("");
+    setNotice(undefined);
     try {
       const outcome = await sendUserMessage(text);
+      if (outcome.status === "failed") {
+        setNotice(refusalNotice(outcome.code ?? outcome.reason, outcome.retryAt));
+      }
       if (outcome.status === "failed" || outcome.status === "limit") {
         setDraft((current) => current || text);
       }
     } catch {
+      setNotice("The message could not be sent. Check its length and try again.");
       setDraft((current) => current || text);
     }
   };
@@ -84,6 +97,7 @@ function ConversationPanel() {
         <p key={message.key}>{message.text}</p>
       ))}
       {isReplying && <p>{reply}</p>}
+      {notice && <p role="alert">{notice}</p>}
       {limited && isSharedLimit(limitScope) && <p>The shared budget is used up for every visitor. Ask again after {new Date(retryAt ?? "").toLocaleString()}.</p>}
       {limited && !isSharedLimit(limitScope) && <p>You reached a limit. Ask again after {new Date(retryAt ?? "").toLocaleString()}.</p>}
       <form onSubmit={send}>

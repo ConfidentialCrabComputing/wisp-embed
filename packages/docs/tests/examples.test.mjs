@@ -54,7 +54,7 @@ test("every TypeScript block of the guides is an excerpt of an example file, exc
   const drifted = [];
   for (const page of pages()) {
     for (const block of codeBlocks(page)) {
-      if (!isShortened(page, block) && !files.some((file) => file.text.includes(block))) {
+      if (!isShortened(page, block) && !files.some((file) => file.text.startsWith(block) || file.text.includes(`\n${block}`))) {
         drifted.push(`${page}.md: ${block.split("\n")[0]}`);
       }
     }

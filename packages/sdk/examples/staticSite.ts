@@ -25,6 +25,9 @@ export async function ask(conversation: Conversation, text: string): Promise<str
   if (outcome.status === "limit") {
     return `You reached a limit. Ask again after ${new Date(outcome.retryAt).toLocaleString()}.`;
   }
+  if (outcome.retryAt) {
+    return `The message failed: ${outcome.code ?? outcome.reason}. Ask again after ${new Date(outcome.retryAt).toLocaleString()}.`;
+  }
   return `The message failed: ${outcome.code ?? outcome.reason}.`;
 }
 

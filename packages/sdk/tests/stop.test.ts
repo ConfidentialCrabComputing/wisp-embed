@@ -81,6 +81,24 @@ describe("stopping a reply", () => {
     answered.open();
   });
 
+  it("gives the End User a Turn refused turnCancelled after this page's Stop reached the service first", async () => {
+    const cancelled = gate();
+    const answer = async (body: string) => {
+      if (!body.includes("\"message\"")) {
+        cancelled.open();
+        return json({ state: "notRunning" });
+      }
+      await cancelled.opened;
+      return new Response(JSON.stringify({ error: "turnCancelled" }), { status: 409, headers: { "content-type": "application/json" } });
+    };
+    const { conversation } = scripted([answer, answer]);
+    const sending = gate();
+    const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "turn.sending" && void sending.open() });
+    await sending.opened;
+    expect(await conversation.stop()).toBe("cancelled");
+    expect(await sent).toEqual({ status: "failed", reason: "cancelled", endedBy: "endUser" });
+  });
+
   it("leaves a cancel to the service when the Stop of this page could not cancel the Turn", async () => {
     const released = gate();
     const { conversation } = scripted([

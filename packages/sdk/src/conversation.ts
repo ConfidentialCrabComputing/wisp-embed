@@ -323,6 +323,8 @@ async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOp
   return { outcome, closed, record };
 }
 
+const stopCancels: readonly string[] = ["cancelled", "notRunning"];
+
 function isLocal(reason: StreamFailureReason | LocalFailureReason): reason is LocalFailureReason {
   return !(streamFailureReasons as readonly string[]).includes(reason);
 }
@@ -415,7 +417,7 @@ export function createConversationHandle(context: ConversationContext, conversat
       return outcome;
     }
     const stopAborted = outcome.reason === "aborted" && !transport.closing.aborted && !signal?.aborted;
-    const stopCancelled = outcome.reason === "cancelled" && (chain.cancelledRound || (await chain.confirmed) === "cancelled");
+    const stopCancelled = outcome.reason === "cancelled" && (chain.cancelledRound || stopCancels.includes((await chain.confirmed) ?? ""));
     if (stopAborted || stopCancelled) {
       return { ...outcome, endedBy: "endUser" };
     }

@@ -292,16 +292,12 @@ export function CommandBar() {
           Conversation
         </button>
       </form>
-      <p role="status">
-        {bar.held !== undefined && (
-          <>
-            Sends next: {bar.held}{" "}
-            <button type="button" onClick={bar.dropHeld}>
-              Do not send
-            </button>
-          </>
-        )}
-      </p>
+      <p role="status">{bar.held !== undefined && `Sends next: ${bar.held}`}</p>
+      {bar.held !== undefined && (
+        <button type="button" onClick={bar.dropHeld}>
+          Do not send
+        </button>
+      )}
       <div ref={bar.setContainer} id={bar.panelID} hidden={!bar.shown} />
     </div>
   );
@@ -310,7 +306,7 @@ export function CommandBar() {
 
 Inside the provider, `CommandBarConversation` renders the `Transcript` of [Render the transcript](transcript.md) through `createPortal()` into that panel. The transcript stays inside the provider, so `useConversation()` works, and shows in the header. When navigation mounts the header again, the provider, its open Conversation and a reply that streams stay in the layout, and the transcript shows again in the new panel from the provider's state.
 
-`useLatestConversation()`, from [Reopen the latest Conversation](conversations.md#reopen-the-latest-conversation), reopens the latest Conversation on mount, and each send waits for it. A question waits in the bar, with a button that drops it, while the latest Conversation reopens and loads, a reply found running in it included, and while the bar's own question gets its reply. So a second question never cancels a reply's Client Tool round, as a second send does in [Rounds](client-tools.md#rounds). React events bubble from the portal to `CommandBarConversation`, not to the header, so the panel handles Escape too, and gives the focus back to the field:
+`useLatestConversation()`, from [Reopen the latest Conversation](conversations.md#reopen-the-latest-conversation), reopens the latest Conversation on mount, and each send waits for it. A question waits in the bar, with a button that drops it, while the latest Conversation reopens and loads, a reply found running in it included, and while the bar's own question gets its reply. So a second question never cancels a reply's Client Tool round, as a second send does in [Rounds](client-tools.md#rounds). React events bubble from the portal to `CommandBarConversation`, not to the header, so the panel, which a click focuses, handles Escape too, and gives the focus back to the field:
 
 ```tsx
 function CommandBarConversation(props: { container: HTMLElement | null; held: string | undefined; onTaken: () => void; putBack: (text: string) => void; hide: () => void }) {
@@ -367,7 +363,7 @@ function CommandBarConversation(props: { container: HTMLElement | null; held: st
     return null;
   }
   return createPortal(
-    <div onKeyDown={hideOnEscape(props.hide)}>
+    <div tabIndex={-1} onKeyDown={hideOnEscape(props.hide)}>
       <Transcript />
     </div>,
     props.container,
@@ -375,7 +371,7 @@ function CommandBarConversation(props: { container: HTMLElement | null; held: st
 }
 ```
 
-A question comes back to the field after a limit, or after a failure that sending it again can help, as `classifyTurnOutcome()` tells in [Who ended the Turn](statuses-and-errors.md#who-ended-the-turn). A held question and a newer draft stay after it in the field, and nothing goes until the End User asks again:
+A question comes back to the field when the send is refused, after a limit, or after a failure that sending it again can help, as `classifyTurnOutcome()` tells in [Who ended the Turn](statuses-and-errors.md#who-ended-the-turn). A held question and a newer draft stay after it in the field, and nothing goes until the End User asks again:
 
 ```tsx
 function worthSendingAgain(outcome: TurnOutcome): boolean {

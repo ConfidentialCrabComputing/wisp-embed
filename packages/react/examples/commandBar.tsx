@@ -119,16 +119,12 @@ export function CommandBar() {
           Conversation
         </button>
       </form>
-      <p role="status">
-        {bar.held !== undefined && (
-          <>
-            Sends next: {bar.held}{" "}
-            <button type="button" onClick={bar.dropHeld}>
-              Do not send
-            </button>
-          </>
-        )}
-      </p>
+      <p role="status">{bar.held !== undefined && `Sends next: ${bar.held}`}</p>
+      {bar.held !== undefined && (
+        <button type="button" onClick={bar.dropHeld}>
+          Do not send
+        </button>
+      )}
       <div ref={bar.setContainer} id={bar.panelID} hidden={!bar.shown} />
     </div>
   );
@@ -152,14 +148,14 @@ function worthSendingAgain(outcome: TurnOutcome): boolean {
  * Tool round. A reply found running in the reopened Conversation keeps it
  * loading and replying until that reply ends; isReplying still holds the
  * question when a limit or an unavailable service hides the loading status.
- * A send that is
- * worth sending again goes back to the draft, before a held question and a
- * newer draft, and nothing goes until the End User asks again. The sending
- * ref keeps one send at a time across renders and the double effects of
- * StrictMode; the latest ref gives a settled send the root's current held
- * question. The transcript renders here, inside the provider, and shows in
- * the panel of the header mounted now. React events bubble from a portal to
- * this component, not to the header, so the panel hides on Escape here too,
+ * A refused send, a limit, or a failure worth sending again puts the question
+ * back in the draft, before a held question and a newer draft, and nothing
+ * goes until the End User asks again. The sending ref keeps one send at a
+ * time across renders and the double effects of StrictMode; the latest ref
+ * gives a settled send the root's current held question. The transcript
+ * renders here, inside the provider, and shows in the panel of the header
+ * mounted now. React events bubble from a portal to this component, not to
+ * the header, so the panel, which a click focuses, hides on Escape here too
  * and gives the focus back to the field.
  */
 function CommandBarConversation(props: { container: HTMLElement | null; held: string | undefined; onTaken: () => void; putBack: (text: string) => void; hide: () => void }) {
@@ -216,7 +212,7 @@ function CommandBarConversation(props: { container: HTMLElement | null; held: st
     return null;
   }
   return createPortal(
-    <div onKeyDown={hideOnEscape(props.hide)}>
+    <div tabIndex={-1} onKeyDown={hideOnEscape(props.hide)}>
       <Transcript />
     </div>,
     props.container,

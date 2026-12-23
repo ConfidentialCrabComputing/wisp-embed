@@ -111,7 +111,7 @@ describe("the command bar example", () => {
     ask("Does it fit?");
     await waitFor(() => expect(panelText()).toContain("Checking the mount"));
     ask("Is it in stock?");
-    expect([screen.getByRole("status").textContent, input().value, screen.getByRole<HTMLButtonElement>("button", { name: "Ask" }).disabled]).toEqual(["Sends next: Is it in stock? Do not send", "", true]);
+    expect([screen.getByRole("status").textContent, input().value, screen.getByRole<HTMLButtonElement>("button", { name: "Ask" }).disabled]).toEqual(["Sends next: Is it in stock?", "", true]);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(turns(service)).toHaveLength(1);
     held.open();
@@ -135,7 +135,7 @@ describe("the command bar example", () => {
       await answered.opened;
     });
     ask("Is it in stock?");
-    expect(screen.getByRole("status").textContent).toBe("Sends next: Is it in stock? Do not send");
+    expect(screen.getByRole("status").textContent).toBe("Sends next: Is it in stock?");
     expect(turns(service)).toHaveLength(0);
     await waitFor(() => expect(turns(service)).toHaveLength(1), { timeout: 5000 });
     expect([screen.queryByText(/Sends next/), panelText()]).toEqual([null, expect.arrayContaining(["It ships on Monday."])]);
@@ -147,10 +147,10 @@ describe("the command bar example", () => {
     service.turns.push(() => sse([started("t1"), ...completed("Yes, in stock.")]));
     render(<Shop />);
     ask("Is it in stock?");
-    expect(screen.getByRole("status").textContent).toBe("Sends next: Is it in stock? Do not send");
+    expect(screen.getByRole("status").textContent).toBe("Sends next: Is it in stock?");
     await waitFor(() => expect(service.requests.some((request) => request.path.endsWith(existingID))).toBe(true));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect([turns(service).length, screen.getByRole("status").textContent]).toEqual([0, "Sends next: Is it in stock? Do not send"]);
+    expect([turns(service).length, screen.getByRole("status").textContent]).toEqual([0, "Sends next: Is it in stock?"]);
     await waitFor(() => expect(turns(service)).toHaveLength(1), { timeout: 5000 });
     expect(screen.queryByText(/Sends next/)).toBeNull();
   });
@@ -318,7 +318,7 @@ describe("the command bar example", () => {
     ask("Is it in stock?");
     fireEvent.change(input(), { target: { value: "And the price?" } });
     fireEvent.submit(input());
-    expect([screen.getByRole("status").textContent, input().value]).toEqual(["Sends next: Is it in stock? Do not send", "And the price?"]);
+    expect([screen.getByRole("status").textContent, input().value]).toEqual(["Sends next: Is it in stock?", "And the price?"]);
     held.open();
     await waitFor(() => expect(turns(service)).toHaveLength(2));
     await waitFor(() => expect(panelText()).toContain("Yes, in stock."));
@@ -366,7 +366,10 @@ describe("the command bar example", () => {
     render(<Shop />);
     fireEvent.click(toggle());
     await waitFor(() => expect(panelText()).toContain("It ships on Monday."));
-    fireEvent.keyDown(panel()?.querySelector("li") as HTMLElement, { key: "Escape" });
+    const transcript = panel()?.firstElementChild as HTMLElement;
+    transcript.focus();
+    expect(document.activeElement).toBe(transcript);
+    fireEvent.keyDown(transcript, { key: "Escape" });
     expect([panel()?.hidden, toggle().getAttribute("aria-expanded"), document.activeElement === input()]).toEqual([true, "false", true]);
   });
 

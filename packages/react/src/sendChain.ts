@@ -75,26 +75,37 @@ function report(host: SendHost, current: () => boolean, outcome: TurnOutcome, li
 
 async function storedHistory(host: SendHost, current: () => boolean, target: Session, conversation: Conversation, send: number, live: LiveSend): Promise<ConversationRecord | undefined> {
   let waitMs = pollMs;
-  while (current() && host.newest(send)) {
-    try {
-      const record = await conversation.readHistory(target.abort.signal, { observeStatus: false });
-      if (!live.deliveries.some((delivery) => delivery.messageID === record.runningMessageID)) {
-        return record;
+  let stillRunning = false;
+  try {
+    while (current() && host.newest(send)) {
+      try {
+        const record = await conversation.readHistory(target.abort.signal, { observeStatus: false });
+        if (!live.deliveries.some((delivery) => delivery.messageID === record.runningMessageID)) {
+          return record;
+        }
+        if (!stillRunning) {
+          stillRunning = true;
+          target.sends += 1;
+        }
+        waitMs = pollMs;
+      } catch (error) {
+        if (isAborted(error) || !current() || !host.newest(send) || (isMissing(error) && target.kind !== "stored")) {
+          return undefined;
+        }
+        if (!isRetryable(error)) {
+          host.setSessionError(describeFailure(error), error);
+          return undefined;
+        }
       }
-      waitMs = pollMs;
-    } catch (error) {
-      if (isAborted(error) || !current() || !host.newest(send) || (isMissing(error) && target.kind !== "stored")) {
-        return undefined;
-      }
-      if (!isRetryable(error)) {
-        host.setSessionError(describeFailure(error), error);
-        return undefined;
-      }
+      await pause(waitMs, target.abort.signal);
+      waitMs = Math.min(waitMs * 2, maxBackoffMs);
     }
-    await pause(waitMs, target.abort.signal);
-    waitMs = Math.min(waitMs * 2, maxBackoffMs);
+    return undefined;
+  } finally {
+    if (stillRunning) {
+      target.sends -= 1;
+    }
   }
-  return undefined;
 }
 
 /*

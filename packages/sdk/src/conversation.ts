@@ -568,7 +568,7 @@ export function createConversationHandle(context: ConversationContext, conversat
       return sending;
     },
     trySendMessage: (text, options) => {
-      if (!ended && (state.sending.size > 0 || state.chain !== undefined)) {
+      if (!ended && !transport.closing.aborted && !options?.signal?.aborted && (state.sending.size > 0 || state.chain !== undefined)) {
         return Promise.resolve({ status: "busy" });
       }
       return handle.sendMessage(text, options);

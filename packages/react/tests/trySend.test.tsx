@@ -5,7 +5,7 @@ import type { ToolHandler } from "@usewisp/embed-sdk/toolRound";
 import { useConversation } from "../src/useConversation.js";
 import type { UseConversationValue } from "../src/useConversation.js";
 import { useConversationClientTool } from "../src/useConversationClientTool.js";
-import { fakeService, gate, providerFor } from "./helpers.js";
+import { fakeService, frames, gate, heldStream, providerFor } from "./helpers.js";
 import { completed, existingID } from "./sessionHelpers.js";
 
 const busy = { status: "busy" };
@@ -139,6 +139,36 @@ describe("trySendUserMessage", () => {
       expect(await waiting).toEqual({ status: "completed", text: "Hello" });
     });
     expect(turnPosts(service)).toHaveLength(1);
+  });
+
+  it("refuses after a reply stopped only in the page, while the history still shows its Turn running", async () => {
+    const service = fakeService();
+    service.others.push(() => Response.json({ error: "notFound" }, { status: 404 }));
+    service.turns.push(() => heldStream(frames([started("t1"), { kind: "text.delta", text: "Half" }]), new Promise(() => undefined), 2));
+    service.reads.push(() => json(record([entry(1, "t1", { kind: "endUserMessage", text: "Hi", messageID: service.messageIDs[0] })], service.messageIDs[0] ?? null)));
+    service.reads.push(() => json(record([entry(1, "t1", { kind: "endUserMessage", text: "Hi", messageID: service.messageIDs[0] }), entry(2, "t1", { kind: "assistantMessage", text: "Stored", messageID: service.messageIDs[0] })])));
+    service.turns.push(() => sse([started("t2"), ...completed("Next")]));
+    service.reads.push(() => json(record([])));
+    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
+    act(() => {
+      result.current.startSession();
+    });
+    let sent: Promise<unknown> = Promise.resolve();
+    act(() => {
+      sent = result.current.sendUserMessage("Hi");
+    });
+    await waitFor(() => expect(result.current.reply).toBe("Half"));
+    await act(async () => {
+      expect(await result.current.stop()).toBe("local");
+      await sent;
+    });
+    await waitFor(() => expect(service.reads).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(await result.current.trySendUserMessage("Too early")).toEqual(busy);
+    await waitFor(() => expect(service.reads).toHaveLength(1), { timeout: 10_000 });
+    await act(async () => {
+      expect(await result.current.trySendUserMessage("Next")).toEqual({ status: "completed", text: "Next" });
+    });
   });
 
   it("does not count a send of the session that ended, and still rejects without a session", async () => {

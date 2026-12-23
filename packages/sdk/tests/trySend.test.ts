@@ -101,6 +101,24 @@ describe("refusing a send while busy", () => {
     await vi.waitFor(() => expect(turnPosts(urls)).toHaveLength(1));
   });
 
+  it("answers aborted, not busy, once the client closes or the caller's signal is aborted", async () => {
+    const held = gate();
+    const { client, conversation } = scripted([
+      async () => {
+        await held.opened;
+        return sse([started("t1"), { kind: "turn.completed" }]);
+      },
+    ]);
+    const running = conversation.sendMessage("First");
+    const aborted = new AbortController();
+    aborted.abort();
+    expect(await conversation.trySendMessage("Second", { signal: aborted.signal })).toEqual({ status: "failed", reason: "aborted", endedBy: "client" });
+    client.close();
+    expect(await conversation.trySendMessage("Third")).toEqual({ status: "failed", reason: "aborted", endedBy: "client" });
+    held.open();
+    await running;
+  });
+
   it("answers aborted, not busy, once the Conversation is deleted", async () => {
     const { conversation } = scripted([() => new Response(null, { status: 204 })]);
     await conversation.delete();

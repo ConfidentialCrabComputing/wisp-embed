@@ -18,7 +18,7 @@ function requestExpecting(endUserID: string | undefined): Request {
 describe("the Session Token route that follows the signed-in End User", () => {
   const endUser = { userID: "u1", firstName: "Ada" };
 
-  it("answers 401 without a signed-in user, and mints nothing", async () => {
+  it("answers 401 without a signed-in End User, and mints nothing", async () => {
     const { server, mintSessionToken } = serverMinting();
     expect((await answerFollowedSessionTokenRequest(server, "a", undefined, requestExpecting("u1"))).status).toBe(401);
     expect(mintSessionToken).not.toHaveBeenCalled();

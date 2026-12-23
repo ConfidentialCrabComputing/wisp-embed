@@ -24,14 +24,16 @@ export interface ConversationProviderProps extends ConversationCallbacks {
 
 type GetSessionToken = NonNullable<ClientOptions["getSessionToken"]>;
 
-function tokenSource(tokens: RefObject<GetSessionToken | undefined>, failed: (error: SessionTokenSourceError) => void): GetSessionToken | undefined {
+function tokenSource(tokens: RefObject<GetSessionToken | undefined>, failed: (error: SessionTokenSourceError) => void, succeeded: () => void): GetSessionToken | undefined {
   const first = tokens.current;
   if (!first) {
     return undefined;
   }
   return async () => {
     try {
-      return await (tokens.current ?? first)();
+      const token = await (tokens.current ?? first)();
+      succeeded();
+      return token;
     } catch (error) {
       if (isSessionTokenSourceError(error)) {
         failed(error);
@@ -111,11 +113,19 @@ function EndUserProvider(props: ConversationProviderProps) {
       browserKeyScope,
       browserKey,
       browserKeyStore,
-      getSessionToken: tokenSource(tokens, (error) => {
-        if (live) {
-          controller.tokenSourceFailed(error);
-        }
-      }),
+      getSessionToken: tokenSource(
+        tokens,
+        (error) => {
+          if (live) {
+            controller.tokenSourceFailed(error);
+          }
+        },
+        () => {
+          if (live) {
+            controller.tokenSourceSucceeded();
+          }
+        },
+      ),
       onBrowserKeyStorageUnavailable: () => {
         if (live) {
           storageAlert.current?.();
@@ -141,8 +151,9 @@ function EndUserProvider(props: ConversationProviderProps) {
  * whose view starts empty, and the previous one's client, open Conversation,
  * dictation and Client Tools end with it. When getSessionToken throws a
  * SessionTokenSourceError, the open Conversation ends, the view empties and
- * the status is error with the error's kind as its message, until a later
- * operation succeeds or fails with another code.
+ * the status is error with the error's kind as its message, until
+ * getSessionToken returns a token again or a later operation succeeds or
+ * fails with another code.
  */
 export function ConversationProvider(props: ConversationProviderProps) {
   return <EndUserProvider key={endUserOf(props)} {...props} />;

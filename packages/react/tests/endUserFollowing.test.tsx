@@ -4,13 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 import { createMemoryKeyStore } from "@usewisp/embed-sdk/browserKeyStore";
 import { SessionTokenSourceError } from "@usewisp/embed-sdk/client";
-import { json, record, sse, started } from "../../sdk/tests/helpers/scripted.js";
+import { entry, json, record, sse, started } from "../../sdk/tests/helpers/scripted.js";
 import { ConversationProvider } from "../src/conversationProvider.js";
 import type { ConversationCallbacks } from "../src/conversationTypes.js";
 import { useConversation } from "../src/useConversation.js";
 import { fakeService, gate } from "./helpers.js";
 import type { FakeService } from "./helpers.js";
-import { completed } from "./sessionHelpers.js";
+import { completed, existingID } from "./sessionHelpers.js";
 
 type TokenSource = () => Promise<SessionToken>;
 
@@ -153,6 +153,21 @@ describe("a token source that says the End User changed or signed out", () => {
     const { result } = renderHook(() => useConversation(), { wrapper: providerWith(service, () => Promise.reject(otherCopy), { onError }) });
     await waitFor(() => expect(result.current.message).toBe("signedOut"));
     expect(onError.mock.calls).toEqual([["signedOut", otherCopy]]);
+  });
+
+  it("clears the error status once the token source returns a token again, for a history read too", async () => {
+    const service = fakeService();
+    service.reads.push(() => json(record([entry(1, "t1", { kind: "endUserMessage", text: "Hi" }), entry(2, "t1", { kind: "assistantMessage", text: "Hello" })])));
+    const getSessionToken = vi.fn<TokenSource>();
+    getSessionToken.mockRejectedValueOnce(new SessionTokenSourceError("signedOut"));
+    const { result } = renderHook(() => useConversation(), { wrapper: providerWith(service, getSessionToken) });
+    await waitFor(() => expect(result.current.message).toBe("signedOut"));
+    getSessionToken.mockResolvedValue({ token: "wst_test", expiresIn: 900 });
+    act(() => {
+      result.current.startSession({ conversationID: existingID });
+    });
+    await waitFor(() => expect(result.current.messages.map((message) => message.text)).toEqual(["Hi", "Hello"]));
+    expect([result.current.status, result.current.message]).toEqual(["connected", undefined]);
   });
 
   it("keeps the usual unauthenticated failure for any other error of the token source", async () => {

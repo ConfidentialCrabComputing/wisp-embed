@@ -25,6 +25,7 @@ export interface ConversationController {
   setCallbacks: (callbacks: ConversationCallbacks) => void;
   loadCapabilities: () => void;
   tokenSourceFailed: (error: SessionTokenSourceError) => void;
+  tokenSourceSucceeded: () => void;
   controls: ConversationControls;
   tools: ToolRegistry;
   dictation: DictationBinding;
@@ -494,6 +495,16 @@ export function createConversationController(): ConversationController {
       controls.endSession();
       dictation.cancel();
       safely(() => callbacks.onError?.(error.kind, error));
+    },
+    tokenSourceSucceeded: () => {
+      if (sourceFailure === undefined) {
+        return;
+      }
+      if (operationFailure === sourceFailure) {
+        operationFailure = undefined;
+      }
+      sourceFailure = undefined;
+      show({});
     },
     controls,
     tools,

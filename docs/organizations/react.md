@@ -159,7 +159,7 @@ This section needs `@usewisp/embed-sdk` and `@usewisp/embed-react` 0.5.0 or late
 | `signedOut` | Nobody is signed in any more |
 | `endUserChanged` | Another End User is signed in |
 
-This token source sends the End User ID that the page knows. Your backend answers 401 when nobody is signed in, and 409 when another End User is signed in:
+This token source sends the End User ID that the page knows. Your backend answers 401 only when nobody is signed in, and 409 when another End User is signed in. A sign-in that your backend can still refresh is not a 401 here: refresh it first, since a 401 ends the open Conversation:
 
 ```tsx
 export function sessionTokenSourceFor(endUserID: string): () => Promise<SessionToken> {
@@ -211,7 +211,7 @@ export async function answerFollowedSessionTokenRequest(server: ServerClient, as
 When `getSessionToken` throws a `SessionTokenSourceError`, also during the renewal that runs without a request:
 
 - The provider ends the open Conversation, as `endSession()` does, empties `messages` and `reply`, and cancels a dictation under way. The microphone stops at once; without a token the client cannot tell the service, so the service ends a realtime dictation when no more audio arrives. A send that waits for this token ends with the reason `aborted`. A Turn that already runs on the service is not cancelled: the provider has no token to ask for it.
-- The status is `error`, with the `kind` as `message`, even over a `limit` or `unavailable` status. [`failureSentence(message)`](transcript.md#default-sentences) gives a sentence for each kind. The status stays until a later operation succeeds, or fails with another code.
+- The status is `error`, with the `kind` as `message`, even over a `limit` or `unavailable` status. [`failureSentence(message)`](transcript.md#default-sentences) gives a sentence for each kind. The status stays until `getSessionToken` returns a token again, or a later operation succeeds or fails with another code.
 - `onError` gets `(kind, error)` once for each error that `getSessionToken` throws. Requests that fail with the same error do not call `onError` again.
 - Load your sign-in state again. When it holds another End User, the new `endUserKey` mounts the provider again with an empty view. Until then, each new request calls `getSessionToken` again.
 

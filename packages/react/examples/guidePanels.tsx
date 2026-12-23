@@ -297,6 +297,29 @@ export function SignedInPanel({ auth, assistantID }: { auth: Auth; assistantID: 
   );
 }
 
+export function HeaderAssistant(props: { endUserID: string; assistantID: string }) {
+  const [opened, setOpened] = useState(false);
+  const [shown, setShown] = useState(false);
+  const toggle = () => {
+    setOpened(true);
+    setShown((current) => !current);
+  };
+  return (
+    <>
+      <button type="button" onClick={toggle}>
+        Ask the assistant
+      </button>
+      {opened && (
+        <div hidden={!shown}>
+          <ConversationProvider key={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+            <Chat />
+          </ConversationProvider>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function WalletPanel({ assistantID, wallet }: { assistantID: string; wallet: { chainID: number; address: string } | undefined }) {
   const [lostScope, setLostScope] = useState<string>();
   if (!wallet) {

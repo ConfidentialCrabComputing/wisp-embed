@@ -148,6 +148,60 @@ export function WalletPanel({ assistantID, wallet }: { assistantID: string; wall
 
 An inline `fetch` arrow is a new function at each render, so it replaces the client at each render. An inline `createMemoryKeyStore()` is a new store at each render, so with a Browser Key it mounts the children again at each render.
 
+### When the client asks for a Session Token
+
+The client asks for its first Session Token when it sends its first request to the service. With `getSessionToken`, it calls your function. With a Browser Key, it asks the public route of the service. That first request also checks the service, so it takes longer than the next ones.
+
+| Mounted or called | Asks for a Session Token |
+|---|---|
+| `ConversationProvider`, alone | No |
+| `useConversationStatus()`, `useConversationControls()`, `useConversationClientTool()` or `useDictation()`, when it mounts | No |
+| `useConversation()`, when it mounts | Yes. It reads the Assistant's `capabilities` at once |
+| `start()` of `useDictation()` | Yes. It reads the `capabilities` first |
+| An action that sends a request: `sendUserMessage()`, `startSession({ conversationID })`, `listConversations()`, `readImage()`, `prepareDocument()`, `removeDocument()`, `stop()` while a reply runs | Yes |
+| `resumeLatestConversation()` | Yes, when it lists the Conversations. No when a Conversation is already open, or when this client already found the list empty |
+| `sendContextualUpdate()` or `deleteConversation()` on a new Conversation, before its first message | No. Nothing is stored yet. After that first message, both send a request |
+| `startSession()` without a `conversationID`, `startSideConversation()`, `endSession()`, `getID()`, `stop()` and `cancel()` of `useDictation()` | No. They send nothing. A side Conversation asks for a token with its first request |
+
+After its first token, a client with `getSessionToken` gets a new token two minutes before each token expires, for as long as the provider stays mounted. It calls your function each time, even when the End User does nothing. If that call fails, the next request tries again. A client without `getSessionToken`, which uses only a Browser Key, asks for a new token only when a request needs one.
+
+No provider prop asks for a token by itself. While `useConversation()` is mounted, a prop change that replaces the client, as in [What a prop change does](#what-a-prop-change-does), reads the `capabilities` again with the new client. A new `getSessionToken` function or new callbacks send nothing.
+
+So a `useConversation()` panel in a header that every page renders asks for a Session Token on each page view, even when the End User never opens it. Mount the provider on the first open instead.
+
+### Mount the provider on first open
+
+Render the button outside the provider. Mount the provider when the End User first opens the assistant, then keep it mounted and only hide it:
+
+```tsx
+export function HeaderAssistant(props: { endUserID: string; assistantID: string }) {
+  const [opened, setOpened] = useState(false);
+  const [shown, setShown] = useState(false);
+  const toggle = () => {
+    setOpened(true);
+    setShown((current) => !current);
+  };
+  return (
+    <>
+      <button type="button" onClick={toggle}>
+        Ask the assistant
+      </button>
+      {opened && (
+        <div hidden={!shown}>
+          <ConversationProvider key={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+            <Chat />
+          </ConversationProvider>
+        </div>
+      )}
+    </>
+  );
+}
+```
+
+The cost is on the first open: the panel shows at once, but the first state or action that needs the service, such as the `capabilities` or a stored Conversation, waits for the Session Token and the check of the service. A hidden provider keeps its connection, its open Conversation and a reply that streams. Unmounting it would stop that reply.
+
+A button that only needs the status or the actions, without `useConversation()`, can stay inside a provider that every page mounts: it asks for no token until the End User acts.
+
 ## `useConversation()`
 
 From `@usewisp/embed-react/useConversation`, inside the provider.

@@ -222,4 +222,25 @@ describe("resumeLatestConversation", () => {
     const turnPaths = posts(service).filter((request) => request.path.endsWith("/turns")).map((request) => request.path);
     expect([turnPaths.length, new Set(turnPaths).size]).toEqual([2, 1]);
   });
+
+  it("ignores a list that fails after startSession() won over the resume", async () => {
+    const service = fakeService();
+    const held = heldList(service, () => Response.json({ error: "internalError" }, { status: 400 }));
+    const onError = vi.fn();
+    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service, { onError }) });
+    let resumed: Promise<unknown> = Promise.resolve();
+    act(() => {
+      resumed = result.current.resumeLatestConversation().catch((error: unknown) => error);
+    });
+    await waitFor(() => expect(lists(service)).toHaveLength(1));
+    act(() => {
+      result.current.startSession();
+    });
+    await act(async () => {
+      await resumed;
+    });
+    held.open();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect([onError.mock.calls, result.current.status]).toEqual([[], "connected"]);
+  });
 });

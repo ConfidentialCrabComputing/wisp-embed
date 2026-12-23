@@ -177,7 +177,7 @@ From `@usewisp/embed-react/useConversation`, inside the provider.
 | `getID()` | The open Conversation's ID, or an empty string |
 | `startSideConversation({ contextualUpdates? })` | Starts another Conversation on the same connection and resolves with it. The open Conversation, `messages`, `onMessage` and `onError` do not see it. See [Side Conversations](#side-conversations) |
 
-Start a session before the first send: `sendUserMessage`, `sendContextualUpdate` and `prepareDocument` throw without one. While `resumeLatestConversation()` runs, `sendUserMessage` waits for it instead.
+Start a session before the first send: `sendUserMessage`, `sendContextualUpdate` and `prepareDocument` throw without one. While `resumeLatestConversation()` runs, `sendUserMessage` waits for it instead. `sendContextualUpdate` and `prepareDocument` do not wait: they throw until the Conversation opens.
 
 ## Side Conversations
 

@@ -162,11 +162,11 @@ export function createConversationController(): ConversationController {
       await whenAttached;
     }
   };
-  const guarded = async <T>(work: (on: AssistantClient) => Promise<T>, within?: Session, internal = false): Promise<T> => {
+  const guarded = async <T>(work: (on: AssistantClient) => Promise<T>, within?: Session, internal = false, wanted: () => boolean = () => true): Promise<T> => {
     operations += Number(!internal);
     const mine = operations;
     const { on, from } = await attachedClient();
-    const latest = () => mine === operations && from === attachment && (within === undefined || within === session);
+    const latest = () => mine === operations && from === attachment && (within === undefined || within === session) && wanted();
     try {
       const result = await work(on);
       capabilities.read();
@@ -182,7 +182,7 @@ export function createConversationController(): ConversationController {
       if (latest() && !isAborted(error)) {
         operationFailure = describeFailure(error);
       }
-      if (from === attachment && (within === undefined || within === session) && !isAborted(error)) {
+      if (from === attachment && (within === undefined || within === session) && wanted() && !isAborted(error)) {
         notifyError(describeFailure(error), error);
       }
       throw error;
@@ -218,10 +218,15 @@ export function createConversationController(): ConversationController {
         let listedOn: AssistantClient | undefined;
         try {
           const page = await Promise.race([
-            guarded((on) => {
-              listedOn = on;
-              return on.listConversations();
-            }),
+            guarded(
+              (on) => {
+                listedOn = on;
+                return on.listConversations();
+              },
+              undefined,
+              false,
+              () => mark === resumes,
+            ),
             cancelled,
           ]);
           if (mark === resumes && listedOn === client) {
@@ -233,7 +238,7 @@ export function createConversationController(): ConversationController {
             return "resumed";
           }
         } catch (error) {
-          if (!isAborted(error) || listedOn === client || !client || mark !== resumes) {
+          if (!client || listedOn === undefined || listedOn === client || mark !== resumes) {
             throw error;
           }
         }
@@ -246,11 +251,7 @@ export function createConversationController(): ConversationController {
       }
     }
   };
-  const afterResume = async () => {
-    const pending = resuming;
-    if (session || !pending) {
-      return;
-    }
+  const afterResume = async (pending: Promise<ResumeOutcome>) => {
     let outcome: ResumeOutcome | undefined;
     try {
       outcome = await pending;
@@ -302,7 +303,9 @@ export function createConversationController(): ConversationController {
       return session.conversation.stop(session.runningMessageID);
     },
     sendUserMessage: async (text, options = {}) => {
-      await afterResume();
+      if (!session && resuming) {
+        await afterResume(resuming);
+      }
       const { target, conversation } = await activeConversation();
       return sendMessage(host, target, conversation, text, options.images ?? [], options.documents ?? []);
     },

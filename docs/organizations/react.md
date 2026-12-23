@@ -157,7 +157,7 @@ From `@usewisp/embed-react/useConversation`, inside the provider.
 | `messages` | The Conversation so far, ready to render |
 | `reply` | The text of the answer that is streaming now |
 | `isReplying` | `true` from a send until its answer ends |
-| `isInitializing` | `true` while `resumeLatestConversation()` lists the Conversations, until the latest one opens, the list is known to be empty, or the resume fails or is aborted |
+| `isInitializing` | `true` while `resumeLatestConversation()` lists the Conversations, until the latest one starts to reopen, the list is known to be empty, or the resume fails or is aborted. `status` stays `connecting` while its messages load |
 | `status`, `retryAt`, `message`, `limitScope` | See [Statuses and errors](statuses-and-errors.md). `limitScope` is the [scope](usage-and-limits.md#when-a-limit-is-reached) of a `limit` status |
 | `conversationID` | The open Conversation, or `undefined` |
 | `capabilities` | What this Assistant accepts: message size, [images](images.md), [documents](documents.md), [dictation](dictation.md), and realtime dictation with its languages (`realtimeDictation`, `realtimeLanguages`) |

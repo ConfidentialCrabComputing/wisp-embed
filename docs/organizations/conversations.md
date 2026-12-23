@@ -77,15 +77,15 @@ It lists the Conversations and reopens the latest one in one step:
 | The End User has Conversations | Reopens the latest one and resolves `"resumed"` |
 | The End User has none | Opens nothing and resolves `"empty"` |
 | A Conversation is already open | Resolves `"resumed"` at once and sends no request |
-| It already listed on this connection and no Conversation is open, for example after `endSession()` | Resolves `"empty"` at once and sends no request |
+| It already listed on this connection, no Conversation is open, and `endSession()` was not called since | Resolves `"empty"` at once and sends no request. After `endSession()` it lists again |
 | It is called again before it ends | Returns the same promise. A double effect of React `StrictMode` lists once |
 | The list fails | Rejects with the error. `onError` gets it and `status` is `error` |
 | The provider reconnects during the list | Lists again on the new connection |
 | `startSession()` or `endSession()` is called during the list | That call wins. `resumeLatestConversation()` rejects with `aborted` |
 
-`isInitializing` is `true` from the call until the Conversation opens, the list is known to be empty, or the resume fails or is aborted. During that time `status` is `connecting`.
+`isInitializing` is `true` from the call until the latest Conversation starts to reopen, the list is known to be empty, or the resume fails or is aborted. During that time `status` is `connecting`. It stays `connecting` while the reopened Conversation loads its messages.
 
-Before a send, call `resumeLatestConversation()` again, as the hook above does: it returns the running promise, or answers at once when the list already ran. Start a new Conversation when it does not resolve `"resumed"`. A failed list is listed again on the next call; the hook then starts a new Conversation so that the End User can still write, and `onError` has reported the failure. Do not decide from the rendered `isInitializing`: it can be one render late.
+Before a send, call `resumeLatestConversation()` again, as the hook above does: it returns the running promise, or answers at once when the list already ran. Start a new Conversation when it does not resolve `"resumed"`. A "New conversation" button calls `startSession()`: after `endSession()`, the next call lists again and reopens the latest Conversation. A failed list is listed again on the next call; the hook then starts a new Conversation so that the End User can still write, and `onError` has reported the failure. Do not decide from the rendered `isInitializing`: it can be one render late.
 
 A `sendUserMessage()` made while the list runs waits for it. It then goes to the reopened Conversation, or to a new Conversation when the list was empty. When the list fails, the send rejects with the same error and creates no Conversation. After an `endSession()` during the list, or just after it, it rejects with `aborted`.
 

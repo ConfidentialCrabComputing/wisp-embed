@@ -269,9 +269,6 @@ export function createConversationController(): ConversationController {
     if (!session && outcome === "empty" && mark === resumes) {
       controls.startSession();
     }
-    if (!session) {
-      throw new RequestFailed("aborted");
-    }
   };
   const controls: ConversationControls = {
     startSession: (options = {}) => {
@@ -294,6 +291,7 @@ export function createConversationController(): ConversationController {
     },
     endSession: (options = {}) => {
       ended(stopRunning(options.cancelRunning));
+      resumedOn = undefined;
       show({ conversationID: undefined, messages: [], reply: "", isReplying: false, isInitializing: false });
     },
     resumeLatestConversation: () => {
@@ -317,6 +315,9 @@ export function createConversationController(): ConversationController {
     sendUserMessage: async (text, options = {}) => {
       if (!session && resuming) {
         await afterResume(resuming);
+        if (!session) {
+          throw new RequestFailed("aborted");
+        }
       }
       const { target, conversation } = await activeConversation();
       return sendMessage(host, target, conversation, text, options.images ?? [], options.documents ?? []);

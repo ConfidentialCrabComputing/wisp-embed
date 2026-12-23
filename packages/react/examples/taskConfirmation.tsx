@@ -29,7 +29,7 @@ export interface TaskToolProps {
  * that is already aborted rejects at once and shows nothing. An abort while
  * the confirmation is shown hides it and rejects with the signal's reason.
  * show() returns the function that hides what it showed; a show() that
- * throws rejects with its error.
+ * throws rejects with its error, so it must throw before it shows anything.
  */
 export function confirmWithSignal(show: (answer: (accepted: boolean) => void) => () => void, signal: AbortSignal): Promise<boolean> {
   return new Promise((resolve, reject) => {

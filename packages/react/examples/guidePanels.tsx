@@ -298,6 +298,10 @@ export function SignedInPanel({ auth, assistantID }: { auth: Auth; assistantID: 
 }
 
 export function HeaderAssistant(props: { endUserID: string; assistantID: string }) {
+  return <AssistantLauncher key={props.endUserID} assistantID={props.assistantID} />;
+}
+
+function AssistantLauncher(props: { assistantID: string }) {
   const [opened, setOpened] = useState(false);
   const [shown, setShown] = useState(false);
   const toggle = () => {
@@ -311,7 +315,7 @@ export function HeaderAssistant(props: { endUserID: string; assistantID: string 
       </button>
       {opened && (
         <div hidden={!shown}>
-          <ConversationProvider key={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+          <ConversationProvider serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
             <Chat />
           </ConversationProvider>
         </div>

@@ -53,6 +53,8 @@ const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50))
 describe("Session Token requests of the React hooks", () => {
   it("asks for no Session Token for the provider, the status, the controls, a Client Tool or dictation, and asks for one when useConversation() mounts", async () => {
     const service = fakeService();
+    const outerFetch = vi.fn(service.fetch);
+    service.fetch = outerFetch;
     const getSessionToken = vi.fn(async () => ({ token: "wst_test", expiresIn: 900 }));
     const { rerender } = render(
       <Provider service={service} getSessionToken={getSessionToken}>
@@ -60,7 +62,7 @@ describe("Session Token requests of the React hooks", () => {
       </Provider>,
     );
     await settle();
-    expect([getSessionToken.mock.calls.length, service.requests]).toEqual([0, []]);
+    expect([getSessionToken.mock.calls.length, outerFetch.mock.calls.length, service.requests]).toEqual([0, 0, []]);
     rerender(
       <Provider service={service} getSessionToken={getSessionToken}>
         <Launcher />

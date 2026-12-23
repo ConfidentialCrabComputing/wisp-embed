@@ -48,6 +48,7 @@ export function createConversationController(): ConversationController {
   let loading = false;
   let resuming: Promise<ResumeOutcome> | undefined;
   let resumes = 0;
+  let cancelResume: () => void = () => undefined;
   let sessionFailure: string | undefined;
   let operationFailure: string | undefined;
   let attachment = 0;
@@ -130,6 +131,7 @@ export function createConversationController(): ConversationController {
   const ended = (stopping?: Promise<unknown>) => {
     resumes += 1;
     resuming = undefined;
+    cancelResume();
     const closing = session;
     if (stopping) {
       void stopping.then(() => closeSession(closing));
@@ -206,43 +208,43 @@ export function createConversationController(): ConversationController {
     });
     return stopping;
   };
-  /*
-   * Lists the End User's Conversations and reopens the latest one, as one
-   * step: a list cut by a new client is sent again on that client, and a
-   * startSession() or endSession() made meanwhile wins, the step then
-   * rejecting with aborted. A failed list rejects and is reported as any
-   * failed operation.
-   */
   const resumeLatest = async (mark: number): Promise<ResumeOutcome> => {
+    const cancelled = new Promise<never>((_resolve, reject) => {
+      cancelResume = () => reject(new RequestFailed("aborted"));
+    });
+    cancelled.catch(() => undefined);
     try {
-      const latest = await latestConversationID(mark);
-      if (mark !== resumes) {
-        throw new RequestFailed("aborted");
+      while (mark === resumes) {
+        let listedOn: AssistantClient | undefined;
+        try {
+          const page = await Promise.race([
+            guarded((on) => {
+              listedOn = on;
+              return on.listConversations();
+            }),
+            cancelled,
+          ]);
+          if (mark === resumes && listedOn === client) {
+            const latest = page.conversations[0];
+            if (!latest) {
+              return "empty";
+            }
+            controls.startSession({ conversationID: latest.conversationID });
+            return "resumed";
+          }
+        } catch (error) {
+          if (!isAborted(error) || listedOn === client || !client || mark !== resumes) {
+            throw error;
+          }
+        }
       }
-      if (latest === undefined) {
-        return "empty";
-      }
-      controls.startSession({ conversationID: latest });
-      return "resumed";
+      throw new RequestFailed("aborted");
     } finally {
       if (mark === resumes) {
         resuming = undefined;
         show({ isInitializing: false });
       }
     }
-  };
-  const latestConversationID = async (mark: number): Promise<string | undefined> => {
-    while (mark === resumes) {
-      try {
-        const page = await guarded((on) => on.listConversations());
-        return page.conversations[0]?.conversationID;
-      } catch (error) {
-        if (!isAborted(error) || !client || mark !== resumes) {
-          throw error;
-        }
-      }
-    }
-    return undefined;
   };
   const afterResume = async () => {
     const pending = resuming;

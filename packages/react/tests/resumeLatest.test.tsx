@@ -137,22 +137,29 @@ describe("resumeLatestConversation", () => {
     expect(lists(service)).toHaveLength(1);
   });
 
-  it("keeps a session started during the list and rejects the resume with aborted", async () => {
+  it("keeps a session started during a list that never ends, rejects the resume with aborted, and sends a waiting message there", async () => {
     const service = fakeService();
-    const held = heldList(service, () => listed([existingID]));
+    heldList(service, () => listed([existingID]));
+    service.reads.push(() => json(record([])), () => json(record([])), () => json(record([])));
+    service.turns.push(() => sse([started("t1"), ...completed("Hi")]));
     const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
     let resumed: Promise<unknown> = Promise.resolve();
+    let sent: Promise<unknown> = Promise.resolve();
     let startedID = "";
     act(() => {
       resumed = result.current.resumeLatestConversation().catch((error: unknown) => error);
+      sent = result.current.sendUserMessage("Hello");
+    });
+    await waitFor(() => expect(lists(service)).toHaveLength(1));
+    act(() => {
       startedID = result.current.startSession();
     });
     expect(result.current.isInitializing).toBe(false);
-    held.open();
     await act(async () => {
       await expect(resumed).resolves.toMatchObject({ reason: "aborted" });
+      await expect(sent).resolves.toMatchObject({ status: "completed" });
     });
-    expect(result.current.getID()).toBe(startedID);
+    expect([result.current.getID(), posts(service).filter((request) => request.path.endsWith("/turns")).map((request) => request.path)]).toEqual([startedID, [expect.stringContaining(startedID)]]);
   });
 
   it("lists again on the new client when the provider reconnects during the list", async () => {
@@ -176,19 +183,22 @@ describe("resumeLatestConversation", () => {
     expect([lists(second).length, result.current.getID()]).toEqual([1, existingID]);
   });
 
-  it("rejects with aborted and opens nothing when endSession() is called during the list", async () => {
+  it("rejects the resume and a waiting send with aborted, and opens nothing, when endSession() is called during the list", async () => {
     const service = fakeService();
     const held = heldList(service, () => listed([existingID]));
     const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
     let resumed: Promise<unknown> = Promise.resolve();
+    let sent: Promise<unknown> = Promise.resolve();
     act(() => {
       resumed = result.current.resumeLatestConversation().catch((error: unknown) => error);
+      sent = result.current.sendUserMessage("Hello").catch((error: unknown) => error);
       result.current.endSession();
     });
-    held.open();
     await act(async () => {
       await expect(resumed).resolves.toMatchObject({ reason: "aborted" });
+      await expect(sent).resolves.toMatchObject({ reason: "aborted" });
     });
+    held.open();
     expect([result.current.getID(), result.current.isInitializing, result.current.status]).toEqual(["", false, "disconnected"]);
   });
 

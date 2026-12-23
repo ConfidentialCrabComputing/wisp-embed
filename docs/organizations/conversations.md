@@ -83,7 +83,7 @@ It lists the Conversations and reopens the latest one in one step:
 
 `isInitializing` is `true` from the call until the Conversation opens or the list is known to be empty. During that time `status` is `connecting`.
 
-A `sendUserMessage()` made while `isInitializing` is `true` waits for the list. It then goes to the reopened Conversation, or to a new Conversation when the list was empty. When the list fails, the send rejects with the same error and creates no Conversation. Do not call `startSession()` while `isInitializing` is `true`: it starts a new Conversation instead of the latest one.
+A `sendUserMessage()` made while `isInitializing` is `true` waits for the list. It then goes to the reopened Conversation, or to a new Conversation when the list was empty. When the list fails, the send rejects with the same error and creates no Conversation. After an `endSession()` during the list, it rejects with `aborted`. Do not call `startSession()` while `isInitializing` is `true`: it starts a new Conversation instead of the latest one.
 
 `resumeLatestConversation()` and `isInitializing` need `@usewisp/embed-react` 0.5.0 or later.
 

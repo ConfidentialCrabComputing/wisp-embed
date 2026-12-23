@@ -5,7 +5,7 @@ sidebar_label: "The React panel"
 
 # The React panel
 
-`@usewisp/embed-react` gives a provider and hooks. It ships no interface: you build the panel, the command bar or the button yourself. It works with React 18.3 and 19.
+`@usewisp/embed-react` gives a provider and hooks. It ships no interface: you build the panel, the [command bar](#a-command-bar-in-the-header) or the button yourself. It works with React 18.3 and 19.
 
 ```sh
 npm install @usewisp/embed-react @usewisp/embed-sdk @usewisp/embed-protocol
@@ -209,6 +209,148 @@ function AssistantLauncher(props: { assistantID: string }) {
 The cost is on the first open: the panel shows at once, but the first state or action that needs the service, such as the `capabilities` or a stored Conversation, waits for the Session Token and the check of the service. A hidden provider keeps its connection, its open Conversation and a reply that streams. Unmounting it would stop that reply. After the first open, a hidden provider with `getSessionToken` keeps renewing its token by timer until it unmounts. Hiding does not stop a dictation: call `cancel()` of `useDictation()` when you hide a panel that dictates.
 
 A button that only needs the status or the actions, without `useConversation()`, can stay inside a provider that every page mounts: it asks for no token until the End User acts.
+
+### A command bar in the header
+
+A command bar sits in the site header and shows the answer under it. The file `packages/react/examples/commandBar.tsx` in the repository builds one, from `@usewisp/embed-react` 0.5.0. It splits the bar into two parts:
+
+- `CommandBarRoot` goes in a shared layout that stays mounted across the client-side navigation of its routes, such as `app/layout.tsx` of the Next.js app router, around `{children}`. It holds the draft, the held question and the provider.
+- `CommandBar` goes in the header, which can mount again on each page. It renders the field, the buttons and an empty panel. It needs no provider.
+
+The root mounts the provider on the first question or the first open, as in [Mount the provider on first open](#mount-the-provider-on-first-open), as a sibling of the page. A new `endUserID` or `assistantID` unmounts it and starts the bar closed and empty again:
+
+```tsx
+export function CommandBarRoot(props: { endUserID: string; assistantID: string; children: ReactNode }) {
+  const panelID = useId();
+  const [owner, setOwner] = useState({ endUserID: props.endUserID, assistantID: props.assistantID });
+  const [opened, setOpened] = useState(false);
+  const [shown, setShown] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [held, setHeld] = useState<string>();
+  const [container, setContainer] = useState<HTMLElement | null>(null);
+  if (owner.endUserID !== props.endUserID || owner.assistantID !== props.assistantID) {
+    setOwner({ endUserID: props.endUserID, assistantID: props.assistantID });
+    setOpened(false);
+    setShown(false);
+    setDraft("");
+    setHeld(undefined);
+  }
+  const ask = () => {
+    const text = draft.trim();
+    if (text === "" || held !== undefined) {
+      return;
+    }
+    setHeld(text);
+    setDraft("");
+    setOpened(true);
+    setShown(true);
+  };
+  const toggle = () => {
+    setOpened(true);
+    setShown((current) => !current);
+  };
+  const bar: CommandBarState = { panelID, draft, held, shown, setDraft, ask, toggle, hide: () => setShown(false), dropHeld: () => setHeld(undefined), setContainer };
+  return (
+    <CommandBarContext.Provider value={bar}>
+      {props.children}
+      {opened && (
+        <ConversationProvider serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+          <CommandBarSession container={container} held={held} onTaken={() => setHeld(undefined)} putBack={(text) => setDraft((current) => current || text)} />
+        </ConversationProvider>
+      )}
+    </CommandBarContext.Provider>
+  );
+}
+```
+
+The header renders the panel as an empty element and gives it to the root with a callback ref:
+
+```tsx
+export function CommandBar() {
+  const bar = useCommandBar();
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    bar.ask();
+  };
+  const escape = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      bar.hide();
+    }
+  };
+  return (
+    <div className="commandBar" onKeyDown={escape}>
+      <form onSubmit={submit}>
+        <input aria-label="Ask the assistant" placeholder="Ask about your account" value={bar.draft} onChange={(event) => bar.setDraft(event.target.value)} />
+        <button type="submit" disabled={bar.draft.trim() === "" || bar.held !== undefined}>
+          Ask
+        </button>
+        <button type="button" aria-expanded={bar.shown} aria-controls={bar.panelID} onClick={bar.toggle}>
+          Conversation
+        </button>
+      </form>
+      {bar.held !== undefined && (
+        <p role="status">
+          Sends when the answer ends: {bar.held}{" "}
+          <button type="button" onClick={bar.dropHeld}>
+            Do not send
+          </button>
+        </p>
+      )}
+      <div ref={bar.setContainer} id={bar.panelID} hidden={!bar.shown} />
+    </div>
+  );
+}
+```
+
+Inside the provider, `CommandBarSession` renders the `Transcript` of [Render the transcript](transcript.md) through `createPortal()` into that panel. The transcript stays inside the provider, so `useConversation()` works, and shows in the header. When navigation mounts the header again, the provider, its open Conversation and a reply that streams stay in the layout, and the transcript shows again in the new panel from the provider's state.
+
+`useLatestConversation()`, from [Reopen the latest Conversation](conversations.md#reopen-the-latest-conversation), reopens the latest Conversation on mount, and each send waits for it. A question asked while a reply runs waits in the bar, with a button that drops it, and goes once that reply ends. So it never cancels the reply's Client Tool round, as a second send does in [Rounds](client-tools.md#rounds):
+
+```tsx
+function CommandBarSession(props: { container: HTMLElement | null; held: string | undefined; onTaken: () => void; putBack: (text: string) => void }) {
+  const { isReplying } = useConversation();
+  const send = useLatestConversation();
+  const sending = useRef(false);
+  const mounted = useRef(false);
+  const [, setSettled] = useState(0);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const text = props.held;
+    if (text === undefined || sending.current || isReplying) {
+      return;
+    }
+    sending.current = true;
+    props.onTaken();
+    const putBack = () => {
+      if (mounted.current) {
+        props.putBack(text);
+      }
+    };
+    send(text)
+      .then((outcome) => {
+        if (worthSendingAgain(outcome)) {
+          putBack();
+        }
+      }, putBack)
+      .finally(() => {
+        sending.current = false;
+        setSettled((count) => count + 1);
+      });
+  });
+
+  if (!props.container) {
+    return null;
+  }
+  return createPortal(<Transcript />, props.container);
+}
+```
 
 ## `useConversation()`
 

@@ -29,6 +29,7 @@ describe("pause", () => {
 
   it("resolves when its time passes, and leaves no abort listener on the signal", async () => {
     const signal = new AbortController().signal;
+    const added = vi.spyOn(signal, "addEventListener");
     const removed = vi.spyOn(signal, "removeEventListener");
     let resolved = false;
     void pause(2_000, signal).then(() => {
@@ -38,6 +39,6 @@ describe("pause", () => {
     expect(resolved).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(resolved).toBe(true);
-    expect(removed).toHaveBeenCalledWith("abort", expect.any(Function));
+    expect(removed).toHaveBeenCalledWith("abort", added.mock.calls[0]?.[1]);
   });
 });

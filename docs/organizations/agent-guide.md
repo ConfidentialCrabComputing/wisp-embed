@@ -580,7 +580,8 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 | `@usewisp/embed-react/useConversationControls` | `useConversationControls()` → the actions of `useConversation()` only |
 | `@usewisp/embed-react/useConversationClientTool` | `useConversationClientTool(name, async (args, { signal }) => result)` |
 | `@usewisp/embed-react/useDictation` | `status`, `inputLevel`, `text`, `partialText`, `capturing`, `confirmed`, `result`, `start({language, roomBytes}?)`, `stop()`, `cancel()` |
-| `@usewisp/embed-react/conversationStore` | The types `Message` and `MessageImage` |
+| `@usewisp/embed-react/conversationStore` | The types `Message` and `MessageImage`. An unchanged message keeps its object across updates |
+| `@usewisp/embed-react/failureSentences` | `failureSentence(code, overrides?)` → a short English sentence for a failed answer's `failure` or the `error` status's `message`; `defaultFailureSentences`, `fallbackFailureSentence` |
 | `@usewisp/embed-sdk/toolRound` | `ToolDeclined` |
 | `@usewisp/embed-sdk/messageImages` | `InvalidMessage` |
 | `@usewisp/embed-sdk/messageDocuments` | `InvalidDocument`, the type `PreparedDocument` |

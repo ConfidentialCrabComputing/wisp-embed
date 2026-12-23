@@ -193,13 +193,16 @@ export function MessageRow({ message }: { message: Message }) {
     return <p>{message.text}</p>;
   }
   return (
-    <ul>
-      {message.calls.map((call) => (
-        <li key={call.callID}>
-          {call.name}: {call.outcome?.status ?? "running"}
-        </li>
-      ))}
-    </ul>
+    <div>
+      {message.text !== "" && <p>{message.text}</p>}
+      <ul>
+        {message.calls.map((call) => (
+          <li key={call.callID}>
+            {call.name}: {call.outcome?.status ?? "running"}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

@@ -6,7 +6,7 @@ import { useConversation } from "../src/useConversation.js";
 import type { UseConversationValue } from "../src/useConversation.js";
 import { useConversationClientTool } from "../src/useConversationClientTool.js";
 import { fakeService, frames, gate, heldStream, providerFor } from "./helpers.js";
-import { completed, existingID } from "./sessionHelpers.js";
+import { completed, existingID, switchable } from "./sessionHelpers.js";
 
 const busy = { status: "busy" };
 const turnPosts = (service: ReturnType<typeof fakeService>) => service.requests.filter((request) => request.method === "POST" && request.path.endsWith("/turns"));
@@ -174,6 +174,39 @@ describe("trySendUserMessage", () => {
       expect(await result.current.trySendUserMessage("Next")).toEqual({ status: "completed", text: "Next" });
     });
     expect(turnPosts(service)).toHaveLength(3);
+  });
+
+  it("drops the hold of a failed answer when the provider attaches a new client, which reads the history again", async () => {
+    const first = fakeService();
+    first.others.push(() => Response.json({ error: "notFound" }, { status: 404 }));
+    first.turns.push(() => heldStream(frames([started("t1"), { kind: "text.delta", text: "Half" }]), new Promise(() => undefined), 2));
+    first.reads.push(() => json(record([entry(1, "t1", { kind: "endUserMessage", text: "Hi", messageID: first.messageIDs[0] })], first.messageIDs[0] ?? null)));
+    const { result, replace } = switchable(first);
+    act(() => {
+      result.current.startSession();
+    });
+    let sent: Promise<unknown> = Promise.resolve();
+    act(() => {
+      sent = result.current.sendUserMessage("Hi");
+    });
+    await waitFor(() => expect(result.current.reply).toBe("Half"));
+    await act(async () => {
+      await result.current.stop();
+      await sent;
+    });
+    await waitFor(() => expect(first.reads).toHaveLength(0));
+    expect(await result.current.trySendUserMessage("Too early")).toEqual(busy);
+    const second = fakeService();
+    second.reads.push(() => json(record([entry(1, "t1", { kind: "endUserMessage", text: "Hi" }), entry(2, "t1", { kind: "assistantMessage", text: "Stored" })])));
+    second.turns.push(() => sse([started("t2"), ...completed("Next")]));
+    second.reads.push(() => json(record([])));
+    act(() => {
+      replace(second);
+    });
+    await waitFor(() => expect(result.current.status).toBe("connected"));
+    await act(async () => {
+      expect(await result.current.trySendUserMessage("Next")).toEqual({ status: "completed", text: "Next" });
+    });
   });
 
   it("does not count a send of the session that ended, and still rejects without a session", async () => {

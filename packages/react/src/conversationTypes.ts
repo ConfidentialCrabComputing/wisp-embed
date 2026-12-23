@@ -65,7 +65,7 @@ export interface Session {
   aliases: Map<string, string>;
   pending: Set<string>;
   revision: number;
-  sends: number;
+  sendsInFlight: number;
   unsettledSend?: number;
   chains: SentChain[];
   updates: string[];

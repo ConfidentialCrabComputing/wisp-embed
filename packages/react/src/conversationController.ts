@@ -281,7 +281,7 @@ export function createConversationController(): ConversationController {
     if (waitingSends > 0 || resuming !== undefined || loading) {
       return true;
     }
-    return session !== undefined && (session.sends > 0 || session.unsettledSend === sends);
+    return session !== undefined && (session.sendsInFlight > 0 || session.unsettledSend === sends);
   };
   const deliver = async (text: string, options: SendOptions): Promise<TurnOutcome> => {
     if (!session && resuming) {
@@ -297,14 +297,14 @@ export function createConversationController(): ConversationController {
     }
     const sending = session;
     if (sending) {
-      sending.sends += 1;
+      sending.sendsInFlight += 1;
     }
     try {
       const { target, conversation } = await activeConversation();
       return await sendMessage(host, target, conversation, text, options.images ?? [], options.documents ?? []);
     } finally {
       if (sending) {
-        sending.sends -= 1;
+        sending.sendsInFlight -= 1;
       }
     }
   };
@@ -434,6 +434,9 @@ export function createConversationController(): ConversationController {
       running = 0;
       capabilities.forget();
       loading = session !== undefined && session.kind !== "started";
+      if (session) {
+        session.unsettledSend = undefined;
+      }
       show({ capabilities: undefined, isReplying: false, reply: "" });
       tools.attach(next);
       dictation.attach(next);

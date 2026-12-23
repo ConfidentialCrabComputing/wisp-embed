@@ -410,7 +410,7 @@ From `@usewisp/embed-react/useConversation`, inside the provider.
 | `startSession({ conversationID })` | Reopens a stored Conversation and loads its messages |
 | `resumeLatestConversation()` | Reopens the End User's latest Conversation. Resolves `"resumed"` or `"empty"`. See [Reopen the latest Conversation](conversations.md#reopen-the-latest-conversation) |
 | `sendUserMessage(text, { images?, documents? })` | Sends a message. Resolves with the Turn's outcome when the answer ends |
-| `trySendUserMessage(text, { images?, documents? })` | Sends like `sendUserMessage()`, or resolves `{ status: "busy" }` at once and sends nothing while a message of this page is on its way or the Conversation loads. [Refuse a send while a reply runs](client-tools.md#refuse-a-send-while-a-reply-runs) says which replies count |
+| `trySendUserMessage(text, { images?, documents? })` | Sends like `sendUserMessage()`, or resolves `{ status: "busy" }` at once and sends nothing while a message of this provider is on its way or the Conversation loads. [Refuse a send while a reply runs](client-tools.md#refuse-a-send-while-a-reply-runs) says which replies count |
 | `prepareDocument(file, name)` | Checks one document and uploads it before the message. Resolves with a prepared document. A file the checks refuse throws `InvalidDocument`, sets no `error` status and does not call `onError`. See [Documents](documents.md) |
 | `removeDocument(document)` | Deletes a prepared document that no message took. A document the service no longer holds (sent or expired) counts as removed |
 | `sendContextualUpdate(text)` | Tells the model what the End User is doing. See [Page context](page-context.md) |

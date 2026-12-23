@@ -67,7 +67,7 @@ export async function readyConversation(target: Session, current: () => boolean)
 }
 
 export function newSession(conversationID: string, kind: SessionKind): Session {
-  const target: Session = { conversationID, kind, abort: new AbortController(), ready: Promise.resolve(), markReady: () => undefined, aliases: new Map(), pending: new Set(), revision: 0, sends: 0, chains: [], updates: [] };
+  const target: Session = { conversationID, kind, abort: new AbortController(), ready: Promise.resolve(), markReady: () => undefined, aliases: new Map(), pending: new Set(), revision: 0, sendsInFlight: 0, chains: [], updates: [] };
   waitAgain(target);
   return target;
 }

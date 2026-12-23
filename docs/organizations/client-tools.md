@@ -198,7 +198,7 @@ The limit counts the calls that the page waits for. A handler that ignores its `
 
 A message sent during a reply waits for it, and stops its running round as described above. To refuse the second message instead, send with `trySendUserMessage(text, { images?, documents? })` of `useConversation()` or `useConversationControls()`. It decides when you call it, not from the last render. So two sends in the same event cannot both pass, as they can behind a check of `isReplying` or `status`. It resolves `{ status: "busy" }` at once when:
 
-- a message of the open Conversation is on its way: it waits, uploads, streams its answer or runs its Client Tool rounds, or its answer failed, a Stop that only the page could make included, until the history shows that its Turn ended. A history read that fails without a retry ends that wait too, with the `error` status;
+- a message of the open Conversation is on its way: it waits, uploads, streams its answer or runs its Client Tool rounds, or its answer failed, a Stop that only the page could make included, until the history shows that its Turn ended. A history read that fails without a retry ends that wait too, with the `error` status, and so do a newer `sendUserMessage()`, a new session and a provider that attaches a new client, which reads the history again;
 - the open Conversation loads its messages, or follows a reply that it found running when it opened, from another tab for example. A reply that another tab starts later is not seen;
 - `resumeLatestConversation()` runs, or a `sendUserMessage()` waits for it.
 

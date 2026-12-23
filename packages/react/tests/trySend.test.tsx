@@ -209,6 +209,56 @@ describe("trySendUserMessage", () => {
     });
   });
 
+  it("accepts a follow-up sent from onMessage as soon as the reply completes", async () => {
+    const service = fakeService();
+    service.turns.push(() => sse([started("t1"), ...completed("First")]));
+    service.reads.push(() => json(record([])));
+    service.turns.push(() => sse([started("t2"), ...completed("Second")]));
+    service.reads.push(() => json(record([])));
+    let api: UseConversationValue | undefined;
+    let followUp: Promise<unknown> | undefined;
+    const onMessage = (payload: { role: string; message: string }) => {
+      if (payload.role === "agent" && payload.message === "First") {
+        followUp = api?.trySendUserMessage("Follow-up");
+      }
+    };
+    function App() {
+      api = useConversation();
+      return null;
+    }
+    render(<App />, { wrapper: providerFor(service, { onMessage }) });
+    act(() => {
+      api?.startSession();
+    });
+    await act(async () => {
+      expect(await api?.sendUserMessage("Hi")).toEqual({ status: "completed", text: "First" });
+    });
+    await act(async () => {
+      expect(await followUp).toEqual({ status: "completed", text: "Second" });
+    });
+  });
+
+  it("rejects, not busy, when endSession() cancels a resume that a send waits for", async () => {
+    const service = fakeService();
+    const listed = gate();
+    service.others.push(async () => {
+      await listed.opened;
+      return json({ conversations: [] });
+    });
+    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
+    let waiting: Promise<unknown> = Promise.resolve();
+    let refused: Promise<unknown> = Promise.resolve();
+    act(() => {
+      void result.current.resumeLatestConversation().catch(() => undefined);
+      waiting = result.current.sendUserMessage("Hello").catch((error: unknown) => error);
+      result.current.endSession();
+      refused = result.current.trySendUserMessage("Hello again");
+    });
+    await expect(refused).rejects.toThrow("Start a session first");
+    listed.open();
+    expect(await waiting).toMatchObject({ reason: "aborted" });
+  });
+
   it("does not count a send of the session that ended, and still rejects without a session", async () => {
     const service = fakeService();
     const held = gate();

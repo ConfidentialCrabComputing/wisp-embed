@@ -278,10 +278,13 @@ export function createConversationController(): ConversationController {
     }
   };
   const busy = () => {
-    if (waitingSends > 0 || resuming !== undefined || loading) {
+    if (resuming !== undefined) {
       return true;
     }
-    return session !== undefined && (session.sendsInFlight > 0 || session.unsettledSend === sends);
+    if (!session) {
+      return false;
+    }
+    return waitingSends > 0 || loading || session.sendsInFlight > 0 || session.unsettledSend === sends;
   };
   const deliver = async (text: string, options: SendOptions): Promise<TurnOutcome> => {
     if (!session && resuming) {
@@ -296,16 +299,22 @@ export function createConversationController(): ConversationController {
       }
     }
     const sending = session;
+    let counted = false;
     if (sending) {
       sending.sendsInFlight += 1;
+      counted = true;
     }
-    try {
-      const { target, conversation } = await activeConversation();
-      return await sendMessage(host, target, conversation, text, options.images ?? [], options.documents ?? []);
-    } finally {
-      if (sending) {
+    const settled = () => {
+      if (sending && counted) {
+        counted = false;
         sending.sendsInFlight -= 1;
       }
+    };
+    try {
+      const { target, conversation } = await activeConversation();
+      return await sendMessage(host, target, conversation, text, options.images ?? [], options.documents ?? [], settled);
+    } finally {
+      settled();
     }
   };
   const controls: ConversationControls = {

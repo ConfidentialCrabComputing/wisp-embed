@@ -212,7 +212,7 @@ A button that only needs the status or the actions, without `useConversation()`,
 
 ### A command bar in the header
 
-A command bar sits in the site header and shows the answer under it. The file `packages/react/examples/commandBar.tsx` in the repository builds one, from `@usewisp/embed-react` 0.5.0. The blocks below are excerpts: the file also has the imports, the `CommandBarState` type, the plain React context that `useCommandBar()` reads, and `hideOnEscape()`. It splits the bar into two parts:
+A command bar sits in the site header and shows the answer under it. The file `packages/react/examples/commandBar.tsx` in the repository builds one, from `@usewisp/embed-react` 0.5.0. The blocks below are excerpts: the file also has the imports, the `CommandBarState` type, the plain React context that `useCommandBar()` reads, and `hideOnEscape()`. It takes `serviceURL`, `getSessionToken()` and `useLatestConversation()` from `guidePanels.tsx`, and `Transcript` from `transcriptPanel.tsx`, two example files of the same folder. It splits the bar into two parts:
 
 - `CommandBarRoot` goes in a shared layout that stays mounted across the client-side navigation of its routes, such as `app/layout.tsx` of the Next.js app router, around `{children}`. It holds the draft, the held question and the provider.
 - `CommandBar` goes in the header, which can mount again on each page. It renders the field, the buttons and an empty panel. It needs no provider. Render only one `CommandBar` per root.
@@ -258,7 +258,11 @@ export function CommandBarRoot(props: { endUserID: string; assistantID: string; 
     setShown(false);
     field.current?.focus();
   };
-  const bar: CommandBarState = { panelID, draft, held, shown, setDraft, ask, toggle, hide: () => setShown(false), dropHeld: () => setHeld(undefined), setContainer, field };
+  const dropHeld = () => {
+    setHeld(undefined);
+    field.current?.focus();
+  };
+  const bar: CommandBarState = { panelID, draft, held, shown, setDraft, ask, toggle, hide: () => setShown(false), dropHeld, setContainer, field };
   return (
     <CommandBarContext.Provider value={bar}>
       {props.children}
@@ -371,7 +375,7 @@ function CommandBarConversation(props: { container: HTMLElement | null; held: st
 }
 ```
 
-A question comes back to the field when the send is refused, after a limit, or after a failure that sending it again can help, as `classifyTurnOutcome()` tells in [Who ended the Turn](statuses-and-errors.md#who-ended-the-turn). A held question and a newer draft stay after it in the field, and nothing goes until the End User asks again:
+A question comes back to the field when `sendUserMessage()` rejects, after a limit, or after a failed outcome, a refusal included, that sending it again can help, as `classifyTurnOutcome()` tells in [Who ended the Turn](statuses-and-errors.md#who-ended-the-turn). A held question and a newer draft stay after it in the field, and nothing goes until the End User asks again:
 
 ```tsx
 function worthSendingAgain(outcome: TurnOutcome): boolean {

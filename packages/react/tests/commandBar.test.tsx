@@ -165,6 +165,7 @@ describe("the command bar example", () => {
     await waitFor(() => expect(panelText()).toContain("Checking"));
     ask("Is it in stock?");
     fireEvent.click(screen.getByRole("button", { name: "Do not send" }));
+    expect(document.activeElement).toBe(input());
     held.open();
     await waitFor(() => expect(panelText()).toContain("Checking."));
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -350,6 +351,8 @@ describe("the command bar example", () => {
     render(<Shop />);
     fireEvent.click(toggle());
     expect([panel()?.hidden, toggle().getAttribute("aria-expanded")]).toEqual([false, "true"]);
+    fireEvent.keyDown(input(), { key: "Escape", isComposing: true });
+    expect(panel()?.hidden).toBe(false);
     fireEvent.keyDown(input(), { key: "Escape" });
     expect([panel()?.hidden, toggle().getAttribute("aria-expanded")]).toEqual([true, "false"]);
     fireEvent.click(toggle());

@@ -35,13 +35,10 @@ function useCommandBar(): CommandBarState {
 }
 
 /*
- * Goes in a shared layout that stays mounted across the client-side
- * navigation of its routes, such as app/layout.tsx of the Next.js app
- * router. It mounts the provider on the first question or the first open,
- * then keeps it mounted. The header's CommandBar can mount again on each
- * page: the provider, its open Conversation and a reply that streams stay
- * here. A new endUserID or assistantID unmounts the provider and starts the
- * bar closed and empty again. Render only one CommandBar per root.
+ * Holds the draft, the held question and the provider, which mounts on the
+ * first question or open and stays mounted while the header mounts again. A
+ * new endUserID or assistantID resets all of it. Render only one CommandBar
+ * per root.
  */
 export function CommandBarRoot(props: { endUserID: string; assistantID: string; children: ReactNode }) {
   const panelID = useId();
@@ -81,7 +78,11 @@ export function CommandBarRoot(props: { endUserID: string; assistantID: string; 
     setShown(false);
     field.current?.focus();
   };
-  const bar: CommandBarState = { panelID, draft, held, shown, setDraft, ask, toggle, hide: () => setShown(false), dropHeld: () => setHeld(undefined), setContainer, field };
+  const dropHeld = () => {
+    setHeld(undefined);
+    field.current?.focus();
+  };
+  const bar: CommandBarState = { panelID, draft, held, shown, setDraft, ask, toggle, hide: () => setShown(false), dropHeld, setContainer, field };
   return (
     <CommandBarContext.Provider value={bar}>
       {props.children}
@@ -96,7 +97,7 @@ export function CommandBarRoot(props: { endUserID: string; assistantID: string; 
 
 function hideOnEscape(hide: () => void): (event: KeyboardEvent) => void {
   return (event) => {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !event.nativeEvent.isComposing) {
       hide();
     }
   };
@@ -142,16 +143,16 @@ function worthSendingAgain(outcome: TurnOutcome): boolean {
 }
 
 /*
- * Sends the held question once the latest Conversation is reopened and
- * loaded and no send of this bar is on its way, so a question typed meanwhile
- * stays in the bar, and one typed during a reply never cancels its Client
- * Tool round. A reply found running in the reopened Conversation keeps it
- * loading and replying until that reply ends; isReplying still holds the
- * question when a limit or an unavailable service hides the loading status.
- * A history read that fails while no reply runs shows unavailable instead of
+ * Sends the held question once the latest Conversation is reopened and loaded
+ * and no send of this bar is on its way, so a question typed meanwhile stays
+ * in the bar, and one typed during a reply never cancels its Client Tool
+ * round. A reply found running in the reopened Conversation keeps it loading
+ * and replying until that reply ends; isReplying still holds the question
+ * when a limit or an unavailable service hides the loading status. A history
+ * read that fails while no reply runs shows unavailable instead of
  * connecting: the question then leaves the bar and goes once the history
- * loads, since useConversation() tells no loading apart from that status.
- * A refused send, a limit, or a failure worth sending again puts the question
+ * loads, since useConversation() tells no loading apart from that status. A
+ * rejected send, a limit, or a failure worth sending again puts the question
  * back in the draft, before a held question and a newer draft, and nothing
  * goes until the End User asks again. The sending ref keeps one send at a
  * time across renders and the double effects of StrictMode; the latest ref
@@ -159,11 +160,10 @@ function worthSendingAgain(outcome: TurnOutcome): boolean {
  * a question before the paint, so a question that waits for nothing never
  * shows as held, and drop the mounted flag in the commit that unmounts this
  * component, so a send that settles later never reaches the next End User's
- * draft. The transcript
- * renders here, inside the provider, and shows in the panel of the header
- * mounted now. React events bubble from a portal to this component, not to
- * the header, so the panel, which a click focuses, hides on Escape here too
- * and gives the focus back to the field.
+ * draft. The transcript renders here, inside the provider, and shows in the
+ * panel of the header mounted now. React events bubble from a portal to this
+ * component, not to the header, so the panel, which a click focuses, hides on
+ * Escape here too and gives the focus back to the field.
  */
 function CommandBarConversation(props: { container: HTMLElement | null; held: string | undefined; onTaken: () => void; putBack: (text: string) => void; hide: () => void }) {
   const { status, isReplying, resumeLatestConversation } = useConversation();

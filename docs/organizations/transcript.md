@@ -7,6 +7,8 @@ sidebar_label: "Render the transcript"
 
 `useConversation()` gives the Conversation ready to render: `messages`, the streaming `reply`, and the status. This page walks every role and field, and builds one complete transcript. The package ships no interface: change the markup and the words as you like.
 
+`failureSentences` and the message identity below need `@usewisp/embed-react` 0.5.0 or later.
+
 The example imports these names:
 
 ```tsx
@@ -27,8 +29,8 @@ export function Transcript() {
   return (
     <section aria-label="Conversation">
       <ol>
-        {messages.map((item) => (
-          <TranscriptMessage key={item.key} message={item} />
+        {messages.map((item, index) => (
+          <TranscriptMessage key={item.key} message={item} last={index === messages.length - 1} />
         ))}
         {isReplying && reply !== "" && <li className="assistant">{reply}</li>}
       </ol>
@@ -48,13 +50,13 @@ While an answer streams, `reply` holds its text and `isReplying` is `true`. When
 | `role` | `"user"`, `"tools"` or `"assistant"`: see below |
 | `source` | `"currentClient"` or `"history"`: see [Messages](react.md#messages) |
 | `turnID` | The Turn of the message, once the Turn started |
-| `messageID` | The ID of the End User's message that the Turn answers: a message of the End User, its rounds and its answer have the same one. It is set once the stored history holds the message. A message stored by an older release has none. Use `key`, not `messageID`, to tell messages apart |
+| `messageID` | The ID under which the Turn went out. Several messages can have the same one, such as a message of the End User and the answer of its first Turn. It is set once the stored history holds the message. A message stored by an older release has none. Use `key`, not `messageID`, to tell messages apart |
 | `createdAt` | When the service stored the message, as an ISO 8601 time. It is set once the stored history holds the message |
 
 ## One message
 
 ```tsx
-export const TranscriptMessage = memo(function TranscriptMessage({ message }: { message: Message }) {
+export const TranscriptMessage = memo(function TranscriptMessage({ message, last = false }: { message: Message; last?: boolean }) {
   if (message.role === "user") {
     return (
       <li className="endUser">
@@ -84,7 +86,7 @@ export const TranscriptMessage = memo(function TranscriptMessage({ message }: { 
     <li className="assistant">
       {message.text !== "" && <p>{message.text}</p>}
       {message.failure !== undefined && (
-        <p className="failure" role={announced(message)}>
+        <p className="failure" role={announced(message, last)}>
           {failureSentence(message.failure)}
         </p>
       )}
@@ -133,11 +135,11 @@ export function callState(call: ToolCard, outstanding: boolean): string {
 - `failureDetail` says why the model failed, for `modelFailed` only: see [Why the model failed](statuses-and-errors.md#why-the-model-failed).
 - `failure` never holds a refusal code. A refused Turn has `failure: "refused"`, and its code, such as `turnInProgress`, is the `message` of the `error` status.
 
-The example gives the failure line of an answer from this provider `role="alert"`, so a screen reader announces it when the Turn fails. A failed answer from the history, such as in a reopened Conversation, is not announced.
+The example gives `role="alert"` to the failure line of the last message, when it is an answer from this provider, so a screen reader announces it when the Turn fails. Older failed answers and those from the history, such as in a reopened Conversation, are not announced. A transcript mounted again after a failure, such as a hidden panel shown again, announces that last failure once more.
 
 ```tsx
-function announced(message: Message): "alert" | undefined {
-  if (message.source === "currentClient") {
+function announced(message: Message, last: boolean): "alert" | undefined {
+  if (last && message.source === "currentClient") {
     return "alert";
   }
   return undefined;
@@ -152,26 +154,30 @@ export function TranscriptNotice({ status, code, retryAt, isReplying, last }: { 
   if (notice === undefined) {
     return null;
   }
-  if (notice.failure !== undefined && (isReplying || (last?.role === "assistant" && last.failure === notice.failure))) {
+  if (notice.failure && (isReplying || saysTheFailure(last))) {
     return null;
   }
   return <p role={notice.role}>{notice.text}</p>;
 }
+
+function saysTheFailure(last: Message | undefined): boolean {
+  return last?.role === "assistant" && last.failure !== undefined && last.failure !== "refused";
+}
 ```
 
 ```tsx
-function noticeOf(status: ConversationStatus, code: string | undefined, retryAt: string | undefined): { role: "alert" | "status"; text: string; failure?: string } | undefined {
+function noticeOf(status: ConversationStatus, code: string | undefined, retryAt: string | undefined): { role: "alert" | "status"; text: string; failure: boolean } | undefined {
   if (status === "error") {
-    return { role: "alert", text: failureSentence(code), failure: code };
+    return { role: "alert", text: failureSentence(code), failure: true };
   }
   if (status === "attestation_failed") {
-    return { role: "alert", text: failureSentence("attestationFailed"), failure: "attestationFailed" };
+    return { role: "alert", text: failureSentence("attestationFailed"), failure: true };
   }
   if (status === "limit") {
-    return { role: "status", text: `You reached the usage limit. ${tryAgain(retryAt)}` };
+    return { role: "status", text: `You reached the usage limit. ${tryAgain(retryAt)}`, failure: false };
   }
   if (status === "unavailable") {
-    return { role: "status", text: `The assistant is unavailable right now. ${tryAgain(retryAt)}` };
+    return { role: "status", text: `The assistant is unavailable right now. ${tryAgain(retryAt)}`, failure: false };
   }
   return undefined;
 }
@@ -186,14 +192,14 @@ function tryAgain(retryAt: string | undefined): string {
 }
 ```
 
-A failed Turn also changes the status, and the notice must not repeat what the answer already says:
+A failed Turn also changes the status. The notice must not repeat what the line of the answer already says:
 
-- Most reasons set `error`, with the reason as `message`, or the refusal code for `refused`. The notice shows nothing while the last message is the failed answer with that same code. A refusal shows its code's sentence, which says more than the line under the answer. Another operation that fails later shows its own notice.
-- `attestationFailed` sets `attestation_failed`. The notice shows nothing while the last message is the failed answer that reports it.
+- Most reasons set `error`. While the last message is a failed answer, the notice shows nothing, except for `refused`: the refusal code says more than the line under the answer, such as `turnInProgress`.
+- `attestationFailed` sets `attestation_failed`, which the notice hides in the same way.
 - A connection reason (`busy`, `channelFailed`, `requestRejected`, `responseLost`, `streamBroken`) sets no `error`: the status is the client's, `unavailable`, and the notice shows it with its retry time under the line of the answer. A refusal with a 5xx status sets no `error` either.
 - `cancelled` changes no status.
 
-While the next answer streams, the `error` status still holds the previous failure until a Turn succeeds, so the notice waits. `limit` and `unavailable` always show, with when to try again. For every status, see [Statuses and errors](statuses-and-errors.md#statuses).
+While the next answer streams, the `error` status still holds the previous failure until a Turn succeeds, so the notice waits. `limit` and `unavailable` always show, with when to try again. The notice can hide the failure of another operation, such as `deleteConversation()`, while an answer streams or the last answer failed: show that failure where the operation runs, from its rejected promise. For every status, see [Statuses and errors](statuses-and-errors.md#statuses).
 
 ## Default sentences
 

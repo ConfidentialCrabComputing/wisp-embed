@@ -3,6 +3,7 @@ import { entry, record, storedCall } from "../../sdk/tests/helpers/scripted.js";
 import { conversationRecordSchema } from "@usewisp/embed-protocol/conversation";
 import { historyMessages } from "../src/conversationStore.js";
 import { keptIdentity } from "../src/messageIdentity.js";
+import type { ToolOutcome } from "@usewisp/embed-protocol/toolResult";
 import type { Message } from "../src/conversationStore.js";
 
 const ok = (result: unknown) => ({ status: "ok", result });
@@ -118,6 +119,12 @@ describe("keptIdentity", () => {
     const previous = [watched];
     expect(keptIdentity(previous, previous)).toBe(previous);
     expect(reads).toBe(0);
+  });
+
+  it("compares a value that is not a plain object or an array by identity, such as a Date in a result", () => {
+    const at = (time: number): Message => ({ ...tools, outstanding: false, calls: [{ callID: "c1", name: "lookUpOrder", arguments: {}, outcome: { status: "ok", result: { at: new Date(time) } } as unknown as ToolOutcome }] });
+    const earlier = at(1);
+    expect(keptIdentity([earlier], [at(2)])[0]).not.toBe(earlier);
   });
 
   it("gives a new list when the order or the length changed", () => {

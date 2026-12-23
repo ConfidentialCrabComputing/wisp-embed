@@ -293,6 +293,8 @@ Each item also has a `source` that does not change:
 
 Use it to animate or to mark as unread only the messages of this provider, without a set of keys seen at mount.
 
+From `@usewisp/embed-react` 0.5.0, an unchanged message keeps its object, also when the stored history replaces the messages, so `memo` per message works. To render every role and field, failed answers and the status, see [Render the transcript](transcript.md).
+
 While an answer streams, show `reply` after the messages. When it ends, the answer is in `messages` and `reply` is empty.
 
 `sendUserMessage` resolves with one of three outcomes:

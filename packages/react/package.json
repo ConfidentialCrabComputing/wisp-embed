@@ -21,7 +21,8 @@
     "./useDictation": "./src/useDictation.ts",
     "./conversationStore": "./src/conversationStore.ts",
     "./conversationController": "./src/conversationController.ts",
-    "./conversationTypes": "./src/conversationTypes.ts"
+    "./conversationTypes": "./src/conversationTypes.ts",
+    "./failureSentences": "./src/failureSentences.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -92,6 +93,10 @@
       "./conversationTypes": {
         "types": "./dist/conversationTypes.d.ts",
         "default": "./dist/conversationTypes.js"
+      },
+      "./failureSentences": {
+        "types": "./dist/failureSentences.d.ts",
+        "default": "./dist/failureSentences.js"
       }
     },
     "typesVersions": {
@@ -125,6 +130,9 @@
         ],
         "conversationTypes": [
           "dist/conversationTypes.d.ts"
+        ],
+        "failureSentences": [
+          "dist/failureSentences.d.ts"
         ]
       }
     }

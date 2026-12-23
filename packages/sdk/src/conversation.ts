@@ -33,9 +33,16 @@ export interface MessageOptions extends DeliveryOptions {
 
 export type StopResult = "cancelled" | "finished" | "idle" | "local";
 
+export interface BusyOutcome {
+  status: "busy";
+}
+
+const busy: BusyOutcome = { status: "busy" };
+
 export interface Conversation {
   conversationID: string;
   sendMessage: (text: string, options?: MessageOptions) => Promise<TurnOutcome>;
+  trySendMessage: (text: string, options?: MessageOptions) => Promise<TurnOutcome | BusyOutcome>;
   addContextualUpdate: (text: string, signal?: AbortSignal) => Promise<void>;
   read: (signal?: AbortSignal) => Promise<ConversationRecord>;
   readHistory: (signal?: AbortSignal, options?: { observeStatus?: false }) => Promise<ConversationRecord>;
@@ -445,7 +452,7 @@ export function createConversationHandle(context: ConversationContext, conversat
     }
     return converse(target, request, options, chain, "run", onStored);
   };
-  return {
+  const handle: Conversation = {
     conversationID,
     readHistory: (signal, options = {}) => fetchRecord(signal, options.observeStatus),
     creationSettled: () => creationSettled(state),
@@ -562,7 +569,14 @@ export function createConversationHandle(context: ConversationContext, conversat
       void sending.finally(() => state.sending.delete(sending)).catch(() => undefined);
       return sending;
     },
+    trySendMessage: (text, options) => {
+      if (!ended && (state.sending.size > 0 || state.chain !== undefined)) {
+        return Promise.resolve(busy);
+      }
+      return handle.sendMessage(text, options);
+    },
   };
+  return handle;
 
   function sendOnce(text: string, options: MessageOptions, documentIDs: string[], onStored: () => void, stops: number, halt: AbortController): Promise<TurnOutcome> {
     let request: TurnDraft;

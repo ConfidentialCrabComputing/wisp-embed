@@ -1,6 +1,7 @@
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import type { AssistantClient, ClientOptions } from "@usewisp/embed-sdk/client";
-import type { Conversation } from "@usewisp/embed-sdk/conversation";
+import type { BusyOutcome, Conversation } from "@usewisp/embed-sdk/conversation";
+import type { TurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import { keptIdentity } from "./messageIdentity.js";
 import { statusOf } from "./conversationStatus.js";
 import type { ConversationStatus } from "./conversationStatus.js";
@@ -14,7 +15,7 @@ import { RequestFailed } from "@usewisp/embed-sdk/transport";
 import type { SendHost } from "./sendChain.js";
 import { createToolRegistry } from "./toolRegistry.js";
 import { initialSnapshot } from "./conversationTypes.js";
-import type { ConversationCallbacks, ConversationControls, ConversationSnapshot, ResumeOutcome, Session, SessionKind } from "./conversationTypes.js";
+import type { ConversationCallbacks, ConversationControls, ConversationSnapshot, ResumeOutcome, SendOptions, Session, SessionKind } from "./conversationTypes.js";
 import type { ToolRegistry } from "./toolRegistry.js";
 
 export interface ConversationController {
@@ -60,6 +61,7 @@ export function createConversationController(): ConversationController {
   let keys = 0;
   let running = 0;
   let operations = 0;
+  let waitingSends = 0;
   const notifyError = (message: string, context?: unknown) => {
     show({});
     safely(() => callbacks.onError?.(message, context));
@@ -275,6 +277,32 @@ export function createConversationController(): ConversationController {
       controls.startSession();
     }
   };
+  const busy = () => waitingSends > 0 || resuming !== undefined || loading || (session !== undefined && session.sends > 0);
+  const deliver = async (text: string, options: SendOptions): Promise<TurnOutcome> => {
+    if (!session && resuming) {
+      waitingSends += 1;
+      try {
+        await afterResume(resuming);
+      } finally {
+        waitingSends -= 1;
+      }
+      if (!session) {
+        throw new RequestFailed("aborted");
+      }
+    }
+    const sending = session;
+    if (sending) {
+      sending.sends += 1;
+    }
+    try {
+      const { target, conversation } = await activeConversation();
+      return await sendMessage(host, target, conversation, text, options.images ?? [], options.documents ?? []);
+    } finally {
+      if (sending) {
+        sending.sends -= 1;
+      }
+    }
+  };
   const controls: ConversationControls = {
     startSession: (options = {}) => {
       ended(stopRunning(options.cancelRunning));
@@ -317,15 +345,13 @@ export function createConversationController(): ConversationController {
       }
       return session.conversation.stop(session.runningMessageID);
     },
-    sendUserMessage: async (text, options = {}) => {
-      if (!session && resuming) {
-        await afterResume(resuming);
-        if (!session) {
-          throw new RequestFailed("aborted");
-        }
+    sendUserMessage: (text, options = {}) => deliver(text, options),
+    trySendUserMessage: (text, options = {}) => {
+      if (busy()) {
+        const refused: BusyOutcome = { status: "busy" };
+        return Promise.resolve(refused);
       }
-      const { target, conversation } = await activeConversation();
-      return sendMessage(host, target, conversation, text, options.images ?? [], options.documents ?? []);
+      return deliver(text, options);
     },
     prepareDocument: async (file, name) => {
       const { target, conversation } = await activeConversation();

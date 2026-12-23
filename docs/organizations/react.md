@@ -210,8 +210,8 @@ export async function answerFollowedSessionTokenRequest(server: ServerClient, as
 
 When `getSessionToken` throws a `SessionTokenSourceError`, also during the renewal that runs without a request:
 
-- The provider ends the open Conversation, as `endSession()` does, empties `messages` and `reply`, and cancels a dictation under way. A send that waits for this token ends with the reason `aborted`. A Turn that already runs on the service is not cancelled: the provider has no token to ask for it.
-- The status is `error`, with the `kind` as `message`. [`failureSentence(message)`](transcript.md#default-sentences) gives a sentence for each kind. The status stays until an operation succeeds.
+- The provider ends the open Conversation, as `endSession()` does, empties `messages` and `reply`, and cancels a dictation under way. The microphone stops at once; without a token the client cannot tell the service, so the service ends a realtime dictation when no more audio arrives. A send that waits for this token ends with the reason `aborted`. A Turn that already runs on the service is not cancelled: the provider has no token to ask for it.
+- The status is `error`, with the `kind` as `message`, even over a `limit` or `unavailable` status. [`failureSentence(message)`](transcript.md#default-sentences) gives a sentence for each kind. The status stays until a later operation succeeds, or fails with another code.
 - `onError` gets `(kind, error)` once for each error that `getSessionToken` throws. Requests that fail with the same error do not call `onError` again.
 - Load your sign-in state again. When it holds another End User, the new `endUserKey` mounts the provider again with an empty view. Until then, each new request calls `getSessionToken` again.
 

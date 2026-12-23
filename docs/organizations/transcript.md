@@ -167,7 +167,7 @@ The line under a failed answer says what happened to that answer, also in a reop
 
 `failureSentence(code, overrides?)`, from `@usewisp/embed-react/failureSentences`, gives a short English sentence for a failure code: the `failure` of an answer, or the `message` of the `error` status.
 
-- It knows every reason of a failed Turn, and every refusal code of [Refusal codes](statuses-and-errors.md#refusal-codes) and of [Documents](documents.md#refusals).
+- It knows every reason of a failed Turn, every refusal code of [Refusal codes](statuses-and-errors.md#refusal-codes) and of [Documents](documents.md#refusals), and from 0.5.0 the two kinds of a [token source error](react.md#follow-the-signed-in-end-user), `signedOut` and `endUserChanged`.
 - A code that it does not know, or no code, gives `fallbackFailureSentence`.
 - `overrides` maps a code to your own sentence, and wins over the default one. Pass your translations, or a sentence for a code of your own, such as `failureSentence(message.failure, { modelFailed: "Le modèle s'est arrêté. Réessaie." })`.
 - `defaultFailureSentences` holds every default sentence, by code.

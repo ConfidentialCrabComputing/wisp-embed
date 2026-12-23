@@ -36,7 +36,7 @@ export async function askOnce(assistantID: string, question: string, lookUpOrder
 }
 ```
 
-`createAssistantClient` comes from `@usewisp/embed-sdk/client`. `getSessionToken` is the same function as in the [quick start](quick-start.md#5-add-the-panel-to-your-frontend). In a real page, create one client per signed-in End User and keep it while the page is open. When your backend has nobody, or another End User, signed in, `getSessionToken` can throw a `SessionTokenSourceError` from the same module, with the `kind` `signedOut` or `endUserChanged`. The request that asked for the token then fails `unauthenticated`, and its `cause` holds the error. Close that client: see [Follow the signed-in End User](react.md#follow-the-signed-in-end-user).
+`createAssistantClient` comes from `@usewisp/embed-sdk/client`. `getSessionToken` is the same function as in the [quick start](quick-start.md#5-add-the-panel-to-your-frontend). In a real page, create one client per signed-in End User and keep it while the page is open. When your backend has nobody, or another End User, signed in, `getSessionToken` can throw a `SessionTokenSourceError` from the same module, from 0.5.0, with the `kind` `signedOut` or `endUserChanged`. The request that asked for the token then fails `unauthenticated`, and its `cause` holds the error. Close that client: see [Follow the signed-in End User](react.md#follow-the-signed-in-end-user).
 
 ## The client
 

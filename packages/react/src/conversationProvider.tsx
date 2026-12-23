@@ -141,8 +141,8 @@ function EndUserProvider(props: ConversationProviderProps) {
  * whose view starts empty, and the previous one's client, open Conversation,
  * dictation and Client Tools end with it. When getSessionToken throws a
  * SessionTokenSourceError, the open Conversation ends, the view empties and
- * the status is error with the error's kind as its message, until an
- * operation succeeds.
+ * the status is error with the error's kind as its message, until a later
+ * operation succeeds or fails with another code.
  */
 export function ConversationProvider(props: ConversationProviderProps) {
   return <EndUserProvider key={endUserOf(props)} {...props} />;

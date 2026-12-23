@@ -1,14 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { imageFixtures } from "../../protocol/tests/fixtures/images.js";
+import { gate } from "./helpers/channelHarness.js";
 import { entry, json, record, scripted, sse, started, storedCall, toolCall } from "./helpers/scripted.js";
-
-function gate(): { opened: Promise<void>; open: () => void } {
-  let open: () => void = () => undefined;
-  const opened = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  return { opened, open };
-}
 
 const turnPosts = (urls: string[]) => urls.filter((url) => url.startsWith("POST") && url.endsWith("/turns"));
 

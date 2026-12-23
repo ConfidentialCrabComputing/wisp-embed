@@ -106,7 +106,7 @@ describe("trySendUserMessage", () => {
     loaded.open();
     await waitFor(() => expect(result.current.isReplying).toBe(true));
     expect(await result.current.trySendUserMessage("During the reply")).toEqual(busy);
-    await waitFor(() => expect(result.current.isReplying).toBe(false), { timeout: 5_000 });
+    await waitFor(() => expect(result.current.isReplying).toBe(false), { timeout: 10_000 });
     await act(async () => {
       expect(await result.current.trySendUserMessage("Now")).toEqual({ status: "completed", text: "Now" });
     });

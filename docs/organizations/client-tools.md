@@ -199,10 +199,10 @@ The limit counts the calls that the page waits for. A handler that ignores its `
 A message sent during a reply waits for it, and stops its running round as described above. To refuse the second message instead, send with `trySendUserMessage(text, { images?, documents? })` of `useConversation()` or `useConversationControls()`. It decides when you call it, not from the last render. So two sends in the same event cannot both pass, as they can behind a check of `isReplying` or `status`. It resolves `{ status: "busy" }` at once when:
 
 - a message of the open Conversation is on its way: it waits, uploads, streams its answer or runs its Client Tool rounds;
-- the open Conversation loads its messages, or follows a reply that runs in it, from another tab for example;
+- the open Conversation loads its messages, or follows a reply that it found running when it opened, from another tab for example. A reply that another tab starts later is not seen;
 - `resumeLatestConversation()` runs, or a `sendUserMessage()` waits for it.
 
-A refused send sends nothing, checks nothing and stops nothing. `{ status: "busy" }` is not a failed Turn and not the `busy` reason of a failed outcome, which is a busy service: it sets no `error` status, calls no `onError` and adds no message. In every other case, `trySendUserMessage()` works like `sendUserMessage()`, and throws the same way before `startSession()`. A Contextual Update that waits does not make the Conversation busy.
+A refused send sends nothing, checks nothing and stops nothing. `{ status: "busy" }` is not a failed Turn and not the `busy` reason of a failed outcome, which is a busy service: it sets no `error` status, calls no `onError` and adds no message. In every other case, `trySendUserMessage()` works like `sendUserMessage()`, and throws the same way before `startSession()`. A Contextual Update that waits does not make the Conversation busy. A Conversation whose messages cannot load stays busy while the read is tried again: `status` then tells why.
 
 With the [JavaScript SDK](javascript-sdk.md), `conversation.trySendMessage(text, options?)` refuses the same way for the work of its client: a message of that client for that Conversation that is on its way, or a stale round that `read()` closes, from the moment the close starts. While `read()` still fetches the record, nothing is refused. It does not see a reply that another tab or device runs.
 

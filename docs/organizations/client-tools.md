@@ -63,7 +63,7 @@ Register each name once, in a component that stays mounted while the panel is op
 
 A confirmation waits for the End User, often after a lookup that builds the card. The call can stop at any moment of that wait: it times out, the End User sends a new message or stops the reply, the page starts another Conversation, or the provider unmounts. Then `signal` is aborted. A listener added to a signal that is already aborted never runs, so a card shown late stays on screen for a call that is over. Its answer counts for nothing, and accepting it still creates the task when `createTask` does not pass `signal` on.
 
-This helper shows a confirmation and settles with the answer. It checks `signal.aborted` before it shows anything, adds its listener with `{ once: true }` before it shows the card, hides the card when the signal aborts, and removes its listener once the End User answers:
+This helper shows a confirmation and settles with the answer. It checks `signal.aborted` before it shows anything, adds its listener with `{ once: true }` before it shows the card, hides the card when the signal aborts, and removes its listener once the End User answers. Your `show` function must throw before it puts anything on screen, and the hide function it returns must not throw:
 
 ```tsx
 export function confirmWithSignal(show: (answer: (accepted: boolean) => void) => () => void, signal: AbortSignal): Promise<boolean> {
@@ -98,7 +98,7 @@ export function confirmWithSignal(show: (answer: (accepted: boolean) => void) =>
 }
 ```
 
-The handler reads the project first, then asks. It calls `signal.throwIfAborted()` after each `await`, so a call that stopped during the lookup or during the confirmation creates nothing, even with a confirmation step that does not check `signal` itself:
+The handler reads the project first, then asks. This block and the one above are excerpts of `packages/react/examples/taskConfirmation.tsx`, which also has the types, the imports and the card. It calls `signal.throwIfAborted()` after each `await`, so a call that stopped during the lookup or during the confirmation creates nothing, even with a confirmation step that does not check `signal` itself:
 
 ```tsx
 export function useTaskCards() {
@@ -144,7 +144,7 @@ export function TaskTools(props: TaskToolProps) {
 
 - **One card per call.** Up to five calls of one round can wait for the End User at the same time, so the page keeps a list of cards, not one.
 - **Throw, do not finish the work.** After a stop, a result returned within two seconds is still kept, as [How a call ends](#how-a-call-ends) says. A task created after the stop could reach the model as if the End User had confirmed it in time. A throw keeps the outcome of the stop, so the model offers to check instead. If the stop comes while `createTask` runs, `createTask` decides: a request that `signal` aborts ends the call with the outcome of the stop, and a result that still arrives within the two seconds is kept, because the task exists.
-- **The card itself** is `TaskConfirmation`, a group with the real title and project and two buttons. The whole file is `packages/react/examples/taskConfirmation.tsx` in the repository.
+- **The card itself** is `TaskConfirmation`, a group with the real title and `projectID` of the call, the project's name, and two buttons. The whole file is `packages/react/examples/taskConfirmation.tsx` in the repository.
 
 ## 3. Follow the rules
 

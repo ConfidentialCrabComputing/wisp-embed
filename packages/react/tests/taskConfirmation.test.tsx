@@ -128,7 +128,7 @@ describe("the task confirmation example", () => {
     service.turns.push(() => sse([started("t2"), { kind: "text.delta", text: "Created." }, { kind: "turn.completed" }]));
     const createTask = vi.fn(async () => ({ taskID: "task-9" }));
     renderTools(service, async () => project, createTask);
-    await waitFor(() => expect(card()?.textContent).toContain("Create the task “Fix the footer” in Website?"));
+    await waitFor(() => expect(card()?.textContent).toContain("Create the task “Fix the footer” in Website (p1)?"));
     fireEvent.click(screen.getByRole("button", { name: "Create task" }));
     await waitFor(() => expect(createTask).toHaveBeenCalledTimes(1));
     expect(createTask).toHaveBeenCalledWith({ projectID: "p1", title: "Fix the footer" }, expect.any(AbortSignal));

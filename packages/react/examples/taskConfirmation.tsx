@@ -112,7 +112,7 @@ export function TaskConfirmation({ card }: { card: TaskCard }) {
   return (
     <div role="group" aria-label="Confirm the new task">
       <p>
-        Create the task “{card.task.title}” in {card.project.name}?
+        Create the task “{card.task.title}” in {card.project.name} ({card.task.projectID})?
       </p>
       <button type="button" onClick={() => card.answer(true)}>
         Create task

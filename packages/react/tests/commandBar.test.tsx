@@ -24,6 +24,7 @@ vi.mock("@usewisp/embed-react/conversationProvider", async (importOriginal) => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   connection.tokens = 0;
 });
 
@@ -228,7 +229,7 @@ describe("the command bar example", () => {
     expect(turns(service)[0]?.path).toEqual(expect.not.stringContaining(existingID));
   });
 
-  it("keeps a newer draft when a failed question could go back in it", async () => {
+  it("puts a failed question back before a newer draft", async () => {
     const service = shop();
     const held = gate();
     service.others.push(listed([existingID]));
@@ -239,7 +240,22 @@ describe("the command bar example", () => {
     fireEvent.change(input(), { target: { value: "Another question" } });
     held.open();
     await waitFor(() => expect(panelText()).toContain("The answer stopped before its end. Try again."));
-    expect(input().value).toBe("Another question");
+    expect(input().value).toBe("Does it fit? Another question");
+  });
+
+  it("puts a held question back with a failed one, and sends neither again by itself", async () => {
+    const service = shop();
+    const held = gate();
+    service.others.push(listed([existingID]));
+    service.turns.push(() => heldStream(frames([{ kind: "turn.limit", scope: "endUserDay", retryAt: "2026-12-24T00:00:00.000Z" }]), held.opened, 0));
+    render(<Shop />);
+    ask("Does it fit?");
+    await waitFor(() => expect(turns(service)).toHaveLength(1));
+    ask("Is it in stock?");
+    held.open();
+    await waitFor(() => expect(input().value).toBe("Does it fit? Is it in stock?"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect([turns(service).length, screen.queryByText(/Sends when the answer ends/)]).toEqual([1, null]);
   });
 
   it("puts the question back in the draft when sending it again can help", async () => {
@@ -282,6 +298,7 @@ describe("the command bar example", () => {
     const held = gate();
     service.others.push(listed([existingID]));
     service.turns.push(() => heldStream(frames([started("t1"), { kind: "text.delta", text: "Checking" }, ...completed(".")]), held.opened, 2));
+    service.turns.push(() => sse([started("t2"), ...completed("Yes, in stock.")]));
     render(<Shop />);
     ask("Does it fit?");
     await waitFor(() => expect(panelText()).toContain("Checking"));
@@ -290,12 +307,13 @@ describe("the command bar example", () => {
     fireEvent.submit(input());
     expect([screen.getByRole("status").textContent, input().value]).toEqual(["Sends when the answer ends: Is it in stock? Do not send", "And the price?"]);
     held.open();
+    await waitFor(() => expect(turns(service)).toHaveLength(2));
+    await waitFor(() => expect(panelText()).toContain("Yes, in stock."));
   });
 
   it("refuses a CommandBar rendered outside CommandBarRoot", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect(() => render(<CommandBar />)).toThrow("Render CommandBar inside CommandBarRoot.");
-    vi.restoreAllMocks();
   });
 
   it("lists once and sends once under StrictMode", async () => {

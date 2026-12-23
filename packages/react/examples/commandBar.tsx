@@ -40,7 +40,8 @@ function useCommandBar(): CommandBarState {
  * then keeps it mounted. The header's CommandBar can mount again on each
  * page: the provider, its open Conversation and a reply that streams stay
  * here. A new endUserID or assistantID unmounts the provider and starts the
- * bar closed and empty again.
+ * bar closed and empty again. Render one CommandBar per root at a time: the
+ * panel is the one of the CommandBar mounted last.
  */
 export function CommandBarRoot(props: { endUserID: string; assistantID: string; children: ReactNode }) {
   const panelID = useId();
@@ -71,13 +72,17 @@ export function CommandBarRoot(props: { endUserID: string; assistantID: string; 
     setOpened(true);
     setShown((current) => !current);
   };
+  const putBack = (text: string) => {
+    setDraft((current) => [text, held, current].filter((part) => part !== undefined && part !== "").join(" "));
+    setHeld(undefined);
+  };
   const bar: CommandBarState = { panelID, draft, held, shown, setDraft, ask, toggle, hide: () => setShown(false), dropHeld: () => setHeld(undefined), setContainer };
   return (
     <CommandBarContext.Provider value={bar}>
       {props.children}
       {opened && (
         <ConversationProvider serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
-          <CommandBarSession container={container} held={held} onTaken={() => setHeld(undefined)} putBack={(text) => setDraft((current) => current || text)} />
+          <CommandBarConversation container={container} held={held} onTaken={() => setHeld(undefined)} putBack={putBack} />
         </ConversationProvider>
       )}
     </CommandBarContext.Provider>
@@ -134,17 +139,25 @@ function worthSendingAgain(outcome: TurnOutcome): boolean {
  * Sends the held question once no reply runs and no send of this bar is on
  * its way, so a question typed during a reply waits for its end and never
  * cancels its Client Tool round. A send waits for the latest Conversation to
- * be reopened, and for a reply found running in it to end. The ref keeps one
- * send at a time across renders and the double effects of StrictMode. The
- * transcript renders here, inside the provider, and shows in the panel of the
- * header mounted now.
+ * be reopened, and for a reply found running in it to end. A send that is
+ * worth sending again goes back to the draft, before a held question and a
+ * newer draft, and nothing goes until the End User asks again. The sending
+ * ref keeps one send at a time across renders and the double effects of
+ * StrictMode; the latest ref gives a settled send the root's current held
+ * question. The transcript renders here, inside the provider, and shows in
+ * the panel of the header mounted now.
  */
-function CommandBarSession(props: { container: HTMLElement | null; held: string | undefined; onTaken: () => void; putBack: (text: string) => void }) {
+function CommandBarConversation(props: { container: HTMLElement | null; held: string | undefined; onTaken: () => void; putBack: (text: string) => void }) {
   const { isReplying } = useConversation();
   const send = useLatestConversation();
   const sending = useRef(false);
   const mounted = useRef(false);
+  const latest = useRef(props);
   const [, setSettled] = useState(0);
+
+  useEffect(() => {
+    latest.current = props;
+  });
 
   useEffect(() => {
     mounted.current = true;
@@ -162,7 +175,7 @@ function CommandBarSession(props: { container: HTMLElement | null; held: string 
     props.onTaken();
     const putBack = () => {
       if (mounted.current) {
-        props.putBack(text);
+        latest.current.putBack(text);
       }
     };
     send(text)

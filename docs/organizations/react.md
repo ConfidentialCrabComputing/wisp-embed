@@ -212,10 +212,10 @@ A button that only needs the status or the actions, without `useConversation()`,
 
 ### A command bar in the header
 
-A command bar sits in the site header and shows the answer under it. The file `packages/react/examples/commandBar.tsx` in the repository builds one, from `@usewisp/embed-react` 0.5.0. It splits the bar into two parts:
+A command bar sits in the site header and shows the answer under it. The file `packages/react/examples/commandBar.tsx` in the repository builds one, from `@usewisp/embed-react` 0.5.0. The blocks below are excerpts: the file also has the imports, the `CommandBarState` type and the plain React context that `useCommandBar()` reads. It splits the bar into two parts:
 
 - `CommandBarRoot` goes in a shared layout that stays mounted across the client-side navigation of its routes, such as `app/layout.tsx` of the Next.js app router, around `{children}`. It holds the draft, the held question and the provider.
-- `CommandBar` goes in the header, which can mount again on each page. It renders the field, the buttons and an empty panel. It needs no provider.
+- `CommandBar` goes in the header, which can mount again on each page. It renders the field, the buttons and an empty panel. It needs no provider. Render one `CommandBar` per root at a time: the panel is the one of the `CommandBar` mounted last.
 
 The root mounts the provider on the first question or the first open, as in [Mount the provider on first open](#mount-the-provider-on-first-open), as a sibling of the page. A new `endUserID` or `assistantID` unmounts it and starts the bar closed and empty again:
 
@@ -249,13 +249,17 @@ export function CommandBarRoot(props: { endUserID: string; assistantID: string; 
     setOpened(true);
     setShown((current) => !current);
   };
+  const putBack = (text: string) => {
+    setDraft((current) => [text, held, current].filter((part) => part !== undefined && part !== "").join(" "));
+    setHeld(undefined);
+  };
   const bar: CommandBarState = { panelID, draft, held, shown, setDraft, ask, toggle, hide: () => setShown(false), dropHeld: () => setHeld(undefined), setContainer };
   return (
     <CommandBarContext.Provider value={bar}>
       {props.children}
       {opened && (
         <ConversationProvider serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
-          <CommandBarSession container={container} held={held} onTaken={() => setHeld(undefined)} putBack={(text) => setDraft((current) => current || text)} />
+          <CommandBarConversation container={container} held={held} onTaken={() => setHeld(undefined)} putBack={putBack} />
         </ConversationProvider>
       )}
     </CommandBarContext.Provider>
@@ -302,17 +306,22 @@ export function CommandBar() {
 }
 ```
 
-Inside the provider, `CommandBarSession` renders the `Transcript` of [Render the transcript](transcript.md) through `createPortal()` into that panel. The transcript stays inside the provider, so `useConversation()` works, and shows in the header. When navigation mounts the header again, the provider, its open Conversation and a reply that streams stay in the layout, and the transcript shows again in the new panel from the provider's state.
+Inside the provider, `CommandBarConversation` renders the `Transcript` of [Render the transcript](transcript.md) through `createPortal()` into that panel. The transcript stays inside the provider, so `useConversation()` works, and shows in the header. When navigation mounts the header again, the provider, its open Conversation and a reply that streams stay in the layout, and the transcript shows again in the new panel from the provider's state.
 
 `useLatestConversation()`, from [Reopen the latest Conversation](conversations.md#reopen-the-latest-conversation), reopens the latest Conversation on mount, and each send waits for it. A question asked while a reply runs waits in the bar, with a button that drops it, and goes once that reply ends. So it never cancels the reply's Client Tool round, as a second send does in [Rounds](client-tools.md#rounds):
 
 ```tsx
-function CommandBarSession(props: { container: HTMLElement | null; held: string | undefined; onTaken: () => void; putBack: (text: string) => void }) {
+function CommandBarConversation(props: { container: HTMLElement | null; held: string | undefined; onTaken: () => void; putBack: (text: string) => void }) {
   const { isReplying } = useConversation();
   const send = useLatestConversation();
   const sending = useRef(false);
   const mounted = useRef(false);
+  const latest = useRef(props);
   const [, setSettled] = useState(0);
+
+  useEffect(() => {
+    latest.current = props;
+  });
 
   useEffect(() => {
     mounted.current = true;
@@ -330,7 +339,7 @@ function CommandBarSession(props: { container: HTMLElement | null; held: string 
     props.onTaken();
     const putBack = () => {
       if (mounted.current) {
-        props.putBack(text);
+        latest.current.putBack(text);
       }
     };
     send(text)
@@ -349,6 +358,21 @@ function CommandBarSession(props: { container: HTMLElement | null; held: string 
     return null;
   }
   return createPortal(<Transcript />, props.container);
+}
+```
+
+A question comes back to the field after a limit, or after a failure that sending it again can help, as `classifyTurnOutcome()` tells in [Who ended the Turn](statuses-and-errors.md#who-ended-the-turn). A held question and a newer draft stay after it in the field, and nothing goes until the End User asks again:
+
+```tsx
+function worthSendingAgain(outcome: TurnOutcome): boolean {
+  if (outcome.status === "completed") {
+    return false;
+  }
+  if (outcome.status === "limit") {
+    return true;
+  }
+  const { intended, sendAgainHelps } = classifyTurnOutcome(outcome);
+  return !intended && sendAgainHelps;
 }
 ```
 

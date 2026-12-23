@@ -80,8 +80,8 @@ export function confirmWithSignal(show: (answer: (accepted: boolean) => void) =>
       }
       settled = true;
       signal.removeEventListener("abort", stop);
-      hide();
       finish();
+      hide();
     };
     const stop = () => settle(() => reject(signal.reason));
     signal.addEventListener("abort", stop, { once: true });

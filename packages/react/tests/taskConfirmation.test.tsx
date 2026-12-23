@@ -74,13 +74,16 @@ describe("confirmWithSignal", () => {
     expect(hide).toHaveBeenCalledTimes(1);
   });
 
-  it("settles even when hiding the confirmation throws", async () => {
-    const controller = new AbortController();
-    const answered = confirmWithSignal(() => () => {
-      throw new Error("card already gone");
-    }, controller.signal);
-    expect(() => controller.abort(new Error("round closed"))).not.toThrow();
-    await expect(answered).rejects.toThrow("round closed");
+  it("settles with the answer even when hiding the confirmation throws", async () => {
+    let answer: (accepted: boolean) => void = () => undefined;
+    const answered = confirmWithSignal((given) => {
+      answer = given;
+      return () => {
+        throw new Error("card already gone");
+      };
+    }, new AbortController().signal);
+    expect(() => answer(true)).toThrow("card already gone");
+    await expect(answered).resolves.toBe(true);
   });
 
   it("hides a confirmation answered while it is being shown", async () => {

@@ -160,11 +160,11 @@ The client asks for its first Session Token when it sends its first request to t
 | `start()` of `useDictation()` | Yes. It reads the `capabilities` first |
 | `stop()` of `useDictation()` | Yes, while a recording runs: it sends the recording, if the clip is within the limits |
 | `cancel()` of `useDictation()` | Only for a realtime dictation that has started. Otherwise it sends nothing |
-| An action that sends a request: `sendUserMessage()`, `startSession({ conversationID })`, `listConversations()`, `readImage()`, `prepareDocument()`, `removeDocument()`, `stop()` while a Conversation is open | Yes. `stop()` reads the Conversation to find a reply that runs elsewhere |
-| `resumeLatestConversation()` | Yes, when it lists the Conversations. No when a Conversation is already open, or when this client already found the list empty |
+| An action that sends a request: `sendUserMessage()`, `startSession({ conversationID })`, `listConversations()`, `readImage()`, `prepareDocument()`, `removeDocument()`, `deleteConversation()` of a stored Conversation, `sendContextualUpdate()` once the service holds the Conversation, `stop()` while a Conversation is open | Yes. `stop()` reads the Conversation to find a reply that runs elsewhere, even before the first send |
+| `resumeLatestConversation()` | Yes, when it lists the Conversations. No when a Conversation is already open, or when this client already found the list empty since the last `endSession()` |
 | `sendContextualUpdate()` before the service holds the new Conversation | No. The text waits for the first message that the service stores |
 | `deleteConversation()` of the open new Conversation, before its first send | No |
-| `startSession()` without a `conversationID`, `startSideConversation()`, `endSession()`, `getID()` | No. They send nothing. With `cancelRunning: true` while a reply runs, `startSession()` and `endSession()` send a stop request. A side Conversation uses the token of the provider's client |
+| `startSession()` without a `conversationID`, `startSideConversation()`, `endSession()`, `getID()` | No. They send nothing. With `cancelRunning: true` while a reply runs or a reopened Conversation loads, `startSession()` and `endSession()` send a stop request. A side Conversation uses the token of the provider's client |
 
 After its first token, a client with `getSessionToken` gets a new token two minutes before each token expires, for as long as that client lives. It calls your function each time, even when the End User does nothing. If that call fails, the next request tries again. A client without `getSessionToken`, which uses only a Browser Key, asks for a new token only when a request needs one.
 

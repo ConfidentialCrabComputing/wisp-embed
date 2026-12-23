@@ -19,8 +19,11 @@ export interface ToolCard {
   outcome?: ToolOutcome;
 }
 
+export type MessageSource = "history" | "currentClient";
+
 export interface Stamp {
   key: string;
+  source: MessageSource;
   turnID?: string;
   messageID?: string;
   createdAt?: string;
@@ -49,8 +52,12 @@ export function callsKey(turnID: string): string {
   return `turn:${turnID}:calls`;
 }
 
-function stampOf(entry: Entry, key: string): Stamp {
-  return { key, turnID: entry.turnID, messageID: entry.messageID, createdAt: entry.createdAt };
+function stampOf(entry: Entry, key: string, aliases: ReadonlyMap<string, string>): Stamp {
+  let source: MessageSource = "history";
+  if (aliases.has(entry.messageID ?? "")) {
+    source = "currentClient";
+  }
+  return { key, source, turnID: entry.turnID, messageID: entry.messageID, createdAt: entry.createdAt };
 }
 
 function messageKey(entry: Entry, aliases: ReadonlyMap<string, string>, legacy: string): string {
@@ -84,16 +91,16 @@ export function withResults(message: ToolsMessage, results: ToolResult[]): Tools
 function messageOf(entry: Entry, aliases: ReadonlyMap<string, string>): Message | undefined {
   if (entry.kind === "endUserMessage") {
     const images = (entry.images ?? []).map((image, position) => ({ mediaType: image.mediaType, byteLength: image.byteLength, sequence: entry.sequence, position }));
-    return { ...stampOf(entry, messageKey(entry, aliases, `entry:${entry.sequence}`)), role: "user", text: entry.text, images, documents: entry.documents ?? [] };
+    return { ...stampOf(entry, messageKey(entry, aliases, `entry:${entry.sequence}`), aliases), role: "user", text: entry.text, images, documents: entry.documents ?? [] };
   }
   if (entry.kind === "assistantMessage") {
-    return { ...stampOf(entry, answerKey(messageKey(entry, aliases, `turn:${entry.turnID}`))), role: "assistant", text: entry.text };
+    return { ...stampOf(entry, answerKey(messageKey(entry, aliases, `turn:${entry.turnID}`)), aliases), role: "assistant", text: entry.text };
   }
   if (entry.kind === "turnFailed") {
-    return failedAnswer(stampOf(entry, answerKey(messageKey(entry, aliases, `turn:${entry.turnID}`))), entry.partialText ?? "", entry.reason, entry.detail);
+    return failedAnswer(stampOf(entry, answerKey(messageKey(entry, aliases, `turn:${entry.turnID}`)), aliases), entry.partialText ?? "", entry.reason, entry.detail);
   }
   if (entry.kind === "toolCalls") {
-    return { ...stampOf(entry, callsKey(entry.turnID)), role: "tools", text: entry.text, calls: cardsOf(entry.calls), outstanding: entry.outstanding };
+    return { ...stampOf(entry, callsKey(entry.turnID), aliases), role: "tools", text: entry.text, calls: cardsOf(entry.calls), outstanding: entry.outstanding };
   }
   return undefined;
 }

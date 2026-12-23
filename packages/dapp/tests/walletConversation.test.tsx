@@ -156,9 +156,10 @@ describe("WalletConversation", () => {
 
   it("shows what each tool call sent to the Assistant", async () => {
     const messages: Message[] = [
-      { key: "u", role: "user", text: "What do I hold?", images: [], documents: [] },
+      { key: "u", source: "currentClient", role: "user", text: "What do I hold?", images: [], documents: [] },
       {
         key: "t",
+        source: "currentClient",
         role: "tools",
         text: "",
         outstanding: false,
@@ -168,7 +169,7 @@ describe("WalletConversation", () => {
           { callID: "c", name: "getPortfolio", arguments: {} },
         ],
       },
-      { key: "a", role: "assistant", text: "You hold nothing." },
+      { key: "a", source: "currentClient", role: "assistant", text: "You hold nothing." },
     ];
     freshConversation({ messages, isReplying: true, reply: "More soon" });
     render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
@@ -238,7 +239,7 @@ describe("WalletConversation", () => {
   });
 
   it("says why a Turn failed and when the service is unavailable", async () => {
-    const messages: Message[] = [{ key: "a", role: "assistant", text: "Partial", failure: "modelFailed" }];
+    const messages: Message[] = [{ key: "a", source: "currentClient", role: "assistant", text: "Partial", failure: "modelFailed" }];
     freshConversation({ status: "error", message: "modelFailed", messages });
     const view = render(<WalletConversation wallet={ada} source="fixtures" provider={undefined} />);
     expect(screen.getByRole("alert").textContent).toBe("The last request to the assistant failed: modelFailed");

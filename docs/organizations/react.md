@@ -222,6 +222,15 @@ Each item of `messages` has a stable `key` and a `role`:
 | `"assistant"` | `text`, `failure?`, `failureDetail?` | An answer. A failed Turn keeps the text streamed before the failure, with `failure` set to its reason and, for `modelFailed`, `failureDetail` set to [its detail](statuses-and-errors.md#why-the-model-failed) |
 | `"tools"` | `text`, `calls`, `outstanding` | A round of Client Tool calls, with each call's name, arguments and outcome. See [Client Tools](client-tools.md#show-the-calls) |
 
+Each item also has a `source` that does not change:
+
+| `source` | What it is |
+|---|---|
+| `"currentClient"` | A message the End User sent from this provider, and the rounds and the answer of its Turns. It stays `"currentClient"` when the stored history replaces the messages |
+| `"history"` | Every other message: a reopened Conversation, a Turn sent from another page, another tab or before a reload, including one that this provider follows until it ends, and a Turn that closes a round left without results before a message goes out |
+
+Use it to animate or to mark as unread only the messages of this provider, without a set of keys seen at mount.
+
 While an answer streams, show `reply` after the messages. When it ends, the answer is in `messages` and `reply` is empty.
 
 `sendUserMessage` resolves with one of three outcomes:

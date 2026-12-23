@@ -17,7 +17,7 @@ describe("messages rebuilt from history", () => {
       entry(6, "t3", { kind: "assistantMessage", text: "Done" }),
     ]));
     expect(historyMessages(stored)).toEqual([
-      { key: "message:00000000-0000-4000-8000-000000000001", role: "user", text: "Pay", images: [], documents: [], turnID: "t1", messageID: "00000000-0000-4000-8000-000000000001", createdAt: "2026-11-18T12:00:00.000Z" },
+      { key: "message:00000000-0000-4000-8000-000000000001", source: "history", role: "user", text: "Pay", images: [], documents: [], turnID: "t1", messageID: "00000000-0000-4000-8000-000000000001", createdAt: "2026-11-18T12:00:00.000Z" },
       expect.objectContaining({ key: "turn:t1:calls", role: "tools", text: "Checking", outstanding: false, calls: [expect.objectContaining({ callID: "c1", outcome: ok(1) })] }),
       expect.objectContaining({ key: "turn:t2:calls", calls: [expect.objectContaining({ callID: "c1", outcome: ok(2) })] }),
       expect.objectContaining({ key: "turn:t3:answer", role: "assistant", text: "Done" }),
@@ -35,6 +35,7 @@ describe("messages rebuilt from history", () => {
     ]));
     const messages = historyMessages(stored, new Map([["00000000-0000-4000-8000-000000000002", "local:3"]]));
     expect(messages.map((message) => message.key)).toEqual(["entry:1", "turn:t1:calls", "local:3", "local:3:answer", "turn:t4:calls"]);
+    expect(messages.map((message) => message.source)).toEqual(["history", "history", "currentClient", "currentClient", "history"]);
     expect(messages[0]).toMatchObject({ images: [{ mediaType: "image/png", byteLength: 10, sequence: 1, position: 0 }] });
     expect(messages[1]).toMatchObject({ outstanding: false });
     expect(messages[1]?.role === "tools" && messages[1].calls.map((card) => [card.callID, "outcome" in card])).toEqual([
@@ -48,8 +49,8 @@ describe("messages rebuilt from history", () => {
   it("shows an old failure without a detail, or a detail on another reason, as its reason alone", () => {
     const stored = conversationRecordSchema.parse(record([entry(1, "t1", { kind: "turnFailed", reason: "modelFailed" }), entry(2, "t2", { kind: "turnFailed", reason: "modelUnavailable", detail: "stalled" })]));
     expect(historyMessages(stored)).toStrictEqual([
-      { key: "turn:t1:answer", role: "assistant", text: "", failure: "modelFailed", turnID: "t1", messageID: undefined, createdAt: "2026-11-18T12:00:00.000Z" },
-      { key: "turn:t2:answer", role: "assistant", text: "", failure: "modelUnavailable", turnID: "t2", messageID: undefined, createdAt: "2026-11-18T12:00:00.000Z" },
+      { key: "turn:t1:answer", source: "history", role: "assistant", text: "", failure: "modelFailed", turnID: "t1", messageID: undefined, createdAt: "2026-11-18T12:00:00.000Z" },
+      { key: "turn:t2:answer", source: "history", role: "assistant", text: "", failure: "modelUnavailable", turnID: "t2", messageID: undefined, createdAt: "2026-11-18T12:00:00.000Z" },
     ]);
   });
 

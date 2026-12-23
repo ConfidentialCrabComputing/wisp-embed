@@ -14,7 +14,7 @@ export function Transcript() {
         ))}
         {isReplying && reply !== "" && <li className="assistant">{reply}</li>}
       </ol>
-      <TranscriptNotice status={status} code={message} retryAt={retryAt} last={messages.at(-1)} />
+      <TranscriptNotice status={status} code={message} retryAt={retryAt} lastAnswer={messages.findLast((item) => item.role === "assistant")} />
     </section>
   );
 }
@@ -22,7 +22,7 @@ export function Transcript() {
 export const TranscriptMessage = memo(function TranscriptMessage({ message }: { message: Message }) {
   if (message.role === "user") {
     return (
-      <li className="user">
+      <li className="endUser">
         <p>{message.text}</p>
         {message.documents.map((document) => (
           <p key={document.documentID}>Attached: {document.name}</p>
@@ -66,24 +66,31 @@ export function callState(call: ToolCard, outstanding: boolean): string {
   return "no result";
 }
 
-export function TranscriptNotice({ status, code, retryAt, last }: { status: ConversationStatus; code?: string; retryAt?: string; last?: Message }) {
+export function TranscriptNotice({ status, code, retryAt, lastAnswer }: { status: ConversationStatus; code?: string; retryAt?: string; lastAnswer?: Message }) {
+  const notice = noticeOf(status, code, retryAt);
+  if (notice === undefined) {
+    return null;
+  }
+  if (lastAnswer?.role === "assistant" && lastAnswer.failure !== undefined && failureSentence(lastAnswer.failure) === notice.text) {
+    return null;
+  }
+  return <p role={notice.role}>{notice.text}</p>;
+}
+
+function noticeOf(status: ConversationStatus, code: string | undefined, retryAt: string | undefined): { role: "alert" | "status"; text: string } | undefined {
   if (status === "error") {
-    const sentence = failureSentence(code);
-    if (last?.role === "assistant" && last.failure !== undefined && failureSentence(last.failure) === sentence) {
-      return null;
-    }
-    return <p role="alert">{sentence}</p>;
-  }
-  if (status === "limit") {
-    return <p role="status">You reached the usage limit. {tryAgain(retryAt)}</p>;
-  }
-  if (status === "unavailable") {
-    return <p role="status">The assistant is unavailable right now. {tryAgain(retryAt)}</p>;
+    return { role: "alert", text: failureSentence(code) };
   }
   if (status === "attestation_failed") {
-    return <p role="alert">The assistant could not verify its server and stopped. Reload the page to try again.</p>;
+    return { role: "alert", text: failureSentence("attestationFailed") };
   }
-  return null;
+  if (status === "limit") {
+    return { role: "status", text: `You reached the usage limit. ${tryAgain(retryAt)}` };
+  }
+  if (status === "unavailable") {
+    return { role: "status", text: `The assistant is unavailable right now. ${tryAgain(retryAt)}` };
+  }
+  return undefined;
 }
 
 function tryAgain(retryAt: string | undefined): string {

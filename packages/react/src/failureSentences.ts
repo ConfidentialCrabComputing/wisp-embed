@@ -35,7 +35,7 @@ const refusalSentences: Record<string, string> = {
   originNotAllowed: notSetUp,
   organizationPendingApproval: "The assistant is not available yet.",
   browserKeyRequired: notSetUp,
-  tokenExpired: "Your session with the assistant expired. Reload the page to try again.",
+  tokenExpired: "Your access to the assistant expired. Reload the page to try again.",
   forbidden: "You cannot do this here.",
   publicAccessOff: "The assistant is turned off for now. Try again later.",
   assistantNotFound: "The assistant is not available.",

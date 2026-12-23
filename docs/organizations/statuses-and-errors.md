@@ -14,7 +14,7 @@ sidebar_label: "Statuses and errors"
 | `disconnected` | No session is open | Show the input |
 | `connecting` | A reopened Conversation is loading, or `resumeLatestConversation()` lists the Conversations | Show a loader |
 | `connected` | Normal | Nothing |
-| `error` | The last operation failed. `message` holds the code | Show a sentence for it, such as the one of [`failureSentence(message)`](transcript.md#default-sentences), and let the user try again |
+| `error` | The last operation failed. `message` holds the code | Show a sentence for it, such as the one of [`failureSentence(message)`](transcript.md#default-sentences), and let the End User try again |
 | `limit` | A usage limit was reached. `limitScope` says which: see [Limit scopes](#limit-scopes) | Say so, and disable Send until `retryAt` |
 | `unavailable` | The service could not be reached right now | Say so. Disable Send until `retryAt` when it is set. The next send tries again |
 | `attestation_failed` | The SDK could not verify the service, and stopped until the page reloads | Tell the user and offer a page reload, nothing else |

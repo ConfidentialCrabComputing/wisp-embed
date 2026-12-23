@@ -107,6 +107,19 @@ describe("keptIdentity", () => {
     expect(keptIdentity([answer], [{ ...answer, messageID: "m1" }])[0]).not.toBe(answer);
   });
 
+  it("reads no message when it gets the same list back", () => {
+    let reads = 0;
+    const watched = new Proxy(answer, {
+      get(target, property, receiver) {
+        reads += 1;
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    const previous = [watched];
+    expect(keptIdentity(previous, previous)).toBe(previous);
+    expect(reads).toBe(0);
+  });
+
   it("gives a new list when the order or the length changed", () => {
     const previous = [tools, answer];
     const reordered = keptIdentity(previous, [answer, tools]);

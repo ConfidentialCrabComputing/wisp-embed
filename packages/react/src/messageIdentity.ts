@@ -29,6 +29,9 @@ function sameValue(first: unknown, second: unknown): boolean {
  * order of fields does not count.
  */
 export function keptIdentity(previous: readonly Message[], next: readonly Message[]): readonly Message[] {
+  if (next === previous) {
+    return previous;
+  }
   const byKey = new Map(previous.map((message) => [message.key, message]));
   const kept = next.map((message) => {
     const earlier = byKey.get(message.key);

@@ -4,7 +4,7 @@ import { entry, json, record, sse, started } from "../../sdk/tests/helpers/scrip
 import type { Message } from "../src/conversationStore.js";
 import { useConversationControls } from "../src/useConversationControls.js";
 import { callState, Transcript, TranscriptMessage, TranscriptNotice } from "../examples/transcriptPanel.js";
-import { fakeService, providerFor } from "./helpers.js";
+import { fakeService, frames, gate, heldStream, providerFor } from "./helpers.js";
 
 afterEach(() => {
   cleanup();
@@ -52,8 +52,8 @@ describe("the transcript example", () => {
     expect(texts(container)).toEqual(["Your order is", "The answer stopped before its end. Try again.", "This message is too long for the assistant. Send a shorter one, or start a new conversation."]);
   });
 
-  it("shows the attachments of a user message", () => {
-    const user: Message = {
+  it("shows the attachments of a message of the End User", () => {
+    const sent: Message = {
       key: "local:1",
       source: "currentClient",
       role: "user",
@@ -63,7 +63,7 @@ describe("the transcript example", () => {
     };
     const { container } = render(
       <ol>
-        <TranscriptMessage message={user} />
+        <TranscriptMessage message={sent} />
       </ol>,
     );
     expect(texts(container)).toEqual(["Read these", "Attached: invoice.pdf", "Images: 1"]);
@@ -71,12 +71,20 @@ describe("the transcript example", () => {
 
   it("shows the error status once: not again under a failed answer that says the same, but a refusal code that says more", () => {
     const refused: Message = { key: "m:answer", source: "currentClient", role: "assistant", text: "", failure: "refused" };
-    const { container, rerender } = render(<TranscriptNotice status="error" code="refused" last={refused} />);
+    const { container, rerender } = render(<TranscriptNotice status="error" code="refused" lastAnswer={refused} />);
     expect(container.textContent).toBe("");
-    rerender(<TranscriptNotice status="error" code="turnInProgress" last={refused} />);
+    rerender(<TranscriptNotice status="error" code="turnInProgress" lastAnswer={refused} />);
     expect(screen.getByRole("alert").textContent).toBe("An answer is already running in this conversation. Wait for it to end, then send again.");
     rerender(<TranscriptNotice status="error" code="conversationNotFound" />);
     expect(screen.getByRole("alert").textContent).toBe("This conversation no longer exists. Start a new one.");
+  });
+
+  it("shows no second line for a failed verification that the newest answer already reports", () => {
+    const failed: Message = { key: "m:answer", source: "currentClient", role: "assistant", text: "Your order", failure: "attestationFailed" };
+    const { container, rerender } = render(<TranscriptNotice status="attestation_failed" lastAnswer={failed} />);
+    expect(container.textContent).toBe("");
+    rerender(<TranscriptNotice status="unavailable" lastAnswer={{ ...failed, failure: "streamBroken" }} />);
+    expect(container.textContent).toBe("The assistant is unavailable right now. Try again in a moment.");
   });
 
   it("shows a notice for a limit, an unavailable service and a failed verification, and none when connected", () => {
@@ -86,7 +94,7 @@ describe("the transcript example", () => {
     rerender(<TranscriptNotice status="unavailable" />);
     expect(container.textContent).toBe("The assistant is unavailable right now. Try again in a moment.");
     rerender(<TranscriptNotice status="attestation_failed" />);
-    expect(container.textContent).toBe("The assistant could not verify its server and stopped. Reload the page to try again.");
+    expect(container.textContent).toBe("The assistant could not verify its server. Reload the page to try again.");
     rerender(<TranscriptNotice status="connected" />);
     expect(container.textContent).toBe("");
   });
@@ -124,5 +132,51 @@ describe("the transcript example", () => {
     await waitFor(() => expect(service.requests.filter((request) => request.method === "GET" && request.path.includes("/conversations/")).length).toBeGreaterThan(0));
     await waitFor(() => expect(texts(container)).toEqual(["Where is my order?", "Your order", "The answer stopped before its end. Try again."]));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the error of a failed answer out of the notice while the next message is sent", async () => {
+    const service = fakeService();
+    const held = gate();
+    service.turns.push(() => sse([started("t1"), { kind: "turn.failed", failure: { reason: "modelFailed" } }]));
+    service.turns.push(() => heldStream(frames([started("t2"), { kind: "text.delta", text: "Here it is" }, { kind: "turn.completed" }]), held.opened, 2));
+    const stored = () =>
+      json(
+        record([
+          entry(1, "t1", { kind: "endUserMessage", text: "Where is my order?", messageID: service.messageIDs[0] }),
+          entry(2, "t1", { kind: "turnFailed", reason: "modelFailed", messageID: service.messageIDs[0] }),
+        ]),
+      );
+    service.reads.push(stored, stored, stored);
+    let controls: ReturnType<typeof useConversationControls> | undefined;
+    function Sender() {
+      controls = useConversationControls();
+      return null;
+    }
+    const Wrapper = providerFor(service);
+    const { container } = render(
+      <Wrapper>
+        <Sender />
+        <Transcript />
+      </Wrapper>,
+    );
+    act(() => {
+      controls?.startSession();
+    });
+    await act(async () => {
+      await controls?.sendUserMessage("Where is my order?");
+    });
+    await waitFor(() => expect(container.querySelectorAll("li")[1]?.textContent).toBe("The answer stopped before its end. Try again."));
+    await waitFor(() => expect(service.requests.filter((request) => request.method === "GET" && request.path.includes("/conversations/")).length).toBeGreaterThan(0));
+    let second: Promise<unknown> = Promise.resolve();
+    act(() => {
+      second = controls?.sendUserMessage("Try again") ?? Promise.resolve();
+    });
+    await waitFor(() => expect(container.querySelector("ol")?.lastElementChild?.textContent).toBe("Here it is"));
+    expect([...(container.querySelector("ol")?.children ?? [])].map((item) => item.textContent)).toEqual(["Where is my order?", "The answer stopped before its end. Try again.", "Try again", "Here it is"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    held.open();
+    await act(async () => {
+      await second;
+    });
   });
 });

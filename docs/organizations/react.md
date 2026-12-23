@@ -306,7 +306,7 @@ export function CommandBar() {
 
 Inside the provider, `CommandBarConversation` renders the `Transcript` of [Render the transcript](transcript.md) through `createPortal()` into that panel. The transcript stays inside the provider, so `useConversation()` works, and shows in the header. When navigation mounts the header again, the provider, its open Conversation and a reply that streams stay in the layout, and the transcript shows again in the new panel from the provider's state.
 
-`useLatestConversation()`, from [Reopen the latest Conversation](conversations.md#reopen-the-latest-conversation), reopens the latest Conversation on mount, and each send waits for it. A question waits in the bar, with a button that drops it, while the latest Conversation reopens and loads, a reply found running in it included, and while the bar's own question gets its reply. So a second question never cancels a reply's Client Tool round, as a second send does in [Rounds](client-tools.md#rounds). React events bubble from the portal to `CommandBarConversation`, not to the header, so the panel, which a click focuses, handles Escape too, and gives the focus back to the field:
+`useLatestConversation()`, from [Reopen the latest Conversation](conversations.md#reopen-the-latest-conversation), reopens the latest Conversation on mount, and each send waits for it. A question waits in the bar, with a button that drops it, while the latest Conversation reopens and loads, a reply found running in it included, and while the bar's own question gets its reply. So a second question never cancels a reply's Client Tool round, as a second send does in [Rounds](client-tools.md#rounds). If the service is unavailable while the history loads, the status is `unavailable`, not `connecting`: the question then leaves the bar, and goes once the history loads. React events bubble from the portal to `CommandBarConversation`, not to the header, so the panel, which a click focuses, handles Escape too, and gives the focus back to the field:
 
 ```tsx
 function CommandBarConversation(props: { container: HTMLElement | null; held: string | undefined; onTaken: () => void; putBack: (text: string) => void; hide: () => void }) {
@@ -328,14 +328,14 @@ function CommandBarConversation(props: { container: HTMLElement | null; held: st
     latest.current = props;
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const text = props.held;
     if (text === undefined || sending.current || !reopened || status === "connecting" || isReplying) {
       return;

@@ -148,11 +148,18 @@ function worthSendingAgain(outcome: TurnOutcome): boolean {
  * Tool round. A reply found running in the reopened Conversation keeps it
  * loading and replying until that reply ends; isReplying still holds the
  * question when a limit or an unavailable service hides the loading status.
+ * A history read that fails while no reply runs shows unavailable instead of
+ * connecting: the question then leaves the bar and goes once the history
+ * loads, since useConversation() tells no loading apart from that status.
  * A refused send, a limit, or a failure worth sending again puts the question
  * back in the draft, before a held question and a newer draft, and nothing
  * goes until the End User asks again. The sending ref keeps one send at a
  * time across renders and the double effects of StrictMode; the latest ref
- * gives a settled send the root's current held question. The transcript
+ * gives a settled send the root's current held question. Layout effects take
+ * a question before the paint, so a question that waits for nothing never
+ * shows as held, and drop the mounted flag in the commit that unmounts this
+ * component, so a send that settles later never reaches the next End User's
+ * draft. The transcript
  * renders here, inside the provider, and shows in the panel of the header
  * mounted now. React events bubble from a portal to this component, not to
  * the header, so the panel, which a click focuses, hides on Escape here too
@@ -177,14 +184,14 @@ function CommandBarConversation(props: { container: HTMLElement | null; held: st
     latest.current = props;
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const text = props.held;
     if (text === undefined || sending.current || !reopened || status === "connecting" || isReplying) {
       return;

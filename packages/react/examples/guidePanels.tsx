@@ -142,12 +142,12 @@ export function History() {
 }
 
 export function useLatestConversation(): (text: string) => Promise<TurnOutcome> {
-  const { isInitializing, resumeLatestConversation, getID, startSession, sendUserMessage } = useConversation();
+  const { resumeLatestConversation, getID, startSession, sendUserMessage } = useConversation();
   useEffect(() => {
     resumeLatestConversation().catch(() => undefined);
   }, [resumeLatestConversation]);
-  return (text) => {
-    if (!getID() && !isInitializing) {
+  return async (text) => {
+    if ((await resumeLatestConversation()) === "empty" && !getID()) {
       startSession();
     }
     return sendUserMessage(text);

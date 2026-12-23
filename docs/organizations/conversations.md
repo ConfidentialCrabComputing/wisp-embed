@@ -56,12 +56,12 @@ To open the panel on the End User's latest Conversation, call `resumeLatestConve
 
 ```tsx
 export function useLatestConversation(): (text: string) => Promise<TurnOutcome> {
-  const { isInitializing, resumeLatestConversation, getID, startSession, sendUserMessage } = useConversation();
+  const { resumeLatestConversation, getID, startSession, sendUserMessage } = useConversation();
   useEffect(() => {
     resumeLatestConversation().catch(() => undefined);
   }, [resumeLatestConversation]);
-  return (text) => {
-    if (!getID() && !isInitializing) {
+  return async (text) => {
+    if ((await resumeLatestConversation()) === "empty" && !getID()) {
       startSession();
     }
     return sendUserMessage(text);
@@ -83,7 +83,9 @@ It lists the Conversations and reopens the latest one in one step:
 
 `isInitializing` is `true` from the call until the Conversation opens, the list is known to be empty, or the resume fails or is aborted. During that time `status` is `connecting`.
 
-A `sendUserMessage()` made while `isInitializing` is `true` waits for the list. It then goes to the reopened Conversation, or to a new Conversation when the list was empty. When the list fails, the send rejects with the same error and creates no Conversation. After an `endSession()` during the list, it rejects with `aborted`. Do not call `startSession()` while `isInitializing` is `true`: it starts a new Conversation instead of the latest one.
+Before a send, call `resumeLatestConversation()` again, as the hook above does: it returns the running promise, or `"resumed"` at once when a Conversation is open. With no open Conversation, after a failure or an `endSession()`, it lists again. Start a new Conversation only on `"empty"`. Do not decide from the rendered `isInitializing`: it can be one render late.
+
+A `sendUserMessage()` made while the list runs waits for it. It then goes to the reopened Conversation, or to a new Conversation when the list was empty. When the list fails, the send rejects with the same error and creates no Conversation. After an `endSession()` during the list, or just after it, it rejects with `aborted`.
 
 `resumeLatestConversation()` and `isInitializing` need `@usewisp/embed-react` 0.5.0 or later.
 

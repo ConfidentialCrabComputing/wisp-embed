@@ -252,6 +252,7 @@ export function createConversationController(): ConversationController {
     }
   };
   const afterResume = async (pending: Promise<ResumeOutcome>) => {
+    const mark = resumes;
     let outcome: ResumeOutcome | undefined;
     try {
       outcome = await pending;
@@ -260,7 +261,7 @@ export function createConversationController(): ConversationController {
         throw error;
       }
     }
-    if (!session && outcome === "empty") {
+    if (!session && outcome === "empty" && mark === resumes) {
       controls.startSession();
     }
     if (!session) {

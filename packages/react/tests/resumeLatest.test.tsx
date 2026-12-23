@@ -270,4 +270,46 @@ describe("resumeLatestConversation", () => {
     });
     expect([posts(service), result.current.getID()]).toEqual([[], ""]);
   });
+
+  it("rejects a waiting send with aborted, and starts nothing, when endSession() follows an empty list at once", async () => {
+    const service = fakeService();
+    service.others.push(() => listed([]));
+    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
+    let sent: Promise<unknown> = Promise.resolve();
+    act(() => {
+      void result.current.resumeLatestConversation().then(() => result.current.endSession());
+      sent = result.current.sendUserMessage("Hello").catch((error: unknown) => error);
+    });
+    await act(async () => {
+      await expect(sent).resolves.toMatchObject({ reason: "aborted" });
+    });
+    expect([posts(service), result.current.getID()]).toEqual([[], ""]);
+  });
+
+  it("sends a message from a sibling mount effect to the latest Conversation when it asks the resume first", async () => {
+    const service = fakeService();
+    service.others.push(() => listed([existingID]));
+    service.reads.push(() => json(record([])), () => json(record([])), () => json(record([])));
+    service.turns.push(() => sse([started("t2"), ...completed("Welcome back")]));
+    const outcomes: unknown[] = [];
+    renderHook(
+      () => {
+        const { resumeLatestConversation, getID, startSession, sendUserMessage } = useConversation();
+        useEffect(() => {
+          resumeLatestConversation().catch(() => undefined);
+        }, [resumeLatestConversation]);
+        useEffect(() => {
+          void (async () => {
+            if ((await resumeLatestConversation()) === "empty" && !getID()) {
+              startSession();
+            }
+            outcomes.push(await sendUserMessage("Hello again"));
+          })();
+        }, [resumeLatestConversation, getID, startSession, sendUserMessage]);
+      },
+      { wrapper: providerFor(service) },
+    );
+    await waitFor(() => expect(outcomes).toEqual([expect.objectContaining({ status: "completed" })]));
+    expect(posts(service).filter((request) => request.path.endsWith("/turns")).map((request) => request.path)).toEqual([expect.stringContaining(existingID)]);
+  });
 });

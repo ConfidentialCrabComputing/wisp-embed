@@ -82,13 +82,13 @@ function ConversationPanel() {
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
-    if (!getID() && !isInitializing) {
-      startSession();
-    }
     const text = draft;
     setDraft("");
     setNotice(undefined);
     try {
+      if ((await resumeLatestConversation()) === "empty" && !getID()) {
+        startSession();
+      }
       const outcome = await sendUserMessage(text);
       if (outcome.status === "failed") {
         setNotice(failureNotice(outcome.code ?? outcome.reason, outcome.retryAt));
@@ -108,6 +108,7 @@ function ConversationPanel() {
       {messages.map((message) => (
         <p key={message.key}>{message.text}</p>
       ))}
+      {isInitializing && <p role="status">Opening your latest Conversation…</p>}
       {isReplying && <p>{reply}</p>}
       {notice && <p role="alert">{notice}</p>}
       {limited && isSharedLimit(limitScope) && <p>The shared budget is used up for every visitor. Ask again after {new Date(retryAt ?? "").toLocaleString()}.</p>}

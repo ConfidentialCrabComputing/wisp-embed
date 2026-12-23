@@ -23,9 +23,9 @@ import { useDictation } from "@usewisp/embed-react/useDictation";
  * The frontend snippets of the guides in docs/organizations, type-checked
  * with this package.
  */
-const serviceURL = "https://api.embed.usewisp.io";
+export const serviceURL = "https://api.embed.usewisp.io";
 
-async function getSessionToken(): Promise<SessionToken> {
+export async function getSessionToken(): Promise<SessionToken> {
   const response = await fetch("/api/wisp/session-token", { method: "POST", credentials: "same-origin" });
   if (!response.ok) {
     throw new Error(`Session Token request failed with HTTP ${response.status}`);

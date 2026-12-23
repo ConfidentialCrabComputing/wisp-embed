@@ -30,6 +30,8 @@ export interface TaskToolProps {
  * the confirmation is shown hides it and rejects with the signal's reason.
  * show() returns the function that hides what it showed; a show() that
  * throws rejects with its error, so it must throw before it shows anything.
+ * The hide function must not throw: it runs in the abort listener or in the
+ * End User's click, after the promise settles.
  */
 export function confirmWithSignal(show: (answer: (accepted: boolean) => void) => () => void, signal: AbortSignal): Promise<boolean> {
   return new Promise((resolve, reject) => {

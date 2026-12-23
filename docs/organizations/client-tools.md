@@ -61,7 +61,7 @@ Register each name once, in a component that stays mounted while the panel is op
 
 ### Confirm with the call's signal
 
-A confirmation waits for the End User, often after a lookup that builds the card. The call can stop at any moment of that wait: it times out, the End User sends a new message or stops the reply, the page starts another Conversation, or the provider unmounts. Then `signal` is aborted. A listener added to a signal that is already aborted never runs, so a card shown late stays on screen for a call that is over, and accepting it still creates the task.
+A confirmation waits for the End User, often after a lookup that builds the card. The call can stop at any moment of that wait: it times out, the End User sends a new message or stops the reply, the page starts another Conversation, or the provider unmounts. Then `signal` is aborted. A listener added to a signal that is already aborted never runs, so a card shown late stays on screen for a call that is over. Its answer counts for nothing, and accepting it still creates the task when `createTask` does not pass `signal` on.
 
 This helper shows a confirmation and settles with the answer. It checks `signal.aborted` before it shows anything, adds its listener with `{ once: true }` before it shows the card, hides the card when the signal aborts, and removes its listener once the End User answers:
 

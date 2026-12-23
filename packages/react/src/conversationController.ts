@@ -263,6 +263,9 @@ export function createConversationController(): ConversationController {
     if (!session && outcome === "empty") {
       controls.startSession();
     }
+    if (!session) {
+      throw new RequestFailed("aborted");
+    }
   };
   const controls: ConversationControls = {
     startSession: (options = {}) => {

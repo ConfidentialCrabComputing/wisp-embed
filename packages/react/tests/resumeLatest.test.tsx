@@ -12,11 +12,19 @@ const lists = (service: FakeService) => service.requests.filter((request) => req
 
 function heldList(service: FakeService, answer: () => Response) {
   const held = gate();
+  const answered = gate();
   service.others.push(async () => {
     await held.opened;
+    answered.open();
     return answer();
   });
-  return held;
+  return { open: held.open, answered: answered.opened };
+}
+
+async function settled(held: { open: () => void; answered: Promise<void> }) {
+  held.open();
+  await held.answered;
+  await new Promise((resolve) => setTimeout(resolve, 100));
 }
 
 describe("resumeLatestConversation", () => {
@@ -198,8 +206,10 @@ describe("resumeLatestConversation", () => {
       await expect(resumed).resolves.toMatchObject({ reason: "aborted" });
       await expect(sent).resolves.toMatchObject({ reason: "aborted" });
     });
-    held.open();
-    expect([result.current.getID(), result.current.isInitializing, result.current.status]).toEqual(["", false, "disconnected"]);
+    await act(async () => {
+      await settled(held);
+    });
+    expect([result.current.getID(), result.current.isInitializing, result.current.status, service.requests.filter((request) => request.path.includes(existingID))]).toEqual(["", false, "disconnected", []]);
   });
 
   it("starts one Conversation for two messages made during a list that was empty", async () => {
@@ -239,8 +249,25 @@ describe("resumeLatestConversation", () => {
     await act(async () => {
       await resumed;
     });
-    held.open();
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await act(async () => {
+      await settled(held);
+    });
     expect([onError.mock.calls, result.current.status]).toEqual([[], "connected"]);
+  });
+
+  it("rejects a waiting send with aborted when endSession() follows the reopening at once", async () => {
+    const service = fakeService();
+    service.others.push(() => listed([existingID]));
+    service.reads.push(() => json(record([])));
+    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
+    let sent: Promise<unknown> = Promise.resolve();
+    act(() => {
+      void result.current.resumeLatestConversation().then(() => result.current.endSession());
+      sent = result.current.sendUserMessage("Hello").catch((error: unknown) => error);
+    });
+    await act(async () => {
+      await expect(sent).resolves.toMatchObject({ reason: "aborted" });
+    });
+    expect([posts(service), result.current.getID()]).toEqual([[], ""]);
   });
 });

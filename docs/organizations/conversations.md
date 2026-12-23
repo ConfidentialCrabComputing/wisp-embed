@@ -81,7 +81,7 @@ It lists the Conversations and reopens the latest one in one step:
 | The provider reconnects during the list | Lists again on the new connection |
 | `startSession()` or `endSession()` is called during the list | That call wins. `resumeLatestConversation()` rejects with `aborted` |
 
-`isInitializing` is `true` from the call until the Conversation opens or the list is known to be empty. During that time `status` is `connecting`.
+`isInitializing` is `true` from the call until the Conversation opens, the list is known to be empty, or the resume fails or is aborted. During that time `status` is `connecting`.
 
 A `sendUserMessage()` made while `isInitializing` is `true` waits for the list. It then goes to the reopened Conversation, or to a new Conversation when the list was empty. When the list fails, the send rejects with the same error and creates no Conversation. After an `endSession()` during the list, it rejects with `aborted`. Do not call `startSession()` while `isInitializing` is `true`: it starts a new Conversation instead of the latest one.
 

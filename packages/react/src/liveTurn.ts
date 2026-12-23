@@ -1,7 +1,7 @@
 import type { ToolCall } from "@usewisp/embed-protocol/turn";
 import type { ConversationEvent, TurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import { answerKey, callsKey, cardsOf, failedAnswer, replaced, upserted, withResults } from "./conversationStore.js";
-import type { Message } from "./conversationStore.js";
+import type { Message, MessageSource } from "./conversationStore.js";
 
 export interface Delivery {
   messageID: string;
@@ -78,7 +78,11 @@ export function applyEvent(view: LiveView, live: LiveSend, event: ConversationEv
     return view;
   }
   if (event.kind === "turn.toolResultsRequired" && live.streaming) {
-    const round: Message = { key: callsKey(live.streaming), role: "tools", turnID: live.streaming, text: live.reply, calls: cardsOf(live.calls), outstanding: true };
+    let source: MessageSource = "history";
+    if (live.owning) {
+      source = "currentClient";
+    }
+    const round: Message = { key: callsKey(live.streaming), source, role: "tools", turnID: live.streaming, text: live.reply, calls: cardsOf(live.calls), outstanding: true };
     live.reply = "";
     let reply = view.reply;
     if (newest) {
@@ -99,10 +103,10 @@ export function applyEvent(view: LiveView, live: LiveSend, event: ConversationEv
 export function withOutcome(messages: readonly Message[], live: LiveSend, outcome: TurnOutcome): readonly Message[] {
   const key = answerKey(live.key);
   if (outcome.status === "completed") {
-    return upserted(messages, { key, role: "assistant", turnID: live.turnID, text: outcome.text });
+    return upserted(messages, { key, source: "currentClient", role: "assistant", turnID: live.turnID, text: outcome.text });
   }
   if (outcome.status === "failed" && outcome.reason !== "aborted") {
-    return upserted(messages, failedAnswer({ key, turnID: live.turnID }, outcome.partialText ?? "", outcome.reason, outcome.detail));
+    return upserted(messages, failedAnswer({ key, source: "currentClient", turnID: live.turnID }, outcome.partialText ?? "", outcome.reason, outcome.detail));
   }
   return messages;
 }

@@ -109,6 +109,7 @@ function send(text: string): void {
 function tools(key: string, names: string[], outstanding: boolean): Message {
   return {
     key,
+    source: "currentClient",
     role: "tools",
     text: "",
     outstanding,
@@ -360,6 +361,7 @@ function followUps(
 ): Message {
   return {
     key,
+    source: "currentClient",
     role: "tools",
     text: "Your Organization has 2 Assistants.",
     outstanding: false,
@@ -636,6 +638,7 @@ function waitingProposal(overrides: Partial<Proposal> = {}): Proposal {
 function proposalMessage(proposalID: string): Message {
   return {
     key: "t1",
+    source: "currentClient",
     role: "tools",
     text: "",
     outstanding: false,

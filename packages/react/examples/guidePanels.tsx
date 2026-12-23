@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
 import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
@@ -294,6 +294,34 @@ export function SignedInPanel({ auth, assistantID }: { auth: Auth; assistantID: 
     <ConversationProvider key={auth.endUserID} serviceURL={serviceURL} assistantID={assistantID} getSessionToken={auth.fetchToken}>
       <Chat />
     </ConversationProvider>
+  );
+}
+
+export function HeaderAssistant(props: { endUserID: string; assistantID: string }) {
+  return <AssistantLauncher key={props.endUserID} assistantID={props.assistantID} />;
+}
+
+function AssistantLauncher(props: { assistantID: string }) {
+  const panelID = useId();
+  const [opened, setOpened] = useState(false);
+  const [shown, setShown] = useState(false);
+  const toggle = () => {
+    setOpened(true);
+    setShown((current) => !current);
+  };
+  return (
+    <>
+      <button type="button" aria-expanded={shown} aria-controls={panelID} onClick={toggle}>
+        Ask the assistant
+      </button>
+      {opened && (
+        <div id={panelID} hidden={!shown}>
+          <ConversationProvider serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+            <Chat />
+          </ConversationProvider>
+        </div>
+      )}
+    </>
   );
 }
 

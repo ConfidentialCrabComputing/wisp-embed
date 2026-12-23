@@ -1,6 +1,7 @@
 import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
 import type { ConversationRecord } from "@usewisp/embed-protocol/conversation";
-import { SessionTokenSourceError } from "@usewisp/embed-sdk/client";
+import { isSessionTokenSourceError } from "@usewisp/embed-sdk/client";
+import type { SessionTokenSourceError } from "@usewisp/embed-sdk/client";
 import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import { isMissing, isRetryable, maxBackoffMs, pause, pollMs } from "./retries.js";
 import { RequestFailed } from "@usewisp/embed-sdk/transport";
@@ -42,7 +43,7 @@ export function isAborted(error: unknown): boolean {
 }
 
 export function tokenSourceErrorOf(value: unknown): SessionTokenSourceError | undefined {
-  if (typeof value === "object" && value !== null && "cause" in value && value.cause instanceof SessionTokenSourceError) {
+  if (typeof value === "object" && value !== null && "cause" in value && isSessionTokenSourceError(value.cause)) {
     return value.cause;
   }
   return undefined;

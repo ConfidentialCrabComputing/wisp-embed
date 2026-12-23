@@ -24,13 +24,6 @@ export type SessionTokenSourceKind = "signedOut" | "endUserChanged";
 
 const sessionTokenSourceKinds: readonly string[] = ["signedOut", "endUserChanged"];
 
-/*
- * What a getSessionToken function throws when its backend gives no Session
- * Token for the End User of this client: signedOut when nobody is signed in
- * any more, endUserChanged when another End User is signed in. The request
- * that asked for the token fails unauthenticated, with this error as its
- * cause. An unknown kind throws a RangeError.
- */
 export class SessionTokenSourceError extends Error {
   readonly kind: SessionTokenSourceKind;
 
@@ -42,6 +35,10 @@ export class SessionTokenSourceError extends Error {
     this.name = "SessionTokenSourceError";
     this.kind = kind;
   }
+}
+
+export function isSessionTokenSourceError(value: unknown): value is SessionTokenSourceError {
+  return value instanceof Error && value.name === "SessionTokenSourceError" && "kind" in value && typeof value.kind === "string" && sessionTokenSourceKinds.includes(value.kind);
 }
 
 export interface AssistantClient {

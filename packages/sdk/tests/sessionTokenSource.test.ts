@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SessionTokenSourceError } from "../src/client.js";
+import { isSessionTokenSourceError, SessionTokenSourceError } from "../src/client.js";
 import { RequestFailed } from "../src/transport.js";
 import { scripted } from "./helpers/scripted.js";
 
@@ -9,6 +9,13 @@ describe("SessionTokenSourceError", () => {
     const error = new SessionTokenSourceError("signedOut", { cause });
     expect([error.kind, error.name, error.cause, error instanceof Error]).toEqual(["signedOut", "SessionTokenSourceError", cause, true]);
     expect(new SessionTokenSourceError("endUserChanged").kind).toBe("endUserChanged");
+  });
+
+  it("recognizes the error of another copy of the SDK by its name and kind, and nothing else", () => {
+    const otherCopy = Object.assign(new Error("x"), { name: "SessionTokenSourceError", kind: "endUserChanged" });
+    expect([isSessionTokenSourceError(new SessionTokenSourceError("signedOut")), isSessionTokenSourceError(otherCopy)]).toEqual([true, true]);
+    const lookalikes = [Object.assign(new Error("x"), { name: "SessionTokenSourceError", kind: "expired" }), Object.assign(new Error("x"), { kind: "signedOut" }), { name: "SessionTokenSourceError", kind: "signedOut" }, undefined];
+    expect(lookalikes.map((value) => isSessionTokenSourceError(value))).toEqual([false, false, false, false]);
   });
 
   it("refuses an unknown kind", () => {

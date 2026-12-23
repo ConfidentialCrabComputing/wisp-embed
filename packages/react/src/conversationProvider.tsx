@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { defaultKeyStore } from "@usewisp/embed-sdk/browserKeyStore";
 import type { BrowserKeyStore } from "@usewisp/embed-sdk/browserKeyStore";
-import { SessionTokenSourceError } from "@usewisp/embed-sdk/client";
-import type { ClientOptions } from "@usewisp/embed-sdk/client";
+import { isSessionTokenSourceError } from "@usewisp/embed-sdk/client";
+import type { ClientOptions, SessionTokenSourceError } from "@usewisp/embed-sdk/client";
 import { createConversationController } from "./conversationController.js";
 import type { ConversationCallbacks } from "./conversationTypes.js";
 import { ConversationContext } from "./conversationContext.js";
@@ -33,7 +33,7 @@ function tokenSource(tokens: RefObject<GetSessionToken | undefined>, failed: (er
     try {
       return await (tokens.current ?? first)();
     } catch (error) {
-      if (error instanceof SessionTokenSourceError) {
+      if (isSessionTokenSourceError(error)) {
         failed(error);
       }
       throw error;

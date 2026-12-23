@@ -18,7 +18,7 @@ The packages have no root import. Import each name from its own path, as the exa
 ```tsx
 export function AssistantPanel(props: { endUserID: string; assistantID: string }) {
   return (
-    <ConversationProvider endUserKey={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+    <ConversationProvider key={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
       <Chat />
     </ConversationProvider>
   );
@@ -65,7 +65,7 @@ The [quick start](quick-start.md#5-add-the-panel-to-your-frontend) has the same 
 |---|---|
 | `serviceURL` | `https://api.embed.usewisp.io` |
 | `assistantID` | The Assistant of this environment |
-| `endUserKey` | Optional. The ID of the signed-in End User, from your session. Another value mounts the provider again, with a new client and an empty view. See [Follow the signed-in End User](#follow-the-signed-in-end-user) |
+| `endUserKey` | Optional, from 0.5.0. The ID of the signed-in End User, from your backend. Another value mounts the provider again, with a new client and an empty view. See [Follow the signed-in End User](#follow-the-signed-in-end-user) |
 | `getSessionToken` | An async function that asks your backend for a [Session Token](session-tokens.md) and returns the whole object. Leave it out only for an [Assistant without a backend](static-sites.md) (`noBackend`) |
 | `browserKey` | Optional, `true` only. With `getSessionToken`, for an Assistant in `browserKey` mode: the client also proves the Browser Key of this browser. See [One history per browser](session-tokens.md#one-history-per-browser) |
 | `browserKeyScope` | Optional. Selects a Browser Key of its own in this browser, for example [one per wallet](#one-history-per-wallet). Only without `getSessionToken`, or with `browserKey` |
@@ -79,7 +79,7 @@ The [quick start](quick-start.md#5-add-the-panel-to-your-frontend) has the same 
 
 Four rules:
 
-- **Give the provider the signed-in End User**: `endUserKey={endUserID}`. When the End User changes, the provider mounts again, and nothing carries over from one End User to the next.
+- **Give the provider the signed-in End User**: `endUserKey={endUserID}`, from 0.5.0, or `key={endUserID}`. When the End User changes, the provider mounts again, and nothing carries over from one End User to the next.
 - **Keep it mounted while the user works.** Unmounting it closes the connection and stops a streaming reply.
 - **Never pass `verification="off"` in production.** It skips the check of the service, and the SDK accepts it only on `localhost`.
 - **Render no provider until the token source is ready.** See below.
@@ -98,7 +98,7 @@ export function SignedInPanel({ auth, assistantID }: { auth: Auth; assistantID: 
     return <p>Loading the assistant…</p>;
   }
   return (
-    <ConversationProvider endUserKey={auth.endUserID} serviceURL={serviceURL} assistantID={assistantID} getSessionToken={auth.fetchToken}>
+    <ConversationProvider key={auth.endUserID} serviceURL={serviceURL} assistantID={assistantID} getSessionToken={auth.fetchToken}>
       <Chat />
     </ConversationProvider>
   );
@@ -159,12 +159,12 @@ The page can miss a change of the signed-in End User: another tab can sign out, 
 | `signedOut` | Nobody is signed in any more |
 | `endUserChanged` | Another End User is signed in |
 
-This token source sends the End User ID that the page knows. Your backend answers 401 when nobody is signed in, and 409 when its session holds another End User:
+This token source sends the End User ID that the page knows. Your backend answers 401 when nobody is signed in, and 409 when another End User is signed in:
 
 ```tsx
 export function sessionTokenSourceFor(endUserID: string): () => Promise<SessionToken> {
   return async () => {
-    const response = await fetch("/api/wisp/session-token", { method: "POST", credentials: "same-origin", headers: { "x-expected-end-user-id": endUserID } });
+    const response = await fetch("/api/wisp/session-token", { method: "POST", credentials: "same-origin", headers: { "x-expected-end-user-id": encodeURIComponent(endUserID) } });
     if (response.status === 401) {
       throw new SessionTokenSourceError("signedOut");
     }
@@ -178,28 +178,28 @@ export function sessionTokenSourceFor(endUserID: string): () => Promise<SessionT
   };
 }
 
-export function FollowedPanel(props: { endUserID: string; assistantID: string; onSessionChanged: () => void }) {
-  const followSession = (_message: string, context?: unknown) => {
+export function FollowedPanel(props: { endUserID: string; assistantID: string; onSignInChanged: () => void }) {
+  const followSignIn = (_message: string, context?: unknown) => {
     if (context instanceof SessionTokenSourceError) {
-      props.onSessionChanged();
+      props.onSignInChanged();
     }
   };
   return (
-    <ConversationProvider endUserKey={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={sessionTokenSourceFor(props.endUserID)} onError={followSession}>
+    <ConversationProvider endUserKey={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={sessionTokenSourceFor(props.endUserID)} onError={followSignIn}>
       <Chat />
     </ConversationProvider>
   );
 }
 ```
 
-The backend route compares the header with its session. It never mints a token for the ID of the header:
+The backend route compares the header with the signed-in End User. It never mints a token for the ID of the header, which it reads encoded, as the page sends it:
 
 ```ts
 export async function answerFollowedSessionTokenRequest(server: ServerClient, assistantID: string, endUser: SignedInUser | undefined, request: Request): Promise<Response> {
   if (!endUser) {
     return new Response(null, { status: 401 });
   }
-  if (request.headers.get("x-expected-end-user-id") !== endUser.userID) {
+  if (request.headers.get("x-expected-end-user-id") !== encodeURIComponent(endUser.userID)) {
     return new Response(null, { status: 409 });
   }
   const token = await sessionTokenFor(server, assistantID, endUser);
@@ -212,9 +212,9 @@ When `getSessionToken` throws a `SessionTokenSourceError`, also during the renew
 - The provider ends the open Conversation, as `endSession()` does, and empties `messages` and `reply`. A send that waits for this token ends with the reason `aborted`. A Turn that already runs on the service is not cancelled: the provider has no token to ask for it.
 - The status is `error`, with the `kind` as `message`. [`failureSentence(message)`](transcript.md#default-sentences) gives a sentence for each kind. The status stays until an operation succeeds.
 - `onError` gets `(kind, error)` once for each error that `getSessionToken` throws. Requests that fail with the same error do not call `onError` again.
-- Load your session state again. When it holds another End User, the new `endUserKey` mounts the provider again with an empty view. Until then, each new request calls `getSessionToken` again.
+- Load your sign-in state again. When it holds another End User, the new `endUserKey` mounts the provider again with an empty view. Until then, each new request calls `getSessionToken` again.
 
-Any other error of `getSessionToken` keeps the usual [`unauthenticated`](statuses-and-errors.md#when-a-turn-fails) failure. `SessionTokenSourceError` needs `@usewisp/embed-sdk` and `@usewisp/embed-react` 0.5.0 or later. Without React, a request of the SDK client fails `unauthenticated`, and its `cause` holds the error.
+Any other error of `getSessionToken` keeps the usual [`unauthenticated`](statuses-and-errors.md#when-a-turn-fails) failure. The provider recognizes the error by its name and kind, also when the page's copy of `@usewisp/embed-sdk` is not the provider's: `isSessionTokenSourceError(value)` from the same module does the same check. `SessionTokenSourceError` needs `@usewisp/embed-sdk` and `@usewisp/embed-react` 0.5.0 or later. Without React, a request of the SDK client fails `unauthenticated`, and its `cause` holds the error.
 
 ### When the client asks for a Session Token
 

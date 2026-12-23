@@ -35,7 +35,7 @@ export async function getSessionToken(): Promise<SessionToken> {
 
 export function AssistantPanel(props: { endUserID: string; assistantID: string }) {
   return (
-    <ConversationProvider endUserKey={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+    <ConversationProvider key={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
       <Chat />
     </ConversationProvider>
   );
@@ -294,7 +294,7 @@ export function SignedInPanel({ auth, assistantID }: { auth: Auth; assistantID: 
     return <p>Loading the assistant…</p>;
   }
   return (
-    <ConversationProvider endUserKey={auth.endUserID} serviceURL={serviceURL} assistantID={assistantID} getSessionToken={auth.fetchToken}>
+    <ConversationProvider key={auth.endUserID} serviceURL={serviceURL} assistantID={assistantID} getSessionToken={auth.fetchToken}>
       <Chat />
     </ConversationProvider>
   );
@@ -526,7 +526,7 @@ export function DictationComposer(props: { language: string; send: (text: string
 
 export function sessionTokenSourceFor(endUserID: string): () => Promise<SessionToken> {
   return async () => {
-    const response = await fetch("/api/wisp/session-token", { method: "POST", credentials: "same-origin", headers: { "x-expected-end-user-id": endUserID } });
+    const response = await fetch("/api/wisp/session-token", { method: "POST", credentials: "same-origin", headers: { "x-expected-end-user-id": encodeURIComponent(endUserID) } });
     if (response.status === 401) {
       throw new SessionTokenSourceError("signedOut");
     }
@@ -540,14 +540,14 @@ export function sessionTokenSourceFor(endUserID: string): () => Promise<SessionT
   };
 }
 
-export function FollowedPanel(props: { endUserID: string; assistantID: string; onSessionChanged: () => void }) {
-  const followSession = (_message: string, context?: unknown) => {
+export function FollowedPanel(props: { endUserID: string; assistantID: string; onSignInChanged: () => void }) {
+  const followSignIn = (_message: string, context?: unknown) => {
     if (context instanceof SessionTokenSourceError) {
-      props.onSessionChanged();
+      props.onSignInChanged();
     }
   };
   return (
-    <ConversationProvider endUserKey={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={sessionTokenSourceFor(props.endUserID)} onError={followSession}>
+    <ConversationProvider endUserKey={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={sessionTokenSourceFor(props.endUserID)} onError={followSignIn}>
       <Chat />
     </ConversationProvider>
   );

@@ -35,7 +35,7 @@ The service cannot check these. Read the [integration requirements](integration-
 - [ ] Replies are shown as text, or as Markdown without raw HTML and without outside images. [Render replies safely](react.md#render-replies-safely)
 - [ ] The pages that host the panel load only scripts that you trust.
 - [ ] No `verification` prop in production code.
-- [ ] With a backend, the provider has `endUserKey={endUserID}`.
+- [ ] With a backend, the provider has `endUserKey={endUserID}` or `key={endUserID}`.
 
 ## Browser Key modes
 

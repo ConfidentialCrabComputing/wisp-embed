@@ -24,7 +24,7 @@ In React, two `message` values of the `error` status come from your own `getSess
 | `message` | Meaning | What your interface does |
 |---|---|---|
 | `signedOut` | Your backend has nobody signed in | Ask the End User to sign in again |
-| `endUserChanged` | Your backend has another End User signed in | Load your session state again, so that `endUserKey` follows the new End User |
+| `endUserChanged` | Your backend has another End User signed in | Load your sign-in state again, so that `endUserKey` follows the new End User |
 
 ```tsx
 export function StatusNotice() {
@@ -194,7 +194,7 @@ The codes of dictation are on the [Dictation](dictation.md#refusals) page, and t
 
 **The Assistant ignores the Knowledge Base.** Check that the file is **Indexed** with at least one passage, and that it is in the Assistant of this environment. A file that shows **No usable text** has no passage: upload its text instead. When no passage fits the question well enough, the model gets none.
 
-**One End User sees another End User's history.** The provider needs `endUserKey={endUserID}`, and the End User ID must come from your backend's session. See [Session Tokens](session-tokens.md#the-rules) and [Follow the signed-in End User](react.md#follow-the-signed-in-end-user).
+**One End User sees another End User's history.** The provider needs `endUserKey={endUserID}` or `key={endUserID}`, and the End User ID must come from your backend's session. See [Session Tokens](session-tokens.md#the-rules) and [Follow the signed-in End User](react.md#follow-the-signed-in-end-user).
 
 **Everything is `unavailable` for a few minutes.** The service is being updated; the next request tries again. A reply that was streaming is not resent: the SDK shows what was stored.
 

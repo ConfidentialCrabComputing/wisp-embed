@@ -16,7 +16,7 @@ const shortenedBlocks = [
   ["key-recovery", "acb1219e9249dcea"],
   ["quick-start", "a79b7c0f163db348"],
   ["quick-start", "2c48142dd186e929"],
-  ["quick-start", "10460dcec3f608d5"],
+  ["quick-start", "da2bb3694b6f29fd"],
   ["session-tokens", "0370fd71bed67adf"],
 ];
 const fence = /^( *)(`{3,}|~{3,})(ts|tsx|typescript)\b[^\n]*\n([\s\S]*?)^\1\2$/gim;

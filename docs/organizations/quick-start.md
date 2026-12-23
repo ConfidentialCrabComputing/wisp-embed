@@ -113,7 +113,7 @@ async function getSessionToken(): Promise<SessionToken> {
 
 export function AssistantPanel(props: { endUserID: string; assistantID: string }) {
   return (
-    <ConversationProvider endUserKey={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+    <ConversationProvider key={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
       <Chat />
     </ConversationProvider>
   );

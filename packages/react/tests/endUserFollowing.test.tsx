@@ -8,7 +8,7 @@ import { json, record, sse, started } from "../../sdk/tests/helpers/scripted.js"
 import { ConversationProvider } from "../src/conversationProvider.js";
 import type { ConversationCallbacks } from "../src/conversationTypes.js";
 import { useConversation } from "../src/useConversation.js";
-import { fakeService } from "./helpers.js";
+import { fakeService, gate } from "./helpers.js";
 import type { FakeService } from "./helpers.js";
 import { completed } from "./sessionHelpers.js";
 
@@ -118,6 +118,38 @@ describe("a token source that says the End User changed or signed out", () => {
       expect(await result.current.listConversations()).toEqual({ conversations: [] });
     });
     expect([result.current.status, result.current.message]).toEqual(["disconnected", undefined]);
+  });
+
+  it("keeps the error status when an operation sent before the throw succeeds after it", async () => {
+    const service = fakeService();
+    const held = gate();
+    service.others.push(async () => {
+      await held.opened;
+      return Response.json({ conversations: [] });
+    });
+    const thrown = new SessionTokenSourceError("endUserChanged");
+    const getSessionToken = tokensThen([{ token: "wst_first", expiresIn: 121 }], thrown);
+    const { result } = renderHook(() => useConversation(), { wrapper: providerWith(service, getSessionToken) });
+    await waitFor(() => expect(result.current.capabilities).toBeDefined());
+    let listed: Promise<unknown> = Promise.resolve();
+    act(() => {
+      listed = result.current.listConversations();
+    });
+    await waitFor(() => expect(result.current.message).toBe("endUserChanged"), { timeout: 3000 });
+    held.open();
+    await act(async () => {
+      await listed;
+    });
+    expect([result.current.status, result.current.message]).toEqual(["error", "endUserChanged"]);
+  });
+
+  it("recognizes the error of another copy of the SDK", async () => {
+    const service = fakeService();
+    const otherCopy = Object.assign(new Error("signed out"), { name: "SessionTokenSourceError", kind: "signedOut" });
+    const onError = vi.fn();
+    const { result } = renderHook(() => useConversation(), { wrapper: providerWith(service, () => Promise.reject(otherCopy), { onError }) });
+    await waitFor(() => expect(result.current.message).toBe("signedOut"));
+    expect(onError.mock.calls).toEqual([["signedOut", otherCopy]]);
   });
 
   it("keeps the usual unauthenticated failure for any other error of the token source", async () => {

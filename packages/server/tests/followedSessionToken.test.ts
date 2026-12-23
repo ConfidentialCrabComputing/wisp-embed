@@ -31,7 +31,13 @@ describe("the Session Token route that follows the signed-in End User", () => {
     expect(mintSessionToken).not.toHaveBeenCalled();
   });
 
-  it("mints for the user of the session when the page expects that user", async () => {
+  it("compares the encoded End User ID that the page sends", async () => {
+    const { server, mintSessionToken } = serverMinting();
+    const answer = await answerFollowedSessionTokenRequest(server, "a", { userID: "用户42", firstName: "Li" }, requestExpecting(encodeURIComponent("用户42")));
+    expect([answer.status, mintSessionToken.mock.calls.length]).toEqual([200, 1]);
+  });
+
+  it("mints for the signed-in End User when the page expects that End User", async () => {
     const { server, mintSessionToken } = serverMinting();
     const answer = await answerFollowedSessionTokenRequest(server, "a", endUser, requestExpecting("u1"));
     expect([answer.status, answer.headers.get("cache-control"), await answer.json()]).toEqual([200, "no-store", { token: "wst_test", expiresIn: 900, expiresAt: "2026-12-23T12:15:00.000Z" }]);

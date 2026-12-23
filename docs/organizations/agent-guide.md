@@ -499,7 +499,7 @@ A document (PDF, `.docx`, `.xlsx`, `.pptx` or plain text) is uploaded before its
 
 ### History
 
-`listConversations({ cursor? })` gives pages of 20 Conversations with `conversationID`, `title`, `createdAt` and `lastMessageAt`. `startSession({ conversationID })` reopens one, and `deleteConversation(id)` deletes one.
+`listConversations({ cursor? })` gives pages of 20 Conversations with `conversationID`, `title`, `createdAt` and `lastMessageAt`. `startSession({ conversationID })` reopens one, and `deleteConversation(id)` deletes one. `resumeLatestConversation()` reopens the latest one in one step and resolves `"resumed"` or `"empty"`; `isInitializing` is `true` until then, and a `sendUserMessage()` made meanwhile waits for it. See [conversations.md](conversations.md#reopen-the-latest-conversation).
 
 ### Messages and Client Tool cards
 
@@ -575,7 +575,7 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 | `@usewisp/embed-server/enrollment` | `generateEnrollmentKeyPair()`, `enroll({ serviceURL, organizationID, privateKey, name? })`, `EnrollmentFailed` |
 | `@usewisp/embed-server/serverClient` | `createServerClient({ serviceURL, apiKey })` → `{ mintSessionToken({ assistantID, endUserID, usageGroupID?, promptVariables? }), request({ method, path, body? }), close() }`; `MintFailed` |
 | `@usewisp/embed-react/conversationProvider` | `ConversationProvider` props: `serviceURL`, `assistantID`, `getSessionToken?` (left out only for `noBackend`), `browserKey?` (`true`, with `getSessionToken`, for `browserKey`), `browserKeyScope?`, `browserKeyStore?`, `onBrowserKeyStorageUnavailable?`, `fetch?`, `verification?`, `onMessage?`, `onStatusChange?`, `onError?` |
-| `@usewisp/embed-react/useConversation` | `status`, `message`, `retryAt`, `limitScope`, `messages`, `reply`, `isReplying`, `capabilities`, `conversationID`, `startSession({ conversationID? })`, `sendUserMessage(text, { images?, documents? })`, `prepareDocument(file, name)`, `removeDocument(document)`, `sendContextualUpdate(text)`, `listConversations({ cursor? })`, `deleteConversation(id)`, `readImage(sequence, position)`, `getID()`, `endSession()`, `startSideConversation({ contextualUpdates? })` |
+| `@usewisp/embed-react/useConversation` | `status`, `message`, `retryAt`, `limitScope`, `messages`, `reply`, `isReplying`, `isInitializing`, `capabilities`, `conversationID`, `startSession({ conversationID? })`, `resumeLatestConversation()`, `sendUserMessage(text, { images?, documents? })`, `prepareDocument(file, name)`, `removeDocument(document)`, `sendContextualUpdate(text)`, `listConversations({ cursor? })`, `deleteConversation(id)`, `readImage(sequence, position)`, `getID()`, `endSession()`, `startSideConversation({ contextualUpdates? })` |
 | `@usewisp/embed-react/useConversationStatus` | `useConversationStatus()` → `{ status, message?, retryAt?, limitScope? }` |
 | `@usewisp/embed-react/useConversationControls` | `useConversationControls()` → the actions of `useConversation()` only |
 | `@usewisp/embed-react/useConversationClientTool` | `useConversationClientTool(name, async (args, { signal }) => result)` |

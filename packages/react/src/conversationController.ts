@@ -13,7 +13,7 @@ import { RequestFailed } from "@usewisp/embed-sdk/transport";
 import type { SendHost } from "./sendChain.js";
 import { createToolRegistry } from "./toolRegistry.js";
 import { initialSnapshot } from "./conversationTypes.js";
-import type { ConversationCallbacks, ConversationControls, ConversationSnapshot, Session, SessionKind } from "./conversationTypes.js";
+import type { ConversationCallbacks, ConversationControls, ConversationSnapshot, ResumeOutcome, Session, SessionKind } from "./conversationTypes.js";
 import type { ToolRegistry } from "./toolRegistry.js";
 
 export interface ConversationController {
@@ -46,6 +46,10 @@ export function createConversationController(): ConversationController {
   });
   let session: Session | undefined;
   let loading = false;
+  let resuming: Promise<ResumeOutcome> | undefined;
+  let resumes = 0;
+  let cancelResume: () => void = () => undefined;
+  let resumedOn: number | undefined;
   let sessionFailure: string | undefined;
   let operationFailure: string | undefined;
   let attachment = 0;
@@ -96,7 +100,7 @@ export function createConversationController(): ConversationController {
     message: (payload) => safely(() => callbacks.onMessage?.(payload)),
   };
   const show = (change: Partial<ConversationSnapshot>) => {
-    const status = statusOf({ client: client?.getStatus(), session: session !== undefined, loading, failure: sessionFailure ?? operationFailure });
+    const status = statusOf({ client: client?.getStatus(), session: session !== undefined, loading: loading || resuming !== undefined, failure: sessionFailure ?? operationFailure });
     const next = { ...snapshot, ...change, status: status.status, message: status.message, retryAt: status.retryAt, limitScope: status.limitScope };
     const changed = Object.keys(next).some((key) => next[key as keyof ConversationSnapshot] !== snapshot[key as keyof ConversationSnapshot]);
     if (!changed) {
@@ -126,6 +130,9 @@ export function createConversationController(): ConversationController {
     running: (change) => host.running(change),
   });
   const ended = (stopping?: Promise<unknown>) => {
+    resumes += 1;
+    resuming = undefined;
+    cancelResume();
     const closing = session;
     if (stopping) {
       void stopping.then(() => closeSession(closing));
@@ -156,11 +163,11 @@ export function createConversationController(): ConversationController {
       await whenAttached;
     }
   };
-  const guarded = async <T>(work: (on: AssistantClient) => Promise<T>, within?: Session, internal = false): Promise<T> => {
+  const guarded = async <T>(work: (on: AssistantClient) => Promise<T>, within?: Session, internal = false, wanted: () => boolean = () => true): Promise<T> => {
     operations += Number(!internal);
     const mine = operations;
     const { on, from } = await attachedClient();
-    const latest = () => mine === operations && from === attachment && (within === undefined || within === session);
+    const latest = () => mine === operations && from === attachment && (within === undefined || within === session) && wanted();
     try {
       const result = await work(on);
       capabilities.read();
@@ -176,7 +183,7 @@ export function createConversationController(): ConversationController {
       if (latest() && !isAborted(error)) {
         operationFailure = describeFailure(error);
       }
-      if (from === attachment && (within === undefined || within === session) && !isAborted(error)) {
+      if (from === attachment && (within === undefined || within === session) && wanted() && !isAborted(error)) {
         notifyError(describeFailure(error), error);
       }
       throw error;
@@ -202,6 +209,67 @@ export function createConversationController(): ConversationController {
     });
     return stopping;
   };
+  const resumeLatest = async (mark: number): Promise<ResumeOutcome> => {
+    const cancelled = new Promise<never>((_resolve, reject) => {
+      cancelResume = () => reject(new RequestFailed("aborted"));
+    });
+    cancelled.catch(() => undefined);
+    try {
+      while (mark === resumes) {
+        let listedOn: AssistantClient | undefined;
+        try {
+          const page = await Promise.race([
+            guarded(
+              (on) => {
+                if (mark !== resumes) {
+                  throw new RequestFailed("aborted");
+                }
+                listedOn = on;
+                return on.listConversations();
+              },
+              undefined,
+              false,
+              () => mark === resumes,
+            ),
+            cancelled,
+          ]);
+          if (mark === resumes && listedOn === client) {
+            resumedOn = attachment;
+            const latest = page.conversations[0];
+            if (!latest) {
+              return "empty";
+            }
+            controls.startSession({ conversationID: latest.conversationID });
+            return "resumed";
+          }
+        } catch (error) {
+          if (!client || listedOn === undefined || listedOn === client || mark !== resumes) {
+            throw error;
+          }
+        }
+      }
+      throw new RequestFailed("aborted");
+    } finally {
+      if (mark === resumes) {
+        resuming = undefined;
+        show({ isInitializing: false });
+      }
+    }
+  };
+  const afterResume = async (pending: Promise<ResumeOutcome>) => {
+    const mark = resumes;
+    let outcome: ResumeOutcome | undefined;
+    try {
+      outcome = await pending;
+    } catch (error) {
+      if (!session) {
+        throw error;
+      }
+    }
+    if (!session && outcome === "empty" && mark === resumes) {
+      controls.startSession();
+    }
+  };
   const controls: ConversationControls = {
     startSession: (options = {}) => {
       ended(stopRunning(options.cancelRunning));
@@ -215,7 +283,7 @@ export function createConversationController(): ConversationController {
       next.barrier = leaving;
       session = next;
       loading = kind !== "started";
-      show({ conversationID, messages: [], reply: "", isReplying: false });
+      show({ conversationID, messages: [], reply: "", isReplying: false, isInitializing: false });
       if (client && session === next) {
         loader.openOn(client, next);
       }
@@ -223,7 +291,20 @@ export function createConversationController(): ConversationController {
     },
     endSession: (options = {}) => {
       ended(stopRunning(options.cancelRunning));
-      show({ conversationID: undefined, messages: [], reply: "", isReplying: false });
+      resumedOn = undefined;
+      show({ conversationID: undefined, messages: [], reply: "", isReplying: false, isInitializing: false });
+    },
+    resumeLatestConversation: () => {
+      if (session) {
+        return Promise.resolve("resumed");
+      }
+      if (!resuming && resumedOn === attachment) {
+        return Promise.resolve("empty");
+      }
+      const pending = resuming ?? resumeLatest(resumes);
+      resuming = pending;
+      show({ isInitializing: true });
+      return pending;
     },
     stop: async () => {
       if (!session?.conversation) {
@@ -232,6 +313,12 @@ export function createConversationController(): ConversationController {
       return session.conversation.stop(session.runningMessageID);
     },
     sendUserMessage: async (text, options = {}) => {
+      if (!session && resuming) {
+        await afterResume(resuming);
+        if (!session) {
+          throw new RequestFailed("aborted");
+        }
+      }
       const { target, conversation } = await activeConversation();
       return sendMessage(host, target, conversation, text, options.images ?? [], options.documents ?? []);
     },

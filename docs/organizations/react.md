@@ -157,6 +157,7 @@ From `@usewisp/embed-react/useConversation`, inside the provider.
 | `messages` | The Conversation so far, ready to render |
 | `reply` | The text of the answer that is streaming now |
 | `isReplying` | `true` from a send until its answer ends |
+| `isInitializing` | `true` while `resumeLatestConversation()` lists the Conversations, until the latest one starts to reopen, the list is known to be empty, or the resume fails or is aborted. `status` stays `connecting` while its messages load |
 | `status`, `retryAt`, `message`, `limitScope` | See [Statuses and errors](statuses-and-errors.md). `limitScope` is the [scope](usage-and-limits.md#when-a-limit-is-reached) of a `limit` status |
 | `conversationID` | The open Conversation, or `undefined` |
 | `capabilities` | What this Assistant accepts: message size, [images](images.md), [documents](documents.md), [dictation](dictation.md), and realtime dictation with its languages (`realtimeDictation`, `realtimeLanguages`) |
@@ -165,6 +166,7 @@ From `@usewisp/embed-react/useConversation`, inside the provider.
 |---|---|
 | `startSession()` | Starts a new Conversation and returns its ID. It sends nothing: the first message creates the Conversation |
 | `startSession({ conversationID })` | Reopens a stored Conversation and loads its messages |
+| `resumeLatestConversation()` | Reopens the End User's latest Conversation. Resolves `"resumed"` or `"empty"`. See [Reopen the latest Conversation](conversations.md#reopen-the-latest-conversation) |
 | `sendUserMessage(text, { images?, documents? })` | Sends a message. Resolves with the Turn's outcome when the answer ends |
 | `prepareDocument(file, name)` | Checks one document and uploads it before the message. Resolves with a prepared document. A file the checks refuse throws `InvalidDocument`, sets no `error` status and does not call `onError`. See [Documents](documents.md) |
 | `removeDocument(document)` | Deletes a prepared document that no message took. A document the service no longer holds (sent or expired) counts as removed |
@@ -175,7 +177,7 @@ From `@usewisp/embed-react/useConversation`, inside the provider.
 | `getID()` | The open Conversation's ID, or an empty string |
 | `startSideConversation({ contextualUpdates? })` | Starts another Conversation on the same connection and resolves with it. The open Conversation, `messages`, `onMessage` and `onError` do not see it. See [Side Conversations](#side-conversations) |
 
-Start a session before the first send: `sendUserMessage`, `sendContextualUpdate` and `prepareDocument` throw without one.
+Start a session before the first send: `sendUserMessage`, `sendContextualUpdate` and `prepareDocument` throw without one. While `resumeLatestConversation()` runs, `sendUserMessage` waits for it instead. `sendContextualUpdate` and `prepareDocument` do not wait: they throw until the Conversation opens.
 
 ## Side Conversations
 

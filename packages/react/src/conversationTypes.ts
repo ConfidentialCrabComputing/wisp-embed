@@ -11,6 +11,7 @@ export interface ConversationSnapshot extends StatusValue {
   messages: readonly Message[];
   reply: string;
   isReplying: boolean;
+  isInitializing: boolean;
   capabilities?: Capabilities;
 }
 
@@ -26,8 +27,11 @@ export interface ConversationCallbacks {
   onError?: (message: string, context?: unknown) => void;
 }
 
+export type ResumeOutcome = "resumed" | "empty";
+
 export interface ConversationControls {
   startSession: (options?: { conversationID?: string; cancelRunning?: boolean }) => string;
+  resumeLatestConversation: () => Promise<ResumeOutcome>;
   endSession: (options?: { cancelRunning?: boolean }) => void;
   stop: () => Promise<StopResult>;
   sendUserMessage: (text: string, options?: { images?: Blob[]; documents?: PreparedDocument[] }) => Promise<TurnOutcome>;
@@ -64,4 +68,4 @@ export interface SentChain {
   deliveries: { messageID: string; round?: string }[];
 }
 
-export const initialSnapshot: ConversationSnapshot = { status: "disconnected", messages: [], reply: "", isReplying: false };
+export const initialSnapshot: ConversationSnapshot = { status: "disconnected", messages: [], reply: "", isReplying: false, isInitializing: false };

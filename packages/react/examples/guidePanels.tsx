@@ -147,7 +147,8 @@ export function useLatestConversation(): (text: string) => Promise<TurnOutcome> 
     resumeLatestConversation().catch(() => undefined);
   }, [resumeLatestConversation]);
   return async (text) => {
-    if ((await resumeLatestConversation()) === "empty" && !getID()) {
+    const outcome = await resumeLatestConversation().catch(() => "failed");
+    if (outcome !== "resumed" && !getID()) {
       startSession();
     }
     return sendUserMessage(text);

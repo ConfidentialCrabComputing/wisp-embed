@@ -86,7 +86,8 @@ function ConversationPanel() {
     setDraft("");
     setNotice(undefined);
     try {
-      if ((await resumeLatestConversation()) === "empty" && !getID()) {
+      const resumed = await resumeLatestConversation().catch(() => "failed");
+      if (resumed !== "resumed" && !getID()) {
         startSession();
       }
       const outcome = await sendUserMessage(text);

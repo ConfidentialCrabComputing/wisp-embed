@@ -49,6 +49,7 @@ export function createConversationController(): ConversationController {
   let resuming: Promise<ResumeOutcome> | undefined;
   let resumes = 0;
   let cancelResume: () => void = () => undefined;
+  let resumedOn: number | undefined;
   let sessionFailure: string | undefined;
   let operationFailure: string | undefined;
   let attachment = 0;
@@ -220,6 +221,9 @@ export function createConversationController(): ConversationController {
           const page = await Promise.race([
             guarded(
               (on) => {
+                if (mark !== resumes) {
+                  throw new RequestFailed("aborted");
+                }
                 listedOn = on;
                 return on.listConversations();
               },
@@ -230,6 +234,7 @@ export function createConversationController(): ConversationController {
             cancelled,
           ]);
           if (mark === resumes && listedOn === client) {
+            resumedOn = attachment;
             const latest = page.conversations[0];
             if (!latest) {
               return "empty";
@@ -294,6 +299,9 @@ export function createConversationController(): ConversationController {
     resumeLatestConversation: () => {
       if (session) {
         return Promise.resolve("resumed");
+      }
+      if (!resuming && resumedOn === attachment) {
+        return Promise.resolve("empty");
       }
       const pending = resuming ?? resumeLatest(resumes);
       resuming = pending;

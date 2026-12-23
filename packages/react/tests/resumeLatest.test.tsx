@@ -145,7 +145,7 @@ describe("resumeLatestConversation", () => {
     expect(lists(service)).toHaveLength(1);
   });
 
-  it("keeps a session started during a list that never ends, rejects the resume with aborted, and sends a waiting message there", async () => {
+  it("keeps a Conversation started during a list that never ends, rejects the resume with aborted, and sends a waiting message there", async () => {
     const service = fakeService();
     heldList(service, () => listed([existingID]));
     service.reads.push(() => json(record([])), () => json(record([])), () => json(record([])));
@@ -191,7 +191,7 @@ describe("resumeLatestConversation", () => {
     expect([lists(second).length, result.current.getID()]).toEqual([1, existingID]);
   });
 
-  it("rejects the resume and a waiting send with aborted, and opens nothing, when endSession() is called during the list", async () => {
+  it("rejects the resume and a waiting send with aborted, and lists nothing, when endSession() is called in the same tick", async () => {
     const service = fakeService();
     const held = heldList(service, () => listed([existingID]));
     const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
@@ -206,10 +206,9 @@ describe("resumeLatestConversation", () => {
       await expect(resumed).resolves.toMatchObject({ reason: "aborted" });
       await expect(sent).resolves.toMatchObject({ reason: "aborted" });
     });
-    await act(async () => {
-      await settled(held);
-    });
-    expect([result.current.getID(), result.current.isInitializing, result.current.status, service.requests.filter((request) => request.path.includes(existingID))]).toEqual(["", false, "disconnected", []]);
+    held.open();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect([result.current.getID(), result.current.isInitializing, result.current.status, lists(service)]).toEqual(["", false, "disconnected", []]);
   });
 
   it("starts one Conversation for two messages made during a list that was empty", async () => {
@@ -311,5 +310,46 @@ describe("resumeLatestConversation", () => {
     );
     await waitFor(() => expect(outcomes).toEqual([expect.objectContaining({ status: "completed" })]));
     expect(posts(service).filter((request) => request.path.endsWith("/turns")).map((request) => request.path)).toEqual([expect.stringContaining(existingID)]);
+  });
+
+  it("answers empty at once, with no second list, once the list ran on this connection and no Conversation is open", async () => {
+    const service = fakeService();
+    service.others.push(() => listed([existingID]));
+    service.reads.push(() => json(record([])));
+    const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
+    await act(async () => {
+      await expect(result.current.resumeLatestConversation()).resolves.toBe("resumed");
+    });
+    act(() => {
+      result.current.endSession();
+    });
+    let again: Promise<string> = Promise.resolve("");
+    act(() => {
+      again = result.current.resumeLatestConversation();
+    });
+    expect(result.current.isInitializing).toBe(false);
+    await act(async () => {
+      await expect(again).resolves.toBe("empty");
+    });
+    expect([lists(service).length, result.current.getID()]).toEqual([1, ""]);
+  });
+
+  it("lists again on a new connection", async () => {
+    const first = fakeService();
+    first.others.push(() => listed([]));
+    const second = fakeService();
+    second.others.push(() => listed([existingID]));
+    second.reads.push(() => json(record([])));
+    const { result, replace } = switchable(first);
+    await act(async () => {
+      await expect(result.current.resumeLatestConversation()).resolves.toBe("empty");
+    });
+    act(() => {
+      replace(second);
+    });
+    await act(async () => {
+      await expect(result.current.resumeLatestConversation()).resolves.toBe("resumed");
+    });
+    expect(result.current.getID()).toBe(existingID);
   });
 });

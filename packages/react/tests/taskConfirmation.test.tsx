@@ -159,7 +159,7 @@ describe("the task confirmation example", () => {
     await waitFor(() => expect(service.requests.some((request) => request.body.includes('"cancelled":true'))).toBe(true), { timeout: 5_000 });
     await act(async () => {
       found.open();
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(card()).toBeNull();
     expect(createTask).not.toHaveBeenCalled();

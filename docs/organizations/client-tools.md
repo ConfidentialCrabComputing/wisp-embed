@@ -41,7 +41,9 @@ A precise description and a strict schema are the best ways to get correct calls
 ```tsx
 useConversationClientTool("createTask", async (args, { signal }) => {
   const task = taskDraftOf(args);
-  if (!(await props.confirmTask(task, signal))) {
+  const accepted = await props.confirmTask(task, signal);
+  signal.throwIfAborted();
+  if (!accepted) {
     throw new ToolDeclined();
   }
   return props.createTask(task, signal);
@@ -53,13 +55,13 @@ useConversationClientTool("createTask", async (args, { signal }) => {
 - **Return** any JSON value: the model reads it as the result.
 - **Throw** an error: the model reads its message and can explain or try again.
 - **Throw `ToolDeclined`** when the End User refuses: the model learns that nothing was done.
-- **`signal`** is aborted when the call times out or the End User sends a new message. Pass it to your `fetch` and to your confirmation, as in [Confirm with the call's signal](#confirm-with-the-calls-signal).
+- **`signal`** is aborted when the call stops: it times out, or the End User sends a new message, for example. Pass it to your `fetch` and to your confirmation, and check it after the confirmation, as in [Confirm with the call's signal](#confirm-with-the-calls-signal).
 
 Register each name once, in a component that stays mounted while the panel is open. A tool with no handler in the page answers the model with an error.
 
 ### Confirm with the call's signal
 
-A confirmation waits for the End User, often after a lookup that builds the card. The call can stop at any moment of that wait: it times out, or the End User sends a new message or stops the reply. Then `signal` is aborted. A listener added to a signal that is already aborted never runs, so a card shown late stays on screen for a call that is over, and accepting it still creates the task.
+A confirmation waits for the End User, often after a lookup that builds the card. The call can stop at any moment of that wait: it times out, the End User sends a new message or stops the reply, the page starts another Conversation, or the provider unmounts. Then `signal` is aborted. A listener added to a signal that is already aborted never runs, so a card shown late stays on screen for a call that is over, and accepting it still creates the task.
 
 This helper shows a confirmation and settles with the answer. It checks `signal.aborted` before it shows anything, adds its listener with `{ once: true }` before it shows the card, hides the card when the signal aborts, and removes its listener once the End User answers:
 

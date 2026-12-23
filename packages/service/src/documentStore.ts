@@ -7,6 +7,7 @@ import {
   insertConversation,
   joinedInScope,
   lockConversation,
+  endUserParameters,
   scopeParameters,
 } from "./conversations.js";
 import type { StoredEntry } from "./conversations.js";
@@ -113,7 +114,7 @@ export type Reservation =
   | { kind: "existing"; record: StoredDocumentRecord }
   | {
       kind:
-        "documentProcessing" | "tooManyUnsentDocuments";
+        "documentProcessing" | "tooManyUnsentDocuments" | "conversationNotFound";
     };
 
 /*
@@ -123,7 +124,8 @@ export type Reservation =
  * waits for its lock is created again. A known ID answers what it holds, or that it is
  * still being read. An End User has at most 20 unsent documents for this
  * Assistant, counted with the reservation, so neither parallel uploads nor
- * many Conversations get past the limit.
+ * many Conversations get past the limit. An ID that another Browser Key of
+ * the same End User holds answers conversationNotFound.
  */
 export async function lockEndUserDocuments(db: Queryable, scope: ConversationScope): Promise<void> {
   await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`conversation_documents:${endUserKey(scope)}`]);
@@ -145,7 +147,7 @@ export async function reserveDocument(pool: pg.Pool, context: DocumentContext): 
     }
     const counted = await client.query<{ unsent: number }>(
       `SELECT count(*) FILTER (WHERE d.state <> 'sent')::int AS unsent ${endUserDocuments}`,
-      scopeParameters(context),
+      endUserParameters(context),
     );
     if ((counted.rows[0]?.unsent ?? 0) >= maxUnsentDocuments) {
       return { kind: "tooManyUnsentDocuments" };
@@ -156,8 +158,11 @@ export async function reserveDocument(pool: pg.Pool, context: DocumentContext): 
       opened = await insertConversation(client, context, context.conversationID);
       locked = await lockConversation(client, context, context.conversationID);
     }
-    if (!locked) {
+    if (!locked && context.browserKeyDigest === null) {
       throw new Error("The Conversation was inserted and locked in this transaction");
+    }
+    if (!locked) {
+      return { kind: "conversationNotFound" };
     }
     if (opened) {
       await client.query("UPDATE conversations SET opened_by_upload = true WHERE conversation_key = $1", [locked.conversationKey]);

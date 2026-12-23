@@ -57,9 +57,10 @@ interface EntryRow {
   created_at: Date;
 }
 
-export const inScope = "organization_id = $1 AND assistant_id = $2 AND end_user_hash = $3";
+export const endUserInScope = "organization_id = $1 AND assistant_id = $2 AND end_user_hash = $3";
+export const inScope = "organization_id = $1 AND assistant_id = $2 AND holder_hash = $3";
 export const conversationInScope = `${inScope} AND conversation_id = $4`;
-export const joinedInScope = "c.organization_id = $1 AND c.assistant_id = $2 AND c.end_user_hash = $3 AND c.conversation_id = $4";
+export const joinedInScope = "c.organization_id = $1 AND c.assistant_id = $2 AND c.holder_hash = $3 AND c.conversation_id = $4";
 export const joinEntries = "e.conversation_key = c.conversation_key";
 const joinUpdates = "u.conversation_key = c.conversation_key";
 const conversationColumns = "conversation_id, title, created_at, last_message_at, last_message_at::text AS position";
@@ -68,6 +69,10 @@ type KeyedRow = ConversationRow & { history_start: Buffer | null; conversation_k
 const selectInScope = `SELECT ${conversationColumns}, history_start, conversation_key, opened_by_upload FROM conversations WHERE ${conversationInScope}`;
 
 export function scopeParameters(scope: ConversationScope): (string | Buffer)[] {
+  return [scope.organizationID, scope.assistantID, scope.holderHash];
+}
+
+export function endUserParameters(scope: ConversationScope): (string | Buffer)[] {
   return [scope.organizationID, scope.assistantID, scope.endUserHash];
 }
 
@@ -186,9 +191,9 @@ export async function latestContextualUpdates(db: Queryable, scope: Conversation
 
 export async function insertConversation(db: Queryable, scope: ConversationScope, conversationID: string): Promise<boolean> {
   const { rowCount } = await db.query(
-    `INSERT INTO conversations (conversation_id, organization_id, assistant_id, end_user_hash, title) VALUES ($4, $1, $2, $3, $5)
+    `INSERT INTO conversations (conversation_id, organization_id, assistant_id, end_user_hash, browser_key_digest, title) VALUES ($4, $1, $2, $3, $5, $6)
      ON CONFLICT (organization_id, assistant_id, end_user_hash, conversation_id) DO NOTHING`,
-    [...scopeParameters(scope), conversationID, sealTitle({ ...scope, conversationID }, { state: "untitled", title: "" })],
+    [...endUserParameters(scope), conversationID, scope.browserKeyDigest, sealTitle({ ...scope, conversationID }, { state: "untitled", title: "" })],
   );
   return rowCount === 1;
 }

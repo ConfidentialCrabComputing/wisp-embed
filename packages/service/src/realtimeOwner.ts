@@ -53,9 +53,15 @@ export type RealtimeEntry =
   | ({ state: "live"; acceptanceID: string; place: string; stream: RealtimeStream } & RealtimeAccess)
   | ({ state: "ended"; acceptanceID: string | undefined; place: string; events: RealtimeEvents | undefined; expiresAt: number; refusal?: Extract<StartAnswer, { kind: "refused" }> } & RealtimeAccess);
 
+/*
+ * A dictation belongs to its holder, the End User with the Browser Key on a
+ * browserKey Assistant, so each new channel must prove the same key to
+ * continue it. Its place stays the End User's, so one End User has one
+ * dictation in progress across keys.
+ */
 export function ownerOf(scope: UsageScope, dictationID: string): RealtimeOwner {
   const endUser = scope.endUserHash.toString("hex");
-  return { key: `${scope.organizationID}/${scope.assistantID}/${endUser}/${dictationID}`, place: `${scope.organizationID}/${endUser}`, organizationID: scope.organizationID };
+  return { key: `${scope.organizationID}/${scope.assistantID}/${scope.holderHash.toString("hex")}/${dictationID}`, place: `${scope.organizationID}/${endUser}`, organizationID: scope.organizationID };
 }
 
 /*

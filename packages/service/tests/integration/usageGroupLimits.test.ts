@@ -60,7 +60,7 @@ async function seed(usageGroupID: string, tokens: number, options: { assistantID
 
 async function hold(usageGroupID: string, tokens: number): Promise<string> {
   const turnID = randomUUID();
-  const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: Buffer.alloc(32, 6), endUserKey: Buffer.alloc(32), usageGroupHash: groupHash(usageGroupID) };
+  const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: Buffer.alloc(32, 6), endUserKey: Buffer.alloc(32), browserKeyDigest: null, holderHash: Buffer.alloc(32, 6), usageGroupHash: groupHash(usageGroupID) };
   await placeHold(database, scope, turnID, tokens, 600);
   return turnID;
 }
@@ -157,7 +157,7 @@ describe("the limits of usage groups", () => {
 
   it("store a hold with its usage group, and none without", async () => {
     const grouped = await hold("cabinet-a", 10);
-    const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: Buffer.alloc(32, 6), endUserKey: Buffer.alloc(32), usageGroupHash: null };
+    const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: Buffer.alloc(32, 6), endUserKey: Buffer.alloc(32), browserKeyDigest: null, holderHash: Buffer.alloc(32, 6), usageGroupHash: null };
     const ungrouped = randomUUID();
     await placeHold(database, scope, ungrouped, 10, 600);
     const { rows } = await database.query<{ turn_id: string; usage_group_hash: Buffer | null }>("SELECT turn_id, usage_group_hash FROM usage_holds WHERE turn_id = ANY($1::uuid[])", [[grouped, ungrouped]]);

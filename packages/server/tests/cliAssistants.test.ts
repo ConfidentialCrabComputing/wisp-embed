@@ -247,6 +247,16 @@ describe("embed-server Assistant commands", () => {
     expect(writes()[0]?.body).toEqual({ ...document, access: "endUser" });
   });
 
+  it("creates an Assistant with a backend and a Browser Key, without public access, and lists its mode", async () => {
+    const file = join(directory, "assistant.json");
+    writeFileSync(file, JSON.stringify({ ...document, access: "noBackend", publicAccess: true }));
+    answers["POST /v1/assistants"] = { status: 201, body: { ...stored, document: { ...document, access: "browserKey" } } };
+    const result = await run(["create-assistant", "--file", file, "--access", "browserKey"]);
+    expect(writes()[0]?.body).toEqual({ ...document, access: "browserKey" });
+    expect(result.stderr).toContain("(backend and Browser Key)");
+    expect((await run(["create-assistant", "--file", file, "--access", "browserkey"])).stderr).toContain("--access is endUser, browserKey or noBackend");
+  });
+
   it("sends public access as written when the document gives no mode, so the service refuses it instead of creating an Assistant with a backend", async () => {
     const file = join(directory, "assistant.json");
     writeFileSync(file, JSON.stringify({ ...document, publicAccess: true }));

@@ -64,6 +64,22 @@ function toDer(p1363) {
   return cat(Uint8Array.of(0x30, body.length), body);
 }
 
+async function holderVectors(organizationID, assistantID, pub) {
+  const rootKey = range(0x10, 32);
+  const endUserHash = range(0x80, 32);
+  const publicKey = b64u(pub);
+  const hkdfKey = await subtle.importKey("raw", rootKey, "HKDF", false, ["deriveBits"]);
+  const storageKey = new Uint8Array(await subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: utf8("wisp-embed/storage-keys/v1"), info: lengthPrefixed(utf8("wisp-embed/browser-key-digest/v1")) }, hkdfKey, 256));
+  const hmacKey = await subtle.importKey("raw", storageKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digestInput = lengthPrefixed(utf8(organizationID), utf8(assistantID), endUserHash, utf8(publicKey));
+  const browserKeyDigest = new Uint8Array(await subtle.sign("HMAC", hmacKey, digestInput));
+  const holderHash = new Uint8Array(await subtle.digest("SHA-256", cat(utf8("wisp-embed/conversation-holder/v1"), endUserHash, browserKeyDigest)));
+  const nodeStorageKey = Buffer.from(nodeCrypto.hkdfSync("sha256", rootKey, utf8("wisp-embed/storage-keys/v1"), lengthPrefixed(utf8("wisp-embed/browser-key-digest/v1")), 32));
+  assert.equal(hex(nodeCrypto.createHmac("sha256", nodeStorageKey).update(digestInput).digest()), hex(browserKeyDigest));
+  assert.equal(hex(nodeCrypto.createHash("sha256").update(cat(utf8("wisp-embed/conversation-holder/v1"), endUserHash, browserKeyDigest)).digest()), hex(holderHash));
+  return { rootKey: hex(rootKey), endUserHash: hex(endUserHash), organizationID, assistantID, publicKey, browserKeyDigest: hex(browserKeyDigest), holderHash: hex(holderHash), holderHashWithoutKey: hex(endUserHash) };
+}
+
 async function build(previous) {
   const scalar = range(0x41, 32);
   const { pub, jwk } = keyFromScalar(scalar);
@@ -103,6 +119,7 @@ async function build(previous) {
     publicKey: hex(pub),
     proofs,
     endUserID,
+    holder: await holderVectors(organizationID, assistantID, pub),
     rejected: [
       { note: "a request proof checked as a sessionToken proof", purpose: "sessionToken", channelID: hex(channelID), assistantID: assistantID, header },
       { note: "the proof checked on another channel", purpose: "request", channelID: hex(otherChannelID), assistantID: assistantID, header },

@@ -20,6 +20,7 @@ export interface TransportOptions {
   serviceURL: string;
   assistantID?: string;
   getSessionToken?: GetSessionToken;
+  browserKey?: true;
   browserKeyStore?: BrowserKeyStore;
   browserKeyScope?: string;
   onBrowserKeyStorageUnavailable?: () => void;
@@ -164,7 +165,10 @@ async function unauthorizedKind(response: Response): Promise<"tokenExpired" | "o
  * leaves, not even a renewal. The answer is the inner response, or why
  * there is none. With a Browser Key in place of getSessionToken, the token
  * is minted through the channel and every request proves the key for the
- * channel it goes on, so a new token does not need a new channel.
+ * channel it goes on, so a new token does not need a new channel. With
+ * getSessionToken and browserKey, the backend's token is used and every
+ * request also proves the stored Browser Key, which a browserKey Assistant
+ * needs to find the Conversations that key created.
  */
 export function createTransport(options: TransportOptions): Transport & { close: () => void } {
   const closing = new AbortController();
@@ -173,14 +177,26 @@ export function createTransport(options: TransportOptions): Transport & { close:
   if (options.browserKeyScope !== undefined && typeof options.browserKeyScope !== "string") {
     throw new TypeError("browserKeyScope must be a string");
   }
-  if (options.getSessionToken && options.browserKeyScope !== undefined) {
-    throw new TypeError("browserKeyScope selects a Browser Key, which a client with getSessionToken does not use");
+  if (options.browserKey !== undefined && options.browserKey !== true) {
+    throw new TypeError("browserKey is true or absent");
+  }
+  if (options.browserKey && !options.getSessionToken) {
+    throw new TypeError("browserKey adds a Browser Key to getSessionToken; a client without getSessionToken already uses one");
+  }
+  if (options.getSessionToken && !options.browserKey && options.browserKeyScope !== undefined) {
+    throw new TypeError("browserKeyScope selects a Browser Key, which a client with getSessionToken uses only with browserKey");
   }
   if (options.browserKeyScope === "" || loneSurrogate.test(options.browserKeyScope ?? "")) {
     throw new RangeError("browserKeyScope must be a non-empty, well-formed string");
   }
   if (options.getSessionToken) {
     keeper = createTokenKeeper(options.getSessionToken);
+    if (options.browserKey) {
+      if (options.assistantID === undefined) {
+        throw new TypeError("browserKey needs the assistantID");
+      }
+      bindRequest = createBrowserKeyAccess(options.serviceURL, options.assistantID, options.browserKeyStore, options.onBrowserKeyStorageUnavailable, options.browserKeyScope).bind("request");
+    }
   } else if (options.assistantID !== undefined) {
     const browserKey = createBrowserKeyAccess(options.serviceURL, options.assistantID, options.browserKeyStore, options.onBrowserKeyStorageUnavailable, options.browserKeyScope);
     keeper = createTokenKeeper(untilRetry(() => mintBrowserToken(channel, browserKey, cleanupClosing.signal)), "whenUsed");
@@ -189,7 +205,7 @@ export function createTransport(options: TransportOptions): Transport & { close:
     throw new TypeError("createTransport needs getSessionToken, or an assistantID for a Browser Key");
   }
   let generation = keeper.generation;
-  if (bindRequest) {
+  if (!options.getSessionToken) {
     generation = () => 0;
   }
   const statusFeed = createStatusFeed();

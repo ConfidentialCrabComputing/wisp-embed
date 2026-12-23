@@ -15,27 +15,27 @@ function associatedData(purpose: RecordPurpose, identity: (string | Buffer)[]): 
 }
 
 export function entryData(context: EntryContext): Buffer {
-  return associatedData("conversationEntry", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID, String(context.sequence)]);
+  return associatedData("conversationEntry", [context.organizationID, context.assistantID, context.holderHash, context.conversationID, String(context.sequence)]);
 }
 
 export function titleData(context: TitleContext): Buffer {
-  return associatedData("conversationTitle", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID]);
+  return associatedData("conversationTitle", [context.organizationID, context.assistantID, context.holderHash, context.conversationID]);
 }
 
 export function contextualUpdateData(context: EntryContext): Buffer {
-  return associatedData("contextualUpdate", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID, String(context.sequence)]);
+  return associatedData("contextualUpdate", [context.organizationID, context.assistantID, context.holderHash, context.conversationID, String(context.sequence)]);
 }
 
 export function imageData(context: ImageContext): Buffer {
-  return associatedData("conversationImage", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID, String(context.sequence), String(context.position)]);
+  return associatedData("conversationImage", [context.organizationID, context.assistantID, context.holderHash, context.conversationID, String(context.sequence), String(context.position)]);
 }
 
 export function conversationDocumentData(context: DocumentContext): Buffer {
-  return associatedData("conversationDocument", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID, context.documentID]);
+  return associatedData("conversationDocument", [context.organizationID, context.assistantID, context.holderHash, context.conversationID, context.documentID]);
 }
 
 export function historyStartData(context: TitleContext): Buffer {
-  return associatedData("historyStart", [context.organizationID, context.assistantID, context.endUserHash, context.conversationID]);
+  return associatedData("historyStart", [context.organizationID, context.assistantID, context.holderHash, context.conversationID]);
 }
 
 export function assistantDocumentData(organizationID: string, assistantID: string): Buffer {

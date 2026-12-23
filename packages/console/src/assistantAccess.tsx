@@ -10,6 +10,11 @@ const accessChoices: Choice<AccessMode>[] = [
     detail: "Your server mints each End User's Session Token with an API key. History follows the End User ID you give.",
   },
   {
+    key: "browserKey",
+    title: "Your backend, and one history per browser",
+    detail: "Your server mints Session Tokens as above. A Conversation opens only in the browser whose key created it, even with a new token for the same End User.",
+  },
+  {
     key: "noBackend",
     title: "No backend: a static site",
     detail: "The page proves a key it keeps in the browser. Anyone on an allowed origin can start Turns within the budgets.",
@@ -35,6 +40,33 @@ export function NoBackendNotes() {
         Allowed origins stop other sites&apos; pages in honest browsers, not
         scripts that call the service directly. Only the daily, monthly and
         concurrency budgets cap what the Assistant spends.
+      </li>
+    </ul>
+  );
+}
+
+export function BrowserKeyNotes() {
+  return (
+    <ul className="access-notes" aria-label="With a Browser Key">
+      <li>
+        Each browser profile keeps a key, and the Conversations it creates
+        open only there: a token your backend mints for the same End User in
+        another browser starts an empty history.
+      </li>
+      <li>
+        The page must create the client with getSessionToken and browserKey:
+        true. An older integration is refused with browserKeyRequired.
+      </li>
+      <li>
+        Usage, limits, metadata search and erasure still count by End User,
+        across all their browsers.
+      </li>
+      <li>
+        The key proves a browser, not a person: anyone who uses that browser
+        profile while signed in as the End User, and any script on the page,
+        reads its Conversations. Clearing the site&apos;s data starts an empty
+        history in that browser; the old one stays until Retention deletes it or
+        the backend erases it.
       </li>
     </ul>
   );
@@ -70,6 +102,7 @@ export function AccessField({
           {error}
         </p>
       )}
+      {access === "browserKey" && <BrowserKeyNotes />}
       {access === "noBackend" && <NoBackendNotes />}
       {!saved && access === "noBackend" && (
         <p className="helper-text">

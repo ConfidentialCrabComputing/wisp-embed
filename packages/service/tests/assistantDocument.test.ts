@@ -75,6 +75,12 @@ describe("the access mode", () => {
     expect(accessIssues({ ...storedDocumentSchema.parse({ ...testDocument(), model: "fake-model" }), publicAccess: true })).toHaveLength(1);
   });
 
+  it("gives an Assistant with a backend and a Browser Key the rules of a backend: Prompt Variables and no public access switch", () => {
+    expect(issuesOf(testDocument({ access: "browserKey" }))).toEqual([]);
+    expect(issuesOf(testDocument({ access: "browserKey", publicAccess: true }))).toEqual(["publicAccess: publicAccess is set only on an Assistant without a backend"]);
+    expect(storedDocumentSchema.parse({ ...testDocument({ access: "browserKey" }), model: "fake-model" }).access).toBe("browserKey");
+  });
+
   it("leaves the rules of a replacement to the route, which knows the stored mode", () => {
     expect(replaceSchema.safeParse(testDocument({ access: "noBackend" })).success).toBe(true);
     expect(replaceSchema.safeParse(testDocument({ access: "wallet" })).success).toBe(false);

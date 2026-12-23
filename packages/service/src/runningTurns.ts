@@ -55,11 +55,11 @@ interface Forbidden {
 export const disconnectGraceMs = 5_000;
 
 export function runningKey(scope: ConversationScope, conversationID: string): string {
-  return `${endUserKey(scope)}/${conversationID}`;
+  return `${endUserKey(scope)}/${scope.holderHash.toString("hex")}/${conversationID}`;
 }
 
 function endUserOfKey(key: string): string {
-  return key.slice(0, key.lastIndexOf("/"));
+  return key.slice(0, key.lastIndexOf("/", key.lastIndexOf("/") - 1));
 }
 
 function assistantKey(organizationID: string, assistantID: string): string {
@@ -72,7 +72,9 @@ function endUserKey(scope: ConversationScope): string {
 
 /*
  * Keeps, in this process's memory only, the one Turn running on each of an
- * End User's Conversations, keyed before any row exists, with a
+ * End User's Conversations, keyed before any row exists by the End User and
+ * the holder of the Conversation (the End User, with the Browser Key on a
+ * browserKey Assistant), with a
  * writer-preferring read/write lock per key: reads share it, while setting
  * or dropping a note and storing what a Turn writes take it alone, and a
  * waiting writer goes before readers that arrive after it. A key's lock and

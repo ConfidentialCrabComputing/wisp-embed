@@ -1,6 +1,6 @@
 # Browser Key proof, v1
 
-How a browser without an Organization backend proves its Browser Key to the Embed enclave. The decision is [ADR 0006](../adr/0006-browser-key-proof-bound-to-the-channel.md). The channel is [encrypted-channel.md](./encrypted-channel.md), whose notation this document uses.
+How a browser without an Organization backend proves its Browser Key to the Embed enclave, and how a browser of a `browserKey` Assistant proves it beside its backend's token. The decisions are [ADR 0006](../adr/0006-browser-key-proof-bound-to-the-channel.md) and [ADR 0007](../adr/0007-history-bound-to-the-backend-end-user-and-the-browser-key.md). The channel is [encrypted-channel.md](./encrypted-channel.md), whose notation this document uses.
 
 Test vectors: [`browser-key-vectors.json`](./browser-key-vectors.json), checked by [`browser-key-vectors.mjs`](./browser-key-vectors.mjs) (`node docs/spec/browser-key-vectors.mjs`) and regenerated with `--write`. WebCrypto computes every value and node:crypto checks it. ECDSA signatures are randomized, so the vectors give signatures that MUST verify, not signatures an implementation must reproduce.
 
@@ -70,3 +70,27 @@ The proof is checked before the Assistant is read. Otherwise 401 `unauthenticate
 While `publicAccess` is off, the routes that start new work refuse the token with 403 `publicAccessOff`: a Turn (tool results included), a Contextual Update, a document upload, a dictation and the start of a realtime dictation. The routes that start no paid work still admit it: the Conversation list, a Conversation read and its images, a Conversation delete, a document delete, the cancel of a running Turn, the capabilities and the end of a realtime dictation. A suspended Assistant mints no token (section 3), so these routes work only until the token the client already holds expires, at most 15 minutes after the suspension.
 
 The client signs once per channel and purpose, and binds each send to its channel: a request resent on a new channel (section 8.2 of the channel) carries a proof for that channel. Receiving a token does not open a new channel.
+
+## 6. A backend's token on a `browserKey` Assistant
+
+The backend's Session Token route mints for a `browserKey` Assistant as for an `endUser` one, with the same request and answer. Its sealed claims add `keyBound: true`, which the backend never sees. The client is created with `getSessionToken` and `browserKey: true`: it keeps its key as in section 1, never mints through section 3, and sends the proof of section 2, purpose `request`, on every request.
+
+A request with a `keyBound` token is admitted only when:
+
+- the Assistant of the path is in `browserKey` mode, and
+- its `x-wisp-browser-key` proof, purpose `request`, verifies for the channel the frame came on and the Assistant of the path. Any key is accepted: the key selects the history, it does not authenticate the End User.
+
+The proof is checked before the Assistant is read. A request without the header gets 401 with the body `{"error":"browserKeyRequired","message":…}`, the message telling an integration to create its client with `getSessionToken` and `browserKey: true`. A header that does not verify gets 401 `unauthenticated`. A `browserKey` Assistant refuses a token without `keyBound` with 401 `unauthenticated` too, and the public mint route refuses to mint for it. The realtime dictation routes, which run without the database, check the same proof.
+
+The enclave keeps the history of the End User and the key apart from every other key's:
+
+```
+storageKey(label)  = HKDF-SHA256(rootKey, salt = utf8("wisp-embed/storage-keys/v1"), info = lengthPrefixed(utf8(label)), 32)
+browserKeyDigest   = HMAC-SHA256(storageKey("wisp-embed/browser-key-digest/v1"), lengthPrefixed(utf8(organizationID), utf8(assistantID), endUserHash, utf8(b64u(publicKey))))
+holderHash         = SHA-256(utf8("wisp-embed/conversation-holder/v1") ‖ endUserHash ‖ browserKeyDigest)
+```
+
+`endUserHash` is the keyed hash of the End User ID that every mode stores. A Conversation stores `browser_key_digest`, and PostgreSQL derives `holder_hash` from it with the same bytes. A Conversation with no digest, of an `endUser` or `noBackend` Assistant, has `holderHash = endUserHash`. Every read and write of a Conversation, its entries, Contextual Updates, images, documents, Client Tool rounds, running Turn and realtime dictation is scoped by `holderHash`. A Conversation of another key answers as absent, 404 `conversationNotFound`, and so does a Conversation ID that another key of the same End User already holds. The associated data of every sealed record of a Conversation names `holderHash` where it named `endUserHash`, so a record moved to another key's Conversation fails its check, and a record without a key keeps its bytes.
+
+Usage, the daily and concurrency limits, the unsent documents and the dictation place still count by `endUserHash`, across keys. The backend's metadata search and erasure routes and Retention act on every key of the End User.
+

@@ -11,12 +11,12 @@ const shortenedBlocks = [
   ["agent-guide", "cb482be76ed6131c"],
   ["api", "d1daf5fb6058fd7e"],
   ["assistants", "276ae72b7e76b098"],
-  ["client-tools", "e246eb258da28237"],
+  ["client-tools", "2c48142dd186e929"],
   ["dictation", "8dcf58494f066eb9"],
   ["key-recovery", "acb1219e9249dcea"],
   ["quick-start", "a79b7c0f163db348"],
+  ["quick-start", "2c48142dd186e929"],
   ["quick-start", "da2bb3694b6f29fd"],
-  ["quick-start", "e246eb258da28237"],
   ["session-tokens", "0370fd71bed67adf"],
 ];
 const fence = /^( *)(`{3,}|~{3,})(ts|tsx|typescript)\b[^\n]*\n([\s\S]*?)^\1\2$/gim;

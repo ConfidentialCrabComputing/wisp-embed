@@ -170,7 +170,9 @@ Then handle it inside the provider:
 ```tsx
 useConversationClientTool("createTask", async (args, { signal }) => {
   const task = taskDraftOf(args);
-  if (!(await props.confirmTask(task, signal))) {
+  const accepted = await props.confirmTask(task, signal);
+  signal.throwIfAborted();
+  if (!accepted) {
     throw new ToolDeclined();
   }
   return props.createTask(task, signal);
@@ -178,7 +180,7 @@ useConversationClientTool("createTask", async (args, { signal }) => {
 ```
 
 - `useConversationClientTool` comes from `@usewisp/embed-react/useConversationClientTool`, and `ToolDeclined` from `@usewisp/embed-sdk/toolRound`.
-- `confirmTask` is your own confirmation card. It shows the real `projectID` and `title` of the call.
+- `confirmTask` is your own confirmation card. It shows the real `projectID` and `title` of the call, and closes when `signal` aborts. The helper `confirmWithSignal` in [Confirm with the call's signal](client-tools.md#confirm-with-the-calls-signal) does this for your own card.
 - `createTask` calls your own API as the signed-in user, so your usual permission checks apply.
 
 Ask the assistant to create a task, and your card appears. [Client Tools](client-tools.md) explains the rules.

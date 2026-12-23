@@ -158,23 +158,23 @@ The client asks for its first Session Token when it sends its first request to t
 | `useConversationStatus()`, `useConversationControls()`, `useConversationClientTool()` or `useDictation()`, when it mounts | No |
 | `useConversation()`, when it mounts | Yes. It reads the Assistant's `capabilities` at once |
 | `start()` of `useDictation()` | Yes. It reads the `capabilities` first |
-| `stop()` of `useDictation()` | Yes. It sends the recording |
+| `stop()` of `useDictation()` | Yes, while a recording runs: it sends the recording |
 | `cancel()` of `useDictation()` | Only for a realtime dictation that has started. Otherwise it sends nothing |
 | An action that sends a request: `sendUserMessage()`, `startSession({ conversationID })`, `listConversations()`, `readImage()`, `prepareDocument()`, `removeDocument()`, `stop()` while a Conversation is open | Yes. `stop()` reads the Conversation to find a reply that runs elsewhere |
 | `resumeLatestConversation()` | Yes, when it lists the Conversations. No when a Conversation is already open, or when this client already found the list empty |
 | `sendContextualUpdate()` before the service holds the new Conversation | No. The text waits for the first message that the service stores |
-| `deleteConversation()` of the open new Conversation, before any send or prepared document | No |
+| `deleteConversation()` of the open new Conversation, before its first send | No |
 | `startSession()` without a `conversationID`, `startSideConversation()`, `endSession()`, `getID()` | No. They send nothing. With `cancelRunning: true` while a reply runs, `startSession()` and `endSession()` send a stop request. A side Conversation asks for a token with its first request |
 
 After its first token, a client with `getSessionToken` gets a new token two minutes before each token expires, for as long as the provider stays mounted. It calls your function each time, even when the End User does nothing. If that call fails, the next request tries again. A client without `getSessionToken`, which uses only a Browser Key, asks for a new token only when a request needs one.
 
-No provider prop asks for a token by itself. A prop change that replaces the client, as in [What a prop change does](#what-a-prop-change-does), sends with the new client what the old one had loaded: the `capabilities` while `useConversation()` is mounted, and the open Conversation once it is stored. A new `getSessionToken` function or new callbacks send nothing.
+No provider prop asks for a token by itself. A prop change that replaces the client, as in [What a prop change does](#what-a-prop-change-does), sends with the new client what the old one had loaded: the `capabilities` while `useConversation()` is mounted, and the open Conversation once its first message is sent. A new `getSessionToken` function or new callbacks send nothing.
 
-So a `useConversation()` panel in a header that every page renders asks for a Session Token on each page view, even when the End User never opens it. Mount the provider on the first open instead.
+So a `useConversation()` panel in a header asks for a Session Token on each page load, or each time the header mounts again, and then renews it by timer, even when the End User never opens it. Mount the provider on the first open instead.
 
 ### Mount the provider on first open
 
-Render the button outside the provider. Mount the provider when the End User first opens the assistant, then keep it mounted and only hide it. The `key` starts the launcher closed again for the next signed-in user:
+Render the button outside the provider. Mount the provider when the End User first opens the assistant, then keep it mounted and only hide it. The `key` starts the launcher closed again for the next signed-in End User:
 
 ```tsx
 export function HeaderAssistant(props: { endUserID: string; assistantID: string }) {

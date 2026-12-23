@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HeaderAssistant } from "../examples/guidePanels.js";
 
@@ -7,21 +7,24 @@ afterEach(() => {
 });
 
 describe("the HeaderAssistant example", () => {
-  it("mounts the provider on the first open, keeps it mounted while hidden, and starts closed again for the next End User", () => {
+  it("mounts the provider on the first open, keeps it mounted while hidden, and starts closed again for the next End User", async () => {
     const fetchCalls = vi.fn(() => new Promise<Response>(() => undefined));
     vi.stubGlobal("fetch", fetchCalls);
     const { container, rerender } = render(<HeaderAssistant endUserID="ada" assistantID="a" />);
     const button = () => screen.getByRole("button", { name: "Ask the assistant" });
-    expect(container.querySelector("textarea")).toBeNull();
+    const textarea = () => container.querySelector("textarea");
+    expect(textarea()).toBeNull();
+    expect(fetchCalls).not.toHaveBeenCalled();
     act(() => {
       button().click();
     });
-    expect(container.querySelector("div:not([hidden]) textarea")).not.toBeNull();
+    expect(textarea()?.closest("[hidden]")).toBeNull();
+    await waitFor(() => expect(fetchCalls).toHaveBeenCalledWith("/api/wisp/session-token", expect.anything()));
     act(() => {
       button().click();
     });
-    expect(container.querySelector("div[hidden] textarea")).not.toBeNull();
+    expect(textarea()?.closest("[hidden]")).not.toBeNull();
     rerender(<HeaderAssistant endUserID="grace" assistantID="a" />);
-    expect(container.querySelector("textarea")).toBeNull();
+    expect(textarea()).toBeNull();
   });
 });

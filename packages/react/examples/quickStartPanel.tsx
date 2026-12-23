@@ -40,7 +40,7 @@ function taskDraftOf(args: Record<string, unknown>): TaskDraft {
 
 export function HelpPanel(props: PanelProps) {
   return (
-    <ConversationProvider key={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+    <ConversationProvider endUserKey={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
       <Chat confirmTask={props.confirmTask} createTask={props.createTask} />
     </ConversationProvider>
   );

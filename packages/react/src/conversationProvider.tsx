@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { defaultKeyStore } from "@usewisp/embed-sdk/browserKeyStore";
 import type { BrowserKeyStore } from "@usewisp/embed-sdk/browserKeyStore";
+import { SessionTokenSourceError } from "@usewisp/embed-sdk/client";
 import type { ClientOptions } from "@usewisp/embed-sdk/client";
 import { createConversationController } from "./conversationController.js";
 import type { ConversationCallbacks } from "./conversationTypes.js";
@@ -10,6 +11,7 @@ import { ConversationContext } from "./conversationContext.js";
 export interface ConversationProviderProps extends ConversationCallbacks {
   serviceURL: string;
   assistantID: string;
+  endUserKey?: string;
   getSessionToken?: GetSessionToken;
   browserKey?: true;
   browserKeyScope?: string;
@@ -22,12 +24,21 @@ export interface ConversationProviderProps extends ConversationCallbacks {
 
 type GetSessionToken = NonNullable<ClientOptions["getSessionToken"]>;
 
-function tokenSource(tokens: RefObject<GetSessionToken | undefined>): GetSessionToken | undefined {
+function tokenSource(tokens: RefObject<GetSessionToken | undefined>, failed: (error: SessionTokenSourceError) => void): GetSessionToken | undefined {
   const first = tokens.current;
   if (!first) {
     return undefined;
   }
-  return () => (tokens.current ?? first)();
+  return async () => {
+    try {
+      return await (tokens.current ?? first)();
+    } catch (error) {
+      if (error instanceof SessionTokenSourceError) {
+        failed(error);
+      }
+      throw error;
+    }
+  };
 }
 
 const storeNames = new WeakMap<BrowserKeyStore, number>();
@@ -60,14 +71,15 @@ function originOf(serviceURL: string): string {
 
 function endUserOf(props: ConversationProviderProps): string {
   const store = usedStore(props);
+  const endUserKey = props.endUserKey ?? null;
   if (!store) {
-    return "sessionToken";
+    return JSON.stringify(["sessionToken", endUserKey]);
   }
   let mode = "browserKey";
   if (props.getSessionToken) {
     mode = "sessionTokenAndBrowserKey";
   }
-  return JSON.stringify([mode, originOf(props.serviceURL), props.assistantID.toLowerCase(), props.browserKeyScope ?? null, storeName(store)]);
+  return JSON.stringify([mode, originOf(props.serviceURL), props.assistantID.toLowerCase(), props.browserKeyScope ?? null, storeName(store), endUserKey]);
 }
 
 /*
@@ -99,7 +111,11 @@ function EndUserProvider(props: ConversationProviderProps) {
       browserKeyScope,
       browserKey,
       browserKeyStore,
-      getSessionToken: tokenSource(tokens),
+      getSessionToken: tokenSource(tokens, (error) => {
+        if (live) {
+          controller.tokenSourceFailed(error);
+        }
+      }),
       onBrowserKeyStorageUnavailable: () => {
         if (live) {
           storageAlert.current?.();
@@ -118,11 +134,15 @@ function EndUserProvider(props: ConversationProviderProps) {
  * The provider of one End User at a time. Without getSessionToken the client
  * uses the Browser Key of browserKeyScope in browserKeyStore, for the service
  * and the Assistant; with getSessionToken and browserKey, the Browser Key of
- * browserKeyStore proves itself beside the backend's token. Another scope,
+ * browserKeyStore proves itself beside the backend's token. Another
+ * endUserKey, another scope,
  * store, service or Assistant with a Browser Key, or adding or removing
  * getSessionToken or browserKey, is another End User: the provider and its children mount again, with a new controller
  * whose view starts empty, and the previous one's client, open Conversation,
- * dictation and Client Tools end with it.
+ * dictation and Client Tools end with it. When getSessionToken throws a
+ * SessionTokenSourceError, the open Conversation ends, the view empties and
+ * the status is error with the error's kind as its message, until an
+ * operation succeeds.
  */
 export function ConversationProvider(props: ConversationProviderProps) {
   return <EndUserProvider key={endUserOf(props)} {...props} />;

@@ -4,7 +4,7 @@ import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
 import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
 import { maxMessageBytes } from "@usewisp/embed-protocol/turn";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
-import { createAssistantClient } from "@usewisp/embed-sdk/client";
+import { createAssistantClient, SessionTokenSourceError } from "@usewisp/embed-sdk/client";
 import type { AssistantClient } from "@usewisp/embed-sdk/client";
 import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
 import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
@@ -35,7 +35,7 @@ export async function getSessionToken(): Promise<SessionToken> {
 
 export function AssistantPanel(props: { endUserID: string; assistantID: string }) {
   return (
-    <ConversationProvider key={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+    <ConversationProvider endUserKey={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
       <Chat />
     </ConversationProvider>
   );
@@ -294,7 +294,7 @@ export function SignedInPanel({ auth, assistantID }: { auth: Auth; assistantID: 
     return <p>Loading the assistant…</p>;
   }
   return (
-    <ConversationProvider key={auth.endUserID} serviceURL={serviceURL} assistantID={assistantID} getSessionToken={auth.fetchToken}>
+    <ConversationProvider endUserKey={auth.endUserID} serviceURL={serviceURL} assistantID={assistantID} getSessionToken={auth.fetchToken}>
       <Chat />
     </ConversationProvider>
   );
@@ -521,5 +521,34 @@ export function DictationComposer(props: { language: string; send: (text: string
         Send
       </button>
     </form>
+  );
+}
+
+export function sessionTokenSourceFor(endUserID: string): () => Promise<SessionToken> {
+  return async () => {
+    const response = await fetch("/api/wisp/session-token", { method: "POST", credentials: "same-origin", headers: { "x-expected-end-user-id": endUserID } });
+    if (response.status === 401) {
+      throw new SessionTokenSourceError("signedOut");
+    }
+    if (response.status === 409) {
+      throw new SessionTokenSourceError("endUserChanged");
+    }
+    if (!response.ok) {
+      throw new Error(`Session Token request failed with HTTP ${response.status}`);
+    }
+    return sessionTokenSchema.parse(await response.json());
+  };
+}
+
+export function FollowedPanel(props: { endUserID: string; assistantID: string; onSessionChanged: () => void }) {
+  const followSession = (_message: string, context?: unknown) => {
+    if (context instanceof SessionTokenSourceError) {
+      props.onSessionChanged();
+    }
+  };
+  return (
+    <ConversationProvider endUserKey={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={sessionTokenSourceFor(props.endUserID)} onError={followSession}>
+      <Chat />
+    </ConversationProvider>
   );
 }

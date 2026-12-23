@@ -39,6 +39,10 @@ describe("failureSentence", () => {
     expect([failureSentence("imageNotFound"), failureSentence("unsupportedMediaType")]).toEqual(["This image is no longer available.", "This file type is not accepted."]);
   });
 
+  it("has its own sentence for each kind of SessionTokenSourceError", () => {
+    expect([failureSentence("signedOut"), failureSentence("endUserChanged")]).toEqual(["You are signed out. Sign in again to use the assistant.", "You signed in with another account. Reload the page to continue."]);
+  });
+
   it("lets an override win over the default sentence, and keeps the defaults for the other codes", () => {
     const overrides = { modelFailed: "Le modèle s'est arrêté. Réessaie." };
     expect(failureSentence("modelFailed", overrides)).toBe("Le modèle s'est arrêté. Réessaie.");

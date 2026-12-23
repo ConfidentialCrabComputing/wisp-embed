@@ -223,7 +223,6 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
           return aborted;
         }
         request = cancelledRound(ended.turnID, ended.calls.map((call) => ({ callID: call.callID, outcome: stoppedCallOutcome(call) })));
-        chain.cancelledRound = true;
         continue;
       }
       if (ended.recovered) {
@@ -240,7 +239,6 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
           return handOver(target, request, onStored);
         }
         request = cancelledRound(ended.turnID, results);
-        chain.cancelledRound = true;
       }
     }
   } finally {
@@ -414,7 +412,7 @@ export function createConversationHandle(context: ConversationContext, conversat
     if (outcome.status !== "failed" || !chain.stopped || transport.closing.aborted || signal?.aborted) {
       return outcome;
     }
-    if (outcome.reason === "aborted" || outcome.reason === "cancelled" || chain.cancelledRound || (await chain.confirmed) === "cancelled") {
+    if (outcome.reason === "aborted" || outcome.reason === "cancelled" || (await chain.confirmed) === "cancelled") {
       return { ...outcome, endedBy: "endUser" };
     }
     return outcome;

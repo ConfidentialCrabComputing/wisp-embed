@@ -323,8 +323,6 @@ async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOp
   return { outcome, closed, record };
 }
 
-const stopCancels: readonly string[] = ["cancelled", "notRunning"];
-
 function isLocal(reason: StreamFailureReason | LocalFailureReason): reason is LocalFailureReason {
   return !(streamFailureReasons as readonly string[]).includes(reason);
 }
@@ -413,12 +411,12 @@ export function createConversationHandle(context: ConversationContext, conversat
     return chain.outcome;
   };
   const endedByStop = async (chain: Chain, signal: AbortSignal | undefined, outcome: TurnOutcome): Promise<TurnOutcome> => {
-    if (outcome.status !== "failed" || !chain.stopped) {
+    if (outcome.status !== "failed" || !chain.stopped || transport.closing.aborted || signal?.aborted) {
       return outcome;
     }
-    const stopAborted = outcome.reason === "aborted" && !transport.closing.aborted && !signal?.aborted;
-    const stopCancelled = outcome.reason === "cancelled" && (chain.cancelledRound || stopCancels.includes((await chain.confirmed) ?? ""));
-    if (stopAborted || stopCancelled) {
+    const confirmed = await chain.confirmed;
+    const cancelledByStop = confirmed !== undefined && (confirmed !== "finished" || outcome.reason === "cancelled");
+    if (outcome.reason === "aborted" || chain.cancelledRound || cancelledByStop) {
       return { ...outcome, endedBy: "endUser" };
     }
     return outcome;

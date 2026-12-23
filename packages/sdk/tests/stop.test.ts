@@ -99,7 +99,24 @@ describe("stopping a reply", () => {
     expect(await sent).toEqual({ status: "failed", reason: "cancelled", endedBy: "endUser" });
   });
 
-  it("leaves a cancel to the service when the Stop of this page could not cancel the Turn", async () => {
+  it("leaves a cancel to the service when the cancel of this page's Stop failed", async () => {
+    const released = gate();
+    const { conversation } = scripted([
+      () => heldStream([started("t1"), { kind: "text.delta", text: "Half" }], released.opened, [cancelledFailure]),
+      async () => {
+        released.open();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return new Response(JSON.stringify({ error: "settlementFailed" }), { status: 500, headers: { "content-type": "application/json" } });
+      },
+    ]);
+    const reached = gate();
+    const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && void reached.open() });
+    await reached.opened;
+    await conversation.stop();
+    expect(await sent).toMatchObject({ status: "failed", reason: "cancelled", endedBy: "service" });
+  });
+
+  it("gives the End User a failure that ends a Turn whose cancel the service confirmed", async () => {
     const released = gate();
     const { conversation } = scripted([
       () => heldStream([started("t1"), { kind: "text.delta", text: "Half" }], released.opened, [cancelledFailure]),
@@ -111,8 +128,8 @@ describe("stopping a reply", () => {
     const reached = gate();
     const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && void reached.open() });
     await reached.opened;
-    await conversation.stop();
-    expect(await sent).toMatchObject({ status: "failed", reason: "cancelled", endedBy: "service" });
+    expect(await conversation.stop()).toBe("cancelled");
+    expect(await sent).toMatchObject({ status: "failed", reason: "cancelled", endedBy: "endUser" });
   });
 
   it("does not close a stale round nor send the message again once stopped", async () => {
@@ -420,7 +437,7 @@ describe("stopping a reply", () => {
     const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "turn.started" && void reached.open() });
     await reached.opened;
     expect(await conversation.stop()).toBe("cancelled");
-    expect((await sent).status).toBe("failed");
+    expect(await sent).toMatchObject({ status: "failed", endedBy: "endUser" });
   });
   it("stops waiting for a stream that does not end 5 s after the service confirmed the cancel", async () => {
     const answer = (body: string) => {

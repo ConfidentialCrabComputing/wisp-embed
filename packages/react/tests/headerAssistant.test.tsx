@@ -1,8 +1,9 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HeaderAssistant } from "../examples/guidePanels.js";
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
 });
 

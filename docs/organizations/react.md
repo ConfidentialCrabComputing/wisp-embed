@@ -168,7 +168,7 @@ The client asks for its first Session Token when it sends its first request to t
 
 After its first token, a client with `getSessionToken` gets a new token two minutes before each token expires, for as long as that client lives. It calls your function each time, even when the End User does nothing. If that call fails, the next request tries again. A client without `getSessionToken`, which uses only a Browser Key, asks for a new token only when a request needs one.
 
-No provider prop asks for a token by itself. A prop change that replaces the client, as in [What a prop change does](#what-a-prop-change-does), sends with the new client what the old one had loaded: the `capabilities` once `useConversation()` has mounted under this provider, and the open Conversation once its first message is sent. A new `getSessionToken` function or new callbacks send nothing.
+No provider prop asks for a token by itself. A prop change that replaces the client, as in [What a prop change does](#what-a-prop-change-does), reads again with the new client what the old one had loaded: the `capabilities` once `useConversation()` has mounted under this provider, a reopened Conversation at once, and a new one after its first send. A prop change that gives another history mounts the children again, so a `useConversation()` among them reads the `capabilities` with the new client. A new `getSessionToken` function or new callbacks send nothing.
 
 So a `useConversation()` panel in a header asks for a Session Token on each page load, or each time the header mounts again, and then renews it by timer, even when the End User never opens it. Mount the provider on the first open instead.
 
@@ -205,7 +205,7 @@ function AssistantLauncher(props: { assistantID: string }) {
 }
 ```
 
-The cost is on the first open: the panel shows at once, but the first state or action that needs the service, such as the `capabilities` or a stored Conversation, waits for the Session Token and the check of the service. A hidden provider keeps its connection, its open Conversation and a reply that streams. Unmounting it would stop that reply. Hiding does not stop a dictation: call `cancel()` of `useDictation()` when you hide a panel that dictates.
+The cost is on the first open: the panel shows at once, but the first state or action that needs the service, such as the `capabilities` or a stored Conversation, waits for the Session Token and the check of the service. A hidden provider keeps its connection, its open Conversation and a reply that streams. Unmounting it would stop that reply. After the first open, a hidden provider with `getSessionToken` keeps renewing its token by timer until it unmounts. Hiding does not stop a dictation: call `cancel()` of `useDictation()` when you hide a panel that dictates.
 
 A button that only needs the status or the actions, without `useConversation()`, can stay inside a provider that every page mounts: it asks for no token until the End User acts.
 

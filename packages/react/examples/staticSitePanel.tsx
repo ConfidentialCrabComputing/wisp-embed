@@ -86,7 +86,12 @@ function ConversationPanel() {
     setDraft("");
     setNotice(undefined);
     try {
-      const resumed = await resumeLatestConversation().catch(() => "failed");
+      const resumed = await resumeLatestConversation().catch((error: unknown) => {
+        if (error instanceof RequestFailed && error.reason === "aborted") {
+          throw error;
+        }
+        return "failed";
+      });
       if (resumed !== "resumed" && !getID()) {
         startSession();
       }

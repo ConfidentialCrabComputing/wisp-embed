@@ -99,7 +99,7 @@ describe("stopping a reply", () => {
     expect(await sent).toEqual({ status: "failed", reason: "cancelled", endedBy: "endUser" });
   });
 
-  it("leaves a cancel to the service when the cancel of this page's Stop failed", async () => {
+  it("gives the End User a cancel that ends a Turn this page stopped, even when the answer to its cancel failed", async () => {
     const released = gate();
     const { conversation } = scripted([
       () => heldStream([started("t1"), { kind: "text.delta", text: "Half" }], released.opened, [cancelledFailure]),
@@ -113,7 +113,25 @@ describe("stopping a reply", () => {
     const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && void reached.open() });
     await reached.opened;
     await conversation.stop();
-    expect(await sent).toMatchObject({ status: "failed", reason: "cancelled", endedBy: "service" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "cancelled", endedBy: "endUser" });
+  });
+
+  it("keeps the service's refusal of a Turn this page stopped while the service had not taken it", async () => {
+    const refusedTurn = gate();
+    const answer = async (body: string) => {
+      if (!body.includes("\"message\"")) {
+        refusedTurn.open();
+        return json({ state: "notRunning" });
+      }
+      await refusedTurn.opened;
+      return new Response(JSON.stringify({ error: "turnExceedsAssistantBudget" }), { status: 409, headers: { "content-type": "application/json" } });
+    };
+    const { conversation } = scripted([answer, answer]);
+    const sending = gate();
+    const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "turn.sending" && void sending.open() });
+    await sending.opened;
+    await conversation.stop();
+    expect(await sent).toMatchObject({ status: "failed", reason: "refused", endedBy: "service", code: "turnExceedsAssistantBudget" });
   });
 
   it("gives the End User a failure that ends a Turn whose cancel the service confirmed", async () => {

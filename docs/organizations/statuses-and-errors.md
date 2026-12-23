@@ -66,7 +66,7 @@ Every failed outcome has `endedBy`. The SDK sets it where it builds the outcome.
 | `endedBy` | Who ended the Turn | `reason` |
 |---|---|---|
 | `client` | Your page, or its client | `aborted`, and `unauthenticated` without `httpStatus`: the client got no usable Session Token from `getSessionToken`, or could not sign the mint of its Browser Key |
-| `endUser` | A Stop in this page: the End User's Stop, or a call of `stop()` by your page | Any reason, when `stop()` answers `cancelled` for the Turn, and `aborted` when it answers `local`. Most often `cancelled` |
+| `endUser` | A Stop in this page: the End User's Stop, or a call of `stop()` by your page | `cancelled` and `aborted` after the Stop, and any other reason when the service confirmed that it cancelled the Turn |
 | `service` | The service: a failure of the model or of the Knowledge Base, a refusal, a cancel that this page did not ask for, or a Turn that stored nothing | `modelUnavailable`, `modelMismatch`, `modelFailed`, `turnExpired`, `contextTooLong`, `knowledgeBaseUnavailable`, `conversationDeleted`, `refused`, `unauthenticated` with `httpStatus` 401, `cancelled` without a Stop in this page (a Stop in another tab, or `cancelOnDisconnect`), `interrupted`, `protocolError` |
 | `transport` | The connection between the page and the service | `channelFailed`, `busy`, `responseLost`, `streamBroken`, `requestRejected`, `tooLarge`, `attestationFailed` |
 

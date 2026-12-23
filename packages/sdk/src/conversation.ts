@@ -414,9 +414,7 @@ export function createConversationHandle(context: ConversationContext, conversat
     if (outcome.status !== "failed" || !chain.stopped || transport.closing.aborted || signal?.aborted) {
       return outcome;
     }
-    const confirmed = await chain.confirmed;
-    const cancelledByStop = confirmed !== undefined && (confirmed !== "finished" || outcome.reason === "cancelled");
-    if (outcome.reason === "aborted" || chain.cancelledRound || cancelledByStop) {
+    if (outcome.reason === "aborted" || outcome.reason === "cancelled" || chain.cancelledRound || (await chain.confirmed) === "cancelled") {
       return { ...outcome, endedBy: "endUser" };
     }
     return outcome;

@@ -150,7 +150,7 @@ An inline `fetch` arrow is a new function at each render, so it replaces the cli
 
 ### When the client asks for a Session Token
 
-The client asks for its first Session Token when it sends its first request to the service. With `getSessionToken`, it calls your function, also in `browserKey` mode. Without `getSessionToken`, it asks the public route of the service with its Browser Key. That first request also checks the service, so it takes longer than the next ones.
+The client asks for its first Session Token when it sends its first request to the service. With `getSessionToken`, it calls your function, also in `browserKey` mode. Without `getSessionToken`, it asks the public route of the service with its Browser Key. That first request waits for the token, then opens the channel and checks the service, so it takes longer than the next ones.
 
 | Mounted or called | Asks for a Session Token |
 |---|---|
@@ -166,11 +166,11 @@ The client asks for its first Session Token when it sends its first request to t
 | `deleteConversation()` of the open new Conversation, before its first send | No |
 | `startSession()` without a `conversationID`, `startSideConversation()`, `endSession()`, `getID()` | No. They send nothing. With `cancelRunning: true` while a reply runs or a reopened Conversation loads, `startSession()` and `endSession()` send a stop request. A side Conversation uses the token of the provider's client |
 
-After its first token, a client with `getSessionToken` gets a new token two minutes before each token expires, for as long as that client lives. It calls your function each time, even when the End User does nothing. If that call fails, the next request tries again. A client without `getSessionToken`, which uses only a Browser Key, asks for a new token only when a request needs one.
+After its first token, a client with `getSessionToken` gets a new token two minutes before each token expires, for as long as that client lives and each renewal succeeds. It calls your function each time, even when the End User does nothing. If that call fails, the timer stops, and the next request tries again. A client without `getSessionToken`, which uses only a Browser Key, asks for a new token only when a request needs one.
 
 No provider prop asks for a token by itself. A prop change that replaces the client, as in [What a prop change does](#what-a-prop-change-does), reads again with the new client what the old one had loaded: the `capabilities` once `useConversation()` has mounted under this provider, a reopened Conversation at once, and a new one after its first send. A prop change that gives another history mounts the children again, so a `useConversation()` among them reads the `capabilities` with the new client. A new `getSessionToken` function or new callbacks send nothing.
 
-So a `useConversation()` panel in a header asks for a Session Token on each page load, or each time the header mounts again, and then renews it by timer, even when the End User never opens it. Mount the provider on the first open instead.
+So a `useConversation()` panel in a header asks for a Session Token on each page load, or each time the header mounts again, and with `getSessionToken` renews it by timer, even when the End User never opens it. Mount the provider on the first open instead.
 
 ### Mount the provider on first open
 
@@ -182,6 +182,7 @@ export function HeaderAssistant(props: { endUserID: string; assistantID: string 
 }
 
 function AssistantLauncher(props: { assistantID: string }) {
+  const panelID = useId();
   const [opened, setOpened] = useState(false);
   const [shown, setShown] = useState(false);
   const toggle = () => {
@@ -190,11 +191,11 @@ function AssistantLauncher(props: { assistantID: string }) {
   };
   return (
     <>
-      <button type="button" aria-expanded={shown} onClick={toggle}>
+      <button type="button" aria-expanded={shown} aria-controls={panelID} onClick={toggle}>
         Ask the assistant
       </button>
       {opened && (
-        <div hidden={!shown}>
+        <div id={panelID} hidden={!shown}>
           <ConversationProvider serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
             <Chat />
           </ConversationProvider>

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
 import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
@@ -302,6 +302,7 @@ export function HeaderAssistant(props: { endUserID: string; assistantID: string 
 }
 
 function AssistantLauncher(props: { assistantID: string }) {
+  const panelID = useId();
   const [opened, setOpened] = useState(false);
   const [shown, setShown] = useState(false);
   const toggle = () => {
@@ -310,11 +311,11 @@ function AssistantLauncher(props: { assistantID: string }) {
   };
   return (
     <>
-      <button type="button" aria-expanded={shown} onClick={toggle}>
+      <button type="button" aria-expanded={shown} aria-controls={panelID} onClick={toggle}>
         Ask the assistant
       </button>
       {opened && (
-        <div hidden={!shown}>
+        <div id={panelID} hidden={!shown}>
           <ConversationProvider serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
             <Chat />
           </ConversationProvider>

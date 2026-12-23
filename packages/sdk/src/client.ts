@@ -20,6 +20,27 @@ export interface ClientOptions extends TransportOptions {
   assistantID: string;
 }
 
+export type SessionTokenSourceKind = "signedOut" | "endUserChanged";
+
+const sessionTokenSourceKinds: readonly string[] = ["signedOut", "endUserChanged"];
+
+export class SessionTokenSourceError extends Error {
+  readonly kind: SessionTokenSourceKind;
+
+  constructor(kind: SessionTokenSourceKind, options?: ErrorOptions) {
+    if (!sessionTokenSourceKinds.includes(kind)) {
+      throw new RangeError("The kind of a SessionTokenSourceError is signedOut or endUserChanged");
+    }
+    super(`The Session Token source answered ${kind}`, options);
+    this.name = "SessionTokenSourceError";
+    this.kind = kind;
+  }
+}
+
+export function isSessionTokenSourceError(value: unknown): value is SessionTokenSourceError {
+  return value instanceof Error && value.name === "SessionTokenSourceError" && "kind" in value && typeof value.kind === "string" && sessionTokenSourceKinds.includes(value.kind);
+}
+
 export interface AssistantClient {
   capabilities: () => Promise<Capabilities>;
   startConversation: (options?: { contextualUpdates?: string[]; conversationID?: string }) => Conversation;

@@ -19,6 +19,13 @@ sidebar_label: "Statuses and errors"
 | `unavailable` | The service could not be reached right now | Say so. Disable Send until `retryAt` when it is set. The next send tries again |
 | `attestation_failed` | The SDK could not verify the service, and stopped until the page reloads | Tell the user and offer a page reload, nothing else |
 
+In React 0.5.0 or later, two `message` values of the `error` status come from your own `getSessionToken`, not from the service. It threw a `SessionTokenSourceError`, and the provider ended the open Conversation: see [Follow the signed-in End User](react.md#follow-the-signed-in-end-user).
+
+| `message` | Meaning | What your interface does |
+|---|---|---|
+| `signedOut` | Your backend has nobody signed in | Ask the End User to sign in again |
+| `endUserChanged` | Your backend has another End User signed in | Load your sign-in state again, so that `endUserKey` follows the new End User |
+
 ```tsx
 export function StatusNotice() {
   const { status, retryAt } = useConversationStatus();
@@ -187,7 +194,7 @@ The codes of dictation are on the [Dictation](dictation.md#refusals) page, and t
 
 **The Assistant ignores the Knowledge Base.** Check that the file is **Indexed** with at least one passage, and that it is in the Assistant of this environment. A file that shows **No usable text** has no passage: upload its text instead. When no passage fits the question well enough, the model gets none.
 
-**One user sees another user's history.** The provider needs `key={endUserID}`, and the End User ID must come from your backend's session. See [Session Tokens](session-tokens.md#the-rules).
+**One End User sees another End User's history.** The provider needs `endUserKey={endUserID}` or `key={endUserID}`, and the End User ID must come from your backend's session. See [Session Tokens](session-tokens.md#the-rules) and [Follow the signed-in End User](react.md#follow-the-signed-in-end-user).
 
 **Everything is `unavailable` for a few minutes.** The service is being updated; the next request tries again. A reply that was streaming is not resent: the SDK shows what was stored.
 

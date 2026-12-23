@@ -68,6 +68,8 @@ const refusalSentences: Record<string, string> = {
   documentNotFound: "This file is no longer available.",
   imageNotFound: "This image is no longer available.",
   unsupportedMediaType: typeNotAccepted,
+  signedOut: "You are signed out. Sign in again to use the assistant.",
+  endUserChanged: "Someone else is signed in now. The assistant stopped.",
 };
 
 export const fallbackFailureSentence = "The assistant could not do this. Try again.";

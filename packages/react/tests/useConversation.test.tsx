@@ -182,7 +182,7 @@ describe("useConversation", () => {
     expect(result.current.status).toEqual({ status: "limit", retryAt: "2026-11-24T00:00:00.000Z", limitScope: "endUserDay" });
     expect(result.current.conversation).toMatchObject({ status: "limit", limitScope: "endUserDay" });
     await act(async () => {
-      expect(await result.current.controls.sendUserMessage("Two")).toMatchObject({ status: "failed", reason: "busy" });
+      expect(await result.current.controls.sendUserMessage("Two")).toMatchObject({ status: "failed", reason: "busy", endedBy: "transport" });
     });
     expect(result.current.status).toMatchObject({ status: "unavailable", retryAt: expect.any(String) });
     expect([result.current.status.limitScope, result.current.conversation.limitScope]).toEqual([undefined, undefined]);
@@ -209,7 +209,7 @@ describe("useConversation", () => {
     });
     const png = new Blob([Uint8Array.from(imageFixtures.png)], { type: "image/png" });
     await act(async () => {
-      expect(await result.current.controls.sendUserMessage("Look", { images: [png] })).toMatchObject({ status: "failed", reason: "refused", httpStatus: 429, code: "attachmentBudgetExhausted", retryAt });
+      expect(await result.current.controls.sendUserMessage("Look", { images: [png] })).toMatchObject({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 429, code: "attachmentBudgetExhausted", retryAt });
     });
     expect(result.current.status).toMatchObject({ status: "error", message: "attachmentBudgetExhausted" });
     await act(async () => {

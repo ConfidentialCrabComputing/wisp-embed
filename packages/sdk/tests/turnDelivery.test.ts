@@ -41,7 +41,7 @@ afterEach(() => {
 describe("a rejected Turn", () => {
   it("is sent exactly twice under one message id when both sends are rejected, with one completed read between, and ends requestRejected", async () => {
     const { conversation, urls } = scripted([rejected, empty, rejected]);
-    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "requestRejected" });
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "requestRejected", endedBy: "transport" });
     expect([posts(urls), reads(urls), new Set(sentIDs(2)).size]).toEqual([2, 1, 1]);
   });
 
@@ -63,7 +63,7 @@ describe("a rejected Turn", () => {
     ["a lost read", dropped],
   ])("is not sent again after %s, and ends requestRejected", async (_name, read) => {
     const { conversation, urls } = scripted([rejected, read]);
-    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "requestRejected" });
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "requestRejected", endedBy: "transport" });
     expect(posts(urls)).toBe(1);
   });
 
@@ -76,7 +76,7 @@ describe("a rejected Turn", () => {
 
   it("whose second send is lost makes one read and is never sent a third time", async () => {
     const { conversation, urls } = scripted([rejected, empty, dropped, empty]);
-    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "responseLost" });
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "responseLost", endedBy: "transport" });
     expect([posts(urls), reads(urls)]).toEqual([2, 2]);
   });
 });
@@ -89,27 +89,27 @@ describe("a Turn whose answer was lost", () => {
     ["a stream cut before FIN", cutBeforeFin, "streamBroken"],
   ])("after %s, is never sent again, and one read that does not show it gives the original failure", async (_name, answer, reason) => {
     const { conversation, urls } = scripted([answer, empty]);
-    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason });
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason, endedBy: "transport" });
     expect([posts(urls), reads(urls)]).toEqual([1, 1]);
   });
 
   it("gives the original failure after a read that does not complete, a creating Turn's 404 included, with no further read", async () => {
     const lost = scripted([dropped, refused(500, "storedDataIntegrity")]);
-    expect(await lost.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "responseLost" });
+    expect(await lost.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "responseLost", endedBy: "transport" });
     expect(reads(lost.urls)).toBe(1);
     const creating = scripted([cutBeforeFin, refused(404, "conversationNotFound")]);
-    expect(await creating.client.startConversation().sendMessage("Hi")).toEqual({ status: "failed", reason: "streamBroken" });
+    expect(await creating.client.startConversation().sendMessage("Hi")).toEqual({ status: "failed", reason: "streamBroken", endedBy: "transport" });
     expect([posts(creating.urls), reads(creating.urls)]).toEqual([1, 1]);
   });
 
   it("answers what a read shows it stored: its answer, its failure with the partial text, or interrupted when nothing followed its opening", async () => {
     expect(await scripted([dropped, stored("Stored")]).conversation.sendMessage("Hi")).toEqual({ status: "completed", text: "Stored" });
     const failed = () => json(record([entry(1, "t1", { kind: "endUserMessage", text: "Hi", messageID: sentMessageID(0) }), entry(2, "t1", { kind: "turnFailed", reason: "modelFailed", partialText: "Half", messageID: sentMessageID(0) })]));
-    expect(await scripted([dropped, failed]).conversation.sendMessage("Hi")).toStrictEqual({ status: "failed", reason: "modelFailed", partialText: "Half" });
+    expect(await scripted([dropped, failed]).conversation.sendMessage("Hi")).toStrictEqual({ status: "failed", reason: "modelFailed", endedBy: "service", partialText: "Half" });
     const detailed = () => json(record([entry(1, "t1", { kind: "endUserMessage", text: "Hi", messageID: sentMessageID(0) }), entry(2, "t1", { kind: "turnFailed", reason: "modelFailed", detail: "outputTokenLimit", messageID: sentMessageID(0) })]));
-    expect(await scripted([dropped, detailed]).conversation.sendMessage("Hi")).toStrictEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
+    expect(await scripted([dropped, detailed]).conversation.sendMessage("Hi")).toStrictEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "outputTokenLimit" });
     const opened = () => json(record([entry(1, "t1", { kind: "endUserMessage", text: "Hi", messageID: sentMessageID(0) })]));
-    expect(await scripted([dropped, opened]).conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "interrupted" });
+    expect(await scripted([dropped, opened]).conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "interrupted", endedBy: "service" });
   });
 
   it("shows an ended Turn with what it stored while another Turn runs on the Conversation", async () => {
@@ -149,14 +149,35 @@ describe("a Turn whose answer was lost", () => {
     const deleted = scripted([dropped, running, refused(404, "conversationNotFound")]);
     const pending = deleted.conversation.sendMessage("Hi");
     await advance(2_100);
-    expect(await pending).toEqual({ status: "failed", reason: "refused", httpStatus: 404, code: "conversationNotFound" });
+    expect(await pending).toEqual({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 404, code: "conversationNotFound" });
     const controller = new AbortController();
     const waiting = scripted([dropped, running]);
     const stopped = waiting.conversation.sendMessage("Hi", { signal: controller.signal });
     await advance(100);
     controller.abort();
-    expect(await stopped).toEqual({ status: "failed", reason: "aborted" });
+    expect(await stopped).toEqual({ status: "failed", reason: "aborted", endedBy: "client" });
     expect(posts(waiting.urls)).toBe(1);
+  });
+
+  it("ends the wait responseLost, not aborted, when a wait read passes its time while the page aborted nothing", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const timeouts: AbortController[] = [];
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const controller = new AbortController();
+      timeouts.push(controller);
+      return controller.signal;
+    });
+    const hanging = () => new Promise<Response>(() => undefined);
+    try {
+      const { conversation, urls } = scripted([dropped, running, hanging]);
+      const pending = conversation.sendMessage("Hi");
+      await advance(2_100);
+      expect(reads(urls)).toBe(2);
+      timeouts.at(-1)?.abort(new DOMException("The read passed its time", "TimeoutError"));
+      expect(await pending).toEqual({ status: "failed", reason: "responseLost", endedBy: "transport" });
+    } finally {
+      timeout.mockRestore();
+    }
   });
 
   it("stops the wait when the client closes, without another read or send", async () => {
@@ -165,7 +186,7 @@ describe("a Turn whose answer was lost", () => {
     const pending = waiting.conversation.sendMessage("Hi");
     await advance(100);
     waiting.client.close();
-    expect(await pending).toEqual({ status: "failed", reason: "aborted" });
+    expect(await pending).toEqual({ status: "failed", reason: "aborted", endedBy: "client" });
     await advance(4_000);
     expect([posts(waiting.urls), reads(waiting.urls)]).toEqual([1, 1]);
   });
@@ -177,7 +198,7 @@ describe("a Turn whose answer was lost", () => {
     const conversation = client.startConversation();
     const pending = conversation.sendMessage("Hi");
     await advance(2_100);
-    expect(await pending).toEqual({ status: "failed", reason: "interrupted" });
+    expect(await pending).toEqual({ status: "failed", reason: "interrupted", endedBy: "service" });
     expect(await conversation.sendMessage("Again")).toEqual({ status: "completed", text: "Fresh" });
     expect(bodies.filter((body) => body !== "").map((body) => (JSON.parse(body) as { createsConversation?: boolean }).createsConversation)).toEqual([true, true]);
   });
@@ -186,9 +207,9 @@ describe("a Turn whose answer was lost", () => {
 describe("a Turn's other answers", () => {
   it("keeps the text streamed before a live failure as partial text, with the failure's detail", async () => {
     const { conversation } = scripted([() => sse([started("t1"), { kind: "text.delta", text: "Par" }, { kind: "turn.failed", failure: { reason: "modelFailed" } }])]);
-    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelFailed", partialText: "Par" });
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", partialText: "Par" });
     const stalled = scripted([() => sse([started("t1"), { kind: "text.delta", text: "Par" }, { kind: "turn.failed", failure: { reason: "modelFailed", detail: "stalled" } }])]);
-    expect(await stalled.conversation.sendMessage("Hi")).toStrictEqual({ status: "failed", reason: "modelFailed", detail: "stalled", partialText: "Par" });
+    expect(await stalled.conversation.sendMessage("Hi")).toStrictEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "stalled", partialText: "Par" });
   });
 
   it.each([
@@ -240,7 +261,7 @@ describe("a Turn's other answers", () => {
     const conversation = client.startConversation({ contextualUpdates: ["a"] });
     const pending = conversation.sendMessage("Hi");
     await advance(2_100);
-    expect(await pending).toEqual({ status: "failed", reason: "refused", httpStatus: 500, code: "storedDataIntegrity" });
+    expect(await pending).toEqual({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 500, code: "storedDataIntegrity" });
     expect(await conversation.sendMessage("Again")).toEqual({ status: "completed", text: "Again" });
     expect(sent(bodies).map((body) => body.contextualUpdates)).toEqual([["a"], undefined]);
   });

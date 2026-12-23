@@ -203,13 +203,13 @@ describe("the model's tool calls", () => {
     const handler = vi.fn(() => "ran");
     stack.client.registerTool("getBalance", handler);
     stack.fake.set({ responder: () => toolCallReply([{ callID: "x", name: "getBalance", parts: ['{"currency":"EUR"}'] }], "length") });
-    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
+    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "outputTokenLimit" });
     expect(handler).not.toHaveBeenCalled();
     stack.fake.set({ responder: () => toolCallReply([], "tool_calls", "Calling nothing") });
-    expect(await stack.conversation.sendMessage("Empty round")).toMatchObject({ status: "failed", reason: "modelFailed", detail: "streamIncomplete" });
+    expect(await stack.conversation.sendMessage("Empty round")).toMatchObject({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "streamIncomplete" });
     const half = JSON.stringify({ currency: "x".repeat(600_000) });
     stack.fake.set({ responder: () => toolCallReply([{ callID: "big", name: "getBalance", parts: [half.slice(0, 300_000), half.slice(300_000)] }], "tool_calls", "y".repeat(500_000)) });
-    expect(await stack.conversation.sendMessage("Too much")).toMatchObject({ status: "failed", reason: "modelFailed", detail: "answerTooLong" });
+    expect(await stack.conversation.sendMessage("Too much")).toMatchObject({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "answerTooLong" });
     stack.fake.set({
       responder: (request) => {
         if (request.messages.at(-1)?.role === "tool") {
@@ -261,11 +261,11 @@ describe("the model's tool calls", () => {
     const many = (count: number) => Array.from({ length: count }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: ['{"currency":', '"EUR"}'] }));
     stack.fake.set({ responder: () => toolCallReply(many(65), "tool_calls", "Checking") });
     const events: string[] = [];
-    expect(await stack.conversation.sendMessage("Many", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", detail: "tooManyToolCalls", partialText: "Checking" });
+    expect(await stack.conversation.sendMessage("Many", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "tooManyToolCalls", partialText: "Checking" });
     stack.fake.set({ responder: () => toolCallReply([{ callID: "same", name: "getBalance", parts: ["{}"] }, { callID: "same", name: "getBalance", parts: ["{}"] }]) });
-    expect(await stack.conversation.sendMessage("Twice", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", detail: "toolCallsInvalid" });
+    expect(await stack.conversation.sendMessage("Twice", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "toolCallsInvalid" });
     stack.fake.set({ responder: () => toolCallReply([...many(63), { callID: "c0", name: "getBalance", parts: ["{}"] }]) });
-    expect(await stack.conversation.sendMessage("Last repeats", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", detail: "toolCallsInvalid" });
+    expect(await stack.conversation.sendMessage("Last repeats", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "toolCallsInvalid" });
     expect([handler.mock.calls.length, events.includes("tool.call")]).toEqual([0, false]);
     const { entries } = await stack.conversation.read();
     expect(entries.map((entry) => entry.kind === "turnFailed" && entry.detail).filter(Boolean)).toEqual(["tooManyToolCalls", "toolCallsInvalid", "toolCallsInvalid"]);
@@ -310,7 +310,7 @@ describe("the model's tool calls", () => {
     const calls = Array.from({ length: 64 }, (_, index) => ({ callID: `c${index}`, name: "getBalance", parts: [`{"currency":"C${index}"}`] }));
     stack.fake.set({ responder: answering(calls) });
     stack.client.registerTool("getBalance", () => "r".repeat(40_000));
-    expect(await stack.conversation.sendMessage("Everything")).toEqual({ status: "failed", reason: "contextTooLong" });
+    expect(await stack.conversation.sendMessage("Everything")).toEqual({ status: "failed", reason: "contextTooLong", endedBy: "service" });
     expect(modelRequests(stack.fake)).toHaveLength(1);
     const { entries } = await stack.conversation.read();
     expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "turnFailed"]);
@@ -336,7 +336,7 @@ describe("the model's tool calls", () => {
     const numbers = Array.from({ length: 180_000 }, () => "1e20").join(",");
     stack.fake.set({ responder: () => toolCallReply([{ callID: "big", name: "getBalance", parts: [`{"currency":"EUR","rows":[${numbers}]}`] }]) });
     const events: string[] = [];
-    expect(await stack.conversation.sendMessage("Numbers", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", detail: "answerTooLong" });
+    expect(await stack.conversation.sendMessage("Numbers", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "answerTooLong" });
     expect([handler.mock.calls.length, events.includes("tool.call")]).toEqual([0, false]);
     expect((await stack.conversation.read()).entries.some((entry) => entry.kind === "toolCalls")).toBe(false);
   });
@@ -344,9 +344,9 @@ describe("the model's tool calls", () => {
   it("fail the Turn, leaving no round open, when they come while tools are forbidden or the Assistant has none", async () => {
     stack.fake.set({ responder: () => toolCallReply([{ callID: "loop", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
     stack.client.registerTool("getBalance", () => 1);
-    expect(await stack.conversation.sendMessage("Loop")).toEqual({ status: "failed", reason: "modelFailed", detail: "tooManyToolCalls" });
+    expect(await stack.conversation.sendMessage("Loop")).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "tooManyToolCalls" });
     await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument() });
-    expect(await stack.conversation.sendMessage("No tools")).toEqual({ status: "failed", reason: "modelFailed", detail: "toolCallsInvalid" });
+    expect(await stack.conversation.sendMessage("No tools")).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "toolCallsInvalid" });
     expect(requestBodies(stack.fake).at(-1)?.tools).toBeUndefined();
     stack.fake.set({ responder: () => textReply("Back") });
     expect(await stack.conversation.sendMessage("Hello")).toEqual({ status: "completed", text: "Back" });

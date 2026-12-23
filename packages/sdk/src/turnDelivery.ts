@@ -63,7 +63,7 @@ async function transmit(target: DeliveryTarget, delivery: Delivery, options: Del
       return { kind: "lost", failure };
     }
     if (failure.code === "turnCancelled") {
-      return { kind: "answered", end: { status: "failed", reason: "cancelled" } };
+      return { kind: "answered", end: { status: "failed", reason: "cancelled", endedBy: "endUser" } };
     }
     return { kind: "answered", end: failedOutcome(failure) };
   }
@@ -92,6 +92,9 @@ async function recoveryRead(target: DeliveryTarget, delivery: Delivery, signal: 
     }
     if (delivery.creates && error.reason === "refused" && error.httpStatus === 404) {
       return { kind: "absent" };
+    }
+    if (error.reason === "aborted" && timeout.aborted && !stopped.aborted) {
+      return { kind: "incomplete", failure: new RequestFailed("responseLost") };
     }
     return { kind: "incomplete", failure: error };
   }

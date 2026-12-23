@@ -5,16 +5,27 @@ import { parseJSON } from "./channelService.js";
 import { failureFromError, RequestFailed } from "./transport.js";
 import type { LocalFailureReason } from "./transport.js";
 
+export type TurnEndedBy = "client" | "endUser" | "service" | "transport";
+
 export type TurnOutcome =
   | { status: "completed"; text: string }
-  | { status: "failed"; reason: StreamFailureReason | LocalFailureReason; detail?: ModelFailureDetail; httpStatus?: number; code?: string; retryAt?: string; partialText?: string; cause?: unknown }
+  | { status: "failed"; reason: StreamFailureReason | LocalFailureReason; endedBy: TurnEndedBy; detail?: ModelFailureDetail; httpStatus?: number; code?: string; retryAt?: string; partialText?: string; cause?: unknown }
   | { status: "limit"; scope: LimitScope; retryAt: string };
 
 export type TurnEnd = TurnOutcome | { status: "toolResultsRequired"; turnID: string; calls: ToolCall[]; recovered?: true };
 
+export type FailedTurnOutcome = Extract<TurnOutcome, { status: "failed" }>;
+
+export interface TurnOutcomeClass {
+  endedBy: TurnEndedBy;
+  intended: boolean;
+  sendAgainHelps: boolean;
+  retryAt?: string;
+}
+
 export type ConversationEvent = TurnEvent | { kind: "turn.unfinished" } | { kind: "turn.sending"; messageID: string } | { kind: "tool.results"; turnID: string; results: ToolResult[]; recovered?: true };
 
-export const interrupted: TurnOutcome = { status: "failed", reason: "interrupted" };
+export const interrupted: TurnOutcome = { status: "failed", reason: "interrupted", endedBy: "service" };
 
 export function withPartialText<End extends TurnEnd>(end: End, text: string | undefined): End {
   if (end.status !== "failed" || end.partialText || !text) {
@@ -23,8 +34,27 @@ export function withPartialText<End extends TurnEnd>(end: End, text: string | un
   return { ...end, partialText: text };
 }
 
+const transportReasons: readonly string[] = ["requestRejected", "responseLost", "streamBroken", "busy", "tooLarge", "channelFailed", "attestationFailed"];
+
+function requestEndedBy(failure: RequestFailed): TurnEndedBy {
+  if (transportReasons.includes(failure.reason)) {
+    return "transport";
+  }
+  if (failure.reason === "aborted" || (failure.reason === "unauthenticated" && failure.httpStatus === undefined)) {
+    return "client";
+  }
+  return "service";
+}
+
+export function storedFailureEndedBy(reason: StreamFailureReason): TurnEndedBy {
+  if (reason === "cancelled") {
+    return "endUser";
+  }
+  return "service";
+}
+
 export function failedOutcome(failure: RequestFailed): TurnOutcome {
-  const outcome: Extract<TurnOutcome, { status: "failed" }> = { status: "failed", reason: failure.reason, httpStatus: failure.httpStatus };
+  const outcome: FailedTurnOutcome = { status: "failed", reason: failure.reason, endedBy: requestEndedBy(failure), httpStatus: failure.httpStatus };
   if (failure.code !== undefined) {
     outcome.code = failure.code;
   }
@@ -37,10 +67,10 @@ export function failedOutcome(failure: RequestFailed): TurnOutcome {
   return outcome;
 }
 
-export const aborted: TurnOutcome = { status: "failed", reason: "aborted" };
-export const cancelledBeforeSending: TurnOutcome = { status: "failed", reason: "cancelled" };
+export const aborted: TurnOutcome = { status: "failed", reason: "aborted", endedBy: "client" };
+export const cancelledBeforeSending: TurnOutcome = { status: "failed", reason: "cancelled", endedBy: "endUser" };
 
-const streamBroken: TurnOutcome = { status: "failed", reason: "streamBroken" };
+const streamBroken: TurnOutcome = { status: "failed", reason: "streamBroken", endedBy: "transport" };
 
 export function failedSendOutcome(error: unknown): TurnOutcome {
   if (error instanceof RequestFailed) {
@@ -49,7 +79,7 @@ export function failedSendOutcome(error: unknown): TurnOutcome {
   throw error;
 }
 
-const protocolError: TurnOutcome = { status: "failed", reason: "protocolError" };
+const protocolError: TurnOutcome = { status: "failed", reason: "protocolError", endedBy: "service" };
 
 /*
  * Reads one Turn's stream until its terminal event, gathering the answer's
@@ -121,7 +151,7 @@ export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((even
         return { outcome: { status: "completed", text } };
       }
       if (event.data.kind === "turn.failed") {
-        const failed: TurnOutcome = { status: "failed", reason: event.data.failure.reason };
+        const failed: TurnOutcome = { status: "failed", reason: event.data.failure.reason, endedBy: storedFailureEndedBy(event.data.failure.reason) };
         if (event.data.failure.detail) {
           failed.detail = event.data.failure.detail;
         }
@@ -134,4 +164,45 @@ export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((even
   } finally {
     await frames.return(undefined);
   }
+}
+
+const finalReasons: readonly string[] = ["contextTooLong", "conversationDeleted", "tooLarge", "attestationFailed", "protocolError"];
+
+const finalDetails: readonly string[] = ["answerTooLong", "outputTokenLimit", "tooManyToolCalls"];
+
+function refusalPasses(outcome: FailedTurnOutcome): boolean {
+  const httpStatus = outcome.httpStatus ?? 0;
+  if (outcome.code === "storedDataIntegrity") {
+    return false;
+  }
+  return httpStatus >= 500 || httpStatus === 429 || outcome.code === "turnInProgress";
+}
+
+function sendAgainHelps(outcome: FailedTurnOutcome): boolean {
+  if (outcome.reason === "refused") {
+    return refusalPasses(outcome);
+  }
+  if (outcome.reason === "unauthenticated" && outcome.httpStatus !== undefined) {
+    return outcome.code === "tokenExpired";
+  }
+  if (outcome.reason === "modelFailed") {
+    return !finalDetails.includes(outcome.detail ?? "");
+  }
+  return !finalReasons.includes(outcome.reason);
+}
+
+/*
+ * Says who ended a failed Turn, from its endedBy, whether the end was
+ * intended (the page's abort or the End User's Stop), and whether the same
+ * message, sent again, can succeed, after retryAt when it is set: not for a
+ * message the model or the service can never take, nor for a refusal other
+ * than a passing one (a 5xx but storedDataIntegrity, a 429, turnInProgress,
+ * or an expired Session Token).
+ */
+export function classifyTurnOutcome(outcome: FailedTurnOutcome): TurnOutcomeClass {
+  const verdict: TurnOutcomeClass = { endedBy: outcome.endedBy, intended: outcome.reason === "aborted" || outcome.reason === "cancelled", sendAgainHelps: sendAgainHelps(outcome) };
+  if (outcome.retryAt !== undefined) {
+    verdict.retryAt = outcome.retryAt;
+  }
+  return verdict;
 }

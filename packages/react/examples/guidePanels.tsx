@@ -10,6 +10,7 @@ import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
 import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
 import { InvalidMessage } from "@usewisp/embed-sdk/messageImages";
 import { RequestFailed } from "@usewisp/embed-sdk/transport";
+import { classifyTurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import type { TurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
 import type { Message, MessageImage } from "@usewisp/embed-react/conversationStore";
@@ -158,6 +159,21 @@ export function useLatestConversation(): (text: string) => Promise<TurnOutcome> 
       startSession();
     }
     return sendUserMessage(text);
+  };
+}
+
+export function useSendKeepingDraft(setDraft: (text: string) => void): (text: string) => Promise<void> {
+  const { sendUserMessage } = useConversationControls();
+  return async (text) => {
+    setDraft("");
+    const outcome = await sendUserMessage(text);
+    if (outcome.status !== "failed") {
+      return;
+    }
+    const { intended, sendAgainHelps } = classifyTurnOutcome(outcome);
+    if (!intended && sendAgainHelps) {
+      setDraft(text);
+    }
   };
 }
 

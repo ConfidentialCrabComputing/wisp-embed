@@ -1,5 +1,5 @@
 import type { ConversationRecord } from "@usewisp/embed-protocol/conversation";
-import { interrupted } from "./turnStream.js";
+import { interrupted, storedFailureEndedBy } from "./turnStream.js";
 import type { TurnEnd, TurnOutcome } from "./turnStream.js";
 
 /*
@@ -15,7 +15,7 @@ export function storedOutcome(record: ConversationRecord | undefined, messageID:
     return { status: "completed", text: terminal.text };
   }
   if (terminal?.kind === "turnFailed") {
-    const failed: TurnOutcome = { status: "failed", reason: terminal.reason };
+    const failed: TurnOutcome = { status: "failed", reason: terminal.reason, endedBy: storedFailureEndedBy(terminal.reason) };
     if (terminal.detail) {
       failed.detail = terminal.detail;
     }

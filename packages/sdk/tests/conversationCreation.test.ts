@@ -134,7 +134,7 @@ describe("a Conversation started in the SDK", () => {
     await stored.delete();
     const unstored = client.startConversation();
     await unstored.delete();
-    expect(await unstored.sendMessage("Later")).toEqual({ status: "failed", reason: "aborted" });
+    expect(await unstored.sendMessage("Later")).toEqual({ status: "failed", reason: "aborted", endedBy: "client" });
     expect(urls.filter((url) => url.startsWith("DELETE")).map((url) => url.split("/").at(-1))).toEqual([stored.conversationID, unstored.conversationID]);
     expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([true]);
   });
@@ -154,7 +154,7 @@ describe("a Conversation started in the SDK", () => {
     const { client, urls } = scripted([refused(503, "unavailable"), noContent]);
     const conversation = client.startConversation();
     await expect(conversation.delete()).rejects.toMatchObject({ httpStatus: 503 });
-    expect(await conversation.sendMessage("One")).toEqual({ status: "failed", reason: "aborted" });
+    expect(await conversation.sendMessage("One")).toEqual({ status: "failed", reason: "aborted", endedBy: "client" });
     await conversation.delete();
     expect(urls.map((url) => url.split(" ")[0])).toEqual(["DELETE", "DELETE"]);
   });
@@ -209,8 +209,8 @@ describe("Contextual Updates before the Conversation is stored", () => {
     const conversation = client.startConversation({ contextualUpdates: ["page"] });
     const aborted = new AbortController();
     aborted.abort();
-    expect(await conversation.sendMessage("Never sent", { signal: aborted.signal })).toMatchObject({ status: "failed", reason: "aborted" });
-    expect(await conversation.sendMessage("Broken")).toEqual({ status: "failed", reason: "streamBroken" });
+    expect(await conversation.sendMessage("Never sent", { signal: aborted.signal })).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
+    expect(await conversation.sendMessage("Broken")).toEqual({ status: "failed", reason: "streamBroken", endedBy: "transport" });
     expect(await conversation.sendMessage("Again")).toEqual({ status: "completed", text: "In" });
     expect(sent(bodies.filter((body) => body !== "")).map((body) => [body.createsConversation, body.contextualUpdates])).toEqual([
       [true, ["page"]],

@@ -1,0 +1,63 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { useState } from "react";
+import { describe, expect, it } from "vitest";
+import { json, record, sse, started } from "../../sdk/tests/helpers/scripted.js";
+import { useSendKeepingDraft } from "../examples/guidePanels.js";
+import { useConversation } from "../src/useConversation.js";
+import { fakeService, frames, gate, heldStream, providerFor } from "./helpers.js";
+
+function useComposer() {
+  const [draft, setDraft] = useState("Hi");
+  const conversation = useConversation();
+  const send = useSendKeepingDraft(setDraft);
+  return { draft, send, conversation };
+}
+
+async function sendOnce(failure: Record<string, unknown>): Promise<string> {
+  const service = fakeService();
+  service.turns.push(() => sse([started("t1"), { kind: "turn.failed", failure }]));
+  const { result } = renderHook(() => useComposer(), { wrapper: providerFor(service) });
+  act(() => {
+    result.current.conversation.startSession();
+  });
+  await act(async () => {
+    await result.current.send("Hi");
+  });
+  return result.current.draft;
+}
+
+describe("the guide's send that keeps the draft", () => {
+  it("puts the question back in the input when the Turn failed on its own and sending again can help", async () => {
+    expect(await sendOnce({ reason: "modelUnavailable" })).toBe("Hi");
+  });
+
+  it("leaves the input empty when the same message cannot succeed", async () => {
+    expect(await sendOnce({ reason: "contextTooLong" })).toBe("");
+  });
+
+  it("leaves the input empty when the End User stopped the reply", async () => {
+    const service = fakeService();
+    service.cancellation = true;
+    const released = gate();
+    service.turns.push(() => heldStream(frames([started("t1"), { kind: "text.delta", text: "Half" }, { kind: "turn.failed", failure: { reason: "cancelled" } }]), released.opened, 2));
+    service.others.push(() => {
+      released.open();
+      return json({ state: "cancelled" });
+    });
+    service.reads.push(() => json(record([])));
+    const { result } = renderHook(() => useComposer(), { wrapper: providerFor(service) });
+    act(() => {
+      result.current.conversation.startSession();
+    });
+    let sent: Promise<void> = Promise.resolve();
+    act(() => {
+      sent = result.current.send("Hi");
+    });
+    await waitFor(() => expect(result.current.conversation.reply).toBe("Half"));
+    await act(async () => {
+      await result.current.conversation.stop();
+      await sent;
+    });
+    expect(result.current.draft).toBe("");
+  });
+});

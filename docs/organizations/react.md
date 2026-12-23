@@ -152,7 +152,7 @@ An inline `fetch` arrow is a new function at each render, so it replaces the cli
 
 ### Follow the signed-in End User
 
-This section needs `@usewisp/embed-sdk` and `@usewisp/embed-react` 0.5.0 or later. The page can miss a change of the signed-in End User: another tab can sign out, or sign in to another account. Your backend then has no token for the End User of the open Conversation. Tell the provider with a `SessionTokenSourceError` from `@usewisp/embed-sdk/client`:
+This section needs `@usewisp/embed-sdk` and `@usewisp/embed-react` 0.5.0 or later. The page can miss a change of the signed-in End User: another tab can sign out, or sign in as another End User. Your backend then has no token for the End User of the open Conversation. Tell the provider with a `SessionTokenSourceError` from `@usewisp/embed-sdk/client`:
 
 | `kind` | When to throw it |
 |---|---|
@@ -192,14 +192,15 @@ export function FollowedPanel(props: { endUserID: string; assistantID: string; o
 }
 ```
 
-The backend route compares the header with the signed-in End User. It never mints a token for the ID of the header, which it reads encoded, as the page sends it:
+The backend route compares the header with the signed-in End User. It never mints a token for the ID of the header, which it reads encoded, as the page sends it. A request without the header, from a page that does not send it yet, gets its token as before:
 
 ```ts
 export async function answerFollowedSessionTokenRequest(server: ServerClient, assistantID: string, endUser: SignedInUser | undefined, request: Request): Promise<Response> {
   if (!endUser) {
     return new Response(null, { status: 401 });
   }
-  if (request.headers.get("x-expected-end-user-id") !== encodeURIComponent(endUser.userID)) {
+  const expected = request.headers.get("x-expected-end-user-id");
+  if (expected !== null && expected !== encodeURIComponent(endUser.userID)) {
     return new Response(null, { status: 409 });
   }
   const token = await sessionTokenFor(server, assistantID, endUser);
@@ -209,7 +210,7 @@ export async function answerFollowedSessionTokenRequest(server: ServerClient, as
 
 When `getSessionToken` throws a `SessionTokenSourceError`, also during the renewal that runs without a request:
 
-- The provider ends the open Conversation, as `endSession()` does, and empties `messages` and `reply`. A send that waits for this token ends with the reason `aborted`. A Turn that already runs on the service is not cancelled: the provider has no token to ask for it.
+- The provider ends the open Conversation, as `endSession()` does, empties `messages` and `reply`, and cancels a dictation under way. A send that waits for this token ends with the reason `aborted`. A Turn that already runs on the service is not cancelled: the provider has no token to ask for it.
 - The status is `error`, with the `kind` as `message`. [`failureSentence(message)`](transcript.md#default-sentences) gives a sentence for each kind. The status stays until an operation succeeds.
 - `onError` gets `(kind, error)` once for each error that `getSessionToken` throws. Requests that fail with the same error do not call `onError` again.
 - Load your sign-in state again. When it holds another End User, the new `endUserKey` mounts the provider again with an empty view. Until then, each new request calls `getSessionToken` again.

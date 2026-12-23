@@ -40,7 +40,7 @@ describe("failureSentence", () => {
   });
 
   it("has its own sentence for each kind of SessionTokenSourceError", () => {
-    expect([failureSentence("signedOut"), failureSentence("endUserChanged")]).toEqual(["You are signed out. Sign in again to use the assistant.", "You are signed in with another account now. This conversation was closed."]);
+    expect([failureSentence("signedOut"), failureSentence("endUserChanged")]).toEqual(["You are signed out. Sign in again to use the assistant.", "Someone else is signed in now. The assistant stopped."]);
   });
 
   it("lets an override win over the default sentence, and keeps the defaults for the other codes", () => {

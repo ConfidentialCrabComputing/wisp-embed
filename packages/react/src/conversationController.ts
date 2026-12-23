@@ -64,6 +64,7 @@ export function createConversationController(): ConversationController {
   let operations = 0;
   let waitingSends = 0;
   const reportedSources = new WeakSet<SessionTokenSourceError>();
+  let sourceFailure: string | undefined;
   const notifyError = (message: string, context?: unknown) => {
     show({});
     const source = tokenSourceErrorOf(context);
@@ -113,7 +114,11 @@ export function createConversationController(): ConversationController {
     if (change.messages) {
       messages = keptIdentity(snapshot.messages, change.messages);
     }
-    const status = statusOf({ client: client?.getStatus(), session: session !== undefined, loading: loading || resuming !== undefined, failure: sessionFailure ?? operationFailure });
+    let tokenSourceFailure: string | undefined;
+    if (operationFailure !== undefined && operationFailure === sourceFailure) {
+      tokenSourceFailure = operationFailure;
+    }
+    const status = statusOf({ client: client?.getStatus(), session: session !== undefined, loading: loading || resuming !== undefined, failure: sessionFailure ?? operationFailure, tokenSourceFailure });
     const next = { ...snapshot, ...change, messages, status: status.status, message: status.message, retryAt: status.retryAt, limitScope: status.limitScope };
     const changed = Object.keys(next).some((key) => next[key as keyof ConversationSnapshot] !== snapshot[key as keyof ConversationSnapshot]);
     if (!changed) {
@@ -485,7 +490,9 @@ export function createConversationController(): ConversationController {
       reportedSources.add(error);
       operations += 1;
       operationFailure = error.kind;
+      sourceFailure = error.kind;
       controls.endSession();
+      dictation.cancel();
       safely(() => callbacks.onError?.(error.kind, error));
     },
     controls,

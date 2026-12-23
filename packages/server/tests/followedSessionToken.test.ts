@@ -24,11 +24,16 @@ describe("the Session Token route that follows the signed-in End User", () => {
     expect(mintSessionToken).not.toHaveBeenCalled();
   });
 
-  it("answers 409 when the page expects another End User or names none, and mints nothing", async () => {
+  it("answers 409 when the page expects another End User, and mints nothing", async () => {
     const { server, mintSessionToken } = serverMinting();
     expect((await answerFollowedSessionTokenRequest(server, "a", endUser, requestExpecting("u2"))).status).toBe(409);
-    expect((await answerFollowedSessionTokenRequest(server, "a", endUser, requestExpecting(undefined))).status).toBe(409);
     expect(mintSessionToken).not.toHaveBeenCalled();
+  });
+
+  it("mints as before for a page that sends no expected End User yet", async () => {
+    const { server, mintSessionToken } = serverMinting();
+    expect((await answerFollowedSessionTokenRequest(server, "a", endUser, requestExpecting(undefined))).status).toBe(200);
+    expect(mintSessionToken).toHaveBeenCalledTimes(1);
   });
 
   it("compares the encoded End User ID that the page sends", async () => {

@@ -146,7 +146,8 @@ export async function answerFollowedSessionTokenRequest(server: ServerClient, as
   if (!endUser) {
     return new Response(null, { status: 401 });
   }
-  if (request.headers.get("x-expected-end-user-id") !== encodeURIComponent(endUser.userID)) {
+  const expected = request.headers.get("x-expected-end-user-id");
+  if (expected !== null && expected !== encodeURIComponent(endUser.userID)) {
     return new Response(null, { status: 409 });
   }
   const token = await sessionTokenFor(server, assistantID, endUser);

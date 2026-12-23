@@ -32,6 +32,10 @@ describe("failureSentence", () => {
     expect(codes.filter((code) => failureSentence(code) === fallbackFailureSentence)).toEqual([]);
   });
 
+  it("has its own sentence for the image and media type refusals of reads and uploads", () => {
+    expect([failureSentence("imageNotFound"), failureSentence("unsupportedMediaType")]).toEqual(["This image is no longer available.", "This file type is not accepted."]);
+  });
+
   it("lets an override win over the default sentence, and keeps the defaults for the other codes", () => {
     const overrides = { modelFailed: "Le modèle s'est arrêté. Réessaie." };
     expect(failureSentence("modelFailed", overrides)).toBe("Le modèle s'est arrêté. Réessaie.");

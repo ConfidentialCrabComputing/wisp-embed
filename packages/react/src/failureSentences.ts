@@ -6,6 +6,7 @@ const stopped = "The answer was stopped.";
 const notSetUp = "The assistant is not set up correctly. Try again later.";
 const readerBusy = "The assistant is reading other documents. Try again in a moment.";
 const busy = "The assistant is busy. Try again in a moment.";
+const typeNotAccepted = "This file type is not accepted.";
 const finishingStep = "The assistant is still finishing a step. Try again in a moment.";
 
 const reasonSentences: Record<FailedTurnOutcome["reason"], string> = {
@@ -17,7 +18,7 @@ const reasonSentences: Record<FailedTurnOutcome["reason"], string> = {
   knowledgeBaseUnavailable: "The assistant could not read its documents. Try again in a moment.",
   cancelled: stopped,
   conversationDeleted: "This conversation was deleted. Start a new one.",
-  refused: "The assistant refused this request.",
+  refused: "This message was not accepted.",
   unauthenticated: "The assistant could not confirm who you are. Reload the page to try again.",
   requestRejected: connectionFailed,
   responseLost: connectionFailed,
@@ -58,13 +59,15 @@ const refusalSentences: Record<string, string> = {
   invalidRequest: "This request was not accepted. Check it and try again.",
   storedDataIntegrity: "This conversation could not be read. Start a new one.",
   payloadTooLarge: "This file is too large. Attach a smaller one.",
-  unsupportedDocument: "This file type is not accepted.",
+  unsupportedDocument: typeNotAccepted,
   legacyOffice: "This Office format is too old. Save the file in a newer format and attach it again.",
   protectedOffice: "This file has a password. Remove it and attach the file again.",
   documentsNotAccepted: "This assistant does not accept files.",
   tooManyUnsentDocuments: "Too many files wait to be sent. Send or remove one first.",
   documentProcessing: "This file is still being read. Try again in a moment.",
   documentNotFound: "This file is no longer available.",
+  imageNotFound: "This image is no longer available.",
+  unsupportedMediaType: typeNotAccepted,
 };
 
 export const fallbackFailureSentence = "The assistant could not do this. Try again.";

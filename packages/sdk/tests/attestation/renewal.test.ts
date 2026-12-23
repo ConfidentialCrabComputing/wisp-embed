@@ -76,7 +76,7 @@ describe("a Session Token renewal", () => {
     expect(await listed(enclave, client)).toEqual(empty);
     vi.setSystemTime(Date.now() + 15 * 60 * 1000);
     enclave.handshakes.push(() => channelError("attestation_unavailable"));
-    expect(await client.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "channelFailed" });
+    expect(await client.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "channelFailed", endedBy: "transport" });
     expect(enclave.tunnelRequests()).toHaveLength(1);
     enclave.handshakes.push(async (handshake) => {
       await realTurns(1);

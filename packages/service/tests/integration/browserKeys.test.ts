@@ -156,7 +156,7 @@ describe("an SDK client with only the service URL and the Assistant ID", () => {
   it("is refused with a clear code by an Assistant that needs getSessionToken", async () => {
     const client = createAssistantClient({ serviceURL: stack.service.url, assistantID: stack.assistant.assistantID, verification: "off" });
     try {
-      expect(await client.startConversation().sendMessage("Hi")).toMatchObject({ status: "failed", reason: "refused", httpStatus: 409, code: "sessionTokenRequired" });
+      expect(await client.startConversation().sendMessage("Hi")).toMatchObject({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 409, code: "sessionTokenRequired" });
       await expect(client.capabilities()).rejects.toMatchObject({ reason: "refused", httpStatus: 409, code: "sessionTokenRequired" });
     } finally {
       client.close();
@@ -357,9 +357,9 @@ describe("a request with a public Session Token", () => {
       expect((await call<{ document: Record<string, unknown> }>(stack.service.url, "GET", `/v1/assistants/${assistant.assistantID}`, { key: stack.key })).body.document).toMatchObject({ name: "Renamed", publicAccess: false });
       expect(await conversation.stop()).toBe("cancelled");
       release(undefined);
-      expect(await sent).toMatchObject({ status: "failed", reason: "cancelled" });
+      expect(await sent).toMatchObject({ status: "failed", reason: "cancelled", endedBy: "endUser" });
       expect((await client.listConversations()).conversations.map((listed) => listed.conversationID)).toEqual([conversation.conversationID]);
-      expect(await conversation.sendMessage("Again")).toMatchObject({ status: "failed", reason: "refused", httpStatus: 403, code: "publicAccessOff" });
+      expect(await conversation.sendMessage("Again")).toMatchObject({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 403, code: "publicAccessOff" });
     } finally {
       client.close();
     }

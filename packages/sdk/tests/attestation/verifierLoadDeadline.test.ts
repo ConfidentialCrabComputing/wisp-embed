@@ -32,7 +32,7 @@ describe("the Embed verifier's library loading past HANDSHAKE_WAIT", () => {
     await vi.waitFor(() => expect(pins.requests).toHaveLength(1));
     vi.setSystemTime(Date.now() + 30_001);
     library.loaded.open();
-    expect(await waiting).toEqual({ status: "failed", reason: "channelFailed" });
+    expect(await waiting).toEqual({ status: "failed", reason: "channelFailed", endedBy: "transport" });
     expect(library.quoteChecks).toBe(0);
   });
 });

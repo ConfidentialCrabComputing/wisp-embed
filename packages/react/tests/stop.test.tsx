@@ -32,7 +32,7 @@ describe("stopping a reply", () => {
       stopped = await result.current.stop();
     });
     expect(stopped).toBe("cancelled");
-    expect(await sent).toEqual({ status: "failed", reason: "cancelled", partialText: "Half" });
+    expect(await sent).toEqual({ status: "failed", reason: "cancelled", endedBy: "endUser", partialText: "Half" });
     expect(service.requests.some((request) => cancelPath.test(request.path) && JSON.parse(request.body).messageID === service.messageIDs[0])).toBe(true);
     expect(result.current.status).not.toBe("error");
     expect(result.current.isReplying).toBe(false);
@@ -59,7 +59,7 @@ describe("stopping a reply", () => {
       stopped = await result.current.stop();
     });
     expect(stopped).toBe("local");
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "endUser" });
     expect(service.requests.filter((request) => cancelPath.test(request.path))).toHaveLength(1);
   });
 

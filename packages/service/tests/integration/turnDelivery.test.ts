@@ -95,7 +95,7 @@ describe("delivering a Turn through a faulty channel", () => {
   it("sends a Turn rejected twice exactly twice and ends it requestRejected", async () => {
     const { client, tunnels } = faultyClient(["unknownChannel", undefined, "unknownChannel"]);
     const conversation = client.startConversation();
-    expect(await conversation.sendMessage("Hi")).toMatchObject({ status: "failed", reason: "requestRejected" });
+    expect(await conversation.sendMessage("Hi")).toMatchObject({ status: "failed", reason: "requestRejected", endedBy: "transport" });
     expect([tunnels(), modelRequests(stack.fake).length, await messagesOf(conversation.conversationID)]).toEqual([3, 0, 0]);
     client.close();
   });
@@ -108,7 +108,7 @@ describe("delivering a Turn through a faulty channel", () => {
       "UPDATE conversation_entries SET content = substring(content from 1 for 40) WHERE sequence = 1 AND conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1)",
       [conversation.conversationID],
     );
-    expect(await conversation.sendMessage("Again")).toMatchObject({ status: "failed", reason: "requestRejected" });
+    expect(await conversation.sendMessage("Again")).toMatchObject({ status: "failed", reason: "requestRejected", endedBy: "transport" });
     expect([tunnels(), modelRequests(stack.fake).length]).toEqual([3, 1]);
     client.close();
   });
@@ -116,7 +116,7 @@ describe("delivering a Turn through a faulty channel", () => {
   it("never resends after a lost request, returning responseLost when the read does not show it", async () => {
     const { client, tunnels } = faultyClient(["lostBefore"]);
     const conversation = client.startConversation();
-    expect(await conversation.sendMessage("Hi")).toMatchObject({ status: "failed", reason: "responseLost" });
+    expect(await conversation.sendMessage("Hi")).toMatchObject({ status: "failed", reason: "responseLost", endedBy: "transport" });
     expect([tunnels(), modelRequests(stack.fake).length, await messagesOf(conversation.conversationID)]).toEqual([2, 0, 0]);
     client.close();
   });
@@ -156,7 +156,7 @@ describe("delivering a Turn through a faulty channel", () => {
     stack.fake.set({ scenario: "stall" });
     const { client } = faultyClient(["cut"]);
     const conversation = client.startConversation();
-    expect(await conversation.sendMessage("Hi")).toStrictEqual({ status: "failed", reason: "modelFailed", detail: "stalled", partialText: "Hello world" });
+    expect(await conversation.sendMessage("Hi")).toStrictEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "stalled", partialText: "Hello world" });
     expect([modelRequests(stack.fake).length, await messagesOf(conversation.conversationID)]).toEqual([1, 2]);
     client.close();
   });

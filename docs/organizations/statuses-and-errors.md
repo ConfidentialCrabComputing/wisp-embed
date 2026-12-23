@@ -39,7 +39,7 @@ A later success clears `error`, `unavailable` and `limit`. Only a page reload, o
 
 ## When a Turn fails
 
-`sendUserMessage` resolves with `{ status: "failed", reason }`. The message also appears in `messages` with `failure` set, and with any text that was streamed before the failure. A `modelFailed` outcome can also carry `detail`: see [Why the model failed](#why-the-model-failed).
+`sendUserMessage` resolves with `{ status: "failed", reason, endedBy }`: `endedBy` says who ended the Turn, see [Who ended the Turn](#who-ended-the-turn). The message also appears in `messages` with `failure` set, and with any text that was streamed before the failure. A `modelFailed` outcome can also carry `detail`: see [Why the model failed](#why-the-model-failed).
 
 | `reason` | Meaning | Tell the user |
 |---|---|---|
@@ -51,11 +51,61 @@ A later success clears `error`, `unavailable` and `limit`. Only a page reload, o
 | `refused` | The service refused the request. `code` and `httpStatus` say why: see [the codes](#refusal-codes). A 429 refusal also carries `retryAt` when the service gives a retry time | Depends on the code |
 | `unauthenticated` | The SDK could not get a usable Session Token. When `getSessionToken` threw or rejected, returned something else than a token, or returned a token that expires in 120 s or less, `cause` holds the error | Check your token route |
 | `channelFailed`, `busy`, `responseLost`, `streamBroken`, `requestRejected` | A connection problem. The status becomes `unavailable` | Try again in a moment |
-| `aborted`, `interrupted` | The page closed the session, or the Turn ended with nothing stored | Send again |
+| `cancelled` | The service cancelled the Turn: the End User pressed Stop, in this tab or in another one, or the Assistant has `cancelOnDisconnect` and the page lost the stream for 5 seconds. The text streamed before stays as `partialText`. `endedBy` is `endUser` only for a Stop in this page | After a Stop, nothing: the End User chose it. Otherwise, let them send it again |
+| `aborted` | The page ended the wait for the answer: it left the Conversation, closed the client, or aborted the signal of the send. A Stop that the service did not confirm, or whose answer did not end within 5 seconds, also ends this way, with `endedBy` `endUser`. The Turn can still run in the service | Nothing: your page or the End User chose it |
+| `interrupted` | The Turn ended with nothing stored after the message, for example when the service restarted during it. The answer is lost | The answer was lost. Send the message again |
 
 The SDK never sends a message twice on its own. After a lost connection it reads the Conversation again and shows what was stored.
 
 A `{ status: "limit" }` outcome is not a failure: see [Usage and limits](usage-and-limits.md#when-a-limit-is-reached).
+
+### Who ended the Turn
+
+Every failed outcome has `endedBy`. The SDK sets it where it builds the outcome.
+
+| `endedBy` | Who ended the Turn | `reason` |
+|---|---|---|
+| `client` | Your page, or its client | `aborted`, and `unauthenticated` without `httpStatus`: the client got no usable Session Token from `getSessionToken`, or could not sign the mint of its Browser Key |
+| `endUser` | A Stop in this page: the End User's Stop, or a call of `stop()` by your page | `cancelled` and `aborted` after the Stop, and any other reason when the service confirmed that it cancelled the Turn |
+| `service` | The service: a failure of the model or of the Knowledge Base, a refusal, a cancel that this page did not ask for, or a Turn that stored nothing | `modelUnavailable`, `modelMismatch`, `modelFailed`, `turnExpired`, `contextTooLong`, `knowledgeBaseUnavailable`, `conversationDeleted`, `refused`, `unauthenticated` with `httpStatus` 401, `cancelled` without a Stop in this page (a Stop in another tab, or `cancelOnDisconnect`), `interrupted`, `protocolError` |
+| `transport` | The connection between the page and the service | `channelFailed`, `busy`, `responseLost`, `streamBroken`, `requestRejected`, `tooLarge`, `attestationFailed` |
+
+`classifyTurnOutcome(outcome)`, from `@usewisp/embed-sdk/turnStream`, reads a failed outcome and answers `{ endedBy, intended, sendAgainHelps, retryAt? }`.
+
+- `intended` is `true` when `endedBy` is `endUser`, or the reason is `aborted`: the End User or your page chose the end.
+- `sendAgainHelps` is `false` when the same message, sent again, cannot succeed: `contextTooLong`, `conversationDeleted`, `tooLarge`, `attestationFailed`, `protocolError`, a `modelFailed` with the `detail` `answerTooLong`, `outputTokenLimit` or `tooManyToolCalls`, a refusal, and a 401. A refusal can pass in three cases: a 5xx status other than `storedDataIntegrity`, a 429, and the codes `turnInProgress` and `toolResultsRequired`, once the running Turn or the open round ends. A 401 can pass only with the code `tokenExpired`.
+- `retryAt` is the outcome's retry time. When it is set, send again after it.
+- After `responseLost`, `streamBroken` or `requestRejected`, the service can have stored the message although the SDK could not read it back. Let the End User decide to send it again, or read the Conversation first.
+
+To put a question back in the input when a limit refused it or its Turn failed on its own, and only when the End User did not type a new one meanwhile:
+
+```tsx
+export function useSendKeepingDraft(setDraft: (update: (current: string) => string) => void): (text: string) => Promise<void> {
+  const { sendUserMessage } = useConversationControls();
+  const putBack = (text: string) => setDraft((current) => current || text);
+  return async (text) => {
+    setDraft(() => "");
+    let outcome: TurnOutcome;
+    try {
+      outcome = await sendUserMessage(text);
+    } catch (error) {
+      putBack(text);
+      throw error;
+    }
+    if (outcome.status === "completed") {
+      return;
+    }
+    if (outcome.status === "limit") {
+      putBack(text);
+      return;
+    }
+    const { intended, sendAgainHelps } = classifyTurnOutcome(outcome);
+    if (!intended && sendAgainHelps) {
+      putBack(text);
+    }
+  };
+}
+```
 
 ### Limit scopes
 

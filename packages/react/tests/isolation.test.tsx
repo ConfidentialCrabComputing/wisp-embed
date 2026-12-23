@@ -131,7 +131,7 @@ describe("sends that overlap", () => {
     service.reads.push(() => json(record([])));
     held.open();
     await act(async () => {
-      expect(await running).toMatchObject({ status: "failed", reason: "modelFailed" });
+      expect(await running).toMatchObject({ status: "failed", reason: "modelFailed", endedBy: "service" });
     });
     expect([result.current.isReplying, result.current.messages.map((message) => [message.role, message.text, "failure" in message && message.failure, "failureDetail" in message && message.failureDetail])]).toEqual([
       false,

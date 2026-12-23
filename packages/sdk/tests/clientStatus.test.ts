@@ -65,7 +65,7 @@ describe("the client's status", () => {
 
   it("takes a Turn's status from how it ended, not from the read that recovered it", async () => {
     const { client } = scripted([cutBeforeFin, () => json(record([]))]);
-    expect(await client.openConversation("c").sendMessage("Hi")).toMatchObject({ status: "failed", reason: "streamBroken" });
+    expect(await client.openConversation("c").sendMessage("Hi")).toMatchObject({ status: "failed", reason: "streamBroken", endedBy: "transport" });
     expect(client.getStatus()).toEqual({ state: "unavailable" });
   });
 
@@ -97,7 +97,7 @@ describe("the client's status", () => {
   it("shows a Turn the service answered with a server error as unavailable until its Retry-After", async () => {
     const { client } = scripted([() => Response.json({ error: "internalError" }, { status: 503, headers: { "retry-after": "9" } })]);
     const outcome = await client.openConversation("c").sendMessage("Hi");
-    expect(outcome).toMatchObject({ status: "failed", reason: "refused", httpStatus: 503, retryAt: expect.any(String) });
+    expect(outcome).toMatchObject({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 503, retryAt: expect.any(String) });
     expect(client.getStatus()).toEqual({ state: "unavailable", retryAt: outcome.status === "failed" && outcome.retryAt });
   });
 
@@ -150,7 +150,7 @@ describe("the client's status", () => {
     const { client, conversation } = scripted([() => sse([{ kind: "turn.limit", scope: "endUserDay", retryAt: "2026-11-24T00:00:00.000Z" }]), () => sse([started("t1"), { kind: "turn.failed", failure: { reason: "modelFailed" } }])]);
     await conversation.sendMessage("One");
     expect(client.getStatus()).toMatchObject({ state: "limit" });
-    expect(await conversation.sendMessage("Two")).toMatchObject({ status: "failed", reason: "modelFailed" });
+    expect(await conversation.sendMessage("Two")).toMatchObject({ status: "failed", reason: "modelFailed", endedBy: "service" });
     expect(client.getStatus()).toEqual({ state: "ok" });
   });
 

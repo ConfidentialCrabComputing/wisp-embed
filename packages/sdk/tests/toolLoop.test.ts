@@ -22,7 +22,7 @@ describe("Client Tools in a Conversation", () => {
 
   it("treats the end of a round without any call as a protocol error", async () => {
     const { conversation } = scripted([() => sse([started("t1"), { kind: "turn.toolResultsRequired" }])]);
-    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "protocolError" });
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "protocolError", endedBy: "service" });
   });
 
   it("closes a round recovered from history after a lost stream as interrupted, after the read, without running its handler", async () => {
@@ -40,7 +40,7 @@ describe("Client Tools in a Conversation", () => {
     expect([new Set([sentMessageID(0), sentMessageID(1)]).size, sentMessageID(0) === sentMessageID(-1)]).toEqual([2, false]);
     const answered = scripted([lost, history(false)]);
     answered.client.registerTool("getBalance", handler);
-    expect(await answered.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "interrupted" });
+    expect(await answered.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "interrupted", endedBy: "service" });
     expect(handler).not.toHaveBeenCalled();
   });
 
@@ -79,7 +79,7 @@ describe("Client Tools in a Conversation", () => {
     const outcome = conversation.sendMessage("Hi");
     await running;
     client.close();
-    expect(await outcome).toEqual({ status: "failed", reason: "aborted" });
+    expect(await outcome).toEqual({ status: "failed", reason: "aborted", endedBy: "client" });
     expect(bodies).toHaveLength(1);
   });
 });

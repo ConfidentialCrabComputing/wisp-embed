@@ -18,7 +18,7 @@ describe("a channel failure reaching public SDK calls", () => {
     client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken: async () => ({ token: "wst_test", expiresIn: 900 }), fetch: enclave.fetch, verification: "off" });
     const before = Date.now();
     const first = await client.openConversation("c").sendMessage("Hi");
-    expect(first).toMatchObject({ status: "failed", reason: "channelFailed", retryAt: expect.any(String) });
+    expect(first).toMatchObject({ status: "failed", reason: "channelFailed", endedBy: "transport", retryAt: expect.any(String) });
     const retryAt = Date.parse((first as { retryAt: string }).retryAt);
     expect(retryAt - before).toBeGreaterThanOrEqual(5_000);
     expect(retryAt - Date.now()).toBeLessThanOrEqual(5_000);

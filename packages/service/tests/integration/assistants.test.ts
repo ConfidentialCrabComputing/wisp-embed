@@ -183,6 +183,6 @@ describe("Turns use the current Assistant document", () => {
   it("answers the next Turn of a deleted Assistant with 404, although the conversation's token is still valid", async () => {
     expect(await stack.conversation.sendMessage("first")).toMatchObject({ status: "completed" });
     expect((await call(stack.service.url, "DELETE", itemPath(stack.assistant.assistantID), { key: stack.key })).status).toBe(204);
-    expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "refused", httpStatus: 404, code: "assistantNotFound" });
+    expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 404, code: "assistantNotFound" });
   });
 });

@@ -70,7 +70,7 @@ describe("the service verifying wisp-proxy's attestation", () => {
     sources.set({ pins: signedPins(pinsDocument({ pinSets: otherIdentity() })) });
     const current = await start();
     expect(outcomes).toEqual(["attestationRefused"]);
-    expect(await current.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(await current.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     expect(chatRequests(current)).toEqual({ titles: 0, turns: 0 });
   });
 
@@ -86,7 +86,7 @@ describe("the service verifying wisp-proxy's attestation", () => {
     for (const [fail, outcome] of failures) {
       fail();
       await untilOutcome(outcome);
-      expect(await current.conversation.sendMessage("Hi"), outcome).toEqual({ status: "failed", reason: "modelUnavailable" });
+      expect(await current.conversation.sendMessage("Hi"), outcome).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
       expect(chatRequests(current), outcome).toEqual({ titles: 0, turns: 0 });
       current.fake.set({ attestation: { status: 200, body: recordedAttestation.attestation } });
       sources.set({ pins: signedPins(pinsDocument()), pinsStatus: 200 });
@@ -101,7 +101,7 @@ describe("the service verifying wisp-proxy's attestation", () => {
     const current = await start({ intervalMs: 300 });
     sources.set({ pccsStatus: 503 });
     await untilOutcome("collateralUnavailable");
-    expect(await current.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(await current.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     expect(chatRequests(current)).toEqual({ titles: 0, turns: 0 });
     sources.set({ pccsStatus: 200 });
     await untilOutcome("proxyAttested");
@@ -130,7 +130,7 @@ describe("the service verifying wisp-proxy's attestation", () => {
     expect(outcomes).toEqual(["proxyAttested"]);
     vi.advanceTimersByTime(defaultProxyAttestation().intervalMs + cycleTimeoutMs);
     vi.setSystemTime(recordedTime());
-    expect(await current.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(await current.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     expect(chatRequests(current)).toEqual({ titles: 0, turns: 0 });
   });
 });

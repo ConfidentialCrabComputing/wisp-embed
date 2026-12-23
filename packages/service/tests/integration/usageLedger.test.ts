@@ -84,9 +84,9 @@ describe("the usage ledger", () => {
 
   it("gets a flagged estimate for a call that streamed without a usage report, or broke, and the Turn without a report fails", async () => {
     stack.fake.set({ scenario: "noUsage" });
-    expect(await stack.conversation.sendMessage("No usage")).toMatchObject({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("No usage")).toMatchObject({ status: "failed", reason: "modelFailed", endedBy: "service" });
     stack.fake.set({ scenario: "dropMidStream" });
-    expect(await stack.conversation.sendMessage("Broken")).toMatchObject({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("Broken")).toMatchObject({ status: "failed", reason: "modelFailed", endedBy: "service" });
     const rows = await ledger();
     expect(rows.map((row) => [row.kind, row.estimated, row.output_tokens])).toEqual([
       ["turn", true, 4],
@@ -103,10 +103,10 @@ describe("the usage ledger", () => {
     ];
     for (const [status] of refusals) {
       stack.fake.set({ responder: () => ({ status, body: JSON.stringify({ error: { type: "insufficient_quota", code: "plan_limit" } }) }) });
-      expect(await stack.conversation.sendMessage(`Refused ${status}`)).toEqual({ status: "failed", reason: "modelUnavailable" });
+      expect(await stack.conversation.sendMessage(`Refused ${status}`)).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     }
     stack.fake.set({ responder: undefined, scenario: "unavailable" });
-    expect(await stack.conversation.sendMessage("Upstream")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(await stack.conversation.sendMessage("Upstream")).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     expect(await ledger()).toEqual([]);
   });
 

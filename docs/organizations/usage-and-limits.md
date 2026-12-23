@@ -56,7 +56,7 @@ Tell the End User when to come back, and disable Send until `retryAt`. For `orga
 
 ### Refusals that are not limits
 
-These refusals are failed outcomes, `{ status: "failed", reason: "refused", code, httpStatus }`. The status does not become `limit`, so keep Send open.
+These refusals are failed outcomes, `{ status: "failed", reason: "refused", endedBy: "service", code, httpStatus }`. The status does not become `limit`, so keep Send open.
 
 | `code` | Status | Meaning | `retryAt` |
 |---|---|---|---|
@@ -80,7 +80,7 @@ The limits per End User bound one End User. The Assistant-wide caps bound one As
 | `dictationSecondsPerDay` | **Dictation seconds per day** | 429 `dictationBudgetExhausted`, or 409 `dictationExceedsAssistantBudget` |
 
 - **Tokens.** Before a Turn starts, the service holds the tokens that the Turn can use: the estimated request (the prompt, the history, the Knowledge Base passages, tool results and images), plus the model's output budget (`outputTokens` in `GET /v1/models`). Like every hold, it also counts against the End User, usage group and Organization limits until the Turn ends. A cap admits the Turn only when the tokens used and held in the window leave room for its hold.
-- **A cap smaller than one Turn.** A Turn whose hold alone is larger than the cap can never fit, so the service refuses it with no time to retry: the send resolves `{ status: "failed", reason: "refused", httpStatus: 409, code: "turnExceedsAssistantBudget" }`, and the status does not change. Raise the cap. The Console warns under a cap that is not more than the model's output budget.
+- **A cap smaller than one Turn.** A Turn whose hold alone is larger than the cap can never fit, so the service refuses it with no time to retry: the send resolves `{ status: "failed", reason: "refused", endedBy: "service", httpStatus: 409, code: "turnExceedsAssistantBudget" }`, and the status does not change. Raise the cap. The Console warns under a cap that is not more than the model's output budget.
 - **Titles.** After the first answer of a Conversation, the title call holds its estimate, from the first message and answer, until the title is written. On an Assistant with a token cap, the service makes the title call only when that hold fits the caps. Otherwise the Conversation keeps its first title, the start of its first message.
 - **Held and used.** When a Turn ends, its hold is replaced by the tokens it used: the provider's report, or an estimate when the provider sent none. They can be more than the hold, so the Turns already admitted can take the Assistant past its cap. The next Turn is then refused until the window has room again. A Turn that stops early, cancelled or failed, releases what it did not use when it ends.
 - **The Organization first.** The Organization's monthly limit is checked before the Assistant's caps. When it leaves no more tokens than a cap still leaves, it runs out first, and the **Usage** screen marks the Assistant _Organization limit binds first_. An Assistant that reached its cap does not stop the others: they can still use what the Organization's limit leaves.

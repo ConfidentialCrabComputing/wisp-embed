@@ -45,10 +45,10 @@ describe("history reads and aborted requests", () => {
       return new Response(body, { headers: { "content-type": "text/event-stream" } });
     };
     const { client } = scripted([broken, () => json(record([]))]);
-    expect(await client.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "streamBroken", partialText: "Half" });
+    expect(await client.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "streamBroken", endedBy: "transport", partialText: "Half" });
     const ended = () => sse([started("t2"), { kind: "text.delta", text: "Cut" }]);
     const again = scripted([ended, () => json(record([]))]);
-    expect(await again.client.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "streamBroken", partialText: "Cut" });
+    expect(await again.client.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "streamBroken", endedBy: "transport", partialText: "Cut" });
   });
 
   it("ends a Contextual Update and an image read whose caller aborts, sending nothing", async () => {

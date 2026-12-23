@@ -84,7 +84,7 @@ describe("one Turn at a time", () => {
     stack.fake.set({ frameDelayMs: 60 });
     const first = stack.conversation.sendMessage("first");
     await untilModelCalled();
-    expect(await anotherTab().sendMessage("second")).toEqual({ status: "failed", reason: "refused", httpStatus: 409, code: "turnInProgress" });
+    expect(await anotherTab().sendMessage("second")).toEqual({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 409, code: "turnInProgress" });
     expect(await first).toMatchObject({ status: "completed" });
     expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage"]);
   });
@@ -121,7 +121,7 @@ describe("one Turn at a time", () => {
     const abandoned = stack.conversation.sendMessage("abandoned", { signal: controller.signal });
     const third = stack.conversation.sendMessage("third");
     controller.abort();
-    expect(await abandoned).toEqual({ status: "failed", reason: "aborted" });
+    expect(await abandoned).toEqual({ status: "failed", reason: "aborted", endedBy: "client" });
     expect(await first).toMatchObject({ status: "completed" });
     expect(await third).toMatchObject({ status: "completed" });
     expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "assistantMessage", "endUserMessage", "assistantMessage"]);
@@ -134,14 +134,14 @@ describe("bounds of a Turn", () => {
     const short = await startStack({ turnMaxMs: 150 });
     try {
       short.fake.set({ frameDelayMs: 100 });
-      expect(await short.conversation.sendMessage("Hi")).toMatchObject({ status: "failed", reason: "modelFailed", detail: "turnDeadline" });
+      expect(await short.conversation.sendMessage("Hi")).toMatchObject({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "turnDeadline" });
     } finally {
       await short.close();
     }
     stack.fake.set({ deltas: ["é".repeat(300_000), "é".repeat(300_000)] });
-    expect(await stack.conversation.sendMessage("Long")).toMatchObject({ status: "failed", reason: "modelFailed", detail: "answerTooLong" });
+    expect(await stack.conversation.sendMessage("Long")).toMatchObject({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "answerTooLong" });
     stack.fake.set({ scenario: "lengthLimited", deltas: ["Half an"] });
-    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit", partialText: "Half an" });
+    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "outputTokenLimit", partialText: "Half an" });
     expect(await entryKinds(stack.conversation.conversationID)).toEqual(["endUserMessage", "turnFailed", "endUserMessage", "turnFailed"]);
   });
 });
@@ -210,7 +210,7 @@ describe("the stored outcome", () => {
     const { rows } = await database.query<{ conversation_key: string }>("SELECT conversation_key FROM conversations WHERE conversation_id = $1", [stack.conversation.conversationID]);
     expect((await database.query("SELECT 1 FROM conversation_entries WHERE conversation_key = $1", [rows[0]?.conversation_key])).rowCount).toBe(1);
     await stack.client.deleteConversation(stack.conversation.conversationID);
-    expect(await pending).toMatchObject({ status: "failed", reason: "conversationDeleted" });
+    expect(await pending).toMatchObject({ status: "failed", reason: "conversationDeleted", endedBy: "service" });
     const { rowCount } = await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [stack.conversation.conversationID]);
     expect(rowCount).toBe(0);
     expect((await database.query("SELECT 1 FROM conversation_entries WHERE conversation_key = $1", [rows[0]?.conversation_key])).rowCount).toBe(0);

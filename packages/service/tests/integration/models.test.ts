@@ -228,20 +228,20 @@ describe("pinned providers", () => {
   it("fails when every evaluated provider fails, and never moves on after a client error", async () => {
     const opened = await conversation();
     fake.set({ failingProviders: ["fake-a", "fake-b"] });
-    expect(await opened.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(await opened.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     expect(pinnedModels()).toHaveLength(2);
     fake.set({ failingProviders: [], scenario: "badRequest" });
-    expect(await opened.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(await opened.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     expect(pinnedModels()).toHaveLength(3);
   });
 
   it("never moves on once a stream has started, after a metadata mismatch or after a redirect", async () => {
     const opened = await conversation();
     const expected: [Scenario, object][] = [
-      ["dropMidStream", { status: "failed", reason: "modelFailed" }],
-      ["noFinish", { status: "failed", reason: "modelFailed" }],
-      ["otherModel", { status: "failed", reason: "modelMismatch" }],
-      ["redirect", { status: "failed", reason: "modelUnavailable" }],
+      ["dropMidStream", { status: "failed", reason: "modelFailed", endedBy: "service" }],
+      ["noFinish", { status: "failed", reason: "modelFailed", endedBy: "service" }],
+      ["otherModel", { status: "failed", reason: "modelMismatch", endedBy: "service" }],
+      ["redirect", { status: "failed", reason: "modelUnavailable", endedBy: "service" }],
     ];
     for (const [index, [scenario, outcome]] of expected.entries()) {
       fake.set({ scenario });
@@ -252,6 +252,6 @@ describe("pinned providers", () => {
 
   it("fails a stream that the proxy says another provider served", async () => {
     fake.set({ scenario: "otherProvider" });
-    expect(await (await conversation()).sendMessage("Hi")).toEqual({ status: "failed", reason: "modelMismatch" });
+    expect(await (await conversation()).sendMessage("Hi")).toEqual({ status: "failed", reason: "modelMismatch", endedBy: "service" });
   });
 });

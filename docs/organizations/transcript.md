@@ -29,12 +29,12 @@ export function Transcript() {
   return (
     <section aria-label="Conversation">
       <ol>
-        {messages.map((item, index) => (
-          <TranscriptMessage key={item.key} message={item} last={index === messages.length - 1} />
+        {messages.map((item) => (
+          <TranscriptMessage key={item.key} message={item} />
         ))}
         {isReplying && reply !== "" && <li className="assistant">{reply}</li>}
       </ol>
-      <TranscriptNotice status={status} code={message} retryAt={retryAt} isReplying={isReplying} last={messages.at(-1)} />
+      <TranscriptNotice status={status} code={message} retryAt={retryAt} />
     </section>
   );
 }
@@ -56,7 +56,7 @@ While an answer streams, `reply` holds its text and `isReplying` is `true`. When
 ## One message
 
 ```tsx
-export const TranscriptMessage = memo(function TranscriptMessage({ message, last = false }: { message: Message; last?: boolean }) {
+export const TranscriptMessage = memo(function TranscriptMessage({ message }: { message: Message }) {
   if (message.role === "user") {
     return (
       <li className="endUser">
@@ -85,11 +85,7 @@ export const TranscriptMessage = memo(function TranscriptMessage({ message, last
   return (
     <li className="assistant">
       {message.text !== "" && <p>{message.text}</p>}
-      {message.failure !== undefined && (
-        <p className="failure" role={announced(message, last)}>
-          {failureSentence(message.failure)}
-        </p>
-      )}
+      {message.failure !== undefined && <p className="failure">{failureSentence(message.failure)}</p>}
     </li>
   );
 });
@@ -135,51 +131,24 @@ export function callState(call: ToolCard, outstanding: boolean): string {
 - `failureDetail` says why the model failed, for `modelFailed` only: see [Why the model failed](statuses-and-errors.md#why-the-model-failed).
 - `failure` never holds a refusal code. A refused Turn has `failure: "refused"`, and its code, such as `turnInProgress`, is the `message` of the `error` status.
 
-The example gives `role="alert"` to the failure line of the last message, when it is an answer from this provider, so a screen reader announces it when the Turn fails. Older failed answers and those from the history, such as in a reopened Conversation, are not announced. A transcript mounted again after a failure, such as a hidden panel shown again, announces that last failure once more.
-
-```tsx
-function announced(message: Message, last: boolean): "alert" | undefined {
-  if (last && message.source === "currentClient") {
-    return "alert";
-  }
-  return undefined;
-}
-```
 
 ## The status notice
 
 ```tsx
-export function TranscriptNotice({ status, code, retryAt, isReplying, last }: { status: ConversationStatus; code?: string; retryAt?: string; isReplying: boolean; last?: Message }) {
-  const notice = noticeOf(status, code, retryAt);
-  if (notice === undefined) {
-    return null;
-  }
-  if (notice.failure && (isReplying || saysTheFailure(last))) {
-    return null;
-  }
-  return <p role={notice.role}>{notice.text}</p>;
-}
-
-function saysTheFailure(last: Message | undefined): boolean {
-  return last?.role === "assistant" && last.failure !== undefined && last.failure !== "refused";
-}
-```
-
-```tsx
-function noticeOf(status: ConversationStatus, code: string | undefined, retryAt: string | undefined): { role: "alert" | "status"; text: string; failure: boolean } | undefined {
+export function TranscriptNotice({ status, code, retryAt }: { status: ConversationStatus; code?: string; retryAt?: string }) {
   if (status === "error") {
-    return { role: "alert", text: failureSentence(code), failure: true };
+    return <p role="alert">{failureSentence(code)}</p>;
   }
   if (status === "attestation_failed") {
-    return { role: "alert", text: failureSentence("attestationFailed"), failure: true };
+    return <p role="alert">{failureSentence("attestationFailed")}</p>;
   }
   if (status === "limit") {
-    return { role: "status", text: `You reached the usage limit. ${tryAgain(retryAt)}`, failure: false };
+    return <p role="status">You reached the usage limit. {tryAgain(retryAt)}</p>;
   }
   if (status === "unavailable") {
-    return { role: "status", text: `The assistant is unavailable right now. ${tryAgain(retryAt)}`, failure: false };
+    return <p role="status">The assistant is unavailable right now. {tryAgain(retryAt)}</p>;
   }
-  return undefined;
+  return null;
 }
 ```
 
@@ -192,14 +161,7 @@ function tryAgain(retryAt: string | undefined): string {
 }
 ```
 
-A failed Turn also changes the status. The notice must not repeat what the line of the answer already says:
-
-- Most reasons set `error`. While the last message is a failed answer, the notice shows nothing, except for `refused`: the refusal code says more than the line under the answer, such as `turnInProgress`.
-- `attestationFailed` sets `attestation_failed`, which the notice hides in the same way.
-- A connection reason (`busy`, `channelFailed`, `requestRejected`, `responseLost`, `streamBroken`) sets no `error`: the status is the client's, `unavailable`, and the notice shows it with its retry time under the line of the answer. A refusal with a 5xx status sets no `error` either.
-- `cancelled` changes no status.
-
-While the next answer streams, the `error` status still holds the previous failure until a Turn succeeds, so the notice waits. `limit` and `unavailable` always show, with when to try again. The notice can hide the failure of another operation, such as `deleteConversation()`, while an answer streams or the last answer failed: show that failure where the operation runs, from its rejected promise. For every status, see [Statuses and errors](statuses-and-errors.md#statuses).
+The line under a failed answer says what happened to that answer, also in a reopened Conversation. The notice says what the status is now: a failed Turn sets `error` with its code when it has one, such as the refusal code of a `refused` Turn, and with its reason otherwise. A connection failure shows `unavailable` with when to try again, and `cancelled` sets no status. The notice is the alert that a screen reader announces. It stays until a later success clears the status, so it also shows the failure of any other operation. For every status, see [Statuses and errors](statuses-and-errors.md#statuses).
 
 ## Default sentences
 

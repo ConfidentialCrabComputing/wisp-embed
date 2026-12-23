@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { entry, json, record, sse, started } from "../../sdk/tests/helpers/scripted.js";
 import { useConversation } from "../src/useConversation.js";
-import { fakeService, providerFor } from "./helpers.js";
+import { fakeService, gate, providerFor } from "./helpers.js";
 
 const existingID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const otherClientMessageID = "00000000-0000-4000-8000-000000000009";
@@ -21,7 +21,11 @@ describe("the identity of a message", () => {
           entry(4, "t1", { kind: "assistantMessage", text: "Hello", messageID: service.messageIDs[0] }),
         ]),
       );
-    service.reads.push(stored, stored);
+    const reconciling = gate();
+    service.reads.push(async () => {
+      await reconciling.opened;
+      return stored();
+    }, stored);
     const { result } = renderHook(() => useConversation(), { wrapper: providerFor(service) });
     act(() => {
       result.current.startSession({ conversationID: existingID });
@@ -32,6 +36,8 @@ describe("the identity of a message", () => {
       await result.current.sendUserMessage("Hi");
     });
     const live = result.current.messages.slice(2);
+    expect(live.map((message) => message.messageID)).toEqual([undefined, undefined]);
+    reconciling.open();
     await waitFor(() => expect(result.current.messages.every((message) => message.messageID !== undefined)).toBe(true));
     const shown = result.current.messages;
     expect(shown).toHaveLength(4);

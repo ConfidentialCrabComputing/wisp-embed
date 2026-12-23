@@ -69,58 +69,22 @@ describe("the transcript example", () => {
     expect(texts(container)).toEqual(["Read these", "Attached: invoice.pdf", "Images: 1"]);
   });
 
-  it("hides the error status while the last message is a failed answer that is not a refusal, whose code says more", () => {
-    const failed: Message = { key: "m:answer", source: "currentClient", role: "assistant", text: "", failure: "modelFailed" };
-    const refused: Message = { ...failed, failure: "refused" };
-    const asked: Message = { key: "n", source: "currentClient", role: "user", text: "Again", images: [], documents: [] };
-    const { container, rerender } = render(<TranscriptNotice status="error" code="modelFailed" isReplying={false} last={failed} />);
-    expect(container.textContent).toBe("");
-    rerender(<TranscriptNotice status="error" code="turnInProgress" isReplying={false} last={refused} />);
-    expect(screen.getByRole("alert").textContent).toBe("An answer is already running in this conversation. Wait for it to end, then send again.");
-    rerender(<TranscriptNotice status="error" code="tokenExpired" isReplying={false} last={{ ...failed, failure: "unauthenticated" }} />);
-    expect(container.textContent).toBe("");
-    rerender(<TranscriptNotice status="error" code="modelFailed" isReplying={false} last={asked} />);
+  it("shows the sentence of the error status, a refusal code included", () => {
+    const { rerender } = render(<TranscriptNotice status="error" code="modelFailed" />);
     expect(screen.getByRole("alert").textContent).toBe("The answer stopped before its end. Try again.");
-    rerender(<TranscriptNotice status="error" code="conversationNotFound" isReplying={false} />);
-    expect(screen.getByRole("alert").textContent).toBe("This conversation no longer exists. Start a new one.");
-  });
-
-  it("waits while an answer streams before it shows a failure again", () => {
-    const { container, rerender } = render(<TranscriptNotice status="error" code="modelFailed" isReplying={true} />);
-    expect(container.textContent).toBe("");
-    rerender(<TranscriptNotice status="unavailable" isReplying={true} />);
-    expect(container.textContent).toBe("The assistant is unavailable right now. Try again in a moment.");
-  });
-
-  it("shows no second line for a failed verification that the last answer already reports, but the unavailable status with its retry", () => {
-    const failed: Message = { key: "m:answer", source: "currentClient", role: "assistant", text: "Your order", failure: "attestationFailed" };
-    const { container, rerender } = render(<TranscriptNotice status="attestation_failed" isReplying={false} last={failed} />);
-    expect(container.textContent).toBe("");
-    rerender(<TranscriptNotice status="unavailable" isReplying={false} last={{ ...failed, failure: "streamBroken" }} />);
-    expect(container.textContent).toBe("The assistant is unavailable right now. Try again in a moment.");
-  });
-
-  it("announces only the failure of the last message, when it is an answer of this provider", () => {
-    const failed: Message = { key: "a", source: "currentClient", role: "assistant", text: "", failure: "modelFailed" };
-    const { container } = render(
-      <ol>
-        <TranscriptMessage message={failed} />
-        <TranscriptMessage message={{ ...failed, key: "b" }} last={true} />
-        <TranscriptMessage message={{ ...failed, key: "c", source: "history" }} last={true} />
-      </ol>,
-    );
-    expect([...container.querySelectorAll(".failure")].map((line) => line.getAttribute("role"))).toEqual([null, "alert", null]);
+    rerender(<TranscriptNotice status="error" code="turnInProgress" />);
+    expect(screen.getByRole("alert").textContent).toBe("An answer is already running in this conversation. Wait for it to end, then send again.");
   });
 
   it("shows a notice for a limit, an unavailable service and a failed verification, and none when connected", () => {
     const retryAt = "2026-12-24T00:00:00.000Z";
-    const { container, rerender } = render(<TranscriptNotice status="limit" retryAt={retryAt} isReplying={false} />);
+    const { container, rerender } = render(<TranscriptNotice status="limit" retryAt={retryAt} />);
     expect(container.textContent).toBe(`You reached the usage limit. Try again after ${new Date(retryAt).toLocaleString()}.`);
-    rerender(<TranscriptNotice status="unavailable" isReplying={false} />);
+    rerender(<TranscriptNotice status="unavailable" />);
     expect(container.textContent).toBe("The assistant is unavailable right now. Try again in a moment.");
-    rerender(<TranscriptNotice status="attestation_failed" isReplying={false} />);
+    rerender(<TranscriptNotice status="attestation_failed" />);
     expect(container.textContent).toBe("The assistant could not verify its server. Reload the page to try again.");
-    rerender(<TranscriptNotice status="connected" isReplying={false} />);
+    rerender(<TranscriptNotice status="connected" />);
     expect(container.textContent).toBe("");
   });
 
@@ -155,11 +119,11 @@ describe("the transcript example", () => {
       await send("Where is my order?");
     });
     await waitFor(() => expect(service.requests.filter((request) => request.method === "GET" && request.path.includes("/conversations/")).length).toBeGreaterThan(0));
-    await waitFor(() => expect(texts(container)).toEqual(["Where is my order?", "Your order", "The answer stopped before its end. Try again."]));
-    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual(["The answer stopped before its end. Try again."]);
+    await waitFor(() => expect(texts(container)).toEqual(["Where is my order?", "Your order", "The answer stopped before its end. Try again.", "The answer stopped before its end. Try again."]));
+    expect(screen.getAllByRole("alert").map((alert) => alert.parentElement?.tagName)).toEqual(["SECTION"]);
   });
 
-  it("keeps the error of a failed answer out of the notice while the next message is sent", async () => {
+  it("keeps the error status of a failed Turn in the notice until the next Turn succeeds", async () => {
     const service = fakeService();
     const held = gate();
     service.turns.push(() => sse([started("t1"), { kind: "turn.failed", failure: { reason: "modelFailed" } }]));
@@ -197,11 +161,11 @@ describe("the transcript example", () => {
       second = controls?.sendUserMessage("Try again") ?? Promise.resolve();
     });
     await waitFor(() => expect(container.querySelector("ol")?.lastElementChild?.textContent).toBe("Here it is"));
-    expect([...(container.querySelector("ol")?.children ?? [])].map((item) => item.textContent)).toEqual(["Where is my order?", "The answer stopped before its end. Try again.", "Try again", "Here it is"]);
-    expect(screen.queryAllByRole("alert")).toEqual([]);
+    expect(screen.getByRole("alert").textContent).toBe("The answer stopped before its end. Try again.");
     held.open();
     await act(async () => {
       await second;
     });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

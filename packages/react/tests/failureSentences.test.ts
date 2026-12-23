@@ -6,6 +6,7 @@ import { defaultFailureSentences, failureSentence, fallbackFailureSentence } fro
 
 function documentedCodes(page: string, heading: string): string[] {
   const text = readFileSync(join(process.cwd(), "..", "..", "docs", "organizations", page), "utf8");
+  expect(text.indexOf(heading)).toBeGreaterThanOrEqual(0);
   const section = text.slice(text.indexOf(heading), text.indexOf("\n## ", text.indexOf(heading) + 1));
   return section
     .split("\n")
@@ -27,8 +28,10 @@ describe("failureSentence", () => {
   });
 
   it("has its own sentence for every refusal code of the guides", () => {
-    const codes = [...documentedCodes("statuses-and-errors.md", "## Refusal codes"), ...documentedCodes("documents.md", "## Refusals")];
-    expect(codes.length).toBeGreaterThan(30);
+    const general = documentedCodes("statuses-and-errors.md", "## Refusal codes");
+    const documents = documentedCodes("documents.md", "## Refusals");
+    expect([general.length > 20, documents.length > 5]).toEqual([true, true]);
+    const codes = [...general, ...documents];
     expect(codes.filter((code) => failureSentence(code) === fallbackFailureSentence)).toEqual([]);
   });
 

@@ -23,7 +23,7 @@ export const TranscriptMessage = memo(function TranscriptMessage({ message }: { 
   if (message.role === "user") {
     return (
       <li className="endUser">
-        <p>{message.text}</p>
+        {message.text !== "" && <p>{message.text}</p>}
         {message.documents.map((document) => (
           <p key={document.documentID}>Attached: {document.name}</p>
         ))}

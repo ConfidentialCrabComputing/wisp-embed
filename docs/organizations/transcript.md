@@ -60,7 +60,7 @@ export const TranscriptMessage = memo(function TranscriptMessage({ message }: { 
   if (message.role === "user") {
     return (
       <li className="endUser">
-        <p>{message.text}</p>
+        {message.text !== "" && <p>{message.text}</p>}
         {message.documents.map((document) => (
           <p key={document.documentID}>Attached: {document.name}</p>
         ))}
@@ -161,7 +161,7 @@ function tryAgain(retryAt: string | undefined): string {
 }
 ```
 
-The line under a failed answer says what happened to that answer, also in a reopened Conversation. The notice says what the status is now: a failed Turn sets `error` with its code when it has one, such as the refusal code of a `refused` Turn, and with its reason otherwise. A connection failure shows `unavailable` with when to try again, and `cancelled` sets no status. The notice is the alert that a screen reader announces. It stays until a later success clears the status, so it also shows the failure of any other operation. For every status, see [Statuses and errors](statuses-and-errors.md#statuses).
+The line under a failed answer says what happened to that answer, also in a reopened Conversation. The notice says what the status is now: a failed Turn sets `error` with its code when it has one, such as the refusal code of a `refused` Turn, and with its reason otherwise. A connection failure shows `unavailable` with when to try again, and `cancelled` sets no status. After a failed Turn, both show, often with the same sentence: the line stays with the answer, and the notice goes away with the status. The notice is the alert that a screen reader announces. It stays until a later success clears the status, so it also shows the failure of any other operation. For every status, see [Statuses and errors](statuses-and-errors.md#statuses).
 
 ## Default sentences
 

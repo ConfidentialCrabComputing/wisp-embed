@@ -1,6 +1,7 @@
 import { readSSE } from "@usewisp/embed-protocol/sse";
 import { knownKinds, sequencedEventSchema, turnEventSchema } from "@usewisp/embed-protocol/turn";
 import type { LimitScope, ModelFailureDetail, StartedTurn, StreamFailureReason, ToolCall, ToolResult, TurnEvent } from "@usewisp/embed-protocol/turn";
+import type { ChannelFailure } from "./channelFailure.js";
 import { parseJSON } from "./channelService.js";
 import { failureFromError, RequestFailed } from "./transport.js";
 import type { LocalFailureReason } from "./transport.js";
@@ -34,10 +35,10 @@ export function withPartialText<End extends TurnEnd>(end: End, text: string | un
   return { ...end, partialText: text };
 }
 
-const transportReasons: readonly string[] = ["requestRejected", "responseLost", "streamBroken", "busy", "tooLarge", "channelFailed", "attestationFailed"];
+const transportReasons: Record<ChannelFailure["failure"], true> = { requestRejected: true, responseLost: true, streamBroken: true, busy: true, tooLarge: true, channelFailed: true, attestationFailed: true };
 
 function requestEndedBy(failure: RequestFailed): TurnEndedBy {
-  if (transportReasons.includes(failure.reason)) {
+  if (failure.reason in transportReasons) {
     return "transport";
   }
   if (failure.reason === "aborted" || (failure.reason === "unauthenticated" && failure.httpStatus === undefined)) {
@@ -163,12 +164,14 @@ const finalReasons: readonly string[] = ["contextTooLong", "conversationDeleted"
 
 const finalDetails: readonly string[] = ["answerTooLong", "outputTokenLimit", "tooManyToolCalls"];
 
+const passingRefusals: readonly string[] = ["turnInProgress", "toolResultsRequired"];
+
 function refusalPasses(outcome: FailedTurnOutcome): boolean {
   const httpStatus = outcome.httpStatus ?? 0;
   if (outcome.code === "storedDataIntegrity") {
     return false;
   }
-  return httpStatus >= 500 || httpStatus === 429 || outcome.code === "turnInProgress";
+  return httpStatus >= 500 || httpStatus === 429 || passingRefusals.includes(outcome.code ?? "");
 }
 
 function sendAgainHelps(outcome: FailedTurnOutcome): boolean {
@@ -190,7 +193,7 @@ function sendAgainHelps(outcome: FailedTurnOutcome): boolean {
  * message, sent again, can succeed, after retryAt when it is set: not for a
  * message the model or the service can never take, nor for a refusal other
  * than a passing one (a 5xx but storedDataIntegrity, a 429, turnInProgress,
- * or an expired Session Token).
+ * toolResultsRequired, or an expired Session Token).
  */
 export function classifyTurnOutcome(outcome: FailedTurnOutcome): TurnOutcomeClass {
   const verdict: TurnOutcomeClass = { endedBy: outcome.endedBy, intended: outcome.endedBy === "endUser" || outcome.reason === "aborted", sendAgainHelps: sendAgainHelps(outcome) };

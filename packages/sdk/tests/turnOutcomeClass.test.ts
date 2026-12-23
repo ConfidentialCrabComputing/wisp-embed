@@ -68,6 +68,7 @@ describe("classifyTurnOutcome", () => {
 
   it.each([
     [409, "turnInProgress", true],
+    [409, "toolResultsRequired", true],
     [503, "busy", true],
     [429, "attachmentBudgetExhausted", true],
     [500, "storedDataIntegrity", false],

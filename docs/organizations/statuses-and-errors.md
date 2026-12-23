@@ -73,10 +73,11 @@ Every failed outcome has `endedBy`. The SDK sets it where it builds the outcome.
 `classifyTurnOutcome(outcome)`, from `@usewisp/embed-sdk/turnStream`, reads a failed outcome and answers `{ endedBy, intended, sendAgainHelps, retryAt? }`.
 
 - `intended` is `true` when `endedBy` is `endUser`, or the reason is `aborted`: the End User or your page chose the end.
-- `sendAgainHelps` is `false` when the same message, sent again, cannot succeed: `contextTooLong`, `conversationDeleted`, `tooLarge`, `attestationFailed`, `protocolError`, a `modelFailed` with the `detail` `answerTooLong`, `outputTokenLimit` or `tooManyToolCalls`, a refusal, and a 401. A refusal can pass in three cases: a 5xx status other than `storedDataIntegrity`, a 429, and the code `turnInProgress`. A 401 can pass only with the code `tokenExpired`.
+- `sendAgainHelps` is `false` when the same message, sent again, cannot succeed: `contextTooLong`, `conversationDeleted`, `tooLarge`, `attestationFailed`, `protocolError`, a `modelFailed` with the `detail` `answerTooLong`, `outputTokenLimit` or `tooManyToolCalls`, a refusal, and a 401. A refusal can pass in three cases: a 5xx status other than `storedDataIntegrity`, a 429, and the codes `turnInProgress` and `toolResultsRequired`, once the running Turn or the open round ends. A 401 can pass only with the code `tokenExpired`.
 - `retryAt` is the outcome's retry time. When it is set, send again after it.
+- After `responseLost`, `streamBroken` or `requestRejected`, the service can have stored the message although the SDK could not read it back. Let the End User decide to send it again, or read the Conversation first.
 
-To put a question back in the input only when its Turn failed on its own, and only when the End User did not type a new one meanwhile:
+To put a question back in the input when a limit refused it or its Turn failed on its own, and only when the End User did not type a new one meanwhile:
 
 ```tsx
 export function useSendKeepingDraft(setDraft: (update: (current: string) => string) => void): (text: string) => Promise<void> {
@@ -91,7 +92,11 @@ export function useSendKeepingDraft(setDraft: (update: (current: string) => stri
       putBack(text);
       throw error;
     }
-    if (outcome.status !== "failed") {
+    if (outcome.status === "completed") {
+      return;
+    }
+    if (outcome.status === "limit") {
+      putBack(text);
       return;
     }
     const { intended, sendAgainHelps } = classifyTurnOutcome(outcome);

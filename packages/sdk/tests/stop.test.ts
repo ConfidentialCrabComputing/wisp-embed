@@ -63,6 +63,40 @@ describe("stopping a reply", () => {
     expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "endUser" });
   });
 
+  it("leaves the end to the client when the client closes while its Stop waits for the cancel", async () => {
+    const answered = gate();
+    const { client, conversation } = scripted([
+      () => heldStream([started("t1"), { kind: "text.delta", text: "Half" }], new Promise(() => undefined)),
+      async () => {
+        await answered.opened;
+        return json({ state: "cancelled" });
+      },
+    ]);
+    const reached = gate();
+    const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && void reached.open() });
+    await reached.opened;
+    void conversation.stop();
+    client.close();
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
+    answered.open();
+  });
+
+  it("leaves a cancel to the service when the Stop of this page could not cancel the Turn", async () => {
+    const released = gate();
+    const { conversation } = scripted([
+      () => heldStream([started("t1"), { kind: "text.delta", text: "Half" }], released.opened, [cancelledFailure]),
+      () => {
+        released.open();
+        return json({ state: "finished" });
+      },
+    ]);
+    const reached = gate();
+    const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && void reached.open() });
+    await reached.opened;
+    await conversation.stop();
+    expect(await sent).toMatchObject({ status: "failed", reason: "cancelled", endedBy: "service" });
+  });
+
   it("does not close a stale round nor send the message again once stopped", async () => {
     const refused = gate();
     const { conversation, urls } = scripted([
@@ -160,7 +194,7 @@ describe("stopping a reply", () => {
     await reached.opened;
     const stopping = conversation.stop();
     page.abort();
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "endUser" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
     expect(await stopping).toBe("cancelled");
   });
 

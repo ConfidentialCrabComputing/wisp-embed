@@ -174,7 +174,11 @@ export function useSendKeepingDraft(setDraft: (update: (current: string) => stri
       putBack(text);
       throw error;
     }
-    if (outcome.status !== "failed") {
+    if (outcome.status === "completed") {
+      return;
+    }
+    if (outcome.status === "limit") {
+      putBack(text);
       return;
     }
     const { intended, sendAgainHelps } = classifyTurnOutcome(outcome);

@@ -223,6 +223,7 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
           return aborted;
         }
         request = cancelledRound(ended.turnID, ended.calls.map((call) => ({ callID: call.callID, outcome: stoppedCallOutcome(call) })));
+        chain.cancelledRound = true;
         continue;
       }
       if (ended.recovered) {
@@ -239,6 +240,7 @@ async function converse(target: Target, first: TurnDraft, options: DeliveryOptio
           return handOver(target, request, onStored);
         }
         request = cancelledRound(ended.turnID, results);
+        chain.cancelledRound = true;
       }
     }
   } finally {
@@ -319,13 +321,6 @@ async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOp
     },
   );
   return { outcome, closed, record };
-}
-
-function endedByStop(chain: Chain, outcome: TurnOutcome): TurnOutcome {
-  if (chain.stopped && outcome.status === "failed" && (outcome.reason === "aborted" || outcome.reason === "cancelled")) {
-    return { ...outcome, endedBy: "endUser" };
-  }
-  return outcome;
 }
 
 function isLocal(reason: StreamFailureReason | LocalFailureReason): reason is LocalFailureReason {
@@ -412,8 +407,19 @@ export function createConversationHandle(context: ConversationContext, conversat
     chain.outcome = new Promise<TurnOutcome>((resolve) => {
       settle = resolve;
     });
-    settle(sendInChain(request, { ...options, signal: anySignal(options.signal, chain.local.signal) }, chain, onStored).then((outcome) => endedByStop(chain, outcome)));
+    settle(sendInChain(request, { ...options, signal: anySignal(options.signal, chain.local.signal) }, chain, onStored).then((outcome) => endedByStop(chain, options.signal, outcome)));
     return chain.outcome;
+  };
+  const endedByStop = async (chain: Chain, signal: AbortSignal | undefined, outcome: TurnOutcome): Promise<TurnOutcome> => {
+    if (outcome.status !== "failed" || !chain.stopped) {
+      return outcome;
+    }
+    const stopAborted = outcome.reason === "aborted" && !transport.closing.aborted && !signal?.aborted;
+    const stopCancelled = outcome.reason === "cancelled" && (chain.cancelledRound || (await chain.confirmed) === "cancelled");
+    if (stopAborted || stopCancelled) {
+      return { ...outcome, endedBy: "endUser" };
+    }
+    return outcome;
   };
   const sendInChain = async (request: TurnDraft, options: DeliveryOptions, chain: Chain, onStored: () => void): Promise<TurnOutcome> => {
     const outcome = await converse(target, request, options, chain, "run", onStored);

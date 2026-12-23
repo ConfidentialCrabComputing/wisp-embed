@@ -49,6 +49,19 @@ describe("the guide's send that keeps the draft", () => {
     expect(result.current.draft).toBe("Next question");
   });
 
+  it("puts the question back when a limit refuses it", async () => {
+    const service = fakeService();
+    service.turns.push(() => sse([{ kind: "turn.limit", scope: "endUserDay", retryAt: "2026-12-24T00:00:00.000Z" }]));
+    const { result } = renderHook(() => useComposer(), { wrapper: providerFor(service) });
+    act(() => {
+      result.current.conversation.startSession();
+    });
+    await act(async () => {
+      await result.current.send("Hi");
+    });
+    expect(result.current.draft).toBe("Hi");
+  });
+
   it("puts the question back when the send rejects", async () => {
     const service = fakeService();
     const { result } = renderHook(() => useComposer(), { wrapper: providerFor(service) });

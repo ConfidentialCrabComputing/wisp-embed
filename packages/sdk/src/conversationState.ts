@@ -15,6 +15,7 @@ export interface Chain {
   messageID?: string;
   halt?: AbortController;
   stopped?: true;
+  cancelledRound?: true;
   confirmed?: Promise<TurnCancelResponse["state"] | undefined>;
   stopping?: Promise<StopResult>;
   outcome?: Promise<TurnOutcome>;

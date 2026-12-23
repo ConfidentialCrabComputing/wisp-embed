@@ -53,9 +53,96 @@ useConversationClientTool("createTask", async (args, { signal }) => {
 - **Return** any JSON value: the model reads it as the result.
 - **Throw** an error: the model reads its message and can explain or try again.
 - **Throw `ToolDeclined`** when the End User refuses: the model learns that nothing was done.
-- **`signal`** is aborted when the call times out or the End User sends a new message. Pass it to your `fetch`.
+- **`signal`** is aborted when the call times out or the End User sends a new message. Pass it to your `fetch` and to your confirmation, as in [Confirm with the call's signal](#confirm-with-the-calls-signal).
 
 Register each name once, in a component that stays mounted while the panel is open. A tool with no handler in the page answers the model with an error.
+
+### Confirm with the call's signal
+
+A confirmation waits for the End User, often after a lookup that builds the card. The call can stop at any moment of that wait: it times out, or the End User sends a new message or stops the reply. Then `signal` is aborted. A listener added to a signal that is already aborted never runs, so a card shown late stays on screen for a call that is over, and accepting it still creates the task.
+
+This helper shows a confirmation and settles with the answer. It checks `signal.aborted` before it shows anything, adds its listener with `{ once: true }` before it shows the card, hides the card when the signal aborts, and removes its listener once the End User answers:
+
+```tsx
+export function confirmWithSignal(show: (answer: (accepted: boolean) => void) => () => void, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    let settled = false;
+    let hide = () => {};
+    const settle = (finish: () => void) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      signal.removeEventListener("abort", stop);
+      hide();
+      finish();
+    };
+    const stop = () => settle(() => reject(signal.reason));
+    signal.addEventListener("abort", stop, { once: true });
+    try {
+      hide = show((accepted) => settle(() => resolve(accepted)));
+    } catch (error) {
+      settle(() => reject(error));
+      return;
+    }
+    if (settled) {
+      hide();
+    }
+  });
+}
+```
+
+The handler reads the project first, then asks. It calls `signal.throwIfAborted()` after each `await`, so a call that stopped during the lookup or during the confirmation creates nothing:
+
+```tsx
+export function useTaskCards() {
+  const [cards, setCards] = useState<TaskCard[]>([]);
+  const nextCardID = useRef(0);
+  const confirmTask = useCallback(
+    (task: TaskDraft, project: Project, signal: AbortSignal) =>
+      confirmWithSignal((answer) => {
+        nextCardID.current += 1;
+        const card: TaskCard = { cardID: nextCardID.current, task, project, answer };
+        setCards((shown) => [...shown, card]);
+        return () => setCards((shown) => shown.filter((other) => other.cardID !== card.cardID));
+      }, signal),
+    [],
+  );
+  return { cards, confirmTask };
+}
+
+export function TaskTools(props: TaskToolProps) {
+  const { cards, confirmTask } = useTaskCards();
+
+  useConversationClientTool("createTask", async (args, { signal }) => {
+    const task = taskDraftOf(args);
+    const project = await props.readProject(task.projectID, signal);
+    signal.throwIfAborted();
+    const accepted = await confirmTask(task, project, signal);
+    signal.throwIfAborted();
+    if (!accepted) {
+      throw new ToolDeclined();
+    }
+    return props.createTask(task, signal);
+  });
+
+  return (
+    <>
+      {cards.map((card) => (
+        <TaskConfirmation key={card.cardID} card={card} />
+      ))}
+    </>
+  );
+}
+```
+
+- **One card per call.** Up to five calls of one round can wait for the End User at the same time, so the page keeps a list of cards, not one.
+- **Throw, do not finish the work.** After a stop, a result returned within two seconds is still kept, as [How a call ends](#how-a-call-ends) says. A task created after the stop could reach the model as if the End User had confirmed it in time. A throw keeps the outcome of the stop, so the model offers to check instead.
+- **The card itself** is `TaskConfirmation`, a group with the real title and project and two buttons. The whole file is `packages/react/examples/taskConfirmation.tsx` in the repository.
 
 ## 3. Follow the rules
 

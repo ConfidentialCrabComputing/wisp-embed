@@ -59,7 +59,7 @@ describe("stopping a reply", () => {
       stopped = await result.current.stop();
     });
     expect(stopped).toBe("local");
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "endUser" });
     expect(service.requests.filter((request) => cancelPath.test(request.path))).toHaveLength(1);
   });
 

@@ -37,10 +37,10 @@ describe("classifyTurnOutcome", () => {
     expect(classifyTurnOutcome(failed(storedOutcome(opened, storedID)))).toEqual({ endedBy: "service", intended: false, sendAgainHelps: true });
   });
 
-  it("reads the end of a streamed Turn: a broken stream, a malformed one, the End User's cancel, and the model's failures", async () => {
+  it("reads the end of a streamed Turn: a broken stream, a malformed one, a cancel this page did not ask for, and the model's failures", async () => {
     expect(classifyTurnOutcome(failed((await readTurn(stream(""), undefined)).outcome))).toEqual({ endedBy: "transport", intended: false, sendAgainHelps: true });
     expect(classifyTurnOutcome(failed((await readTurn(stream("data: nope\n\n"), undefined)).outcome))).toEqual({ endedBy: "service", intended: false, sendAgainHelps: false });
-    expect(classifyTurnOutcome(await read([started("t1"), { kind: "turn.failed", failure: { reason: "cancelled" } }]))).toEqual({ endedBy: "endUser", intended: true, sendAgainHelps: true });
+    expect(classifyTurnOutcome(await read([started("t1"), { kind: "turn.failed", failure: { reason: "cancelled" } }]))).toEqual({ endedBy: "service", intended: false, sendAgainHelps: true });
     expect(classifyTurnOutcome(await read([started("t1"), { kind: "turn.failed", failure: { reason: "modelFailed", detail: "stalled" } }]))).toEqual({ endedBy: "service", intended: false, sendAgainHelps: true });
     expect(classifyTurnOutcome(await read([started("t1"), { kind: "turn.failed", failure: { reason: "modelFailed", detail: "answerTooLong" } }])).sendAgainHelps).toBe(false);
     expect(classifyTurnOutcome(await read([started("t1"), { kind: "turn.failed", failure: { reason: "contextTooLong" } }]))).toEqual({ endedBy: "service", intended: false, sendAgainHelps: false });
@@ -104,9 +104,9 @@ describe("the outcome of a sent message", () => {
     expect(await service.conversation.sendMessage("Hi")).toMatchObject({ status: "failed", reason: "unauthenticated", endedBy: "service", httpStatus: 401 });
   });
 
-  it("is classified as the End User's when the service answers that the Turn was cancelled", async () => {
+  it("is classified as the service's when the service answers that a Turn this page did not stop was cancelled", async () => {
     const { conversation } = scripted([refused(409, "turnCancelled")]);
-    expect(classifyTurnOutcome(failed(await conversation.sendMessage("Hi")))).toEqual({ endedBy: "endUser", intended: true, sendAgainHelps: true });
+    expect(classifyTurnOutcome(failed(await conversation.sendMessage("Hi")))).toEqual({ endedBy: "service", intended: false, sendAgainHelps: true });
   });
 
   it("is classified as the service's when a recovery read shows its stored failure", async () => {

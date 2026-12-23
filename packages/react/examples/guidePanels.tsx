@@ -162,17 +162,24 @@ export function useLatestConversation(): (text: string) => Promise<TurnOutcome> 
   };
 }
 
-export function useSendKeepingDraft(setDraft: (text: string) => void): (text: string) => Promise<void> {
+export function useSendKeepingDraft(setDraft: (update: (current: string) => string) => void): (text: string) => Promise<void> {
   const { sendUserMessage } = useConversationControls();
+  const putBack = (text: string) => setDraft((current) => current || text);
   return async (text) => {
-    setDraft("");
-    const outcome = await sendUserMessage(text);
+    setDraft(() => "");
+    let outcome: TurnOutcome;
+    try {
+      outcome = await sendUserMessage(text);
+    } catch (error) {
+      putBack(text);
+      throw error;
+    }
     if (outcome.status !== "failed") {
       return;
     }
     const { intended, sendAgainHelps } = classifyTurnOutcome(outcome);
     if (!intended && sendAgainHelps) {
-      setDraft(text);
+      putBack(text);
     }
   };
 }

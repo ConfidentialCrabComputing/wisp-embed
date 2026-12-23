@@ -60,7 +60,7 @@ describe("stopping a reply", () => {
     const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && void reached.open() });
     await reached.opened;
     expect(await conversation.stop()).toBe("local");
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "endUser" });
   });
 
   it("does not close a stale round nor send the message again once stopped", async () => {
@@ -108,7 +108,7 @@ describe("stopping a reply", () => {
     const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && void reached.open() });
     await reached.opened;
     expect(await conversation.stop()).toBe("local");
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "endUser" });
     expect(urls.filter((url) => url.endsWith("/turns/cancel"))).toHaveLength(1);
   });
 
@@ -160,7 +160,7 @@ describe("stopping a reply", () => {
     await reached.opened;
     const stopping = conversation.stop();
     page.abort();
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "endUser" });
     expect(await stopping).toBe("cancelled");
   });
 
@@ -250,7 +250,7 @@ describe("stopping a reply", () => {
     const sent = conversation.sendMessage("Balance?");
     await running.opened;
     expect(await conversation.stop()).toBe("local");
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "endUser" });
     const results = bodies.map((body) => JSON.parse(body || "{}")).find((body) => "toolResults" in body);
     expect(results).toEqual({
       toolResults: { turnID: "t1", results: [{ callID: "c1", outcome: { status: "cancelled", message: "The End User stopped the reply, so the handler was stopped. Whether the action happened is unknown." } }] },
@@ -339,7 +339,7 @@ describe("stopping a reply", () => {
     const stopping = conversation.stop();
     renewed.open();
     expect(await stopping).toBe("local");
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "endUser" });
     expect(cancels).toHaveLength(2);
   }, 10_000);
   it("answers cancelled when the service confirms the cancel, even if the stream broke", async () => {
@@ -384,7 +384,7 @@ describe("stopping a reply", () => {
     const startedAt = Date.now();
     expect(await conversation.stop()).toBe("cancelled");
     expect(Date.now() - startedAt).toBeGreaterThanOrEqual(4_900);
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "endUser" });
   }, 15_000);
 
   it("does not close a stale round when the Stop lands during its read", async () => {
@@ -447,7 +447,7 @@ describe("stopping a reply", () => {
     const sent = conversation.sendMessage("Balance?");
     await running.opened;
     expect(await conversation.stop()).toBe("local");
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "endUser" });
     const results = bodies.map((body) => JSON.parse(body || "{}")).filter((body) => "toolResults" in body);
     expect(results).toEqual([
       {
@@ -489,7 +489,7 @@ describe("stopping a reply", () => {
     const stopping = conversation.stop();
     finish(5);
     expect(await stopping).toBe("local");
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "endUser" });
     expect(urls.filter((url) => url.startsWith("GET"))).toHaveLength(1);
   }, 10_000);
 
@@ -580,7 +580,7 @@ describe("stopping a reply", () => {
     const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && void reached.open() });
     await reached.opened;
     expect(await conversation.stop()).toBe("local");
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "endUser" });
   }, 15_000);
 
   it("answers idle when the read of the running Turn never gets its answer, 5 s after the Stop", async () => {

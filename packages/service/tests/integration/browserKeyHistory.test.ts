@@ -146,7 +146,7 @@ describe("a Browser Key kept in its store", () => {
     expect(runningMessageID).toEqual(expect.any(String));
     expect(await reopened.stop(runningMessageID ?? undefined)).toBe("cancelled");
     release();
-    expect(await sent).toMatchObject({ status: "failed", reason: "cancelled", endedBy: "endUser" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "cancelled", endedBy: "service" });
   });
 });
 

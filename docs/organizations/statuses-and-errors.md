@@ -51,8 +51,8 @@ A later success clears `error`, `unavailable` and `limit`. Only a page reload, o
 | `refused` | The service refused the request. `code` and `httpStatus` say why: see [the codes](#refusal-codes). A 429 refusal also carries `retryAt` when the service gives a retry time | Depends on the code |
 | `unauthenticated` | The SDK could not get a usable Session Token. When `getSessionToken` threw or rejected, returned something else than a token, or returned a token that expires in 120 s or less, `cause` holds the error | Check your token route |
 | `channelFailed`, `busy`, `responseLost`, `streamBroken`, `requestRejected` | A connection problem. The status becomes `unavailable` | Try again in a moment |
-| `cancelled` | The End User stopped the reply with Stop, in this tab or in another one. The text streamed before the Stop stays as `partialText` | Nothing: the End User chose it. Keep the stopped message, and let them send it again |
-| `aborted` | The page ended the wait for the answer: it closed the session or the client, or aborted the signal of the send. A Stop that the service could not confirm also ends this way, and the Turn can still run in the service | Nothing: your page chose it |
+| `cancelled` | The service cancelled the Turn: the End User pressed Stop, in this tab or in another one, or the Assistant has `cancelOnDisconnect` and the page lost the stream for 5 seconds. The text streamed before stays as `partialText`. `endedBy` is `endUser` only for a Stop in this page | After a Stop, nothing: the End User chose it. Otherwise, let them send it again |
+| `aborted` | The page ended the wait for the answer: it left the Conversation, closed the client, or aborted the signal of the send. A Stop that the service did not confirm, or whose answer did not end within 5 seconds, also ends this way, with `endedBy` `endUser`. The Turn can still run in the service | Nothing: your page or the End User chose it |
 | `interrupted` | The Turn ended with nothing stored after the message, for example when the service restarted during it. The answer is lost | The answer was lost. Send the message again |
 
 The SDK never sends a message twice on its own. After a lost connection it reads the Conversation again and shows what was stored.
@@ -66,30 +66,37 @@ Every failed outcome has `endedBy`. The SDK sets it where it builds the outcome.
 | `endedBy` | Who ended the Turn | `reason` |
 |---|---|---|
 | `client` | Your page, or its client | `aborted`, and `unauthenticated` without `httpStatus`: `getSessionToken` gave no usable Session Token |
-| `endUser` | The End User, with Stop | `cancelled` |
-| `service` | The service: a failure of the model or of the Knowledge Base, a refusal, or a Turn that stored nothing | `modelUnavailable`, `modelMismatch`, `modelFailed`, `turnExpired`, `contextTooLong`, `knowledgeBaseUnavailable`, `conversationDeleted`, `refused`, `unauthenticated` with `httpStatus` 401, `interrupted`, `protocolError` |
+| `endUser` | The End User, with Stop in this page | `cancelled`, and `aborted` when the service did not confirm the Stop, or the answer did not end within 5 seconds after it |
+| `service` | The service: a failure of the model or of the Knowledge Base, a refusal, a cancel that this page did not ask for, or a Turn that stored nothing | `modelUnavailable`, `modelMismatch`, `modelFailed`, `turnExpired`, `contextTooLong`, `knowledgeBaseUnavailable`, `conversationDeleted`, `refused`, `unauthenticated` with `httpStatus` 401, `cancelled` without a Stop in this page (a Stop in another tab, or `cancelOnDisconnect`), `interrupted`, `protocolError` |
 | `transport` | The connection between the page and the service | `channelFailed`, `busy`, `responseLost`, `streamBroken`, `requestRejected`, `tooLarge`, `attestationFailed` |
 
 `classifyTurnOutcome(outcome)`, from `@usewisp/embed-sdk/turnStream`, reads a failed outcome and answers `{ endedBy, intended, sendAgainHelps, retryAt? }`.
 
-- `intended` is `true` for `aborted` and `cancelled` only: your page or the End User chose the end.
+- `intended` is `true` when `endedBy` is `endUser`, or the reason is `aborted`: the End User or your page chose the end.
 - `sendAgainHelps` is `false` when the same message, sent again, cannot succeed: `contextTooLong`, `conversationDeleted`, `tooLarge`, `attestationFailed`, `protocolError`, a `modelFailed` with the `detail` `answerTooLong`, `outputTokenLimit` or `tooManyToolCalls`, a refusal, and a 401. A refusal can pass in three cases: a 5xx status other than `storedDataIntegrity`, a 429, and the code `turnInProgress`. A 401 can pass only with the code `tokenExpired`.
 - `retryAt` is the outcome's retry time. When it is set, send again after it.
 
-To put a question back in the input only when its Turn failed on its own:
+To put a question back in the input only when its Turn failed on its own, and only when the End User did not type a new one meanwhile:
 
 ```tsx
-export function useSendKeepingDraft(setDraft: (text: string) => void): (text: string) => Promise<void> {
+export function useSendKeepingDraft(setDraft: (update: (current: string) => string) => void): (text: string) => Promise<void> {
   const { sendUserMessage } = useConversationControls();
+  const putBack = (text: string) => setDraft((current) => current || text);
   return async (text) => {
-    setDraft("");
-    const outcome = await sendUserMessage(text);
+    setDraft(() => "");
+    let outcome: TurnOutcome;
+    try {
+      outcome = await sendUserMessage(text);
+    } catch (error) {
+      putBack(text);
+      throw error;
+    }
     if (outcome.status !== "failed") {
       return;
     }
     const { intended, sendAgainHelps } = classifyTurnOutcome(outcome);
     if (!intended && sendAgainHelps) {
-      setDraft(text);
+      putBack(text);
     }
   };
 }

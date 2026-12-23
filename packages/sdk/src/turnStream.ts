@@ -46,13 +46,6 @@ function requestEndedBy(failure: RequestFailed): TurnEndedBy {
   return "service";
 }
 
-export function storedFailureEndedBy(reason: StreamFailureReason): TurnEndedBy {
-  if (reason === "cancelled") {
-    return "endUser";
-  }
-  return "service";
-}
-
 export function failedOutcome(failure: RequestFailed): TurnOutcome {
   const outcome: FailedTurnOutcome = { status: "failed", reason: failure.reason, endedBy: requestEndedBy(failure), httpStatus: failure.httpStatus };
   if (failure.code !== undefined) {
@@ -151,7 +144,7 @@ export async function readTurn(body: ReadableStream<Uint8Array>, onEvent: ((even
         return { outcome: { status: "completed", text } };
       }
       if (event.data.kind === "turn.failed") {
-        const failed: TurnOutcome = { status: "failed", reason: event.data.failure.reason, endedBy: storedFailureEndedBy(event.data.failure.reason) };
+        const failed: TurnOutcome = { status: "failed", reason: event.data.failure.reason, endedBy: "service" };
         if (event.data.failure.detail) {
           failed.detail = event.data.failure.detail;
         }
@@ -193,14 +186,14 @@ function sendAgainHelps(outcome: FailedTurnOutcome): boolean {
 
 /*
  * Says who ended a failed Turn, from its endedBy, whether the end was
- * intended (the page's abort or the End User's Stop), and whether the same
+ * intended (the page's abort or the End User's Stop in this page), and whether the same
  * message, sent again, can succeed, after retryAt when it is set: not for a
  * message the model or the service can never take, nor for a refusal other
  * than a passing one (a 5xx but storedDataIntegrity, a 429, turnInProgress,
  * or an expired Session Token).
  */
 export function classifyTurnOutcome(outcome: FailedTurnOutcome): TurnOutcomeClass {
-  const verdict: TurnOutcomeClass = { endedBy: outcome.endedBy, intended: outcome.reason === "aborted" || outcome.reason === "cancelled", sendAgainHelps: sendAgainHelps(outcome) };
+  const verdict: TurnOutcomeClass = { endedBy: outcome.endedBy, intended: outcome.endedBy === "endUser" || outcome.reason === "aborted", sendAgainHelps: sendAgainHelps(outcome) };
   if (outcome.retryAt !== undefined) {
     verdict.retryAt = outcome.retryAt;
   }

@@ -321,6 +321,13 @@ async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOp
   return { outcome, closed, record };
 }
 
+function endedByStop(chain: Chain, outcome: TurnOutcome): TurnOutcome {
+  if (chain.stopped && outcome.status === "failed" && (outcome.reason === "aborted" || outcome.reason === "cancelled")) {
+    return { ...outcome, endedBy: "endUser" };
+  }
+  return outcome;
+}
+
 function isLocal(reason: StreamFailureReason | LocalFailureReason): reason is LocalFailureReason {
   return !(streamFailureReasons as readonly string[]).includes(reason);
 }
@@ -405,7 +412,7 @@ export function createConversationHandle(context: ConversationContext, conversat
     chain.outcome = new Promise<TurnOutcome>((resolve) => {
       settle = resolve;
     });
-    settle(sendInChain(request, { ...options, signal: anySignal(options.signal, chain.local.signal) }, chain, onStored));
+    settle(sendInChain(request, { ...options, signal: anySignal(options.signal, chain.local.signal) }, chain, onStored).then((outcome) => endedByStop(chain, outcome)));
     return chain.outcome;
   };
   const sendInChain = async (request: TurnDraft, options: DeliveryOptions, chain: Chain, onStored: () => void): Promise<TurnOutcome> => {

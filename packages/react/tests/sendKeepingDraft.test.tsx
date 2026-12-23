@@ -10,7 +10,7 @@ function useComposer() {
   const [draft, setDraft] = useState("Hi");
   const conversation = useConversation();
   const send = useSendKeepingDraft(setDraft);
-  return { draft, send, conversation };
+  return { draft, setDraft, send, conversation };
 }
 
 async function sendOnce(failure: Record<string, unknown>): Promise<string> {
@@ -27,6 +27,39 @@ async function sendOnce(failure: Record<string, unknown>): Promise<string> {
 }
 
 describe("the guide's send that keeps the draft", () => {
+  it("keeps what the End User typed while the Turn ran", async () => {
+    const service = fakeService();
+    const released = gate();
+    service.turns.push(() => heldStream(frames([started("t1"), { kind: "turn.failed", failure: { reason: "modelUnavailable" } }]), released.opened, 1));
+    const { result } = renderHook(() => useComposer(), { wrapper: providerFor(service) });
+    act(() => {
+      result.current.conversation.startSession();
+    });
+    let sent: Promise<void> = Promise.resolve();
+    act(() => {
+      sent = result.current.send("Hi");
+    });
+    act(() => {
+      result.current.setDraft("Next question");
+    });
+    released.open();
+    await act(async () => {
+      await sent;
+    });
+    expect(result.current.draft).toBe("Next question");
+  });
+
+  it("puts the question back when the send rejects", async () => {
+    const service = fakeService();
+    const { result } = renderHook(() => useComposer(), { wrapper: providerFor(service) });
+    let failure: unknown;
+    await act(async () => {
+      failure = await result.current.send("Hi").catch((error: unknown) => error);
+    });
+    expect(failure).toBeInstanceOf(Error);
+    expect(result.current.draft).toBe("Hi");
+  });
+
   it("puts the question back in the input when the Turn failed on its own and sending again can help", async () => {
     expect(await sendOnce({ reason: "modelUnavailable" })).toBe("Hi");
   });

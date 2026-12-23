@@ -63,7 +63,7 @@ async function transmit(target: DeliveryTarget, delivery: Delivery, options: Del
       return { kind: "lost", failure };
     }
     if (failure.code === "turnCancelled") {
-      return { kind: "answered", end: { status: "failed", reason: "cancelled", endedBy: "endUser" } };
+      return { kind: "answered", end: { status: "failed", reason: "cancelled", endedBy: "service" } };
     }
     return { kind: "answered", end: failedOutcome(failure) };
   }

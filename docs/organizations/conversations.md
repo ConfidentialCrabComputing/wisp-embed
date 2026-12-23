@@ -50,6 +50,43 @@ export function History() {
 
 A Conversation with no message yet is not listed.
 
+## Reopen the latest Conversation
+
+To open the panel on the End User's latest Conversation, call `resumeLatestConversation()` once, for example in an effect:
+
+```tsx
+export function useLatestConversation(): (text: string) => Promise<TurnOutcome> {
+  const { isInitializing, resumeLatestConversation, getID, startSession, sendUserMessage } = useConversation();
+  useEffect(() => {
+    resumeLatestConversation().catch(() => undefined);
+  }, [resumeLatestConversation]);
+  return (text) => {
+    if (!getID() && !isInitializing) {
+      startSession();
+    }
+    return sendUserMessage(text);
+  };
+}
+```
+
+It lists the Conversations and reopens the latest one in one step:
+
+| Case | What it does |
+|---|---|
+| The End User has Conversations | Reopens the latest one and resolves `"resumed"` |
+| The End User has none | Opens nothing and resolves `"empty"` |
+| A Conversation is already open | Resolves `"resumed"` at once and sends no request |
+| It is called again before it ends | Returns the same promise. A double effect of React `StrictMode` lists once |
+| The list fails | Rejects with the error. `onError` gets it and `status` is `error` |
+| The provider reconnects during the list | Lists again on the new connection |
+| `startSession()` or `endSession()` is called during the list | That call wins. `resumeLatestConversation()` rejects with `aborted` |
+
+`isInitializing` is `true` from the call until the Conversation opens or the list is known to be empty. During that time `status` is `connecting`.
+
+A `sendUserMessage()` made while `isInitializing` is `true` waits for the list. It then goes to the reopened Conversation, or to a new Conversation when the list was empty. When the list fails, the send rejects with the same error and creates no Conversation. Do not call `startSession()` while `isInitializing` is `true`: it starts a new Conversation instead of the latest one.
+
+`resumeLatestConversation()` and `isInitializing` need `@usewisp/embed-react` 0.5.0 or later.
+
 ## Retention
 
 Each Assistant has a retention time, in minutes: **Retention (minutes)** in the Console, `retentionMinutes` in the document. A Conversation is deleted once that time has passed since its last message.

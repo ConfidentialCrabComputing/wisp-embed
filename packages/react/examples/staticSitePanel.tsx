@@ -62,7 +62,7 @@ function errorNotice(error: unknown): string {
 }
 
 function ConversationPanel() {
-  const { status, messages, reply, isReplying, retryAt, limitScope, startSession, sendUserMessage, getID, listConversations } = useConversation();
+  const { status, messages, reply, isReplying, isInitializing, retryAt, limitScope, startSession, sendUserMessage, getID, resumeLatestConversation } = useConversation();
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string>();
   const [clock, setClock] = useState(0);
@@ -77,19 +77,12 @@ function ConversationPanel() {
   }, [retryAt, clock]);
 
   useEffect(() => {
-    void listConversations()
-      .then((page) => {
-        const latest = page.conversations[0];
-        if (latest && !getID()) {
-          startSession({ conversationID: latest.conversationID });
-        }
-      })
-      .catch((error: unknown) => setNotice(loadNotice(error)));
-  }, [listConversations, getID, startSession]);
+    resumeLatestConversation().catch((error: unknown) => setNotice(loadNotice(error)));
+  }, [resumeLatestConversation]);
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
-    if (!getID()) {
+    if (!getID() && !isInitializing) {
       startSession();
     }
     const text = draft;

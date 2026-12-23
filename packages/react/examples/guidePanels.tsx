@@ -9,6 +9,7 @@ import type { AssistantClient } from "@usewisp/embed-sdk/client";
 import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
 import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
 import { InvalidMessage } from "@usewisp/embed-sdk/messageImages";
+import type { TurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
 import type { Message, MessageImage } from "@usewisp/embed-react/conversationStore";
 import { useConversation } from "@usewisp/embed-react/useConversation";
@@ -138,6 +139,19 @@ export function History() {
       ))}
     </ul>
   );
+}
+
+export function useLatestConversation(): (text: string) => Promise<TurnOutcome> {
+  const { isInitializing, resumeLatestConversation, getID, startSession, sendUserMessage } = useConversation();
+  useEffect(() => {
+    resumeLatestConversation().catch(() => undefined);
+  }, [resumeLatestConversation]);
+  return (text) => {
+    if (!getID() && !isInitializing) {
+      startSession();
+    }
+    return sendUserMessage(text);
+  };
 }
 
 export function MessageRow({ message }: { message: Message }) {

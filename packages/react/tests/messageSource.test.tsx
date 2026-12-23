@@ -77,7 +77,7 @@ describe("the source of a message", () => {
     ]);
   });
 
-  it("keeps currentClient on the answer to a message of this client that only the stored history holds, after its stream broke", async () => {
+  it("keeps currentClient on the answer to a message sent from this provider that only the stored history holds, after its stream broke", async () => {
     const service = fakeService();
     const broken = () => {
       let pulls = 0;

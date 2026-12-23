@@ -150,7 +150,7 @@ An inline `fetch` arrow is a new function at each render, so it replaces the cli
 
 ### When the client asks for a Session Token
 
-The client asks for its first Session Token when it sends its first request to the service. With `getSessionToken`, it calls your function. With a Browser Key, it asks the public route of the service. That first request also checks the service, so it takes longer than the next ones.
+The client asks for its first Session Token when it sends its first request to the service. With `getSessionToken`, it calls your function, also in `browserKey` mode. Without `getSessionToken`, it asks the public route of the service with its Browser Key. That first request also checks the service, so it takes longer than the next ones.
 
 | Mounted or called | Asks for a Session Token |
 |---|---|
@@ -158,17 +158,17 @@ The client asks for its first Session Token when it sends its first request to t
 | `useConversationStatus()`, `useConversationControls()`, `useConversationClientTool()` or `useDictation()`, when it mounts | No |
 | `useConversation()`, when it mounts | Yes. It reads the Assistant's `capabilities` at once |
 | `start()` of `useDictation()` | Yes. It reads the `capabilities` first |
-| `stop()` of `useDictation()` | Yes, while a recording runs: it sends the recording |
+| `stop()` of `useDictation()` | Yes, while a recording runs: it sends the recording, if the clip is within the limits |
 | `cancel()` of `useDictation()` | Only for a realtime dictation that has started. Otherwise it sends nothing |
 | An action that sends a request: `sendUserMessage()`, `startSession({ conversationID })`, `listConversations()`, `readImage()`, `prepareDocument()`, `removeDocument()`, `stop()` while a Conversation is open | Yes. `stop()` reads the Conversation to find a reply that runs elsewhere |
 | `resumeLatestConversation()` | Yes, when it lists the Conversations. No when a Conversation is already open, or when this client already found the list empty |
 | `sendContextualUpdate()` before the service holds the new Conversation | No. The text waits for the first message that the service stores |
 | `deleteConversation()` of the open new Conversation, before its first send | No |
-| `startSession()` without a `conversationID`, `startSideConversation()`, `endSession()`, `getID()` | No. They send nothing. With `cancelRunning: true` while a reply runs, `startSession()` and `endSession()` send a stop request. A side Conversation asks for a token with its first request |
+| `startSession()` without a `conversationID`, `startSideConversation()`, `endSession()`, `getID()` | No. They send nothing. With `cancelRunning: true` while a reply runs, `startSession()` and `endSession()` send a stop request. A side Conversation uses the token of the provider's client |
 
-After its first token, a client with `getSessionToken` gets a new token two minutes before each token expires, for as long as the provider stays mounted. It calls your function each time, even when the End User does nothing. If that call fails, the next request tries again. A client without `getSessionToken`, which uses only a Browser Key, asks for a new token only when a request needs one.
+After its first token, a client with `getSessionToken` gets a new token two minutes before each token expires, for as long as that client lives. It calls your function each time, even when the End User does nothing. If that call fails, the next request tries again. A client without `getSessionToken`, which uses only a Browser Key, asks for a new token only when a request needs one.
 
-No provider prop asks for a token by itself. A prop change that replaces the client, as in [What a prop change does](#what-a-prop-change-does), sends with the new client what the old one had loaded: the `capabilities` while `useConversation()` is mounted, and the open Conversation once its first message is sent. A new `getSessionToken` function or new callbacks send nothing.
+No provider prop asks for a token by itself. A prop change that replaces the client, as in [What a prop change does](#what-a-prop-change-does), sends with the new client what the old one had loaded: the `capabilities` once `useConversation()` has mounted under this provider, and the open Conversation once its first message is sent. A new `getSessionToken` function or new callbacks send nothing.
 
 So a `useConversation()` panel in a header asks for a Session Token on each page load, or each time the header mounts again, and then renews it by timer, even when the End User never opens it. Mount the provider on the first open instead.
 
@@ -190,7 +190,7 @@ function AssistantLauncher(props: { assistantID: string }) {
   };
   return (
     <>
-      <button type="button" onClick={toggle}>
+      <button type="button" aria-expanded={shown} onClick={toggle}>
         Ask the assistant
       </button>
       {opened && (
@@ -205,7 +205,7 @@ function AssistantLauncher(props: { assistantID: string }) {
 }
 ```
 
-The cost is on the first open: the panel shows at once, but the first state or action that needs the service, such as the `capabilities` or a stored Conversation, waits for the Session Token and the check of the service. A hidden provider keeps its connection, its open Conversation and a reply that streams. Unmounting it would stop that reply.
+The cost is on the first open: the panel shows at once, but the first state or action that needs the service, such as the `capabilities` or a stored Conversation, waits for the Session Token and the check of the service. A hidden provider keeps its connection, its open Conversation and a reply that streams. Unmounting it would stop that reply. Hiding does not stop a dictation: call `cancel()` of `useDictation()` when you hide a panel that dictates.
 
 A button that only needs the status or the actions, without `useConversation()`, can stay inside a provider that every page mounts: it asks for no token until the End User acts.
 

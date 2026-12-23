@@ -23,7 +23,8 @@ describe("the HeaderAssistant example", () => {
     act(() => {
       button().click();
     });
-    expect(textarea()?.closest("[hidden]")).not.toBeNull();
+    expect(textarea()).not.toBeNull();
+    expect([textarea()?.closest("[hidden]") === null, button().getAttribute("aria-expanded"), fetchCalls.mock.calls.length]).toEqual([false, "false", 1]);
     rerender(<HeaderAssistant endUserID="grace" assistantID="a" />);
     expect(textarea()).toBeNull();
   });

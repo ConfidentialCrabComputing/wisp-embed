@@ -310,7 +310,7 @@ function AssistantLauncher(props: { assistantID: string }) {
   };
   return (
     <>
-      <button type="button" onClick={toggle}>
+      <button type="button" aria-expanded={shown} onClick={toggle}>
         Ask the assistant
       </button>
       {opened && (

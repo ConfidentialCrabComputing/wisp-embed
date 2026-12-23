@@ -19,7 +19,7 @@ sidebar_label: "Statuses and errors"
 | `unavailable` | The service could not be reached right now | Say so. Disable Send until `retryAt` when it is set. The next send tries again |
 | `attestation_failed` | The SDK could not verify the service, and stopped until the page reloads | Tell the user and offer a page reload, nothing else |
 
-In React, two `message` values of the `error` status come from your own `getSessionToken`, not from the service. It threw a `SessionTokenSourceError`, and the provider ended the open Conversation: see [Follow the signed-in End User](react.md#follow-the-signed-in-end-user).
+In React 0.5.0 or later, two `message` values of the `error` status come from your own `getSessionToken`, not from the service. It threw a `SessionTokenSourceError`, and the provider ended the open Conversation: see [Follow the signed-in End User](react.md#follow-the-signed-in-end-user).
 
 | `message` | Meaning | What your interface does |
 |---|---|---|

@@ -483,10 +483,9 @@ export function createConversationController(): ConversationController {
     },
     tokenSourceFailed: (error) => {
       reportedSources.add(error);
-      controls.endSession();
       operations += 1;
       operationFailure = error.kind;
-      show({});
+      controls.endSession();
       safely(() => callbacks.onError?.(error.kind, error));
     },
     controls,

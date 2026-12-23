@@ -587,7 +587,7 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 | `@usewisp/embed-sdk/toolRound` | `ToolDeclined` |
 | `@usewisp/embed-sdk/messageImages` | `InvalidMessage` |
 | `@usewisp/embed-sdk/messageDocuments` | `InvalidDocument`, the type `PreparedDocument` |
-| `@usewisp/embed-sdk/client` | `createAssistantClient(...)`, the framework-free client for a frontend without React; `SessionTokenSourceError`, which `getSessionToken` throws when nobody, or another End User, is signed in. The error needs 0.5.0 or later |
+| `@usewisp/embed-sdk/client` | `createAssistantClient(...)`, the framework-free client for a frontend without React; `SessionTokenSourceError`, which `getSessionToken` throws when nobody, or another End User, is signed in, and `isSessionTokenSourceError(value)`, which also recognizes it from another copy of the SDK. Both need 0.5.0 or later |
 | `@usewisp/embed-sdk/browserKeyStore` | `defaultKeyStore()`, `createMemoryKeyStore()`, `createIndexedDBKeyStore()`, the type `BrowserKeyStore` |
 | `@usewisp/embed-protocol/sessionToken` | `sessionTokenSchema`, `SessionToken` (`{ token, expiresIn, expiresAt? }`) |
 | `@usewisp/embed-protocol/turn` | `maxMessageBytes`: the largest message, 16,384 UTF-8 bytes |

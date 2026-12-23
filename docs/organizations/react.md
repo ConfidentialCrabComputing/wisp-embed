@@ -152,7 +152,7 @@ An inline `fetch` arrow is a new function at each render, so it replaces the cli
 
 ### Follow the signed-in End User
 
-The page can miss a change of the signed-in End User: another tab can sign out, or sign in to another account. Your backend then has no token for the End User of the open Conversation. Tell the provider with a `SessionTokenSourceError` from `@usewisp/embed-sdk/client`:
+This section needs `@usewisp/embed-sdk` and `@usewisp/embed-react` 0.5.0 or later. The page can miss a change of the signed-in End User: another tab can sign out, or sign in to another account. Your backend then has no token for the End User of the open Conversation. Tell the provider with a `SessionTokenSourceError` from `@usewisp/embed-sdk/client`:
 
 | `kind` | When to throw it |
 |---|---|
@@ -214,7 +214,7 @@ When `getSessionToken` throws a `SessionTokenSourceError`, also during the renew
 - `onError` gets `(kind, error)` once for each error that `getSessionToken` throws. Requests that fail with the same error do not call `onError` again.
 - Load your sign-in state again. When it holds another End User, the new `endUserKey` mounts the provider again with an empty view. Until then, each new request calls `getSessionToken` again.
 
-Any other error of `getSessionToken` keeps the usual [`unauthenticated`](statuses-and-errors.md#when-a-turn-fails) failure. The provider recognizes the error by its name and kind, also when the page's copy of `@usewisp/embed-sdk` is not the provider's: `isSessionTokenSourceError(value)` from the same module does the same check. `SessionTokenSourceError` needs `@usewisp/embed-sdk` and `@usewisp/embed-react` 0.5.0 or later. Without React, a request of the SDK client fails `unauthenticated`, and its `cause` holds the error.
+Any other error of `getSessionToken` keeps the usual [`unauthenticated`](statuses-and-errors.md#when-a-turn-fails) failure. The provider recognizes the error by its name and kind, also when the page's copy of `@usewisp/embed-sdk` is not the provider's: `isSessionTokenSourceError(value)` from the same module does the same check. Without React, a request of the SDK client fails `unauthenticated`, and its `cause` holds the error.
 
 ### When the client asks for a Session Token
 

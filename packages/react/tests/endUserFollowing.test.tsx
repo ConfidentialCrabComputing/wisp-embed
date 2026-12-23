@@ -67,12 +67,15 @@ describe("a token source that says the End User changed or signed out", () => {
     const thrown = new SessionTokenSourceError("endUserChanged");
     const getSessionToken = tokensThen([{ token: "wst_first", expiresIn: 121 }], thrown);
     const onError = vi.fn();
-    const { result } = renderHook(() => useConversation(), { wrapper: providerWith(service, getSessionToken, { onError }) });
+    const onStatusChange = vi.fn();
+    const { result } = renderHook(() => useConversation(), { wrapper: providerWith(service, getSessionToken, { onError, onStatusChange }) });
     await chatted(result);
+    onStatusChange.mockClear();
     await waitFor(() => expect(getSessionToken).toHaveBeenCalledTimes(2), { timeout: 3000 });
     await waitFor(() => expect([result.current.status, result.current.message, result.current.messages, result.current.getID()]).toEqual(["error", "endUserChanged", [], ""]));
     expect([result.current.isReplying, result.current.reply]).toEqual([false, ""]);
     expect(onError.mock.calls).toEqual([["endUserChanged", thrown]]);
+    expect(onStatusChange.mock.calls).toEqual([[{ status: "error" }]]);
   });
 
   it("ends a send whose token throws as aborted, adds no failed answer after the clear, and reports the error once", async () => {

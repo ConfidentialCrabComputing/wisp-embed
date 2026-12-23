@@ -17,6 +17,7 @@ const readingOrder = [
   "key-recovery",
   "assistants",
   "session-tokens",
+  "static-sites",
   "react",
   "client-tools",
   "knowledge-base",

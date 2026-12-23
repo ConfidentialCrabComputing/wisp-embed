@@ -31,7 +31,7 @@ It works for one signed-in user in their browser, one request at a time. It is n
 | Part | Where | What it does |
 |---|---|---|
 | **Assistant** | The Console, or the API | Holds the prompt, the model, the Client Tools, the Knowledge Base and the limits |
-| **Session Token route** | Your backend | Gives the signed-in user a short-lived token. The API key never leaves your backend |
+| **Session Token route** | Your backend | Gives the signed-in End User a short-lived token. The API key never leaves your backend. A static site has no backend: its page gets its tokens with a Browser Key |
 | **SDK** | Your frontend | Sends messages, streams replies and runs Client Tools in the user's browser |
 
 [How it works](concepts.md) explains the flow and every term.
@@ -49,6 +49,7 @@ It works for one signed-in user in their browser, one request at a time. It is n
 ## Where to start
 
 - **New here?** Follow the [quick start](quick-start.md): from nothing to a first answer in your product.
+- **A static site, without a backend?** Read [Without a backend](static-sites.md): the page gets its Session Tokens with a Browser Key, within budgets that you set for all visitors.
 - **Using an AI coding agent?** Give it [agent-guide.md](agent-guide.md): one self-contained file with the rules, the code and the final checks.
 - **Reviewing security?** Read the [security overview](security.md), then [the guarantee](guarantee.md) and the [integration requirements](integration-requirements.md).
 

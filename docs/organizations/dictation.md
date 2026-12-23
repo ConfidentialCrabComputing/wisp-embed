@@ -13,6 +13,8 @@ Set **Enable dictation** on the Assistant in the Console, or `"dictation": true`
 
 For realtime dictation, also set **Realtime dictation** in the Console, or `"realtimeDictation": true` in the document. It needs dictation on. Then `capabilities.realtimeDictation` is `true` and `capabilities.realtimeLanguages` lists the measured languages: `en`, `ru`, `de`, `fr`, `es` and `ja`. Realtime audio goes to another provider than clips, by another path: read [Dictation in the guarantee](guarantee.md#dictation) before you turn it on.
 
+To cap the seconds of dictation of the whole Assistant, set `limits.dictationSecondsPerDay`, from 1 to 86,400, or **Dictation seconds per day** in the Console. It is optional on an Assistant with a backend, and required for dictation on an Assistant without one. Then `capabilities.maxDictationSecondsPerDay` gives its value. See [Daily allowance](#daily-allowance).
+
 ## Record a clip
 
 ```tsx
@@ -46,7 +48,7 @@ This snippet replaces the draft with the transcript. To add the transcript to ty
 | `partialText` | The text so far of a realtime dictation, while it runs. `undefined` for a clip |
 | `capturing` | `true` while the microphone records, for a clip too |
 | `confirmed` | `false` when the text of a realtime dictation can miss words: cut at the room, kept after a failure, or made while the browser missed part of the audio (`captureIncomplete`). `true` otherwise |
-| `result` | `{ kind: "text", text, confirmed, reason? }`, or `{ kind: "refused", reason, retryAt? }` |
+| `result` | `{ kind: "text", text, confirmed, reason?, retryAt? }`, or `{ kind: "refused", reason, retryAt? }` |
 | `start()` | Asks for the microphone and records a clip |
 | `start({ language, roomBytes })` | Asks for a realtime dictation, or records a clip when realtime is not possible |
 | `stop()` | Ends the recording and sends the clip, or ends the realtime dictation |
@@ -246,7 +248,7 @@ The composer shows the `reason` of a refusal or of a failure as it is. Give the 
 
 A realtime dictation has no fixed time limit. It ends when the End User stops it, about 35 seconds after the last new text, or when its text nears `roomBytes`. When the final text does not fit, it is cut at a word boundary and `confirmed` is `false`. Recording stops in these cases as if the page had called `stop()`.
 
-When the service has no room for another realtime dictation, when its provider is down, or when the End User starts too many, the SDK records a clip instead. Once the service has accepted a realtime dictation, it does not change to a clip: when it fails, `result` holds the text received so far, with `confirmed: false` and a `reason`, and the End User dictates the rest again.
+When the service has no room for another realtime dictation, when its provider is down, or when the End User starts too many, the SDK records a clip instead. A start refused because the [daily allowance](#daily-allowance) is spent does not become a clip: the recording ends, and `result` is `{ kind: "refused", reason: "dictationBudgetExhausted", retryAt }`. Once the service has accepted a realtime dictation, it does not change to a clip: when it fails, `result` holds the text received so far, with `confirmed: false` and a `reason`, and the End User dictates the rest again.
 
 | `reason` on a text result | Meaning |
 |---|---|
@@ -267,7 +269,20 @@ Live realtime dictations and their kept texts get a quarter of the service's mem
 | 8 GiB | 1,263 | 157 |
 | 16 GiB | 2,526 | 315 |
 
-An End User can start 6 realtime dictations in a row, then one every 10 seconds; an Organization 120 in a row, then 2 a second; all Organizations together 600 in a row, then 10 a second. A start beyond these limits or beyond the ceilings becomes a clip.
+An End User can start 6 realtime dictations in a row, then one every 10 seconds; an Organization 120 in a row, then 2 a second; all Organizations together 600 in a row, then 10 a second. On an Assistant without a backend, every Browser Key is a new End User, so the Assistant also has a limit of its own, checked first: all its visitors together can start 12 realtime dictations in a row, then one every 5 seconds. Its starts read the daily allowance before they count against the Organization's limit, so a busy public Assistant, or one whose allowance is spent, takes at most its own limit from the Organization's starts. Several public Assistants together can still use up the Organization's or the service's starts. A start beyond these limits or beyond the ceilings becomes a clip.
+
+## Daily allowance
+
+With `limits.dictationSecondsPerDay`, the clips and the realtime dictations of the Assistant share that many whole seconds each UTC day, for every End User and every Browser Key together.
+
+- **A clip** longer than the whole allowance gets 409 `dictationExceedsAssistantBudget`. A clip longer than what is left today gets 429 `dictationBudgetExhausted`, with `retryAt`, the next UTC midnight, before it goes to the provider. A clip refused with `busy` or `invalidClip` counts nothing.
+- **A realtime start** finds a spent allowance with the same 429. The dictation ends with that refusal and no clip.
+- **A live realtime dictation** takes whole seconds of the allowance before it sends them to the provider. When the allowance grants less than the next audio, the service sends the granted audio, drops the rest, sends a `limit` event and ends the dictation by itself. The text `result` then carries `retryAt`, the next UTC midnight, and its `confirmed` is `false`. When no audio was sent, the text is empty.
+- A realtime dictation keeps the allowance it was accepted with, also across a reconnection. A change of `dictationSecondsPerDay` applies to the next dictations, so a live dictation can pass an allowance that you lowered after its start. The seconds left stay shared by every visitor, clip and realtime dictation of the Assistant.
+- Each hold counts on the UTC day it was taken. Audio held just before midnight and spoken just after it counts once, on the day before.
+- The allowance has no share per End User. One Browser Key can take the whole day, and dictation is then refused for every visitor until UTC midnight. Text still works.
+- Suspending the public access of an Assistant without a backend, or turning dictation off, ends the live realtime dictations at once. Their `result` has the `reason` `assistantChanged`. A new dictation of a suspended Assistant gets `failed`.
+- No route gives the seconds left today. The usage report gives the billed `dictatedSeconds`: see [Monitor the caps](usage-and-limits.md#monitor-the-caps).
 
 ## Refusals
 
@@ -280,11 +295,13 @@ An End User can start 6 realtime dictations in a row, then one every 10 seconds;
 | `clipTooLong` | Over 2 minutes |
 | `dictationInProgress` | Another dictation of the same End User, clip or realtime, is running |
 | `busy` | Try again at `retryAt` |
-| `invalidClip`, `dictationUnavailable`, `failed` | The clip could not be transcribed. The End User can try again or type |
+| `dictationBudgetExhausted` | The Assistant's daily allowance is spent. Dictate again after `retryAt`, the next UTC midnight, or type |
+| `dictationExceedsAssistantBudget` | The clip is longer than the Assistant's whole daily allowance. Record a shorter clip, or type |
+| `invalidClip`, `dictationUnavailable`, `failed` | The clip could not be transcribed. The End User can try again or type. `failed` is also a refusal that the SDK does not know, such as `publicAccessOff`, or the two allowance refusals in an SDK older than 0.5.0 |
 
 ## Good to know
 
 - A clip is half a second to 2 minutes. Recording stops by itself just before 2 minutes.
-- Audio and transcripts are never stored. Usage shows only the seconds dictated, and they count against no token limit. A realtime dictation shows under its own model, with one record for each clock hour in which the service reserved its audio. A record can show 0 seconds.
+- Audio and transcripts are never stored. Usage shows only the seconds dictated, and they count against no token limit. They count against `dictationSecondsPerDay` when you set it. A realtime dictation shows under its own model, with one record for each clock hour in which the service reserved its audio. A record can show 0 seconds.
 - When the clip dictation provider is down, a clip fails and the End User types.
 - **Only this dictation has the Wisp Embed guarantee.** A voice call or a speech feature that you run on another provider does not: do not present it as if it did.

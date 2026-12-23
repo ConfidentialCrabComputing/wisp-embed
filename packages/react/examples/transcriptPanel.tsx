@@ -14,7 +14,7 @@ export function Transcript() {
         ))}
         {isReplying && reply !== "" && <li className="assistant">{reply}</li>}
       </ol>
-      <TranscriptNotice status={status} code={message} retryAt={retryAt} lastAnswer={messages.findLast((item) => item.role === "assistant")} />
+      <TranscriptNotice status={status} code={message} retryAt={retryAt} isReplying={isReplying} last={messages.at(-1)} />
     </section>
   );
 }
@@ -48,7 +48,11 @@ export const TranscriptMessage = memo(function TranscriptMessage({ message }: { 
   return (
     <li className="assistant">
       {message.text !== "" && <p>{message.text}</p>}
-      {message.failure !== undefined && <p className="failure">{failureSentence(message.failure)}</p>}
+      {message.failure !== undefined && (
+        <p className="failure" role={announced(message)}>
+          {failureSentence(message.failure)}
+        </p>
+      )}
     </li>
   );
 });
@@ -66,23 +70,30 @@ export function callState(call: ToolCard, outstanding: boolean): string {
   return "no result";
 }
 
-export function TranscriptNotice({ status, code, retryAt, lastAnswer }: { status: ConversationStatus; code?: string; retryAt?: string; lastAnswer?: Message }) {
+function announced(message: Message): "alert" | undefined {
+  if (message.source === "currentClient") {
+    return "alert";
+  }
+  return undefined;
+}
+
+export function TranscriptNotice({ status, code, retryAt, isReplying, last }: { status: ConversationStatus; code?: string; retryAt?: string; isReplying: boolean; last?: Message }) {
   const notice = noticeOf(status, code, retryAt);
   if (notice === undefined) {
     return null;
   }
-  if (lastAnswer?.role === "assistant" && lastAnswer.failure !== undefined && failureSentence(lastAnswer.failure) === notice.text) {
+  if (notice.failure !== undefined && (isReplying || (last?.role === "assistant" && last.failure === notice.failure))) {
     return null;
   }
   return <p role={notice.role}>{notice.text}</p>;
 }
 
-function noticeOf(status: ConversationStatus, code: string | undefined, retryAt: string | undefined): { role: "alert" | "status"; text: string } | undefined {
+function noticeOf(status: ConversationStatus, code: string | undefined, retryAt: string | undefined): { role: "alert" | "status"; text: string; failure?: string } | undefined {
   if (status === "error") {
-    return { role: "alert", text: failureSentence(code) };
+    return { role: "alert", text: failureSentence(code), failure: code };
   }
   if (status === "attestation_failed") {
-    return { role: "alert", text: failureSentence("attestationFailed") };
+    return { role: "alert", text: failureSentence("attestationFailed"), failure: "attestationFailed" };
   }
   if (status === "limit") {
     return { role: "status", text: `You reached the usage limit. ${tryAgain(retryAt)}` };

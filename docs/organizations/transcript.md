@@ -32,7 +32,7 @@ export function Transcript() {
         ))}
         {isReplying && reply !== "" && <li className="assistant">{reply}</li>}
       </ol>
-      <TranscriptNotice status={status} code={message} retryAt={retryAt} lastAnswer={messages.findLast((item) => item.role === "assistant")} />
+      <TranscriptNotice status={status} code={message} retryAt={retryAt} isReplying={isReplying} last={messages.at(-1)} />
     </section>
   );
 }
@@ -48,7 +48,7 @@ While an answer streams, `reply` holds its text and `isReplying` is `true`. When
 | `role` | `"user"`, `"tools"` or `"assistant"`: see below |
 | `source` | `"currentClient"` or `"history"`: see [Messages](react.md#messages) |
 | `turnID` | The Turn of the message, once the Turn started |
-| `messageID` | The ID of the stored message. It is set once the stored history holds the message. A message stored by an older release has none |
+| `messageID` | The ID of the End User's message that the Turn answers: a message of the End User, its rounds and its answer have the same one. It is set once the stored history holds the message. A message stored by an older release has none. Use `key`, not `messageID`, to tell messages apart |
 | `createdAt` | When the service stored the message, as an ISO 8601 time. It is set once the stored history holds the message |
 
 ## One message
@@ -83,7 +83,11 @@ export const TranscriptMessage = memo(function TranscriptMessage({ message }: { 
   return (
     <li className="assistant">
       {message.text !== "" && <p>{message.text}</p>}
-      {message.failure !== undefined && <p className="failure">{failureSentence(message.failure)}</p>}
+      {message.failure !== undefined && (
+        <p className="failure" role={announced(message)}>
+          {failureSentence(message.failure)}
+        </p>
+      )}
     </li>
   );
 });
@@ -129,15 +133,26 @@ export function callState(call: ToolCard, outstanding: boolean): string {
 - `failureDetail` says why the model failed, for `modelFailed` only: see [Why the model failed](statuses-and-errors.md#why-the-model-failed).
 - `failure` never holds a refusal code. A refused Turn has `failure: "refused"`, and its code, such as `turnInProgress`, is the `message` of the `error` status.
 
+The example gives the failure line of an answer from this provider `role="alert"`, so a screen reader announces it when the Turn fails. A failed answer from the history, such as in a reopened Conversation, is not announced.
+
+```tsx
+function announced(message: Message): "alert" | undefined {
+  if (message.source === "currentClient") {
+    return "alert";
+  }
+  return undefined;
+}
+```
+
 ## The status notice
 
 ```tsx
-export function TranscriptNotice({ status, code, retryAt, lastAnswer }: { status: ConversationStatus; code?: string; retryAt?: string; lastAnswer?: Message }) {
+export function TranscriptNotice({ status, code, retryAt, isReplying, last }: { status: ConversationStatus; code?: string; retryAt?: string; isReplying: boolean; last?: Message }) {
   const notice = noticeOf(status, code, retryAt);
   if (notice === undefined) {
     return null;
   }
-  if (lastAnswer?.role === "assistant" && lastAnswer.failure !== undefined && failureSentence(lastAnswer.failure) === notice.text) {
+  if (notice.failure !== undefined && (isReplying || (last?.role === "assistant" && last.failure === notice.failure))) {
     return null;
   }
   return <p role={notice.role}>{notice.text}</p>;
@@ -145,12 +160,12 @@ export function TranscriptNotice({ status, code, retryAt, lastAnswer }: { status
 ```
 
 ```tsx
-function noticeOf(status: ConversationStatus, code: string | undefined, retryAt: string | undefined): { role: "alert" | "status"; text: string } | undefined {
+function noticeOf(status: ConversationStatus, code: string | undefined, retryAt: string | undefined): { role: "alert" | "status"; text: string; failure?: string } | undefined {
   if (status === "error") {
-    return { role: "alert", text: failureSentence(code) };
+    return { role: "alert", text: failureSentence(code), failure: code };
   }
   if (status === "attestation_failed") {
-    return { role: "alert", text: failureSentence("attestationFailed") };
+    return { role: "alert", text: failureSentence("attestationFailed"), failure: "attestationFailed" };
   }
   if (status === "limit") {
     return { role: "status", text: `You reached the usage limit. ${tryAgain(retryAt)}` };
@@ -171,7 +186,14 @@ function tryAgain(retryAt: string | undefined): string {
 }
 ```
 
-A failed Turn also sets the status: `error`, or `attestation_failed` after a failed verification. So the notice shows nothing when the newest answer already says the same, also while the next message is sent. A refusal shows its code's sentence, which says more than the line under the answer, and `unavailable` and `limit` show when to try again. For every status, see [Statuses and errors](statuses-and-errors.md#statuses).
+A failed Turn also changes the status, and the notice must not repeat what the answer already says:
+
+- Most reasons set `error`, with the reason as `message`, or the refusal code for `refused`. The notice shows nothing while the last message is the failed answer with that same code. A refusal shows its code's sentence, which says more than the line under the answer. Another operation that fails later shows its own notice.
+- `attestationFailed` sets `attestation_failed`. The notice shows nothing while the last message is the failed answer that reports it.
+- A connection reason (`busy`, `channelFailed`, `requestRejected`, `responseLost`, `streamBroken`) sets no `error`: the status is the client's, `unavailable`, and the notice shows it with its retry time under the line of the answer. A refusal with a 5xx status sets no `error` either.
+- `cancelled` changes no status.
+
+While the next answer streams, the `error` status still holds the previous failure until a Turn succeeds, so the notice waits. `limit` and `unavailable` always show, with when to try again. For every status, see [Statuses and errors](statuses-and-errors.md#statuses).
 
 ## Default sentences
 

@@ -66,6 +66,7 @@ export interface Session {
   pending: Set<string>;
   revision: number;
   sends: number;
+  unsettledSend?: number;
   chains: SentChain[];
   updates: string[];
 }

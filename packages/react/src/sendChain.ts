@@ -75,37 +75,26 @@ function report(host: SendHost, current: () => boolean, outcome: TurnOutcome, li
 
 async function storedHistory(host: SendHost, current: () => boolean, target: Session, conversation: Conversation, send: number, live: LiveSend): Promise<ConversationRecord | undefined> {
   let waitMs = pollMs;
-  let stillRunning = false;
-  try {
-    while (current() && host.newest(send)) {
-      try {
-        const record = await conversation.readHistory(target.abort.signal, { observeStatus: false });
-        if (!live.deliveries.some((delivery) => delivery.messageID === record.runningMessageID)) {
-          return record;
-        }
-        if (!stillRunning) {
-          stillRunning = true;
-          target.sends += 1;
-        }
-        waitMs = pollMs;
-      } catch (error) {
-        if (isAborted(error) || !current() || !host.newest(send) || (isMissing(error) && target.kind !== "stored")) {
-          return undefined;
-        }
-        if (!isRetryable(error)) {
-          host.setSessionError(describeFailure(error), error);
-          return undefined;
-        }
+  while (current() && host.newest(send)) {
+    try {
+      const record = await conversation.readHistory(target.abort.signal, { observeStatus: false });
+      if (!live.deliveries.some((delivery) => delivery.messageID === record.runningMessageID)) {
+        return record;
       }
-      await pause(waitMs, target.abort.signal);
-      waitMs = Math.min(waitMs * 2, maxBackoffMs);
+      waitMs = pollMs;
+    } catch (error) {
+      if (isAborted(error) || !current() || !host.newest(send) || (isMissing(error) && target.kind !== "stored")) {
+        return undefined;
+      }
+      if (!isRetryable(error)) {
+        host.setSessionError(describeFailure(error), error);
+        return undefined;
+      }
     }
-    return undefined;
-  } finally {
-    if (stillRunning) {
-      target.sends -= 1;
-    }
+    await pause(waitMs, target.abort.signal);
+    waitMs = Math.min(waitMs * 2, maxBackoffMs);
   }
+  return undefined;
 }
 
 /*
@@ -114,7 +103,14 @@ async function storedHistory(host: SendHost, current: () => boolean, target: Ses
  * that history does not hold yet.
  */
 async function reconcile(host: SendHost, current: () => boolean, target: Session, conversation: Conversation, send: number, live: LiveSend): Promise<void> {
-  const record = await storedHistory(host, current, target, conversation, send, live);
+  let record: ConversationRecord | undefined;
+  try {
+    record = await storedHistory(host, current, target, conversation, send, live);
+  } finally {
+    if (target.unsettledSend === send) {
+      target.unsettledSend = undefined;
+    }
+  }
   if (!record || !current() || !host.newest(send)) {
     return;
   }
@@ -198,6 +194,9 @@ export async function sendMessage(host: SendHost, target: Session, conversation:
     report(host, current, outcome, live, mark);
     if (current() && host.newest(send)) {
       host.show({ messages: withOutcome(host.snapshot().messages, live, outcome), reply: "" });
+      if (outcome.status === "failed") {
+        target.unsettledSend = send;
+      }
       void reconcile(host, current, target, conversation, send, live);
     }
     return outcome;

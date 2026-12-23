@@ -277,7 +277,12 @@ export function createConversationController(): ConversationController {
       controls.startSession();
     }
   };
-  const busy = () => waitingSends > 0 || resuming !== undefined || loading || (session !== undefined && session.sends > 0);
+  const busy = () => {
+    if (waitingSends > 0 || resuming !== undefined || loading) {
+      return true;
+    }
+    return session !== undefined && (session.sends > 0 || session.unsettledSend === sends);
+  };
   const deliver = async (text: string, options: SendOptions): Promise<TurnOutcome> => {
     if (!session && resuming) {
       waitingSends += 1;

@@ -47,7 +47,7 @@ describe("refusing a send while busy", () => {
     expect(turnPosts(urls)).toHaveLength(2);
   });
 
-  it("refuses while a send waits in the queue behind another, also through a second handle of the same Conversation", async () => {
+  it("refuses while a send waits in the queue behind another, also through a second handle of the same Conversation, with a new object each time", async () => {
     const held = gate();
     const { client, conversation, urls } = scripted([
       async () => {
@@ -60,8 +60,10 @@ describe("refusing a send while busy", () => {
     const running = conversation.sendMessage("First");
     const queued = conversation.sendMessage("Second");
     await vi.waitFor(() => expect(turnPosts(urls)).toHaveLength(1));
-    expect(await conversation.trySendMessage("Third")).toEqual({ status: "busy" });
-    expect(await other.trySendMessage("Fourth")).toEqual({ status: "busy" });
+    const third = await conversation.trySendMessage("Third");
+    const fourth = await other.trySendMessage("Fourth");
+    expect([third, fourth]).toEqual([{ status: "busy" }, { status: "busy" }]);
+    expect(third).not.toBe(fourth);
     held.open();
     await Promise.all([running, queued]);
     expect(turnPosts(urls)).toHaveLength(2);

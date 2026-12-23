@@ -37,8 +37,6 @@ export interface BusyOutcome {
   status: "busy";
 }
 
-const busy: BusyOutcome = { status: "busy" };
-
 export interface Conversation {
   conversationID: string;
   sendMessage: (text: string, options?: MessageOptions) => Promise<TurnOutcome>;
@@ -571,7 +569,7 @@ export function createConversationHandle(context: ConversationContext, conversat
     },
     trySendMessage: (text, options) => {
       if (!ended && (state.sending.size > 0 || state.chain !== undefined)) {
-        return Promise.resolve(busy);
+        return Promise.resolve({ status: "busy" });
       }
       return handle.sendMessage(text, options);
     },

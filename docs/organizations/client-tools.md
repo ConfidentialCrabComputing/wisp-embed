@@ -202,9 +202,9 @@ A message sent during a reply waits for it, and stops its running round as descr
 - the open Conversation loads its messages, or follows a reply that runs in it, from another tab for example;
 - `resumeLatestConversation()` runs, or a `sendUserMessage()` waits for it.
 
-A refused send sends nothing, checks nothing and stops nothing. `{ status: "busy" }` is not a failed Turn and not the `busy` reason of a failed outcome, which is a busy service: it sets no `error` status, calls no `onError` and adds no message. In every other case, `trySendUserMessage()` works like `sendUserMessage()`, and throws the same way without a session. A Contextual Update that waits does not make the Conversation busy.
+A refused send sends nothing, checks nothing and stops nothing. `{ status: "busy" }` is not a failed Turn and not the `busy` reason of a failed outcome, which is a busy service: it sets no `error` status, calls no `onError` and adds no message. In every other case, `trySendUserMessage()` works like `sendUserMessage()`, and throws the same way before `startSession()`. A Contextual Update that waits does not make the Conversation busy.
 
-With the [JavaScript SDK](javascript-sdk.md), `conversation.trySendMessage(text, options?)` refuses the same way for the work of its client: a message of that client for that Conversation that is on its way, or a stale round that `read()` closes. It does not see a reply that another tab or device runs.
+With the [JavaScript SDK](javascript-sdk.md), `conversation.trySendMessage(text, options?)` refuses the same way for the work of its client: a message of that client for that Conversation that is on its way, or a stale round that `read()` closes, from the moment the close starts. While `read()` still fetches the record, nothing is refused. It does not see a reply that another tab or device runs.
 
 `trySendUserMessage()` and `trySendMessage()` need `@usewisp/embed-react` and `@usewisp/embed-sdk` 0.5.0 or later.
 

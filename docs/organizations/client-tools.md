@@ -143,7 +143,7 @@ export function TaskTools(props: TaskToolProps) {
 ```
 
 - **One card per call.** Up to five calls of one round can wait for the End User at the same time, so the page keeps a list of cards, not one.
-- **Throw, do not finish the work.** After a stop, a result returned within two seconds is still kept, as [How a call ends](#how-a-call-ends) says. A task created after the stop could reach the model as if the End User had confirmed it in time. A throw keeps the outcome of the stop, so the model offers to check instead.
+- **Throw, do not finish the work.** After a stop, a result returned within two seconds is still kept, as [How a call ends](#how-a-call-ends) says. A task created after the stop could reach the model as if the End User had confirmed it in time. A throw keeps the outcome of the stop, so the model offers to check instead. A `createTask` that started before the stop and returns within those two seconds keeps its result: the task exists, and the model must know it.
 - **The card itself** is `TaskConfirmation`, a group with the real title and project and two buttons. The whole file is `packages/react/examples/taskConfirmation.tsx` in the repository.
 
 ## 3. Follow the rules

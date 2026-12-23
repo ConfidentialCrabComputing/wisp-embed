@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { classifyTurnOutcome } from "@usewisp/embed-sdk/turnStream";
@@ -40,8 +40,7 @@ function useCommandBar(): CommandBarState {
  * then keeps it mounted. The header's CommandBar can mount again on each
  * page: the provider, its open Conversation and a reply that streams stay
  * here. A new endUserID or assistantID unmounts the provider and starts the
- * bar closed and empty again. Render one CommandBar per root at a time: the
- * panel is the one of the CommandBar mounted last.
+ * bar closed and empty again. Render only one CommandBar per root.
  */
 export function CommandBarRoot(props: { endUserID: string; assistantID: string; children: ReactNode }) {
   const panelID = useId();
@@ -82,11 +81,19 @@ export function CommandBarRoot(props: { endUserID: string; assistantID: string; 
       {props.children}
       {opened && (
         <ConversationProvider serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
-          <CommandBarConversation container={container} held={held} onTaken={() => setHeld(undefined)} putBack={putBack} />
+          <CommandBarConversation container={container} held={held} onTaken={() => setHeld(undefined)} putBack={putBack} hide={() => setShown(false)} />
         </ConversationProvider>
       )}
     </CommandBarContext.Provider>
   );
+}
+
+function hideOnEscape(hide: () => void): (event: KeyboardEvent) => void {
+  return (event) => {
+    if (event.key === "Escape") {
+      hide();
+    }
+  };
 }
 
 export function CommandBar() {
@@ -95,13 +102,8 @@ export function CommandBar() {
     event.preventDefault();
     bar.ask();
   };
-  const escape = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      bar.hide();
-    }
-  };
   return (
-    <div className="commandBar" onKeyDown={escape}>
+    <div className="commandBar" onKeyDown={hideOnEscape(bar.hide)}>
       <form onSubmit={submit}>
         <input aria-label="Ask the assistant" placeholder="Ask about your account" value={bar.draft} onChange={(event) => bar.setDraft(event.target.value)} />
         <button type="submit" disabled={bar.draft.trim() === "" || bar.held !== undefined}>
@@ -113,7 +115,7 @@ export function CommandBar() {
       </form>
       {bar.held !== undefined && (
         <p role="status">
-          Sends when the answer ends: {bar.held}{" "}
+          Sends next: {bar.held}{" "}
           <button type="button" onClick={bar.dropHeld}>
             Do not send
           </button>
@@ -136,26 +138,35 @@ function worthSendingAgain(outcome: TurnOutcome): boolean {
 }
 
 /*
- * Sends the held question once no reply runs and no send of this bar is on
- * its way, so a question typed during a reply waits for its end and never
- * cancels its Client Tool round. A send waits for the latest Conversation to
- * be reopened, and for a reply found running in it to end. A send that is
+ * Sends the held question once the latest Conversation is reopened and
+ * loaded and no send of this bar is on its way, so a question typed meanwhile
+ * stays in the bar, and one typed during a reply never cancels its Client
+ * Tool round. A reply found running in the reopened Conversation keeps it
+ * loading until that reply ends. A send that is
  * worth sending again goes back to the draft, before a held question and a
  * newer draft, and nothing goes until the End User asks again. The sending
  * ref keeps one send at a time across renders and the double effects of
  * StrictMode; the latest ref gives a settled send the root's current held
  * question. The transcript renders here, inside the provider, and shows in
- * the panel of the header mounted now.
+ * the panel of the header mounted now. React events bubble from a portal to
+ * this component, not to the header, so the panel hides on Escape here too.
  */
-function CommandBarConversation(props: { container: HTMLElement | null; held: string | undefined; onTaken: () => void; putBack: (text: string) => void }) {
-  const { isReplying } = useConversation();
+function CommandBarConversation(props: { container: HTMLElement | null; held: string | undefined; onTaken: () => void; putBack: (text: string) => void; hide: () => void }) {
+  const { status, resumeLatestConversation } = useConversation();
   const send = useLatestConversation();
   const sending = useRef(false);
   const mounted = useRef(false);
   const latest = useRef(props);
+  const [reopened, setReopened] = useState(false);
   const [, setSettled] = useState(0);
 
   useEffect(() => {
+    resumeLatestConversation()
+      .catch(() => undefined)
+      .finally(() => setReopened(true));
+  }, [resumeLatestConversation]);
+
+  useLayoutEffect(() => {
     latest.current = props;
   });
 
@@ -168,7 +179,7 @@ function CommandBarConversation(props: { container: HTMLElement | null; held: st
 
   useEffect(() => {
     const text = props.held;
-    if (text === undefined || sending.current || isReplying) {
+    if (text === undefined || sending.current || !reopened || status === "connecting") {
       return;
     }
     sending.current = true;
@@ -193,5 +204,10 @@ function CommandBarConversation(props: { container: HTMLElement | null; held: st
   if (!props.container) {
     return null;
   }
-  return createPortal(<Transcript />, props.container);
+  return createPortal(
+    <div onKeyDown={hideOnEscape(props.hide)}>
+      <Transcript />
+    </div>,
+    props.container,
+  );
 }

@@ -111,7 +111,7 @@ describe("the command bar example", () => {
     ask("Does it fit?");
     await waitFor(() => expect(panelText()).toContain("Checking the mount"));
     ask("Is it in stock?");
-    expect([screen.getByRole("status").textContent, input().value, screen.getByRole<HTMLButtonElement>("button", { name: "Ask" }).disabled]).toEqual(["Sends when the answer ends: Is it in stock? Do not send", "", true]);
+    expect([screen.getByRole("status").textContent, input().value, screen.getByRole<HTMLButtonElement>("button", { name: "Ask" }).disabled]).toEqual(["Sends next: Is it in stock? Do not send", "", true]);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(turns(service)).toHaveLength(1);
     held.open();
@@ -133,13 +133,26 @@ describe("the command bar example", () => {
     fireEvent.click(toggle());
     await act(async () => {
       await answered.opened;
-      await new Promise((resolve) => setTimeout(resolve, 50));
     });
     ask("Is it in stock?");
-    expect(screen.getByRole("status").textContent).toBe("Sends when the answer ends: Is it in stock? Do not send");
+    expect(screen.getByRole("status").textContent).toBe("Sends next: Is it in stock? Do not send");
     expect(turns(service)).toHaveLength(0);
     await waitFor(() => expect(turns(service)).toHaveLength(1), { timeout: 5000 });
     expect([screen.queryByRole("status"), panelText()]).toEqual([null, expect.arrayContaining(["It ships on Monday."])]);
+  });
+
+  it("holds the first question, visibly, while the reopened Conversation loads and its running reply goes on", async () => {
+    const service = shop([() => json(record(earlier, "00000000-0000-4000-8000-0000000000aa"))]);
+    service.others.push(listed([existingID]));
+    service.turns.push(() => sse([started("t1"), ...completed("Yes, in stock.")]));
+    render(<Shop />);
+    ask("Is it in stock?");
+    expect(screen.getByRole("status").textContent).toBe("Sends next: Is it in stock? Do not send");
+    await waitFor(() => expect(service.requests.some((request) => request.path.endsWith(existingID))).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect([turns(service).length, screen.getByRole("status").textContent]).toEqual([0, "Sends next: Is it in stock? Do not send"]);
+    await waitFor(() => expect(turns(service)).toHaveLength(1), { timeout: 5000 });
+    expect(screen.queryByText(/Sends next/)).toBeNull();
   });
 
   it("drops a held question when the End User asks not to send it", async () => {
@@ -255,7 +268,7 @@ describe("the command bar example", () => {
     held.open();
     await waitFor(() => expect(input().value).toBe("Does it fit? Is it in stock?"));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect([turns(service).length, screen.queryByText(/Sends when the answer ends/)]).toEqual([1, null]);
+    expect([turns(service).length, screen.queryByText(/Sends next/)]).toEqual([1, null]);
   });
 
   it("puts the question back in the draft when sending it again can help", async () => {
@@ -305,7 +318,7 @@ describe("the command bar example", () => {
     ask("Is it in stock?");
     fireEvent.change(input(), { target: { value: "And the price?" } });
     fireEvent.submit(input());
-    expect([screen.getByRole("status").textContent, input().value]).toEqual(["Sends when the answer ends: Is it in stock? Do not send", "And the price?"]);
+    expect([screen.getByRole("status").textContent, input().value]).toEqual(["Sends next: Is it in stock? Do not send", "And the price?"]);
     held.open();
     await waitFor(() => expect(turns(service)).toHaveLength(2));
     await waitFor(() => expect(panelText()).toContain("Yes, in stock."));
@@ -345,6 +358,16 @@ describe("the command bar example", () => {
     await waitFor(() => expect(lists(service)).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect([connection.tokens, lists(service).length]).toEqual([1, 1]);
+  });
+
+  it("hides the panel on Escape from inside the transcript", async () => {
+    const service = shop();
+    service.others.push(listed([existingID]));
+    render(<Shop />);
+    fireEvent.click(toggle());
+    await waitFor(() => expect(panelText()).toContain("It ships on Monday."));
+    fireEvent.keyDown(panel()?.querySelector("li") as HTMLElement, { key: "Escape" });
+    expect([panel()?.hidden, toggle().getAttribute("aria-expanded")]).toEqual([true, "false"]);
   });
 
   it("asks for nothing on a blank question", () => {

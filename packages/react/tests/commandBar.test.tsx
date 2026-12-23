@@ -116,7 +116,7 @@ describe("the command bar example", () => {
     expect(turns(service)).toHaveLength(1);
     held.open();
     await waitFor(() => expect(turns(service)).toHaveLength(2));
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/Sends next/)).toBeNull();
   });
 
   it("holds a question asked while a reply found running in the reopened Conversation goes on", async () => {
@@ -138,7 +138,7 @@ describe("the command bar example", () => {
     expect(screen.getByRole("status").textContent).toBe("Sends next: Is it in stock? Do not send");
     expect(turns(service)).toHaveLength(0);
     await waitFor(() => expect(turns(service)).toHaveLength(1), { timeout: 5000 });
-    expect([screen.queryByRole("status"), panelText()]).toEqual([null, expect.arrayContaining(["It ships on Monday."])]);
+    expect([screen.queryByText(/Sends next/), panelText()]).toEqual([null, expect.arrayContaining(["It ships on Monday."])]);
   });
 
   it("holds the first question, visibly, while the reopened Conversation loads and its running reply goes on", async () => {
@@ -168,7 +168,7 @@ describe("the command bar example", () => {
     held.open();
     await waitFor(() => expect(panelText()).toContain("Checking."));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect([turns(service).length, screen.queryByRole("status")]).toEqual([1, null]);
+    expect([turns(service).length, screen.queryByText(/Sends next/)]).toEqual([1, null]);
   });
 
   it("keeps the provider and a streaming reply when navigation mounts the header again", async () => {
@@ -367,13 +367,14 @@ describe("the command bar example", () => {
     fireEvent.click(toggle());
     await waitFor(() => expect(panelText()).toContain("It ships on Monday."));
     fireEvent.keyDown(panel()?.querySelector("li") as HTMLElement, { key: "Escape" });
-    expect([panel()?.hidden, toggle().getAttribute("aria-expanded")]).toEqual([true, "false"]);
+    expect([panel()?.hidden, toggle().getAttribute("aria-expanded"), document.activeElement === input()]).toEqual([true, "false", true]);
   });
 
   it("asks for nothing on a blank question", () => {
     const service = shop();
     render(<Shop />);
-    ask("   ");
-    expect([service.requests, panel()?.hidden]).toEqual([[], true]);
+    fireEvent.change(input(), { target: { value: "   " } });
+    fireEvent.submit(input());
+    expect([service.requests, panel()?.hidden, screen.getByRole("status").textContent]).toEqual([[], true, ""]);
   });
 });

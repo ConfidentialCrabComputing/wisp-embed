@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent, KeyboardEvent, ReactNode } from "react";
+import type { FormEvent, KeyboardEvent, ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
 import { classifyTurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import type { TurnOutcome } from "@usewisp/embed-sdk/turnStream";
@@ -21,6 +21,7 @@ interface CommandBarState {
   hide: () => void;
   dropHeld: () => void;
   setContainer: (element: HTMLElement | null) => void;
+  field: RefObject<HTMLInputElement | null>;
 }
 
 const CommandBarContext = createContext<CommandBarState | undefined>(undefined);
@@ -50,6 +51,7 @@ export function CommandBarRoot(props: { endUserID: string; assistantID: string; 
   const [draft, setDraft] = useState("");
   const [held, setHeld] = useState<string>();
   const [container, setContainer] = useState<HTMLElement | null>(null);
+  const field = useRef<HTMLInputElement>(null);
   if (owner.endUserID !== props.endUserID || owner.assistantID !== props.assistantID) {
     setOwner({ endUserID: props.endUserID, assistantID: props.assistantID });
     setOpened(false);
@@ -75,13 +77,17 @@ export function CommandBarRoot(props: { endUserID: string; assistantID: string; 
     setDraft((current) => [text, held, current].filter((part) => part !== undefined && part !== "").join(" "));
     setHeld(undefined);
   };
-  const bar: CommandBarState = { panelID, draft, held, shown, setDraft, ask, toggle, hide: () => setShown(false), dropHeld: () => setHeld(undefined), setContainer };
+  const hideFromPanel = () => {
+    setShown(false);
+    field.current?.focus();
+  };
+  const bar: CommandBarState = { panelID, draft, held, shown, setDraft, ask, toggle, hide: () => setShown(false), dropHeld: () => setHeld(undefined), setContainer, field };
   return (
     <CommandBarContext.Provider value={bar}>
       {props.children}
       {opened && (
         <ConversationProvider serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
-          <CommandBarConversation container={container} held={held} onTaken={() => setHeld(undefined)} putBack={putBack} hide={() => setShown(false)} />
+          <CommandBarConversation container={container} held={held} onTaken={() => setHeld(undefined)} putBack={putBack} hide={hideFromPanel} />
         </ConversationProvider>
       )}
     </CommandBarContext.Provider>
@@ -105,7 +111,7 @@ export function CommandBar() {
   return (
     <div className="commandBar" onKeyDown={hideOnEscape(bar.hide)}>
       <form onSubmit={submit}>
-        <input aria-label="Ask the assistant" placeholder="Ask about your account" value={bar.draft} onChange={(event) => bar.setDraft(event.target.value)} />
+        <input ref={bar.field} aria-label="Ask the assistant" placeholder="Ask about your account" value={bar.draft} onChange={(event) => bar.setDraft(event.target.value)} />
         <button type="submit" disabled={bar.draft.trim() === "" || bar.held !== undefined}>
           Ask
         </button>
@@ -113,14 +119,16 @@ export function CommandBar() {
           Conversation
         </button>
       </form>
-      {bar.held !== undefined && (
-        <p role="status">
-          Sends next: {bar.held}{" "}
-          <button type="button" onClick={bar.dropHeld}>
-            Do not send
-          </button>
-        </p>
-      )}
+      <p role="status">
+        {bar.held !== undefined && (
+          <>
+            Sends next: {bar.held}{" "}
+            <button type="button" onClick={bar.dropHeld}>
+              Do not send
+            </button>
+          </>
+        )}
+      </p>
       <div ref={bar.setContainer} id={bar.panelID} hidden={!bar.shown} />
     </div>
   );
@@ -142,17 +150,20 @@ function worthSendingAgain(outcome: TurnOutcome): boolean {
  * loaded and no send of this bar is on its way, so a question typed meanwhile
  * stays in the bar, and one typed during a reply never cancels its Client
  * Tool round. A reply found running in the reopened Conversation keeps it
- * loading until that reply ends. A send that is
+ * loading and replying until that reply ends; isReplying still holds the
+ * question when a limit or an unavailable service hides the loading status.
+ * A send that is
  * worth sending again goes back to the draft, before a held question and a
  * newer draft, and nothing goes until the End User asks again. The sending
  * ref keeps one send at a time across renders and the double effects of
  * StrictMode; the latest ref gives a settled send the root's current held
  * question. The transcript renders here, inside the provider, and shows in
  * the panel of the header mounted now. React events bubble from a portal to
- * this component, not to the header, so the panel hides on Escape here too.
+ * this component, not to the header, so the panel hides on Escape here too,
+ * and gives the focus back to the field.
  */
 function CommandBarConversation(props: { container: HTMLElement | null; held: string | undefined; onTaken: () => void; putBack: (text: string) => void; hide: () => void }) {
-  const { status, resumeLatestConversation } = useConversation();
+  const { status, isReplying, resumeLatestConversation } = useConversation();
   const send = useLatestConversation();
   const sending = useRef(false);
   const mounted = useRef(false);
@@ -179,7 +190,7 @@ function CommandBarConversation(props: { container: HTMLElement | null; held: st
 
   useEffect(() => {
     const text = props.held;
-    if (text === undefined || sending.current || !reopened || status === "connecting") {
+    if (text === undefined || sending.current || !reopened || status === "connecting" || isReplying) {
       return;
     }
     sending.current = true;

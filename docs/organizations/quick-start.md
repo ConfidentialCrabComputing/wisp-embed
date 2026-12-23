@@ -180,7 +180,7 @@ useConversationClientTool("createTask", async (args, { signal }) => {
 ```
 
 - `useConversationClientTool` comes from `@usewisp/embed-react/useConversationClientTool`, and `ToolDeclined` from `@usewisp/embed-sdk/toolRound`.
-- `confirmTask` is your own confirmation card. It shows the real `projectID` and `title` of the call, and closes when `signal` aborts. [Confirm with the call's signal](client-tools.md#confirm-with-the-calls-signal) shows one.
+- `confirmTask` is your own confirmation card. It shows the real `projectID` and `title` of the call, and closes when `signal` aborts. The helper `confirmWithSignal` in [Confirm with the call's signal](client-tools.md#confirm-with-the-calls-signal) does this for your own card.
 - `createTask` calls your own API as the signed-in user, so your usual permission checks apply.
 
 Ask the assistant to create a task, and your card appears. [Client Tools](client-tools.md) explains the rules.

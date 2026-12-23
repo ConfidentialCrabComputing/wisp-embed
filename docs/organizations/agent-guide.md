@@ -311,7 +311,7 @@ export async function answerSessionTokenRequest(server: ServerClient, assistantI
 
 ## Step 5. The panel (frontend)
 
-Wrap the panel in `ConversationProvider` with `key={endUserID}`. `getSessionToken` calls the backend endpoint and returns the parsed `SessionToken` object, not a string. Implement `confirmTask` as the project's own confirmation card and `createTask` as a call to the project's own API.
+Wrap the panel in `ConversationProvider` with `key={endUserID}`. `getSessionToken` calls the backend endpoint and returns the parsed `SessionToken` object, not a string. Implement `confirmTask` as the project's own confirmation card, which shows nothing when `signal` is already aborted and closes when it aborts (the helper `confirmWithSignal` in [Client Tools](client-tools.md#confirm-with-the-calls-signal) does both), and `createTask` as a call to the project's own API.
 
 This is the type-checked file `packages/react/examples/quickStartPanel.tsx`:
 

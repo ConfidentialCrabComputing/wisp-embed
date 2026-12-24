@@ -1,0 +1,59 @@
+name: wisp-embed-wordpress
+services:
+  database:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: wordpress
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      retries: 60
+    volumes:
+      - database:/var/lib/mysql
+  wordpress:
+    image: wordpress:php8.3-apache
+    depends_on:
+      database:
+        condition: service_healthy
+      mailbox:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${WISP_SHOP_PORT:-8480}:80"
+    environment: &environment
+      WORDPRESS_DB_HOST: database
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DEBUG: "1"
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_DEBUG_LOG', true);
+        define('WP_DEBUG_DISPLAY', false);
+        define('WP_MEMORY_LIMIT', '256M');
+        define('WISP_EMBED_CONSOLE', 'http://localhost:5190');
+        define('WISP_EMBED_PANEL', 'http://localhost:4400');
+        define('WISP_EMBED_SERVICE', 'http://127.0.0.1:8795');
+    volumes: &volumes
+      - site:/var/www/html
+      - ./wisp-embed:/var/www/html/wp-content/plugins/wisp-embed:ro
+      - ./example.php:/example/example.php:ro
+      - ./keepMail.php:/var/www/html/wp-content/mu-plugins/keepMail.php:ro
+      - ./bridge.php:/var/www/html/wp-content/mu-plugins/bridge.php:ro
+      - ../../widget/demo/sites/public/photos:/example/photos:ro
+  mailbox:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:${WISP_MAILBOX_PORT:-8025}:8025"
+  cli:
+    image: wordpress:cli-php8.3
+    profiles: ["cli"]
+    user: "33:33"
+    depends_on:
+      - wordpress
+    environment: *environment
+    volumes: *volumes
+volumes:
+  database:
+  site:

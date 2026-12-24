@@ -59,6 +59,8 @@ describe("an Operator signed in to the Console", () => {
       monthlyTokenLimit: 2000,
       clerkOrganizationID: null,
       approved: true,
+      selfService: false,
+      limitRequestedAt: null,
       enrollmentFingerprint: fingerprintOf(Uint8Array.from(createHash("sha256").update(Buffer.from(pair.publicKey, "base64url")).digest())),
       createdAt: expect.any(String),
     });

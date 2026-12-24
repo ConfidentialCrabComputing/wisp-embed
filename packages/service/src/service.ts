@@ -103,6 +103,8 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     verifierKey: deriveKey(rootKey, verifierPurpose),
     sessionTokenKey: deriveKey(rootKey, sessionTokenPurpose),
     keyring,
+    panelBase: config.panelBase,
+    selfServiceMonthlyTokens: config.selfServiceMonthlyTokens,
     enrollmentBindingKey: deriveKey(rootKey, enrollmentBindingPurpose),
     operatorToken: config.operatorToken,
     catalogue,

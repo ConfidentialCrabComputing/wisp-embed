@@ -60,6 +60,21 @@ The link is an HMAC-SHA-256 of the Clerk issuer, the Clerk Organization ID and t
 
 **Migration 018.** Existing Organizations become approved at their creation date, and keep their Clerk link, but no Member is approved. Their Members get 403 `memberPendingApproval` until the holder of the enrollment key runs `link-console` again (or approves each Member). Migration 018 fails when two Organizations hold the same enrollment public key.
 
+## Self-service
+
+With `SELF_SERVICE_MONTHLY_TOKENS`, a person starts an Organization alone. The browser sends the usual Organization request, registers a passkey, then activates the Organization.
+
+| Route | Answer |
+|---|---|
+| `GET /v1/self-service`, no credential | 200 `{monthlyTokenLimit}`, or 404 `selfServiceOff` |
+| `POST /v1/self-service/activations` `{…, clerkOrganizationID, memberUserID}`, signed by the enrollment key, purpose `wisp-embed/self-service-activation/v1`, with the Console token of that person | 200 `{monthlyTokenLimit}`. In one transaction: links the Clerk Organization, approves the person as the only Member, deletes the first API key, sets the limit and approves the Organization. The same person gets the same answer again. 401 when the token does not name exactly this Clerk Organization and person, 409 `passkeyNeeded`, `organizationAlreadyApproved`, `clerkOrganizationAlreadyLinked` or `operatorOrganization`, 429 `tooManySelfServiceOrganizations` (3 for one person) or `selfServiceBusy` (20 in one hour for everybody) |
+| `POST /v1/key-takeovers` `{…, enrollmentPublicKey, recoveryPublicKey}`, signed by a passkey, purpose `wisp-embed/key-takeover/v1` | 204. Only while a passkey alone proves the ownership (`passkeyOwned`), and once. 409 `keysAlreadyHeld` or `enrollmentKeyInUse` |
+| `POST /v1/limit-requests`, a Member | 204, or 409 `limitSetByWisp` once an Operator set the limit. The Operator sees the request in the list of Organizations. Setting the monthly token limit ends self-service |
+
+While a passkey owns the Organization, the service refuses every request that a key signs, the first enrollment key and the recovery key included: nobody was given them, so whoever kept one is not the owner. One exception lets the same page finish without a second confirmation: for 15 minutes after the activation, the first enrollment key can repeat the activation and register a Back-Office Key.
+
+**Before you turn it on in public.** The limits above stop one person and one bad hour, not somebody with many sign-ins, who can also use up the 20 of an hour. Add a limit by address in front of the service, and check that Clerk verifies e-mail addresses.
+
 ## Passkeys
 
 When `PASSKEY_RP_ID` and `PASSKEY_ORIGINS` are set, an Organization can sign three kinds of request with a WebAuthn passkey instead of the enrollment key: the Console link, Member decisions, and the pending key read and decision. Such a request carries `passkey: {credentialID, authenticatorData, clientDataJSON, signature, userHandle?}` instead of `signature`, never both. The assertion's challenge is the SHA-256 of the same message that the enrollment key would sign. The service checks it with `@simplewebauthn/server`: type `webauthn.get`, origin in `PASSKEY_ORIGINS`, RP ID hash, user presence and user verification, and the signature with the stored public key. It refuses a cross-origin ceremony, a user handle other than the Organization ID, a passkey of another Organization, a row whose HMAC binding does not match, and a signature counter that does not grow when the authenticator counts. Every such failure, a parse error included, is 401 `unauthenticated`. The time window, the replay record, the row lock and the refusal of a pending Organization are the same as for the enrollment key.
@@ -541,6 +556,7 @@ pnpm --filter @wisp-embed/service start
 | `SILENT_MODE` | `on` runs the image without listening or touching the database: the deploy pause between capturing the quote and the pins reaching browsers. It still asks dstack for the root key. Default `off`. |
 | `OPERATOR_TOKEN` | At least 32 characters, for scripts. Unset, the `x-wisp-operator-token` header gets 401; the operator routes stay open to the Operators' Clerk Organization when `OPERATOR_CLERK_ORGANIZATION_ID` is set. Unset both to close the operator routes. |
 | `PASSKEY_RP_ID`, `PASSKEY_ORIGINS` | Passkeys: the WebAuthn RP ID (a lowercase hostname, the Console's) and the comma-separated origins that may run a ceremony, whose hostname must be the RP ID: the Console asks the browser for passkeys of its own hostname. Both unset disables passkeys; setting only one refuses startup. Changing the RP ID makes every stored passkey fail its binding. |
+| `SELF_SERVICE_MONTHLY_TOKENS` | Lets a signed-in person start an Organization without an Operator, with this monthly token limit (see Self-service). It needs the Member and the passkey settings. Unset, every Organization waits for an Operator. |
 | `COPILOT_ORGANIZATION_ID`, `COPILOT_ASSISTANT_ID` | The Console Copilot (see Console Copilot): the UUIDs of Wisp's own Organization and of its Copilot Assistant. They need the Member settings. Both unset disables the Copilot route; setting only one refuses startup. |
 | `MEMBER_JWT_ISSUER`, `MEMBER_JWKS_URL`, `MEMBER_JWT_AUDIENCE`, `CONSOLE_ORIGINS` | Member sign-in: the issuer of the Clerk instance the Console signs in with (in production the Wisp App's, `https://clerk.auth.usewisp.io`), its JWKS URL, the Console JWT template's audience, and the comma-separated Console origins. All unset disables Member sign-in; setting only some refuses startup. |
 | `OPERATOR_CLERK_ORGANIZATION_ID` | The Operators' Clerk Organization (`org_…`), whose Members use the operator routes from the Console. It needs the Member settings. Unset, only `OPERATOR_TOKEN` reaches the operator routes. |

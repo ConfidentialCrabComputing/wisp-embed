@@ -81,6 +81,9 @@ describe("migration 018", () => {
       "024_attachment_usage.sql",
       "025_dictation_usage.sql",
       "026_conversation_holders.sql",
+      "027_installations.sql",
+      "028_back_office_keys.sql",
+      "029_self_service.sql",
     ]);
     const { rows } = await database.query<{
       organization_id: string;

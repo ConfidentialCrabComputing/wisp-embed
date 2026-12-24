@@ -149,13 +149,19 @@ export interface SignedWork {
   message: Bytes;
   lock: "FOR UPDATE" | "FOR NO KEY UPDATE";
   allowPending?: true;
+  /** Accepts the first enrollment key of an Organization that a passkey owns, for the minutes of its setup. */
+  allowSetupKey?: true;
   passkeys?: PasskeySettings;
 }
+
+const setupMinutes = 15;
 
 /*
  * Locks the Organization row to the commit, checks again under the lock that
  * the signer is still valid, refuses a pending Organization unless
- * allowPending is set, records the request ID once, then runs the work.
+ * allowPending is set, records the request ID once, then runs the work. While
+ * a passkey owns the Organization, no key signs for it: the browser that made
+ * the keys gave them to nobody, so whoever still has them is not the owner.
  */
 async function underLock<T>(
   pool: pg.Pool,
@@ -165,11 +171,17 @@ async function underLock<T>(
 ): Promise<SignedOutcome<T>> {
   const { organizationID, requestID } = signed.request;
   return inTransaction(pool, async (client) => {
-    const locked = await client.query<{ approved: boolean }>(
-      `SELECT approved_at IS NOT NULL AS "approved" FROM organizations WHERE organization_id = $1 ${signed.lock}`,
-      [organizationID],
+    const locked = await client.query<{ approved: boolean; passkeyOwned: boolean; inSetup: boolean }>(
+      `SELECT approved_at IS NOT NULL AS "approved", passkey_owned AS "passkeyOwned",
+              coalesce(approved_at > now() - make_interval(mins => $2), false) AS "inSetup"
+         FROM organizations WHERE organization_id = $1 ${signed.lock}`,
+      [organizationID, setupMinutes],
     );
     if (!locked.rows[0] || !(await stillValid(client))) {
+      return "unauthenticated";
+    }
+    const { passkeyOwned, inSetup } = locked.rows[0];
+    if (passkeyOwned && !("passkey" in signed.request) && !(signed.allowSetupKey && inSetup)) {
       return "unauthenticated";
     }
     if (!locked.rows[0].approved && !signed.allowPending) {

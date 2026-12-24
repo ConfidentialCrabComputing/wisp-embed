@@ -4,7 +4,6 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
   within,
 } from "@testing-library/react";
 import {
@@ -95,48 +94,60 @@ function changeTool(tool: number, label: string, value: string): void {
   fireEvent.change(field as HTMLElement, { target: { value } });
 }
 
+function choose(label: string, option: string | RegExp): void {
+  fireEvent.click(screen.getByRole("combobox", { name: label }));
+  fireEvent.click(screen.getByRole("option", { name: option }));
+}
+
+function openTab(name: string): void {
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Assistant" })).getByRole("button", { name: new RegExp(`^${name}`) }));
+}
+
 describe("the Console against the service", () => {
   it("edits every field of an Assistant through the encrypted channel, and the next Turn uses it", async () => {
     render(<Console serviceURL={stack.service.url} fetch={browserFetch} />);
     const list = await screen.findByRole("list", { name: "Assistants" });
     fireEvent.click(await within(list).findByText("dashboard-staging"));
-    await waitFor(() =>
-      expect(screen.getByRole("option", { name: /^Fake other/i })).toBeTruthy(),
-    );
+    await screen.findByRole("combobox", { name: "Model" });
     const listed = await call<{ assistants: { assistantID: string; document: { name: string } }[] }>(stack.service.url, "GET", "/v1/assistants", { key: stack.key });
     expect(listed.status).toBe(200);
     const staging = listed.body.assistants.find((each) => each.document.name === "dashboard-staging");
     if (!staging) {
       throw new Error("GET /v1/assistants does not list dashboard-staging");
     }
-    expect(await screen.findByRole("button", { name: `Copy ${staging.assistantID}` })).toBeTruthy();
+    openTab("Install");
+    expect(await screen.findByRole("button", { name: `Copy ${staging.assistantID}`, hidden: true })).toBeTruthy();
+    openTab("Instructions");
     change("Name", "console-edited");
-    change("Model", "fake-other");
-    change("Prompt template", `${promptMarker} for the {{plan}} plan.`);
+    choose("Model", /^Fake other/i);
+    change("Instructions", `${promptMarker} for the {{plan}} plan.`);
+    openTab("Settings");
     fireEvent.click(screen.getByRole("button", { name: "Add Client Tool" }));
     changeTool(1, "Name", toolMarker);
     changeTool(1, "Description", "Reads a value");
     changeTool(1, "Parameters (JSON Schema)", '{"type":"object","properties":{"id":{"type":"string"}}}');
     changeTool(1, "Timeout (seconds)", "40");
-    change("Tokens per End User per day", "900000");
-    change("Concurrent Turns per End User", "4");
-    change("Assistant tokens per day", "5000000");
-    change("Assistant tokens per month", "90000000");
-    change("Concurrent Turns on the Assistant", "20");
-    change("Image bytes", "4096");
+    change("Tokens per person per day", "900000");
+    change("Answers at the same time, per person", "4");
+    change("Tokens per day, for everyone", "5000000");
+    change("Tokens per month, for everyone", "90000000");
+    change("Answers at the same time, for everyone", "20");
+    change("Largest image", "4");
+    choose("Unit: Largest image", "KB");
     change("Images per message", "2");
-    change("Retention (minutes)", "30");
+    change("Delete a conversation after", "30");
+    choose("Unit: Delete a conversation after", "minutes");
     change(
-      "Allowed origins (one per line)",
+      "Allowed addresses, one per line",
       "https://app.example.com\nhttps://second.example.com",
     );
-    fireEvent.click(screen.getByLabelText("Enable dictation"));
-    fireEvent.click(screen.getByLabelText("Realtime dictation"));
-    fireEvent.click(screen.getByLabelText("Cancel replies on disconnect"));
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Let people speak instead of typing" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show the words while they speak" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Stop an answer when the page is gone" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(
       await screen.findByText(
-        "Saved console-edited. The next Turn uses this configuration.",
+        "Saved console-edited. It applies from the next message.",
         undefined,
         { timeout: 5_000 },
       ),
@@ -201,8 +212,9 @@ describe("the Console against the service", () => {
         await screen.findByRole("list", { name: "Assistants" }),
       ).findByText("console-edited"),
     );
-    change("Allowed origins (one per line)", "not an origin");
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await screen.findByLabelText("Allowed addresses, one per line");
+    change("Allowed addresses, one per line", "not an origin");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(
       await screen.findByText(/An origin is written exactly as/),
     ).toBeTruthy();

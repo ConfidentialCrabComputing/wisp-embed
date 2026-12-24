@@ -120,6 +120,10 @@ export async function rotateEnrollmentKey(
         await client.query("DELETE FROM api_keys WHERE organization_id = $1", [
           organizationID,
         ]);
+        await client.query(
+          "DELETE FROM back_office_keys WHERE organization_id = $1",
+          [organizationID],
+        );
       }
       return "rotated" as const;
     },

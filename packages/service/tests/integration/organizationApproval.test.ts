@@ -122,6 +122,8 @@ describe("the Operator's view of Organization requests", () => {
       monthlyTokenLimit: 0,
       clerkOrganizationID: null,
       approved: false,
+      selfService: false,
+      limitRequestedAt: null,
       enrollmentFingerprint: fingerprintOf(Uint8Array.from(digest)),
       createdAt: expect.any(String),
     });

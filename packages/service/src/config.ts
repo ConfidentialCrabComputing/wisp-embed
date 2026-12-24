@@ -160,6 +160,8 @@ const environmentSchema = z.object({
   OPERATOR_CLERK_ORGANIZATION_ID: z.string().regex(/^org_[A-Za-z0-9]+$/).optional(),
   PASSKEY_RP_ID: z.string().regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/, { message: "must be a lowercase hostname" }).optional(),
   PASSKEY_ORIGINS: consoleOrigins.optional(),
+  SELF_SERVICE_MONTHLY_TOKENS: z.coerce.number().int().positive().max(1_000_000_000).optional(),
+  PANEL_BASE_URL: endpoint.refine((value) => new URL(value).pathname === "/", { message: "must be an origin without a path" }).optional(),
   COPILOT_ORGANIZATION_ID: uuidSchema.optional(),
   COPILOT_ASSISTANT_ID: uuidSchema.optional(),
 }).superRefine((values, context) => {
@@ -195,6 +197,9 @@ const environmentSchema = z.object({
     }
   }
   checkPasskeySettings(values.PASSKEY_RP_ID, values.PASSKEY_ORIGINS, context);
+  if (values.SELF_SERVICE_MONTHLY_TOKENS !== undefined && (values.MEMBER_JWT_ISSUER === undefined || values.PASSKEY_RP_ID === undefined)) {
+    context.addIssue({ code: "custom", path: ["SELF_SERVICE_MONTHLY_TOKENS"], message: "needs the Member and the passkey settings" });
+  }
   checkCopilotSettings(values, context);
 });
 
@@ -239,6 +244,8 @@ export interface ServiceConfig {
   browserTokenIssuance: BrowserTokenIssuance;
   passkeys?: { rpID: string; origins: string[] };
   copilot?: { organizationID: string; assistantID: string };
+  panelBase?: string;
+  selfServiceMonthlyTokens?: number;
 }
 
 function proxyAttestation(values: z.infer<typeof environmentSchema>): ProxyAttestationSettings | "off" {
@@ -296,6 +303,12 @@ export function parseConfig(environment: Record<string, string | undefined>): Se
     transcription: { ...values.TRANSCRIPTION_MODEL, timeoutMs: values.TRANSCRIPTION_TIMEOUT_MS },
     realtimeTranscription: values.REALTIME_TRANSCRIPTION_MODEL,
   };
+  if (values.PANEL_BASE_URL) {
+    config.panelBase = values.PANEL_BASE_URL;
+  }
+  if (values.SELF_SERVICE_MONTHLY_TOKENS !== undefined) {
+    config.selfServiceMonthlyTokens = values.SELF_SERVICE_MONTHLY_TOKENS;
+  }
   if (values.SILENT_MODE === "on") {
     config.silent = true;
   }

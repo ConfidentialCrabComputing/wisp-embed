@@ -179,12 +179,12 @@ describe("the Console Copilot against the service", () => {
     await openInEditor();
     editName("Draft of the Member");
     await saveElsewhere("Saved while editing");
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
-    await screen.findByText(/^Not saved: .* changed after you opened it\. Your changes are still in the editor\./, undefined, { timeout: 10_000 });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText(/^Not saved: .* changed after you opened it\. Your changes are still here\./, undefined, { timeout: 10_000 });
     expect(await assistantName()).toBe("Saved while editing");
     expect((screen.getAllByLabelText("Name")[0] as HTMLInputElement).value).toBe("Draft of the Member");
-    fireEvent.click(await screen.findByRole("button", { name: "Save Assistant" }, { timeout: 10_000 }));
-    await screen.findByText("Saved Draft of the Member. The next Turn uses this configuration.", undefined, { timeout: 10_000 });
+    fireEvent.click(await screen.findByRole("button", { name: "Save changes" }, { timeout: 10_000 }));
+    await screen.findByText("Saved Draft of the Member. It applies from the next message.", undefined, { timeout: 10_000 });
     expect(await assistantName()).toBe("Draft of the Member");
   });
 
@@ -197,9 +197,8 @@ describe("the Console Copilot against the service", () => {
     await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Accept" })));
     await within(card).findByText(/^Nothing saved: the editor has unsaved changes\./, undefined, { timeout: 10_000 });
     expect(await assistantName()).not.toBe("Accepted after the edit");
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
-    await screen.findByText("Saved Unsaved edit. The next Turn uses this configuration.", undefined, { timeout: 10_000 });
-    await screen.findByRole("button", { name: "Save Assistant" }, { timeout: 10_000 });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("Saved Unsaved edit. It applies from the next message.", undefined, { timeout: 10_000 });
     await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Accept" })));
     await within(card).findByText(/^Not saved: the Assistant changed after this proposal\./, undefined, { timeout: 10_000 });
     expect(await assistantName()).toBe("Unsaved edit");

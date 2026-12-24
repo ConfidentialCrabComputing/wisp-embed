@@ -9,6 +9,7 @@ import type { StoredAssistant } from "./assistants.js";
 import type { Queryable } from "./database.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
+import { admitOrigin } from "./panelAdmission.js";
 import type { Keyring } from "./rootKey.js";
 import { verifySessionToken } from "./sessionTokens.js";
 import type { SessionTokenClaims } from "./sessionTokens.js";
@@ -140,9 +141,11 @@ async function checkBrowserKey(context: AppContext, claims: SessionTokenClaims):
  * publicAccessOff once the Assistant's public access is suspended, unless
  * whileSuspended admits the route: a read, a cleanup or the capabilities,
  * which start no paid work. A backend's token does not depend on the
- * approval, and a Turn already admitted runs on.
+ * approval, and a Turn already admitted runs on. A token minted through an
+ * installation is honoured only from that installation's panel origin, so
+ * disabling the installation refuses it on the next request.
  */
-export function requireSessionToken(http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring }, whileSuspended: "refuse" | "admit" = "refuse"): MiddlewareHandler<Environment> {
+export function requireSessionToken(http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring; panelBase?: string }, whileSuspended: "refuse" | "admit" = "refuse"): MiddlewareHandler<Environment> {
   return async (context, next) => {
     const verification = verifySessionToken(dependencies.sessionTokenKey, bearerToken(context), Math.floor(Date.now() / 1000));
     if (verification.state === "invalid" || verification.claims.assistantID !== parseUUID(context.req.param("assistantID") ?? "")) {
@@ -172,9 +175,12 @@ export function requireSessionToken(http: Http, dependencies: { pool: Queryable;
         return http.fail(context, 403, "publicAccessOff");
       }
     }
-    const origin = context.req.header("origin");
-    if (origin !== undefined && !assistant.document.allowedOrigins.includes(origin)) {
-      return http.fail(context, 403, "originNotAllowed");
+    const admitted = await admitOrigin(dependencies, assistant, context.req.header("origin"));
+    if ("refused" in admitted) {
+      return http.fail(context, 403, admitted.refused);
+    }
+    if (admitted.installationID !== claims.installationID) {
+      return http.fail(context, 403, "installationUnavailable");
     }
     if (verification.state === "expired") {
       return http.fail(context, 401, tokenExpired);

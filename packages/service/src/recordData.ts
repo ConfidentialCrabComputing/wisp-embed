@@ -6,7 +6,7 @@ import { formatVersion } from "./sealedBox.js";
 
 const recordLabel = "wisp-embed/stored-record/v1";
 
-type RecordPurpose = "conversationEntry" | "conversationTitle" | "contextualUpdate" | "historyStart" | "conversationImage" | "conversationDocument" | "assistantDocument" | "organizationName" | "apiKeyName" | "apiKeyCreator" | "approvedMember" | "passkeyName" | KnowledgePurpose;
+type RecordPurpose = "conversationEntry" | "conversationTitle" | "contextualUpdate" | "historyStart" | "conversationImage" | "conversationDocument" | "assistantDocument" | "organizationName" | "apiKeyName" | "apiKeyCreator" | "approvedMember" | "passkeyName" | "appearance" | "backOfficeKeyName" | "installation" | "houseStyle" | KnowledgePurpose;
 
 type KnowledgePurpose = "knowledgeFileMetadata" | "knowledgeFileContent" | "knowledgePassages" | "knowledgeVectors";
 
@@ -56,6 +56,22 @@ export function apiKeyCreatorData(organizationID: string, keyID: string): Buffer
 
 export function passkeyNameData(organizationID: string, credentialID: Buffer): Buffer {
   return associatedData("passkeyName", [organizationID, credentialID]);
+}
+
+export function appearanceData(organizationID: string, assistantID: string): Buffer {
+  return associatedData("appearance", [organizationID, assistantID]);
+}
+
+export function installationData(organizationID: string, assistantID: string, installationID: string): Buffer {
+  return associatedData("installation", [organizationID, assistantID, installationID]);
+}
+
+export function backOfficeKeyNameData(organizationID: string, keyID: string): Buffer {
+  return associatedData("backOfficeKeyName", [organizationID, keyID]);
+}
+
+export function houseStyleData(organizationID: string): Buffer {
+  return associatedData("houseStyle", [organizationID]);
 }
 
 export function approvedMemberData(organizationID: string, memberHash: Buffer): Buffer {

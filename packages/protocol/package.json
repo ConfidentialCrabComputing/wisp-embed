@@ -36,7 +36,14 @@
     "./onboarding": "./src/onboarding.ts",
     "./passkeys": "./src/passkeys.ts",
     "./documentKind": "./src/documentKind.ts",
-    "./browserKey": "./src/browserKey.ts"
+    "./browserKey": "./src/browserKey.ts",
+    "./backOfficeKey": "./src/backOfficeKey.ts",
+    "./installation": "./src/installation.ts",
+    "./panelOrigin": "./src/panelOrigin.ts",
+    "./accentColor": "./src/accentColor.ts",
+    "./themes": "./src/themes.ts",
+    "./selfService": "./src/selfService.ts",
+    "./houseStyle": "./src/houseStyle.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -157,6 +164,34 @@
       "./browserKey": {
         "types": "./dist/browserKey.d.ts",
         "default": "./dist/browserKey.js"
+      },
+      "./backOfficeKey": {
+        "types": "./dist/backOfficeKey.d.ts",
+        "default": "./dist/backOfficeKey.js"
+      },
+      "./installation": {
+        "types": "./dist/installation.d.ts",
+        "default": "./dist/installation.js"
+      },
+      "./panelOrigin": {
+        "types": "./dist/panelOrigin.d.ts",
+        "default": "./dist/panelOrigin.js"
+      },
+      "./accentColor": {
+        "types": "./dist/accentColor.d.ts",
+        "default": "./dist/accentColor.js"
+      },
+      "./themes": {
+        "types": "./dist/themes.d.ts",
+        "default": "./dist/themes.js"
+      },
+      "./selfService": {
+        "types": "./dist/selfService.d.ts",
+        "default": "./dist/selfService.js"
+      },
+      "./houseStyle": {
+        "types": "./dist/houseStyle.d.ts",
+        "default": "./dist/houseStyle.js"
       }
     },
     "typesVersions": {
@@ -235,6 +270,27 @@
         ],
         "browserKey": [
           "dist/browserKey.d.ts"
+        ],
+        "backOfficeKey": [
+          "dist/backOfficeKey.d.ts"
+        ],
+        "installation": [
+          "dist/installation.d.ts"
+        ],
+        "panelOrigin": [
+          "dist/panelOrigin.d.ts"
+        ],
+        "accentColor": [
+          "dist/accentColor.d.ts"
+        ],
+        "themes": [
+          "dist/themes.d.ts"
+        ],
+        "selfService": [
+          "dist/selfService.d.ts"
+        ],
+        "houseStyle": [
+          "dist/houseStyle.d.ts"
         ]
       }
     }

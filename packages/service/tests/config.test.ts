@@ -175,6 +175,17 @@ describe("parseConfig", () => {
     expect(parseConfig({ ...environment, ...member, CONSOLE_ORIGINS: "http://localhost:5173" }).memberAuth?.origins).toEqual(new Set(["http://localhost:5173"]));
   });
 
+  it("lets a person start alone only with a positive limit, Member sign-in and passkeys", () => {
+    const member = { MEMBER_JWT_ISSUER: "https://clerk.example", MEMBER_JWKS_URL: "https://clerk.example/jwks", MEMBER_JWT_AUDIENCE: "console", CONSOLE_ORIGINS: "https://embed.usewisp.io" };
+    const passkeys = { PASSKEY_RP_ID: "embed.usewisp.io", PASSKEY_ORIGINS: "https://embed.usewisp.io" };
+    const selfService = { SELF_SERVICE_MONTHLY_TOKENS: "4000000" };
+    expect(parseConfig({ ...environment, ...member, ...passkeys, ...selfService }).selfServiceMonthlyTokens).toBe(4_000_000);
+    expect(parseConfig({ ...environment, ...member, ...passkeys }).selfServiceMonthlyTokens).toBeUndefined();
+    for (const partial of [selfService, { ...member, ...selfService }, { ...passkeys, ...selfService }, { ...member, ...passkeys, SELF_SERVICE_MONTHLY_TOKENS: "0" }]) {
+      expect(() => parseConfig({ ...environment, ...partial })).toThrow("SELF_SERVICE_MONTHLY_TOKENS");
+    }
+  });
+
   it("enables passkeys with an RP ID equal to the hostname of each origin, both or neither", () => {
     const passkeys = { PASSKEY_RP_ID: "embed.usewisp.io", PASSKEY_ORIGINS: "https://embed.usewisp.io, https://embed.usewisp.io:8443" };
     expect(parseConfig({ ...environment, ...passkeys }).passkeys).toEqual({ rpID: "embed.usewisp.io", origins: ["https://embed.usewisp.io", "https://embed.usewisp.io:8443"] });

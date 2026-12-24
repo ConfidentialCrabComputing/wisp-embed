@@ -19,7 +19,7 @@ const encoder = new TextEncoder();
 const maxParametersBytes = 16 * 1024;
 export const minimumRetentionMinutes = 15;
 
-function isCanonicalOrigin(value: string): boolean {
+export function isCanonicalOrigin(value: string): boolean {
   let url: URL;
   try {
     url = new URL(value);

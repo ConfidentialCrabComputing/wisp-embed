@@ -20,7 +20,7 @@ export interface OperatorAuth {
   log: OperatorLogSink;
 }
 
-function bearerOf(context: AppContext): string | undefined {
+export function bearerOf(context: AppContext): string | undefined {
   const [scheme, presented, ...rest] = (context.req.header("authorization") ?? "").split(" ");
   if (scheme?.toLowerCase() === "bearer" && presented && rest.length === 0) {
     return presented;

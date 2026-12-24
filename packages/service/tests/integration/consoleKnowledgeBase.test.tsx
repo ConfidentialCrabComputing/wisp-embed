@@ -118,27 +118,22 @@ async function choose(name: string, content: string, type = ""): Promise<void> {
 
 async function upload(name: string, content: string): Promise<void> {
   await choose(name, content);
-  const button = screen.getByRole("button", {
-    name: "Upload",
-  }) as HTMLButtonElement;
-  await waitFor(() => expect(button.disabled).toBe(false));
-  fireEvent.click(button);
 }
 
 function remove(name: string): void {
   fireEvent.click(screen.getByRole("button", { name: `Delete ${name}` }));
-  fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
 }
 
 describe("the Console's Knowledge Base against the service", () => {
   it("uploads a file, shows it go from indexing to indexed, then deletes it, and the revision rises", async () => {
     openKnowledgeBase();
-    await find("No files yet.");
+    await find("No files yet");
     const before = (await knowledgeBase()).revision;
     await upload("help-center.md", `${helpCenter}\n\n${documentMarker}`);
-    await find("Uploaded help-center.md. The service is indexing it.");
-    await find("Indexing");
-    await find("Indexed", 30_000);
+    await find("Added help-center.md.");
+    await find("Reading…");
+    await find("Ready", 30_000);
     const indexed = await knowledgeBase();
     expect(indexed.revision).toBeGreaterThan(before);
     expect(indexed.files.map((file) => [file.name, file.state])).toEqual([
@@ -147,10 +142,10 @@ describe("the Console's Knowledge Base against the service", () => {
     const passages = indexed.files[0]?.passageCount ?? 0;
     expect(passages).toBeGreaterThan(0);
     const row = within(screen.getByRole("table", { name: "Knowledge Base files" })).getByText("help-center.md").closest("tr");
-    expect(row?.querySelector(".passage-count")?.textContent).toBe(`Passages ${new Intl.NumberFormat("en-GB").format(passages)}`);
+    expect(row?.textContent).toMatch(new RegExp(`, ${passages} passages?, `));
     remove("help-center.md");
     await find("Deleted help-center.md.");
-    await find("No files yet.");
+    await find("No files yet");
     const deleted = await knowledgeBase();
     expect(deleted.files).toEqual([]);
     expect(deleted.revision).toBeGreaterThan(indexed.revision);
@@ -159,23 +154,23 @@ describe("the Console's Knowledge Base against the service", () => {
 
   it("marks an indexed file in which the service found no text", async () => {
     openKnowledgeBase();
-    await find("No files yet.");
+    await find("No files yet");
     await upload("scan.html", "<html><body><img src=\"scan.png\" alt=\"\"></body></html>");
-    await find("No usable text", 30_000);
+    await find("No text found", 30_000);
     expect(screen.getByText("The Assistant cannot use this file.")).toBeTruthy();
     const listed = await knowledgeBase();
     expect(listed.files.map((file) => [file.name, file.state, file.passageCount])).toEqual([["scan.html", "indexed", 0]]);
     remove("scan.html");
-    await find("No files yet.");
+    await find("No files yet");
   }, 60_000);
 
   it("refuses unsupported formats and large files, shows the service's refusal, and keeps a failed file with only a delete action", async () => {
     openKnowledgeBase();
-    await find("No files yet.");
+    await find("No files yet");
     await choose("report.pdf", "%PDF-1.7", "application/pdf");
-    await find(/This file format is not supported/);
+    await find(/It cannot read this format/);
     await choose("large.txt", "x".repeat(5 * 1024 * 1024 + 1));
-    await find("This file is larger than 5 MB. Upload a smaller file.");
+    await find("This file is larger than 5 MB. Use a smaller one, or split it.");
     await upload("control.md", "Bell \u0007 character");
     await find(
       "The service refused the file. Control characters other than tab, line feed and carriage return are not allowed",
@@ -188,9 +183,9 @@ describe("the Console's Knowledge Base against the service", () => {
       "UPDATE knowledge_files SET state = 'failed', passages = NULL, vectors = NULL, passage_count = 0 WHERE file_id = $1",
       [fileID],
     );
-    fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
-    await find("Indexing failed");
-    expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await find("Could not be read");
+    expect(screen.queryByRole("button", { name: "Send broken.md again" })).toBeNull();
     remove("broken.md");
     await find("Deleted broken.md.");
     expect((await knowledgeBase()).files).toEqual([]);
@@ -198,11 +193,11 @@ describe("the Console's Knowledge Base against the service", () => {
 
   it("reconciles lost upload and deletion responses by reading the list, and treats a 404 resend as deleted", async () => {
     openKnowledgeBase();
-    await find("No files yet.");
+    await find("No files yet");
     service.loseNextResponse();
     await upload("lost.md", "# Lost\n\nThe answer to this upload is lost.");
-    await find("The service confirmed the upload of lost.md.");
-    await find("Indexed", 30_000);
+    await find("Added lost.md.");
+    await find("Ready", 30_000);
     const stored = await database.query(
       "SELECT 1 FROM knowledge_files WHERE assistant_id = $1",
       [service.stack.assistant.assistantID],
@@ -218,7 +213,7 @@ describe("the Console's Knowledge Base against the service", () => {
       "stale.md",
       "# Stale\n\nThe backend deletes this file first.",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await find("stale.md");
     expect(
       (
@@ -232,7 +227,7 @@ describe("the Console's Knowledge Base against the service", () => {
     ).toBe(204);
     remove("stale.md");
     await find("Deleted stale.md.");
-    await find("No files yet.");
+    await find("No files yet");
   }, 60_000);
 
   it("sends only sealed frames for uploads: no document marker, Member token or API key appears outside the channel", async () => {
@@ -266,14 +261,7 @@ describe("the Console's Knowledge Base against the service", () => {
       [fileID],
     );
     const rerender = openKnowledgeBase();
-    await find("Indexing");
-    await choose("pending.md", `# Pending\n\n${"x".repeat(64 * 1024)}`);
-    await waitFor(() =>
-      expect(
-        (screen.getByRole("button", { name: "Upload" }) as HTMLButtonElement)
-          .disabled,
-      ).toBe(false),
-    );
+    await find("Reading…");
     const channels = () =>
       new Set(
         service.exchanges.flatMap(
@@ -281,7 +269,7 @@ describe("the Console's Knowledge Base against the service", () => {
         ),
       );
     const upload = service.holdResponse((body) => body.length > 48 * 1024);
-    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
+    await choose("pending.md", `# Pending\n\n${"x".repeat(64 * 1024)}`);
     await poll(() => upload.held(), 250);
     await poll(
       async () =>

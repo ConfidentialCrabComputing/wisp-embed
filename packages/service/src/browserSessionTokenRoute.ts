@@ -7,6 +7,7 @@ import type { Queryable } from "./database.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import { channelOf } from "./browserAccess.js";
+import { admitOrigin } from "./panelAdmission.js";
 import { createIssuanceGate } from "./issuanceGate.js";
 import type { BrowserTokenIssuance, IssuanceGate } from "./issuanceGate.js";
 import type { Keyring } from "./rootKey.js";
@@ -24,7 +25,7 @@ const bodyBytes = 1024;
  * route refuse a request before its proof is verified or the database read;
  * each Assistant then issues from its own bucket, renewals included.
  */
-export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring; browserTokenIssuance: BrowserTokenIssuance }): void {
+export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring; panelBase?: string; browserTokenIssuance: BrowserTokenIssuance }): void {
   const limits = dependencies.browserTokenIssuance;
   const perChannel = createIssuanceGate(limits.perChannel);
   const allChannels = createIssuanceGate(limits.global);
@@ -78,16 +79,16 @@ export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: H
     if (!document.publicAccess) {
       return http.fail(context, 403, "publicAccessOff");
     }
-    const origin = context.req.header("origin");
-    if (origin !== undefined && !document.allowedOrigins.includes(origin)) {
-      return http.fail(context, 403, "originNotAllowed");
+    const admitted = await admitOrigin(dependencies, found.assistant, context.req.header("origin"));
+    if ("refused" in admitted) {
+      return http.fail(context, 403, admitted.refused);
     }
     const refused = busy(context, perAssistant, assistantID);
     if (refused) {
       return refused;
     }
     const endUserID = await browserEndUserID(found.organizationID, assistantID, proven);
-    const subject = { organizationID: found.organizationID, assistantID, endUserID, browserKey: toB64u(proven), promptVariables: {} };
+    const subject = { organizationID: found.organizationID, assistantID, endUserID, browserKey: toB64u(proven), installationID: admitted.installationID, promptVariables: {} };
     const minted = sealSessionToken(dependencies.sessionTokenKey, subject, Math.floor(Date.now() / 1000));
     return http.reply(context, 201, { token: minted.token, expiresAt: minted.expiresAt.toISOString(), expiresIn: minted.expiresIn });
   });

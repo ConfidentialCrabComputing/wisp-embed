@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createPrivateKey, randomBytes, randomUUID, sign } from "node:crypto";
 import { enrollmentPath, enrollmentPublicKeyPath } from "@usewisp/embed-protocol/enrollment";
 import { enrollmentRotationPath, keyDecisionPath, pendingKeyReadPath } from "@usewisp/embed-protocol/keyApproval";
 import { consoleLinkPath, memberDecisionPath, organizationRequestPath } from "@usewisp/embed-protocol/onboarding";
@@ -18,7 +18,9 @@ import { routeInventory } from "../helpers/routes.js";
 import { databaseURL, endUserID, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { passkeyListMessage, passkeyListPath, passkeyRemovalMessage, passkeyRemovalPath, passkeysPath } from "@usewisp/embed-protocol/passkeys";
-import { signedRegistration } from "../helpers/passkeys.js";
+import { backOfficeKeyMessage, backOfficeKeysPath, writeStaffPass } from "@usewisp/embed-protocol/backOfficeKey";
+import { activationMessage, activationPath, keyTakeoverMessage, keyTakeoverPath } from "@usewisp/embed-protocol/selfService";
+import { passkeySigned, signedRegistration } from "../helpers/passkeys.js";
 import { createSoftAuthenticator } from "../helpers/softAuthenticator.js";
 
 const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
@@ -28,19 +30,23 @@ const attackerClerk = `org_Attacker${run}`;
 const marker = "History-Marker-4c9e";
 const attackerPair = generateEnrollmentKeyPair();
 const mintRoute = "POST /v1/assistants/:assistantID/session-tokens";
-const sensitiveRoutes = [mintRoute, "POST /v1/api-keys", `POST ${enrollmentPath}`, `POST ${pendingKeyReadPath}`, `POST ${keyDecisionPath}`, `POST ${enrollmentRotationPath}`, `POST ${organizationRequestPath}`, `POST ${consoleLinkPath}`, `POST ${memberDecisionPath}`, `POST ${passkeysPath}`, `POST ${passkeyRemovalPath}`, `POST ${passkeyListPath}`];
+const staffTokenRoute = "POST /v1/assistants/:assistantID/back-office-session-tokens";
+const sensitiveRoutes = [`POST ${activationPath}`, `POST ${keyTakeoverPath}`, mintRoute, staffTokenRoute, `POST ${backOfficeKeysPath}`, "POST /v1/api-keys", `POST ${enrollmentPath}`, `POST ${pendingKeyReadPath}`, `POST ${keyDecisionPath}`, `POST ${enrollmentRotationPath}`, `POST ${organizationRequestPath}`, `POST ${consoleLinkPath}`, `POST ${memberDecisionPath}`, `POST ${passkeysPath}`, `POST ${passkeyRemovalPath}`, `POST ${passkeyListPath}`];
 let issuer: MemberIssuer;
 let stack: Stack;
 let conversationID: string;
 let endUserToken: string;
+let attackerPass: string;
 
 beforeAll(async () => {
   issuer = await startMemberIssuer(protectedClerk);
-  stack = await startStack({ memberAuth: memberAuthConfig(issuer.jwksURL), channelLimits: signedRequestLimits });
+  stack = await startStack({ memberAuth: memberAuthConfig(issuer.jwksURL), selfServiceMonthlyTokens: 1_000, channelLimits: signedRequestLimits });
   await linkTestConsole(stack.service.url, stack.organization, protectedClerk, ["user_member", "user_KeyMaker", "user_Copied"]);
   expect(await stack.conversation.sendMessage(marker)).toMatchObject({ status: "completed" });
   conversationID = stack.conversation.conversationID;
   endUserToken = await stack.token();
+  const issuedAt = Math.floor(Date.now() / 1000);
+  attackerPass = await writeStaffPass({ v: 1, passID: randomBytes(32).toString("base64url"), keyID: randomUUID(), assistantID: stack.assistant.assistantID, endUserID, issuedAt, expiresAt: issuedAt + 60 }, (message) => sign(null, message, createPrivateKey(attackerPair.privateKey)));
 });
 
 afterAll(async () => {
@@ -64,6 +70,9 @@ async function asMemberAndOperator(): Promise<CallOptions> {
 function attackerSigned(): Record<string, Record<string, unknown>> {
   const as = { organizationID: stack.organization.organizationID };
   const { keyID } = stack.organization.apiKey;
+  const start = { clerkOrganizationID: protectedClerk, memberUserID: "user_member" };
+  const taken = { enrollmentPublicKey: attackerPair.publicKey, recoveryPublicKey: requestKeys().recovery.publicKey };
+  const office = { assistantID: stack.assistant.assistantID, name: "Attacker", publicKey: attackerPair.publicKey };
   return {
     [`POST ${enrollmentPath}`]: signedEnrollment(attackerPair.privateKey, as),
     [`POST ${pendingKeyReadPath}`]: signedRead(attackerPair.privateKey, as, keyID),
@@ -75,6 +84,10 @@ function attackerSigned(): Record<string, Record<string, unknown>> {
     [`POST ${passkeysPath}`]: signedRegistration(attackerPair.privateKey, createSoftAuthenticator(), as.organizationID),
     [`POST ${passkeyRemovalPath}`]: { ...signedFields(attackerPair.privateKey, as, (organizationID, requestID, timestamp) => passkeyRemovalMessage(organizationID, requestID, timestamp, "A".repeat(22))), credentialID: "A".repeat(22) },
     [`POST ${passkeyListPath}`]: signedFields(attackerPair.privateKey, as, passkeyListMessage),
+    [`POST ${backOfficeKeysPath}`]: { ...signedFields(attackerPair.privateKey, as, (organizationID, requestID, timestamp) => backOfficeKeyMessage(organizationID, requestID, timestamp, office)), ...office },
+    [`POST ${activationPath}`]: { ...signedFields(attackerPair.privateKey, as, (organizationID, requestID, timestamp) => activationMessage(organizationID, requestID, timestamp, start)), ...start },
+    [`POST ${keyTakeoverPath}`]: { ...passkeySigned(createSoftAuthenticator(), as, (organizationID, requestID, timestamp) => keyTakeoverMessage(organizationID, requestID, timestamp, taken)), ...taken },
+    [staffTokenRoute]: { pass: attackerPass },
   };
 }
 
@@ -129,6 +142,7 @@ async function keyState(): Promise<{ keyIDs: string[]; enrollment: unknown }> {
   return { keyIDs: keys.rows.map((row) => row.keyID), enrollment: enrollment.rows[0] };
 }
 
+const publicRoute = "GET /v1/self-service";
 const memberRoutes = [
   "POST /v1/assistants",
   "POST /v1/assistants/check",
@@ -139,7 +153,12 @@ const memberRoutes = [
   "POST /v1/api-keys",
   "GET /v1/api-keys",
   "GET /v1/passkeys",
+  publicRoute,
+  "POST /v1/limit-requests",
   "GET /v1/models",
+  "GET /v1/back-office-keys",
+  "GET /v1/house-style",
+  "PUT /v1/house-style",
   "POST /v1/copilot/session-tokens",
   "GET /v1/usage",
   "GET /v1/usage/report",
@@ -163,7 +182,7 @@ describe("credential paths to an Organization", () => {
     const reads = routes.filter((route) => !route.startsWith("DELETE "));
     const deletions = routes.filter((route) => route.startsWith("DELETE "));
     expect(await walk(reads, asMember)).toEqual(memberRoutes);
-    expect(await walk(reads, asOperator)).toEqual(operatorRoutes);
+    expect(await walk(reads, asOperator)).toEqual([...operatorRoutes, publicRoute].sort((left, right) => reads.indexOf(left) - reads.indexOf(right)));
     expect(await walk(reads, asMemberAndOperator)).toEqual([...operatorRoutes, ...memberRoutes].sort((left, right) => reads.indexOf(left) - reads.indexOf(right)));
     const history = await call(stack.service.url, "GET", `/v1/assistants/${stack.assistant.assistantID}/conversations/${conversationID}`, { key: endUserToken });
     expect(JSON.stringify(history.body)).toContain(marker);

@@ -5,6 +5,7 @@ import { accessIssues, documentSchemaFor, publicAccessWithBackend } from "./assi
 import type { AssistantDocument, DocumentIssue } from "./assistantDocument.js";
 import { createAssistant, deleteAssistant, listAssistants, readAssistant, readReplaced, replaceAssistant } from "./assistants.js";
 import type { StoredAssistant } from "./assistants.js";
+import { isPanelOrigin } from "@usewisp/embed-protocol/panelOrigin";
 import { requireCredential } from "./authentication.js";
 import type { Catalogue } from "./catalogue.js";
 import type { KeyAccess } from "./authentication.js";
@@ -23,10 +24,17 @@ const publicAccessSchema = z.object({ publicAccess: z.boolean() }).strict();
 const publicAccessAttempts = 3;
 const maxDocumentBytes = 256 * 1024;
 
-export function registerAssistantRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; catalogue: Catalogue; memberAuth: MemberAuthSettings | undefined; realtime: Pick<RealtimeDictations, "assistantChanged"> }): void {
+export function registerAssistantRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; catalogue: Catalogue; memberAuth: MemberAuthSettings | undefined; panelBase?: string; realtime: Pick<RealtimeDictations, "assistantChanged"> }): void {
   const { pool, verifierKey, keyring } = dependencies;
   const createSchema = documentSchemaFor(dependencies.catalogue, "create");
   const replaceSchema = documentSchemaFor(dependencies.catalogue, "replace");
+  const reservedOrigin = (document: Pick<AssistantDocument, "allowedOrigins">): DocumentIssue[] => {
+    const { panelBase } = dependencies;
+    if (panelBase === undefined || !document.allowedOrigins.some((origin) => isPanelOrigin(panelBase, origin))) {
+      return [];
+    }
+    return [{ path: ["allowedOrigins"], message: "An origin of the panel host is reserved: list the site that shows the panel" }];
+  };
   const requireAccess = (access: KeyAccess) => requireCredential(http, pool, verifierKey, dependencies.memberAuth, access, "apiKeyOrMember");
   const invalidAccess = (context: AppContext, issues: DocumentIssue[]) => http.invalid(context, issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })));
   const invalidIfUpdatedAt = (context: AppContext) => http.invalid(context, [{ path: "ifUpdatedAt", message: "ifUpdatedAt is an ISO 8601 date and time, as updatedAt gives it" }]);
@@ -42,6 +50,10 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     const document = await http.readBody(context, createSchema);
     if (document instanceof Response) {
       return document;
+    }
+    const reserved = reservedOrigin(document);
+    if (reserved.length > 0) {
+      return invalidAccess(context, reserved);
     }
     return http.reply(context, 201, await createAssistant(pool, keyring, context.get("principal").organizationID, { ...document, access: document.access ?? "endUser" }));
   });
@@ -104,7 +116,7 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
         guard ??= stored.updatedAt;
       }
     }
-    const issues = accessIssues(merged);
+    const issues = [...accessIssues(merged), ...reservedOrigin(merged)];
     if (issues.length > 0) {
       return invalidAccess(context, issues);
     }

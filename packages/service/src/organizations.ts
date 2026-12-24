@@ -56,12 +56,16 @@ export async function clerkOrganizationOf(db: Queryable, organizationID: string,
 }
 
 export interface ListedOrganization extends Organization {
+  selfService: boolean;
+  limitRequestedAt: string | null;
   clerkOrganizationID: string | null;
   approved: boolean;
   enrollmentFingerprint: string | null;
 }
 
 interface ListedRow extends OrganizationRow {
+  self_service: boolean;
+  limit_requested_at: Date | null;
   clerk_organization_id: string | null;
   clerk_binding: Buffer | null;
   approved: boolean;
@@ -77,14 +81,14 @@ function fingerprintOfKey(publicKey: Buffer | null): string | null {
 
 export async function listOrganizations(db: Queryable, keyring: Keyring, memberAuth: Pick<MemberAuthSettings, "issuer" | "bindingKey"> | undefined): Promise<ListedOrganization[]> {
   const { rows } = await db.query<ListedRow>(
-    `SELECT ${columns}, clerk_organization_id, clerk_binding, approved_at IS NOT NULL AS approved, enrollment_public_key FROM organizations ORDER BY created_at, organization_id`,
+    `SELECT ${columns}, clerk_organization_id, clerk_binding, approved_at IS NOT NULL AS approved, enrollment_public_key, self_service, limit_requested_at FROM organizations ORDER BY created_at, organization_id`,
   );
   return rows.map((row) => {
     let clerkOrganizationID: string | null = null;
     if (memberAuth && row.clerk_organization_id && row.clerk_binding && bindingVerifies(memberAuth, row.clerk_organization_id, row.organization_id, row.clerk_binding)) {
       clerkOrganizationID = row.clerk_organization_id;
     }
-    return { ...toOrganization(keyring, row), clerkOrganizationID, approved: row.approved, enrollmentFingerprint: fingerprintOfKey(row.enrollment_public_key) };
+    return { ...toOrganization(keyring, row), clerkOrganizationID, approved: row.approved, enrollmentFingerprint: fingerprintOfKey(row.enrollment_public_key), selfService: row.self_service, limitRequestedAt: row.limit_requested_at?.toISOString() ?? null };
   });
 }
 
@@ -113,7 +117,7 @@ export async function createOrganization(
 
 export async function setMonthlyTokenLimit(pool: pg.Pool, keyring: Keyring, organizationID: string, monthlyTokenLimit: number): Promise<Organization | undefined> {
   return inTransaction(pool, async (client) => {
-    const { rows } = await client.query<OrganizationRow>(`UPDATE organizations SET monthly_token_limit = $2 WHERE organization_id = $1 RETURNING ${columns}`, [
+    const { rows } = await client.query<OrganizationRow>(`UPDATE organizations SET monthly_token_limit = $2, self_service = false, limit_requested_at = NULL WHERE organization_id = $1 RETURNING ${columns}`, [
       organizationID,
       monthlyTokenLimit,
     ]);
@@ -154,15 +158,24 @@ export async function deleteOrganizationRequest(pool: pg.Pool, organizationID: s
   return missingOrApproved(pool, organizationID);
 }
 
-export async function readOrganization(db: Queryable, keyring: Keyring, organizationID: string, passkeysEnabled: boolean): Promise<Pick<Organization, "organizationID" | "name"> & { hasRecoveryKey: boolean; hasPasskeys: boolean }> {
+export async function readOrganization(db: Queryable, keyring: Keyring, organizationID: string, passkeysEnabled: boolean): Promise<Pick<Organization, "organizationID" | "name" | "monthlyTokenLimit"> & { hasRecoveryKey: boolean; hasPasskeys: boolean; selfService: boolean; passkeyOwned: boolean; limitRequestedAt: string | null }> {
   const row = insertedRow(
-    await db.query<OrganizationRow & { has_recovery_key: boolean; has_passkeys: boolean }>(
-      `SELECT ${columns}, recovery_public_key IS NOT NULL AS has_recovery_key,
+    await db.query<OrganizationRow & { has_recovery_key: boolean; has_passkeys: boolean; self_service: boolean; passkey_owned: boolean; limit_requested_at: Date | null }>(
+      `SELECT ${columns}, self_service, passkey_owned, limit_requested_at, recovery_public_key IS NOT NULL AS has_recovery_key,
               EXISTS (SELECT 1 FROM organization_passkeys WHERE organization_id = $1) AS has_passkeys
          FROM organizations WHERE organization_id = $1`,
       [organizationID],
     ),
   );
-  const { name } = toOrganization(keyring, row);
-  return { organizationID, name, hasRecoveryKey: row.has_recovery_key, hasPasskeys: passkeysEnabled && row.has_passkeys };
+  const { name, monthlyTokenLimit } = toOrganization(keyring, row);
+  return {
+    organizationID,
+    name,
+    monthlyTokenLimit,
+    hasRecoveryKey: row.has_recovery_key && !row.passkey_owned,
+    hasPasskeys: passkeysEnabled && row.has_passkeys,
+    selfService: row.self_service,
+    passkeyOwned: row.passkey_owned,
+    limitRequestedAt: row.limit_requested_at?.toISOString() ?? null,
+  };
 }

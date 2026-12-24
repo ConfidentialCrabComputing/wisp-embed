@@ -1,0 +1,328 @@
+:root {
+  --blue: #1d3fbb;
+  --ink: #12204f;
+  --sun: #ffcf3f;
+  --sky: #dfe8ff;
+  --white: #ffffff;
+}
+body {
+  margin: 0;
+  background: var(--white);
+  color: var(--ink);
+  font: 450 18px/1.6 "Instrument Sans Variable", sans-serif;
+}
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+h1,
+h2,
+h3,
+.logo {
+  font-family: "Bricolage Grotesque Variable", sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+}
+h2 {
+  font-size: clamp(34px, 4.4vw, 60px);
+}
+h3 {
+  font-size: 26px;
+}
+.alert {
+  padding: 9px 44px;
+  background: var(--sun);
+  font-size: 16px;
+}
+.alert a {
+  font-weight: 600;
+}
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 84px;
+  padding: 0 44px;
+}
+.top a {
+  font-size: 16px;
+  text-decoration: none;
+}
+.top nav {
+  display: flex;
+  gap: 28px;
+}
+.top nav a:hover,
+.top nav a[aria-current] {
+  color: var(--blue);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+.top .logo {
+  color: var(--blue);
+  font-size: 24px;
+}
+.top .call {
+  font-weight: 700;
+}
+.button {
+  display: inline-block;
+  justify-self: start;
+  padding: 16px 26px;
+  border-radius: 14px;
+  background: var(--sun);
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+.button:hover {
+  background: #ffdc70;
+}
+.hero {
+  display: grid;
+  grid-template-columns: 7fr 6fr;
+  margin: 0 20px;
+  overflow: hidden;
+  border-radius: 40px;
+  background: var(--blue);
+  color: var(--white);
+}
+.hero > div {
+  display: grid;
+  align-content: center;
+  gap: 26px;
+  padding: 72px 56px;
+}
+.hero h1 {
+  font-size: clamp(48px, 6.4vw, 94px);
+  line-height: 0.96;
+}
+.hero p {
+  max-width: 27em;
+}
+.hero img {
+  height: 100%;
+  min-height: 600px;
+}
+.chooser {
+  display: grid;
+  gap: 32px;
+  padding: 112px 44px;
+}
+.choices {
+  display: flex;
+  gap: 10px;
+}
+.choices button {
+  padding: 14px 24px;
+  border: 2px solid var(--blue);
+  border-radius: 14px;
+  background: none;
+  color: var(--blue);
+  font-weight: 700;
+  cursor: pointer;
+}
+.choices button[aria-pressed="true"] {
+  background: var(--blue);
+  color: var(--white);
+}
+.animal {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: 56px;
+}
+.animal[hidden] {
+  display: none;
+}
+.animal > img {
+  height: 100%;
+  min-height: 480px;
+  border-radius: 32px;
+}
+dl {
+  margin: 0 0 40px;
+}
+dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 24px;
+  padding: 15px 0;
+  border-bottom: 1px solid #c8d3f2;
+}
+dd {
+  margin: 0;
+  font-weight: 700;
+}
+ol {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+ol li {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 18px;
+  border-radius: 18px;
+  background: var(--sky);
+  font-size: 16px;
+  line-height: 1.45;
+}
+ol b {
+  color: var(--blue);
+}
+.rooms {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 64px;
+  margin: 0 20px 96px;
+  padding: 24px 56px 24px 24px;
+  border-radius: 40px;
+  background: var(--sky);
+}
+.rooms img {
+  height: 520px;
+  border-radius: 24px;
+}
+.rooms p {
+  max-width: 32em;
+  margin-top: 20px;
+}
+.head {
+  display: grid;
+  gap: 20px;
+  max-width: 1000px;
+  padding: 72px 44px 48px;
+}
+.head h1,
+.advice h1 {
+  font-size: clamp(48px, 7vw, 100px);
+}
+.head h2 {
+  margin-top: 20px;
+  font-size: 34px;
+}
+.head p {
+  max-width: 36em;
+}
+.urgent {
+  max-width: none;
+  margin: 0 20px;
+  border-radius: 40px;
+  background: var(--blue);
+  color: var(--white);
+}
+.urgent ul {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding-left: 1.1em;
+  font-size: 22px;
+}
+.advice {
+  display: grid;
+  gap: 16px;
+  max-width: 860px;
+  padding: 72px 44px 120px;
+}
+.advice img {
+  height: 460px;
+  margin: 20px 0;
+  border-radius: 32px;
+}
+.advice h2 {
+  margin-top: 22px;
+  font-size: 32px;
+}
+.lost {
+  display: grid;
+  gap: 20px;
+  padding: 120px 44px;
+}
+.bottom {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 24px 64px;
+  padding: 56px 44px 120px;
+  background: var(--ink);
+  color: var(--sky);
+  font-size: 16px;
+}
+@media (max-width: 820px) {
+  .alert {
+    padding: 9px 20px;
+    font-size: 14px;
+  }
+  .top {
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    padding: 16px 20px;
+  }
+  .top nav {
+    order: 3;
+    width: 100%;
+    gap: 18px;
+  }
+  .hero,
+  .animal,
+  .rooms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero {
+    margin: 0 10px;
+    border-radius: 28px;
+  }
+  .hero > div {
+    padding: 44px 26px;
+  }
+  .hero img {
+    height: 340px;
+    min-height: 0;
+  }
+  .chooser {
+    padding: 64px 20px;
+  }
+  .animal {
+    gap: 28px;
+  }
+  .animal > img {
+    height: 300px;
+    min-height: 0;
+  }
+  ol {
+    grid-template-columns: 1fr 1fr;
+  }
+  .rooms {
+    gap: 28px;
+    margin: 0 10px 64px;
+    padding: 14px 14px 36px;
+  }
+  .rooms img {
+    height: 300px;
+  }
+  .rooms > div {
+    padding: 0 12px;
+  }
+  .head,
+  .advice {
+    padding: 48px 20px;
+  }
+  .urgent {
+    margin: 0 10px;
+    border-radius: 28px;
+  }
+  .advice img {
+    height: 280px;
+  }
+  .bottom {
+    padding: 44px 20px 120px;
+  }
+}

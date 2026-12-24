@@ -1,0 +1,130 @@
+.request,
+.receipt {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  background: var(--background);
+}
+.receipt {
+  gap: 8px;
+  border-color: var(--line);
+}
+.request h3,
+.receipt h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.sent {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.request dl,
+.receipt dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.request dl div,
+.receipt dl div {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  align-items: baseline;
+  gap: 10px;
+}
+.request dl div[data-long] {
+  grid-template-columns: 1fr;
+  gap: 5px;
+}
+.request dt,
+.request small,
+.receipt dt {
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 18px;
+}
+.request dd,
+.receipt dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.request .contact,
+.request label {
+  display: grid;
+  gap: 5px;
+}
+.request input,
+.request textarea {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--on-background) 34%, var(--background));
+  border-radius: 10px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+.request textarea {
+  field-sizing: content;
+  overflow: hidden;
+  resize: none;
+  line-height: 22px;
+}
+.request :is(input, textarea):focus-visible {
+  outline: 2px solid var(--on-background);
+  outline-offset: 1px;
+}
+.request [aria-invalid] {
+  border-color: var(--danger);
+}
+.request [role="alert"] {
+  color: var(--danger);
+}
+.request .answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.request button {
+  min-height: 40px;
+  color: var(--soft);
+}
+.request .confirm {
+  padding: 8px 18px;
+  border-radius: min(var(--button), 22px);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.request .forget {
+  min-height: 24px;
+  color: var(--on-background);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.request button:disabled {
+  opacity: 0.6;
+}
+.request .confirm {
+  display: inline-grid;
+  justify-items: center;
+}
+.request .confirm span {
+  grid-area: 1 / 1;
+}
+.request .confirm[aria-busy] span:first-child {
+  visibility: hidden;
+}

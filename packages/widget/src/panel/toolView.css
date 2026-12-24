@@ -1,0 +1,110 @@
+.view {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--background);
+}
+.view[data-choice] {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.view + .view {
+  margin-top: 8px;
+}
+.view h3,
+.view h4,
+.view p,
+.view ul {
+  margin: 0;
+}
+.view h3 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.view ul {
+  display: grid;
+  gap: 14px;
+  padding: 0;
+  list-style: none;
+}
+.view li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+}
+.view li > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  grid-column: 2;
+}
+.view li > div:only-child {
+  grid-column: 1 / -1;
+}
+.view img {
+  display: block;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.view h4 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.view li p,
+.viewNote {
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 18px;
+}
+.view li .viewPrice {
+  color: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+.viewPrice del {
+  margin-left: 4px;
+  color: var(--soft);
+  font-weight: 400;
+}
+.viewButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.view li .viewButtons {
+  margin-top: 8px;
+}
+.viewButtons button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--line));
+  border-radius: min(var(--button), 20px);
+  background: var(--background);
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.viewButtons button:first-child {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.view[data-choice] .viewButtons {
+  justify-content: flex-end;
+}
+.view[data-choice] .viewButtons button {
+  border-color: var(--accent);
+  background: var(--background);
+  color: inherit;
+}
+.viewButtons button:disabled {
+  opacity: 0.55;
+}
+.viewButtons [aria-busy] {
+  opacity: 1;
+}

@@ -52,7 +52,7 @@ A Conversation with no message yet is not listed.
 
 ## Retention
 
-Each Assistant has a retention time, in minutes: **Retention (minutes)** in the Console, `retentionMinutes` in the document. A Conversation is deleted once that time has passed since its last message.
+Each Assistant has a retention time, in minutes: **Delete a conversation after** in the Console, `retentionMinutes` in the document. A Conversation is deleted once that time has passed since its last message.
 
 - The minimum is 15 minutes, so that a page reload loses nothing.
 - Reading or listing a Conversation does not extend it.

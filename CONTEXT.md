@@ -10,6 +10,10 @@ An assistant that companies embed in their own web product for their signed-in E
 A company that embeds the assistant in its product.
 _Avoid_: customer, tenant, client, account
 
+**Self-service Organization**:
+An Organization that a person started alone, with a small monthly token limit that Wisp has not raised yet. Until it takes its own key files, one of its passkeys is what proves who owns it.
+_Avoid_: free plan, trial, unverified customer
+
 **Member**:
 A person of an Organization who signs in to the Console. Never an End User, even when the same person is both.
 _Avoid_: admin, user, operator
@@ -44,6 +48,18 @@ _Avoid_: anonymous assistant, guest mode
 A tool the model may call, defined on an Assistant and executed by the Organization's code in the End User's browser.
 _Avoid_: action, function, server tool
 
+**Connector**:
+The code in an Organization's own back office that offers its business system to the Assistants: what they read, and the changes that a person approves.
+_Avoid_: integration, bridge, plugin (the WordPress extension contains a connector)
+
+**Starter Pack**:
+Data that sets up both Assistants for one kind of business: prompts, Client Tools with their levels, look and questions.
+_Avoid_: template, preset
+
+**House Style**:
+What an Organization that looks after several sites puts on each of them: its name at the foot of the widget, rules added to every Assistant, and the look and the limit that a new site starts with.
+_Avoid_: white label, brand kit, agency settings
+
 **Knowledge Base**:
 An Assistant's documents, from which passages are retrieved for each user message.
 _Avoid_: docs, corpus, knowledge folder
@@ -57,6 +73,14 @@ _Avoid_: dynamic variable, client variable
 **Session Token**:
 A short-lived credential for one End User and one Assistant, minted by the Organization's backend, or, on an Assistant in `noBackend` mode, by the service for the page's Browser Key.
 _Avoid_: session, conversation token, JWT
+
+**Back-Office Key**:
+A signing key that a back office keeps on its server and that the enrollment key or a passkey approved for one Assistant. It signs Staff Passes and can do nothing else.
+_Avoid_: API key, secret
+
+**Staff Pass**:
+A signed text that names one End User of a back office for one Assistant, for two minutes at most. The browser trades it once for a Session Token.
+_Avoid_: Session Token, invitation
 
 **Browser Key**:
 A non-extractable signing key that the SDK keeps in the browser for one page origin, service and Assistant, and proves on each request. It selects a history in the `browserKey` and `noBackend` modes; it proves a browser profile, not a person or a wallet.

@@ -62,7 +62,7 @@ In the clear, because listing, limits, retention and billing need them:
 
 | Table | Clear columns |
 |---|---|
-| `organizations` | Organization ID, monthly token limit, the default monthly token limit of usage groups and whether a usage group is required, creation time, approval time, linked Clerk organization ID, enrollment public key, recovery public key, the key ID of the first API key from `init`; an HMAC binding for the Clerk link, the enrollment key and the recovery key |
+| `organizations` | Organization ID, monthly token limit, the default monthly token limit of usage groups and whether a usage group is required, creation time, approval time, linked Clerk organization ID, enrollment public key, recovery public key, the key ID of the first API key from `init`, whether the Organization started alone and whether a passkey alone proves its ownership, when it asked for a higher limit, an HMAC of the Clerk user ID of the person who started it alone; an HMAC binding for the Clerk link, the enrollment key and the recovery key |
 | `api_keys` | Key ID, Organization ID, the Assistant IDs the key reaches, creation and last-use times, an HMAC verifier of the secret (none for a pending key), the expiry of a pending key, whether a sealed creator is present |
 | `assistants` | Assistant ID, Organization ID (so each Organization's list of Assistants), creation and update times, Knowledge Base revision |
 | `conversations` | Conversation ID, an internal key, Organization and Assistant IDs, End User hash, creation and last-message times, whether a document upload created it. For an Assistant in `browserKey` mode, a digest of the Browser Key's public key and the End User hash, keyed by the root key: the same digest on two Conversations shows that one browser created both for that End User, and no two End Users of one browser get the same digest. The holder hash, which PostgreSQL derives from that digest and the End User hash, and which equals the End User hash for a Conversation without a Browser Key |
@@ -77,6 +77,10 @@ In the clear, because listing, limits, retention and billing need them:
 | `dictation_usage` | Organization and Assistant IDs, UTC day, an ID for each clip or realtime dictation (for a clip, the same ID as its row in `usage_records`, so it links to that row's End User hash), and the whole seconds of audio it held or used that day, only for an Assistant with a daily allowance of dictation seconds (deleted after yesterday, see below) |
 | `approved_members` | Organization ID, an HMAC of the approved Member's Clerk user ID, creation time |
 | `organization_passkeys` | Organization ID, credential ID, credential public key, transports, whether the passkey can be synced and whether it is, signature counter, creation and last-use times, an HMAC binding of the RP ID, Organization, credential ID and public key |
+| `appearances` | Assistant and Organization IDs, last change time |
+| `installations` | Installation, Organization and Assistant IDs, the origin of the panel, whether it is on, creation and last change times. The address of the site is sealed |
+| `back_office_keys` | Key ID, Organization and Assistant IDs, public key, creation and last-use times, an HMAC binding of the key, its Organization and its Assistant |
+| `house_styles` | Organization ID, last change time |
 | `enrollment_requests` | Request nonce, Organization ID, time (pruned after 15 minutes) |
 
 The length of every sealed record is visible too, so the rough size of each message, image, document text and file.

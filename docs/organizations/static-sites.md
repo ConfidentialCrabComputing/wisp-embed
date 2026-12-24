@@ -21,7 +21,7 @@ Each Assistant has an access mode. You set it when you create the Assistant, and
 - **Pick `browserKey`** when your End Users sign in, and a Conversation must open only in the browser that created it, even with a new token for the same End User. [One history per browser](session-tokens.md#one-history-per-browser) shows the integration.
 - **Pick `noBackend`** when the site has no backend, such as a static dapp. Anyone on an allowed origin can use the Assistant, and every visitor shares its budgets. The rest of this page is about this mode.
 
-In the Console, the **Access** tiles of a new Assistant are _Your backend signs in End Users_, _Your backend, and one history per browser_ and _No backend: a static site_.
+In the Console, a new Assistant asks **Who is it for?**, with the tiles _Visitors of a website_, _People who sign in to your product_ and _People who sign in, one history per browser_. A public Assistant is for _Visitors of a website_.
 
 ## The public Assistant
 
@@ -158,7 +158,7 @@ A dapp can give each wallet its own history in the same browser. Give `browserKe
 
 ## Shared budgets
 
-Every visitor of a public Assistant shares its caps. Set them in the Assistant's `limits`, or in the Console editor: _Assistant tokens per day_, _Assistant tokens per month_, _Concurrent Turns on the Assistant_, _Attachment bytes per day_, _Concurrent document reads_ and _Dictation seconds per day_.
+Every visitor of a public Assistant shares its caps. Set them in the Assistant's `limits`, or in its **Settings** in the Console: _Tokens per day_, _Tokens per month_, _Answers at the same time_, _Files per day_, _Documents read at the same time_ and _Speech per day_.
 
 The per-End-User limits still apply to each Browser Key. But a visitor who makes a new key is a new End User, with fresh per-End-User limits. So the caps of the whole Assistant are the cost boundary of a public Assistant.
 
@@ -193,7 +193,7 @@ Only a `noBackend` Assistant has public access. Turn it off to stop new spending
 
 | Where | Suspend | Turn on again |
 |---|---|---|
-| Console | _Suspend public access_ on the Assistant | _Turn on public access_ |
+| Console | _Pause it_ in the **Install** tab of the Assistant | _Turn it on_, in the same place |
 | `embed-server` | `suspend-assistant <assistantID>` | `restore-assistant <assistantID>`, which refuses `--yes` |
 | API | `PUT /v1/assistants/{assistantID}/public-access` with `{ "publicAccess": false }` | The same route with `{ "publicAccess": true }` |
 

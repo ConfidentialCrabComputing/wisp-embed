@@ -11,7 +11,7 @@ The model only asks. Your code runs the function in the End User's browser, in t
 
 ## 1. Define the tool on the Assistant
 
-In the Console's editor, select **Add Client Tool**. Over the API, it is an item of `clientTools`:
+In the Console, open the Assistant, then **Settings**, then **Client Tools**, and select **Add Client Tool**. Over the API, it is an item of `clientTools`:
 
 ```json
 {

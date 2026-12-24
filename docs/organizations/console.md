@@ -11,34 +11,62 @@ The Console at `https://embed.usewisp.io` is where your team configures the Orga
 
 | Screen | What you do there |
 |---|---|
-| **Assistants** | Create an Assistant and edit it: access mode, name, model, prompt template, Client Tools, limits and the budgets of the whole Assistant, retention, allowed origins, dictation and realtime dictation. The editor shows the Assistant's ID under its name, with **Copy**, and holds the Assistant's Knowledge Base. For a `noBackend` Assistant, it also holds the public access switch. See [Assistants](assistants.md), [Access and public access](#access-and-public-access) and [Knowledge Base](knowledge-base.md) |
+| **Assistants** | Create an Assistant, and open one to change it. The list has two groups, **For site visitors** and **For people who sign in**. A green dot means that the Assistant is live on a site. See [An Assistant](#an-assistant) |
+| **Sites** | Every site of the Organization: whether visitors see the Assistant, whether a back office is connected, and about how many conversations its visitors had this month. **House style** holds what all your sites share. See [Several sites](#several-sites) |
 | **API keys** | See every key with its reach, state, creator and last use. Request a key, approve a request, and revoke a key. See [API keys](api-keys.md) |
 | **Usage** | The Organization's monthly limit, with this month's used and remaining tokens. A chart of the tokens or estimated cost per hour, day, week or month, and a table of the tokens, cached input, dictated seconds and estimated cost per Assistant and model. When some calls ended without a usage report, the screen says how many calls the service estimated. Hours, days and weeks cover a chosen month; months cover a chosen year. For each Assistant with a budget of tokens or of concurrent Turns, a table of what all its End Users used this UTC day and month, and the Turns that run now. In **Show**, type a usage group's exact ID and press Enter to see the same for that group, and to change its own limit. **Show** also opens the **Usage group settings**: the default limit and whether a usage group is required. See [Usage and limits](usage-and-limits.md) and [Limit usage groups](usage-and-limits.md#limit-usage-groups) |
 | **Members** | Invite people, approve them, and remove them. See [Members and passkeys](members.md) |
-| **Enrollment key** | Add or remove passkeys, set the recovery key, and replace the enrollment key. See [Lost or leaked keys](key-recovery.md) |
+| **Enrollment key** | Add or remove passkeys, set the recovery key, and replace the enrollment key. In an Organization that you started alone, **Your key**: take your own key files. See [Lost or leaked keys](key-recovery.md) |
+
+## An Assistant
+
+Each tab answers one question:
+
+| Tab | What you do there |
+|---|---|
+| **Instructions** | Its name, its model and what it must do. See [Assistants](assistants.md) |
+| **Knowledge** | The files where it finds its answers. See [Knowledge Base](knowledge-base.md) |
+| **Appearance** | For visitors of a website: its colors, its format, its welcome and its first questions |
+| **Install** | How to put it on your site or in your product, and its ID. For visitors of a website, also **Turn it on** and **Pause it** |
+| **Settings** | Spending limits, how long a Conversation is kept, voice and files, Client Tools and allowed addresses |
+
+A bar at the foot of the page appears when something is not saved, and names it. **Save changes** saves it, and **Discard** gives back the saved version.
+
+## Several sites
+
+For whoever looks after the sites of others, such as an agency. All the sites belong to your Organization, and the people of each site work in their own back office. Every Member sees every site.
+
+Each line of **Sites** says what visitors see. **Live**: they see the Assistant. **Team only**: it is ready, but the WordPress extension shows it to the people of the shop only, until one of them selects **Show it to my visitors**. The Console asks the shop for this, from your browser. **Paused** and **Off** are choices made in the Console.
+
+**Sites**, then **House style**:
+
+| Part | What it does |
+|---|---|
+| **Your name on each site** | Visitors read it at the foot of the Assistant, beside Wisp. It shows on all your sites as soon as you save |
+| **Rules for every assistant** | One section, **House rules**, at the end of the instructions of each Assistant. New sites get it. For the existing ones, select **Write them in …**: only that section changes |
+| **What a new site starts with** | The look of one of your Assistants, without its words and its pictures, in the color of each site or not, and the monthly limit of its visitors |
+
+The monthly limit of the whole Organization still bounds all the sites together.
 
 ## Access and public access
 
-The **Access** card of a new Assistant has three tiles, one for each [access mode](assistants.md#choose-the-access-mode):
+A new Assistant asks **Who is it for?**, with one tile for each [access mode](assistants.md#choose-the-access-mode):
 
 | Tile | Mode |
 |---|---|
-| **Your backend signs in End Users** | `endUser`: your backend mints each Session Token, and history follows the End User ID |
-| **Your backend, and one history per browser** | `browserKey`: your backend mints the tokens, and a Conversation opens only in the browser whose key created it. See [One history per browser](session-tokens.md#one-history-per-browser) |
-| **No backend: a static site** | `noBackend`: the page mints its tokens with its Browser Key, and anyone on an allowed origin can start Turns within the budgets. See [Without a backend](static-sites.md) |
+| **Visitors of a website** | `noBackend`: the page mints its tokens with its Browser Key, and anyone on an allowed origin can start Turns within the budgets. See [Without a backend](static-sites.md) |
+| **People who sign in to your product** | `endUser`: your backend mints each Session Token, and history follows the End User ID |
+| **People who sign in, one history per browser** | `browserKey`: your backend mints the tokens, and a Conversation opens only in the browser whose key created it. See [One history per browser](session-tokens.md#one-history-per-browser) |
 
-Under the selected tile, the card says what the mode means for history. After the save, the card shows the mode read-only, with **Set when the Assistant was created. It cannot change.**
+You cannot change it later.
 
-The Console creates a `noBackend` Assistant with public access suspended. Its editor then shows:
-
-- **The public access switch**: the state of public access, with **Turn on public access** or **Suspend public access**. Each asks for a confirmation. Save or discard your changes before you turn access on: the Console turns on only the version that you reviewed, and says so when the Assistant changed since.
-- **Integration settings**: the service URL and the Assistant ID, each with **Copy**, the allowed origins, and the code that creates the client, with **Copy**.
+The Console creates a `noBackend` Assistant with public access suspended. Its **Install** tab then says what is missing before it can go live, and has **Turn it on** or **Pause it**. Each asks for a confirmation. Save or discard your changes before you turn it on: the Console turns on only the version that you reviewed, and says so when the Assistant changed since.
 
 While public access is suspended, no page gets a new Session Token or starts a Turn. Conversations stay, and a running Turn can still be stopped. See [Suspend public access](static-sites.md#suspend-public-access).
 
 ## Good to know
 
-- **A saved change applies at once.** The next Turn uses the saved Assistant, in running Conversations too. There are no versions and no undo. The editor saves only over the version it opened: if someone saved the Assistant since, it says so, keeps your changes, and a second **Save** replaces the newer version.
+- **A saved change applies at once.** The next Turn uses the saved Assistant, in running Conversations too. There are no versions and no undo. The editor saves only over the version it opened: if someone saved the Assistant since, it says so, keeps your changes, and a second **Save changes** replaces the newer version.
 - **The Console never shows Conversations.** No Member can read what End Users write.
 - **It does not delete an Assistant.** Use the API: `DELETE /v1/assistants/{assistantID}`.
 - **Every approved Member has the same rights.** Only the right to invite and remove people differs: it belongs to the Admins of the Organization.

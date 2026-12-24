@@ -19,16 +19,16 @@ For a PDF or a Word file, export it to text or Markdown first.
 
 ## Upload in the Console
 
-Open the Assistant in **Assistants**. Its editor has a **Knowledge Base** section: select **Choose files**, pick one or several, and select **Upload**.
+Open the Assistant in **Assistants**. In its **Knowledge** tab, drop the files, or select **Choose files** and pick one or several. The Console sends them at once.
 
 Each file shows its state:
 
 | State | Meaning |
 |---|---|
-| **Indexing** | The service is reading the file. The Console refreshes the state by itself |
-| **Indexed** | The Assistant uses it from the next Turn |
-| **No usable text** | The file finished indexing, but the service found no text to search in it, for example an HTML page with only images, or a file with only headings. The Assistant cannot use it: upload the text instead |
-| **Indexing failed** | Delete the file and upload it again |
+| **Reading…** | The service is indexing the file. The Console refreshes the state by itself |
+| **Ready** | The Assistant uses it from the next Turn |
+| **No text found** | The file finished indexing, but the service found no text to search in it, for example an HTML page with only images, or a file with only headings. The Assistant cannot use it: upload the text instead |
+| **Could not be read** | Delete the file and upload it again |
 
 An indexed file also shows its number of passages. A passage is a part of the file that the service can find for a question; a section under a heading gives one or more passages.
 

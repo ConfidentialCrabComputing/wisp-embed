@@ -24,6 +24,8 @@ Use the terms of [CONTEXT.md](CONTEXT.md) in code, tests, docs and commit messag
 - `packages/server`: Node helper and CLI for Organizations.
 - `packages/service`: the enclave service, backed by PostgreSQL.
 - `packages/console`: the web app of Members.
+- `packages/widget`: the script loader and the hosted panel that put a public Assistant on a website.
+- `packages/connector`: the back office side: starter packs, the staff panel, the example businesses and the WordPress extension.
 - `packages/demo`: the demo.
 - `packages/dapp`: a static Web3 example with a public Assistant and a read-only Client Tool, no backend.
 - `packages/docs`: the docs site, built from `docs/organizations/*.md`.
@@ -35,6 +37,8 @@ pnpm install
 docker compose up -d --wait postgres
 pnpm --filter @wisp-embed/service fetch-model
 ```
+
+To run the widget, the back offices, the Console and a WooCommerce shop together, use `pnpm local up`. Read [docs/local-setup.md](docs/local-setup.md) first: it says what must not run at the same time. [docs/embeddable-assistants.md](docs/embeddable-assistants.md) explains how these parts work.
 
 PostgreSQL listens on port 5441 (user and password `wisp`, database `wisp_embed`).
 

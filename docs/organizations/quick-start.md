@@ -18,7 +18,7 @@ Five steps to a first answer in your product, then a sixth for the first Client 
 ## 1. Create the Organization
 
 1. Open the Console at `https://embed.usewisp.io` and sign up.
-2. Select **Create an Organization** and give it a name.
+2. Select **Create an Organization** and give it a name. Where the Console offers to start alone, you can also do that and [skip the key files and the approval](organization.md#start-alone): then request the API key on the **API keys** screen, and go on with step 2.
 3. **Save your keys.** The Console makes two key files in your browser. Download `enrollment-key.pem` and `recovery-key.pem`, then tick **I saved both files**. Nothing is sent before that.
 4. Add a passkey when the Console offers it, or skip the step.
 5. The last step shows the **API key** once, with the Organization ID. Copy the API key to your backend's secret store.
@@ -35,15 +35,14 @@ In the Console, open **Assistants**, select **New Assistant**, and fill in:
 | Field | Example |
 |---|---|
 | Name | `help-staging` |
-| Prompt template | `You help {{firstName}} use the Acme project tracker. Decline anything unrelated to it.` |
-| Tokens per End User per day | `100000` |
-| Concurrent Turns per End User | `1` |
-| Retention (minutes) | `60` |
-| Allowed origins | `http://localhost:3000`, or wherever your development page is served |
+| Instructions | `You help {{firstName}} use the Acme project tracker. Decline anything unrelated to it.` |
+| Tokens per person per day | `100000` |
+| Delete a conversation after | `60` minutes |
+| Allowed addresses | `http://localhost:3000`, or wherever your development page is served |
 
-Keep the model that is selected, and select **Save Assistant**. [Assistants](assistants.md) explains every field.
+Keep the model that is selected, and select **Create Assistant**. [Assistants](assistants.md) explains every field.
 
-Your code needs the **Assistant ID**. Once the Assistant is saved, the editor shows it under the Assistant's name: select **Copy** next to it. Your backend can also read it with `GET /v1/assistants`, through `server.request` as [Backend API](api.md#calling-the-api) shows.
+Your code needs the **Assistant ID**. Once the Assistant is created, open its **Install** tab: it shows the ID, with a button that copies it. Your backend can also read it with `GET /v1/assistants`, through `server.request` as [Backend API](api.md#calling-the-api) shows.
 
 ## 3. Install the packages
 
@@ -156,7 +155,7 @@ The component is the whole integration: the provider holds the connection, and `
 
 ## 6. Add a Client Tool
 
-A Client Tool is a function of your page that the model may ask to run. First describe it on the Assistant: in the Console's editor, select **Add Client Tool**.
+A Client Tool is a function of your page that the model may ask to run. First describe it on the Assistant: in the Console, open the Assistant, then **Settings**, then **Client Tools**, and select **Add Client Tool**.
 
 | Field | Example |
 |---|---|

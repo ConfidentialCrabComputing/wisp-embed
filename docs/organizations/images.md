@@ -52,7 +52,7 @@ The SDK checks every image before it sends anything. A refused message throws `I
 
 ## Shared daily budget
 
-`limits.attachmentBytesPerDay` (**Attachment bytes per day** in the Console) caps the bytes of images and of document uploads of the whole Assistant in one UTC day, for every End User and every Browser Key together. It is optional on an Assistant with a backend. An Assistant without a backend needs it to take images: for text only, set `imagesPerMessage` and `documentsPerMessage` to 0.
+`limits.attachmentBytesPerDay` (**Files per day** in the Console) caps the bytes of images and of document uploads of the whole Assistant in one UTC day, for every End User and every Browser Key together. It is optional on an Assistant with a backend. An Assistant without a backend needs it to take images: for text only, set `imagesPerMessage` and `documentsPerMessage` to 0.
 
 - The service counts the decoded bytes of the images of a message when it admits the Turn. A Turn that another limit refuses counts nothing. A message without images is never refused by this budget.
 - The budget has no share per End User. One Browser Key can take the whole day, and every visitor's images are then refused until UTC midnight. Text still works.

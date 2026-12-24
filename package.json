@@ -17,6 +17,7 @@
     "publish:exports": "node scripts/publishExports.mjs",
     "publish:exports:check": "node scripts/publishExports.mjs --check",
     "packages:check": "node scripts/checkPackages.mjs",
+    "local": "bash scripts/local.sh",
     "copilot": "docker compose up -d --wait postgres && pnpm --filter @wisp-embed/service fetch-model && pnpm --filter @wisp-embed/demo start --copilot",
     "prepare": "simple-git-hooks"
   },

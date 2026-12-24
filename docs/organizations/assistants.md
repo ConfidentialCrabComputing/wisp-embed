@@ -22,7 +22,7 @@ An Assistant is one configured assistant of your product. It holds everything th
 
 ## Create an Assistant
 
-**In the Console.** Open **Assistants**, select **New Assistant**, fill in the form and select **Save Assistant**.
+**In the Console.** Open **Assistants**, select **New Assistant**, fill in the form and select **Create Assistant**.
 
 **Over the API**, with a full-access key. The Assistant is one JSON document:
 
@@ -80,7 +80,7 @@ The access mode says who mints the Session Tokens and who holds each Conversatio
 
 [Choose an access mode](static-sites.md#choose-an-access-mode) compares the three modes in full, with what an API key alone can do in each.
 
-- **In the Console**, the **Access** card of a new Assistant has three tiles: **Your backend signs in End Users**, **Your backend, and one history per browser** and **No backend: a static site**. After the save, the card shows the mode read-only. See [The Console](console.md#access-and-public-access).
+- **In the Console**, a new Assistant asks **Who is it for?** and has three tiles: **People who sign in to your product**, **People who sign in, one history per browser** and **Visitors of a website**. You cannot change it later. See [The Console](console.md#access-and-public-access).
 - **Over the API**, set `access` in the document of `POST /v1/assistants`. A replace that names another mode gets 409 `accessModeImmutable`.
 - **On the command line**, add `--access endUser`, `--access browserKey` or `--access noBackend` to `create-assistant`. It replaces the `access` of the document.
 

@@ -9,11 +9,11 @@ Dictation turns speech into text for the input field. The End User speaks, reads
 
 ## Turn it on
 
-Set **Enable dictation** on the Assistant in the Console, or `"dictation": true` in its document. `useConversation().capabilities.dictation` tells the page whether to show a microphone button.
+In the Console, open the Assistant, then **Settings**, then **Voice and files**, and turn on **Let people speak instead of typing**. Over the API, set `"dictation": true` in its document. `useConversation().capabilities.dictation` tells the page whether to show a microphone button.
 
-For realtime dictation, also set **Realtime dictation** in the Console, or `"realtimeDictation": true` in the document. It needs dictation on. Then `capabilities.realtimeDictation` is `true` and `capabilities.realtimeLanguages` lists the measured languages: `en`, `ru`, `de`, `fr`, `es` and `ja`. Realtime audio goes to another provider than clips, by another path: read [Dictation in the guarantee](guarantee.md#dictation) before you turn it on.
+For realtime dictation, also turn on **Show the words while they speak** in the Console, or `"realtimeDictation": true` in the document. It needs dictation on. Then `capabilities.realtimeDictation` is `true` and `capabilities.realtimeLanguages` lists the measured languages: `en`, `ru`, `de`, `fr`, `es` and `ja`. Realtime audio goes to another provider than clips, by another path: read [Dictation in the guarantee](guarantee.md#dictation) before you turn it on.
 
-To cap the seconds of dictation of the whole Assistant, set `limits.dictationSecondsPerDay`, from 1 to 86,400, or **Dictation seconds per day** in the Console. It is optional on an Assistant with a backend, and required for dictation on an Assistant without one. Then `capabilities.maxDictationSecondsPerDay` gives its value. See [Daily allowance](#daily-allowance).
+To cap the seconds of dictation of the whole Assistant, set `limits.dictationSecondsPerDay`, from 1 to 86,400, or **Speech per day** in the Console. It is optional on an Assistant with a backend, and required for dictation on an Assistant without one. Then `capabilities.maxDictationSecondsPerDay` gives its value. See [Daily allowance](#daily-allowance).
 
 ## Record a clip
 

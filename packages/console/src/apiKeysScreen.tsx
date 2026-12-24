@@ -161,7 +161,7 @@ export function APIKeysScreen({
             Approve
           </button>
           <button
-            className="quiet"
+            className="danger-text"
             aria-label={`Cancel request ${key.name}`}
             disabled={revoking !== undefined}
             onClick={() => void revoke(key)}
@@ -193,7 +193,7 @@ export function APIKeysScreen({
     }
     return (
       <button
-        className="quiet revoke-button"
+        className="danger-text"
         aria-label={`Revoke ${key.name}`}
         disabled={revoking !== undefined}
         onClick={() => setConfirming(key.keyID)}

@@ -1,0 +1,250 @@
+.install-screen {
+  container-type: inline-size;
+}
+.install-screen h2 {
+  overflow-wrap: anywhere;
+}
+.install-form {
+  max-width: 720px;
+}
+.install-form .helper-text {
+  margin: 0;
+  max-width: 68ch;
+}
+.install-form > .helper-text {
+  margin-top: -16px;
+}
+.install-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.install-check {
+  align-items: start;
+  display: flex;
+  font-size: 15px;
+  gap: 10px;
+  line-height: 1.45;
+}
+.install-check input {
+  flex: none;
+  margin: 1px 0 0;
+}
+.install-screen td:first-child {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.install-site {
+  gap: 20px;
+}
+.site-heading {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: -14px;
+}
+.site-heading h2 {
+  overflow-wrap: anywhere;
+}
+.script {
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  padding: 16px 20px 20px;
+}
+.script pre {
+  font-size: 14px;
+  line-height: 22px;
+}
+.script button {
+  font-size: 15px;
+  height: 48px;
+  min-width: 200px;
+  padding: 0 28px;
+}
+.check-row {
+  align-items: center;
+  display: flex;
+  gap: 24px;
+  justify-content: space-between;
+}
+.check-row strong {
+  font-weight: 600;
+}
+.add-site {
+  align-items: start;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.add-site button {
+  align-self: start;
+  height: 44px;
+  margin-top: 26px;
+}
+.site-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  margin: 0 -12px;
+}
+.assistant-tab > .site-actions {
+  max-width: 904px;
+}
+.site-actions > span {
+  display: flex;
+  flex-wrap: wrap;
+}
+@container (max-width: 620px) {
+  .script button {
+    width: 100%;
+  }
+  .check-row {
+    align-items: start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .check-row .outline-button {
+    align-self: start;
+  }
+  .add-site {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .add-site button {
+    margin-top: 0;
+  }
+}
+.page-tabs {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 28px;
+}
+.page-tabs button {
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: -1px;
+  padding: 8px 0 10px;
+}
+.page-tabs button[aria-current="page"] {
+  border-color: currentcolor;
+  color: inherit;
+}
+.site-tools {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  justify-content: space-between;
+  min-height: 44px;
+}
+.site-tools input {
+  max-width: 280px;
+}
+.site-table td small {
+  color: var(--ink-soft);
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  margin-top: 2px;
+}
+.site-table td a {
+  color: inherit;
+  text-decoration-color: #c9c6bf;
+  text-underline-offset: 3px;
+}
+.site-link {
+  background: none;
+  border: 0;
+  border-radius: 99px;
+  padding: 0;
+}
+.site-none {
+  color: var(--ink-soft);
+}
+.site-used {
+  min-width: 180px;
+}
+.site-table .site-used small {
+  display: inline;
+  margin: 0;
+}
+.site-used > i {
+  background: var(--tint);
+  border-radius: 99px;
+  display: block;
+  height: 6px;
+  margin-top: 8px;
+  max-width: 200px;
+  overflow: hidden;
+}
+.site-used > i > i {
+  background: #2f7a43;
+  border-radius: 99px;
+  display: block;
+  height: 100%;
+  transform-origin: left;
+}
+.site-used[data-tight] > i > i {
+  background: #b3261e;
+}
+.allowance {
+  align-items: center;
+  background: var(--tint);
+  border-radius: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 15px;
+  gap: 10px 20px;
+  justify-content: space-between;
+  line-height: 1.45;
+  min-height: 64px;
+  padding: 12px 20px;
+}
+.placeholder[data-size="allowance"] {
+  height: 64px;
+}
+.site-table .site-shared {
+  display: block;
+}
+.house-style {
+  display: grid;
+  gap: 32px;
+  max-width: 880px;
+}
+.house-footer {
+  background: var(--tint);
+  border-radius: 10px;
+  font-size: 14px;
+  justify-self: start;
+  padding: 10px 16px;
+}
+.house-rules-state {
+  color: var(--ink-soft);
+  display: grid;
+  font-size: 15px;
+  gap: 12px;
+  justify-items: start;
+  min-height: 24px;
+}
+.house-rules-state ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 20px;
+}
+.house-rules-state[data-waits] {
+  background: var(--amber-tint);
+  border-radius: 12px;
+  color: inherit;
+  padding: 16px 20px;
+}

@@ -89,7 +89,7 @@ describe("setting the recovery key in the browser", () => {
         organizationID: wispOrganizationID,
         name: "Acme",
         hasRecoveryKey: true,
-        hasPasskeys: false,
+        hasPasskeys: false, monthlyTokenLimit: 50_000_000, selfService: false, passkeyOwned: false, limitRequestedAt: null,
       },
     }));
     render(

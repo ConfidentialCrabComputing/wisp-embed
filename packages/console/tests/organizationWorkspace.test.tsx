@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
 import { StrictMode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { OrganizationConsole } from "../src/organizationConsole.js";
 import { formatDateTime } from "../src/formatting.js";
 import {
@@ -18,6 +18,7 @@ import {
   unlistedAfterUncertainCreate,
   unreadableAfterUncertainSave,
 } from "../src/workspaceMessages.js";
+import { chooseModel, openListed, openTab, RoutedConsole, save, saveButton } from "./assistantPages.js";
 import { assistant, document, fakeClient, json, models } from "./fixtures.js";
 import type { Answer, FakeClient } from "./fixtures.js";
 
@@ -74,12 +75,7 @@ function service(
 
 function renderWith(client: FakeClient) {
   return render(
-    <OrganizationConsole
-      serviceURL="https://embed.example.com"
-      createClient={() => client}
-      route={{ view: "assistants" }}
-      navigate={() => undefined}
-    />,
+    <RoutedConsole client={client} />,
   );
 }
 
@@ -137,7 +133,7 @@ describe("the Organization workspace", () => {
   it("says when there is no Assistant yet", async () => {
     renderWith(service([]));
     expect(await screen.findByText("No Assistants yet.")).toBeTruthy();
-    expect(screen.getByText("Select an Assistant")).toBeTruthy();
+    expect(screen.getByText("Create your first Assistant")).toBeTruthy();
   });
 
   it("creates an Assistant from every field with one POST", async () => {
@@ -152,10 +148,10 @@ describe("the Organization workspace", () => {
     );
     await openNewAssistant();
     change("Name", "Billing");
-    change("Model", "fake-other");
-    change("Prompt template", "Answer for {{plan}} and {{accountName}}.");
+    chooseModel("Fake Other");
+    change("Instructions", "Answer for {{plan}} and {{accountName}}.");
     expect(screen.getByLabelText("Prompt Variables").textContent).toBe(
-      "Prompt Variables: plan, accountName",
+      "Your server fills in: plan, accountName.",
     );
     fireEvent.click(screen.getByRole("button", { name: "Add Client Tool" }));
     changeTool(1, "Name", "refund");
@@ -170,22 +166,22 @@ describe("the Organization workspace", () => {
     fireEvent.click(
       screen.getAllByRole("button", { name: "Remove tool" })[1] as HTMLElement,
     );
-    change("Tokens per End User per day", "5000");
-    change("Concurrent Turns per End User", "3");
-    change("Image bytes", "2048");
+    change("Tokens per person per day", "5000");
+    change("Answers at the same time, per person", "3");
+    change("Largest image", "3");
     change("Images per message", "0");
-    change("Document bytes", "4096");
+    change("Largest document", "4");
     change("Documents per message", "3");
-    change("Retention (minutes)", "15");
+    change("Delete a conversation after", "2");
     change(
-      "Allowed origins (one per line)",
+      "Allowed addresses, one per line",
       "https://app.example.com\nhttp://localhost:5173",
     );
-    fireEvent.click(screen.getByLabelText("Enable dictation"));
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    fireEvent.click(screen.getByLabelText("Let people speak instead of typing"));
+    save("Create Assistant");
     expect(
       await screen.findByText(
-        "Saved Billing. The next Turn uses this configuration.",
+        "Created Billing. Next, give it files in Knowledge.",
       ),
     ).toBeTruthy();
     expect(writes(client, "POST").map((request) => request.body)).toEqual([
@@ -210,29 +206,29 @@ describe("the Organization workspace", () => {
         limits: {
           tokensPerEndUserPerDay: 5000,
           concurrentTurnsPerEndUser: 3,
-          imageBytes: 2048,
+          imageBytes: 3 * 1024 * 1024,
           imagesPerMessage: 0,
-          documentBytes: 4096,
+          documentBytes: 4 * 1024 * 1024,
           documentsPerMessage: 3,
         },
-        retentionMinutes: 15,
+        retentionMinutes: 120,
         allowedOrigins: ["https://app.example.com", "http://localhost:5173"],
         dictation: true,
       },
     ]);
     expect(
-      await screen.findByRole("heading", { name: "Edit Billing" }),
+      await screen.findByRole("heading", { name: "Billing" }),
     ).toBeTruthy();
   });
 
   it("edits an Assistant and replaces the whole document with one PUT", async () => {
     const client = service([assistant()]);
     renderWith(client);
-    fireEvent.click(await screen.findByText("Support"));
+    await openListed("Support");
     change("Name", "Support v2");
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    save();
     await screen.findByText(
-      "Saved Support v2. The next Turn uses this configuration.",
+      "Saved Support v2. It applies from the next message.",
     );
     expect(writes(client, "PUT")).toEqual([
       {
@@ -246,24 +242,25 @@ describe("the Organization workspace", () => {
   it("offers realtime dictation only with dictation on, says what it opts into, and saves it", async () => {
     const client = service([assistant({ document: { ...document, dictation: false } })]);
     renderWith(client);
-    fireEvent.click(await screen.findByText("Support"));
-    expect(screen.queryByLabelText("Realtime dictation")).toBeNull();
-    fireEvent.click(screen.getByLabelText("Enable dictation"));
+    await openListed("Support");
+    openTab("Settings");
+    expect(screen.queryByLabelText("Show the words while they speak")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Let people speak instead of typing"));
     expect(
       screen.getByText(
-        "Shows the text while the End User speaks, in English, Russian, German, French, Spanish, and Japanese. Audio goes through Tinfoil's router, which wisp-proxy attests, to a model enclave that wisp-proxy does not attest. Once the service accepts a realtime dictation, it does not fall back to a clip.",
+        "Works in English, Russian, German, French, Spanish, and Japanese. Audio goes through Tinfoil's router, which wisp-proxy attests, to a model enclave that wisp-proxy does not attest. Once the service accepts a realtime dictation, it does not fall back to a clip.",
       ),
     ).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Realtime dictation"));
-    fireEvent.click(screen.getByLabelText("Enable dictation"));
-    fireEvent.click(screen.getByLabelText("Enable dictation"));
-    const realtime = screen.getByLabelText("Realtime dictation") as HTMLInputElement;
+    fireEvent.click(screen.getByLabelText("Show the words while they speak"));
+    fireEvent.click(screen.getByLabelText("Let people speak instead of typing"));
+    fireEvent.click(screen.getByLabelText("Let people speak instead of typing"));
+    const realtime = screen.getByLabelText("Show the words while they speak") as HTMLInputElement;
     expect(realtime.checked).toBe(false);
     expect(window.document.getElementById(realtime.getAttribute("aria-describedby") ?? "")?.textContent).toContain("does not attest");
     fireEvent.click(realtime);
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    save();
     await screen.findByText(
-      "Saved Support. The next Turn uses this configuration.",
+      "Saved Support. It applies from the next message.",
     );
     expect(writes(client, "PUT").map((request) => request.body)).toEqual([
       { ...document, dictation: true, realtimeDictation: true },
@@ -273,10 +270,11 @@ describe("the Organization workspace", () => {
   it("keeps the saved realtime dictation when dictation is unchecked and checked again", async () => {
     const client = service([assistant({ document: { ...document, dictation: true, realtimeDictation: true } })]);
     renderWith(client);
-    fireEvent.click(await screen.findByText("Support"));
-    fireEvent.click(screen.getByLabelText("Enable dictation"));
-    fireEvent.click(screen.getByLabelText("Enable dictation"));
-    expect((screen.getByLabelText("Realtime dictation") as HTMLInputElement).checked).toBe(true);
+    await openListed("Support");
+    openTab("Settings");
+    fireEvent.click(screen.getByLabelText("Let people speak instead of typing"));
+    fireEvent.click(screen.getByLabelText("Let people speak instead of typing"));
+    expect((screen.getByLabelText("Show the words while they speak") as HTMLInputElement).checked).toBe(true);
   });
 
   it("still says why nothing was saved when the newer version cannot be read", async () => {
@@ -290,12 +288,12 @@ describe("the Organization workspace", () => {
       return undefined;
     });
     renderWith(client);
-    fireEvent.click(await screen.findByText("Support"));
+    await openListed("Support");
     change("Name", "Support v2");
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    save();
     expect(
       await screen.findByText(
-        "Not saved: Support changed after you opened it. The Console could not read the newer version. Your changes are still in the editor; select Refresh, then save again.",
+        "Not saved: Support changed after you opened it. The Console could not read the newer version. Your changes are still here: select Refresh, then save again.",
       ),
     ).toBeTruthy();
   });
@@ -316,20 +314,20 @@ describe("the Organization workspace", () => {
       return undefined;
     });
     renderWith(client);
-    fireEvent.click(await screen.findByText("Support"));
+    await openListed("Support");
     change("Name", "Support v2");
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    save();
     expect(
       await screen.findByText(
-        "Not saved: Support changed after you opened it. Your changes are still in the editor. Save again to replace the newer version, or open another Assistant to discard them.",
+        "Not saved: Support changed after you opened it. Your changes are still here. Save again to replace the newer version, or discard them to see it.",
       ),
     ).toBeTruthy();
     expect(
       (screen.getAllByLabelText("Name")[0] as HTMLInputElement).value,
     ).toBe("Support v2");
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    save();
     await screen.findByText(
-      "Saved Support v2. The next Turn uses this configuration.",
+      "Saved Support v2. It applies from the next message.",
     );
     expect(writes(client, "PUT").map((write) => write.path)).toEqual([
       "/v1/assistants/a1?ifUpdatedAt=2026-01-02T00%3A00%3A00.000Z",
@@ -340,18 +338,20 @@ describe("the Organization workspace", () => {
   it("shows local validation errors and sends nothing", async () => {
     const client = service([assistant()]);
     renderWith(client);
-    fireEvent.click(await screen.findByText("Support"));
+    await openListed("Support");
+    openTab("Settings");
     changeTool(1, "Parameters (JSON Schema)", "{");
     changeTool(1, "Timeout (seconds)", "121");
-    change("Retention (minutes)", "10");
+    change("Delete a conversation after", "0");
+    openTab("Instructions");
     change("Name", "");
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
-    expect(
-      await screen.findByText("The parameters are not valid JSON."),
-    ).toBeTruthy();
+    save();
+    expect(await screen.findByText("Enter a name.")).toBeTruthy();
+    expect(screen.getByText("Correct what is marked in red in Instructions and Settings, then save again.")).toBeTruthy();
+    openTab("Settings");
+    expect(screen.getByText("The parameters are not valid JSON.")).toBeTruthy();
     expect(screen.getByText("Enter a whole number, 1 to 120.")).toBeTruthy();
-    expect(screen.getByText("Enter a whole number, 15 or more.")).toBeTruthy();
-    expect(screen.getByText("Enter a name.")).toBeTruthy();
+    expect(screen.getByText("Keep them for 15 minutes or more.")).toBeTruthy();
     expect(writes(client, "PUT")).toEqual([]);
   });
 
@@ -380,11 +380,14 @@ describe("the Organization workspace", () => {
           undefined,
       ),
     );
-    fireEvent.click(await screen.findByText("Support"));
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
-    for (const issue of issues) {
-      expect(await screen.findByText(issue.message)).toBeTruthy();
-    }
+    await openListed("Support");
+    change("Instructions", "Edited.");
+    save();
+    expect(await screen.findByText("A slot is written {{variableName}}")).toBeTruthy();
+    expect(screen.getByText("Something else is wrong")).toBeTruthy();
+    openTab("Settings");
+    expect(screen.getByText("The parameters use what this service does not check")).toBeTruthy();
+    expect(screen.getByText("An origin is written exactly as https://host[:port]")).toBeTruthy();
   });
 
   it("ties a field error to its field, and drops it when the next save is refused for another reason", async () => {
@@ -404,13 +407,14 @@ describe("the Organization workspace", () => {
         return json(503, { error: "memberAuthUnavailable" });
       }),
     );
-    fireEvent.click(await screen.findByText("Support"));
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await openListed("Support");
+    change("Instructions", "Edited.");
+    save();
     expect(await screen.findByText("Name refused")).toBeTruthy();
     const name = screen.getByLabelText(/Name refused/) as HTMLInputElement;
     expect(name.value).toBe("Support");
     fireEvent.change(name, { target: { value: "Support desk" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    save();
     expect(
       await screen.findByText(
         refusalMessage({ status: 503, error: "memberAuthUnavailable" }),
@@ -432,8 +436,8 @@ describe("the Organization workspace", () => {
     await screen.findByText("No Assistants yet.");
     await openNewAssistant();
     change("Name", "Maybe");
-    change("Prompt template", "Answer briefly.");
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    change("Instructions", "Answer briefly.");
+    save("Create Assistant");
     expect(await screen.findByText(uncertainCreate)).toBeTruthy();
     expect(
       await within(screen.getByRole("list", { name: "Assistants" })).findByText(
@@ -441,13 +445,7 @@ describe("the Organization workspace", () => {
       ),
     ).toBeTruthy();
     expect(writes(client, "POST")).toHaveLength(1);
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Save Assistant",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
+    expect(saveButton("Create Assistant").disabled).toBe(true);
     expect(
       client.requests.filter(
         (request) =>
@@ -468,9 +466,9 @@ describe("the Organization workspace", () => {
       return undefined;
     });
     renderWith(client);
-    fireEvent.click(await screen.findByText("Support"));
+    await openListed("Support");
     change("Name", "Changed");
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    save();
     expect(await screen.findByText(uncertainSave)).toBeTruthy();
     expect(
       (
@@ -479,13 +477,9 @@ describe("the Organization workspace", () => {
         )[0] as HTMLInputElement as HTMLInputElement
       ).value,
     ).toBe("Saved anyway");
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Save Assistant",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(false);
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    change("Name", "Changed again");
+    expect(saveButton().disabled).toBe(false);
     expect(writes(client, "PUT")).toHaveLength(1);
   });
 
@@ -500,28 +494,17 @@ describe("the Organization workspace", () => {
       return undefined;
     });
     renderWith(client);
-    fireEvent.click(await screen.findByText("Support"));
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await openListed("Support");
+    change("Instructions", "Edited.");
+    save();
     expect(await screen.findByText(unreadableAfterUncertainSave)).toBeTruthy();
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Save Assistant",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-    fireEvent.click(
-      within(screen.getByRole("list", { name: "Assistants" })).getByText(
-        "Support",
-      ),
-    );
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Save Assistant",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(false);
+    expect(saveButton().disabled).toBe(true);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    confirm.mockRestore();
+    change("Instructions", "Edited again.");
+    expect(saveButton().disabled).toBe(false);
   });
 
   it("shows the withdrawn model and the stored replacement, and saving clears the notice", async () => {
@@ -533,14 +516,14 @@ describe("the Organization workspace", () => {
       },
     });
     renderWith(service([withdrawn]));
-    fireEvent.click(await screen.findByText("Support"));
+    await openListed("Support");
     const notice = await screen.findByText(/retired-model was withdrawn/);
     expect(notice.textContent).toContain("This Assistant now uses Fake Other.");
     expect(notice.textContent).toContain(
       formatDateTime("2026-03-01T10:00:00.000Z"),
     );
     expect(notice.textContent).not.toContain("Fake Model");
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep Fake Other" }));
     await screen.findByText(/^Saved Support/);
     expect(screen.queryByText(/retired-model was withdrawn/)).toBeNull();
   });
@@ -585,8 +568,9 @@ describe("the Organization workspace", () => {
           undefined,
       ),
     );
-    fireEvent.click(await screen.findByText("Support"));
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await openListed("Support");
+    change("Instructions", "Edited.");
+    save();
     expect(
       await screen.findByText(
         refusalMessage({ status: 503, error: "memberAuthUnavailable" }),
@@ -608,12 +592,12 @@ describe("the Organization workspace", () => {
       return undefined;
     });
     const view = renderWith(client);
-    await waitFor(() => expect(client.requests).toHaveLength(2));
+    await waitFor(() => expect(client.requests).toHaveLength(3));
     view.unmount();
     expect(client.closed()).toBe(true);
     finish(json(200, { assistants: [assistant()] }));
     await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(client.requests).toHaveLength(2);
+    expect(client.requests).toHaveLength(3);
   });
 
   it("shows no false notice when React mounts it twice in strict mode", async () => {
@@ -659,9 +643,10 @@ describe("the Organization workspace", () => {
         return undefined;
       }),
     );
-    fireEvent.click(await screen.findByText("Support"));
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
-    change("Prompt template", "Typed during the save");
+    await openListed("Support");
+    change("Instructions", "Edited.");
+    save();
+    change("Instructions", "Typed during the save");
     answer(
       json(400, {
         error: "invalidRequest",
@@ -670,7 +655,7 @@ describe("the Organization workspace", () => {
     );
     expect(await screen.findByText("Name refused")).toBeTruthy();
     expect(
-      (screen.getByLabelText("Prompt template") as HTMLTextAreaElement).value,
+      (screen.getByLabelText("Instructions") as HTMLTextAreaElement).value,
     ).toBe("Typed during the save");
   });
 
@@ -688,9 +673,10 @@ describe("the Organization workspace", () => {
       },
     });
     renderWith(service([twoTools]));
-    fireEvent.click(await screen.findByText("Support"));
+    await openListed("Support");
+    openTab("Settings");
     changeTool(1, "Parameters (JSON Schema)", "{");
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    save();
     expect(
       await screen.findByText("The parameters are not valid JSON."),
     ).toBeTruthy();
@@ -720,9 +706,7 @@ describe("the Organization workspace", () => {
     expect(
       await screen.findByRole("heading", { name: "New Assistant" }),
     ).toBeTruthy();
-    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe(
-      "fake-model",
-    );
+    expect(screen.getByRole("combobox", { name: "Model" }).textContent).toBe("Fake Model");
     expect(attempts).toBe(2);
   });
 
@@ -758,8 +742,8 @@ describe("the Organization workspace", () => {
     await screen.findByText("No Assistants yet.");
     await openNewAssistant();
     change("Name", "Maybe");
-    change("Prompt template", "Answer briefly.");
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    change("Instructions", "Answer briefly.");
+    save("Create Assistant");
     expect(await screen.findByText(unlistedAfterUncertainCreate)).toBeTruthy();
     expect(writes(client, "POST")).toHaveLength(1);
   });
@@ -783,8 +767,8 @@ describe("the Organization workspace", () => {
     );
     await openNewAssistant();
     change("Name", "Fresh");
-    change("Prompt template", "Answer briefly.");
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    change("Instructions", "Answer briefly.");
+    save("Create Assistant");
     const list = screen.getByRole("list", { name: "Assistants" });
     expect(await within(list).findByText("Fresh")).toBeTruthy();
     first(json(200, { assistants: [] }));
@@ -811,8 +795,9 @@ describe("the Organization workspace", () => {
         return undefined;
       }),
     );
-    fireEvent.click(await screen.findByText("Support"));
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await openListed("Support");
+    change("Instructions", "Edited.");
+    save();
     expect(
       (screen.getAllByLabelText("Name")[0] as HTMLInputElement).closest(
         "fieldset",
@@ -860,8 +845,9 @@ describe("the Organization workspace", () => {
         return undefined;
       }),
     );
-    fireEvent.click(await screen.findByText("Support"));
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await openListed("Support");
+    change("Instructions", "Edited.");
+    save();
     await waitFor(() =>
       expect(
         (screen.getAllByLabelText("Name")[0] as HTMLInputElement).closest(
@@ -934,8 +920,9 @@ describe("the Organization workspace", () => {
         return undefined;
       }),
     );
-    fireEvent.click(await screen.findByText("Support"));
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await openListed("Support");
+    change("Instructions", "Edited.");
+    save();
     expect(await screen.findByText(/^Saved Support/)).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(screen.getByText(/^Saved Support/)).toBeTruthy();

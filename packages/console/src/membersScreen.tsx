@@ -81,7 +81,7 @@ export function MembersScreen({ connection }: MembersScreenProps) {
         <div className="actions">
           <RefreshButton />
           {canManage && (
-            <button className="dark-button" onClick={() => setInviteOpen(true)}>
+            <button className="cta-button" onClick={() => setInviteOpen(true)}>
               Invite
             </button>
           )}

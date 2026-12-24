@@ -10,6 +10,8 @@ export interface OperatorOrganization {
   createdAt: string;
   approved: boolean;
   enrollmentFingerprint: string | null;
+  selfService: boolean;
+  limitRequestedAt: string | null;
 }
 
 export interface OrganizationRequest {

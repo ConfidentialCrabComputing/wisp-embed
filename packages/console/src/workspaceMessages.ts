@@ -30,4 +30,4 @@ export const unlistedAfterUncertainCreate =
 export const uncertainSave =
   "We could not confirm whether your changes were saved. The Assistant was reloaded from the service: review it before you save again.";
 export const unreadableAfterUncertainSave =
-  "We could not confirm whether your changes were saved, and the Assistant could not be reloaded. Select it in the list to reload it before you save again.";
+  "We could not confirm whether your changes were saved, and the Assistant could not be reloaded. Discard them here, then select Refresh to see what was saved.";

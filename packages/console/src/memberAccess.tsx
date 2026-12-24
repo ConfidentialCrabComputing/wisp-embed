@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useConnecting } from "./connectRequest.js";
 import { useRefreshEpoch } from "./refresh.js";
 import type { Decision } from "./memberDecisionModal.js";
 import { Modal } from "./modal.js";
@@ -67,6 +68,7 @@ export function SelfApproval({
   memberUserID: string;
   onApproved: () => void;
 }) {
+  const connecting = useConnecting();
   const [open, setOpen] = useState(false);
   const [signing, setSigning] = useState<Signing>();
   const [busy, setBusy] = useState(false);
@@ -88,6 +90,16 @@ export function SelfApproval({
     onApproved();
   }
 
+  let openLabel = "I hold the enrollment key or a passkey";
+  let help =
+    "Sign with the enrollment key file or one of its passkeys. This approves you as a Member of this Organization.";
+  let keyLabel = "Enrollment key file";
+  if (connecting) {
+    openLabel = "I have the key file";
+    help =
+      "Choose the key file of your company. This proves that you may enter.";
+    keyLabel = "Your key file, enrollment-key.pem";
+  }
   let label = "Approve me";
   if (busy) {
     label = "Signing…";
@@ -95,7 +107,7 @@ export function SelfApproval({
   return (
     <>
       <button className="secondary-button" onClick={() => setOpen(true)}>
-        I hold the enrollment key or a passkey
+        {openLabel}
       </button>
       {open && (
         <Modal
@@ -104,14 +116,12 @@ export function SelfApproval({
           onClose={() => setOpen(false)}
         >
           <section className="modal-section" aria-label="Approve yourself">
-            <p className="helper-text">
-              Sign with the enrollment key file or one of its passkeys. This
-              approves you as a Member of this Organization.
-            </p>
+            <p className="helper-text">{help}</p>
             <SignerFields
               connection={connection}
-              keyLabel="Enrollment key file"
+              keyLabel={keyLabel}
               passkey="offered"
+              plain={connecting !== undefined}
               onSigning={setSigning}
             />
             {failure && (

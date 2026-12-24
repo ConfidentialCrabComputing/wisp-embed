@@ -7,6 +7,7 @@ import {
   generateEnrollmentKey,
 } from "./enrollmentKeys.js";
 import type { GeneratedKey } from "./enrollmentKeys.js";
+import { useConnecting } from "./connectRequest.js";
 import { Field } from "./formField.js";
 import { SaveKeys, useGeneration } from "./keySaving.js";
 import type { CreatedOrganization } from "./createdTimeline.js";
@@ -28,6 +29,7 @@ interface OrganizationKeys {
 }
 
 const namedSteps = ["Name", "Keys", "Passkey", "API key"];
+const connectingSteps = ["Name", "Key files", "Fingerprint", "Sent"];
 
 interface Created extends RequestedOrganization {
   fingerprint: string;
@@ -69,7 +71,10 @@ export function CreateOrganization({
   /** Back after link made a Clerk Organization but the request failed. */
   onLeft?: (target: LinkTarget) => void;
 }) {
-  const [name, setName] = useState("");
+  const connecting = useConnecting();
+  const [name, setName] = useState(
+    connecting?.siteName.slice(0, maxEnrollmentNameLength) ?? "",
+  );
   const [nameError, setNameError] = useState<string>();
   const generation = useGeneration<OrganizationKeys>();
   const keys = generation.current;
@@ -80,9 +85,20 @@ export function CreateOrganization({
   const [passkeyAdded, setPasskeyAdded] = useState<boolean>();
   const linkTarget = useRef<LinkTarget>(undefined);
   let steps = namedSteps;
+  let nameText =
+    "Your browser makes the Organization's keys and its first API key. Wisp approves the request, then the API key works.";
+  let keysText =
+    "Your browser made two private keys. Wisp never receives them. Download both files now, before anything is sent.";
+  if (connecting) {
+    steps = connectingSteps;
+    nameText =
+      "Write the name of your company or of your shop. You can keep this one.";
+    keysText =
+      "They prove that it is you. This computer made them, and Wisp never receives them, so nobody can send you a copy.";
+  }
   let firstStep = 0;
   if (fixedName !== undefined) {
-    steps = namedSteps.slice(1);
+    steps = steps.slice(1);
     firstStep = 1;
   }
 
@@ -218,11 +234,8 @@ export function CreateOrganization({
         onBack={(!sending && done) || undefined}
       >
         <section className="wizard-stage" aria-label="Save your keys">
-          <h2>Save your keys</h2>
-          <p className="helper-text">
-            Your browser made two private keys. Wisp never receives them.
-            Download both files now, before anything is sent.
-          </p>
+          <h2>{(connecting && "Download your two key files") || "Save your keys"}</h2>
+          <p className="helper-text">{keysText}</p>
           <SaveKeys
             generationID={keys.generationID}
             files={[
@@ -271,10 +284,7 @@ export function CreateOrganization({
         onSubmit={(event) => void generate(event)}
       >
         <h2>Name your Organization</h2>
-        <p className="helper-text">
-          Your browser makes the Organization's keys and its first API key. Wisp
-          approves the request, then the API key works.
-        </p>
+        <p className="helper-text">{nameText}</p>
         <Field label="Organization name" error={nameError}>
           <input
             autoComplete="off"
@@ -289,7 +299,7 @@ export function CreateOrganization({
             type="submit"
             disabled={generation.generating}
           >
-            Generate keys
+            {(connecting && "Make my key files") || "Generate keys"}
           </button>
         </div>
       </form>

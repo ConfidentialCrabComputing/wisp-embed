@@ -6,6 +6,7 @@ export function ConfirmModal({
   text,
   actionLabel,
   failure,
+  isHarmless = false,
   onConfirm,
   onClose,
 }: {
@@ -13,11 +14,16 @@ export function ConfirmModal({
   text: string;
   actionLabel: string;
   failure: string;
+  isHarmless?: boolean;
   onConfirm: () => Promise<unknown>;
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  let actionClass = "danger-solid";
+  if (isHarmless) {
+    actionClass = "cta-button";
+  }
 
   async function confirm(): Promise<void> {
     setBusy(true);
@@ -49,7 +55,7 @@ export function ConfirmModal({
             Cancel
           </button>
           <button
-            className="danger-solid"
+            className={actionClass}
             disabled={busy}
             onClick={() => void confirm()}
           >

@@ -12,10 +12,18 @@ import type { FormEvent } from "react";
 import { AccessBlocked } from "./accessBlocked.js";
 import { accessRefusal } from "./accessRefusal.js";
 import type { AccessRefusal } from "./accessRefusal.js";
+import { readSiteRequest, useConnecting, useSiteRequest } from "./connectRequest.js";
 import { ConsoleSidebar } from "./consoleSidebar.js";
 import { CreateOrganization } from "./createOrganization.js";
 import type { CreatedOrganization } from "./createdTimeline.js";
 import { Field } from "./formField.js";
+import { SettingUpShop } from "./connectScreen.js";
+import { QuickSetup } from "./quickSetup.js";
+import { useSelfServiceOffer } from "./selfService.js";
+import type { Started } from "./selfService.js";
+import type { Signing } from "./signedRequests.js";
+import { JourneyBanner } from "./journeyBanner.js";
+import type { JourneyStep } from "./journeyBanner.js";
 import { SignOutButton } from "./organizationPicker.js";
 import { SetupState } from "./setupState.js";
 import { Copilot, CopilotLauncher } from "./copilot.js";
@@ -66,15 +74,30 @@ export interface ConsoleProps {
   copilot?: CopilotSettings;
 }
 
+const approvalCheckMilliseconds = 30_000;
+
+/** The sign-in can end on the first page of the Console: a waiting request goes on from there. */
+function openSiteRequest() {
+  const asked = readSiteRequest();
+  if (asked && window.location.pathname === "/") {
+    window.history.replaceState(window.history.state, "", `/${asked.kind}`);
+  }
+  return asked;
+}
+
 export function Console(props: ConsoleProps) {
-  const { isLoaded } = useAuth();
+  const { isLoaded, userId: userID } = useAuth();
+  const [asked] = useState(openSiteRequest);
+  const { serviceURL, fetch } = props;
+  const offer = useSelfServiceOffer({ serviceURL, verification: verificationFor(serviceURL), fetch }, isLoaded && !userID && asked?.kind === "connect");
   if (!isLoaded) {
     return <Splash step={0} />;
   }
   return (
     <>
       <Show when="signed-out">
-        <main className="sign-in">
+        <main className="sign-in" data-journey={(asked && true) || undefined}>
+          {asked && !(offer.isReading && asked.kind === "connect") && <JourneyBanner asked={asked} step="signIn" isQuick={offer.monthlyTokenLimit !== undefined} />}
           <SignIn
             routing="hash"
             withSignUp
@@ -97,8 +120,10 @@ function SignedInConsole({
 }: ConsoleProps) {
   const { getToken, userId: userID } = useAuth();
   const { organization } = useOrganization();
-  const { createOrganization, setActive } = useOrganizationList();
+  const { createOrganization, setActive, userMemberships } = useOrganizationList({ userMemberships: true });
   const organizationID = organization?.id;
+  const asked = useSiteRequest();
+  const connecting = useConnecting();
   const [blocked, setBlocked] = useState<{
     organizationID: string;
     refusal: AccessRefusal;
@@ -107,7 +132,14 @@ function SignedInConsole({
   const [ready, setReady] = useState<string>();
   const [assistantSlot, setAssistantSlot] = useState<HTMLElement | null>(null);
   const [creating, setCreating] = useState(false);
+  const [withKeyFiles, setWithKeyFiles] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+  const [owner, setOwner] = useState<{ clerkOrganizationID: string; signing: Signing }>();
   const [linkingCLI, setLinkingCLI] = useState(false);
+  const [isNewHere, setIsNewHere] = useState<boolean>();
+  if (isNewHere === undefined && userMemberships?.isLoading !== true) {
+    setIsNewHere((userMemberships?.data?.length ?? 0) === 0);
+  }
   const [opening, setOpening] = useState(false);
   const [setup, setSetup] = useState<{
     clerkOrganizationID: string;
@@ -187,26 +219,28 @@ function SignedInConsole({
   const memberName = useMemberNames();
   const tokens = useRef(getToken);
   tokens.current = getToken;
-  const getCredential = async () => {
+  const getCredentialFor = async (clerkOrganizationID: string | undefined) => {
     const token = await tokens.current({
       template: memberTokenTemplate,
-      organizationId: organizationID,
+      organizationId: clerkOrganizationID,
     });
     if (!token) {
       throw new Error("Clerk returned no Console token");
     }
-    if (tokenOrganizationID(token) !== organizationID) {
+    if (tokenOrganizationID(token) !== clerkOrganizationID) {
       throw new Error(
         "Clerk returned a Console token for another Organization",
       );
     }
     return token;
   };
+  const getCredential = () => getCredentialFor(organizationID);
   const connection = {
     serviceURL,
     verification: verificationFor(serviceURL),
     fetch,
   };
+  const offer = useSelfServiceOffer(connection, isStarting || !organization || (blocked?.organizationID === organization.id && blocked.refusal === "organizationNotLinked"));
   /*
    * For the person there is one Organization: the Clerk Organization is made
    * with the name they give, then opened once the Wisp Organization is
@@ -231,31 +265,66 @@ function SignedInConsole({
       .catch(() => setSetup(undefined))
       .finally(() => setOpening(false));
   }
+  function onStarted({ clerkOrganizationID, signing }: Started): void {
+    setOwner({ clerkOrganizationID, signing });
+    setIsStarting(false);
+    setCreating(false);
+    setBlocked(undefined);
+  }
+  const quickSetup = {
+    connection,
+    connecting,
+    memberUserID: userID ?? "",
+    openClerkOrganization: async (clerkOrganizationID: string) => {
+      await setActive?.({ organization: clerkOrganizationID });
+    },
+    getCredential: getCredentialFor,
+    onStart: () => setIsStarting(true),
+    onStarted,
+    onKeyFiles: () => {
+      setIsStarting(false);
+      setWithKeyFiles(true);
+    },
+  };
+  let chooseTitle = "Choose an Organization";
+  let chooseText =
+    "The Console manages one Organization at a time. To start with Wisp, create an Organization.";
+  if (connecting) {
+    chooseTitle = "Is your company at Wisp already?";
+    chooseText = `Wisp calls the space of your company an Organization. ${connecting.siteName} will belong to it. If you have one, choose it. If not, create it now.`;
+  }
   let content = (
     <section className="empty">
-      <h1>Choose an Organization</h1>
-      <p>
-        The Console manages one Organization at a time. To start with Wisp,
-        create an Organization.
-      </p>
+      <h1>{chooseTitle}</h1>
+      <p>{chooseText}</p>
       <OrganizationSwitcher hidePersonal />
       <button className="cta-button" onClick={() => setCreating(true)}>
         Create an Organization
       </button>
-      <p className="setup-footnote">
-        Already set up Wisp with the CLI?{" "}
-        <button className="text-button" onClick={() => setLinkingCLI(true)}>
-          Link it
-        </button>
-      </p>
+      {!connecting && (
+        <p className="setup-footnote">
+          Already set up Wisp with the CLI?{" "}
+          <button className="text-button" onClick={() => setLinkingCLI(true)}>
+            Link it
+          </button>
+        </p>
+      )}
       <SignOutButton />
     </section>
   );
-  if (creating) {
+  let createLead = "Four short steps, then Wisp approves the request.";
+  if (connecting) {
+    createLead = `You do this once. Then you connect ${connecting.siteName}.`;
+  }
+  if (!organization && (connecting || creating) && !withKeyFiles && (offer.isReading || isNewHere === undefined)) {
+    content = <div className="placeholder" data-size="page" role="status" aria-label="Loading" />;
+  } else if (offer.monthlyTokenLimit !== undefined && !withKeyFiles && (creating || (connecting && isNewHere))) {
+    content = <QuickSetup {...quickSetup} monthlyTokenLimit={offer.monthlyTokenLimit} clerkOrganization={newClerkOrganization} />;
+  } else if (creating || withKeyFiles) {
     content = (
       <SetupState
         title="Create an Organization"
-        lead="Four short steps, then Wisp approves the request."
+        lead={createLead}
       >
         <CreateOrganization
           connection={connection}
@@ -263,7 +332,10 @@ function SignedInConsole({
             clerkOrganizationID: await newClerkOrganization(name),
             memberUserID: userID ?? "",
           })}
-          onClose={() => setCreating(false)}
+          onClose={() => {
+            setCreating(false);
+            setWithKeyFiles(false);
+          }}
           onLeft={(target) =>
             open({ clerkOrganizationID: target.clerkOrganizationID })
           }
@@ -295,7 +367,10 @@ function SignedInConsole({
       </SetupState>
     );
   }
-  if (opening && !organization) {
+  const isSettingUp = owner !== undefined && asked?.kind === "connect" && !operator && route.view === "connect";
+  if (!organization && isSettingUp && connecting) {
+    content = <SettingUpShop request={connecting} monthlyTokenLimit={offer.monthlyTokenLimit} />;
+  } else if (opening && !organization) {
     content = <p className="helper-text loading">Opening your Organization…</p>;
   }
   const createClient = () =>
@@ -315,6 +390,7 @@ function SignedInConsole({
   } else if (organization && blocked?.organizationID === organization.id) {
     const ownSetup =
       (setup?.clerkOrganizationID === organization.id && setup) || undefined;
+    const isUnlinked = blocked.refusal === "organizationNotLinked" && !ownSetup && !withKeyFiles;
     content = (
       <AccessBlocked
         key={organization.id}
@@ -326,6 +402,11 @@ function SignedInConsole({
         startLinking={ownSetup !== undefined && !ownSetup.created}
       />
     );
+    if (isUnlinked && offer.isReading) {
+      content = <div className="placeholder" data-size="page" role="status" aria-label="Loading" />;
+    } else if (isUnlinked && offer.monthlyTokenLimit !== undefined) {
+      content = <QuickSetup {...quickSetup} monthlyTokenLimit={offer.monthlyTokenLimit} fixedName={organization.name} clerkOrganization={async () => organization.id} />;
+    }
   } else if (organization) {
     content = (
       <div key={organization.id} className="console-view">
@@ -336,6 +417,7 @@ function SignedInConsole({
           navigate={navigate}
           memberName={memberName}
           connection={connection}
+          owner={(owner?.clerkOrganizationID === organization.id && owner.signing) || undefined}
           createClient={createClient}
           onBlocked={(refusal) =>
             setBlocked({ organizationID: organization.id, refusal })
@@ -346,14 +428,23 @@ function SignedInConsole({
       </div>
     );
   }
-  async function checkAgain(checkedID: string): Promise<void> {
+  if (isStarting && offer.monthlyTokenLimit !== undefined) {
+    content = <QuickSetup {...quickSetup} monthlyTokenLimit={offer.monthlyTokenLimit} fixedName={organization?.name} clerkOrganization={newClerkOrganization} />;
+  }
+  async function checkAgain(
+    checkedID: string,
+    onlyWhenOpen = false,
+  ): Promise<void> {
     const client = createClient();
     const found: { refusal?: AccessRefusal } = {};
     const api = createManagementAPI(client, (outcome) => {
       found.refusal = accessRefusal(outcome) ?? found.refusal;
     });
-    await api.readOrganization();
+    const read = await api.readOrganization();
     client.close();
+    if (onlyWhenOpen && read.kind !== "ok") {
+      return;
+    }
     if (found.refusal) {
       setBlocked({ organizationID: checkedID, refusal: found.refusal });
       return;
@@ -361,14 +452,58 @@ function SignedInConsole({
     setChecked(checkedID);
     setBlocked(undefined);
   }
+  const refusal =
+    (organization &&
+      blocked?.organizationID === organization.id &&
+      blocked.refusal) ||
+    undefined;
+  const waits =
+    asked !== undefined &&
+    !operator &&
+    refusal !== undefined &&
+    refusal !== "organizationNotLinked";
+  const checkApproval = useRef<() => void>(undefined);
+  checkApproval.current = () => {
+    if (organizationID && document.visibilityState === "visible") {
+      void checkAgain(organizationID, true);
+    }
+  };
+  useEffect(() => {
+    if (!waits) {
+      return;
+    }
+    const timer = setInterval(
+      () => checkApproval.current?.(),
+      approvalCheckMilliseconds,
+    );
+    return () => clearInterval(timer);
+  }, [waits]);
+  const isQuick = offer.monthlyTokenLimit !== undefined && !withKeyFiles;
+  let journeyStep: JourneyStep | undefined;
+  if (asked && !operator) {
+    if (waits) {
+      journeyStep = "approval";
+    } else if ((!organization || refusal) && !(asked.kind === "connect" && (isQuick || offer.isReading))) {
+      journeyStep = "setUp";
+    } else if (organization && !refusal && route.view !== asked.kind) {
+      journeyStep = "elsewhere";
+    }
+  }
+  let onContinue: (() => void) | undefined;
+  if (asked && journeyStep === "elsewhere") {
+    onContinue = () => navigate({ view: asked.kind });
+  }
   const restricted =
+    isStarting ||
     !organization || (!operator && blocked?.organizationID === organization.id);
   const opened = !operator && !restricted;
-  const copilotShown = (opened && copilot) || undefined;
+  const copilotShown = (opened && !isSettingUp && copilot) || undefined;
   const copilotOpen = copilotShown !== undefined && copilotHere;
   const copilotCovers = copilotOpen && floatingCopilot;
   let splashStep: number | undefined = undefined;
-  if (opened && checked !== organizationID) {
+  if (isSettingUp) {
+    splashStep = undefined;
+  } else if (opened && checked !== organizationID) {
     splashStep = 1;
   } else if (opened && ready !== organizationID) {
     splashStep = 2;
@@ -380,12 +515,13 @@ function SignedInConsole({
         <div
           ref={pageSlide.root}
           className="console"
-          data-bar={restricted || undefined}
+          data-bar={restricted || isSettingUp || undefined}
+          data-journey={(asked && journeyStep !== "elsewhere") || undefined}
           data-copilot={copilotOpen || undefined}
-          data-narrow={(!restricted && menuNarrow) || undefined}
+          data-narrow={(!restricted && !isSettingUp && menuNarrow) || undefined}
           hidden={splashStep !== undefined}
         >
-          {!restricted && (
+          {!restricted && !isSettingUp && (
             <ConsoleSidebar
               route={route}
               navigate={navigate}
@@ -432,7 +568,16 @@ function SignedInConsole({
             data-slide="page"
             inert={copilotCovers}
           >
-            <div className="console-content-card">{content}</div>
+            <div className="console-content-card">
+              {asked && journeyStep && (
+                <JourneyBanner
+                  asked={asked}
+                  step={journeyStep}
+                  onContinue={onContinue}
+                />
+              )}
+              {content}
+            </div>
           </main>
         </div>
       </UnsavedEditsProvider>

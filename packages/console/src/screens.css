@@ -8,13 +8,10 @@
   text-align: center;
 }
 .empty h2 {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 19px;
 }
 .empty p {
-  color: #6b6965;
-  font-size: 14px;
-  font-weight: 500;
+  color: var(--ink-soft);
   max-width: 340px;
 }
 .access-state {
@@ -49,6 +46,9 @@
   text-align: right;
   width: 156px;
 }
+.mobile-label {
+  display: none;
+}
 .table-empty,
 .empty-cell,
 .members-screen td.empty-cell {
@@ -63,7 +63,7 @@
 }
 .period {
   color: #4a4845;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
 }
 .stat-grid {
@@ -92,18 +92,18 @@
   margin: 0;
 }
 .stat-card dt {
-  color: #6b6965;
-  font-size: 12px;
+  color: var(--ink-soft);
+  font-size: 14px;
   font-weight: 500;
 }
 .stat-card dd {
   font-size: 24px;
-  font-weight: 400;
+  font-weight: 600;
 }
 .estimate-note {
   color: #6b6965;
   display: block;
-  font-size: 12px;
+  font-size: 13px;
 }
 .usage-bar {
   background: #edece8;
@@ -123,14 +123,13 @@
   white-space: nowrap;
   width: 1%;
 }
-.key-state span,
 .key-state small {
   display: block;
   white-space: nowrap;
 }
 .key-state small {
   color: #6b6965;
-  font-size: 12px;
+  font-size: 13px;
   margin-top: 2px;
 }
 .key-name {
@@ -139,19 +138,6 @@
   -webkit-line-clamp: 3;
   overflow: hidden;
   overflow-wrap: break-word;
-}
-.knowledge-section {
-  display: grid;
-  gap: 16px;
-}
-.upload-card {
-  display: grid;
-  gap: 12px;
-  padding: 16px;
-}
-.upload-card > div {
-  display: flex;
-  gap: 12px;
 }
 .file-input {
   align-items: center;
@@ -174,23 +160,6 @@
   color: #6b6965;
   font-size: 14px;
   font-weight: 500;
-}
-.knowledge-files {
-  display: grid;
-}
-.knowledge-files li {
-  align-items: center;
-  border-bottom: 1px solid #edece8;
-  display: flex;
-  justify-content: space-between;
-  padding: 12px 0;
-}
-.knowledge-files li > span {
-  display: grid;
-  gap: 4px;
-}
-.knowledge-files small {
-  color: #6b6965;
 }
 .key-reach {
   border: 0;
@@ -241,9 +210,8 @@
   font-family: "Roboto Mono", ui-monospace, monospace;
   overflow-wrap: anywhere;
 }
-.editor-heading h1,
 .screen-heading h1 {
-  line-height: 36px;
+  line-height: 40px;
 }
 .stat-card dd.stat-cost {
   color: #6b6965;
@@ -270,7 +238,7 @@
   background: #fdeccf;
   border-radius: 9999px;
   color: #7a4b00;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   margin-left: 8px;
   padding: 2px 8px;
@@ -308,7 +276,7 @@
   border: 1px solid #e4e3df;
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(28, 27, 25, 0.08);
-  font-size: 12px;
+  font-size: 13px;
   padding: 10px 12px;
 }
 .chart-tooltip p {
@@ -347,6 +315,10 @@
 .usage-view {
   animation: usage-view-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
   container-type: inline-size;
+  display: grid;
+  gap: 24px;
+}
+.usage-details[open] {
   display: grid;
   gap: 24px;
 }

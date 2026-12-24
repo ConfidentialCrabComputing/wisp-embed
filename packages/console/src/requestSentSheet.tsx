@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useCopy } from "./clipboard.js";
+import { useConnecting } from "./connectRequest.js";
 
 function SheetRow({ label, value }: { label: string; value: string }) {
   const { label: copyLabel, copy } = useCopy(value);
@@ -65,6 +66,35 @@ export function RequestSentSheet({
   onContinue: () => void;
 }) {
   const [revealed, setRevealed] = useState(false);
+  const connecting = useConnecting();
+  if (connecting) {
+    return (
+      <section className="wizard-stage" aria-label="Organization requested">
+        <h2>Your request is at Wisp</h2>
+        <p className="helper-text">
+          Send these two lines to your contact at Wisp. They show that the
+          request comes from you.
+        </p>
+        <dl className="request-sheet">
+          <SheetRow label="Organization ID" value={organizationID} />
+          <SheetRow label="Key fingerprint" value={fingerprint} />
+        </dl>
+        <details>
+          <summary>For a developer only: your first API key</summary>
+          <p className="helper-text">
+            {connecting.siteName} does not need it. It shows once, and you can
+            make another one later.
+          </p>
+          <HiddenSecret value={apiKey} onReveal={() => setRevealed(true)} />
+        </details>
+        <div className="actions">
+          <button className="cta-button" onClick={onContinue}>
+            Continue
+          </button>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="wizard-stage" aria-label="Organization requested">
       <h2>Organization requested</h2>

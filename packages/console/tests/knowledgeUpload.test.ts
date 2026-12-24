@@ -8,7 +8,6 @@ import {
   sizeLabel,
   unreadableFile,
   unsupportedFormat,
-  uploadedMessage,
   uploadRefusal,
 } from "../src/knowledgeUpload.js";
 
@@ -98,13 +97,5 @@ describe("preparing a Knowledge Base upload", () => {
     expect(sizeLabel(512)).toBe("512 bytes");
     expect(sizeLabel(2048)).toBe("2.0 KB");
     expect(sizeLabel(5 * 1024 * 1024)).toBe("5.0 MB");
-  });
-
-  it("words the upload message after the stored file's state", () => {
-    const file = { fileID: "f1", name: "a.md", mediaType: "text/markdown", bytes: 1, passageCount: 0, createdAt: "", updatedAt: "" };
-    expect(uploadedMessage({ ...file, state: "indexing" })).toBe("Uploaded a.md. The service is indexing it.");
-    expect(uploadedMessage({ ...file, state: "indexed", passageCount: 3 })).toBe("Uploaded a.md. The service has indexed it.");
-    expect(uploadedMessage({ ...file, state: "indexed" })).toBe("Uploaded a.md, but the service found no usable text in it. The Assistant cannot use it.");
-    expect(uploadedMessage({ ...file, state: "failed" })).toBe("Uploaded a.md, but its indexing failed. Delete it, then upload a corrected file.");
   });
 });

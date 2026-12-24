@@ -9,15 +9,34 @@ export interface Selection {
 }
 
 export function withDraft(selection: Selection, draft: Draft): Selection {
-  if (draft.clientTools.length === selection.draft.clientTools.length) {
+  const sameTools = draft.clientTools.length === selection.draft.clientTools.length;
+  const kept = Object.entries(selection.errors).filter(([field]) => {
+    if (field.startsWith("clientTools.")) {
+      return sameTools;
+    }
+    return draft[field as keyof Draft] === selection.draft[field as keyof Draft];
+  });
+  if (kept.length === Object.keys(selection.errors).length) {
     return { ...selection, draft };
   }
-  const errors = Object.fromEntries(
-    Object.entries(selection.errors).filter(
-      ([field]) => !field.startsWith("clientTools."),
-    ),
-  );
-  return { ...selection, draft, errors };
+  return { ...selection, draft, errors: Object.fromEntries(kept) };
+}
+
+/*
+ * Takes the version that adding a site address just saved from the open one.
+ * An edited draft keeps its edits and gets the address, so a later save does
+ * not take it away again.
+ */
+export function withAddedOrigin(selection: Selection, newer: Assistant, origin: string): Selection {
+  if (selection.assistant?.assistantID !== newer.assistantID) {
+    return selection;
+  }
+  const pristine = toDraft(newer.document);
+  if (isUnchanged(selection)) {
+    return { assistant: newer, draft: pristine, pristine, errors: {} };
+  }
+  const addresses = selection.draft.allowedOrigins.split("\n").filter((line) => line.trim() !== "" && line.trim() !== origin);
+  return { ...selection, assistant: newer, pristine, draft: { ...selection.draft, allowedOrigins: [...addresses, origin].join("\n") } };
 }
 
 /*

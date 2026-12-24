@@ -12,6 +12,20 @@ import { operatorRefusal } from "./operatorMessages.js";
 import { OperatorOrganizationEditor } from "./operatorOrganizationEditor.js";
 import { OperatorRequests } from "./operatorRequests.js";
 
+function StartedAlone({ organization }: { organization: OperatorOrganization }) {
+  if (organization.limitRequestedAt) {
+    return (
+      <span className="state-pill" data-state="pending">
+        Asks for a higher limit
+      </span>
+    );
+  }
+  if (organization.selfService) {
+    return <span className="state-pill">Started alone</span>;
+  }
+  return null;
+}
+
 export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
   const [organizations, setOrganizations] = useState<OperatorOrganization[]>();
   const [listFailure, setListFailure] = useState<string>();
@@ -100,7 +114,10 @@ export function OperatorOrganizationsScreen({ api }: { api: OperatorAPI }) {
             {approved.map((organization) => (
               <Fragment key={organization.organizationID}>
                 <tr>
-                  <td>{organization.name}</td>
+                  <td>
+                    {organization.name}
+                    <StartedAlone organization={organization} />
+                  </td>
                   <td>
                     <CopyID value={organization.organizationID} />
                   </td>

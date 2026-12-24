@@ -1,119 +1,84 @@
-import type { ReactNode } from "react";
 import type { AccessMode } from "./assistantForm.js";
 import { ChoiceTiles } from "./methodTiles.js";
 import type { Choice } from "./methodTiles.js";
 
 const accessChoices: Choice<AccessMode>[] = [
   {
+    key: "noBackend",
+    title: "Visitors of a website",
+    detail: "They do not sign in, and you need no server. One script puts it on the site.",
+  },
+  {
     key: "endUser",
-    title: "Your backend signs in End Users",
-    detail: "Your server mints each End User's Session Token with an API key. History follows the End User ID you give.",
+    title: "People who sign in to your product",
+    detail: "Your server says who they are, with an API key. They find their conversations on every device.",
   },
   {
     key: "browserKey",
-    title: "Your backend, and one history per browser",
-    detail: "Your server mints Session Tokens as above. A Conversation opens only in the browser whose key created it, even with a new token for the same End User.",
-  },
-  {
-    key: "noBackend",
-    title: "No backend: a static site",
-    detail: "The page proves a key it keeps in the browser. Anyone on an allowed origin can start Turns within the budgets.",
+    title: "People who sign in, one history per browser",
+    detail: "Your server says who they are. A conversation opens only in the browser that started it.",
   },
 ];
 
-export function NoBackendNotes() {
+const readers: Record<AccessMode, string[]> = {
+  noBackend: [
+    "Only the browser that wrote it. Another browser or device starts with an empty history.",
+    "So anyone who uses that same browser can read it, and so can any script on your site.",
+    "When a visitor clears the data of the site, nobody can get the conversation back.",
+    "Other websites cannot show this Assistant, but a program can still call it. Only your spending limits cap what that costs.",
+  ],
+  browserKey: [
+    "Only the browser that wrote it. The same person starts with an empty history on another browser.",
+    "The key proves a browser, not a person: anyone who uses that browser while the person is signed in can read it, and so can any script on the page.",
+    "When a person clears the data of the site, the old conversation stays, unread, until its time is over or your server erases it.",
+    "Limits, usage, search and erasure still count by person, across all their browsers.",
+    "For your developers: the page creates the client with getSessionToken and browserKey: true. Without it, it is refused with browserKeyRequired.",
+  ],
+  endUser: ["The person your server names, on every device where it names them.", "Your server can also list and erase the conversations of a person, with an API key."],
+};
+
+export function ConversationReaders({ access }: { access: AccessMode }) {
   return (
-    <ul className="access-notes" aria-label="Without a backend">
-      <li>
-        History stays on the device: the Browser Key lives in this browser
-        profile, so another browser or device starts a new history.
-      </li>
-      <li>
-        Anyone who uses the same browser profile and opens the site reads its
-        Conversations, and so can any script that runs on an allowed origin.
-      </li>
-      <li>
-        Clearing the site&apos;s data loses the key, and with it the way back
-        to the stored history, which nobody can recover.
-      </li>
-      <li>
-        Allowed origins stop other sites&apos; pages in honest browsers, not
-        scripts that call the service directly. Only the daily, monthly and
-        concurrency budgets cap what the Assistant spends.
-      </li>
-    </ul>
+    <section className="info-panel" aria-label="Who can read a conversation">
+      <h3>Who can read a conversation?</h3>
+      <ul>
+        {readers[access].map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+        <li>Nobody can read conversations in this Console.</li>
+      </ul>
+    </section>
   );
 }
 
-export function BrowserKeyNotes() {
+export function AccessSummary({ access }: { access: AccessMode }) {
+  const chosen = accessChoices.find((choice) => choice.key === access);
   return (
-    <ul className="access-notes" aria-label="With a Browser Key">
-      <li>
-        Each browser profile keeps a key, and the Conversations it creates
-        open only there: a token your backend mints for the same End User in
-        another browser starts an empty history.
-      </li>
-      <li>
-        The page must create the client with getSessionToken and browserKey:
-        true. An older integration is refused with browserKeyRequired.
-      </li>
-      <li>
-        Usage, limits, metadata search and erasure still count by End User,
-        across all their browsers.
-      </li>
-      <li>
-        The key proves a browser, not a person: anyone who uses that browser
-        profile while signed in as the End User, and any script on the page,
-        reads its Conversations. Clearing the site&apos;s data starts an empty
-        history in that browser; the old one stays until Retention deletes it or
-        the backend erases it.
-      </li>
-    </ul>
+    <section className="page-section" aria-label="Who it is for">
+      <h2>Who it is for</h2>
+      <p>
+        <strong>{chosen?.title}.</strong> {chosen?.detail} This was set at creation and cannot change.
+      </p>
+    </section>
   );
 }
 
-export function AccessField({
-  saved,
-  access,
-  error,
-  onChange,
-  children,
-}: {
-  saved: boolean;
-  access: AccessMode;
-  error: string | undefined;
-  onChange: (access: AccessMode) => void;
-  children?: ReactNode;
-}) {
+export function AccessField({ access, error, onChange }: { access: AccessMode; error: string | undefined; onChange: (access: AccessMode) => void }) {
   return (
-    <section className="access-card" aria-label="Access">
-      <h3>Access</h3>
-      {saved && (
-        <p className="access-mode">
-          <strong>{accessChoices.find((choice) => choice.key === access)?.title}</strong>
-          <span>Set when the Assistant was created. It cannot change.</span>
-        </p>
-      )}
-      {!saved && (
-        <ChoiceTiles label="Access" choices={accessChoices} value={access} onChange={onChange} />
-      )}
+    <section className="page-section" aria-label="Who it is for">
+      <h2>Who is it for?</h2>
+      <ChoiceTiles label="Who it is for" choices={accessChoices} value={access} onChange={onChange} />
+      <p className="field-hint">You cannot change this later.</p>
       {error && (
         <p className="field-error" role="alert">
           {error}
         </p>
       )}
-      {access === "browserKey" && <BrowserKeyNotes />}
-      {access === "noBackend" && <NoBackendNotes />}
-      {!saved && access === "noBackend" && (
-        <p className="helper-text">
-          It needs the three Assistant budgets and an allowed origin, and keeps
-          Prompt Variables off. Dictation needs the daily allowance of
-          dictation seconds. Images and documents need the daily attachment
-          budget, and documents also the cap on concurrent reads. It is created
-          with public access suspended: turn it on once you have checked it.
+      {access === "noBackend" && (
+        <p className="field-hint">
+          It needs its spending limits and the address of the site, below. It starts paused: turn it on in Install once you have checked its answers.
         </p>
       )}
-      {children}
     </section>
   );
 }

@@ -42,7 +42,7 @@ export function organizationOf(
       organizationID: wispOrganizationID,
       name: "Acme",
       hasRecoveryKey: true,
-      hasPasskeys,
+      hasPasskeys, monthlyTokenLimit: 50_000_000, selfService: false, passkeyOwned: false, limitRequestedAt: null,
     },
   };
 }

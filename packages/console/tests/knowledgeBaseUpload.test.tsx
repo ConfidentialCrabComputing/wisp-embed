@@ -15,12 +15,11 @@ import { deferred, json, knowledgeFile } from "./fixtures.js";
 import type { Answer } from "./fixtures.js";
 import {
   choose,
-  chooseAndWait,
+  chooseText,
   knowledgeService,
   renderScreen,
   requests,
   tick,
-  uploadButton,
   useKnowledgeTimers,
 } from "./knowledgeHarness.js";
 
@@ -34,13 +33,14 @@ describe("Knowledge Base uploads", () => {
   it("refuses other formats and files over 5 MB locally, without a request", async () => {
     const client = knowledgeService([]);
     renderScreen(client);
-    await screen.findByText("No files yet.");
-    choose("report.pdf", "%PDF", "application/pdf");
+    await screen.findByText("No files yet");
+    choose(new File(["%PDF"], "report.pdf", { type: "application/pdf" }));
     expect(await screen.findByText(unsupportedFormat)).toBeTruthy();
-    choose("big.txt", "x".repeat(maxFileBytes + 1));
+    chooseText("big.txt", "x".repeat(maxFileBytes + 1));
     expect(await screen.findByText(fileTooLarge)).toBeTruthy();
-    expect(uploadButton().disabled).toBe(true);
     expect(requests(client, "PUT")).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Hide big.txt" }));
+    expect(screen.queryByText(fileTooLarge)).toBeNull();
   });
 
   it("shows the service's format, size, full Knowledge Base and field refusals", async () => {
@@ -65,29 +65,28 @@ describe("Knowledge Base uploads", () => {
       return undefined;
     });
     renderScreen(client);
-    await screen.findByText("No files yet.");
+    await screen.findByText("No files yet");
     for (const expected of [
       unsupportedFormat,
       fileTooLarge,
       knowledgeBaseFull,
       "The service refused the file. The name must be 1 to 255 characters without NUL",
     ]) {
-      await chooseAndWait("notes.txt", "text");
-      fireEvent.click(uploadButton());
+      chooseText("notes.txt", "text");
       expect(await screen.findByText(expected)).toBeTruthy();
     }
     expect(requests(client, "PUT")).toHaveLength(4);
   });
 
-  it("sends one request when Upload is clicked twice quickly", async () => {
+  it("sends the files dropped on the zone, once", async () => {
     const client = knowledgeService([]);
     renderScreen(client);
-    await screen.findByText("No files yet.");
-    await chooseAndWait("notes.txt", "text");
-    const button = uploadButton();
-    fireEvent.click(button);
-    fireEvent.click(button);
-    await screen.findByText("Uploaded notes.txt. The service is indexing it.");
+    await screen.findByText("No files yet");
+    const zone = screen.getByText("Drop files here").closest("label") as HTMLElement;
+    const drop = { dataTransfer: { files: [new File(["text"], "notes.txt")] } };
+    fireEvent.drop(zone, drop);
+    fireEvent.drop(zone, drop);
+    await screen.findByText("Added notes.txt.");
     expect(requests(client, "PUT")).toHaveLength(1);
   });
 
@@ -107,14 +106,13 @@ describe("Knowledge Base uploads", () => {
       return undefined;
     });
     renderScreen(client);
-    await screen.findByText("No files yet.");
-    await chooseAndWait("notes.txt", "text");
-    fireEvent.click(uploadButton());
+    await screen.findByText("No files yet");
+    chooseText("notes.txt", "text");
     expect(
-      await screen.findByText("The service confirmed the upload of notes.txt."),
+      await screen.findByText("Added notes.txt."),
     ).toBeTruthy();
     expect(requests(client, "PUT")).toHaveLength(1);
-    expect(screen.getByText("Indexing")).toBeTruthy();
+    expect(screen.getByText("Reading…")).toBeTruthy();
   });
 
   it("offers an explicit retry with the same fileID when the unknown upload is not listed", async () => {
@@ -127,14 +125,13 @@ describe("Knowledge Base uploads", () => {
       return undefined;
     });
     renderScreen(client);
-    await screen.findByText("No files yet.");
-    await chooseAndWait("notes.txt", "text");
-    fireEvent.click(uploadButton());
+    await screen.findByText("No files yet");
+    chooseText("notes.txt", "text");
     expect(await screen.findByText(uploadNotStored)).toBeTruthy();
     await tick(pollMs * 2);
     expect(requests(client, "PUT")).toHaveLength(1);
-    fireEvent.click(uploadButton("Upload again"));
-    await screen.findByText("Uploaded notes.txt. The service is indexing it.");
+    fireEvent.click(screen.getByRole("button", { name: "Send notes.txt again" }));
+    await screen.findByText("Added notes.txt.");
     const [first, second] = requests(client, "PUT");
     expect(second?.path).toBe(first?.path);
   });
@@ -147,13 +144,10 @@ describe("Knowledge Base uploads", () => {
       return undefined;
     });
     renderScreen(client);
-    await screen.findByText("No files yet.");
-    await chooseAndWait("first.txt", "one");
-    fireEvent.click(uploadButton());
+    await screen.findByText("No files yet");
+    chooseText("first.txt", "one");
     await screen.findByText(uploadNotStored);
-    choose("second.txt", "two");
-    await waitFor(() => expect(uploadButton().disabled).toBe(false));
-    fireEvent.click(uploadButton());
+    chooseText("second.txt", "two");
     await waitFor(() => expect(requests(client, "PUT")).toHaveLength(2));
     const [first, second] = requests(client, "PUT");
     expect(second?.path).not.toBe(first?.path);
@@ -179,19 +173,17 @@ describe("Knowledge Base uploads", () => {
       return undefined;
     });
     renderScreen(client);
-    await screen.findByText("No files yet.");
-    await chooseAndWait("notes.txt", "text");
-    fireEvent.click(uploadButton());
+    await screen.findByText("No files yet");
+    chooseText("notes.txt", "text");
     expect(await screen.findByText(uploadUnresolved)).toBeTruthy();
     expect(
       (screen.getByLabelText("Files to upload") as HTMLInputElement).disabled,
     ).toBe(true);
-    expect(uploadButton().disabled).toBe(true);
     expect(screen.getByText("The list could not be refreshed.")).toBeTruthy();
     listFails = false;
-    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check notes.txt again" }));
     expect(
-      await screen.findByText("The service confirmed the upload of notes.txt."),
+      await screen.findByText("Added notes.txt."),
     ).toBeTruthy();
     expect(requests(client, "PUT")).toHaveLength(1);
   });
@@ -199,7 +191,7 @@ describe("Knowledge Base uploads", () => {
   it("says when the browser cannot read the file, and sends nothing", async () => {
     const client = knowledgeService([]);
     renderScreen(client);
-    await screen.findByText("No files yet.");
+    await screen.findByText("No files yet");
     const file = new File(["text"], "locked.txt");
     Object.defineProperty(file, "arrayBuffer", {
       value: () =>
@@ -209,27 +201,25 @@ describe("Knowledge Base uploads", () => {
       target: { files: [file] },
     });
     expect(await screen.findByText(unreadableFile)).toBeTruthy();
-    expect(uploadButton().disabled).toBe(true);
     expect(requests(client, "PUT")).toEqual([]);
   });
 
-  it("uploads only the latest selection when an earlier one is slower to read", async () => {
+  it("takes no other file while it reads and sends the chosen one", async () => {
     const client = knowledgeService([]);
     renderScreen(client);
-    await screen.findByText("No files yet.");
+    await screen.findByText("No files yet");
     const slow = deferred<ArrayBuffer>();
     const first = new File(["first"], "first.txt");
     Object.defineProperty(first, "arrayBuffer", { value: () => slow.promise });
-    fireEvent.change(screen.getByLabelText("Files to upload"), {
-      target: { files: [first] },
-    });
-    await chooseAndWait("second.txt", "second");
+    choose(first);
+    const input = screen.getByLabelText("Files to upload") as HTMLInputElement;
+    expect(input.disabled).toBe(true);
+    chooseText("second.txt", "second");
     slow.resolve(new TextEncoder().encode("first").buffer);
-    await tick(10);
-    fireEvent.click(uploadButton());
-    await screen.findByText("Uploaded second.txt. The service is indexing it.");
+    await screen.findByText("Added first.txt.");
+    expect(input.disabled).toBe(false);
     expect(requests(client, "PUT").map((request) => request.body)).toEqual([
-      { name: "second.txt", mediaType: "text/plain", content: "second" },
+      { name: "first.txt", mediaType: "text/plain", content: "first" },
     ]);
   });
 
@@ -255,15 +245,14 @@ describe("Knowledge Base uploads", () => {
       return undefined;
     });
     renderScreen(client);
-    await screen.findByText("No files yet.");
-    await chooseAndWait("notes.txt", "text");
-    fireEvent.click(uploadButton());
+    await screen.findByText("No files yet");
+    chooseText("notes.txt", "text");
     await waitFor(() => expect(requests(client, "GET")).toHaveLength(2));
-    fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => within(filesTable()).getByText("notes.txt"));
     stale.resolve(json(200, { revision: 0, files: [] }));
     expect(
-      await screen.findByText("The service confirmed the upload of notes.txt."),
+      await screen.findByText("Added notes.txt."),
     ).toBeTruthy();
     expect(screen.queryByText(uploadNotStored)).toBeNull();
     expect(requests(client, "PUT")).toHaveLength(1);
@@ -284,19 +273,18 @@ describe("Knowledge Base uploads", () => {
       return undefined;
     });
     renderScreen(client);
-    await screen.findByText("No files yet.");
-    await chooseAndWait("notes.txt", "text");
-    fireEvent.click(uploadButton());
-    expect(await screen.findByText("Indexing")).toBeTruthy();
+    await screen.findByText("No files yet");
+    chooseText("notes.txt", "text");
+    expect(await screen.findByText("Reading…")).toBeTruthy();
     expect(within(filesTable()).getByText("notes.txt")).toBeTruthy();
     files[0] = { ...(files[0] as KnowledgeFile), state: "indexed" };
     await tick(pollMs);
-    expect(await screen.findByText("Indexed")).toBeTruthy();
+    expect(await screen.findByText("Ready")).toBeTruthy();
   });
   it("uploads several chosen files one after another, and skips the ones refused locally", async () => {
     const client = knowledgeService([]);
     renderScreen(client);
-    await screen.findByText("No files yet.");
+    await screen.findByText("No files yet");
     fireEvent.change(screen.getByLabelText("Files to upload"), {
       target: {
         files: [
@@ -306,13 +294,8 @@ describe("Knowledge Base uploads", () => {
         ],
       },
     });
-    expect(await screen.findByText("3 files chosen")).toBeTruthy();
-    expect(screen.getByText(unsupportedFormat)).toBeTruthy();
-    fireEvent.click(uploadButton());
-    await screen.findByText("Uploaded two.md. The service is indexing it.");
-    expect(
-      screen.getByText("Uploaded one.txt. The service is indexing it."),
-    ).toBeTruthy();
+    expect(await screen.findByText(unsupportedFormat)).toBeTruthy();
+    await screen.findByText("Added 2 files.");
     expect(requests(client, "PUT").map((request) => request.body)).toEqual([
       { name: "one.txt", mediaType: "text/plain", content: "one" },
       { name: "two.md", mediaType: "text/markdown", content: "# two" },
@@ -343,7 +326,7 @@ describe("Knowledge Base uploads", () => {
       return answer?.();
     });
     renderScreen(client);
-    await screen.findByText("No files yet.");
+    await screen.findByText("No files yet");
     fireEvent.change(screen.getByLabelText("Files to upload"), {
       target: {
         files: ["full.txt", "kept.txt", "lost.txt", "fine.txt"].map(
@@ -351,20 +334,15 @@ describe("Knowledge Base uploads", () => {
         ),
       },
     });
-    await waitFor(() => expect(uploadButton().disabled).toBe(false));
-    fireEvent.click(uploadButton());
     expect(await screen.findByText(uploadNotStored)).toBeTruthy();
     expect(screen.getByText(knowledgeBaseFull)).toBeTruthy();
-    expect(
-      screen.getByText("The service confirmed the upload of kept.txt."),
-    ).toBeTruthy();
-    expect(
-      screen.getByText("Uploaded fine.txt. The service is indexing it."),
-    ).toBeTruthy();
+    expect(await screen.findByText("Added 2 files.")).toBeTruthy();
+    expect(within(filesTable()).getByText("kept.txt")).toBeTruthy();
+    expect(within(filesTable()).getByText("fine.txt")).toBeTruthy();
     const sent = requests(client, "PUT");
     expect(sent).toHaveLength(4);
-    fireEvent.click(uploadButton("Upload again"));
-    await screen.findByText("Uploaded lost.txt. The service is indexing it.");
+    fireEvent.click(screen.getByRole("button", { name: "Send lost.txt again" }));
+    await screen.findByText("Added lost.txt.");
     const again = requests(client, "PUT");
     expect(again).toHaveLength(5);
     expect(again[4]?.path).toBe(sent[2]?.path);

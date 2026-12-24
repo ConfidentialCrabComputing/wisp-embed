@@ -14,13 +14,13 @@
   padding: 18px 20px;
 }
 .setting-row-head h2 {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   margin: 0;
 }
 .setting-row-head p {
-  color: #6b6965;
-  font-size: 13px;
+  color: var(--ink-soft);
+  font-size: 14px;
   margin: 4px 0 0;
 }
 .setting-row-value {
@@ -33,8 +33,7 @@
   justify-content: flex-end;
 }
 .setting-row-action .quiet {
-  font-size: 13px;
-  height: 32px;
+  height: 36px;
   padding: 0 12px;
   width: 100%;
 }

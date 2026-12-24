@@ -49,6 +49,9 @@ export function service(
     if (request.path === "/v1/assistants") {
       return json(200, { assistants: stored });
     }
+    if (request.path === "/v1/back-office-keys") {
+      return json(200, { backOfficeKeys: [] });
+    }
     const assistantID = request.path.split("/")[3] ?? "";
     if (request.method === "PUT") {
       return json(202, knowledgeFile({ state: "indexing" }));

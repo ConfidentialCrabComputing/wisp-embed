@@ -148,7 +148,7 @@ describe("the Copilot's Client Tools", () => {
       },
     });
     expect(navigate).toHaveBeenCalledWith({
-      view: "knowledgeBase",
+      view: "instructions",
       assistantID: "a1",
     });
   });

@@ -28,6 +28,8 @@ const messages: Record<string, string> = {
   tooManyPasskeys: "This Organization has 10 passkeys. Remove one first.",
   passkeyInUse: "This passkey is already registered.",
   passkeyNotFound: "This passkey is not registered anymore.",
+  tooManyBackOfficeKeys:
+    "This Organization has 20 connected back offices, the most it can have. Revoke one in API keys first.",
   passkeysDisabled: "This service does not accept passkeys.",
   attestationFailed:
     "The service could not prove it runs the expected code. Nothing was sent.",

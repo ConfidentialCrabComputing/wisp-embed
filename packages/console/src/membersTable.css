@@ -55,7 +55,7 @@
 }
 .member-id code {
   font-family: "Roboto Mono", ui-monospace, monospace;
-  font-size: 12px;
+  font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -63,7 +63,7 @@
 .member-id-state {
   color: #2f7a43;
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 .member-user {
@@ -118,7 +118,7 @@
 .access-pill {
   border-radius: 9999px;
   display: inline-block;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   padding: 3px 10px;
   white-space: nowrap;
@@ -190,7 +190,7 @@
   color: #b5b3ae;
 }
 .popup-menu .popup-menu-danger {
-  color: #d6332f;
+  color: var(--red);
 }
 .popup-menu-divider {
   background: #edece8;

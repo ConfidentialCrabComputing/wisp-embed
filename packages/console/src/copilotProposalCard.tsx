@@ -99,7 +99,7 @@ export function useProposalDecision({
       refresh();
     }
     if (result.state === "applied" && assistantID) {
-      navigate({ view: "knowledgeBase", assistantID });
+      navigate({ view: "instructions", assistantID });
     }
     await sendContextualUpdate(decisionUpdate(result, assistantID)).catch(() =>
       update({ ...result, copilotNotTold: true }),

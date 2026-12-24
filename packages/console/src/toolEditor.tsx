@@ -64,7 +64,7 @@ export function ToolEditor({
             }
           />
         </Field>
-        <button type="button" className="quiet" onClick={onRemove}>
+        <button type="button" className="danger-text" onClick={onRemove}>
           Remove tool
         </button>
       </div>

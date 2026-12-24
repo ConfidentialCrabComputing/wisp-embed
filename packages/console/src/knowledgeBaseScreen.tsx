@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { ConfirmModal } from "./confirmModal.js";
+import type { Notice } from "./editorDock.js";
+import { formatCount } from "./formatting.js";
+import { sizeLabel } from "./knowledgeUpload.js";
 import { useOnRefresh } from "./refresh.js";
 import { KnowledgeFileTable } from "./knowledgeFileTable.js";
 import { KnowledgeUploadForm } from "./knowledgeUploadForm.js";
@@ -18,6 +22,18 @@ const finalStatuses = new Set([401, 403, 404]);
 export interface KnowledgeBaseScreenProps {
   api: ManagementAPI;
   assistantID: string;
+  onNotice: (notice: Notice | undefined) => void;
+}
+
+function listSummary(files: KnowledgeFile[]): string {
+  if (files.length === 0) {
+    return "Room for 1,000 files and 50 MB";
+  }
+  const size = sizeLabel(files.reduce((sum, file) => sum + file.bytes, 0));
+  if (files.length === 1) {
+    return `1 file, ${size} of 50 MB`;
+  }
+  return `${formatCount(files.length)} files, ${size} of 50 MB`;
 }
 
 function deletionFailure(outcome: Outcome<void>): string {
@@ -30,14 +46,14 @@ function deletionFailure(outcome: Outcome<void>): string {
 function afterUncertainDeletion(
   file: KnowledgeFile,
   listed: Outcome<KnowledgeBase>,
-): string {
+): Notice {
   if (listed.kind !== "ok") {
-    return `We could not confirm whether ${file.name} was deleted, and the list could not be reloaded. Select Reload list to check.`;
+    return { tone: "bad", text: `We could not confirm whether ${file.name} was deleted, and the list could not be reloaded. Select Refresh to check.` };
   }
   if (listed.value.files.some((entry) => entry.fileID === file.fileID)) {
-    return `We could not confirm the deletion of ${file.name}. The file is still in the list: delete it again if you want to remove it.`;
+    return { tone: "bad", text: `We could not confirm the deletion of ${file.name}. The file is still in the list: delete it again if you want to remove it.` };
   }
-  return `Deleted ${file.name}.`;
+  return { tone: "good", text: `Deleted ${file.name}.` };
 }
 
 /**
@@ -49,12 +65,12 @@ function afterUncertainDeletion(
 export function KnowledgeBaseScreen({
   api,
   assistantID,
+  onNotice,
 }: KnowledgeBaseScreenProps) {
   const [files, setFiles] = useState<KnowledgeFile[]>();
   const [listFailed, setListFailed] = useState(false);
-  const [message, setMessage] = useState<string>();
   const [listRefusal, setListRefusal] = useState<string>();
-  const [confirming, setConfirming] = useState<string>();
+  const [asking, setAsking] = useState<KnowledgeFile>();
   const [deleting, setDeleting] = useState<string>();
   const live = useRef<KnowledgeTarget>(undefined);
   const latest = useRef<KnowledgeFile[]>(undefined);
@@ -115,7 +131,7 @@ export function KnowledgeBaseScreen({
     const file = unresolved.current;
     if (file) {
       unresolved.current = undefined;
-      setMessage(afterUncertainDeletion(file, listed));
+      onNotice(afterUncertainDeletion(file, listed));
     }
   }
 
@@ -132,10 +148,9 @@ export function KnowledgeBaseScreen({
     if (!target || deleting) {
       return;
     }
-    setConfirming(undefined);
     unresolved.current = undefined;
     setDeleting(file.fileID);
-    setMessage(undefined);
+    onNotice(undefined);
     const outcome = await target.api.deleteFile(
       target.assistantID,
       file.fileID,
@@ -148,7 +163,7 @@ export function KnowledgeBaseScreen({
       (outcome.kind === "refused" && outcome.error === "knowledgeFileNotFound");
     if (!gone && outcome.kind !== "unknown") {
       setDeleting(undefined);
-      setMessage(deletionFailure(outcome));
+      onNotice({ tone: "bad", text: deletionFailure(outcome) });
       return;
     }
     const listed = await readLatest(target);
@@ -157,10 +172,10 @@ export function KnowledgeBaseScreen({
     }
     setDeleting(undefined);
     if (gone) {
-      setMessage(`Deleted ${file.name}.`);
+      onNotice({ tone: "good", text: `Deleted ${file.name}.` });
       return;
     }
-    setMessage(afterUncertainDeletion(file, listed));
+    onNotice(afterUncertainDeletion(file, listed));
     if (listed.kind !== "ok") {
       unresolved.current = file;
     }
@@ -175,56 +190,43 @@ export function KnowledgeBaseScreen({
     }
   }
 
-  let list = <p className="helper-text loading">Loading files…</p>;
+  let list = <div className="placeholder" role="status" aria-label="Loading files" />;
+  let summary = "";
   if (files) {
-    list = (
-      <KnowledgeFileTable
-        files={files}
-        confirming={confirming}
-        deleting={deleting}
-        onAsk={setConfirming}
-        onDelete={(file) => void remove(file)}
-      />
-    );
+    list = <KnowledgeFileTable files={files} deleting={deleting} onDelete={setAsking} />;
+    summary = listSummary(files);
   } else if (listFailed) {
-    list = <p className="helper-text">The files could not be loaded.</p>;
+    list = <p className="empty-state">The files could not be loaded.</p>;
   }
   return (
-    <section className="knowledge-section" aria-label="Knowledge Base">
-      <div className="section-heading">
-        <h3>Knowledge Base</h3>
-        <button
-          type="button"
-          className="quiet"
-          onClick={() => void readAgain()}
-        >
-          Reload list
-        </button>
+    <section className="assistant-tab" aria-label="Knowledge Base">
+      <div className="page-intro">
+        <h2>What it knows</h2>
+        <p>It looks for its answers in these files. This Console never shows what is inside them.</p>
       </div>
-      <p className="helper-text">
-        Upload text, Markdown or HTML files of at most 5 MB each. The Console
-        never shows the content of a file.
-      </p>
-      {message && (
-        <p className="message" role="status">
-          {message}
+      <KnowledgeUploadForm target={() => live.current} read={readLatest} onUploaded={uploaded} onNotice={onNotice} />
+      <div className="list-block">
+        <p className="list-status">
+          {!listRefusal && !(listFailed && files) && summary}
+          {listRefusal && (
+            <span className="list-problem" role="alert">
+              {listRefusal}
+            </span>
+          )}
+          {listFailed && files && !listRefusal && <span className="list-problem">The list could not be refreshed.</span>}
         </p>
+        {list}
+      </div>
+      {asking && (
+        <ConfirmModal
+          title={`Delete ${asking.name}?`}
+          text="The Assistant stops using it at once. You can add it again later."
+          actionLabel="Delete"
+          failure="It was not deleted."
+          onConfirm={async () => void remove(asking)}
+          onClose={() => setAsking(undefined)}
+        />
       )}
-      {listRefusal && (
-        <p className="error" role="alert">
-          {listRefusal}
-        </p>
-      )}
-      <KnowledgeUploadForm
-        target={() => live.current}
-        read={readLatest}
-        onUploaded={uploaded}
-        onMessage={setMessage}
-      />
-      {listFailed && files && (
-        <p className="helper-text">The list could not be refreshed.</p>
-      )}
-      {list}
     </section>
   );
 }

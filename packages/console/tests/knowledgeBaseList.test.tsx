@@ -4,13 +4,12 @@ import { pollMs } from "../src/knowledgeBaseScreen.js";
 import type { KnowledgeFile } from "../src/managementAPI.js";
 import { deferred, json, knowledgeFile } from "./fixtures.js";
 import {
-  chooseAndWait,
+  chooseText,
   contentMarker,
   knowledgeService,
   renderScreen,
   requests,
   tick,
-  uploadButton,
   useKnowledgeTimers,
 } from "./knowledgeHarness.js";
 
@@ -33,16 +32,16 @@ describe("the Knowledge Base list", () => {
       name: "Knowledge Base files",
     });
     expect(within(table).getByText("guide.md")).toBeTruthy();
-    expect(within(table).getByText("2.0 KB")).toBeTruthy();
-    expect(within(table).getByText("Indexed")).toBeTruthy();
-    expect(within(table).getByText("Indexing failed")).toBeTruthy();
+    expect(table.textContent).toContain("2.0 KB");
+    expect(within(table).getByText("Ready")).toBeTruthy();
+    expect(within(table).getByText("Could not be read")).toBeTruthy();
     expect(table.querySelectorAll("time")).toHaveLength(2);
     expect(
       screen.getByRole("button", { name: "Delete broken.html" }),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
     expect(
-      screen.getByRole("heading", { name: "Knowledge Base" }),
+      screen.getByRole("region", { name: "Knowledge Base" }),
     ).toBeTruthy();
     expect(document.body.textContent).not.toContain(contentMarker);
   });
@@ -59,39 +58,26 @@ describe("the Knowledge Base list", () => {
     const table = await screen.findByRole("table", {
       name: "Knowledge Base files",
     });
-    expect(
-      within(table)
-        .getAllByRole("columnheader")
-        .map((header) => header.textContent),
-    ).toEqual(["Name", "Size", "Uploaded", "State", "Passages", "Actions"]);
-    expect(
-      [...table.querySelectorAll(".passage-count")].map(
-        (cell) => cell.textContent,
-      ),
-    ).toEqual(["Passages 1,250", "Passages 0", "Passages —", "Passages —"]);
-    const empty = within(table).getByText("scan.html").closest("tr");
-    const state = empty?.querySelector(".state-empty");
-    expect(state?.firstChild?.textContent).toBe("No usable text");
-    expect(state?.textContent).toBe(
-      "No usable text The Assistant cannot use this file.",
-    );
-    expect(state?.querySelector("small")?.textContent).toBe(
-      "The Assistant cannot use this file.",
-    );
-    expect(within(table).getAllByText("Indexed")).toHaveLength(1);
-    expect(within(table).getByText("Indexing")).toBeTruthy();
-    expect(within(table).getByText("Indexing failed")).toBeTruthy();
+    expect(within(table).getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["File", "State", "Actions"]);
+    const rowOf = (name: string) => within(table).getByText(name).closest("tr")?.textContent;
+    expect(rowOf("guide.md")).toContain("1,250 passages");
+    expect(rowOf("scan.html")).toContain("No text found");
+    expect(rowOf("scan.html")).toContain("The Assistant cannot use this file.");
+    expect(rowOf("new.md")).not.toContain("passage");
+    expect(rowOf("broken.html")).not.toContain("passage");
+    expect(within(table).getAllByText("Ready")).toHaveLength(1);
+    expect(within(table).getByText("Reading…")).toBeTruthy();
+    expect(within(table).getByText("Could not be read")).toBeTruthy();
   });
 
   it("uploads one file with a fresh fileID, then polls every 2 seconds until it is indexed", async () => {
     const files: KnowledgeFile[] = [];
     const client = knowledgeService(files);
     renderScreen(client);
-    expect(await screen.findByText("No files yet.")).toBeTruthy();
-    await chooseAndWait("notes.md", `# Notes\n${contentMarker}`);
-    fireEvent.click(uploadButton());
+    expect(await screen.findByText("No files yet")).toBeTruthy();
+    chooseText("notes.md", `# Notes\n${contentMarker}`);
     expect(
-      await screen.findByText("Uploaded notes.md. The service is indexing it."),
+      await screen.findByText("Added notes.md."),
     ).toBeTruthy();
     const [put] = requests(client, "PUT");
     expect(put?.path).toMatch(
@@ -102,18 +88,17 @@ describe("the Knowledge Base list", () => {
       mediaType: "text/markdown",
       content: `# Notes\n${contentMarker}`,
     });
-    expect(await screen.findByText("Indexing")).toBeTruthy();
+    expect(await screen.findByText("Reading…")).toBeTruthy();
     expect(document.body.textContent).not.toContain(contentMarker);
     const reads = requests(client, "GET").length;
     await tick(pollMs - 500);
     expect(requests(client, "GET")).toHaveLength(reads);
     files[0] = { ...(files[0] as KnowledgeFile), state: "indexed" };
     await tick(500);
-    expect(await screen.findByText("Indexed")).toBeTruthy();
+    expect(await screen.findByText("Ready")).toBeTruthy();
     expect(requests(client, "GET")).toHaveLength(reads + 1);
     await tick(pollMs * 3);
     expect(requests(client, "GET")).toHaveLength(reads + 1);
-    expect(uploadButton().disabled).toBe(true);
   });
 
   it("never lets an older read overwrite a newer one", async () => {
@@ -129,14 +114,14 @@ describe("the Knowledge Base list", () => {
       return undefined;
     });
     renderScreen(client);
-    fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
-    expect(await screen.findByText("Indexed")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("Ready")).toBeTruthy();
     first.resolve(
       json(200, { revision: 0, files: [knowledgeFile({ state: "indexing" })] }),
     );
     await tick(pollMs * 2);
-    expect(screen.getByText("Indexed")).toBeTruthy();
-    expect(screen.queryByText("Indexing")).toBeNull();
+    expect(screen.getByText("Ready")).toBeTruthy();
+    expect(screen.queryByText("Reading…")).toBeNull();
     expect(requests(client, "GET")).toHaveLength(2);
   });
 
@@ -151,7 +136,7 @@ describe("the Knowledge Base list", () => {
       return undefined;
     });
     renderScreen(client);
-    expect(await screen.findByText("Indexing")).toBeTruthy();
+    expect(await screen.findByText("Reading…")).toBeTruthy();
     fail = true;
     await tick(pollMs);
     expect(
@@ -160,7 +145,7 @@ describe("the Knowledge Base list", () => {
     expect(screen.getByText("guide.md")).toBeTruthy();
     files[0] = knowledgeFile({ state: "indexed" });
     await tick(pollMs);
-    expect(await screen.findByText("Indexed")).toBeTruthy();
+    expect(await screen.findByText("Ready")).toBeTruthy();
     expect(screen.queryByText("The list could not be refreshed.")).toBeNull();
     expect(requests(client, "GET")).toHaveLength(3);
   });
@@ -175,7 +160,7 @@ describe("the Knowledge Base list", () => {
       return undefined;
     });
     renderScreen(client);
-    expect(await screen.findByText("Indexing")).toBeTruthy();
+    expect(await screen.findByText("Reading…")).toBeTruthy();
     refuse = true;
     await tick(pollMs);
     expect(
@@ -201,7 +186,7 @@ describe("the Knowledge Base list", () => {
       return undefined;
     });
     renderScreen(client);
-    expect(await screen.findByText("Indexing")).toBeTruthy();
+    expect(await screen.findByText("Reading…")).toBeTruthy();
     await tick(pollMs);
     expect(
       await screen.findByText(
@@ -214,7 +199,7 @@ describe("the Knowledge Base list", () => {
     ).toBeTruthy();
     files[0] = knowledgeFile({ state: "indexed" });
     await tick(pollMs);
-    expect(await screen.findByText("Indexed")).toBeTruthy();
+    expect(await screen.findByText("Ready")).toBeTruthy();
     expect(requests(client, "GET")).toHaveLength(4);
   });
 
@@ -240,9 +225,8 @@ describe("the Knowledge Base list", () => {
       return undefined;
     });
     const view = renderScreen(client);
-    await screen.findByText("Indexing");
-    await chooseAndWait("notes.txt", "text");
-    fireEvent.click(uploadButton());
+    await screen.findByText("Reading…");
+    chooseText("notes.txt", "text");
     await waitFor(() => expect(requests(client, "PUT")).toHaveLength(1));
     view.unmount();
     pending.resolve(
@@ -263,21 +247,20 @@ describe("the Knowledge Base list", () => {
       return undefined;
     });
     renderScreen(client);
-    await screen.findByText("No files yet.");
-    await chooseAndWait("notes.txt", "text");
+    await screen.findByText("No files yet");
     refuse = true;
-    fireEvent.click(uploadButton());
+    chooseText("notes.txt", "text");
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toBe(
       "Sign-in verification is unavailable right now. Try again shortly.",
     );
     expect(
-      screen.getByText("Uploaded notes.txt. The service is indexing it."),
+      screen.getByText("Added notes.txt."),
     ).toBeTruthy();
     await tick(pollMs);
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(
-      screen.getByText("Uploaded notes.txt. The service is indexing it."),
+      screen.getByText("Added notes.txt."),
     ).toBeTruthy();
   });
 });

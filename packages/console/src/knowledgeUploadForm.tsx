@@ -1,19 +1,8 @@
 import { useRef, useState } from "react";
-import {
-  acceptedFiles,
-  prepareUpload,
-  uploadNotStored,
-  uploadedMessage,
-  uploadRefusal,
-  uploadUnresolved,
-} from "./knowledgeUpload.js";
-import type {
-  KnowledgeBase,
-  KnowledgeFile,
-  KnowledgeUpload,
-  ManagementAPI,
-  Outcome,
-} from "./managementAPI.js";
+import type { DragEvent } from "react";
+import type { Notice } from "./editorDock.js";
+import { acceptedFiles, prepareUpload, uploadNotStored, uploadRefusal, uploadUnresolved } from "./knowledgeUpload.js";
+import type { KnowledgeBase, KnowledgeFile, KnowledgeUpload, ManagementAPI, Outcome } from "./managementAPI.js";
 
 export type ListRead = Outcome<KnowledgeBase> | { kind: "superseded" };
 
@@ -22,8 +11,7 @@ export interface KnowledgeTarget {
   assistantID: string;
 }
 
-type Phase =
-  "ready" | "busy" | "unknown" | "retry" | "unresolved" | "done" | "refused";
+type Phase = "waiting" | "busy" | "unknown" | "retry" | "unresolved" | "refused";
 
 interface Item {
   name: string;
@@ -37,32 +25,33 @@ export interface KnowledgeUploadFormProps {
   target: () => KnowledgeTarget | undefined;
   read: (target: KnowledgeTarget) => Promise<ListRead>;
   onUploaded: (target: KnowledgeTarget, file: KnowledgeFile) => void;
-  onMessage: (message: string | undefined) => void;
+  onNotice: (notice: Notice | undefined) => void;
 }
 
-const statusOf: Partial<Record<Phase, string>> = {
-  ready: "Ready to upload",
-  busy: "Uploading…",
+const phaseLabels: Record<Phase, string> = {
+  waiting: "Waiting",
+  busy: "Sending…",
   unknown: "Checking…",
-  retry: uploadNotStored,
-  unresolved: uploadUnresolved,
+  retry: "Not added",
+  unresolved: "Not confirmed",
+  refused: "Not added",
 };
 
+const phaseTexts: Partial<Record<Phase, string>> = { retry: uploadNotStored, unresolved: uploadUnresolved };
+
 /**
- * Sends the selected files one after another, each with a fileID chosen when
- * it is selected. An unknown outcome never sends again by itself: after the
- * batch the list is read once, and the Member retries the files it lacks with
- * the same fileIDs, or checks the list again.
+ * Sends the chosen files one after another, each with a fileID made when it
+ * is chosen. An unknown outcome never sends again by itself: after the batch
+ * the list is read once, and the Member sends a file that it lacks again with
+ * the same fileID, or checks the list again. A file that is stored leaves
+ * this list, because the list of files shows it.
  */
-export function KnowledgeUploadForm({
-  target,
-  read,
-  onUploaded,
-  onMessage,
-}: KnowledgeUploadFormProps) {
+export function KnowledgeUploadForm({ target, read, onUploaded, onNotice }: KnowledgeUploadFormProps) {
   const [items, setItems] = useState<Item[]>([]);
+  const [isWorking, setIsWorking] = useState(false);
+  const [isOver, setIsOver] = useState(false);
   const busy = useRef(false);
-  const selections = useRef(0);
+  const isLocked = isWorking || items.some((item) => item.phase === "unresolved");
 
   function patch(fileID: string, change: Partial<Item>): void {
     setItems((current) =>
@@ -75,167 +64,177 @@ export function KnowledgeUploadForm({
     );
   }
 
-  async function choose(files: File[]): Promise<void> {
-    const chosenFor = target();
-    if (files.length === 0 || !chosenFor) {
-      return;
-    }
-    selections.current += 1;
-    const selection = selections.current;
-    setItems([]);
-    onMessage(undefined);
-    const prepared = await Promise.all(files.map(prepareUpload));
-    if (target() !== chosenFor || selections.current !== selection) {
-      return;
-    }
-    setItems(
-      prepared.map((result, index): Item => {
-        const name = files[index]?.name ?? "";
-        const fileID = crypto.randomUUID();
-        if (result.kind === "refused") {
-          return { name, fileID, phase: "refused", message: result.message };
-        }
-        return { name, fileID, upload: result.upload, phase: "ready" };
-      }),
-    );
+  function drop(fileID: string): void {
+    setItems((current) => current.filter((item) => item.fileID !== fileID));
   }
 
-  async function reconcile(
-    sentTo: KnowledgeTarget,
-    unknown: Item[],
-  ): Promise<void> {
+  async function reconcile(sentTo: KnowledgeTarget, unknown: Item[]): Promise<string[]> {
     for (const item of unknown) {
       patch(item.fileID, { phase: "unknown" });
     }
     const listed = await read(sentTo);
     if (listed.kind === "superseded" || target() !== sentTo) {
-      return;
+      return [];
     }
+    const added: string[] = [];
     for (const item of unknown) {
       if (listed.kind !== "ok") {
         patch(item.fileID, { phase: "unresolved" });
-      } else if (listed.value.files.some((f) => f.fileID === item.fileID)) {
-        patch(item.fileID, {
-          phase: "done",
-          message: `The service confirmed the upload of ${item.name}.`,
-        });
+      } else if (listed.value.files.some((file) => file.fileID === item.fileID)) {
+        drop(item.fileID);
+        added.push(item.name);
       } else {
         patch(item.fileID, { phase: "retry" });
       }
     }
+    return added;
   }
 
-  async function send(sentTo: KnowledgeTarget, chosen: Item[]): Promise<void> {
+  async function send(sentTo: KnowledgeTarget, chosen: Item[]): Promise<string[]> {
     const unknown: Item[] = [];
+    const added: string[] = [];
     for (const item of chosen) {
       if (!item.upload) {
         continue;
       }
       patch(item.fileID, { phase: "busy" });
-      const outcome = await sentTo.api.uploadFile(
-        sentTo.assistantID,
-        item.fileID,
-        item.upload,
-      );
+      const outcome = await sentTo.api.uploadFile(sentTo.assistantID, item.fileID, item.upload);
       if (target() !== sentTo) {
-        return;
+        return [];
       }
       if (outcome.kind === "unknown") {
         unknown.push(item);
         patch(item.fileID, { phase: "unknown" });
       } else if (outcome.kind === "ok") {
-        patch(item.fileID, {
-          phase: "done",
-          message: uploadedMessage(outcome.value),
-        });
+        drop(item.fileID);
+        added.push(item.name);
         onUploaded(sentTo, outcome.value);
       } else {
-        patch(item.fileID, {
-          phase: "refused",
-          message: uploadRefusal(outcome),
-        });
+        patch(item.fileID, { phase: "refused", message: uploadRefusal(outcome) });
       }
     }
     if (unknown.length > 0) {
-      await reconcile(sentTo, unknown);
+      added.push(...(await reconcile(sentTo, unknown)));
     }
+    return added;
   }
 
-  async function run(
-    phases: Phase[],
-    work: (sentTo: KnowledgeTarget, chosen: Item[]) => Promise<void>,
-  ): Promise<void> {
+  async function run(work: (sentTo: KnowledgeTarget) => Promise<string[]>): Promise<void> {
     const sentTo = target();
-    const chosen = items.filter((item) => phases.includes(item.phase));
-    if (!sentTo || chosen.length === 0 || busy.current) {
+    if (!sentTo || busy.current) {
       return;
     }
     busy.current = true;
-    onMessage(undefined);
-    await work(sentTo, chosen);
+    setIsWorking(true);
+    onNotice(undefined);
+    const added = await work(sentTo);
     busy.current = false;
+    if (target() !== sentTo) {
+      return;
+    }
+    setIsWorking(false);
+    if (added.length === 1) {
+      onNotice({ tone: "good", text: `Added ${added[0]}.` });
+    }
+    if (added.length > 1) {
+      onNotice({ tone: "good", text: `Added ${added.length} files.` });
+    }
   }
 
-  const has = (phase: Phase) => items.some((item) => item.phase === phase);
-  const working = has("busy") || has("unknown");
-  const locked = working || has("unresolved");
-  let label = "Upload";
-  if (working) {
-    label = "Uploading…";
-  } else if (has("retry") && !has("ready")) {
-    label = "Upload again";
+  async function add(files: File[]): Promise<void> {
+    if (files.length === 0 || isLocked) {
+      return;
+    }
+    await run(async (sentTo) => {
+      const waiting = files.map((file): Item => ({ name: file.name, fileID: crypto.randomUUID(), phase: "waiting" }));
+      setItems(waiting);
+      const prepared = await Promise.all(files.map(prepareUpload));
+      if (target() !== sentTo) {
+        return [];
+      }
+      const chosen = waiting.map((item, index): Item => {
+        const result = prepared[index];
+        if (result?.kind === "ready") {
+          return { ...item, upload: result.upload };
+        }
+        return { ...item, phase: "refused", message: result?.message };
+      });
+      setItems(chosen);
+      return send(sentTo, chosen);
+    });
   }
-  let chosenName = "No file chosen";
-  if (items.length === 1) {
-    chosenName = items[0]?.name ?? "";
-  } else if (items.length > 1) {
-    chosenName = `${items.length} files chosen`;
+
+  function over(event: DragEvent): void {
+    event.preventDefault();
+    if (isLocked) {
+      event.dataTransfer.dropEffect = "none";
+      return;
+    }
+    setIsOver(true);
+  }
+
+  let label = "Choose files";
+  if (isWorking) {
+    label = "Adding…";
   }
   return (
-    <div className="upload-card">
-      <span className="upload-label">Files to upload</span>
-      <div>
-        <label className="file-input">
-          <input
-            type="file"
-            multiple
-            aria-label="Files to upload"
-            accept={acceptedFiles}
-            disabled={locked}
-            onChange={(event) => {
-              const files = [...(event.target.files ?? [])];
-              // Cleared so that choosing the same file again is a change.
-              event.target.value = "";
-              void choose(files);
-            }}
-          />
-          <span className="outline-button">Choose files</span>
-          <span>{chosenName}</span>
-        </label>
-        <button
-          type="button"
-          className="cta-button"
-          disabled={locked || (!has("ready") && !has("retry"))}
-          onClick={() => void run(["ready", "retry"], send)}
-        >
-          {label}
-        </button>
-        {has("unresolved") && !working && (
-          <button
-            type="button"
-            className="quiet"
-            onClick={() => void run(["unresolved"], reconcile)}
-          >
-            Check again
-          </button>
-        )}
-      </div>
+    <div className="upload">
+      <label
+        className="drop-zone"
+        data-over={isOver || undefined}
+        data-locked={isLocked || undefined}
+        onDragOver={over}
+        onDragLeave={() => setIsOver(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setIsOver(false);
+          void add([...event.dataTransfer.files]);
+        }}
+      >
+        <input
+          type="file"
+          multiple
+          aria-label="Files to upload"
+          accept={acceptedFiles}
+          disabled={isLocked}
+          onChange={(event) => {
+            const files = [...(event.target.files ?? [])];
+            event.target.value = "";
+            void add(files);
+          }}
+        />
+        <span className="drop-text">
+          <strong>Drop files here</strong>
+          <span>Text, Markdown or HTML, 5 MB each at most.</span>
+        </span>
+        <span className="cta-button">{label}</span>
+      </label>
       {items.length > 0 && (
-        <ul className="upload-list" aria-label="Chosen files">
+        <ul className="upload-list" aria-label="Files being added">
           {items.map((item) => (
-            <li key={item.fileID} className={`upload-${item.phase}`}>
-              <span className="upload-name">{item.name}</span>
-              <span>{item.message ?? statusOf[item.phase]}</span>
+            <li key={item.fileID}>
+              <span>
+                <strong>{item.name}</strong>
+                <small>{item.message ?? phaseTexts[item.phase]}</small>
+              </span>
+              <span className="state-pill" data-state={item.phase}>
+                {phaseLabels[item.phase]}
+              </span>
+              {item.phase === "retry" && (
+                <button type="button" className="outline-button" aria-label={`Send ${item.name} again`} disabled={isWorking} onClick={() => void run((sentTo) => send(sentTo, [item]))}>
+                  Send again
+                </button>
+              )}
+              {item.phase === "unresolved" && (
+                <button type="button" className="outline-button" aria-label={`Check ${item.name} again`} disabled={isWorking} onClick={() => void run((sentTo) => reconcile(sentTo, [item]))}>
+                  Check again
+                </button>
+              )}
+              {item.phase === "refused" && (
+                <button type="button" className="plain-button" aria-label={`Hide ${item.name}`} onClick={() => drop(item.fileID)}>
+                  Hide
+                </button>
+              )}
             </li>
           ))}
         </ul>

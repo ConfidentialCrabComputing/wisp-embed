@@ -56,7 +56,7 @@ function PasskeyRows({
           </span>
           {signing && (
             <button
-              className="quiet"
+              className="danger-text"
               aria-label={`Remove ${passkey.name}`}
               disabled={busy}
               onClick={() => onRemove(passkey)}

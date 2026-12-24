@@ -1,4 +1,10 @@
 import {
+  backOfficeKeyMessage,
+  backOfficeKeySchema,
+  backOfficeKeysPath,
+} from "@usewisp/embed-protocol/backOfficeKey";
+import type { BackOfficeKey } from "@usewisp/embed-protocol/backOfficeKey";
+import {
   approvedKeySchema,
   enrollmentRotationMessage,
   enrollmentRotationPath,
@@ -54,6 +60,25 @@ export async function approvePendingKey(
     await sendDecision(signing, pending, "approve"),
     [200],
     approvedKeySchema,
+  );
+}
+
+export async function registerBackOfficeKey(
+  signing: Signing,
+  key: Pick<BackOfficeKey, "assistantID" | "name" | "publicKey">,
+): Promise<SignedOutcome<BackOfficeKey>> {
+  const fields = await operationalFields(
+    signing,
+    (organizationID, requestID, timestamp) =>
+      backOfficeKeyMessage(organizationID, requestID, timestamp, key),
+  );
+  if (!fields) {
+    return passkeyNotUsed;
+  }
+  return readBody(
+    await send(signing.connection, backOfficeKeysPath, { ...fields, ...key }),
+    [201],
+    backOfficeKeySchema,
   );
 }
 

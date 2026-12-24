@@ -51,6 +51,28 @@ function OrganizationContext({
   );
 }
 
+function PlainMethod({ method, hasKeyFile, onChange }: { method: SignMethod; hasKeyFile: boolean; onChange: (method: SignMethod) => void }) {
+  if (method === "passkey") {
+    return (
+      <p className="signer-plain">
+        Your device asks for your fingerprint, your face or its code.{" "}
+        {hasKeyFile && (
+          <button type="button" className="text-button" onClick={() => onChange("keyFile")}>
+            Use my key file instead
+          </button>
+        )}
+      </p>
+    );
+  }
+  return (
+    <p className="signer-plain">
+      <button type="button" className="text-button" onClick={() => onChange("passkey")}>
+        Use my fingerprint, my face or my device code instead
+      </button>
+    </p>
+  );
+}
+
 /*
  * The one way the Console asks how to sign: the Organization it signs for,
  * then a passkey or the key file. A passkey is offered only where passkey is
@@ -58,19 +80,23 @@ function OrganizationContext({
  * "preferred" or the Organization has one. A fixed Organization ID hides the ID field; an
  * Organization the connection can read shows its name and ID; otherwise the
  * ID is typed. The key file field opens under the tiles with a height
- * animation, and a switch back to the passkey clears it.
+ * animation, and a switch back to the passkey clears it. plain is for a
+ * person who connects a shop: ordinary words, no ID, and a passkey only when
+ * the Organization has one.
  */
 export function SignerFields({
   connection,
   keyLabel,
   fixedOrganizationID,
   passkey,
+  plain = false,
   onSigning,
 }: {
   connection: SignedConnection;
   keyLabel: string;
   fixedOrganizationID?: string;
   passkey?: "offered" | "preferred";
+  plain?: boolean;
   onSigning: (signing: Signing | undefined) => void;
 }) {
   const offered = passkey !== undefined && passkeysSupported();
@@ -149,16 +175,26 @@ export function SignerFields({
     };
   }, []);
 
+  function choose(next: SignMethod): void {
+    if (next === "passkey") {
+      setFileField(fileField + 1);
+    }
+    setSigner(undefined);
+    setMethod(next);
+    emit(chosenID(typedID), next, undefined);
+  }
+
   if (reading) {
-    return <p className="helper-text">Reading the Organization…</p>;
+    return <p className="helper-text signer-reading">Reading the Organization…</p>;
   }
   let keyTitle = keyLabel;
   if (keyLabel === "Enrollment key file") {
     keyTitle = "The enrollment key file";
   }
+  const folded = plain && known !== undefined;
   return (
     <div className="signer-fields">
-      {fixedOrganizationID === undefined && (
+      {fixedOrganizationID === undefined && !folded && (
         <OrganizationContext
           known={known}
           value={typedID}
@@ -168,20 +204,8 @@ export function SignerFields({
           }}
         />
       )}
-      {offered && (
-        <MethodTiles
-          method={method}
-          keyTitle={keyTitle}
-          onChange={(next) => {
-            if (next === "passkey") {
-              setFileField(fileField + 1);
-            }
-            setSigner(undefined);
-            setMethod(next);
-            emit(chosenID(typedID), next, undefined);
-          }}
-        />
-      )}
+      {offered && !folded && <MethodTiles method={method} keyTitle={keyTitle} onChange={choose} />}
+      {offered && folded && known.hasPasskeys && <PlainMethod method={method} hasKeyFile={!known.passkeyOwned} onChange={choose} />}
       <div
         className="signer-detail"
         data-open={method === "keyFile" || undefined}
@@ -191,6 +215,7 @@ export function SignerFields({
           <KeyFileInput
             key={fileField}
             label={keyLabel}
+            plain={plain}
             onSigner={(next) => {
               setSigner(next);
               emit(chosenID(typedID), method, next);

@@ -37,8 +37,8 @@ describe("the selection behind a Knowledge Base path", () => {
     await editSupport();
     go({ view: "knowledgeBase", assistantID: "a2" });
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.getByRole("heading", { name: "Edit Support" })).toBeTruthy();
-    expect(screen.getByDisplayValue("Unsaved name")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Support" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Instructions, not saved" })).toBeTruthy();
     expect(highlighted("Support")).toBe("true");
     expect(highlighted("Sales")).toBe("false");
     expect(confirm).not.toHaveBeenCalled();
@@ -53,7 +53,7 @@ describe("the selection behind a Knowledge Base path", () => {
       assistantID: "a2",
     });
     await waitFor(() => expect(highlighted("Sales")).toBe("true"));
-    expect(screen.getByRole("heading", { name: "Edit Sales" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Sales" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Knowledge Base" })).toBeTruthy();
     expect(confirm).not.toHaveBeenCalled();
   });
@@ -71,20 +71,18 @@ describe("the selection behind a Knowledge Base path", () => {
     );
     const list = await screen.findByRole("list", { name: "Assistants" });
     fireEvent.click(await within(list).findByText("Support"));
-    await waitFor(() =>
-      expect(screen.getByRole("option", { name: /^Fake Model/ })).toBeTruthy(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Edited." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     go({ view: "knowledgeBase", assistantID: "a2" });
-    expect(screen.getByRole("heading", { name: "Edit Support" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Support" })).toBeTruthy();
     go({ view: "assistants" });
-    expect(screen.getByRole("heading", { name: "Edit Support" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Support" })).toBeTruthy();
     go({ view: "knowledgeBase", assistantID: "a2" });
     saved.resolve(json(200, stored[0]));
     await new Promise((resolve) => setTimeout(resolve, 50));
     go({ view: "assistants" });
     expect(
-      await screen.findByRole("heading", { name: "Edit Sales" }),
+      await screen.findByRole("heading", { name: "Sales" }),
     ).toBeTruthy();
   });
 
@@ -106,7 +104,7 @@ describe("the selection behind a Knowledge Base path", () => {
     expect(screen.getByDisplayValue("Unsaved name")).toBeTruthy();
     confirm.mockReturnValue(true);
     fireEvent.click(within(list).getByText("Sales"));
-    expect(screen.getByRole("heading", { name: "Edit Sales" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Sales" })).toBeTruthy();
   });
 
   it("asks only after the models load, and drops New Assistant when the selection changed meanwhile", async () => {

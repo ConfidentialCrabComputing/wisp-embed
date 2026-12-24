@@ -5,9 +5,12 @@ import type { EnrollmentSigner } from "./enrollmentKeys.js";
 
 export function KeyFileInput({
   label,
+  plain = false,
   onSigner,
 }: {
   label: string;
+  /** Without technical words, for a person who connects a shop. */
+  plain?: boolean;
   onSigner: (signer: EnrollmentSigner | undefined) => void;
 }) {
   const [fileName, setFileName] = useState("No file chosen");
@@ -42,7 +45,12 @@ export function KeyFileInput({
       return;
     }
     if (!signer) {
-      setError("This file is not an Ed25519 private key in PEM format.");
+      let problem = "This file is not an Ed25519 private key in PEM format.";
+      if (plain) {
+        problem =
+          "This is not a key file. Choose the file named enrollment-key.pem.";
+      }
+      setError(problem);
       return;
     }
     const fingerprint = await fingerprintOfPublicKey(signer.publicKey);
@@ -66,7 +74,12 @@ export function KeyFileInput({
         <span className="outline-button">Choose file</span>
         <span>{fileName}</span>
       </label>
-      {fingerprint && (
+      {plain && (
+        <p className="helper-text key-file-ready" role="status">
+          {fingerprint && "Your key file is ready. It stays on this computer."}
+        </p>
+      )}
+      {fingerprint && !plain && (
         <p className="helper-text">
           Key fingerprint: <code>{fingerprint}</code>
         </p>

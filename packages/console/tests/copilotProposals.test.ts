@@ -138,7 +138,7 @@ describe("a proposed Assistant document", () => {
   it("names the tool's own fields in its issues", () => {
     const blank = proposedDocument(document, { promptTemplate: "   " });
     expect(documentIssues(blank, models)).toEqual([
-      { path: "promptTemplate", message: "Enter a prompt template." },
+      { path: "promptTemplate", message: "Write the instructions." },
     ]);
   });
 

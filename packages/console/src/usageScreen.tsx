@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
+import { Allowance } from "./allowance.js";
 import { AssistantBudgetTable } from "./assistantBudgetTable.js";
 import { useAssistantLookup } from "./assistantLookup.js";
-import { RefreshButton, useRefreshEpoch } from "./refresh.js";
+import { RefreshButton, useRefresh, useRefreshEpoch } from "./refresh.js";
 import type {
   ManagementAPI,
   Outcome,
   Usage,
   UsagePeriod,
+  WispOrganization,
 } from "./managementAPI.js";
 import { currentMonth } from "./operatorUsageScreen.js";
 import {
@@ -66,7 +68,9 @@ function latestMonth(
 function OrganizationUsage({ api }: { api: ManagementAPI }) {
   const [usage, setUsage] = useState<Outcome<Usage>>();
   const [serviceMonth, setServiceMonth] = useState<string>();
+  const [organization, setOrganization] = useState<Outcome<WispOrganization>>();
   const epoch = useRefreshEpoch();
+  const refresh = useRefresh();
   const lookup = useAssistantLookup(api);
   const load = useCallback(
     (period: UsagePeriod) => api.readUsageReport(period),
@@ -83,11 +87,17 @@ function OrganizationUsage({ api }: { api: ManagementAPI }) {
         setServiceMonth(outcome.value.month);
       }
     });
+    void api.readOrganization().then((outcome) => {
+      if (live) {
+        setOrganization(outcome);
+      }
+    });
     return () => {
       live = false;
     };
   }, [api, epoch]);
-  return (
+  const known = (organization?.kind === "ok" && organization.value) || undefined;
+  const details = (
     <>
       <p className="helper-text">
         Tokens counted by the service. The monthly limit is for this calendar
@@ -118,6 +128,19 @@ function OrganizationUsage({ api }: { api: ManagementAPI }) {
         subject="organization"
         load={load}
       />
+    </>
+  );
+  return (
+    <>
+      {usage?.kind === "ok" && <Allowance api={api} usage={usage.value} organization={known} onAsked={refresh} />}
+      {usage === undefined && <div className="placeholder" data-size="allowance" />}
+      {known?.selfService && (
+        <details className="fold usage-details">
+          <summary>Details for developers</summary>
+          {details}
+        </details>
+      )}
+      {organization !== undefined && !known?.selfService && details}
     </>
   );
 }

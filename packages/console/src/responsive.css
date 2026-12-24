@@ -10,6 +10,58 @@
     min-height: 100vh;
     overflow: visible;
   }
+  .console:not([data-bar]) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .console-sidebar {
+    display: grid;
+    gap: 8px 12px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    height: auto;
+    padding: 10px 12px 8px;
+    position: static;
+  }
+  .console-sidebar .brand-block {
+    padding-left: 4px;
+  }
+  .console-sidebar .brand-block > span {
+    display: none;
+  }
+  .console-sidebar .user-menu-wrap {
+    align-self: center;
+    grid-column: 3;
+    grid-row: 1;
+    margin: 0;
+    padding: 0;
+  }
+  .console-sidebar .user-popover {
+    bottom: auto;
+    left: auto;
+    right: 0;
+    top: 40px;
+  }
+  .sidebar-nav {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    overflow: visible;
+  }
+  .sidebar-nav .nav-group {
+    display: contents;
+  }
+  .sidebar-nav .nav-group > button {
+    flex: none;
+    height: 36px;
+    padding: 0 10px;
+    width: max-content;
+  }
+  .sidebar-nav .assistant-slot {
+    flex: 1 0 100%;
+    order: 1;
+  }
+  .console[data-journey] .sidebar-nav {
+    display: none;
+  }
   .console-content-card {
     min-height: 0;
     overflow: visible;
@@ -18,16 +70,36 @@
     flex: none;
     overflow: visible;
   }
-  .workspace {
+  .workspace,
+  .workspace:has(> aside) {
     grid-template-columns: minmax(0, 1fr);
     height: auto;
+  }
+  .assistant-nav {
+    border-bottom: 1px solid var(--line);
+    border-top: 1px solid var(--line);
+    max-height: 208px;
+    overflow-y: auto;
+  }
+  .editor {
+    overflow: visible;
+    padding: 20px 16px 0;
+  }
+  .assistant-heading {
+    margin: -20px -16px 24px;
+    padding: 16px 16px 0;
+    top: 0;
+  }
+  .assistant-tabs {
+    gap: 16px;
+    margin: 8px -16px 0;
+    padding: 0 20px 0 16px;
   }
   .workspace > aside {
     border-bottom: 1px solid #edece8;
     border-right: 0;
     overflow: visible;
   }
-  .editor,
   .single-screen {
     overflow: visible;
     padding: 24px 16px 32px;
@@ -37,9 +109,6 @@
   }
   .mobile-label {
     display: inline;
-  }
-  .knowledge-table td.number {
-    text-align: left;
   }
   table,
   tbody,
@@ -56,6 +125,60 @@
   td {
     border: 0;
     padding: 2px 0;
+  }
+  .screen-heading,
+  .screen-heading > :last-child {
+    flex-wrap: wrap;
+  }
+  .site-table tr {
+    display: grid;
+    gap: 10px 16px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 16px 0;
+  }
+  .site-table td:is(:first-child, :last-child) {
+    grid-column: 1 / -1;
+  }
+  .site-table td:nth-child(2)::before {
+    content: "For visitors";
+  }
+  .site-table td:nth-child(3)::before {
+    content: "For the team";
+  }
+  .site-table td:last-child::before {
+    content: "With visitors this month";
+  }
+  .site-table td:not(:first-child)::before {
+    color: var(--ink-soft);
+    display: block;
+    font-size: 13px;
+    margin-bottom: 4px;
+  }
+  .office-table td[data-label]::before {
+    color: var(--ink-soft);
+    content: attr(data-label) " ";
+  }
+  .upload-list li {
+    flex-wrap: wrap;
+  }
+  .upload-list li > span:first-child {
+    flex: 1 0 100%;
+  }
+  .file-table tr {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+  }
+  .file-table td {
+    height: auto;
+    padding: 0;
+  }
+  .file-table td:first-child {
+    flex: 1;
+    min-width: 0;
+  }
+  .file-table td:nth-child(2) {
+    padding: 0;
   }
   .operator-table table {
     display: table;
@@ -75,5 +198,13 @@
   .operator-table td {
     display: table-cell;
     padding: 8px 12px 8px 0;
+  }
+}
+@media (max-width: 520px) {
+  .stat-grid:not(.period-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .limits {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

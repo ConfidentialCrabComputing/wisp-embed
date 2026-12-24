@@ -744,7 +744,7 @@ describe("a proposal in the Copilot panel", () => {
       "applied",
     ]);
     expect(props.navigate).toHaveBeenCalledWith({
-      view: "knowledgeBase",
+      view: "instructions",
       assistantID: "a1",
     });
     expect(props.remember).toHaveBeenCalledWith(

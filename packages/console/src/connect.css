@@ -1,0 +1,386 @@
+.console-content-card:has(> .back-offices) {
+  overflow: auto;
+}
+.console-content-card:has(> .back-offices) > .single-screen {
+  flex: none;
+  overflow: visible;
+}
+.connect-screen {
+  align-content: start;
+  container-type: inline-size;
+  justify-self: center;
+  margin: 0 auto;
+  max-width: 1000px;
+  width: 100%;
+}
+.connect-screen .helper-text {
+  margin: 0;
+  max-width: 68ch;
+}
+.connect-screen .message {
+  display: grid;
+  gap: 10px;
+  line-height: 1.5;
+}
+.connect-header,
+.journey-banner {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  justify-content: space-between;
+}
+.connect-screen > .secondary-button {
+  justify-self: start;
+}
+.connect-header h2 {
+  overflow-wrap: anywhere;
+}
+.connect-header p {
+  color: #6b6965;
+  font-size: 15px;
+  margin-top: 2px;
+}
+.connect-parts {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+}
+.connect-parts section {
+  align-content: start;
+  background: #f8f7f5;
+  border-radius: 12px;
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+}
+.connect-screen h4 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+.connect-promise {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  margin-top: -8px;
+}
+.connect-parts h5 {
+  color: #6b6965;
+  font-size: 13px;
+  font-weight: 500;
+  margin: 0;
+}
+.console-content-card:has(> .journey-banner) .empty {
+  align-content: start;
+  gap: 16px;
+  padding: 56px 24px 40px;
+}
+.console-content-card:has(> .journey-banner) .empty p {
+  line-height: 1.5;
+  max-width: 480px;
+}
+.connect-screen .connect-parts section > ul {
+  margin-top: 0;
+}
+.connect-screen .method-tiles button {
+  align-content: start;
+}
+.connect-screen .connect-parts ul,
+.key-file-help ul {
+  display: grid;
+  font-size: 14px;
+  gap: 6px;
+  line-height: 1.45;
+  list-style: disc;
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.connect-screen summary,
+.wizard-stage summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+.connect-earlier {
+  display: grid;
+  gap: 12px;
+}
+.connect-earlier p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.connect-earlier pre {
+  background: white;
+  border-radius: 8px;
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 8px 0 0;
+  max-height: 260px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  white-space: pre-wrap;
+}
+.connect-screen .method-tiles button,
+.setup-state .method-tiles button {
+  border-color: #e4e3df;
+}
+.connect-screen .method-tiles button[aria-checked="true"],
+.setup-state .method-tiles button[aria-checked="true"] {
+  border-color: #1c1b19;
+}
+.connect-screen .key-file-ready {
+  min-height: 1.5em;
+}
+.connect-screen .signer-reading {
+  min-height: 111px;
+}
+.connect-screen .install-actions {
+  align-items: center;
+  gap: 12px;
+}
+.connect-screen .install-actions button {
+  height: 44px;
+}
+.connect-screen .install-actions .danger-solid {
+  font-size: 14px;
+}
+.waiting-shop {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.connect-decision {
+  display: grid;
+  gap: 12px;
+  grid-area: decision;
+}
+.color-tiles {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.color-tiles button {
+  align-items: center;
+  background: white;
+  border: 1px solid #e4e3df;
+  border-radius: 12px;
+  display: flex;
+  font-size: 14px;
+  font-weight: 500;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+  text-align: left;
+}
+.color-tiles button[aria-checked="true"] {
+  border-color: #1c1b19;
+  box-shadow: inset 0 0 0 1px #1c1b19;
+}
+.color-tiles span {
+  border: 1px solid rgba(28, 27, 25, 0.12);
+  border-radius: 50%;
+  flex: none;
+  height: 26px;
+  width: 26px;
+}
+.disconnect-parts {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+}
+.disconnect-parts > div {
+  display: grid;
+  gap: 4px 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.disconnect-parts dt {
+  font-size: 14px;
+  font-weight: 600;
+}
+.disconnect-parts dd {
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 0;
+}
+.disconnect-parts dd:nth-of-type(1) {
+  color: #6b6965;
+  font-size: 13px;
+  font-weight: 500;
+}
+.disconnect-parts dd[data-stopped] {
+  color: #2f7a43;
+}
+.disconnect-parts dd:nth-of-type(2) {
+  grid-column: 1 / -1;
+}
+.journey-banner {
+  background: #fdf9ef;
+  border-bottom: 1px solid #ebe5d8;
+  padding: 16px 24px;
+}
+.console-content-card > .journey-banner {
+  flex: none;
+  overflow: visible;
+}
+.journey-text {
+  display: grid;
+  flex: 1 1 340px;
+  gap: 6px;
+}
+.journey-banner h2 {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 18px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.journey-banner h2 span {
+  color: #6b6965;
+  font-size: 14px;
+  font-weight: 500;
+}
+.journey-banner p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.journey-bar {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: 4px;
+  max-width: 320px;
+}
+.journey-bar i {
+  background: #ebe5d8;
+  border-radius: 99px;
+  height: 4px;
+}
+.journey-bar i[data-reached] {
+  background: #ffc16d;
+}
+.journey-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sign-in[data-journey] {
+  align-content: start;
+  gap: 40px;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: 40px;
+}
+.sign-in[data-journey] .journey-banner {
+  justify-self: stretch;
+}
+.setup-plan {
+  display: grid;
+  font-size: 15px;
+  gap: 8px;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 560px;
+  padding-left: 20px;
+}
+.wizard-stage details > * + * {
+  margin-top: 10px;
+}
+.console-content-card:has(> .journey-banner) .setup-state {
+  padding-top: 40px;
+}
+.back-offices td:last-child {
+  text-align: right;
+}
+.connect-summary {
+  display: grid;
+  gap: 14px;
+}
+.connect-summary h3 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.connect-screen .connect-summary > .connect-parts > section > ul {
+  font-size: 15px;
+  gap: 8px;
+}
+.connect-summary > details > .connect-parts {
+  margin-top: 14px;
+}
+.quick-setup {
+  align-content: start;
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  min-height: 236px;
+}
+.quick-setup > .field,
+.quick-setup > div {
+  max-width: 480px;
+  width: 100%;
+}
+.quick-setup .cta-button {
+  font-size: 16px;
+  height: 48px;
+  padding: 0 28px;
+}
+.signer-plain {
+  font-size: 15px;
+  line-height: 1.5;
+}
+.setup-progress {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.setup-progress li {
+  align-items: center;
+  color: #6b6965;
+  display: grid;
+  font-size: 16px;
+  gap: 12px;
+  grid-template-columns: 24px minmax(0, 1fr);
+  line-height: 24px;
+}
+.setup-progress li > span {
+  align-items: center;
+  border: 2px solid #d6d4cf;
+  border-radius: 50%;
+  display: flex;
+  font-size: 13px;
+  font-weight: 600;
+  height: 24px;
+  justify-content: center;
+  width: 24px;
+}
+.setup-progress li[data-state="current"] {
+  color: inherit;
+  font-weight: 600;
+}
+.setup-progress li[data-state="current"] > span {
+  animation: setup-turn 800ms linear infinite;
+  border-color: #ffc16d;
+  border-right-color: transparent;
+}
+.setup-progress li[data-state="done"] {
+  color: inherit;
+}
+.setup-progress li[data-state="done"] > span {
+  background: #2f7a43;
+  border-color: #2f7a43;
+  color: white;
+}
+  to {
+    transform: rotate(1turn);
+  }
+@media (prefers-reduced-motion: reduce) {
+  .setup-progress li[data-state="current"] > span {
+    animation: none;
+    border-right-color: #ffc16d;
+  }
+}

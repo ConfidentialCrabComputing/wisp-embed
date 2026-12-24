@@ -33,6 +33,8 @@ function organization(
     createdAt: "2026-11-01T10:00:00.000Z",
     approved: true,
     enrollmentFingerprint: null,
+    selfService: false,
+    limitRequestedAt: null,
     ...overrides,
   };
 }

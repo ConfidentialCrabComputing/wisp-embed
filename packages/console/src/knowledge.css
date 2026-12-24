@@ -1,7 +1,113 @@
-.upload-label {
-  color: #4a4845;
-  font-size: 12px;
-  font-weight: 500;
+.drop-zone {
+  align-items: center;
+  background: var(--tint);
+  border: 2px dashed var(--control-line);
+  border-radius: 16px;
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  justify-content: space-between;
+  min-height: 128px;
+  padding: 24px 28px;
+}
+.drop-zone[data-over] {
+  background: var(--amber-tint);
+  border-color: var(--ink);
+  border-style: solid;
+}
+.drop-zone[data-locked] {
+  cursor: default;
+}
+.drop-zone[data-locked] .cta-button {
+  opacity: 0.6;
+}
+.drop-zone:has(input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.drop-zone input {
+  height: 1px;
+  opacity: 0;
+  padding: 0;
+  position: absolute;
+  width: 1px;
+}
+.drop-zone .cta-button {
+  font-size: 15px;
+  height: 48px;
+  min-width: 156px;
+  padding: 0 28px;
+}
+.drop-text {
+  display: grid;
+  gap: 2px;
+}
+.drop-text strong {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 28px;
+}
+.drop-text span {
+  color: var(--ink-soft);
+}
+.upload-list {
+  margin-top: 16px;
+}
+.upload-list li {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 12px;
+  min-height: 72px;
+  padding: 10px 0;
+}
+.upload-list li > span:first-child {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.upload-list strong,
+.file-table strong {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.upload-list small,
+.file-table small {
+  color: var(--note);
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+}
+.list-status {
+  border-bottom: 1px solid var(--line);
+  color: var(--note);
+  font-size: 14px;
+  min-height: 34px;
+  padding-bottom: 8px;
+}
+.list-problem {
+  color: var(--red);
+}
+.list-block .empty-state,
+.list-block .placeholder {
+  margin-top: 16px;
+}
+.file-table td {
+  height: 72px;
+  padding: 10px 0;
+}
+.file-table td:nth-child(2) {
+  padding: 0 24px;
+  width: 1%;
+}
+.file-table td:last-child {
+  text-align: right;
+  width: 1%;
+}
+.file-table .danger-text {
+  margin-right: -12px;
 }
 .actions {
   align-items: center;
@@ -12,55 +118,4 @@
   font-weight: 500;
   gap: 8px;
   justify-content: flex-end;
-}
-th.number,
-td.number {
-  text-align: right;
-}
-.knowledge-table td:first-child {
-  overflow-wrap: anywhere;
-}
-.knowledge-table td:last-child {
-  text-align: right;
-}
-.state-indexing {
-  color: #6b6965;
-}
-.state-failed {
-  color: #d6332f;
-}
-.state-empty {
-  color: #7a4a0c;
-}
-.state-note {
-  color: #6b6965;
-  display: block;
-  font-size: 12px;
-}
-.mobile-label {
-  display: none;
-}
-.upload-list {
-  display: grid;
-  gap: 6px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.upload-list li {
-  display: grid;
-  font-size: 13px;
-  gap: 2px;
-}
-.upload-name {
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.upload-list li > span:last-child {
-  color: #6b6965;
-}
-.upload-list .upload-refused > span:last-child,
-.upload-list .upload-retry > span:last-child,
-.upload-list .upload-unresolved > span:last-child {
-  color: #d6332f;
 }

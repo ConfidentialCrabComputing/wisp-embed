@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useConnecting } from "./connectRequest.js";
 
 export interface KeyToSave {
   fileName: string;
@@ -86,6 +87,13 @@ const purposes: Record<string, string> = {
     "Replaces a lost enrollment key. Store it offline, away from the enrollment key.",
 };
 
+const connectingPurposes: Record<string, string> = {
+  "enrollment-key.pem":
+    "You use it in a few minutes, to prove that it is you. Keep it on this computer.",
+  "recovery-key.pem":
+    "It makes a new key file if you lose the first one. Keep it somewhere else, on a USB stick for example.",
+};
+
 /*
  * A checklist: one item per file to download, then the confirmation, which
  * opens once every file is downloaded. Each item ticks itself when done.
@@ -104,6 +112,10 @@ export function SaveKeys({
   onSavedChange: (saved: boolean) => void;
 }) {
   const [downloaded, setDownloaded] = useState<string[]>([]);
+  let purposesHere = purposes;
+  if (useConnecting()) {
+    purposesHere = connectingPurposes;
+  }
   const done = (file: KeyToSave) =>
     downloaded.includes(`${generationID}/${file.fileName}`);
   const all = files.every(done);
@@ -128,7 +140,7 @@ export function SaveKeys({
             <span className="key-check" aria-hidden="true" />
             <span className="key-check-text">
               <strong>Download {file.fileName}</strong>
-              <span>{purposes[file.fileName]}</span>
+              <span>{purposesHere[file.fileName]}</span>
             </span>
             <button
               type="button"

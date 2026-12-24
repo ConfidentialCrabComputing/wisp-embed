@@ -13,13 +13,8 @@
   margin-top: -6px;
 }
 .keys-table td:last-child button {
-  font-size: 13px;
-  height: 32px;
-  padding: 0 16px;
-}
-.keys-table .revoke-button:hover:not(:disabled) {
-  border-color: #f1c9c7;
-  color: #d6332f;
+  height: 36px;
+  padding: 0 12px;
 }
 .keys-table th {
   white-space: nowrap;

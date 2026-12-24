@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 export interface SelectOption {
   value: string;
   label: string;
+  detail?: string;
 }
 
 interface Placement {
@@ -256,7 +257,10 @@ export function Select({
                 onPointerMove={(event) => pointerMoved(event, index)}
                 onClick={() => choose(index)}
               >
-                <span>{option.label}</span>
+                <span>
+                  {option.label}
+                  {option.detail && <small>{option.detail}</small>}
+                </span>
                 {option.value === value && (
                   <span className="select-check" aria-hidden="true" />
                 )}

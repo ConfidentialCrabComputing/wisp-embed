@@ -1,9 +1,13 @@
 import { useEffect, useRef } from "react";
 import { useConversation } from "@usewisp/embed-react/useConversation";
-import type { Route } from "./consoleRoutes.js";
+import type { AssistantView, Route } from "./consoleRoutes.js";
 
-const pageNames: Record<Exclude<Route["view"], "knowledgeBase">, string> = {
+const pageNames: Record<Exclude<Route["view"], AssistantView>, string> = {
   assistants: "the Assistants page",
+  install: "the Sites page",
+  houseStyle: "the House Style page",
+  connect: "the page that connects a site and its back office",
+  disconnect: "the page that disconnects a site and its back office",
   apiKeys: "the API keys page",
   usage: "the Usage page",
   members: "the Members page",
@@ -15,7 +19,7 @@ const pageNames: Record<Exclude<Route["view"], "knowledgeBase">, string> = {
 const assistantIDPattern = /^[A-Za-z0-9_-]{1,200}$/;
 
 export function pageContext(route: Route): string {
-  if (route.view === "knowledgeBase") {
+  if ("assistantID" in route) {
     if (!assistantIDPattern.test(route.assistantID)) {
       return "The Member has the editor of an Assistant open, from a link that names no valid assistantID.";
     }

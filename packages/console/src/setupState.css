@@ -216,3 +216,12 @@
   font-size: 13px;
   font-weight: 500;
 }
+@media (max-width: 520px) {
+  .setup-wizard {
+    padding: 20px 16px;
+  }
+  .wizard-steps {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+}

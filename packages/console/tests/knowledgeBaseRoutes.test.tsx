@@ -13,29 +13,39 @@ import {
 useWorkspaceTimers();
 
 describe("the Knowledge Base inside the Assistant workspace", () => {
-  it("shows the selected Assistant's Knowledge Base inside the editor, and none for a new Assistant", async () => {
+  it("shows only the files on the Knowledge Base path, and none for a new Assistant", async () => {
     renderAt(service({ a2: [knowledgeFile({ name: "pricing.md" })] }), {
-      view: "assistants",
+      view: "knowledgeBase",
+      assistantID: "a2",
     });
-    const list = await screen.findByRole("list", { name: "Assistants" });
-    fireEvent.click(await within(list).findByText("Sales"));
-    const form = screen.getByRole("form", { name: "Assistant" });
-    expect(
-      within(form).getByRole("region", { name: "Knowledge Base" }),
-    ).toBeTruthy();
-    expect(await within(form).findByText("pricing.md")).toBeTruthy();
-    await waitFor(() =>
-      expect(
-        (
-          screen.getByRole("button", {
-            name: "New Assistant",
-          }) as HTMLButtonElement
-        ).disabled,
-      ).toBe(false),
-    );
+    expect(await screen.findByText("pricing.md")).toBeTruthy();
+    expect(screen.queryByRole("form", { name: "Assistant" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Knowledge" }).getAttribute("aria-current")).toBe("page");
     fireEvent.click(screen.getByRole("button", { name: "New Assistant" }));
     await screen.findByRole("heading", { name: "New Assistant" });
     expect(screen.queryByRole("region", { name: "Knowledge Base" })).toBeNull();
+  });
+
+  it("keeps an upload going while the Member looks at another tab", async () => {
+    const upload = deferred<Response>();
+    const files: Record<string, ReturnType<typeof knowledgeFile>[]> = { a1: [] };
+    const client = service(files, (request) => {
+      if (request.method === "PUT") {
+        return upload.promise;
+      }
+      return undefined;
+    });
+    const { go } = renderAt(client, { view: "knowledgeBase", assistantID: "a1" });
+    await screen.findByText("No files yet");
+    fireEvent.change(screen.getByLabelText("Files to upload"), { target: { files: [new File(["text"], "notes.txt")] } });
+    await screen.findByText("Sending…");
+    go({ view: "settings", assistantID: "a1" });
+    const stored = knowledgeFile({ name: "notes.txt" });
+    files.a1 = [stored];
+    upload.resolve(json(202, stored));
+    expect(await screen.findByText("Added notes.txt.")).toBeTruthy();
+    go({ view: "knowledgeBase", assistantID: "a1" });
+    expect(within(screen.getByRole("table", { name: "Knowledge Base files" })).getByText("notes.txt")).toBeTruthy();
   });
 
   it("selects the Assistant of a deep link and keeps the list as navigation", async () => {
@@ -44,7 +54,7 @@ describe("the Knowledge Base inside the Assistant workspace", () => {
       { view: "knowledgeBase", assistantID: "a2" },
     );
     expect(
-      await screen.findByRole("heading", { name: "Edit Sales" }),
+      await screen.findByRole("heading", { name: "Sales" }),
     ).toBeTruthy();
     expect(screen.getByRole("region", { name: "Knowledge Base" })).toBeTruthy();
     expect(await screen.findByText("pricing.md")).toBeTruthy();
@@ -63,7 +73,7 @@ describe("the Knowledge Base inside the Assistant workspace", () => {
       assistantID: "a1",
     });
     expect(
-      await screen.findByRole("heading", { name: "Edit Support" }),
+      await screen.findByRole("heading", { name: "Support" }),
     ).toBeTruthy();
   });
 
@@ -73,7 +83,7 @@ describe("the Knowledge Base inside the Assistant workspace", () => {
       view: "knowledgeBase",
       assistantID: "a1",
     });
-    await screen.findByText("Indexing");
+    await screen.findByText("Reading…");
     await tick(pollMs);
     await waitFor(() => expect(knowledgeReads(client, "a1")).toBe(2));
     go({ view: "apiKeys" });
@@ -116,15 +126,8 @@ describe("the Knowledge Base inside the Assistant workspace", () => {
     fireEvent.change(screen.getByLabelText("Files to upload"), {
       target: { files: [new File(["text"], "a-upload.txt")] },
     });
-    await waitFor(() =>
-      expect(
-        (screen.getByRole("button", { name: "Upload" }) as HTMLButtonElement)
-          .disabled,
-      ).toBe(false),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete a-file.md" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
     await tick(pollMs);
     await waitFor(() => expect(reads).toBe(2));
     go({ view: "knowledgeBase", assistantID: "a2" });
@@ -138,7 +141,7 @@ describe("the Knowledge Base inside the Assistant workspace", () => {
     expect(screen.queryByText("a-late.md")).toBeNull();
     expect(screen.queryByText("a-file.md")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.getByRole("heading", { name: "Edit Sales" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Sales" })).toBeTruthy();
     expect(reads).toBe(2);
   });
 });

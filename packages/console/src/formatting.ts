@@ -21,6 +21,17 @@ const shortDateTimeFormat = new Intl.DateTimeFormat("en-GB", {
   minute: "2-digit",
 });
 
+const dayFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+const timeFormat = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
 const countFormat = new Intl.NumberFormat("en-GB");
 
 export function formatDateTime(value: string | Date): string {
@@ -33,6 +44,14 @@ export function formatShortDateTime(value: string): string {
 
 export function formatDate(value: Date): string {
   return dateFormat.format(value);
+}
+
+export function formatDay(value: string): string {
+  return dayFormat.format(new Date(value));
+}
+
+export function formatTime(value: number): string {
+  return timeFormat.format(new Date(value));
 }
 
 export function formatCount(value: number): string {

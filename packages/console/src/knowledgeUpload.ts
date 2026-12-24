@@ -15,19 +15,19 @@ const mediaTypes: Record<string, string> = {
 };
 
 export const unsupportedFormat =
-  "This file format is not supported. Upload a text (.txt), Markdown (.md, .markdown) or HTML (.html, .htm) file.";
+  "It cannot read this format. Use a text (.txt), Markdown (.md, .markdown) or HTML (.html, .htm) file.";
 export const fileTooLarge =
-  "This file is larger than 5 MB. Upload a smaller file.";
+  "This file is larger than 5 MB. Use a smaller one, or split it.";
 export const knowledgeBaseFull =
-  "The Knowledge Base of this Assistant is full. Its files can contain at most 50 MB and 1,000 files together. Delete files before you upload more.";
+  "This Assistant is full: 50 MB and 1,000 files at most. Delete files before you add more.";
 export const unreadableFile =
-  "The file could not be read. Select it again or select another file.";
+  "Your browser could not open this file. Choose it again.";
 export const notUTF8 =
-  "The file is not UTF-8 text. Save it as UTF-8, then upload it again.";
+  "This file is not UTF-8 text. Save it as UTF-8, then add it again.";
 export const uploadNotStored =
-  "We could not confirm the upload, and the file is not in the list. Select Upload again to send the same file again.";
+  "We could not confirm the upload, and the file is not in the list. Send it again.";
 export const uploadUnresolved =
-  "We could not confirm the upload, and the list could not be reloaded. Select Check again before you upload this file again.";
+  "We could not confirm the upload, and the list could not be reloaded. Check again before you send it once more.";
 
 export type PreparedUpload =
   | { kind: "ready"; upload: KnowledgeUpload }
@@ -96,17 +96,4 @@ export function sizeLabel(bytes: number): string {
 
 export function hasNoUsableText(file: KnowledgeFile): boolean {
   return file.state === "indexed" && file.passageCount === 0;
-}
-
-export function uploadedMessage(file: KnowledgeFile): string {
-  if (hasNoUsableText(file)) {
-    return `Uploaded ${file.name}, but the service found no usable text in it. The Assistant cannot use it.`;
-  }
-  if (file.state === "indexed") {
-    return `Uploaded ${file.name}. The service has indexed it.`;
-  }
-  if (file.state === "failed") {
-    return `Uploaded ${file.name}, but its indexing failed. Delete it, then upload a corrected file.`;
-  }
-  return `Uploaded ${file.name}. The service is indexing it.`;
 }

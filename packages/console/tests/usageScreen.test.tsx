@@ -910,7 +910,7 @@ describe("the usage screen", () => {
     ).toBeTruthy();
   });
 
-  it("offers only real months while the service's month loads", () => {
+  it("offers only real months while the service's month loads", async () => {
     renderScreen(
       usageService(report, (request) => {
         if (request.path === "/v1/usage") {
@@ -919,7 +919,7 @@ describe("the usage screen", () => {
         return undefined;
       }),
     );
-    fireEvent.click(screen.getByRole("combobox", { name: "Month (UTC)" }));
+    fireEvent.click(await screen.findByRole("combobox", { name: "Month (UTC)" }));
     expect(
       screen.getAllByRole("option").map((option) => option.textContent),
     ).toEqual(recentMonths(currentMonth()).map((option) => option.label));
@@ -935,7 +935,7 @@ describe("the usage screen", () => {
         return undefined;
       }),
     );
-    expect(screen.getByText("Loading usage…")).toBeTruthy();
+    expect(await screen.findByText("Loading usage…")).toBeTruthy();
     expect(screen.getByText("Loading usage report…")).toBeTruthy();
     expect(
       [...view.container.querySelectorAll(".period-grid dt")].map(

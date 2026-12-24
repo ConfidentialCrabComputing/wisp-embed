@@ -13,6 +13,8 @@ import "./splash.css";
 import "./popovers.css";
 import "./assistants.css";
 import "./publicAssistant.css";
+import "./install.css";
+import "./appearance.css";
 import "./screens.css";
 import "./keysTable.css";
 import "./members.css";

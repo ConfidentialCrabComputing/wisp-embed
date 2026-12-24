@@ -138,7 +138,7 @@ export function CopilotHandlers({
         assistant: fields,
       };
     }
-    navigate({ view: "knowledgeBase", assistantID });
+    navigate({ view: "instructions", assistantID });
     return { opened: assistant.document.name, assistant: fields };
   });
   useConversationClientTool(readUsageTool, async () => {

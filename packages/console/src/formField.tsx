@@ -2,11 +2,13 @@ import type { ReactNode } from "react";
 
 export function Field({
   label,
+  hint,
   error,
   warning,
   children,
 }: {
   label: string;
+  hint?: ReactNode;
   error: string | undefined;
   warning?: string;
   children: ReactNode;
@@ -27,6 +29,7 @@ export function Field({
           </span>
         )}
       </label>
+      {hint && !error && !warning && <p className="field-hint">{hint}</p>}
     </div>
   );
 }

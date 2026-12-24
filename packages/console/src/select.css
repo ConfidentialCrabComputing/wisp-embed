@@ -70,6 +70,18 @@
   justify-content: space-between;
   padding: 0 10px;
 }
+.select-trigger > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-list [role="option"] small,
+.select-trigger small {
+  color: var(--note);
+  font-size: 13px;
+  font-weight: 400;
+  margin-left: 12px;
+}
 .select-list [role="option"][data-active] {
   background: #f3f2ef;
 }

@@ -77,7 +77,7 @@ export function useRefresh(): () => void {
 export function RefreshButton() {
   const { refresh } = useContext(RefreshContext);
   return (
-    <button type="button" className="quiet" onClick={refresh}>
+    <button type="button" className="plain-button" onClick={refresh}>
       Refresh
     </button>
   );

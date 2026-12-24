@@ -43,9 +43,9 @@ describe("drafts", () => {
     expect(toDocument(toDraft(capped))).toEqual({ document: capped, errors: {} });
     const { errors } = toDocument({ ...toDraft(document), tokensPerDay: "0", tokensPerMonth: "1000000000001", concurrentTurns: "2.5" });
     expect(errors).toEqual({
-      tokensPerDay: "Enter a whole number, 1 to 1000000000000.",
-      tokensPerMonth: "Enter a whole number, 1 to 1000000000000.",
-      concurrentTurns: "Enter a whole number, 1 to 10000.",
+      tokensPerDay: "Enter a whole number, 1 to 1,000,000,000,000.",
+      tokensPerMonth: "Enter a whole number, 1 to 1,000,000,000,000.",
+      concurrentTurns: "Enter a whole number, 1 to 10,000.",
     });
     expect(["limits.tokensPerDay", "limits.tokensPerMonth", "limits.concurrentTurns"].map(fieldOf)).toEqual(["tokensPerDay", "tokensPerMonth", "concurrentTurns"]);
   });
@@ -100,7 +100,7 @@ describe("drafts", () => {
     expect(toDocument(draft).errors).toEqual({
       name: "Enter a name.",
       model: "Choose a model.",
-      template: "Enter a prompt template.",
+      template: "Write the instructions.",
       "clientTools.0.name": "Enter a tool name.",
       "clientTools.0.description": "Enter a description.",
       "clientTools.1.name": "Enter a tool name.",
@@ -117,9 +117,9 @@ describe("drafts", () => {
       "clientTools.2.timeoutSeconds": "Enter a whole number, 1 to 120.",
       tokensPerEndUserPerDay: "Enter a whole number, 1 or more.",
       concurrentTurnsPerEndUser: "Enter a whole number, 1 to 100.",
-      imageBytes: "Enter a whole number, 1 or more.",
+      imageBytes: "Enter a size.",
       imagesPerMessage: "Enter a whole number, 0 or more.",
-      retentionMinutes: "Enter a whole number, 15 or more.",
+      retentionMinutes: "Keep them for 15 minutes or more.",
     });
   });
 
@@ -245,7 +245,7 @@ describe("an Assistant without a backend", () => {
 
   it("turns images and documents on without a backend once the daily attachment budget is set, and needs the read cap for documents", () => {
     const draft = { ...toDraft(capped), imagesPerMessage: "2", documentsPerMessage: "3", attachmentBytesPerDay: "100000000", access: "noBackend" as const };
-    expect(toDocument(draft).errors).toEqual({ concurrentDocumentReads: "An Assistant without a backend needs this cap to take documents." });
+    expect(toDocument(draft).errors).toEqual({ concurrentDocumentReads: "Set this limit to accept documents." });
     expect(toDocument({ ...draft, documentsPerMessage: "0" })).toMatchObject({ errors: {}, document: { limits: { imagesPerMessage: 2, documentsPerMessage: 0, attachmentBytesPerDay: 100_000_000 } } });
     const sent = toDocument({ ...draft, concurrentDocumentReads: "2" });
     expect(sent).toMatchObject({ errors: {}, document: { limits: { imagesPerMessage: 2, documentsPerMessage: 3, attachmentBytesPerDay: 100_000_000, concurrentDocumentReads: 2 } } });
@@ -257,11 +257,11 @@ describe("an Assistant without a backend", () => {
   it("needs the three budgets, an allowed origin and no Prompt Variable", () => {
     const { errors } = toDocument({ ...toDraft({ ...document, allowedOrigins: [] }), access: "noBackend" });
     expect(errors).toEqual({
-      tokensPerDay: "An Assistant without a backend needs this budget.",
-      tokensPerMonth: "An Assistant without a backend needs this budget.",
-      concurrentTurns: "An Assistant without a backend needs this budget.",
-      allowedOrigins: "An Assistant without a backend needs at least one allowed origin.",
-      template: "An Assistant without a backend has no Prompt Variables, since no backend fills them: remove {{plan}}.",
+      tokensPerDay: "Set this limit. Nobody signs in, so it is what caps your spending.",
+      tokensPerMonth: "Set this limit. Nobody signs in, so it is what caps your spending.",
+      concurrentTurns: "Set this limit. Nobody signs in, so it is what caps your spending.",
+      allowedOrigins: "Add at least one address.",
+      template: "Visitors do not sign in, so nothing fills {{plan}}. Remove it.",
     });
     expect(["access", "publicAccess"].map(fieldOf)).toEqual(["access", "access"]);
   });

@@ -2,6 +2,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { json, knowledgeFile } from "./fixtures.js";
 import {
+  confirmDeletion,
   knowledgeService,
   renderScreen,
   requests,
@@ -21,9 +22,9 @@ describe("Knowledge Base deletion", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(requests(client, "DELETE")).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Delete guide.md" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+    confirmDeletion();
     expect(await screen.findByText("Deleted guide.md.")).toBeTruthy();
-    expect(await screen.findByText("No files yet.")).toBeTruthy();
+    expect(await screen.findByText("No files yet")).toBeTruthy();
     expect(requests(client, "DELETE")).toHaveLength(1);
   });
 
@@ -38,7 +39,7 @@ describe("Knowledge Base deletion", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Delete guide.md" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+    confirmDeletion();
     expect(await screen.findByText("Deleted guide.md.")).toBeTruthy();
     expect(requests(client, "GET")).toHaveLength(2);
   });
@@ -61,10 +62,10 @@ describe("Knowledge Base deletion", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Delete guide.md" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+    confirmDeletion();
     expect(await screen.findByText("Deleted guide.md.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Delete kept.md" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+    confirmDeletion();
     expect(
       await screen.findByText(
         "We could not confirm the deletion of kept.md. The file is still in the list: delete it again if you want to remove it.",
@@ -92,14 +93,14 @@ describe("Knowledge Base deletion", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Delete guide.md" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+    confirmDeletion();
     expect(
       await screen.findByText(
-        "We could not confirm whether guide.md was deleted, and the list could not be reloaded. Select Reload list to check.",
+        "We could not confirm whether guide.md was deleted, and the list could not be reloaded. Select Refresh to check.",
       ),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Delete guide.md" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+    confirmDeletion();
     expect(
       await screen.findByText(
         "This Assistant no longer exists in this Organization.",
@@ -125,16 +126,16 @@ describe("Knowledge Base deletion", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Delete guide.md" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+    confirmDeletion();
     expect(
       await screen.findByText(
         /We could not confirm whether guide.md was deleted/,
       ),
     ).toBeTruthy();
     listFails = false;
-    fireEvent.click(screen.getByRole("button", { name: "Reload list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(await screen.findByText("Deleted guide.md.")).toBeTruthy();
     expect(screen.queryByText(/We could not confirm/)).toBeNull();
-    expect(await screen.findByText("No files yet.")).toBeTruthy();
+    expect(await screen.findByText("No files yet")).toBeTruthy();
   });
 });

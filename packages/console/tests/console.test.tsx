@@ -112,6 +112,9 @@ vi.mock("@usewisp/embed-sdk/managementClient", () => ({
         if (request.path === "/v1/api-keys") {
           return Response.json({ apiKeys: [] });
         }
+        if (request.path === "/v1/back-office-keys") {
+          return Response.json({ backOfficeKeys: [] });
+        }
         if (request.path.startsWith("/v1/usage/report?")) {
           return Response.json({
             from: "2026-11-01",
@@ -473,7 +476,7 @@ describe("the Console locations", () => {
         "/assistants/a1/knowledge-base#/state",
       );
       const view = render(<Console serviceURL="https://service.example" />);
-      await screen.findByText("Indexing");
+      await screen.findByText("Reading…");
       const polls = (index: number) =>
         management.created[index]?.paths.filter((path) =>
           path.endsWith("/knowledge-base"),
@@ -501,7 +504,7 @@ describe("the Console locations", () => {
     management.linkedAssistants = true;
     window.history.replaceState(null, "", "/assistants/a1/knowledge-base");
     const view = render(<Console serviceURL="https://service.example" />);
-    await screen.findByText("Indexing");
+    await screen.findByText("Reading…");
     expect(window.history.state).toEqual({ organizationID: "org_A" });
     fireEvent.click(consoleNav().getByRole("button", { name: "API keys" }));
     await screen.findByRole("heading", { name: "API keys" });
@@ -531,7 +534,7 @@ describe("the Console locations", () => {
       const view = render(<Console serviceURL="https://service.example" />);
       clerk.organizationID = "org_A";
       view.rerender(<Console serviceURL="https://service.example" />);
-      await screen.findByText("Indexing");
+      await screen.findByText("Reading…");
       expect(window.location.pathname).toBe("/assistants/a1/knowledge-base");
       clerk.signedIn = false;
       view.rerender(<Console serviceURL="https://service.example" />);

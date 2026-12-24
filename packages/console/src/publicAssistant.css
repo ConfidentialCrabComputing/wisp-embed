@@ -1,107 +1,72 @@
-.access-card {
-  background: #f8f7f5;
-  border: 1px solid #e4e3df;
-  border-radius: 16px;
-  display: grid;
-  gap: 12px;
-  padding: 16px;
-}
-.access-card h3,
-.integration h4 {
-  font-size: 16px;
-  font-weight: 600;
-  margin: 0;
-}
-.access-card .method-tiles button {
-  border-color: #e4e3df;
-}
-.access-card .method-tiles button[aria-checked="true"] {
-  border-color: #1c1b19;
-}
-.access-mode {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-}
-.access-mode strong {
-  font-size: 14px;
-  font-weight: 600;
-}
-.access-mode span,
-.access-notes {
-  color: #6b6965;
-  font-size: 13px;
-  line-height: 1.45;
-}
-.access-notes {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding-left: 18px;
-}
-.access-card > .helper-text,
-.public-access .helper-text {
-  font-size: 13px;
-  margin: 0;
-}
-.access-card > .field-error {
-  color: #d6332f;
-  font-size: 12px;
-  margin: 0;
-}
-.public-access,
-.integration {
-  background: white;
-  border-radius: 12px;
+.id-list {
   display: grid;
   gap: 10px;
-  padding: 14px 16px;
-}
-.public-access {
-  justify-items: start;
-}
-.public-access-state {
-  font-size: 14px;
   margin: 0;
 }
-.integration dl {
-  display: grid;
-  margin: 0;
-}
-.integration dl > div {
+.id-list > div {
   align-items: center;
   display: grid;
-  gap: 16px;
-  grid-template-columns: 130px minmax(0, 1fr);
-  padding: 6px 0;
+  gap: 4px 16px;
+  grid-template-columns: 110px minmax(0, 1fr);
 }
-.integration dt {
-  color: #6b6965;
-  font-size: 13px;
+.id-list dt {
+  font-size: 14px;
+  font-weight: 600;
 }
-.integration dd {
-  font-size: 13px;
+.id-list dd {
   margin: 0;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-.snippet {
-  align-items: start;
-  background: #f8f7f5;
-  border-radius: 10px;
-  display: flex;
+.developer-notes {
+  display: grid;
+  gap: 28px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.developer-notes section {
+  display: grid;
   gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.developer-notes h3 {
+  font-size: 15px;
+}
+.developer-notes p {
+  color: var(--ink-soft);
+  font-size: 14px;
+  max-width: 76ch;
+}
+.copy-code {
+  align-items: start;
+  background: var(--tint);
+  border-radius: 12px;
+  display: flex;
+  gap: 12px;
   justify-content: space-between;
-  padding: 12px;
+  padding: 12px 12px 12px 16px;
 }
-.snippet pre {
+.copy-code pre,
+.script pre {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 20px;
   margin: 0;
-  overflow-x: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 8px 0;
+  white-space: pre-wrap;
 }
-.editor form[aria-label="Assistant"] .form-body:not(:disabled) .field input:disabled {
-  background: #f1f0ed;
-  color: #9a9893;
-  cursor: not-allowed;
+.copy-code .outline-button {
+  align-self: start;
+  height: 36px;
+  min-width: 92px;
 }
-.editor form[aria-label="Assistant"] .form-body:not(:disabled) .field input[type="checkbox"]:disabled {
-  opacity: 0.5;
+@container (max-width: 620px) {
+  .id-list > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .copy-code {
+    align-items: stretch;
+    flex-direction: column;
+  }
 }

@@ -11,11 +11,12 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import type { Route } from "./consoleRoutes.js";
+import type { AssistantView, Route } from "./consoleRoutes.js";
 import wordmark from "./icons/bc57b.svg";
 import homeIcon from "./icons/138a6.svg";
 import chevronIcon from "./icons/89028.svg";
 import assistantsIcon from "./icons/e4ea7.svg";
+import installIcon from "./icons/install.svg";
 import apiKeysIcon from "./icons/51fa7.svg";
 import usageIcon from "./icons/34dd9.svg";
 import membersIcon from "./icons/1bc39.svg";
@@ -30,7 +31,7 @@ import { InvitationNotices } from "./invitations.js";
 import { OrganizationModal } from "./organizationModal.js";
 import { useOutsideDismiss } from "./outsideDismiss.js";
 
-type SidebarView = Exclude<Route["view"], "knowledgeBase">;
+type SidebarView = Exclude<Route["view"], AssistantView>;
 
 interface NavItem {
   view: SidebarView;
@@ -40,6 +41,7 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { view: "assistants", label: "Assistants", icon: assistantsIcon },
+  { view: "install", label: "Sites", icon: installIcon },
   { view: "apiKeys", label: "API keys", icon: apiKeysIcon },
   { view: "usage", label: "Usage", icon: usageIcon },
   { view: "members", label: "Members", icon: membersIcon },
@@ -66,8 +68,11 @@ export interface ConsoleSidebarProps {
 }
 
 function sidebarView(route: Route): SidebarView {
-  if (route.view === "knowledgeBase") {
+  if ("assistantID" in route) {
     return "assistants";
+  }
+  if (route.view === "houseStyle") {
+    return "install";
   }
   return route.view;
 }

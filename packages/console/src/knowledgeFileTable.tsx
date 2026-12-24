@@ -1,126 +1,92 @@
-import { formatCount, formatDateTime } from "./formatting.js";
+import { formatCount, formatDay } from "./formatting.js";
 import { hasNoUsableText, sizeLabel } from "./knowledgeUpload.js";
 import type { KnowledgeFile } from "./managementAPI.js";
 
-const stateLabels: Record<KnowledgeFile["state"], string> = {
-  indexing: "Indexing",
-  indexed: "Indexed",
-  failed: "Indexing failed",
+type FileState = KnowledgeFile["state"] | "empty";
+
+const stateLabels: Record<FileState, string> = {
+  indexing: "Reading…",
+  indexed: "Ready",
+  failed: "Could not be read",
+  empty: "No text found",
+};
+
+const problems: Partial<Record<FileState, string>> = {
+  failed: "The Assistant cannot use it. Delete it, then add a corrected file.",
+  empty: "The Assistant cannot use this file.",
 };
 
 export interface KnowledgeFileTableProps {
   files: KnowledgeFile[];
-  confirming: string | undefined;
   deleting: string | undefined;
-  onAsk: (fileID: string | undefined) => void;
   onDelete: (file: KnowledgeFile) => void;
 }
 
-function FileActions({
-  file,
-  confirming,
-  deleting,
-  onAsk,
-  onDelete,
-}: Omit<KnowledgeFileTableProps, "files"> & { file: KnowledgeFile }) {
-  if (confirming === file.fileID) {
+function stateOf(file: KnowledgeFile): FileState {
+  if (hasNoUsableText(file)) {
+    return "empty";
+  }
+  return file.state;
+}
+
+function passages(file: KnowledgeFile): string {
+  if (file.state !== "indexed") {
+    return "";
+  }
+  if (file.passageCount === 1) {
+    return ", 1 passage";
+  }
+  return `, ${formatCount(file.passageCount)} passages`;
+}
+
+export function KnowledgeFileTable({ files, deleting, onDelete }: KnowledgeFileTableProps) {
+  if (files.length === 0) {
     return (
-      <div className="actions">
-        <span>Delete {file.name}?</span>
-        <button
-          type="button"
-          className="danger-solid"
-          onClick={() => onDelete(file)}
-        >
-          Confirm delete
-        </button>
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => onAsk(undefined)}
-        >
-          Cancel
-        </button>
+      <div className="empty-state">
+        <strong>No files yet</strong>
+        <p>Good first files: opening hours, delivery and returns, the questions people ask most.</p>
       </div>
     );
   }
-  let label = "Delete";
-  if (deleting === file.fileID) {
-    label = "Deleting…";
-  }
   return (
-    <button
-      type="button"
-      className="quiet"
-      aria-label={`Delete ${file.name}`}
-      disabled={deleting !== undefined}
-      onClick={() => onAsk(file.fileID)}
-    >
-      {label}
-    </button>
-  );
-}
-
-function FileState({ file }: { file: KnowledgeFile }) {
-  if (hasNoUsableText(file)) {
-    return (
-      <td className="state-empty">
-        No usable text{" "}
-        <small className="state-note">The Assistant cannot use this file.</small>
-      </td>
-    );
-  }
-  return <td className={`state-${file.state}`}>{stateLabels[file.state]}</td>;
-}
-
-function PassageCount({ file }: { file: KnowledgeFile }) {
-  let passages = "—";
-  if (file.state === "indexed") {
-    passages = formatCount(file.passageCount);
-  }
-  return (
-    <td className="number passage-count">
-      <span className="mobile-label">Passages </span>
-      {passages}
-    </td>
-  );
-}
-
-export function KnowledgeFileTable(props: KnowledgeFileTableProps) {
-  if (props.files.length === 0) {
-    return <p className="helper-text">No files yet.</p>;
-  }
-  return (
-    <table className="knowledge-table" aria-label="Knowledge Base files">
-      <thead>
+    <table className="file-table" aria-label="Knowledge Base files">
+      <thead className="visually-hidden">
         <tr>
-          <th>Name</th>
-          <th className="number">Size</th>
-          <th>Uploaded</th>
+          <th>File</th>
           <th>State</th>
-          <th className="number">Passages</th>
-          <th>
-            <span className="visually-hidden">Actions</span>
-          </th>
+          <th>Actions</th>
         </tr>
       </thead>
       <tbody>
-        {props.files.map((file) => (
-          <tr key={file.fileID}>
-            <td>{file.name}</td>
-            <td className="number">{sizeLabel(file.bytes)}</td>
-            <td>
-              <time dateTime={file.createdAt}>
-                {formatDateTime(file.createdAt)}
-              </time>
-            </td>
-            <FileState file={file} />
-            <PassageCount file={file} />
-            <td>
-              <FileActions file={file} {...props} />
-            </td>
-          </tr>
-        ))}
+        {files.map((file) => {
+          const state = stateOf(file);
+          let label = "Delete";
+          if (deleting === file.fileID) {
+            label = "Deleting…";
+          }
+          return (
+            <tr key={file.fileID}>
+              <td>
+                <strong>{file.name}</strong>
+                <small>
+                  {sizeLabel(file.bytes)}
+                  {passages(file)}, added <time dateTime={file.createdAt}>{formatDay(file.createdAt)}</time>
+                </small>
+                {problems[state] && <small>{problems[state]}</small>}
+              </td>
+              <td>
+                <span className="state-pill" data-state={state}>
+                  {stateLabels[state]}
+                </span>
+              </td>
+              <td>
+                <button type="button" className="danger-text" aria-label={`Delete ${file.name}`} disabled={deleting !== undefined} onClick={() => onDelete(file)}>
+                  {label}
+                </button>
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );

@@ -2,7 +2,15 @@ import { useEffect, useState } from "react";
 
 export type Route =
   | { view: "assistants" }
+  | { view: "instructions"; assistantID: string }
   | { view: "knowledgeBase"; assistantID: string }
+  | { view: "appearance"; assistantID: string }
+  | { view: "sites"; assistantID: string }
+  | { view: "settings"; assistantID: string }
+  | { view: "install" }
+  | { view: "houseStyle" }
+  | { view: "connect" }
+  | { view: "disconnect" }
   | { view: "apiKeys" }
   | { view: "usage" }
   | { view: "members" }
@@ -12,6 +20,10 @@ export type Route =
 
 const fixedViews: Record<string, Route> = {
   "/assistants": { view: "assistants" },
+  "/install": { view: "install" },
+  "/house-style": { view: "houseStyle" },
+  "/connect": { view: "connect" },
+  "/disconnect": { view: "disconnect" },
   "/api-keys": { view: "apiKeys" },
   "/usage": { view: "usage" },
   "/members": { view: "members" },
@@ -36,27 +48,49 @@ export function routeFor(route: Route, operator: boolean): Route {
   return route;
 }
 
-const knowledgeBasePattern = /^\/assistants\/([^/]+)\/knowledge-base$/;
+export type AssistantView = "instructions" | "knowledgeBase" | "appearance" | "sites" | "settings";
+
+const assistantViews: Record<string, AssistantView> = {
+  instructions: "instructions",
+  "knowledge-base": "knowledgeBase",
+  appearance: "appearance",
+  install: "sites",
+  settings: "settings",
+};
+
+const assistantPattern = /^\/assistants\/([^/]+)\/([^/]+)$/;
+
+/** The Assistant a view is about, or undefined for a view of the whole Organization. */
+export function routeAssistantID(route: Route): string | undefined {
+  if ("assistantID" in route) {
+    return route.assistantID;
+  }
+  return undefined;
+}
 
 export function parseRoute(pathname: string): Route {
   const fixed = fixedViews[pathname];
   if (fixed) {
     return fixed;
   }
-  const segment = knowledgeBasePattern.exec(pathname)?.[1];
-  if (!segment) {
+  const [, segment, tab = ""] = assistantPattern.exec(pathname) ?? [];
+  const view = assistantViews[tab];
+  if (!segment || !view) {
     return { view: "assistants" };
   }
   try {
-    return { view: "knowledgeBase", assistantID: decodeURIComponent(segment) };
+    return { view, assistantID: decodeURIComponent(segment) };
   } catch {
     return { view: "assistants" };
   }
 }
 
 export function routePath(route: Route): string {
-  if (route.view === "knowledgeBase") {
-    return `/assistants/${encodeURIComponent(route.assistantID)}/knowledge-base`;
+  if ("assistantID" in route) {
+    const tab = Object.keys(assistantViews).find(
+      (name) => assistantViews[name] === route.view,
+    );
+    return `/assistants/${encodeURIComponent(route.assistantID)}/${tab}`;
   }
   return (
     Object.entries(fixedViews).find(
@@ -96,9 +130,8 @@ function routeOwner(): string | undefined {
  * Keeps the Console's view in the URL path with the History API: each
  * navigation pushes a path with the active Organization in history.state,
  * back and forward restore it, and an unknown path is replaced by
- * /assistants. A Knowledge Base path without an Organization is claimed by
- * the active one; a Knowledge Base path of another Organization is replaced
- * by /assistants.
+ * /assistants. A path of one Assistant without an Organization is claimed by
+ * the active one; one of another Organization is replaced by /assistants.
  */
 export function useRoute(
   organizationID: string | undefined,
@@ -110,7 +143,7 @@ export function useRoute(
     return () => window.removeEventListener("popstate", restore);
   }, []);
   const owner = routeOwner();
-  const bound = Boolean(organizationID) && route.view === "knowledgeBase";
+  const bound = Boolean(organizationID) && routeAssistantID(route) !== undefined;
   const foreign = bound && owner !== undefined && owner !== organizationID;
   useEffect(() => {
     if (bound && !owner) {

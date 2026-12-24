@@ -37,6 +37,8 @@ const service = vi.hoisted(() => ({
   paths: [] as string[],
 }));
 
+vi.mock("../src/selfService.js", async (original) => ({ ...(await original<object>()), useSelfServiceOffer: () => ({ isReading: false }) }));
+
 vi.mock("@clerk/react", () => ({
   Show: ({ when, children }: { when: string; children: ReactNode }) =>
     (when === "signed-in" && <>{children}</>) || null,

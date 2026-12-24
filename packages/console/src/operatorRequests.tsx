@@ -83,7 +83,7 @@ function OrganizationRequestCard({
 
   let actions = (
     <button
-      className="quiet"
+      className="danger-text"
       type="button"
       disabled={busy}
       onClick={() => setConfirming(true)}

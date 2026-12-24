@@ -8,15 +8,26 @@
 .user-avatar:hover {
   background: #e4e3df;
 }
-.outline-button:hover,
-.quiet:hover {
-  background: #f8f7f5;
+.outline-button:hover:not(:disabled),
+.quiet:hover:not(:disabled),
+.secondary-button:hover:not(:disabled),
+.plain-button:hover:not(:disabled) {
+  background: #f1f0ec;
+}
+.danger-text:hover:not(:disabled) {
+  background: var(--red-tint);
+}
+.drop-zone:not([data-locked]):hover {
+  border-color: var(--ink);
+}
+.fold > summary:hover strong {
+  text-decoration: underline;
+}
+.assistant-tabs button:hover {
+  color: var(--ink);
 }
 .cta-button:hover:not(:disabled) {
   background: #ffb34f;
-}
-.dark-button:hover:not(:disabled) {
-  background: #2e2d2a;
 }
 .icon-button {
   border-radius: 9999px;

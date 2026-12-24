@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useConnecting } from "./connectRequest.js";
 import type { EnrollmentSigner } from "./enrollmentKeys.js";
 import { Field } from "./formField.js";
 import { passkeysSupported } from "./passkeyBrowser.js";
@@ -23,6 +24,7 @@ export function OnboardingPasskey({
   onDone: (added: boolean) => void;
 }) {
   const supported = passkeysSupported();
+  const connecting = useConnecting();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -43,22 +45,29 @@ export function OnboardingPasskey({
     onDone(true);
   }
 
+  let title = "Add a passkey";
+  let text =
+    "Wisp received the request. You can add a passkey later in Enrollment key.";
+  let nameLabel = "Passkey name";
+  if (connecting) {
+    title = "Next time, use your fingerprint or your face";
+    text =
+      "This is called a passkey. It replaces the key file on this device: you prove that it is you with your fingerprint, your face or the code of the device. You can skip this.";
+    nameLabel = "Name of this device";
+  }
   let label = "Add a passkey";
   if (busy) {
     label = "Adding…";
   }
   return (
     <section className="wizard-stage" aria-label="Add a passkey">
-      <h2>Add a passkey</h2>
-      <p className="helper-text">
-        Wisp received the request. You can add a passkey later in Enrollment
-        key.
-      </p>
+      <h2>{title}</h2>
+      <p className="helper-text">{text}</p>
       {!supported && (
         <p className="helper-text">This browser does not support passkeys.</p>
       )}
       {supported && (
-        <Field label="Passkey name" error={undefined}>
+        <Field label={nameLabel} error={undefined}>
           <input
             autoComplete="off"
             maxLength={80}

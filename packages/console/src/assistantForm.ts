@@ -173,17 +173,21 @@ function optionalText(value: number | undefined): string {
   return String(value);
 }
 
+export function toolDraft(tool: ClientTool): ToolDraft {
+  return {
+    name: tool.name,
+    description: tool.description,
+    parameters: JSON.stringify(tool.parameters, null, 2),
+    timeoutSeconds: String(tool.timeoutSeconds),
+  };
+}
+
 export function toDraft(document: AssistantDocument): Draft {
   return {
     name: document.name,
     template: document.prompt.template,
     model: document.model,
-    clientTools: document.clientTools.map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-      parameters: JSON.stringify(tool.parameters, null, 2),
-      timeoutSeconds: String(tool.timeoutSeconds),
-    })),
+    clientTools: document.clientTools.map(toolDraft),
     tokensPerEndUserPerDay: String(document.limits.tokensPerEndUserPerDay),
     concurrentTurnsPerEndUser: String(
       document.limits.concurrentTurnsPerEndUser,
@@ -209,6 +213,17 @@ export function toDraft(document: AssistantDocument): Draft {
   };
 }
 
+const tokenCount = new Intl.NumberFormat("en");
+
+/** What to say when the value of a field that is shown in days, minutes or MB is not usable. */
+const quantityProblems: Record<string, string> = {
+  imageBytes: "Enter a size.",
+  documentBytes: "Enter a size.",
+  attachmentBytesPerDay: "Enter a size, 10,240 GB at most.",
+  dictationSecondsPerDay: "Enter a time, 24 hours at most.",
+  retentionMinutes: "Keep them for 15 minutes or more.",
+};
+
 function integer(
   value: string,
   field: string,
@@ -225,14 +240,12 @@ function integer(
   ) {
     let range = `${minimum} or more`;
     if (maximum !== Number.MAX_SAFE_INTEGER) {
-      range = `${minimum} to ${maximum}`;
+      range = `${minimum} to ${tokenCount.format(maximum)}`;
     }
-    errors[field] = `Enter a whole number, ${range}.`;
+    errors[field] = quantityProblems[field] ?? `Enter a whole number, ${range}.`;
   }
   return parsed;
 }
-
-const tokenCount = new Intl.NumberFormat("en");
 
 /*
  * Warns about a token cap that one Turn's hold always passes: the hold is
@@ -245,7 +258,7 @@ export function capWarning(value: string, outputTokens: number | undefined): str
   if (outputTokens === undefined || value.trim() === "" || !Number.isInteger(cap) || cap < 1 || cap > outputTokens) {
     return undefined;
   }
-  return `Each Turn of this model holds more than its ${tokenCount.format(outputTokens)} output tokens. With this cap, the Assistant refuses every Turn.`;
+  return `Too low: this model sets aside more than ${tokenCount.format(outputTokens)} tokens for each answer, so every message would be refused.`;
 }
 
 function optionalInteger(
@@ -285,7 +298,6 @@ function parameters(
 }
 
 const maximumNameLength = 100;
-const withoutBackend = "An Assistant without a backend";
 
 /*
  * Applies the rules of an Assistant without a backend, which has no backend
@@ -298,15 +310,15 @@ const withoutBackend = "An Assistant without a backend";
 function applyNoBackend(document: AssistantDocument, errors: FieldErrors): void {
   for (const cap of ["tokensPerDay", "tokensPerMonth", "concurrentTurns"] as const) {
     if (document.limits[cap] === undefined) {
-      errors[cap] ??= `${withoutBackend} needs this budget.`;
+      errors[cap] ??= "Set this limit. Nobody signs in, so it is what caps your spending.";
     }
   }
   if (document.allowedOrigins.length === 0) {
-    errors.allowedOrigins ??= `${withoutBackend} needs at least one allowed origin.`;
+    errors.allowedOrigins ??= "Add at least one address.";
   }
   if (document.prompt.variables.length > 0) {
     const named = document.prompt.variables.map((name) => `{{${name}}}`).join(", ");
-    errors.template ??= `${withoutBackend} has no Prompt Variables, since no backend fills them: remove ${named}.`;
+    errors.template ??= `Visitors do not sign in, so nothing fills ${named}. Remove it.`;
   }
   if (document.limits.dictationSecondsPerDay === undefined) {
     document.dictation = false;
@@ -319,7 +331,7 @@ function applyNoBackend(document: AssistantDocument, errors: FieldErrors): void 
     delete errors.documentsPerMessage;
   }
   if ((document.limits.documentsPerMessage ?? 0) > 0 && document.limits.concurrentDocumentReads === undefined) {
-    errors.concurrentDocumentReads ??= `${withoutBackend} needs this cap to take documents.`;
+    errors.concurrentDocumentReads ??= "Set this limit to accept documents.";
   }
 }
 
@@ -344,7 +356,7 @@ export function toDocument(draft: Draft): {
     errors.model = "Choose a model.";
   }
   if (draft.template.trim() === "") {
-    errors.template = "Enter a prompt template.";
+    errors.template = "Write the instructions.";
   }
   const clientTools = draft.clientTools.map((tool, index) => {
     if (tool.name.trim() === "") {

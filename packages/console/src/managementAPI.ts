@@ -14,6 +14,10 @@ import type {
   Issue,
   Model,
 } from "./assistantForm.js";
+import { houseStyleAPI } from "./houseStyleAPI.js";
+import type { HouseStyleAPI } from "./houseStyleAPI.js";
+import { installationsAPI } from "./installationsAPI.js";
+import type { InstallationsAPI } from "./installationsAPI.js";
 import { usageGroupsAPI } from "./usageGroupsAPI.js";
 import type { UsageGroupsAPI } from "./usageGroupsAPI.js";
 
@@ -129,11 +133,15 @@ export interface UsageReport extends UsagePeriod {
 export interface WispOrganization {
   organizationID: string;
   name: string;
+  monthlyTokenLimit: number;
   hasRecoveryKey: boolean;
   hasPasskeys: boolean;
+  selfService: boolean;
+  passkeyOwned: boolean;
+  limitRequestedAt: string | null;
 }
 
-export interface ManagementAPI extends UsageGroupsAPI {
+export interface ManagementAPI extends UsageGroupsAPI, InstallationsAPI, HouseStyleAPI {
   listAssistants: () => Promise<Outcome<Assistant[]>>;
   readAssistant: (assistantID: string) => Promise<Outcome<Assistant>>;
   listModels: () => Promise<Outcome<Model[]>>;
@@ -380,5 +388,7 @@ export function createManagementAPI(
         (body) => sessionTokenSchema.parse(body),
       ),
     ...usageGroupsAPI(call),
+    ...installationsAPI(call),
+    ...houseStyleAPI(call),
   };
 }

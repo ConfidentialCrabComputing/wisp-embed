@@ -21,7 +21,9 @@ export function pageSuggestions(route: Route): PageSuggestions {
           "Create an Assistant that answers questions about orders",
         ],
       };
+    case "instructions":
     case "knowledgeBase":
+    case "settings":
       return {
         intro: "Check or change the Assistant that is open in the editor.",
         suggestions: [

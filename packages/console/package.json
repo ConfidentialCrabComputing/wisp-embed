@@ -20,9 +20,12 @@
     "@usewisp/embed-protocol": "workspace:*",
     "@usewisp/embed-react": "workspace:*",
     "@usewisp/embed-sdk": "workspace:*",
+    "@wisp-embed/connector": "workspace:*",
+    "@wisp-embed/widget": "workspace:*",
     "react": "19.2.9",
     "react-dom": "19.2.9",
-    "recharts": "3.11.3"
+    "recharts": "3.11.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@testing-library/dom": "10.4.2",

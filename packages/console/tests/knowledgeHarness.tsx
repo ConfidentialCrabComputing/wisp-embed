@@ -4,13 +4,17 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
+  within,
 } from "@testing-library/react";
 import type { ManagementRequest } from "@usewisp/embed-sdk/managementClient";
-import { afterEach, beforeEach, expect, vi } from "vitest";
+import { useState } from "react";
+import { afterEach, beforeEach, vi } from "vitest";
+import { EditorDock } from "../src/editorDock.js";
+import type { Notice } from "../src/editorDock.js";
 import { KnowledgeBaseScreen } from "../src/knowledgeBaseScreen.js";
 import { createManagementAPI } from "../src/managementAPI.js";
-import type { KnowledgeFile, KnowledgeUpload } from "../src/managementAPI.js";
+import type { KnowledgeFile, KnowledgeUpload, ManagementAPI } from "../src/managementAPI.js";
+import { RefreshButton, RefreshProvider } from "../src/refresh.js";
 import { fakeClient, json, knowledgeFile } from "./fixtures.js";
 import type { Answer, FakeClient } from "./fixtures.js";
 
@@ -64,13 +68,27 @@ export function knowledgeService(
   });
 }
 
+function KnowledgePage({ api, assistantID }: { api: ManagementAPI; assistantID: string }) {
+  const [notice, setNotice] = useState<Notice>();
+  return (
+    <>
+      <RefreshButton />
+      <KnowledgeBaseScreen api={api} assistantID={assistantID} onNotice={setNotice} />
+      <EditorDock notice={notice} onDismiss={() => setNotice(undefined)} />
+    </>
+  );
+}
+
 export function renderScreen(client: FakeClient, assistantID = "a1") {
   return render(
-    <KnowledgeBaseScreen
-      api={createManagementAPI(client)}
-      assistantID={assistantID}
-    />,
+    <RefreshProvider>
+      <KnowledgePage api={createManagementAPI(client)} assistantID={assistantID} />
+    </RefreshProvider>,
   );
+}
+
+export function confirmDeletion(): void {
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
 }
 
 export function requests(
@@ -80,22 +98,12 @@ export function requests(
   return client.requests.filter((request) => request.method === method);
 }
 
-export function choose(name: string, content: string, type = ""): void {
-  fireEvent.change(screen.getByLabelText("Files to upload"), {
-    target: { files: [new File([content], name, { type })] },
-  });
+export function choose(...files: File[]): void {
+  fireEvent.change(screen.getByLabelText("Files to upload"), { target: { files } });
 }
 
-export function uploadButton(name = "Upload"): HTMLButtonElement {
-  return screen.getByRole("button", { name }) as HTMLButtonElement;
-}
-
-export async function chooseAndWait(
-  name: string,
-  content: string,
-): Promise<void> {
-  choose(name, content);
-  await waitFor(() => expect(uploadButton().disabled).toBe(false));
+export function chooseText(name: string, content: string): void {
+  choose(new File([content], name));
 }
 
 export async function tick(ms: number): Promise<void> {

@@ -215,7 +215,7 @@ export function helpAssistant(name: string, origin: string) {
   return {
     name,
     prompt: { template: "You help {{firstName}} use the Acme project tracker. Decline anything unrelated to it.", variables: ["firstName"] },
-    model: "qwen3-8-27b",
+    model: "deepseek-v4-1-flash",
     limits: { tokensPerEndUserPerDay: 100000, concurrentTurnsPerEndUser: 1 },
     retentionMinutes: 60,
     allowedOrigins: [origin],
@@ -526,7 +526,7 @@ Service URL: `https://api.embed.usewisp.io`.
 {
   "name": "help-staging",
   "prompt": { "template": "You help {{firstName}} use the Acme project tracker.", "variables": ["firstName"] },
-  "model": "qwen3-8-27b",
+  "model": "deepseek-v4-1-flash",
   "limits": { "tokensPerEndUserPerDay": 100000, "concurrentTurnsPerEndUser": 1, "imageBytes": 2097152, "imagesPerMessage": 5 },
   "retentionMinutes": 60,
   "allowedOrigins": ["https://staging.example.com"],

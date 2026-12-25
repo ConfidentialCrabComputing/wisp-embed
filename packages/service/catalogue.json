@@ -3,11 +3,11 @@
   "outputTokens": 8192,
   "models": [
     {
-      "modelID": "kimi-k2-6",
-      "label": "Kimi K2.6",
+      "modelID": "qwen4-uncensored",
+      "label": "QWEN4 Uncensored",
       "default": false,
       "images": true,
-      "contextTokens": 262144,
+      "contextTokens": 1048576,
       "providers": [
         {
           "providerID": "redpill",
@@ -15,29 +15,9 @@
           "regionSource": "https://cloud.phala.network/cases/redpill",
           "regionRetrievedAt": "2026-11-16",
           "rates": {
-            "inputPerMillion": 1.09,
-            "cachedInputPerMillion": 0.37,
-            "outputPerMillion": 4.6
-          }
-        }
-      ]
-    },
-    {
-      "modelID": "qwen3-8-uncensored",
-      "label": "QWEN3.8 Uncensored",
-      "default": false,
-      "images": true,
-      "contextTokens": 262144,
-      "providers": [
-        {
-          "providerID": "redpill",
-          "region": null,
-          "regionSource": "https://cloud.phala.network/cases/redpill",
-          "regionRetrievedAt": "2026-11-16",
-          "rates": {
-            "inputPerMillion": 0.3,
-            "cachedInputPerMillion": null,
-            "outputPerMillion": 1.5
+            "inputPerMillion": 0.06,
+            "cachedInputPerMillion": 0.003,
+            "outputPerMillion": 0.36
           }
         }
       ]
@@ -84,11 +64,11 @@
       ]
     },
     {
-      "modelID": "qwen3-8-27b",
-      "label": "QWEN3.8 27B",
-      "default": true,
+      "modelID": "qwen4-35b-a3b",
+      "label": "QWEN4 35B A3B",
+      "default": false,
       "images": true,
-      "contextTokens": 262144,
+      "contextTokens": 1048576,
       "providers": [
         {
           "providerID": "redpill",
@@ -96,9 +76,9 @@
           "regionSource": "https://cloud.phala.network/cases/redpill",
           "regionRetrievedAt": "2026-11-16",
           "rates": {
-            "inputPerMillion": 0.24,
-            "cachedInputPerMillion": 0.15,
-            "outputPerMillion": 2.5
+            "inputPerMillion": 0.06,
+            "cachedInputPerMillion": 0.003,
+            "outputPerMillion": 0.36
           }
         }
       ]
@@ -106,7 +86,7 @@
     {
       "modelID": "deepseek-v4-1-flash",
       "label": "Deepseek V4.1 Flash",
-      "default": false,
+      "default": true,
       "images": true,
       "contextTokens": 1048576,
       "providers": [

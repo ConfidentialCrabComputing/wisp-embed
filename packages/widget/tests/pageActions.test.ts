@@ -39,6 +39,19 @@ it("opens a page of the site after the answer, and never one that leaves, signs 
   expect(moves.go).toHaveBeenCalledTimes(1);
 });
 
+it("opens a page that answers a GET but drops a HEAD, and none when the site does not answer", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (_url: URL, { method }: RequestInit) => {
+    if (method === "HEAD") {
+      throw new TypeError("Failed to fetch");
+    }
+    return { status: 200 };
+  }));
+  await run("openPage", { page: "/order" });
+  expect(moves.go).toHaveBeenCalledWith(`${location.origin}/order`, "");
+  vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+  await expect(run("openPage", { page: "/offline" })).rejects.toThrow("No page at /offline");
+});
+
 it("points at words of the page and lists the links that can be opened", async () => {
   expect(await run("showOnPage", { words: "Within a DAY" })).toEqual({ shown: "within a day" });
   await expect(run("showOnPage", { words: "free delivery" })).rejects.toThrow("not on the open page");

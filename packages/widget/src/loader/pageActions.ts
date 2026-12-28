@@ -196,16 +196,22 @@ function links(): { text: string; page: string }[] {
   return [...found].slice(0, mostLinks).map(([page, text]) => ({ text, page }));
 }
 
-/** Whether a page is there: one that the open page links to is, and a site that lets its pages ask nothing opens only those. */
+/**
+ * Whether a page is there: one that the open page links to is, and a site that lets its pages ask nothing opens only those.
+ * Some pages, such as the checkout of PrestaShop, drop a HEAD request and only answer a GET.
+ */
 async function exists(url: URL): Promise<boolean> {
   if (links().some((link) => link.page === url.pathname)) {
     return true;
   }
-  try {
-    return (await fetch(url, { method: "HEAD" })).status !== 404;
-  } catch {
-    return false;
+  for (const method of ["HEAD", "GET"]) {
+    try {
+      return (await fetch(url, { method })).status !== 404;
+    } catch {
+      continue;
+    }
   }
+  return false;
 }
 
 export interface PageMoves {

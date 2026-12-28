@@ -92,7 +92,7 @@ export function CreateOrganization({
   if (connecting) {
     steps = connectingSteps;
     nameText =
-      "Write the name of your company or of your shop. You can keep this one.";
+      "Write the name of your company or of your site. You can keep this one.";
     keysText =
       "They prove that it is you. This computer made them, and Wisp never receives them, so nobody can send you a copy.";
   }

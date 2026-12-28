@@ -218,7 +218,7 @@ export function SitesTab({ api, serviceURL, assistant, isEdited, dock, onNotice,
               </span>
             )}
           </div>
-          {shops.has(site.siteOrigin) && <p>The Wisp extension put it on this WordPress site. You have nothing to paste.</p>}
+          {shops.has(site.siteOrigin) && <p>The Wisp extension put it on this site. You have nothing to paste.</p>}
           {!shops.has(site.siteOrigin) && <SiteScript key={site.installationID} site={site} panelBase={list.panelBase} isMain={!state.next} />}
           {look.ownPage && (
             <div>

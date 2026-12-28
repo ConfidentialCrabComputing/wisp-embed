@@ -11,7 +11,7 @@ export interface SiteLink {
   otherSites: string[];
 }
 
-export const linkOfAnotherSite = "This request names the connection of another site, so nothing was changed. Go back to your shop and press Disconnect there again.";
+export const linkOfAnotherSite = "This request names the connection of another site, so nothing was changed. Go back to your site and press Disconnect there again.";
 
 /*
  * What this Organization still has of the connection that the request names.

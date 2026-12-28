@@ -17,7 +17,7 @@ function WaitingShop({
       </p>
       <p className="waiting-shop">
         <strong>If you stay on this page,</strong> it looks for the answer by
-        itself and goes on with {siteName}. Your shop waits until{" "}
+        itself and goes on with {siteName}. Your site waits until{" "}
         {formatTime(expiresAt)}.
       </p>
       <p className="waiting-shop">

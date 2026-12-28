@@ -66,7 +66,7 @@ afterEach(() => {
 });
 
 const show = () => render(<Console serviceURL="https://service.example" />);
-const banner = async () => (await screen.findByRole("complementary", { name: "Your shop" })).textContent;
+const banner = async () => (await screen.findByRole("complementary", { name: "Your site" })).textContent;
 
 it("names the shop and the step at the sign-in, and opens the Connect screen after it, even from the first page", async () => {
   clerk.signedIn = false;
@@ -78,7 +78,7 @@ it("names the shop and the step at the sign-in, and opens the Connect screen aft
   show();
   expect(await screen.findByRole("heading", { name: "Set up North Street" })).toBeTruthy();
   expect(window.location.pathname).toBe("/connect");
-  expect(screen.queryByRole("complementary", { name: "Your shop" })).toBeNull();
+  expect(screen.queryByRole("complementary", { name: "Your site" })).toBeNull();
 });
 
 it("names the shop while the person chooses or creates an Organization, with the shop's name ready", async () => {
@@ -122,7 +122,7 @@ it("says how long the shop waits for Wisp's approval, then opens the Connect scr
   show();
   expect(await banner()).toMatch(/Step 3 of 4/);
   expect(document.body.textContent).toMatch(/by hand/);
-  expect(document.body.textContent).toMatch(/Your shop waits until 10:59/);
+  expect(document.body.textContent).toMatch(/Your site waits until 10:59/);
   expect(document.body.textContent).toMatch(/press Connect to Wisp again/);
   service.offline = true;
   await act(() => vi.advanceTimersByTimeAsync(31_000));
@@ -173,14 +173,14 @@ describe("where a person can start alone", () => {
   it("announces two steps at the sign-in", async () => {
     clerk.signedIn = false;
     show();
-    expect(await banner()).toMatch(/Step 1 of 2\. Sign in, or create your account\. Next: one button sets up your shop\./);
+    expect(await banner()).toMatch(/Step 1 of 2\. Sign in, or create your account\. Next: one button sets up your site\./);
   });
 
   it("shows one page with one button to a new person, without the banner that repeats it", async () => {
     clerk.organizationID = undefined;
     show();
     expect(await screen.findByRole("heading", { name: "Set up North Street" })).toBeTruthy();
-    expect(screen.queryByRole("complementary", { name: "Your shop" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Your site" })).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>("The name of your company").value).toBe("North Street");
     expect(screen.getByText(/about 100 conversations a month/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "I would rather hold my own key files" }));
@@ -190,7 +190,7 @@ describe("where a person can start alone", () => {
   it("asks for no name when the company exists but is not set up at Wisp", async () => {
     service.refusal = "clerkOrganizationNotLinked";
     show();
-    expect(await screen.findByRole("button", { name: "Set up my shop" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Set up my site" })).toBeTruthy();
     expect(screen.queryByLabelText("The name of your company")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "I would rather hold my own key files" }));
     expect(await screen.findByRole("button", { name: "Make my key files" })).toBeTruthy();

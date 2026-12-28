@@ -79,7 +79,7 @@ function NothingToConnect({ navigate }: { navigate: (route: Route) => void }) {
   return (
     <section className="single-screen connect-screen" aria-label="Connect a site">
       <h2>Connect a site</h2>
-      <p className="helper-text">Start from your shop: install the Wisp extension in its back office, then press Connect to Wisp. This page opens with what it asks for.</p>
+      <p className="helper-text">Start from your site: install the Wisp extension in its back office, then press Connect to Wisp. This page opens with what it asks for.</p>
       <button type="button" className="secondary-button" onClick={() => navigate({ view: "install" })}>
         Install with a script instead
       </button>
@@ -91,7 +91,7 @@ function NothingToConnect({ navigate }: { navigate: (route: Route) => void }) {
 export function SettingUpShop({ request, monthlyTokenLimit, leave = openAddress }: { request: ConnectRequest; monthlyTokenLimit: number | undefined; leave?: (address: string) => void }) {
   const pack = packOf(request.pack);
   return (
-    <section className="single-screen connect-screen" aria-label="Set up your shop">
+    <section className="single-screen connect-screen" aria-label="Set up your site">
       <SiteHeader title={`Set up ${request.siteName}`} request={request} leave={leave} />
       {pack && <ConnectSummary pack={pack} limits={{ tokensPerDay: monthlyTokenLimit, tokensPerMonth: monthlyTokenLimit }} />}
       <div className="quick-setup">
@@ -196,11 +196,11 @@ function ConnectSteps({ request, pack, expiresAt, api, connection, navigate, own
 
   if (expired) {
     return (
-      <section className="single-screen connect-screen" aria-label="Set up your shop">
+      <section className="single-screen connect-screen" aria-label="Set up your site">
         <SiteHeader title={`Set up ${request.siteName}`} request={request} leave={leave} />
         <div className="message" role="alert">
           <p>
-            <strong>Your shop waited one hour, and its request has ended.</strong> Go back to your shop and press Connect to Wisp again. What you already did here is kept.
+            <strong>Your site waited one hour, and its request has ended.</strong> Go back to your site and press Connect to Wisp again. What you already did here is kept.
           </p>
         </div>
         <div className="install-actions">
@@ -224,7 +224,7 @@ function ConnectSteps({ request, pack, expiresAt, api, connection, navigate, own
   }
   const started = made.before !== undefined;
   const isSettingUp = (busy && found !== undefined) || (isOwner && !problem);
-  let label = "Set up my shop";
+  let label = "Set up my site";
   if (isKept) {
     label = "Update my two assistants";
   }
@@ -236,7 +236,7 @@ function ConnectSteps({ request, pack, expiresAt, api, connection, navigate, own
     sentence = "Your visitors keep the assistant they have meanwhile.";
   }
   return (
-    <section className="single-screen connect-screen" aria-label="Set up your shop">
+    <section className="single-screen connect-screen" aria-label="Set up your site">
       <SiteHeader title={`Set up ${request.siteName}`} request={request} leave={leave} />
       <ConnectSummary pack={pack} limits={limitsOf(found, isKept, organization, house)} />
       {found && !started && !isSettingUp && <EarlierAssistants found={found} pack={pack} request={request} choice={choice} onChoice={setChoice} />}

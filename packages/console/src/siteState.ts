@@ -66,7 +66,7 @@ export function installState(assistant: Assistant, sites: Installation[], isPubl
   }
   const inPreview = allowed.filter((site) => hidden.has(site.siteOrigin));
   if (inPreview.length === allowed.length) {
-    return { tone: "todo", title: `Only the team of ${placeOf(inPreview)} sees it`, text: "It is ready. Show it to visitors in WordPress, on the Wisp page of the shop." };
+    return { tone: "todo", title: `Only the team of ${placeOf(inPreview)} sees it`, text: "It is ready. Show it to visitors in WordPress, on its Wisp page." };
   }
   let text = "Visitors get answers on its pages.";
   if (allowed.length > 1) {

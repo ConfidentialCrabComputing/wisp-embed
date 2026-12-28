@@ -82,8 +82,19 @@ describe("the page of the sites", () => {
     vi.stubGlobal("fetch", asked);
     show("install");
     expect(await screen.findByText("Team only")).toBeTruthy();
-    expect(screen.getByText("0 of 1 site answers visitors now. 1 wait for the shop to show it to visitors.")).toBeTruthy();
+    expect(screen.getByText("0 of 1 site answers visitors now. 1 wait for their team to show it to visitors.")).toBeTruthy();
     expect(asked).toHaveBeenCalledWith("https://shop.example/wp-json/wisp/v1/shown", expect.objectContaining({ credentials: "omit" }));
+  });
+
+  it("asks a PrestaShop too, which answers at another address", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (address) => {
+      if (String(address).includes("module=wispembed")) {
+        return Response.json({ shown: false });
+      }
+      return new Response("", { status: 404 });
+    }));
+    show("install");
+    expect(await screen.findByText("Team only")).toBeTruthy();
   });
 
   it("asks the shop again when the person presses Refresh", async () => {

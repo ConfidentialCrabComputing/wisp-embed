@@ -6,19 +6,19 @@ import "./connect.css";
 export type JourneyStep = "signIn" | "setUp" | "approval" | "elsewhere";
 
 const connectSteps: Record<Exclude<JourneyStep, "elsewhere">, { number: number; now: string; next: string }> = {
-  signIn: { number: 1, now: "Sign in, or create your account.", next: "Next: your company at Wisp, then your shop. What is already done is skipped." },
-  setUp: { number: 2, now: "Set up your company at Wisp.", next: "Next: Wisp approves it, then you connect your shop." },
-  approval: { number: 3, now: "Wait for the approval.", next: "Next: you connect your shop. That page opens by itself." },
+  signIn: { number: 1, now: "Sign in, or create your account.", next: "Next: your company at Wisp, then your site. What is already done is skipped." },
+  setUp: { number: 2, now: "Set up your company at Wisp.", next: "Next: Wisp approves it, then you connect your site." },
+  approval: { number: 3, now: "Wait for the approval.", next: "Next: you connect your site. That page opens by itself." },
 };
 const connectStepCount = 4;
-const quickSignIn = { number: 1, now: "Sign in, or create your account.", next: "Next: one button sets up your shop." };
+const quickSignIn = { number: 1, now: "Sign in, or create your account.", next: "Next: one button sets up your site." };
 const quickStepCount = 2;
 
 const disconnectText: Record<JourneyStep, string> = {
-  signIn: "Sign in first. Then you confirm, and you go back to your shop.",
-  setUp: "Open the Organization that your shop is connected to. Then you confirm.",
+  signIn: "Sign in first. Then you confirm, and you go back to your site.",
+  setUp: "Open the Organization that your site is connected to. Then you confirm.",
   approval: "Your access waits for an approval. Then you confirm.",
-  elsewhere: "Your shop is not disconnected yet.",
+  elsewhere: "Your site is not disconnected yet.",
 };
 
 function Progress({ step, isQuick }: { step: Exclude<JourneyStep, "elsewhere">; isQuick: boolean }) {
@@ -56,13 +56,13 @@ export function JourneyBanner({ asked, step, isQuick = false, onContinue, leave 
     again = "Continue disconnecting";
   }
   return (
-    <aside className="journey-banner" aria-label="Your shop">
+    <aside className="journey-banner" aria-label="Your site">
       <div className="journey-text">
         <h2>
           You are {verb} {request.siteName} <span>{hostOf(request.siteOrigin)}</span>
         </h2>
         {kind === "connect" && step !== "elsewhere" && <Progress step={step} isQuick={isQuick} />}
-        {kind === "connect" && step === "elsewhere" && <p>Your shop is not connected yet.</p>}
+        {kind === "connect" && step === "elsewhere" && <p>Your site is not connected yet.</p>}
         {kind === "disconnect" && <p>{disconnectText[step]}</p>}
       </div>
       <div className="journey-actions">

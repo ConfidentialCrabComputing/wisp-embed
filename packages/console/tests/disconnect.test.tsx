@@ -35,7 +35,7 @@ describe("a disconnect request", () => {
 describe("the Disconnect screen", () => {
   it("says what stops and what stays, turns everything off after one confirmation, and goes back", async () => {
     const { stored, api, leave } = show();
-    expect(await screen.findByText(/your prices, your stock, your orders/)).toBeTruthy();
+    expect(await screen.findByText(/everything it holds, and its history/)).toBeTruthy();
     expect(api.setPublicAccess).not.toHaveBeenCalled();
     await confirm();
     await waitFor(() => expect(leave).toHaveBeenCalledWith(disconnectedAddress(disconnectRequest)));

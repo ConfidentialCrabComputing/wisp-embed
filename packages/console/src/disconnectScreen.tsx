@@ -60,9 +60,9 @@ function DisconnectSite({ api, request, leave }: { api: ManagementAPI; request: 
     label = "Try again";
   }
   return (
-    <section className="single-screen connect-screen" aria-label="Disconnect your shop">
+    <section className="single-screen connect-screen" aria-label="Disconnect your site">
       <SiteHeader title={`Disconnect ${request.siteName}`} request={request} leave={leave} />
-      {!link && !problem && <p className="helper-text loading">Looking for your shop…</p>}
+      {!link && !problem && <p className="helper-text loading">Looking for your site…</p>}
       {missing && (
         <div className="message">
           <p>
@@ -91,8 +91,8 @@ function DisconnectSite({ api, request, leave }: { api: ManagementAPI; request: 
           <section>
             <h4>What stays</h4>
             <ul>
-              <li>In your shop: your prices, your stock, your orders and their history. Nothing is undone.</li>
-              <li>At Wisp: the two assistants, turned off, with their settings. You can connect your shop again.</li>
+              <li>On your site: everything it holds, and its history. Nothing is undone.</li>
+              <li>At Wisp: the two assistants, turned off, with their settings. You can connect your site again.</li>
             </ul>
           </section>
         </div>
@@ -129,7 +129,7 @@ export function DisconnectScreen({ api, leave = openAddress }: { api: Management
     return (
       <section className="single-screen connect-screen" aria-label="Disconnect a site">
         <h2>Disconnect a site</h2>
-        <p className="helper-text">Start from your shop: open the Wisp page of its back office, then press Disconnect.</p>
+        <p className="helper-text">Start from your site: open the Wisp page of its back office, then press Disconnect.</p>
       </section>
     );
   }

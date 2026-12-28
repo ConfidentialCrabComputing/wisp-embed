@@ -95,7 +95,7 @@ async function chooseKeyFile() {
   fireEvent.change(input as HTMLInputElement, { target: { files: [cliKeyFile().file] } });
 }
 
-async function setUp(label = "Set up my shop") {
+async function setUp(label = "Set up my site") {
   await chooseKeyFile();
   await press(label);
 }
@@ -115,7 +115,7 @@ describe("the Connect screen", () => {
     expect(screen.getByText(/about 50 conversations a day and 500 a month/)).toBeTruthy();
     expect(await screen.findByText(/It will belong to Agency/)).toBeTruthy();
     expect(screen.getByText("Your visitors see nothing until you say so.")).toBeTruthy();
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Set up my shop" }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Set up my site" }).disabled).toBe(true);
     expect(document.body.textContent).not.toMatch(/token|knowledge base|enrollment key/i);
   });
 
@@ -197,7 +197,7 @@ describe("the Connect screen", () => {
     render(<ConnectScreen api={api as unknown as ManagementAPI} connection={{ ...connectionOf(answering(201, registered)), readOrganization: api.readOrganization }} navigate={() => undefined} leave={leave} />);
     expect(await screen.findByRole("button", { name: "Use my key file instead" })).toBeTruthy();
     expect(screen.queryByText("I cannot find my key file")).toBeNull();
-    await press("Set up my shop");
+    await press("Set up my site");
     expect((await screen.findByRole("alert")).textContent).toMatch(/Your device did not confirm\. Your two assistants are ready/);
     expect(leave).not.toHaveBeenCalled();
     uninstallWebAuthn();
@@ -209,7 +209,7 @@ describe("the Connect screen", () => {
     const connection = connectionOf(answering(201, registered));
     window.history.replaceState(null, "", `/connect?request=${written({})}`);
     render(<ConnectScreen api={fake.asAPI} connection={connection} navigate={() => undefined} leave={leave} owner={{ connection, organizationID: registered.keyID, signer: await generateEnrollmentKey() }} />);
-    expect(screen.queryByRole("button", { name: "Set up my shop" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Set up my site" })).toBeNull();
     await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
   });
 
@@ -239,7 +239,7 @@ describe("the Connect screen", () => {
   it("does nothing with a request that the shop has forgotten, and says how to start again", async () => {
     const { api } = open();
     await chooseKeyFile();
-    const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Set up my shop" });
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Set up my site" });
     await waitFor(() => expect(button.disabled).toBe(false));
     vi.useFakeTimers({ now: Date.now() + 60 * 60 * 1000, toFake: ["Date"] });
     fireEvent.click(button);

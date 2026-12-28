@@ -4,8 +4,8 @@ const labels: Record<SetupPart, string> = {
   space: "Your space at Wisp",
   device: "Your fingerprint, your face or your device code",
   assistants: "Your two assistants",
-  content: "The pages and the products of your shop",
-  link: "The link with your shop",
+  content: "The public pages of your site",
+  link: "The link with your site",
 };
 
 /** Says what is done and what is going on. Every line is there from the start, so nothing moves. */

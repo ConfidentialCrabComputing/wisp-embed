@@ -123,7 +123,7 @@ describe("the state line of Install", () => {
   it("shows no script to paste on a site that has the WordPress extension", async () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => Response.json({ shown: true })));
     open({ assistant: shop(), sites: [site()] });
-    expect(await screen.findByText("The Wisp extension put it on this WordPress site. You have nothing to paste.")).toBeTruthy();
+    expect(await screen.findByText("The Wisp extension put it on this site. You have nothing to paste.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Copy the script" })).toBeNull();
     vi.unstubAllGlobals();
   });

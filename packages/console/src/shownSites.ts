@@ -4,23 +4,30 @@ import { useRefreshEpoch } from "./refresh.js";
 
 const shownSchema = z.object({ shown: z.boolean() });
 const patience = 2_500;
+/** Where each platform says it: WordPress, then PrestaShop. */
+const addresses = ["/wp-json/wisp/v1/shown", "/index.php?fc=module&module=wispembed&controller=api&route=/shown"];
 
-/*
- * Asks the shops whether their visitors see the Assistant. The WordPress
- * extension first shows it to the people of the shop only, and the service
- * does not know it. A site without the extension, or one that does not
- * answer, stays unknown.
- */
-async function readShown(siteOrigin: string): Promise<boolean | undefined> {
+async function ask(address: string): Promise<boolean | undefined> {
   try {
-    const answer = await fetch(`${siteOrigin}/wp-json/wisp/v1/shown`, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(patience) });
+    const answer = await fetch(address, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(patience) });
     return shownSchema.safeParse(await answer.json()).data?.shown;
   } catch {
     return undefined;
   }
 }
 
-/** What the shops with the WordPress extension answer, by address, and undefined until all had the time to answer. */
+/*
+ * Asks a site whether its visitors see the Assistant. The extension first
+ * shows it to the people of the site only, and the service does not know
+ * it. A site without the extension, or one that does not answer, stays
+ * unknown.
+ */
+async function readShown(siteOrigin: string): Promise<boolean | undefined> {
+  const answers = await Promise.all(addresses.map((address) => ask(siteOrigin + address)));
+  return answers.find((answer) => answer !== undefined);
+}
+
+/** What the sites with a Wisp extension answer, by address, and undefined until all had the time to answer. */
 export function useShops(siteOrigins: string[]): Map<string, boolean> | undefined {
   const [shops, setShops] = useState<Map<string, boolean>>();
   const epoch = useRefreshEpoch();

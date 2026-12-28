@@ -70,7 +70,7 @@ describe("the first setup", () => {
   it("makes the company, its key and its start with one press, and hands over the key in memory", async () => {
     const inner = service();
     const { onStarted, clerkOrganization, getCredential } = open(inner);
-    press("Set up my shop");
+    press("Set up my site");
     await waitFor(() => expect(onStarted).toHaveBeenCalledTimes(1));
     expect(sentPaths(inner)).toEqual([organizationRequests, "/v1/passkeys", activationPath]);
     expect(clerkOrganization).toHaveBeenCalledWith("North Street");
@@ -94,7 +94,7 @@ describe("the first setup", () => {
       },
     });
     const { onStarted, clerkOrganization } = open(inner);
-    press("Set up my shop");
+    press("Set up my site");
     await screen.findByRole("alert");
     press("Try again");
     await waitFor(() => expect(onStarted).toHaveBeenCalledTimes(1));
@@ -105,7 +105,7 @@ describe("the first setup", () => {
   it("keeps the company made at the sign-in when the name changes after a failure, and asks for it again at Wisp", async () => {
     const inner = service({ "/v1/passkeys": () => jsonAnswer(400, { error: "passkeyInvalid" }) });
     const { clerkOrganization } = open(inner);
-    press("Set up my shop");
+    press("Set up my site");
     await screen.findByRole("alert");
     fireEvent.change(screen.getByLabelText("The name of your company"), { target: { value: "Other name" } });
     press("Try again");
@@ -121,12 +121,12 @@ describe("the first setup", () => {
     installWebAuthn();
     vi.spyOn(navigator.credentials, "create").mockRejectedValueOnce(new DOMException("cancelled", "NotAllowedError"));
     open(service());
-    press("Set up my shop");
+    press("Set up my site");
     expect((await screen.findByRole("alert")).textContent).toMatch(/Your device did not confirm\. Nothing is lost/);
     for (const [error, words] of [["tooManySelfServiceOrganizations", /already started 3 companies/], ["selfServiceBusy", /Try again in an hour/]] as const) {
       cleanup();
       open(service({ [activationPath]: () => jsonAnswer(429, { error }) }));
-      press("Set up my shop");
+      press("Set up my site");
       expect((await screen.findByRole("alert")).textContent).toMatch(words);
     }
   });
@@ -143,7 +143,7 @@ describe("the first setup", () => {
     const inner = service();
     open(inner, { connecting: undefined });
     press("Start");
-    expect((await screen.findByRole("alert")).textContent).toBe("Write the name of your company or of your shop.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Write the name of your company or of your site.");
     expect(inner).not.toHaveBeenCalled();
     cleanup();
     uninstallWebAuthn();

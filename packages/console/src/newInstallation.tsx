@@ -73,7 +73,7 @@ export function NewInstallation({ api, assistants, models, onCreated, onCancel }
       return found;
     }
     if (!answers.name.trim()) {
-      found.name = "Enter the name of the shop.";
+      found.name = "Enter the name of the site.";
     }
     if (!answers.purpose.trim()) {
       found.purpose = "Say what the Assistant helps with.";
@@ -156,7 +156,7 @@ export function NewInstallation({ api, assistants, models, onCreated, onCancel }
   return (
     <form className="install-form" noValidate aria-label="New installation" onSubmit={(event) => void submit(event)}>
       <h1>Add a site</h1>
-      <p className="helper-text">For a WooCommerce shop, you have nothing to fill in here: in its WordPress, open Wisp and press Connect to Wisp. This page is for any other site.</p>
+      <p className="helper-text">For a WordPress site, with or without a shop, you have nothing to fill in here: in its WordPress, open Wisp and press Connect to Wisp. This page is for any other site.</p>
       <Field label="Address of the site" hint="Only this exact address can show the Assistant. Add staging and production separately." error={errors.address}>
         <input
           value={address}

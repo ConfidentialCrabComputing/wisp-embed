@@ -164,7 +164,7 @@ export function InstallScreen({ api, navigate, tab = "install" }: { api: Managem
   }
   let summary = `${live} of ${rows.length} ${sites} visitors now.`;
   if (waiting > 0) {
-    summary = `${summary} ${waiting} wait for the shop to show it to visitors.`;
+    summary = `${summary} ${waiting} wait for their team to show it to visitors.`;
   }
   return (
     <section className="single-screen install-screen" aria-label="Sites">
@@ -200,7 +200,7 @@ export function InstallScreen({ api, navigate, tab = "install" }: { api: Managem
       {loaded && tab === "install" && rows.length === 0 && (
         <div className="empty-state">
           <strong>No sites yet</strong>
-          <p>For a WordPress shop, install the Wisp extension there and press Connect to Wisp. For any other site, add it here and paste one script.</p>
+          <p>For a WordPress site, with or without a shop, install the Wisp extension there and press Connect to Wisp. For any other site, add it here and paste one script.</p>
         </div>
       )}
       {loaded && tab === "install" && rows.length > 0 && (

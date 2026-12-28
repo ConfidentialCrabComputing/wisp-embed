@@ -60,7 +60,7 @@ export function QuickSetup({ monthlyTokenLimit, connecting, fixedName, onStart, 
       return;
     }
     if (name.trim() === "") {
-      setProblem("Write the name of your company or of your shop.");
+      setProblem("Write the name of your company or of your site.");
       return;
     }
     running.current = true;
@@ -100,7 +100,7 @@ export function QuickSetup({ monthlyTokenLimit, connecting, fixedName, onStart, 
   let title = "Start with Wisp";
   let parts: SetupPart[] = ["space", "device"];
   if (connecting) {
-    label = "Set up my shop";
+    label = "Set up my site";
     title = `Set up ${connecting.siteName}`;
     parts = firstParts;
   }

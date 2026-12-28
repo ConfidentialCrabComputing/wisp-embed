@@ -8,22 +8,39 @@ import { formatCount } from "./formatting.js";
 import { ChoiceTiles } from "./methodTiles.js";
 import type { FoundSite } from "./siteInstallations.js";
 
+const everySite = {
+  openPage: "opens the right page, or points at the right place",
+  showOnPage: "opens the right page, or points at the right place",
+  readLinks: "the public pages of your site",
+  offerChoices: "offers answers to press",
+  readForms: "the names of the fields of a form, never what is typed",
+  fillFields: "fills a form with what the visitor said, without sending it",
+  pressButton: "a press on a button of your site",
+};
+
+const everyBasket = {
+  readStock: "the stock and the prices of your products",
+  showProducts: "shows your products, with their picture and their price",
+  addToCart: "fills and changes the basket",
+  readCart: "the basket of the visitor, on their own screen",
+  changeCart: "fills and changes the basket",
+  applyCoupon: "uses a promo code that the visitor gives",
+};
+
+const everyTeam = {
+  readActions: "what your other extensions let it do, as you choose in WordPress",
+  useAction: "what your other extensions show, without names and contacts",
+  proposeAction: "a change with one of your other extensions, or on a page",
+  openScreen: "opens the right screen of WordPress",
+  readActivity: "the changes made with Wisp",
+  undoChange: "taking back a change made with Wisp",
+};
+
 const plainWords: Record<string, Record<string, string>> = {
   woocommerce: {
-    readStock: "the stock and the prices of your products",
+    ...everyBasket,
     requestRestock: "a request to be told when a product is back",
-    showProducts: "shows your products, with their picture and their price",
-    addToCart: "fills and changes the basket",
-    readCart: "the basket of the visitor, on their own screen",
-    changeCart: "fills and changes the basket",
-    applyCoupon: "uses a promo code that the visitor gives",
-    openPage: "opens the right page, or points at the right place",
-    showOnPage: "opens the right page, or points at the right place",
-    readLinks: "the public pages of your site",
-    offerChoices: "offers answers to press",
-    readForms: "the names of the fields of a form, never what is typed",
-    fillFields: "fills a form with what the visitor said, without sending it",
-    pressButton: "a press on a button of your site",
+    ...everySite,
     readProducts: "your products: stock, prices, sales",
     readRequests: "how many people wait for a product, never who",
     readSales: "your orders: products, amount and state, never the buyer’s name",
@@ -44,10 +61,10 @@ const plainWords: Record<string, Record<string, string>> = {
     endCoupon: "a promo code, or the end of one",
     proposeNewProduct: "a new product, created as a draft",
     proposeSales: "one sale over several products",
-    openScreen: "opens the right screen of WordPress",
-    readActivity: "the changes made with Wisp",
-    undoChange: "taking back a change made with Wisp",
+    ...everyTeam,
   },
+  wordpress: { ...everySite, ...everyTeam },
+  prestashop: { ...everySite, ...everyBasket, ...everyTeam, readActions: "what PrestaShop and your other modules let it do, as you choose there", proposeAction: "a change in your shop, or with one of your other modules", openScreen: "opens the right screen of PrestaShop" },
 };
 
 const firstSentence = (text: string) => text.split(". ")[0]?.replace(/\.$/, "") ?? text;

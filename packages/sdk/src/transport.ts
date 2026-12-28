@@ -1,6 +1,7 @@
 import { answerStatus, createStatusFeed } from "./clientStatus.js";
 import type { ClientStatus, StatusFeed } from "./clientStatus.js";
 import { retryAtFrom } from "@usewisp/embed-protocol/channelRetryAfter";
+import { handshakeWaitMs } from "@usewisp/embed-protocol/channelConstants";
 import { createChannel } from "./channel.js";
 import { StreamBroken } from "./channelFailure.js";
 import type { Channel, ChannelRequest, ChannelStatus } from "./channel.js";
@@ -476,14 +477,34 @@ function untilRetry(mint: () => Promise<SessionToken>): () => Promise<SessionTok
   };
 }
 
+const mintWaitMs = 3 * handshakeWaitMs;
+
 /*
  * Mints a Browser Key's Session Token through the channel, before any token
  * exists. A mint the channel rejected unread is sent once more, since
  * minting twice is harmless. Every failure is a MintFailed that keeps the
  * mint's own answer, for the status feed, and for an answer of the service
- * the failure with its status, its code and, for a 429, its retry time.
+ * the failure with its status, its code and, for a 429, its retry time. A
+ * mint not answered in full after mintWaitMs, which leaves room for a
+ * handshake before each of its two sends, fails as channelFailed, so the
+ * next request mints again; an abort of the signal still ends it as an abort.
  */
 async function mintBrowserToken(channel: Channel, browserKey: BrowserKeyAccess, signal: AbortSignal): Promise<SessionToken> {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), mintWaitMs);
+  try {
+    return await mintWithin(channel, browserKey, anySignal(signal, deadline.signal));
+  } catch (error) {
+    if (deadline.signal.aborted && !signal.aborted) {
+      throw new MintFailed({ failure: "channelFailed" });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function mintWithin(channel: Channel, browserKey: BrowserKeyAccess, signal: AbortSignal): Promise<SessionToken> {
   let answer = await channel.request(browserKey.mintRequest(signal));
   if (!isResponse(answer) && answer.failure === "requestRejected") {
     answer = await channel.request(browserKey.mintRequest(signal));

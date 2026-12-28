@@ -4,7 +4,7 @@ import type { ProofPurpose } from "@usewisp/embed-protocol/browserKey";
 import { fromB64u, toB64u } from "@usewisp/embed-protocol/channelBytes";
 import { tokenExpired } from "@usewisp/embed-protocol/sessionToken";
 import { handshakeWaitMs } from "@usewisp/embed-protocol/channelConstants";
-import { RequestFailed, createTransport, failureOf, isResponse, mintWaitMs } from "../src/transport.js";
+import { RequestFailed, createTransport, failureOf, isResponse } from "../src/transport.js";
 import { createBrowserKeyAccess } from "../src/browserKeyAccess.js";
 import { channelError, echo, eventStream, fakeEnclave, hang } from "./helpers/fakeEnclave.js";
 import type { FakeEnclave, TunnelScript } from "./helpers/fakeEnclave.js";
@@ -179,6 +179,8 @@ describe("a client without getSessionToken", () => {
     const other = transportOn(enclave, "http://localhost:8787");
     expect(await other.send("/v1/items", { method: "GET" })).toEqual({ failure: "channelFailed" });
   });
+
+  const mintWaitMs = 3 * handshakeWaitMs;
 
   it("gives up a mint that stalls as channelFailed once the mint wait passes, and mints again for the next request", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });

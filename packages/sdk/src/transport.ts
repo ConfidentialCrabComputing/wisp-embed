@@ -427,7 +427,7 @@ function untilRetry(mint: () => Promise<SessionToken>): () => Promise<SessionTok
   };
 }
 
-export const mintWaitMs = 2 * handshakeWaitMs;
+const mintWaitMs = 3 * handshakeWaitMs;
 
 /*
  * Mints a Browser Key's Session Token through the channel, before any token
@@ -435,9 +435,9 @@ export const mintWaitMs = 2 * handshakeWaitMs;
  * minting twice is harmless. Every failure is a MintFailed that keeps the
  * mint's own answer, for the status feed, and for an answer of the service
  * the failure with its status, its code and, for a 429, its retry time. A
- * mint still unanswered after mintWaitMs, which leaves room for a handshake
- * before it, fails as channelFailed, so the next request mints again; an
- * abort of the signal still ends it as an abort.
+ * mint not answered in full after mintWaitMs, which leaves room for a
+ * handshake before each of its two sends, fails as channelFailed, so the
+ * next request mints again; an abort of the signal still ends it as an abort.
  */
 async function mintBrowserToken(channel: Channel, browserKey: BrowserKeyAccess, signal: AbortSignal): Promise<SessionToken> {
   const deadline = new AbortController();
@@ -445,7 +445,7 @@ async function mintBrowserToken(channel: Channel, browserKey: BrowserKeyAccess, 
   try {
     return await mintWithin(channel, browserKey, anySignal(signal, deadline.signal));
   } catch (error) {
-    if (deadline.signal.aborted && !signal.aborted && !(error instanceof MintFailed)) {
+    if (deadline.signal.aborted && !signal.aborted) {
       throw new MintFailed({ failure: "channelFailed" });
     }
     throw error;

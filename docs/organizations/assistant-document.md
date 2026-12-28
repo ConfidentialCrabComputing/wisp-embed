@@ -11,7 +11,7 @@ An Assistant is one JSON document. `POST /v1/assistants` creates it, and `PUT /v
 {
   "name": "help-staging",
   "prompt": { "template": "You help {{firstName}} use the Acme project tracker.", "variables": ["firstName"] },
-  "model": "qwen3-8-27b",
+  "model": "deepseek-v4-1-flash",
   "limits": { "tokensPerEndUserPerDay": 100000, "concurrentTurnsPerEndUser": 1, "imageBytes": 2097152, "imagesPerMessage": 5 },
   "retentionMinutes": 60,
   "allowedOrigins": ["https://staging.example.com"],

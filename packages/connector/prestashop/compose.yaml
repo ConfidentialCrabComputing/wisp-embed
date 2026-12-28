@@ -1,0 +1,45 @@
+name: wisp-embed-prestashop
+services:
+  database:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: prestashop
+      MARIADB_ROOT_PASSWORD: local
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      retries: 60
+    volumes:
+      - database:/var/lib/mysql
+  mailbox:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:${WISP_MAILBOX_PORT:-8035}:8025"
+  shop:
+    image: prestashop/prestashop:9
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WISP_SHOP_PORT:-8460}:80"
+    environment:
+      DB_SERVER: database
+      DB_USER: root
+      DB_PASSWD: local
+      DB_NAME: prestashop
+      PS_INSTALL_AUTO: "1"
+      PS_DOMAIN: "localhost:${WISP_SHOP_PORT:-8460}"
+      PS_LANGUAGE: en
+      PS_COUNTRY: FR
+      ADMIN_MAIL: owner@shop.example
+      ADMIN_PASSWD: owner-local-1
+      WISP_EMBED_CONSOLE: http://localhost:5190
+      WISP_EMBED_PANEL: http://localhost:4400
+      WISP_EMBED_SERVICE: http://127.0.0.1:8795
+    volumes:
+      - site:/var/www/html
+      - ./wispembed:/var/www/html/modules/wispembed
+      - ./example.php:/example/example.php:ro
+volumes:
+  database:
+  site:

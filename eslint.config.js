@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["packages/connector/wordpress/wisp-embed/assets/**", "**/node_modules/", "packages/docs/build/", "packages/docs/.docusaurus/", "**/coverage/", "**/dist/", "**/.local/", "**/results/", ".remember/", ".orca/", "docs/", "packages/service/tests/helpers/zstdShim.cjs"] },
+  { ignores: ["packages/connector/wordpress/wisp-embed/assets/**", "packages/connector/prestashop/wispembed/assets/**", "**/node_modules/", "packages/docs/build/", "packages/docs/.docusaurus/", "**/coverage/", "**/dist/", "**/.local/", "**/results/", ".remember/", ".orca/", "docs/", "packages/service/tests/helpers/zstdShim.cjs"] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {

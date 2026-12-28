@@ -29,7 +29,9 @@ Every e-mail of the shop arrives in the local mailbox at `http://localhost:8025`
 | `demo/` | The six example businesses |
 | `src/office/` | The back office of the examples |
 | `demo/f8Shop.ts`, `wordpress/bridge.php` | The link between F/8 Supply and the local shop. Not part of the extension |
-| `wordpress/wisp-embed/` | The contract on WordPress and WooCommerce |
+| `wordpress/wisp-embed/` | The contract on WordPress, with or without WooCommerce |
+| `prestashop/wispembed/` | The contract on PrestaShop |
+| `php/` | The engine that both share. The build copies it into each one |
 
 ## The basket
 

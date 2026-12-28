@@ -470,14 +470,16 @@ const mintWaitMs = 3 * handshakeWaitMs;
  * mint's own answer, for the status feed, and for an answer of the service
  * the failure with its status, its code and, for a 429, its retry time. A
  * mint not answered in full after mintWaitMs, which leaves room for a
- * handshake before each of its two sends, fails as channelFailed, so the
- * next request mints again; an abort of the signal still ends it as an abort.
+ * handshake before each of its two sends, fails as channelFailed even when
+ * its proof is still being made, so the next request mints again; an abort
+ * of the signal still ends it as an abort.
  */
 async function mintBrowserToken(channel: Channel, browserKey: BrowserKeyAccess, signal: AbortSignal): Promise<SessionToken> {
   const deadline = new AbortController();
   const timer = setTimeout(() => deadline.abort(), mintWaitMs);
+  const expired = new Promise<never>((_resolve, reject) => deadline.signal.addEventListener("abort", () => reject(new MintFailed({ failure: "channelFailed" })), { once: true }));
   try {
-    return await mintWithin(channel, browserKey, anySignal(signal, deadline.signal));
+    return await Promise.race([mintWithin(channel, browserKey, anySignal(signal, deadline.signal)), expired]);
   } catch (error) {
     if (deadline.signal.aborted && !signal.aborted) {
       throw new MintFailed({ failure: "channelFailed" });

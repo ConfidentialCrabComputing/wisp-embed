@@ -227,6 +227,21 @@ describe("a client without getSessionToken", () => {
     expect(enclave.opened.map((request) => request.head.path)).toEqual([browserSessionTokenPath(assistantID), browserSessionTokenPath(assistantID), "/v1/items"]);
   });
 
+  it("gives up a mint whose proof stalls as channelFailed once the mint wait passes, so no request waits for it forever", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const enclave = fakeEnclave();
+    const transport = transportOn(enclave);
+    const sign = vi.spyOn(crypto.subtle, "sign").mockImplementationOnce(() => new Promise<ArrayBuffer>(() => undefined));
+    const startedAt = Date.now();
+    const first = transport.send("/v1/items", { method: "GET" });
+    await vi.waitFor(() => expect(sign).toHaveBeenCalled(), { interval: 5 });
+    await vi.advanceTimersByTimeAsync(startedAt + mintWaitMs - Date.now());
+    expect(await first).toEqual({ failure: "channelFailed" });
+    const second = transport.send("/v1/items", { method: "GET" });
+    await vi.advanceTimersByTimeAsync(mintWaitMs);
+    expect(await second).toEqual({ failure: "channelFailed" });
+  });
+
   it("answers aborted when the client closes during a stalled mint", async () => {
     const enclave = fakeEnclave();
     enclave.tunnels.push((call) => hang(call.signal));

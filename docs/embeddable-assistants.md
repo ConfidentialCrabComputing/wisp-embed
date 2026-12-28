@@ -124,16 +124,53 @@ The back office holds a Back-Office Key on its server. It signs a Staff Pass tha
 
 A Back-Office Key can sign Staff Passes for its Assistant and nothing else. An Organization has 20 at most.
 
+## The engine: actions that nobody here wrote
+
+Many platforms let their extensions declare what an assistant may do. WordPress has the Abilities API, since version 6.9. PrestaShop modules mark a method with the attribute `PsMcpTool`. The engine in `packages/connector/php/` makes tools and cards out of these declarations. It knows no platform: each one gives it a list of `Action`.
+
+| Class | Role |
+| --- | --- |
+| `Action` | One declared action: name, input schema, whether it only reads, how to run it, and whether this person may |
+| `ActionEngine` | Search, reads, cards, writing and taking back |
+| `ActionCard` | The fields of a card, from the JSON schema of the input |
+| `Contacts` | Hides names, contacts and private notes from the model |
+| `Fields`, `Signing`, `Refusal` | The values of a card, the keys of a back office, a reason that people may read |
+
+The model gets three tools instead of hundreds: `readActions` finds an action, `useAction` reads with it, `proposeAction` prepares its card. So the owner turns an action on or off on the Wisp page of the platform, without the Console.
+
+- **Level.** An action that declares itself read only runs at once. Every other one is a card, also when its author forgot to say what it is.
+- **Off at first.** `ActionCard::isRisky` turns off what deletes, or touches payments, access or settings.
+- **Value before and undo.** The engine looks for the action of the same extension that reads one such thing by its ID. With it, the card shows the former value, the card goes out of date when the thing changed, and undoing sends the former values. Without it, the card says that Wisp cannot take the change back.
+- **IDs become names on the card.** The person reads "Customer: Mina Okafor" where the model only wrote an ID.
+- **Hidden is by the name of the field.** `Contacts` knows usual names of fields, and finds e-mails and phone numbers in any text. A name written in a free text can still pass. The owner turns such an action off.
+- **Rights.** Each action checks the signed-in person itself. In PrestaShop, an action of another module needs the right on the screen that it is about, or the owner when no screen fits.
+
+## The PrestaShop module
+
+`packages/connector/prestashop/wispembed/` follows the same contract on PrestaShop 9.
+
+| Class | Role |
+| --- | --- |
+| `ShopActions` | The everyday actions: products, stock, sales, orders, promo codes. They are declared like those of any module |
+| `DeclaredTools` | The actions that other modules declare. They run in the shop: no server is called |
+| `Proposals`, `Store` | The cards, the log and undo |
+| `Storefront`, `Basket` | What visitors read, and their own basket |
+| `Connection` | The link with Wisp |
+| `API` | The routes. The staff ones are an admin controller, so PrestaShop checks the session, the token and the right first |
+
+The address of a PrestaShop back office is a secret of the shop. The Console therefore sends the person back to a page of the shop. A signed cookie, given by the back office, proves there that this browser started the connection, and shows the Assistant to the team before visitors see it.
+
 ## The WordPress extension
 
-One class per subject, in `wordpress/wisp-embed/src/`.
+One class per subject, in `wordpress/wisp-embed/src/`. WooCommerce is optional: `Site::isShop` says whether it is there, and the pack is `woocommerce` or `wordpress`.
 
 | Class | Role |
 | --- | --- |
 | `Connection` | The link with Wisp: keys, Staff Pass, shown or hidden |
 | `Admin`, `Site` | The Wisp page of WordPress, and the script and the preview bar on the shop |
 | `Routes` | The contract, plus `shown` and `content` for the Console |
-| `Shop`, `Storefront` | What the team and the visitors may read |
+| `Shop`, `Storefront` | What the team and the visitors may read in a shop |
+| `Actions`, `Content` | The list of actions for the engine, and the actions on pages and comments that this extension adds to the registry |
 | `Proposals`, `Change` | The cards, the log and undo. `Change` is the interface of a family of changes |
 | `ProductChanges`, `Sale`, `Sales`, `NewProducts`, `Orders`, `Coupons`, `TakeBack` | The families |
 | `Visitors` | The waiting list, its messages and the rate limit |
@@ -196,6 +233,8 @@ IDs, times, limits and token counts are not sealed. Read [guarantee.md](organiza
 
 **A tool for the team in WooCommerce.** Declare it in `src/packs/woocommerce.ts` with its level. For a change, add it to a family or write a class that implements `Change`, and register its tools in `Proposals::FAMILIES`. The interface says what each method must do. Raise `TOOLS_VERSION`. Add a check to `scripts/changesCheck.ts`.
 
+**An action for one platform.** In WordPress, register an ability: the engine finds it. In PrestaShop, add it to `ShopActions`. Name it after what it is about, such as `product-update` beside `product-get`, so that the engine finds the value before.
+
 **A kind of business.** Add a pack to `src/packs/` and to `src/packs.ts`. Answer the contract in the back office. `node/engine.ts` does it for an example, and `demo/` has six.
 
 **A tool that works on every site.** Declare it in `src/shared/pageTools.ts`, run it in `src/loader/pageActions.ts`, and keep the loader under 24 KiB gzipped. The build checks it.
@@ -209,4 +248,6 @@ IDs, times, limits and token counts are not sealed. Read [guarantee.md](organiza
 - A restock message is one text for everybody who waits. The greeting, the subject and the last line follow the language of each person.
 - A passkey that is not synchronized is lost with its device. The Console says it and offers the key files.
 - Self-service has the two limits above and no other protection against abuse.
-- The WordPress extension writes in English. Its staff panel also exists in French.
+- The WordPress extension and the PrestaShop module write in English. Their staff panel also exists in French.
+- The PrestaShop module does not tell people that a product is back, and was tried on version 9.2 only.
+- An extension can declare a wrong hint, such as a change marked as a read. The engine trusts that hint, and the owner can turn the action off.

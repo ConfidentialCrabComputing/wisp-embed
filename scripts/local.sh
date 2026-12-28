@@ -11,6 +11,8 @@ consolePort=5190
 guidePort=4500
 shopPort=8480
 newShopPort=8490
+practicePort=8470
+prestaShopPort=8460
 
 usage() {
   cat <<TEXT
@@ -19,6 +21,8 @@ Usage: pnpm local <command>
   up        Install, build, and start everything. Run it again after a change: it restarts the stack and keeps the data.
               --env-file <path>  The env file. Without it: DEMO_ENV_FILE, then .env here, then .env of the main checkout
               --new-shop         Also start a second shop, which was never connected, on port $newShopPort
+              --practice         Also start a WordPress without a shop, a practice that takes appointments, on port $practicePort
+              --prestashop       Also start a PrestaShop, on port $prestaShopPort
               --scripted         Answer with a fixed model in a separate database, without wisp-proxy and without the shop
   status    Say which addresses answer. Fails when one does not
   down      Stop everything except PostgreSQL, which other checkouts share. The data stays
@@ -147,14 +151,18 @@ newShop() {
   COMPOSE_PROJECT_NAME=wisp-embed-new-shop WISP_SHOP_PORT=$newShopPort WISP_MAILBOX_PORT=8031 "$@"
 }
 
+practice() {
+  COMPOSE_PROJECT_NAME=wisp-embed-practice WISP_SITE=practice WISP_SHOP_PORT=$practicePort WISP_MAILBOX_PORT=8037 "$@"
+}
+
 isStarted() {
-  [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$1" --filter "label=com.docker.compose.service=wordpress")" ]
+  [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$1" --filter "label=com.docker.compose.service=${2:-wordpress}")" ]
 }
 
 # A shop mounts the extension of one checkout, so a second checkout must not take it while it runs.
 checkShop() {
   local folder
-  folder="$(docker ps --filter "label=com.docker.compose.project=$1" --filter "label=com.docker.compose.service=wordpress" --format '{{.Label "com.docker.compose.project.working_dir"}}')"
+  folder="$(docker ps --filter "label=com.docker.compose.project=$1" --filter "label=com.docker.compose.service=${2:-wordpress}" --format '{{.Label "com.docker.compose.project.working_dir"}}')"
   case "${folder:-$root}/" in
     "$root"/*) ;;
     *) fail "the shop $1 runs from $folder. Run pnpm local down there first." ;;
@@ -171,18 +179,30 @@ up() {
   if [ -n "$withNewShop" ]; then
     checkShop wisp-embed-new-shop
   fi
+  if [ -n "$withPractice" ]; then
+    checkShop wisp-embed-practice
+  fi
+  if [ -n "$withPrestaShop" ]; then
+    checkShop wisp-embed-prestashop shop
+  fi
   mkdir -p "$logs"
   cd "$root"
   stopStack
   step "Install the packages" install pnpm install --frozen-lockfile
   step "Start PostgreSQL" postgres docker compose up -d --wait postgres
   step "Fetch the retrieval model" model pnpm --filter @wisp-embed/service fetch-model
-  step "Build the WordPress extension" extension pnpm --filter @wisp-embed/connector exec tsx scripts/build.ts local
+  step "Build the WordPress extension and the PrestaShop module" extension pnpm --filter @wisp-embed/connector exec tsx scripts/build.ts local
   if [ -z "$scripted" ]; then
     step "Start the WooCommerce shop" shop packages/connector/wordpress/setup.sh
   fi
   if [ -n "$withNewShop" ]; then
     step "Start the shop that was never connected" newShop newShop packages/connector/wordpress/setup.sh
+  fi
+  if [ -n "$withPractice" ]; then
+    step "Start the WordPress without a shop" practice practice packages/connector/wordpress/setup.sh
+  fi
+  if [ -n "$withPrestaShop" ]; then
+    step "Start the PrestaShop" prestashop packages/connector/prestashop/setup.sh
   fi
   startStack
   echo
@@ -219,6 +239,12 @@ status() {
   if isStarted wisp-embed-new-shop; then
     answers "Shop never connected" "http://localhost:$newShopPort/wp-admin/admin.php?page=wisp-embed"
   fi
+  if isStarted wisp-embed-practice; then
+    answers "WordPress without a shop" "http://localhost:$practicePort/wp-admin/admin.php?page=wisp-embed"
+  fi
+  if isStarted wisp-embed-prestashop shop; then
+    answers "PrestaShop" "http://localhost:$prestaShopPort/admin-local/"
+  fi
   if [ -n "$down" ]; then
     fail "something does not answer. Read $logs/stack.log, then run: pnpm local up"
   fi
@@ -233,6 +259,12 @@ down() {
   if isStarted wisp-embed-new-shop; then
     newShop docker compose -f "$file" stop
   fi
+  if isStarted wisp-embed-practice; then
+    practice docker compose -f "$file" stop
+  fi
+  if isStarted wisp-embed-prestashop shop; then
+    docker compose -f "$root/packages/connector/prestashop/compose.yaml" stop
+  fi
   echo "Stopped. The data stays, and PostgreSQL still runs."
 }
 
@@ -241,6 +273,8 @@ shift || true
 envFile=""
 scripted=""
 withNewShop=""
+withPractice=""
+withPrestaShop=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --env-file)
@@ -250,6 +284,8 @@ while [ $# -gt 0 ]; do
       ;;
     --scripted) scripted=yes ;;
     --new-shop) withNewShop=yes ;;
+    --practice) withPractice=yes ;;
+    --prestashop) withPrestaShop=yes ;;
     *) fail "unknown option $1. See: pnpm local help" ;;
   esac
   shift

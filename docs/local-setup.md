@@ -16,6 +16,8 @@ That is all. The command installs the packages, starts PostgreSQL, fetches the r
 | --- | --- |
 | `pnpm local up` | Starts, or restarts after a change. The data stays |
 | `pnpm local up --new-shop` | Also starts a second shop that was never connected, to try the first connection |
+| `pnpm local up --practice` | Also starts a WordPress without a shop: a practice that takes appointments |
+| `pnpm local up --prestashop` | Also starts a PrestaShop. Its first installation takes a while |
 | `pnpm local up --scripted` | A fixed model, a separate database, no wisp-proxy and no shop. For checks that must not cost tokens |
 | `pnpm local status` | Lists the addresses. Exits with an error when one is down |
 | `pnpm local down` | Stops everything except PostgreSQL. The data stays |
@@ -45,6 +47,8 @@ The values are real credentials. Never print them, never copy the file into the 
 | `http://localhost:8480` | The WooCommerce shop | `owner`, `manager` or `clerk`, with the same word as password |
 | `http://localhost:8025` | Every e-mail of the shop. Nothing leaves the machine | |
 | `http://localhost:8490`, `http://localhost:8031` | The shop that was never connected, and its mailbox | Same as above |
+| `http://localhost:8470` | The WordPress without a shop. `manager` is an editor without rights on the appointments | `owner`, `manager` or `clerk`, with the same word as password |
+| `http://localhost:8460/admin-local/` | The PrestaShop. Its mailbox is `http://localhost:8035` | `owner@shop.example` with `owner-local-1`, `manager@shop.example` with `manager-local-1` |
 | `http://localhost:4400` | The panel host. Each installation has a port from 4401 to 4464 | |
 | `http://127.0.0.1:8795` | The service. It answers on the encrypted channel, so most plain requests get 404 | |
 
@@ -67,7 +71,8 @@ An agent cannot do step 2 with real accounts: Clerk checks for bots at sign-up. 
 | You changed | Do |
 | --- | --- |
 | `packages/console` | Nothing. Vite serves it live |
-| PHP of the extension | Nothing. The folder is mounted in the shop. Raise `VERSION` when `Store.php` changes a table |
+| PHP of the extension or of the module | Nothing. The folders are mounted. Raise `VERSION` when `Store.php` changes a table |
+| PHP in `packages/connector/php`, shared by both platforms | `pnpm local up`. The build copies it into each one, under `shared/`. Never edit the copies |
 | A pack: tools or prompts | `pnpm local up`, raise `TOOLS_VERSION` in `wisp-embed.php`, then **Update my assistants** in the shop. The example businesses update alone |
 | `packages/widget`, `packages/connector`, `packages/service`, `packages/protocol` | `pnpm local up` |
 | A migration | `pnpm local up`. It runs on start and cannot be taken back, so back up first |
@@ -129,8 +134,10 @@ The checks below run against real processes.
 | `pnpm --filter @wisp-embed/widget exec tsx --require ../service/tests/helpers/zstdShim.cjs scripts/browserCheck.ts` | `pnpm local up --scripted` |
 | `pnpm --filter @wisp-embed/connector exec tsx scripts/shopCheck.ts` | A new shop that no Wisp connected. It changes the whole shop |
 | `pnpm --filter @wisp-embed/connector exec tsx scripts/linkCheck.ts` | The same shop, after `shopCheck.ts` |
+| `pnpm --filter @wisp-embed/connector exec tsx scripts/siteCheck.ts` | A new WordPress without a shop, started with `WISP_SITE=practice` |
+| `pnpm --filter @wisp-embed/connector exec tsx scripts/prestaCheck.ts` | A new PrestaShop, started with `packages/connector/prestashop/setup.sh` |
 
-Never run the last two on port 8480. Start a shop for them, and remove it afterwards:
+Never run the last four on port 8480, 8470 or 8460. Start a shop for them, and remove it afterwards:
 
 ```sh
 export COMPOSE_PROJECT_NAME=wisp-embed-shopcheck WISP_SHOP_PORT=8481 WISP_MAILBOX_PORT=8026
@@ -161,6 +168,7 @@ Two agents, or an agent and a person, need two copies. A git worktree alone is n
 | Sites 4501, 4502, 4511 to 4516, guide 4500 | `packages/widget/demo/`, `guide/`, `scripts/`, `scripts/local.sh` |
 | Shops 8480, 8490, mailboxes 8025, 8031 | `compose.yaml` of the shop, `localStack.ts`, `scripts/local.sh` |
 | Database `wisp_embed_widget` | `packages/widget/scripts/localStack.ts` |
+| Shops 8470 and 8460, mailboxes 8037 and 8035, projects `wisp-embed-practice` and `wisp-embed-prestashop` | `scripts/local.sh`, `packages/connector/prestashop/compose.yaml` |
 | Docker projects `wisp-embed-wordpress`, `wisp-embed-new-shop` | `compose.yaml` of the shop, `scripts/local.sh` |
 
 PostgreSQL is shared by all copies. Remove the database and the Docker projects of your copy when you are done, and only yours.

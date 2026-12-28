@@ -67,7 +67,7 @@ describe("Contextual Updates", () => {
     expect(rows.filter((row) => /invoices|INV-42|totals/.test(row.content.toString("latin1")))).toEqual([]);
   });
 
-  it("send exactly the latest 10, oldest first, and keep every one stored", async () => {
+  it("send exactly the latest 10, oldest first, and keep only those 10 stored", async () => {
     await stack.conversation.sendMessage("Hello");
     for (let index = 1; index <= 12; index += 1) {
       await stack.conversation.addContextualUpdate(`update ${index}`);
@@ -75,7 +75,7 @@ describe("Contextual Updates", () => {
     await stack.conversation.sendMessage("Hi");
     expect(updatesIn(lastTail())).toEqual(Array.from({ length: 10 }, (_unused, index) => `update ${index + 3}`));
     const { rows } = await database.query("SELECT 1 FROM contextual_updates WHERE conversation_key = (SELECT conversation_key FROM conversations WHERE conversation_id = $1)", [stack.conversation.conversationID]);
-    expect(rows).toHaveLength(12);
+    expect(rows).toHaveLength(10);
   });
 
   it("queued before storage keep only the latest 10, in order, for the first Turn", async () => {

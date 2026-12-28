@@ -79,7 +79,7 @@ final class Shop
         return "$count people";
     }
 
-    private static function plain(string $html): string
+    public static function plain(string $html): string
     {
         return trim(html_entity_decode(wp_strip_all_tags(strip_shortcodes($html)), ENT_QUOTES, 'UTF-8'));
     }
@@ -170,9 +170,6 @@ final class Shop
             }
             return ['restock' => $restock, 'requests' => []];
         }
-        if ($tool === 'readActivity') {
-            return Proposals::activity();
-        }
         throw new Refusal("No tool named $tool");
     }
 
@@ -246,7 +243,23 @@ final class Shop
         return $text;
     }
 
+    /** What waits on a site, with or without a shop. */
     public static function attention(): array
+    {
+        $found = [];
+        $comments = (int) wp_count_comments()->moderated;
+        if ($comments > 0 && current_user_can('moderate_comments')) {
+            $found[] = ['key' => 'comments', 'tone' => 'warning', 'title' => "Comments to read: $comments", 'detail' => 'They wait before the site shows them.', 'question' => 'Show me the comments that wait, and prepare what to do with each.'];
+        }
+        if (Site::isShop()) {
+            $found = [...$found, ...self::shopAttention()];
+        }
+        $order = ['urgent' => 0, 'good' => 1, 'warning' => 2, 'plain' => 3];
+        usort($found, fn (array $left, array $right) => $order[$left['tone']] <=> $order[$right['tone']]);
+        return array_slice($found, 0, 20);
+    }
+
+    private static function shopAttention(): array
     {
         $sales = self::sales();
         $waiting = self::waiting();
@@ -280,16 +293,19 @@ final class Shop
             }
             $found[] = ['key' => 'toShip', 'tone' => 'warning', 'title' => $title, 'detail' => 'They are in WooCommerce, Orders.', 'question' => 'Prepare the shipping of the orders that wait.'];
         }
-        $order = ['urgent' => 0, 'good' => 1, 'warning' => 2, 'plain' => 3];
-        usort($found, fn (array $left, array $right) => $order[$left['tone']] <=> $order[$right['tone']]);
-        return array_slice($found, 0, 20);
+        return $found;
     }
 
     /** The public pages and products, as text for the Knowledge Base. Stock and prices are left out, since they change. */
     public static function content(): array
     {
         $files = [];
-        $products = array_filter(self::search('', 500, 'publish'), [self::class, 'onSite']);
+        $products = [];
+        $private = [];
+        if (Site::isShop()) {
+            $products = array_filter(self::search('', 500, 'publish'), [self::class, 'onSite']);
+            $private = array_filter(array_map('wc_get_page_id', ['cart', 'checkout', 'myaccount', 'shop']), fn (int $pageID) => $pageID > 0);
+        }
         foreach (array_chunk($products, 50) as $index => $some) {
             $text = "# Products\n\nThe stock and the prices change: read them with readStock.\n\n";
             foreach ($some as $product) {
@@ -298,8 +314,7 @@ final class Shop
             }
             $files[] = ['name' => 'products-' . ($index + 1) . '.md', 'content' => $text];
         }
-        $private = array_filter(array_map('wc_get_page_id', ['cart', 'checkout', 'myaccount', 'shop']), fn (int $pageID) => $pageID > 0);
-        foreach (get_posts(['post_type' => 'page', 'post_status' => 'publish', 'has_password' => false, 'numberposts' => 30, 'exclude' => $private]) as $page) {
+        foreach (get_posts(['post_type' => ['page', 'post'], 'post_status' => 'publish', 'has_password' => false, 'numberposts' => 40, 'orderby' => 'type', 'order' => 'ASC', 'exclude' => $private]) as $page) {
             $text = self::plain(do_blocks($page->post_content));
             if ($text !== '') {
                 $files[] = ['name' => sanitize_title($page->post_title, 'page') . "-$page->ID.md", 'content' => "# $page->post_title\n\n$text\n\n" . get_permalink($page)];

@@ -1,3 +1,4 @@
+import { cp } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
@@ -5,7 +6,7 @@ import { build } from "vite";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 export const officeOutput = join(root, "dist/office");
-export const extensionOutput = join(root, "wordpress/wisp-embed/assets");
+const extensions = [join(root, "wordpress/wisp-embed"), join(root, "prestashop/wispembed")];
 
 /*
  * Builds one browser entry as one classic script, without a loader, so that
@@ -33,10 +34,20 @@ export async function buildOffice(): Promise<string> {
   return officeOutput;
 }
 
-/** Builds the scripts of the WordPress extension. local accepts a service without attestation, for this machine only. */
+/** Puts the PHP that every platform shares in one extension, which has to hold all of its files. */
+async function copyShared(extension: string): Promise<void> {
+  await cp(join(root, "php"), join(extension, "shared"), { recursive: true });
+}
+
+/** Builds the scripts of the WordPress extension and of the PrestaShop module. local accepts a service without attestation, for this machine only. */
 export async function buildExtension(local: boolean): Promise<void> {
-  await buildEntry("src/wordpress/main.tsx", "staff", extensionOutput, local);
-  await buildEntry("src/site/site.ts", "site", extensionOutput, local, false);
+  const built = join(root, "dist/extension");
+  await buildEntry("src/wordpress/main.tsx", "staff", built, local);
+  await buildEntry("src/site/site.ts", "site", built, local, false);
+  for (const extension of extensions) {
+    await cp(built, join(extension, "assets"), { recursive: true });
+    await copyShared(extension);
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -29,7 +29,7 @@
   display: flex;
   flex-direction: column;
   position: fixed;
-  top: 32px;
+  top: var(--wisp-top, 32px);
   right: 0;
   bottom: 0;
   width: min(410px, 100vw);

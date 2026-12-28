@@ -108,3 +108,29 @@ export function wooCommerceCart({ address, nonce, cartPage, checkoutPage }: Stor
     coupon: (code) => change("cart/apply-coupon", { code }),
   };
 }
+
+/*
+ * The basket of a shop whose connector serves it, in the shape of
+ * CartState. The connector uses the session of the visitor, and changed
+ * tells the page, so that the basket in its header follows.
+ */
+export function connectorCart(base: string, changed: () => void): Cart {
+  const call = async (path: string, body: object = {}): Promise<CartState> => {
+    const answer = await fetch(`${base}/cart/${path}`, { method: "POST", headers: { "content-type": "application/json" }, credentials: "same-origin", cache: "no-store", body: JSON.stringify(body) });
+    const answered = (await answer.json()) as CartState & { error?: string };
+    if (!answer.ok) {
+      throw new Error(answered.error ?? "The shop refused.");
+    }
+    return answered;
+  };
+  const change = async (path: string, body: object) => {
+    await call(path, body);
+    changed();
+  };
+  return {
+    read: () => call("read"),
+    add: (productID, quantity) => change("add", { productID, quantity }),
+    set: (lineID, quantity) => change("set", { lineID, quantity }),
+    coupon: (code) => change("coupon", { code }),
+  };
+}

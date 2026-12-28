@@ -1,6 +1,6 @@
 import { publicRoutes } from "../connectorRoutes.js";
 import type { Locale, RequestCard } from "../contract.js";
-import { wooCommerceCart } from "./cart.js";
+import { connectorCart, wooCommerceCart } from "./cart.js";
 import type { Cart } from "./cart.js";
 import { shopTools } from "./shopTools.js";
 import type { Goods, SiteTool } from "./shopTools.js";
@@ -8,6 +8,8 @@ import type { Goods, SiteTool } from "./shopTools.js";
 interface SiteWindow {
   /** The basket of a shop that is not WooCommerce, given by its own script. */
   wispCart?: Cart;
+  /** The events of a PrestaShop theme. */
+  prestashop?: { emit?: (name: string, detail: object) => void };
   Wisp?: { registerTool?: (name: string, tool: SiteTool) => void; remove?: () => void };
 }
 
@@ -39,6 +41,9 @@ function cartOf(): Cart | undefined {
   if (script?.dataset.cart === "woocommerce") {
     const { store = "", nonce = "", cartPage = "", checkoutPage = "" } = script.dataset;
     return wooCommerceCart({ address: store, nonce, cartPage, checkoutPage });
+  }
+  if (script?.dataset.cart === "connector") {
+    return connectorCart(base, () => (window as unknown as SiteWindow).prestashop?.emit?.("updateCart", { reason: {}, resp: {} }));
   }
   return (window as unknown as SiteWindow).wispCart;
 }
@@ -102,7 +107,7 @@ function register(): boolean {
   }
   const cart = cartOf();
   if (cart) {
-    Object.entries(shopTools(cart, goodsOf)).forEach(([name, tool]) => add(name, tool));
+    Object.entries(shopTools(cart, goodsOf, requests.includes("requestRestock"))).forEach(([name, tool]) => add(name, tool));
   }
   for (const name of requests) {
     add(name, {

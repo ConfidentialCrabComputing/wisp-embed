@@ -5,7 +5,7 @@ namespace Wisp\Embed;
 /** The tables and options of the extension. Removing the extension removes all of them. */
 final class Store
 {
-    private const OPTIONS = ['wispConnection', 'wispPending', 'wispVersion', 'wispLeaving', 'wispWelcome'];
+    private const OPTIONS = ['wispConnection', 'wispPending', 'wispVersion', 'wispLeaving', 'wispWelcome', 'wispActions'];
     private const TABLES = ['wispProposals', 'wispLog', 'wispRequests', 'wispMessages', 'wispRates', 'wispPrices'];
 
     public static function table(string $name): string
@@ -37,7 +37,9 @@ final class Store
                 }
             }
         }
-        Prices::start();
+        if (Site::isShop()) {
+            Prices::start();
+        }
         update_option('wispVersion', VERSION);
     }
 

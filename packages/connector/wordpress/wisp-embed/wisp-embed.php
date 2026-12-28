@@ -1,11 +1,10 @@
 <?php
 /**
  * Plugin Name: Wisp Embed
- * Description: An assistant on your shop and one in your back office, connected to your WooCommerce stock, products and requests.
- * Version: 0.6.1
+ * Description: An assistant on your site and one in WordPress for your team. It uses your pages, your shop and the actions of your other extensions.
+ * Version: 0.7.0
  * Requires at least: 6.5
  * Requires PHP: 8.1
- * Requires Plugins: woocommerce
  * License: AGPL-3.0-only
  * Text Domain: wisp-embed
  */
@@ -20,11 +19,14 @@ defined('WISP_EMBED_CONSOLE') || define('WISP_EMBED_CONSOLE', 'https://console.e
 defined('WISP_EMBED_PANEL') || define('WISP_EMBED_PANEL', 'https://panel.usewisp.io');
 defined('WISP_EMBED_SERVICE') || define('WISP_EMBED_SERVICE', 'https://api.embed.usewisp.io');
 
-const VERSION = '0.6.1';
+const VERSION = '0.7.0';
 /** The first version whose tools the Assistants of this one use. Older connections are asked to update. */
-const TOOLS_VERSION = '0.6.1';
+const TOOLS_VERSION = '0.7.0';
 
-foreach (['Refusal', 'Store', 'Connection', 'Prices', 'Sale', 'Edits', 'Shop', 'Fields', 'Change', 'ProductChanges', 'Sales', 'NewProducts', 'Orders', 'Coupons', 'TakeBack', 'Proposals', 'Storefront', 'Visitors', 'Routes', 'Site', 'Admin'] as $file) {
+foreach (['Refusal', 'Contacts', 'Fields', 'ActionCard', 'Action', 'ActionEngine', 'Signing'] as $file) {
+    require_once __DIR__ . "/shared/$file.php";
+}
+foreach (['Store', 'Connection', 'Prices', 'Sale', 'Edits', 'Shop', 'Change', 'Actions', 'Content', 'ProductChanges', 'Sales', 'NewProducts', 'Orders', 'Coupons', 'TakeBack', 'Proposals', 'Storefront', 'Visitors', 'Routes', 'Site', 'Admin'] as $file) {
     require_once __DIR__ . "/src/$file.php";
 }
 
@@ -37,12 +39,13 @@ add_action('before_woocommerce_init', function (): void {
 });
 
 add_action('plugins_loaded', function (): void {
-    if (!class_exists('WooCommerce')) {
-        return;
-    }
     Store::upgrade();
-    Prices::register();
-    Edits::register();
+    if (Site::isShop()) {
+        Fields::$currency = html_entity_decode(get_woocommerce_currency_symbol());
+        Prices::register();
+        Edits::register();
+    }
+    Content::register();
     Routes::register();
     Site::register();
     Admin::register(plugin_dir_url(__FILE__));

@@ -50,11 +50,14 @@ const texts = {
 
 const mostShown = 6;
 const named = (line: { name: string; choice: string }) => [line.name, line.choice].filter(Boolean).join(", ");
-const forModel = ({ lines, total }: CartState) => ({ lines: lines.map(({ lineID, productID, name, choice, quantity, total: price }) => ({ lineID, productID, name, choice, quantity, total: price })), total });
+const forModel = ({ lines, total, checkoutPage }: CartState) => ({ paymentPage: checkoutPage, lines: lines.map(({ lineID, productID, name, choice, quantity, total: price }) => ({ lineID, productID, name, choice, quantity, total: price })), total });
 
-function buttonsOf(goods: Goods, locale: Locale, known: string): Button[] {
+function buttonsOf(goods: Goods, locale: Locale, known: string, canTell: boolean): Button[] {
   const words = texts[locale];
   const see = { label: words.see, tool: "openPage", args: { page: goods.page } };
+  if (!goods.inStock && !canTell) {
+    return [see];
+  }
   if (!goods.inStock) {
     return [{ label: words.tell, say: words.tellSay.replace("{name}", () => goods.name) }, see];
   }
@@ -98,9 +101,10 @@ function cartView(title: string, cart: CartState, locale: Locale, buttons: Butto
  * The tools that work in a shop for the visitor: show real products, fill
  * and change the basket, and lead to the payment page. A change happens at
  * once, since the visitor asked for it, and always comes with a way back.
- * Nothing here orders or pays.
+ * Nothing here orders or pays. canTell says that the shop tells people when
+ * a product is back.
  */
-export function shopTools(cart: Cart, goodsOf: (productIDs: string[]) => Promise<Goods[]>): Record<string, SiteTool> {
+export function shopTools(cart: Cart, goodsOf: (productIDs: string[]) => Promise<Goods[]>, canTell = true): Record<string, SiteTool> {
   const settled = async (work: () => Promise<void>): Promise<Change> => {
     const before = await cart.read();
     await work();
@@ -137,7 +141,7 @@ export function shopTools(cart: Cart, goodsOf: (productIDs: string[]) => Promise
       },
       view: (result, { args, locale }) => ({
         items: shownGoods.get(result as object)?.map((goods) => {
-          const item = { title: goods.name, detail: [goods.fits?.split(". ")[0], stockOf(goods, locale)].filter(Boolean).join(" · "), price: goods.price, image: goods.image, buttons: buttonsOf(goods, locale, String(args.choice ?? "")) };
+          const item = { title: goods.name, detail: [goods.fits?.split(". ")[0], stockOf(goods, locale)].filter(Boolean).join(" · "), price: goods.price, image: goods.image, buttons: buttonsOf(goods, locale, String(args.choice ?? ""), canTell) };
           if (goods.onSale) {
             return { ...item, formerPrice: goods.regularPrice };
           }

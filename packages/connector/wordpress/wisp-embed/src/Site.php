@@ -5,6 +5,20 @@ namespace Wisp\Embed;
 /** Puts the public Assistant on every page of the shop, with the tools of this connector. */
 final class Site
 {
+    public static function isShop(): bool
+    {
+        return class_exists('WooCommerce');
+    }
+
+    /** The right to look after the Assistant here: the shop when there is one, else the pages of everybody. */
+    public static function manageRight(): string
+    {
+        if (self::isShop()) {
+            return 'manage_woocommerce';
+        }
+        return 'edit_others_posts';
+    }
+
     public static function register(): void
     {
         add_action('wp_enqueue_scripts', [self::class, 'scripts']);
@@ -18,7 +32,7 @@ final class Site
     /** Before visitors see the Assistant, the people who manage the shop try it on the real pages. */
     private static function isPreview(): bool
     {
-        return Connection::current() !== null && !Connection::isShown() && current_user_can('manage_woocommerce');
+        return Connection::current() !== null && !Connection::isShown() && current_user_can(self::manageRight());
     }
 
     /** Keeps a page that only the people of the shop may see out of the caches. */
@@ -61,7 +75,7 @@ final class Site
     /** Suggests questions that make sense on the page that is open. */
     public static function questions(): void
     {
-        if (!Connection::current() || !is_product() || (!Connection::isShown() && !self::isPreview())) {
+        if (!Connection::current() || !self::isShop() || !is_product() || (!Connection::isShown() && !self::isPreview())) {
             return;
         }
         $isFrench = str_starts_with(get_locale(), 'fr');
@@ -101,6 +115,9 @@ final class Site
         }
         if ($id === 'wisp-embed-site-js') {
             $attributes['data-base'] = untrailingslashit(rest_url('wisp/v1'));
+            if (!self::isShop()) {
+                return $attributes;
+            }
             $attributes['data-reads'] = 'readStock';
             $attributes = [...$attributes, ...Storefront::cart()];
             $attributes['data-requests'] = 'requestRestock';

@@ -39,6 +39,7 @@ services:
       - site:/var/www/html
       - ./wisp-embed:/var/www/html/wp-content/plugins/wisp-embed:ro
       - ./example.php:/example/example.php:ro
+      - ./exampleSite.php:/example/exampleSite.php:ro
       - ./keepMail.php:/var/www/html/wp-content/mu-plugins/keepMail.php:ro
       - ./bridge.php:/var/www/html/wp-content/mu-plugins/bridge.php:ro
       - ../../widget/demo/sites/public/photos:/example/photos:ro

@@ -1,62 +1,15 @@
-import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { z } from "zod";
 import { logEntrySchema, proposalSchema } from "../src/contract.js";
-import type { Proposal } from "../src/contract.js";
 import { checkChanges } from "./changesCheck.js";
-
-const port = process.env.WISP_SHOP_PORT;
-if (!port || port === "8480") {
-  throw new Error("These checks change the whole shop. Start a second one, and give its port as WISP_SHOP_PORT.");
-}
-const shop = `http://localhost:${port}`;
-const api = `${shop}/wp-json/wisp/v1`;
-const compose = fileURLToPath(new URL("../wordpress/compose.yaml", import.meta.url));
-let failures = 0;
-
-function check(name: string, passed: boolean, detail: unknown = ""): void {
-  let mark = "ok  ";
-  if (!passed) {
-    mark = "FAIL";
-    failures += 1;
-  }
-  process.stdout.write(`${mark} ${name} ${String(detail)}\n`);
-}
-
-async function php(code: string): Promise<string> {
-  const { stdout } = await promisify(execFile)("docker", ["compose", "-f", compose, "run", "--rm", "-T", "cli", "php", "-d", "memory_limit=512M", "/usr/local/bin/wp", "eval", code]);
-  return stdout.trim();
-}
-
-interface Person {
-  headers: Record<string, string>;
-}
-
-async function signIn(name: string): Promise<Person> {
-  const first = await fetch(`${shop}/wp-login.php`);
-  const jar = new Map<string, string>();
-  const keep = (answer: Response) => answer.headers.getSetCookie().forEach((line) => jar.set(line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1).split(";")[0] ?? ""));
-  const cookie = () => [...jar].map(([key, value]) => `${key}=${value}`).join("; ");
-  keep(first);
-  keep(await fetch(`${shop}/wp-login.php`, { method: "POST", redirect: "manual", headers: { cookie: cookie() }, body: new URLSearchParams({ log: name, pwd: name, testcookie: "1" }) }));
-  const nonce = await (await fetch(`${shop}/wp-admin/admin-ajax.php?action=rest-nonce`, { headers: { cookie: cookie() } })).text();
-  return { headers: { cookie: cookie(), "x-wp-nonce": nonce, "content-type": "application/json" } };
-}
-
-async function staff(person: Person, method: "GET" | "POST", path: string, body?: object) {
-  const answer = await fetch(`${api}/${path}`, { method, headers: person.headers, body: body && JSON.stringify(body) });
-  return { status: answer.status, body: (await answer.json()) as unknown };
-}
+import { check, finish } from "./checks.js";
+import { api, apply, php, propose, shop, signIn, staff } from "./localWordPress.js";
+import type { Person } from "./localWordPress.js";
 
 async function visitor(path: string, body: object, origin = shop) {
   const answer = await fetch(`${api}/public/${path}`, { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body) });
   return { status: answer.status, body: (await answer.json()) as { error?: string; done?: string; products?: { productID: string; availability: string }[] } };
 }
-
-const propose = async (person: Person, tool: string, args: object): Promise<Proposal> => proposalSchema.parse((await staff(person, "POST", "proposals", { tool, arguments: args })).body);
-const apply = (person: Person, proposal: Proposal, values: object = {}) => staff(person, "POST", `proposals/${proposal.proposalID}/apply`, { values: { outcome: proposal.outcomes.at(-1)?.key, ...values } });
 
 const connection = `["secret" => "none", "connectedAt" => "2026-12-23 10:00:00", "installationID" => wp_generate_uuid4(), "staffAssistantID" => wp_generate_uuid4(), "keyID" => wp_generate_uuid4()]`;
 await php(`update_option("wispConnection", ${connection});`);
@@ -166,7 +119,7 @@ check("sending writes one e-mail to each person once, and lists the phone number
 const resumed = z.object({ sent: z.number(), unsure: z.array(z.string()), mail: z.array(z.string()), left: z.string() }).parse(JSON.parse(await php(String.raw`wp_set_current_user(1); global $wpdb; delete_option("wispExampleMail"); $productID = ${soldOut}; wc_update_product_stock($productID, 3); $messageID = wp_generate_uuid4(); $long = gmdate("Y-m-d H:i:s", time() - 3600); foreach (["sending" => "stopped@mail.example", "open" => "left@mail.example"] as $state => $contact) { $wpdb->insert($wpdb->prefix . "wispRequests", ["requestID" => wp_generate_uuid4(), "productID" => $productID, "contact" => $contact, "digest" => "x", "openKey" => hash("sha256", $contact), "state" => $state, "createdAt" => $long]); } $wpdb->insert($wpdb->prefix . "wispMessages", ["messageID" => $messageID, "productID" => $productID, "body" => "Back", "recipients" => 2, "state" => "sending", "claimedAt" => $long, "createdAt" => $long]); $result = Wisp\Embed\Visitors::send($messageID); wc_update_product_stock($productID, 0); echo wp_json_encode([...$result, "mail" => array_column(get_option("wispExampleMail"), "to"), "left" => $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}wispRequests WHERE productID = $productID AND state != 'done'")]);`)));
 check("a sending that stopped goes on, and names the person it stopped at", resumed.sent === 1 && resumed.mail.join() === "left@mail.example" && resumed.unsure.join() === "stopped@mail.example" && resumed.left === "0", JSON.stringify(resumed));
 
-const vector = await php(String.raw`$pair = sodium_crypto_sign_seed_keypair(sodium_base642bin("nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A", SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING)); echo Wisp\Embed\Connection::signPass(["v" => 1, "passID" => Wisp\Embed\Connection::base64URL(str_repeat(chr(7), 32)), "keyID" => "0f8fad5b-d9cb-469f-a165-70867728950e", "assistantID" => "7c9e6679-7425-40de-944b-e07fc1f90ae7", "endUserID" => "staff-1", "issuedAt" => 1800000000, "expiresAt" => 1800000060], sodium_crypto_sign_secretkey($pair));`);
+const vector = await php(String.raw`$pair = sodium_crypto_sign_seed_keypair(sodium_base642bin("nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A", SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING)); echo Wisp\Embed\Signing::sign(["v" => 1, "passID" => Wisp\Embed\Signing::base64URL(str_repeat(chr(7), 32)), "keyID" => "0f8fad5b-d9cb-469f-a165-70867728950e", "assistantID" => "7c9e6679-7425-40de-944b-e07fc1f90ae7", "endUserID" => "staff-1", "issuedAt" => 1800000000, "expiresAt" => 1800000060], sodium_crypto_sign_secretkey($pair));`);
 check("PHP signs a pass byte for byte like the service expects", vector.startsWith("wsp_") && readFileSync(new URL("../../service/tests/integration/backOfficeKeys.test.ts", import.meta.url), "utf8").includes(vector));
 
 const crowd = await Promise.all(Array.from({ length: 6 }, () => visitor("requests", { requestID: crypto.randomUUID(), tool: "requestRestock", arguments: { productID: soldOut }, contact: "Twice@mail.example" })));
@@ -200,4 +153,4 @@ await php(`$product = wc_get_product(${productID}); $product->set_name("Norr 50 
 const closed = await Promise.all([staff(manager, "GET", "attention"), staff(manager, "POST", "tools/readProducts", { arguments: {} }), visitor("tools/readStock", { arguments: {} }), fetch(`${api}/public/alive`)]);
 check("once disconnected, the pages that are still open get nothing more", closed.every((answer) => answer.status === 410), closed.map((answer) => answer.status));
 await php('require_once ABSPATH . "wp-admin/includes/user.php"; wp_delete_user(get_user_by("login", "helper")->ID); remove_role("wispHelper"); foreach (["secret-lens", "sold-out-cap"] as $slug) { wc_get_product(get_page_by_path($slug, OBJECT, "product")->ID)->delete(true); }');
-process.exitCode = Math.min(failures, 1);
+finish();

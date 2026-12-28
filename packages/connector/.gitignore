@@ -1,2 +1,6 @@
 dist/
 wordpress/wisp-embed/assets/
+wordpress/wisp-embed/shared/
+prestashop/wispembed/assets/
+prestashop/wispembed/shared/
+prestashop/wispembed/config*.xml

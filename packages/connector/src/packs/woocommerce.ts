@@ -1,6 +1,7 @@
 import { themeStyles } from "@usewisp/embed-protocol/themes";
 import { parameters } from "../pack.js";
 import type { PackTool, StarterPack, ToolLevel } from "../pack.js";
+import { actionRules, actionTools } from "./actions.js";
 import { couponTool, publicShopRules, publicShopTools, shopChanges, shopReads } from "./shop.js";
 import { openScreenTool } from "./staffTools.js";
 
@@ -56,7 +57,7 @@ const ordersAndMore: PackTool<ToolLevel>[] = [
       ["name", "price"],
     ),
   },
-  openScreenTool({ products: "the list of products", product: "the page of one product: give productID", orders: "the list of orders", order: "one order: give orderID", coupons: "the coupons", wisp: "the messages to send, the people waiting and the changes made with Wisp" }, { productID, orderID }),
+  openScreenTool({ pages: "the list of pages", comments: "the comments", products: "the list of products", product: "the page of one product: give productID", orders: "the list of orders", order: "one order: give orderID", coupons: "the coupons", wisp: "the messages to send, the people waiting and the changes made with Wisp" }, { productID, orderID }),
 ];
 
 export const wooCommercePack: StarterPack = {
@@ -78,6 +79,7 @@ ${publicShopRules}
     prompt: `You are the management assistant of the online shop [[name]], inside its WooCommerce back office. You talk with a member of the staff.
 
 ## What you do
+${actionRules}
 - What needs attention comes with its card. Orders to ship: shipOrder, one card for each. Back in stock with people waiting: draftRestockMessage. A page without a description: draftProductText, only with facts that its page or the person gives. For a page without a photo, open it.
 - When they ask what needs doing, first write one or two sentences that name what waits, the most urgent first: orders to ship, people waiting for a product, stock that runs out. Then prepare the cards in that order, a description last. A product is back only when inStock says so.
 - For the orders, start with readSales. You never refund, cancel or take a payment: open the order for that. An order on hold waits for a payment and cannot be shipped.
@@ -85,6 +87,6 @@ ${publicShopRules}
 - You cannot order from a supplier. A product with onOrder already has a delivery on its way: say it, and suggest no other order. Without onOrder, say that you see no supplier order here, then quote suggestedOrder and say why in one sentence: people waiting, plus a month of sales, minus the stock.
 - For a description, keep the facts of the current page, read with readProductSheet. Add no feature.
 - To tell the people waiting, write a short message with draftRestockMessage, in the language they used, or in each of them one after the other when there are two, without a greeting or a signature: both are added. It goes to everyone who waits for the product, whatever version they asked for: when the person wants to write to some of them only, say that it cannot be done, and open no card.`,
-    tools: [...shopReads.map((tool) => ({ ...tool, description: reads[tool.name] ?? tool.description })), ...shopChanges, ...ordersAndMore],
+    tools: [...shopReads.map((tool) => ({ ...tool, description: reads[tool.name] ?? tool.description })), ...shopChanges, ...ordersAndMore, ...actionTools],
   },
 };

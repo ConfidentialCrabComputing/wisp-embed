@@ -2,9 +2,11 @@
 
 namespace Wisp\Embed;
 
-/** The fields of a card: how each kind is made, checked and put in words. */
+/** The fields of a card: how each kind is made, checked and put in words. It knows no platform: the one that uses it sets its currency. */
 final class Fields
 {
+    public static string $currency = '€';
+
     public static function make(string $name, string $label, string $kind, mixed $before, mixed $value, array $more = []): array
     {
         return ['name' => $name, 'label' => $label, 'kind' => $kind, 'before' => $before, 'value' => $value, 'editable' => true, ...$more];
@@ -15,7 +17,7 @@ final class Fields
         if ($before === '') {
             $before = null;
         }
-        return self::make($name, $label, 'price', $before, self::amount($label, $value), ['unit' => html_entity_decode(get_woocommerce_currency_symbol()), ...$more]);
+        return self::make($name, $label, 'price', $before, self::amount($label, $value), ['unit' => self::$currency, ...$more]);
     }
 
     public static function day(string $name, string $label, ?string $before, mixed $given): array
@@ -24,14 +26,14 @@ final class Fields
         return [...$field, 'value' => self::date($field, trim((string) $given))];
     }
 
-    /** An amount as WooCommerce stores it. "1,290" is refused, since it means 1290 to some and 1.29 to others. */
+    /** An amount as a shop stores it. "1,290" is refused, since it means 1290 to some and 1.29 to others. */
     public static function amount(string $label, mixed $given): string
     {
         $text = trim((string) $given);
         if (!preg_match('/^\d{1,7}([.,]\d{1,2})?$/', $text) || (float) str_replace(',', '.', $text) <= 0) {
             throw new Refusal("$label: write an amount such as 1290 or 19.90");
         }
-        return wc_format_decimal(str_replace(',', '.', $text), self::decimals($text));
+        return number_format((float) str_replace(',', '.', $text), self::decimals($text), '.', '');
     }
 
     /** 19.9 is stored and shown as 19.90, and 1290 stays as it is. */
@@ -85,11 +87,17 @@ final class Fields
             }
             return (int) $given;
         }
-        $text = sanitize_textarea_field((string) $given);
+        $text = self::plain((string) $given);
         if ($text === '' || mb_strlen($text) > 4000 || (isset($field['options']) && !in_array($text, array_column($field['options'], 'value'), true))) {
             throw new Refusal("{$field['label']}: fill this in");
         }
         return $text;
+    }
+
+    /** What a person typed, without markup. */
+    public static function plain(string $text): string
+    {
+        return trim(strip_tags(mb_convert_encoding($text, 'UTF-8', 'UTF-8')));
     }
 
     private static function wording(array $field, mixed $value): string

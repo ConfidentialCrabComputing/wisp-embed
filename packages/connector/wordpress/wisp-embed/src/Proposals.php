@@ -13,6 +13,7 @@ final class Proposals
 {
     private const LIFETIME_SECONDS = 86400;
     private const TAKE_BACK = 'undoChange';
+    private const ACTION = 'proposeAction';
     /** Every other change is about one product. */
     private const FAMILIES = [
         'proposeSales' => Sales::class,
@@ -22,6 +23,7 @@ final class Proposals
         'draftOrderNote' => Orders::class,
         'proposeCoupon' => Coupons::class,
         'endCoupon' => Coupons::class,
+        self::ACTION => Actions::class,
         self::TAKE_BACK => TakeBack::class,
     ];
     /** These write to someone, so no card offers to take them back. */
@@ -36,7 +38,7 @@ final class Proposals
     private static function shown(array $row): array
     {
         $proposal = ['proposalID' => $row['proposalID'], 'tool' => $row['tool'], 'state' => $row['state'], 'about' => [], 'outcomes' => [], 'others' => [], ...json_decode($row['card'], true)];
-        $proposal['undoable'] = (bool) $row['entryID'] && !in_array($row['tool'], self::FINAL, true);
+        $proposal['undoable'] = (bool) $row['entryID'] && !in_array($row['tool'], self::FINAL, true) && !($proposal['isFinal'] ?? false);
         foreach (['summary', 'entryID'] as $name) {
             if ($row[$name]) {
                 $proposal[$name] = $row[$name];
@@ -60,6 +62,10 @@ final class Proposals
     /** What a change is about: the IDs in its arguments. Two cards with one subject would undo each other. */
     private static function subject(array $arguments): string
     {
+        if (isset($arguments['action'])) {
+            $which = array_filter((array) ($arguments['input'] ?? []), fn (string|int $name) => ActionCard::isID((string) $name), ARRAY_FILTER_USE_KEY);
+            return $arguments['action'] . wp_json_encode($which);
+        }
         $about = array_filter($arguments, fn (mixed $value, string $name) => str_ends_with($name, 'ID') && is_scalar($value) && (string) $value !== '', ARRAY_FILTER_USE_BOTH);
         ksort($about);
         return implode('&', array_map(fn (string $name, mixed $value) => "$name=$value", array_keys($about), $about));
@@ -180,6 +186,7 @@ final class Proposals
                 $inverse['after'] = $family::fingerprint($tool, $inverse['subject']);
             }
             $changes = Fields::changes($card['fields'], $checked);
+            $card['isFinal'] = $inverse === null;
             foreach ($card['fields'] as $index => $field) {
                 $card['fields'][$index]['value'] = $checked[$field['name']];
             }

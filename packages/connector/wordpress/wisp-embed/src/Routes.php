@@ -24,6 +24,9 @@ final class Routes
     /** The staff Assistant speaks of the whole shop, so it is for people who may edit all of it. */
     public static function maySee(): bool
     {
+        if (!Site::isShop()) {
+            return current_user_can('edit_others_posts');
+        }
         return current_user_can('edit_products') && current_user_can('edit_others_products');
     }
 
@@ -78,13 +81,27 @@ final class Routes
         return $response;
     }
 
+    private static function read(string $tool, array $arguments): array
+    {
+        if ($tool === 'readActions' || $tool === 'useAction') {
+            return Actions::read($tool, $arguments);
+        }
+        if ($tool === 'readActivity') {
+            return Proposals::activity();
+        }
+        if (!Site::isShop()) {
+            throw new Refusal("No tool named $tool");
+        }
+        return Shop::read($tool, $arguments);
+    }
+
     public static function routes(): void
     {
         $id = '(?P<id>[0-9a-f-]{36})';
         $name = '(?P<name>[A-Za-z]{1,64})';
         self::staff('POST', '/session', fn () => ['pass' => Connection::staffPass(get_current_user_id())]);
         self::staff('GET', '/attention', fn () => ['attention' => Shop::attention()]);
-        self::staff('POST', "/tools/$name", fn (WP_REST_Request $request, array $arguments) => Shop::read($request['name'], $arguments));
+        self::staff('POST', "/tools/$name", fn (WP_REST_Request $request, array $arguments) => self::read($request['name'], $arguments));
         self::staff('POST', '/proposals', fn (WP_REST_Request $request, array $arguments) => Proposals::propose((string) $request->get_json_params()['tool'], $arguments));
         self::staff('GET', "/proposals/$id", fn (WP_REST_Request $request) => Proposals::show($request['id']));
         self::staff('POST', "/proposals/$id/apply", fn (WP_REST_Request $request) => Proposals::apply($request['id'], (array) ($request->get_json_params()['values'] ?? [])));
@@ -92,12 +109,15 @@ final class Routes
         self::staff('POST', "/proposals/$id/refuse", fn (WP_REST_Request $request) => Proposals::refuse($request['id']));
         self::staff('GET', '/log', fn () => ['log' => Proposals::entries()]);
         self::staff('POST', "/log/$id/undo", fn (WP_REST_Request $request) => Proposals::undo($request['id']));
-        self::open('POST', '/public/tools/readStock', fn (WP_REST_Request $request, array $arguments) => Storefront::stock($arguments));
-        self::open('POST', "/public/cards/$name", fn (WP_REST_Request $request, array $arguments) => Visitors::card($request['name'], $arguments, (string) ($request->get_json_params()['locale'] ?? 'en')));
         self::open('GET', '/public/alive', fn () => []);
-        self::open('POST', '/public/requests', fn (WP_REST_Request $request) => ['done' => Visitors::request($request->get_json_params())]);
         register_rest_route(self::SPACE, '/shown', ['methods' => 'GET', 'permission_callback' => '__return_true', 'callback' => [self::class, 'shown']]);
         register_rest_route(self::SPACE, '/content', ['methods' => 'GET', 'permission_callback' => '__return_true', 'callback' => [self::class, 'content']]);
+        if (!Site::isShop()) {
+            return;
+        }
+        self::open('POST', '/public/tools/readStock', fn (WP_REST_Request $request, array $arguments) => Storefront::stock($arguments));
+        self::open('POST', "/public/cards/$name", fn (WP_REST_Request $request, array $arguments) => Visitors::card($request['name'], $arguments, (string) ($request->get_json_params()['locale'] ?? 'en')));
+        self::open('POST', '/public/requests', fn (WP_REST_Request $request) => ['done' => Visitors::request($request->get_json_params())]);
     }
 
     /** Whether visitors see the Assistant, which anybody can see on the site, readable by the Console. */

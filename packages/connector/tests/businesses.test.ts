@@ -523,6 +523,7 @@ it("offers Undo only while nothing newer would be lost", () => {
 });
 
 it("prepares only a move that can be approved, and says when it is free", () => {
+  vi.useFakeTimers({ now: new Date("2026-12-23T10:00:00"), toFake: ["Date"] });
   const business = businessOf("bob");
   const engine = engineOf(business);
   const booked = rows(engine.data(), "appointments") as unknown as { recordID: string; date: string; start: string; personID: string }[];
@@ -531,6 +532,7 @@ it("prepares only a move that can be approved, and says when it is free", () => 
   const first = later[0];
   const other = later.find((entry) => entry.date === first?.date && entry.personID !== first.personID);
   expect(() => engine.propose("proposeMove", { appointmentID: first?.recordID, personID: other?.personID, start: other?.start }, ownerOf(business))).toThrow("is not free");
+  vi.useRealTimers();
 });
 
 it("is closed on holidays, on the site and in the calendar", () => {

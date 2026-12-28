@@ -2,7 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { tabMemory } from "@wisp-embed/widget/tabMemory";
 import { staffToolsOf } from "../pack.js";
+import type { StarterPack } from "../pack.js";
+import { prestaShopPack } from "../packs/prestashop.js";
 import { wooCommercePack } from "../packs/woocommerce.js";
+import { wordPressPack } from "../packs/wordpress.js";
 import { createConnectorAPI } from "../staff/connectorAPI.js";
 import styles from "../staff/staff.css?inline";
 import { StaffPanel } from "../staff/staffPanel.js";
@@ -12,6 +15,7 @@ import drawer from "./drawer.css?inline";
 import { chosenRows, hasUnsavedEdits, refreshFields, watchEdits } from "./pageEdits.js";
 
 interface Settings {
+  pack: string;
   base: string;
   nonce: string;
   serviceURL: string;
@@ -31,10 +35,13 @@ declare global {
 
 const openKey = "wispStaffOpen";
 const besidePage = "(min-width: 1100px)";
-const { staff } = wooCommercePack;
+
+/** The back office says which one it is: this script is the same in WordPress and in PrestaShop. */
+const pack: StarterPack = [wordPressPack, prestaShopPack].find((entry) => entry.key === window.wispStaff?.pack) ?? wooCommercePack;
+const { staff } = pack;
 
 /** The parameter that gives the ID of the screens that show one thing. */
-const shownBy: Record<string, string> = { product: "productID", order: "orderID" };
+const shownBy: Record<string, string> = { product: "productID", order: "orderID", page: "pageID" };
 
 function screenOpener({ screens }: Settings, args: Record<string, unknown>): () => void {
   const screen = String(args.screen);
@@ -114,7 +121,7 @@ function Drawer({ settings }: { settings: Settings }) {
         name={staff.name}
         welcome={staff.welcome}
         questions={staff.questions}
-        tools={staffToolsOf(wooCommercePack).map(({ name, level }) => ({ name, level }))}
+        tools={staffToolsOf(pack).map(({ name, level }) => ({ name, level }))}
         locale={settings.locale}
         onClose={() => show(false)}
         takesFocus={pressed}

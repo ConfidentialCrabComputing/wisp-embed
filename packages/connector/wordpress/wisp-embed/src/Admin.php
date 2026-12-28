@@ -8,7 +8,6 @@ use Automattic\WooCommerce\Utilities\OrderUtil;
 final class Admin
 {
     private const PAGE = 'wisp-embed';
-    private const MANAGE = 'manage_woocommerce';
     /** Connecting and disconnecting change what the whole shop shows, so they are for its owner. */
     private const OWN = 'manage_options';
 
@@ -24,15 +23,32 @@ final class Admin
         add_action('admin_enqueue_scripts', [self::class, 'scripts']);
         add_filter('removable_query_args', fn (array $names): array => [...$names, 'wispNotice']);
         add_action('admin_head', [self::class, 'room']);
-        foreach (['Connect' => 'connect', 'Disconnect' => 'disconnect', 'TurnOff' => 'turnOff', 'Send' => 'send', 'Undo' => 'undo', 'Called' => 'called', 'Welcome' => 'welcomed', 'Show' => 'showIt', 'Hide' => 'hideIt'] as $name => $method) {
+        foreach (['Connect' => 'connect', 'Disconnect' => 'disconnect', 'TurnOff' => 'turnOff', 'Send' => 'send', 'Undo' => 'undo', 'Called' => 'called', 'Welcome' => 'welcomed', 'Show' => 'showIt', 'Hide' => 'hideIt', 'Actions' => 'chooseActions'] as $name => $method) {
             add_action("admin_post_wisp$name", [self::class, $method]);
         }
     }
 
     public static function menu(): void
     {
-        $hook = add_menu_page('Wisp', 'Wisp', 'edit_others_products', self::PAGE, [self::class, 'page'], 'dashicons-format-chat', 56);
+        $hook = add_menu_page('Wisp', 'Wisp', self::seeRight(), self::PAGE, [self::class, 'page'], 'dashicons-format-chat', 56);
         add_action("load-$hook", [self::class, 'arrive']);
+    }
+
+    private static function seeRight(): string
+    {
+        if (Site::isShop()) {
+            return 'edit_others_products';
+        }
+        return 'edit_others_posts';
+    }
+
+    /** What the texts call it. */
+    private static function place(): string
+    {
+        if (Site::isShop()) {
+            return 'shop';
+        }
+        return 'site';
     }
 
     private static function address(array $more = []): string
@@ -66,9 +82,12 @@ final class Admin
         exit;
     }
 
-    private static function allowed(string $action, string $capability = self::MANAGE): void
+    private static function allowed(string $action, string $capability = ''): void
     {
         check_admin_referer($action);
+        if ($capability === '') {
+            $capability = Site::manageRight();
+        }
         if (!current_user_can($capability)) {
             wp_die(esc_html__('Your role does not allow this.', 'wisp-embed'), 403);
         }
@@ -97,6 +116,14 @@ final class Admin
         Connection::leave();
         Connection::forget();
         wp_safe_redirect(self::address());
+        exit;
+    }
+
+    public static function chooseActions(): void
+    {
+        self::allowed('wispActions', self::OWN);
+        Actions::choose(array_map('sanitize_text_field', array_map('strval', (array) wp_unslash($_POST['on'] ?? []))));
+        wp_safe_redirect(self::address(['wispNotice' => 'actionsSaved']));
         exit;
     }
 
@@ -149,7 +176,7 @@ final class Admin
 
     public static function undo(): void
     {
-        self::allowed('wispUndo', 'edit_others_products');
+        self::allowed('wispUndo', self::seeRight());
         $notice = 'undone';
         try {
             Proposals::undo(sanitize_text_field(wp_unslash($_POST['entryID'] ?? '')));
@@ -172,7 +199,11 @@ final class Admin
         }
         $screen = get_current_screen();
         $showsProducts = $screen && (in_array($screen->post_type, self::SHOWN, true) || $screen->id === 'toplevel_page_' . self::PAGE);
-        $settings = ['showsProducts' => $showsProducts, 'screens' => self::screens(), 'screen' => self::describe($screen), 'base' => untrailingslashit(rest_url('wisp/v1')), 'nonce' => wp_create_nonce('wp_rest'), 'serviceURL' => WISP_EMBED_SERVICE, 'assistantID' => $connection['staffAssistantID'], 'locale' => $language];
+        $pack = 'wordpress';
+        if (Site::isShop()) {
+            $pack = 'woocommerce';
+        }
+        $settings = ['pack' => $pack, 'showsProducts' => $showsProducts, 'screens' => self::screens(), 'screen' => self::describe($screen), 'base' => untrailingslashit(rest_url('wisp/v1')), 'nonce' => wp_create_nonce('wp_rest'), 'serviceURL' => WISP_EMBED_SERVICE, 'assistantID' => $connection['staffAssistantID'], 'locale' => $language];
         wp_enqueue_script('wisp-embed-staff', self::$assets . 'staff.js', [], VERSION, ['in_footer' => true]);
         wp_add_inline_script('wisp-embed-staff', 'window.wispStaff = ' . wp_json_encode($settings, JSON_HEX_TAG | JSON_HEX_AMP) . ';', 'before');
     }
@@ -190,7 +221,11 @@ final class Admin
     /** The address of each screen that this person may open. The ones of a product and of an order end where the ID goes. */
     private static function screens(): array
     {
-        $screens = ['products' => admin_url('edit.php?post_type=product'), 'product' => admin_url('post.php?action=edit&post='), 'wisp' => self::address()];
+        $screens = ['pages' => admin_url('edit.php?post_type=page'), 'articles' => admin_url('edit.php'), 'page' => admin_url('post.php?action=edit&post='), 'comments' => admin_url('edit-comments.php'), 'wisp' => self::address()];
+        if (!Site::isShop()) {
+            return $screens;
+        }
+        $screens += ['products' => admin_url('edit.php?post_type=product'), 'product' => admin_url('post.php?action=edit&post=')];
         if (current_user_can('edit_shop_orders')) {
             $screens += ['orders' => admin_url('edit.php?post_type=shop_order'), 'order' => admin_url('post.php?action=edit&post=')];
             if (OrderUtil::custom_orders_table_usage_is_enabled()) {
@@ -220,6 +255,13 @@ final class Admin
         $person = wp_get_current_user();
         $role = wp_roles()->get_names()[$person->roles[0] ?? ''] ?? '';
         $today = "You talk with {$person->display_name}, $role. Today is " . current_datetime()->format('l Y-m-d') . '.';
+        if ($screen && in_array($screen->post_type, ['page', 'post'], true) && $screen->base === 'post' && current_user_can('edit_post', absint($_GET['post'] ?? 0))) {
+            $open = wp_json_encode(['id' => absint($_GET['post']), 'title' => get_the_title(absint($_GET['post']))], JSON_UNESCAPED_UNICODE);
+            return "$today The screen is this page: $open. A request that names no page is about this one: do not ask which.";
+        }
+        if (!Site::isShop()) {
+            return "$today The screen is: " . get_admin_page_title() . '.';
+        }
         if ($screen && $screen->post_type === 'shop_order') {
             return "$today " . self::describeOrder();
         }
@@ -275,11 +317,12 @@ final class Admin
             'shown' => ['success', 'Your visitors now see the assistant.'],
             'hidden' => ['success', 'Your visitors do not see the assistant any more. Your team still sees it on your site.'],
             'connectFailed' => ['error', 'The connection did not finish. Start it again from this page: the Console must come back within an hour, to the person who started it.'],
-            'cancelled' => ['info', 'Cancelled. Nothing changed in your shop.'],
-            'left' => ['success', 'Your shop is fully disconnected. Both assistants are off, and Wisp no longer accepts this back office.'],
-            'leaveFailed' => ['error', 'This answer of Wisp does not match this shop. Start the disconnection again from this page.'],
+            'cancelled' => ['info', 'Cancelled. Nothing changed on your site.'],
+            'left' => ['success', 'Your site is fully disconnected. Both assistants are off, and Wisp no longer accepts this back office.'],
+            'leaveFailed' => ['error', 'This answer of Wisp does not match this site. Start the disconnection again from this page.'],
             'sent' => ['success', $sent],
             'sendFailed' => ['error', $refused],
+            'actionsSaved' => ['success', 'Saved. Your assistant follows it from its next answer.'],
             'undone' => ['success', 'Undone.'],
             'undoFailed' => ['error', 'Not undone: the product changed since, and that change would be lost.'],
         ];
@@ -309,12 +352,19 @@ final class Admin
     private static function welcome(): void
     {
         self::leaving();
-        echo '<div style="max-width:60em"><h2>Two assistants for your shop</h2>';
-        echo '<p><strong>One on your site, for your visitors.</strong> It answers from your public pages and your live stock, and offers to tell people when a product is back. It never sees an order or a customer.</p>';
-        echo '<p><strong>One here, for you and your staff.</strong> It says what needs attention and prepares changes: prices, stock, texts, messages. Nothing changes before one of you approves it. It reads your orders without the names of your buyers.</p>';
-        echo '<h3>How it goes</h3><ol><li>You sign in to Wisp with your e-mail.</li><li>You press one button, and confirm with your fingerprint, your face or the code of your device.</li><li>You come back to your shop and try your assistant there. Only your team sees it, until you show it to your visitors.</li></ol><p>You can turn everything off from this page at any time.</p></div>';
+        $place = self::place();
+        $visitors = 'It answers from your public pages, opens the right one, and fills your forms with what people say. It never sees who your clients are.';
+        $team = 'It prepares changes: your pages, your comments, and what your other extensions allow, such as an appointment or a contact. Nothing changes before one of you approves it.';
+        if (Site::isShop()) {
+            $visitors = 'It answers from your public pages and your live stock, and offers to tell people when a product is back. It never sees an order or a customer.';
+            $team = 'It says what needs attention and prepares changes: prices, stock, texts, messages. Nothing changes before one of you approves it. It reads your orders without the names of your buyers.';
+        }
+        echo '<div style="max-width:60em"><h2>Two assistants for your ' . esc_html($place) . '</h2>';
+        echo '<p><strong>One on your site, for your visitors.</strong> ' . esc_html($visitors) . '</p>';
+        echo '<p><strong>One here, for you and your team.</strong> ' . esc_html($team) . '</p>';
+        echo '<h3>How it goes</h3><ol><li>You sign in to Wisp with your e-mail.</li><li>You press one button, and confirm with your fingerprint, your face or the code of your device.</li><li>You come back to your ' . esc_html($place) . ' and try your assistant there. Only your team sees it, until you show it to your visitors.</li></ol><p>You can turn everything off from this page at any time.</p></div>';
         if (!current_user_can(self::OWN)) {
-            echo '<p><strong>Ask the owner of the shop to connect it.</strong> It takes an administrator of this WordPress.</p>';
+            echo '<p><strong>Ask the owner of the site to connect it.</strong> It takes an administrator of this WordPress.</p>';
             return;
         }
         if (!function_exists('sodium_crypto_sign_keypair')) {
@@ -329,7 +379,7 @@ final class Admin
     {
         $address = Connection::leavingAddress();
         if ($address !== '' && current_user_can(self::OWN)) {
-            echo '<div class="notice notice-warning inline"><p><strong>One step is left.</strong> Both assistants are gone from your shop. Wisp still keeps them ready for it until you turn them off there.</p><p><a class="button button-primary" href="' . esc_url($address) . '">Turn them off in Wisp</a></p></div>';
+            echo '<div class="notice notice-warning inline"><p><strong>One step is left.</strong> Both assistants are gone from your site. Wisp still keeps them ready for it until you turn them off there.</p><p><a class="button button-primary" href="' . esc_url($address) . '">Turn them off in Wisp</a></p></div>';
         }
     }
 
@@ -339,14 +389,18 @@ final class Admin
         if (!get_option('wispWelcome')) {
             return;
         }
-        echo '<div class="notice notice-info inline" style="max-width:60em"><h2>Your shop is connected. What changed?</h2><ol>';
+        echo '<div class="notice notice-info inline" style="max-width:60em"><h2>Your ' . esc_html(self::place()) . ' is connected. What changed?</h2><ol>';
         $shown = 'only your team sees an assistant, until you show it to your visitors.';
         if (Connection::isShown()) {
             $shown = 'visitors now see an assistant.';
         }
-        echo '<li><strong>On your site</strong>, ' . esc_html($shown) . ' <a href="' . esc_url(home_url('/')) . '" target="_blank" rel="noreferrer">See my shop</a>.</li>';
+        echo '<li><strong>On your site</strong>, ' . esc_html($shown) . ' <a href="' . esc_url(home_url('/')) . '" target="_blank" rel="noreferrer">See my site</a>.</li>';
         echo '<li><strong>Here</strong>, your own assistant is the blue button at the bottom right of every page.</li>';
-        echo '<li><strong>Try it:</strong> open it and ask “What needs doing today?”. Or open a product and say “Put it on sale until Sunday”.</li></ol>';
+        $try = 'What can you do here?';
+        if (Site::isShop()) {
+            $try = 'What needs doing today?”. Or open a product and say “Put it on sale until Sunday';
+        }
+        echo '<li><strong>Try it:</strong> open it and ask “' . esc_html($try) . '”.</li></ol>';
         self::button('wispWelcome', 'Got it', '');
         echo '<p></p></div>';
     }
@@ -385,13 +439,9 @@ final class Admin
         echo '<p></p></div>';
     }
 
-    private static function connected(): void
+    /** What the shop has to send, to call and to tell. */
+    private static function messages(): void
     {
-        self::firstSteps();
-        self::outdated();
-        if (current_user_can(self::OWN)) {
-            self::onSite();
-        }
         echo '<h2>Messages to send</h2>';
         $drafts = Visitors::drafts();
         if (!$drafts) {
@@ -428,6 +478,57 @@ final class Admin
             }
             echo '</tbody></table>';
         }
+    }
+
+    /** The owner decides here what the assistant of the team may read and prepare. */
+    private static function actions(): void
+    {
+        echo '<h2>What your assistant can do here</h2>';
+        $groups = Actions::choices();
+        if (!$groups) {
+            echo '<p>From WordPress 6.9, your other extensions can tell your assistant what they let it do. Update WordPress to see it here.</p>';
+            return;
+        }
+        echo '<p style="max-width:60em">Your extensions declare these actions. Your assistant reads with the first ones, and prepares a card for the others: a person approves each change. What deletes, or touches payments, access or settings, starts turned off.</p>';
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" style="max-width:60em"><input type="hidden" name="action" value="wispActions">';
+        wp_nonce_field('wispActions');
+        foreach ($groups as $source => $actions) {
+            $on = count(array_filter($actions, fn (array $action) => $action['isOn']));
+            echo '<details style="border-top:1px solid #c3c4c7;padding:10px 0"><summary style="cursor:pointer"><strong>' . esc_html($source) . '</strong> <span class="description">' . esc_html("$on of " . count($actions) . ' on') . '</span></summary>';
+            usort($actions, fn (array $left, array $right) => $right['isRead'] <=> $left['isRead']);
+            foreach ($actions as $action) {
+                self::action($action);
+            }
+            echo '</details>';
+        }
+        echo '<p><button class="button button-primary">Save</button></p></form>';
+    }
+
+    private static function action(array $action): void
+    {
+        $level = 'Prepares a card';
+        if ($action['isRead']) {
+            $level = 'Reads';
+        }
+        if ($action['isRisky']) {
+            $level .= ', sensitive';
+        }
+        echo '<label style="display:grid;grid-template-columns:24px 1fr;padding:6px 0"><input type="checkbox" name="on[]" value="' . esc_attr($action['name']) . '"' . checked($action['isOn'], true, false) . '><span><strong>' . esc_html($action['label']) . '</strong> <span class="description">' . esc_html($level) . '</span><br>' . esc_html(wp_trim_words($action['about'], 28)) . '</span></label>';
+    }
+
+    private static function connected(): void
+    {
+        self::firstSteps();
+        self::outdated();
+        if (current_user_can(self::OWN)) {
+            self::onSite();
+        }
+        if (Site::isShop()) {
+            self::messages();
+        }
+        if (current_user_can(self::OWN)) {
+            self::actions();
+        }
         echo '<h2>Changes made with Wisp</h2><p>What people approved on a card, here or in a connected back office. Changes made by hand in WooCommerce are not listed.</p>';
         $entries = Proposals::entries();
         if (!$entries) {
@@ -449,9 +550,9 @@ final class Admin
         }
         if (current_user_can(self::OWN)) {
             echo '<h2>Connection</h2><p id="wispCheck">Checking…</p>';
-            echo '<details style="max-width:60em"><summary class="button">Disconnect…</summary><p><strong>What stops:</strong> both assistants disappear, also on pages that are open. Wisp opens and asks you to confirm. Nothing stops before that.</p><p><strong>What stays:</strong> your products, prices, stock, orders, and the list of people waiting.</p>';
-            self::button('wispDisconnect', 'Disconnect my shop', 'button-link-delete');
-            echo '<p>Does Wisp not open, or have you lost your account there? Turn both assistants off in this shop only. You can finish at Wisp later.</p>';
+            echo '<details style="max-width:60em"><summary class="button">Disconnect…</summary><p><strong>What stops:</strong> both assistants disappear, also on pages that are open. Wisp opens and asks you to confirm. Nothing stops before that.</p><p><strong>What stays:</strong> everything of your ' . esc_html(self::place()) . ', and the list of changes made here.</p>';
+            self::button('wispDisconnect', 'Disconnect my ' . self::place(), 'button-link-delete');
+            echo '<p>Does Wisp not open, or have you lost your account there? Turn both assistants off on this site only. You can finish at Wisp later.</p>';
             self::button('wispTurnOff', 'Turn off here only', '');
             echo '</details>';
         }

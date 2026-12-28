@@ -14,9 +14,6 @@ final class Connection
     private const OPTION = 'wispConnection';
     private const PENDING = 'wispPending';
     private const PENDING_SECONDS = 3600;
-    private const PASS_SECONDS = 60;
-    private const PASS_PURPOSE = 'wisp-embed/staff-pass/v1';
-    private const IDENTIFIERS = ['installationID', 'staffAssistantID', 'keyID'];
 
     public static function current(): ?array
     {
@@ -81,27 +78,26 @@ final class Connection
         return $parts['scheme'] . '://' . $parts['host'] . $port;
     }
 
-    public static function base64URL(string $bytes): string
-    {
-        return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
-    }
-
     /** Draws a new key and state for this person, and gives the address of the Console to open. */
     public static function begin(int $userID): string
     {
-        $pair = sodium_crypto_sign_keypair();
-        $state = self::base64URL(random_bytes(32));
-        update_option(self::PENDING, ['state' => $state, 'userID' => $userID, 'expiresAt' => time() + self::PENDING_SECONDS, 'secret' => self::seal(sodium_crypto_sign_secretkey($pair))], false);
+        $key = Signing::newKey(self::sealingKey());
+        $state = Signing::state();
+        update_option(self::PENDING, ['state' => $state, 'userID' => $userID, 'expiresAt' => time() + self::PENDING_SECONDS, 'secret' => $key['secret']], false);
         $language = 'en';
         if (str_starts_with(get_locale(), 'fr')) {
             $language = 'fr';
+        }
+        $pack = 'wordpress';
+        if (Site::isShop()) {
+            $pack = 'woocommerce';
         }
         $request = [
             'v' => 1,
             'siteOrigin' => self::siteOrigin(),
             'siteName' => self::siteName(),
-            'pack' => 'woocommerce',
-            'publicKey' => self::base64URL(sodium_crypto_sign_publickey($pair)),
+            'pack' => $pack,
+            'publicKey' => $key['publicKey'],
             'state' => $state,
             'returnURL' => admin_url('admin.php?page=wisp-embed'),
             'contentURL' => rest_url('wisp/v1/content'),
@@ -113,7 +109,7 @@ final class Connection
         if ($accent !== null) {
             $request['accent'] = $accent;
         }
-        return WISP_EMBED_CONSOLE . '/connect?request=' . self::base64URL(wp_json_encode($request));
+        return Signing::address(WISP_EMBED_CONSOLE, 'connect', $request);
     }
 
     /** Ends what begin started, once, for the same person and before it expires. */
@@ -125,7 +121,7 @@ final class Connection
             return false;
         }
         $connection = ['secret' => $pending['secret'], 'connectedAt' => Store::now(), 'version' => VERSION, 'visitors' => self::current() !== null && self::isShown()];
-        foreach (self::IDENTIFIERS as $name) {
+        foreach (Signing::IDENTIFIERS as $name) {
             $value = strtolower((string) ($answer[$name] ?? ''));
             if (!wp_is_uuid($value)) {
                 return false;
@@ -157,8 +153,8 @@ final class Connection
     {
         $connection = self::current();
         if ($connection) {
-            $leaving = array_intersect_key($connection, array_flip(self::IDENTIFIERS));
-            update_option('wispLeaving', [...$leaving, 'state' => self::base64URL(random_bytes(32))], false);
+            $leaving = array_intersect_key($connection, array_flip(Signing::IDENTIFIERS));
+            update_option('wispLeaving', [...$leaving, 'state' => Signing::state()], false);
         }
     }
 
@@ -169,7 +165,7 @@ final class Connection
             return '';
         }
         $request = ['v' => 1, 'siteOrigin' => self::siteOrigin(), 'siteName' => self::siteName(), 'returnURL' => admin_url('admin.php?page=wisp-embed'), ...$leaving];
-        return WISP_EMBED_CONSOLE . '/disconnect?request=' . self::base64URL(wp_json_encode($request));
+        return Signing::address(WISP_EMBED_CONSOLE, 'disconnect', $request);
     }
 
     public static function left(string $state): bool
@@ -187,7 +183,7 @@ final class Connection
     {
         $name = mb_substr(trim(wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES)), 0, 60);
         if ($name === '') {
-            return 'Shop';
+            return 'Site';
         }
         return $name;
     }
@@ -210,36 +206,14 @@ final class Connection
     public static function staffPass(int $userID): string
     {
         $connection = self::current();
-        $secret = $connection && self::open($connection['secret']);
-        if (!$secret) {
+        if (!$connection) {
             throw new Refusal('notConnected');
         }
-        $now = time();
-        $person = 'staff-' . substr(hash_hmac('sha256', (string) $userID, self::sealingKey()), 0, 32);
-        return self::signPass(['v' => 1, 'passID' => self::base64URL(random_bytes(32)), 'keyID' => $connection['keyID'], 'assistantID' => $connection['staffAssistantID'], 'endUserID' => $person, 'issuedAt' => $now, 'expiresAt' => $now + self::PASS_SECONDS], self::open($connection['secret']));
-    }
-
-    public static function signPass(array $pass, string $secret): string
-    {
-        $payload = self::base64URL(json_encode($pass, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
-        return "wsp_$payload." . self::base64URL(sodium_crypto_sign_detached(self::PASS_PURPOSE . ".$payload", $secret));
+        return Signing::staffPass($connection, (string) $userID, self::sealingKey());
     }
 
     private static function sealingKey(): string
     {
         return hash('sha256', 'wisp-embed' . wp_salt('auth') . wp_salt('secure_auth'), true);
-    }
-
-    private static function seal(string $secret): string
-    {
-        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-        return base64_encode($nonce . sodium_crypto_secretbox($secret, $nonce, self::sealingKey()));
-    }
-
-    private static function open(string $sealed): string
-    {
-        $bytes = base64_decode($sealed);
-        $nonce = substr($bytes, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-        return (string) sodium_crypto_secretbox_open(substr($bytes, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), $nonce, self::sealingKey());
     }
 }

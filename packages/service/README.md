@@ -314,7 +314,7 @@ Every browser route below takes `Authorization: Bearer wst_…`. It reaches only
   - `toolResults {results: [{callID, outcome}]}`: the results Turn that answered the round right before it, in call order, each exactly as the model read it.
 - **Contextual Updates:** text the browser adds that the model reads as data and never answers: 1 to 10 non-empty texts of at most 4 KB of UTF-8 each, on creation, beside either kind of Turn, or through their own route, which calls no model. Over 4 KB, more than 10 or empty gets 400, and nothing is stored.
   - A Turn stores them in the transaction that accepts it, so a refused Turn stores none.
-  - Every one is kept until the Conversation is deleted; each request carries the latest 10, oldest first, in stored order.
+  - Each store deletes all but the latest 10, since a Turn reads no others; each request carries those 10, oldest first, in stored order. A Conversation stored before this rule keeps its older updates until its next store or its deletion.
   - They are not in the history a read returns.
 - **Images:** JPEG, PNG or WEBP, sent inside the message as `{mediaType, data}`, `data` being canonical base64.
   - Before anything is stored, the service decodes each image strictly, checks the Assistant's count and size limits, and requires a complete file of the declared type, read from its container (`protocol/src/imageHeader.ts`, vendored from the Runtime without GIF; a PNG must end at its `IEND` chunk and a WEBP at its RIFF size, while a JPEG may carry data after its end, as phone photos do). A refused image gets 400 with its issue, and nothing of the Turn is stored. A text-only model refuses every image.
@@ -409,6 +409,7 @@ Everything an Organization or an End User writes is sealed inside the service be
 - **Migration:** `004` refuses to run on a database that already holds an Organization, since SQL cannot seal plaintext. Recreate a local database instead.
 - **Rollback before realtime dictation:** an Assistant document is sealed without `realtimeDictation` while it is off, so a release from before realtime dictation still reads it. That release refuses, with `storedDataIntegrity`, a document sealed with realtime dictation on. Before you roll back to it, turn realtime dictation off on each such Assistant: replace its document with `realtimeDictation: false` (`PUT /v1/assistants/{assistantID}`, or the Console switch). The service seals it again without the field.
 - **Rollback before cancellation:** roll back no lower than PR #210, which reads every `turnFailed` `cancelled` entry and opens a document sealed with `cancelOnDisconnect` without the setting. An older release refuses both with `storedDataIntegrity`. An Assistant document is sealed without `cancelOnDisconnect` while it is off.
+- **Rollback before `noBackend`:** roll back no lower than PR #228, the first release that reads an Assistant document sealed with `access` and `publicAccess`. An older release refuses that document with `storedDataIntegrity`, so one `noBackend` Assistant makes the whole Assistant list of its Organization fail, `endUser` Assistants included. The access mode never changes, so it cannot be turned off first: delete those Assistants before you roll back lower.
 - **Production root:** ticket 30 supplies it from the on-chain KMS.
 
 ## wisp-proxy's attestation

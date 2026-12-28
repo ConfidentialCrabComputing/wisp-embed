@@ -493,9 +493,8 @@ const mintWaitMs = 3 * handshakeWaitMs;
 async function mintBrowserToken(channel: Channel, browserKey: BrowserKeyAccess, signal: AbortSignal): Promise<SessionToken> {
   const deadline = new AbortController();
   const timer = setTimeout(() => deadline.abort(), mintWaitMs);
-  const expired = new Promise<never>((_resolve, reject) => deadline.signal.addEventListener("abort", () => reject(new MintFailed({ failure: "channelFailed" })), { once: true }));
   try {
-    return await Promise.race([mintWithin(channel, browserKey, anySignal(signal, deadline.signal)), expired]);
+    return await mintWithin(channel, browserKey, anySignal(signal, deadline.signal));
   } catch (error) {
     if (deadline.signal.aborted && !signal.aborted) {
       throw new MintFailed({ failure: "channelFailed" });

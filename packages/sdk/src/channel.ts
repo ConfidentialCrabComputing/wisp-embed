@@ -196,9 +196,10 @@ export function createChannel(options: ChannelOptions): Channel {
         let payload = unbound;
         if (request.bind) {
           try {
-            payload = payloadOf(request, await request.bind(leased.channelID));
+            payload = payloadOf(request, await abortable(request.bind(leased.channelID), stop));
           } catch {
             leased.release();
+            stop.throwIfAborted();
             return { failure: "channelFailed" };
           }
           if (requestPaddedLength(payload.length) > maxRequestPlaintext) {

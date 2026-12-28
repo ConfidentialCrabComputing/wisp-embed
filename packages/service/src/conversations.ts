@@ -149,6 +149,11 @@ export async function setHistoryStart(db: Queryable, scope: ConversationScope, c
   await db.query(`UPDATE conversations SET history_start = $5 WHERE ${conversationInScope}`, [...scopeParameters(scope), conversationID, sealed]);
 }
 
+/*
+ * Appends Contextual Updates after the Conversation's latest one, then
+ * deletes all but the latest maxContextualUpdatesPerRequest, the only ones a
+ * Turn reads, so the updates of one Conversation never grow past that count.
+ */
 export async function appendContextualUpdates(db: Queryable, scope: ConversationScope, conversationID: string, texts: string[]): Promise<void> {
   if (texts.length === 0) {
     return;
@@ -171,6 +176,11 @@ export async function appendContextualUpdates(db: Queryable, scope: Conversation
       ),
     );
   }
+  await db.query(
+    `DELETE FROM contextual_updates u USING conversations c
+      WHERE ${joinUpdates} AND ${joinedInScope} AND u.sequence < $5`,
+    [...scopeParameters(scope), conversationID, next + texts.length - maxContextualUpdatesPerRequest],
+  );
 }
 
 export async function latestContextualUpdates(db: Queryable, scope: ConversationScope, conversationID: string): Promise<StoredContextualUpdate[]> {

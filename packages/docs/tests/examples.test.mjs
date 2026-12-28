@@ -10,7 +10,7 @@ const exampleDirectories = ["packages/react/examples/", "packages/sdk/examples/"
 const shortenedBlocks = [
   ["agent-guide", "cb482be76ed6131c"],
   ["api", "d1daf5fb6058fd7e"],
-  ["assistants", "276ae72b7e76b098"],
+  ["assistants", "a162d47560829569"],
   ["client-tools", "e246eb258da28237"],
   ["dictation", "8dcf58494f066eb9"],
   ["key-recovery", "acb1219e9249dcea"],

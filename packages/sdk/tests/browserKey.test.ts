@@ -3,9 +3,10 @@ import { browserKeyHeader, browserSessionTokenPath, verifyProof } from "@usewisp
 import type { ProofPurpose } from "@usewisp/embed-protocol/browserKey";
 import { fromB64u, toB64u } from "@usewisp/embed-protocol/channelBytes";
 import { tokenExpired } from "@usewisp/embed-protocol/sessionToken";
+import { handshakeWaitMs } from "@usewisp/embed-protocol/channelConstants";
 import { RequestFailed, createTransport, failureOf, isResponse } from "../src/transport.js";
 import { createBrowserKeyAccess } from "../src/browserKeyAccess.js";
-import { channelError, echo, eventStream, fakeEnclave } from "./helpers/fakeEnclave.js";
+import { channelError, echo, eventStream, fakeEnclave, hang } from "./helpers/fakeEnclave.js";
 import type { FakeEnclave, TunnelScript } from "./helpers/fakeEnclave.js";
 
 const serviceURL = "http://127.0.0.1:8787";
@@ -202,6 +203,38 @@ describe("a client without getSessionToken", () => {
     vi.spyOn(crypto.subtle, "sign").mockRejectedValueOnce(new Error("signing failed"));
     const other = transportOn(enclave, "http://localhost:8787");
     expect(await other.send("/v1/items", { method: "GET" })).toEqual({ failure: "channelFailed" });
+  });
+
+  const mintWaitMs = 3 * handshakeWaitMs;
+
+  it("gives up a mint that stalls as channelFailed once the mint wait passes, and mints again for the next request", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const enclave = fakeEnclave();
+    enclave.tunnels.push((call) => hang(call.signal), minted());
+    const transport = transportOn(enclave);
+    const startedAt = Date.now();
+    const first = transport.send("/v1/items", { method: "GET" });
+    let settled = false;
+    void first.then(() => {
+      settled = true;
+    });
+    await vi.waitFor(() => expect(enclave.opened).toHaveLength(1), { interval: 5 });
+    await vi.advanceTimersByTimeAsync(startedAt + handshakeWaitMs + 1 - Date.now());
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(startedAt + mintWaitMs - Date.now());
+    expect(await first).toEqual({ failure: "channelFailed" });
+    expect(isResponse(await transport.send("/v1/items", { method: "GET" }))).toBe(true);
+    expect(enclave.opened.map((request) => request.head.path)).toEqual([browserSessionTokenPath(assistantID), browserSessionTokenPath(assistantID), "/v1/items"]);
+  });
+
+  it("answers aborted when the client closes during a stalled mint", async () => {
+    const enclave = fakeEnclave();
+    enclave.tunnels.push((call) => hang(call.signal));
+    const transport = transportOn(enclave);
+    const first = transport.send("/v1/items", { method: "GET" });
+    await vi.waitFor(() => expect(enclave.opened).toHaveLength(1));
+    transport.close();
+    expect(await first).toEqual({ failure: "aborted" });
   });
 
   it("does not renew its token on a timer, and mints again only when a request needs a token", async () => {

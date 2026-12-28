@@ -37,6 +37,18 @@ describe("a request bound to its channel", () => {
     expect([enclave.handshakeCount(), enclave.tunnelRequests().length]).toEqual([1, 1]);
   });
 
+  it("ends with its signal while binding stalls, and the channel goes on serving", async () => {
+    const { enclave, channel } = setup();
+    const stop = new AbortController();
+    const stalled = () => new Promise<Record<string, string>>(() => undefined);
+    const request = channel.request(call("POST", "/v1/items", { bind: stalled, signal: stop.signal }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    stop.abort(new Error("stopped"));
+    await expect(request).rejects.toThrow("stopped");
+    await echoed(await channel.request(call("POST")));
+    expect([enclave.handshakeCount(), enclave.tunnelRequests().length]).toEqual([1, 1]);
+  });
+
   it("is too large when its bound headers take it past the limit", async () => {
     const { enclave, channel } = setup();
     const body = new Uint8Array(maxRequestPlaintext / 2);

@@ -22,10 +22,10 @@ describe("the model catalogue", () => {
     expect(catalogue.find("fake-a:fixed:fake-model")).toBeUndefined();
   });
 
-  it("gives each model its own outputTokens, else the catalogue's, and keeps it out of the public listing", () => {
+  it("gives each model its own outputTokens, else the catalogue's, and lists it publicly", () => {
     const catalogue = parseCatalogue(withModels([first, { ...second, outputTokens: 16_384 }]));
     expect([catalogue.find("fake-model")?.outputTokens, catalogue.find("fake-other")?.outputTokens]).toEqual([4096, 16_384]);
-    expect(Object.keys(publicModel(catalogue.models[1] ?? catalogue.defaultModel))).not.toContain("outputTokens");
+    expect(publicModel(catalogue.models[1] ?? catalogue.defaultModel).outputTokens).toBe(16_384);
   });
 
   it("publishes one price per model, the highest of its providers, and every provider's region", () => {
@@ -35,6 +35,7 @@ describe("the model catalogue", () => {
         label: "Fake Model",
         default: true,
         images: true,
+        outputTokens: 4096,
         price: { usdPerMillionInputTokens: 0.2, usdPerMillionCachedInputTokens: 0.2, usdPerMillionOutputTokens: 2 },
         regions: [
           { providerID: "fake-a", region: "eu-west" },
@@ -46,6 +47,7 @@ describe("the model catalogue", () => {
         label: "Fake Other",
         default: false,
         images: false,
+        outputTokens: 4096,
         price: { usdPerMillionInputTokens: 0.5, usdPerMillionCachedInputTokens: 0.25, usdPerMillionOutputTokens: 3 },
         regions: [{ providerID: "fake-a", region: "eu-west" }],
       },

@@ -120,6 +120,9 @@ describe("the Console against the service", () => {
     changeTool(1, "Timeout (seconds)", "40");
     change("Tokens per End User per day", "900000");
     change("Concurrent Turns per End User", "4");
+    change("Assistant tokens per day", "5000000");
+    change("Assistant tokens per month", "90000000");
+    change("Concurrent Turns on the Assistant", "20");
     change("Image bytes", "4096");
     change("Images per message", "2");
     change("Retention (minutes)", "30");
@@ -166,6 +169,9 @@ describe("the Console against the service", () => {
       limits: {
         tokensPerEndUserPerDay: 900000,
         concurrentTurnsPerEndUser: 4,
+        tokensPerDay: 5000000,
+        tokensPerMonth: 90000000,
+        concurrentTurns: 20,
         imageBytes: 4096,
         imagesPerMessage: 2,
         documentBytes: 10485760,

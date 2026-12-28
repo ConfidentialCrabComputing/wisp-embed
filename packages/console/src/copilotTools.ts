@@ -7,6 +7,10 @@ import {
   maxImageBytesCeiling,
   maxImagesPerMessageCeiling,
 } from "@usewisp/embed-protocol/image";
+import {
+  maximumAssistantTokens,
+  maximumAssistantTurns,
+} from "./assistantForm.js";
 
 export const navigateTool = "navigate";
 export const listAssistantsTool = "listAssistants";
@@ -36,6 +40,13 @@ const count = (minimum: number, maximum: number) => ({
   type: "integer",
   minimum,
   maximum,
+});
+
+const cap = (maximum: number, description: string) => ({
+  type: ["integer", "null"],
+  minimum: 1,
+  maximum,
+  description: `${description} null removes the cap.`,
 });
 
 const assistantFields = {
@@ -77,6 +88,18 @@ const assistantFields = {
   imagesPerMessage: count(0, maxImagesPerMessageCeiling),
   documentBytes: count(1, maxDocumentBytesCeiling),
   documentsPerMessage: count(0, maxDocumentsPerMessageCeiling),
+  tokensPerDay: cap(
+    maximumAssistantTokens,
+    "The tokens the whole Assistant may use each UTC day, all End Users together.",
+  ),
+  tokensPerMonth: cap(
+    maximumAssistantTokens,
+    "The tokens the whole Assistant may use each UTC month, all End Users together.",
+  ),
+  concurrentTurns: cap(
+    maximumAssistantTurns,
+    "The Turns that may run at once on the whole Assistant.",
+  ),
   retentionMinutes: count(15, 5_256_000),
   allowedOrigins: {
     type: "array",
@@ -139,7 +162,7 @@ export const copilotToolDefinitions = [
   {
     name: readUsageTool,
     description:
-      'Reads the token usage of this month. Returns {"month", "monthlyTokenLimit", "usedTokens", "remainingTokens", "assistants": [{"name", "inputTokens", "outputTokens"}]}.',
+      'Reads the token usage of this month. Returns {"month", "monthlyTokenLimit", "usedTokens", "remainingTokens", "assistants": [{"name", "inputTokens", "outputTokens"}], "assistantBudgets": [{"name", "day", "month", "concurrentTurns", "organizationBindsFirst"}], "unavailableAssistantBudgets": ["name"]}. A budget is set only on an Assistant that caps its tokens or Turns; "organizationBindsFirst" is true when the Organization has no more tokens left this month than the Assistant\'s tightest token cap. "unavailableAssistantBudgets" names the Assistants whose caps could not be read.',
     parameters: noArguments,
     timeoutSeconds: 15,
   },

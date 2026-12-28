@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { AssistantLookup } from "./assistantLookup.js";
 import { assistantName } from "./assistantLookup.js";
 import type { Model } from "./assistantForm.js";
@@ -161,6 +162,7 @@ export function ReportTables({
     rowName(lookup, left.row.assistantID).localeCompare(
       rowName(lookup, right.row.assistantID),
     ) ||
+    left.row.assistantID.localeCompare(right.row.assistantID) ||
     modelLabel(models, left.row.modelID).localeCompare(
       modelLabel(models, right.row.modelID),
     );
@@ -168,19 +170,40 @@ export function ReportTables({
     report.rows,
     (row) => `${row.assistantID}/${row.modelID}`,
   ).sort(byName);
+  const perAssistant = new Map(
+    sumBy(report.rows, (row) => row.assistantID).map((sum) => [sum.key, sum]),
+  );
+  const modelCount = (assistantID: string) =>
+    assistants.filter((sum) => sum.row.assistantID === assistantID).length;
   const buckets = sumBy(report.rows, (row) => row.bucket);
   let assistantRows = <EmptyRow columns={8} />;
   let bucketRows = <EmptyRow columns={7} />;
   if (assistants.length > 0) {
     assistantRows = (
       <>
-        {assistants.map((sum) => (
-          <tr key={sum.key}>
-            <td>{rowName(lookup, sum.row.assistantID)}</td>
-            <td>{modelLabel(models, sum.row.modelID)}</td>
-            <TokenCells sum={sum} />
-          </tr>
-        ))}
+        {assistants.map((sum, index) => {
+          const { assistantID } = sum.row;
+          const subtotal = perAssistant.get(assistantID);
+          const closes =
+            assistants[index + 1]?.row.assistantID !== assistantID &&
+            modelCount(assistantID) > 1;
+          return (
+            <Fragment key={sum.key}>
+              <tr>
+                <td>{rowName(lookup, assistantID)}</td>
+                <td>{modelLabel(models, sum.row.modelID)}</td>
+                <TokenCells sum={sum} />
+              </tr>
+              {closes && subtotal && (
+                <tr className="subtotal">
+                  <td>{rowName(lookup, assistantID)}</td>
+                  <td>All models</td>
+                  <TokenCells sum={subtotal} />
+                </tr>
+              )}
+            </Fragment>
+          );
+        })}
       </>
     );
     bucketRows = (

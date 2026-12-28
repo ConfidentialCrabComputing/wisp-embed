@@ -14,8 +14,10 @@ import type { CheckedImage } from "./imageCheck.js";
 import { loadedDocumentMessages } from "./documentSelection.js";
 import { shownImageMessages } from "./imageSelection.js";
 import type { AssembledRequest } from "./requestAssembly.js";
-import { reachedLimit } from "./turnLimits.js";
-import type { LimitHit, TurnLimits } from "./turnLimits.js";
+import type { LiveTurns } from "./runningTurns.js";
+import { titleHoldSeconds } from "./titles.js";
+import { exceedsAssistantBudget, reachedLimit } from "./turnLimits.js";
+import type { AdmissionRefusal, LimitHit, TurnLimits } from "./turnLimits.js";
 import { placeHold, recordUsage, releaseHold } from "./usageLedger.js";
 import type { UsageRecord, UsageScope } from "./usageLedger.js";
 
@@ -40,17 +42,24 @@ export interface PreparedRequest {
 export interface TurnSettings {
   limits: TurnLimits;
   holdSeconds: number;
-  liveTurns: number;
+  liveTurns: () => LiveTurns;
+  admit: (turnID: string) => void;
   readsImages: boolean;
   prepare: (snapshot: ConversationSnapshot) => PreparedRequest;
 }
 
-export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "notFound" | "busy" | "documentNotFound" | Refusal };
+export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "notFound" | "busy" | "documentNotFound" | typeof exceedsAssistantBudget | Refusal };
 
 export type Settlement = "stored" | "deleted";
-const titleHoldSeconds = 120;
 export const settleAttempts = 3;
 export const settleRetryMs = 100;
+
+function refusalOf(hit: AdmissionRefusal): Exclude<Acceptance, { state: "accepted" }> {
+  if (hit === exceedsAssistantBudget) {
+    return { state: exceedsAssistantBudget };
+  }
+  return { state: "limit", ...hit };
+}
 
 class Refused extends Error {
   constructor(readonly acceptance: Exclude<Acceptance, { state: "accepted" }>) {
@@ -199,16 +208,17 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
   const documents = await documentsOf(client, scope, conversationID, loadedDocumentMessages(entries, turnID, historyStart));
   const snapshot = { turnID, entries, contextualUpdates: await latestContextualUpdates(client, scope, conversationID), historyStart, images, documents };
   const prepared = settings.prepare(snapshot);
-  const hit = await reachedLimit(client, scope, settings.limits, settings.liveTurns);
-  if (hit && input.kind === "message") {
-    throw new Refused({ state: "limit", ...hit });
+  const hit = await reachedLimit(client, scope, settings.limits, { liveTurns: settings.liveTurns, proposedTokens: prepared.holdTokens });
+  if (hit !== undefined && input.kind === "message") {
+    throw new Refused(refusalOf(hit));
   }
-  if (hit) {
+  if (hit !== undefined) {
     await stampLastMessage(client, scope, conversationID);
-    return { state: "limit", ...hit };
+    return refusalOf(hit);
   }
   await stampAccepted(client, scope, conversationID, title);
   await placeHold(client, scope, turnID, prepared.holdTokens, settings.holdSeconds);
+  settings.admit(turnID);
   return { state: "accepted", prepared, conversationKey: locked.conversationKey, ...snapshot };
 }
 

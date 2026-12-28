@@ -54,6 +54,25 @@ describe("the Assistant editor", () => {
     expect(result.getByRole("button", { name: "Copy b2" }).textContent).toBe("Copy");
   });
 
+  it("warns under a token cap at or below the selected model's output budget, and not for a larger, invalid or unknown one", () => {
+    const warning = "Each Turn of this model holds more than its 4,096 output tokens. With this cap, the Assistant refuses every Turn.";
+    const draft = { ...emptyDraft("fake-model"), tokensPerDay: "4096", tokensPerMonth: "1000000" };
+    const result = editor({ draft });
+    const day = result.getByText("Assistant tokens per day").closest("label");
+    const month = result.getByText("Assistant tokens per month").closest("label");
+    expect([day?.textContent?.includes(warning), month?.textContent?.includes(warning)]).toEqual([true, false]);
+    expect(result.getAllByRole("status").map((status) => status.textContent)).toEqual([warning]);
+    for (const tokensPerDay of ["4097", "", "abc", "0"]) {
+      result.rerender(<RefreshProvider><AssistantEditor assistant={undefined} draft={{ ...draft, tokensPerDay }} models={models} errors={{}} saving={false} saveBlocked={false} onChange={() => undefined} onSave={() => undefined} /></RefreshProvider>);
+      expect(result.queryByText(warning)).toBeNull();
+    }
+    result.rerender(<RefreshProvider><AssistantEditor assistant={undefined} draft={{ ...draft, model: "fake-other" }} models={models} errors={{}} saving={false} saveBlocked={false} onChange={() => undefined} onSave={() => undefined} /></RefreshProvider>);
+    expect(result.queryByText(warning)).toBeNull();
+    result.rerender(<RefreshProvider><AssistantEditor assistant={undefined} draft={{ ...draft, tokensPerMonth: "10" }} models={models} errors={{ tokensPerMonth: "Too low" }} saving={false} saveBlocked={false} onChange={() => undefined} onSave={() => undefined} /></RefreshProvider>);
+    expect(result.getAllByText(warning)).toHaveLength(1);
+    expect(result.getByText("Too low")).toBeTruthy();
+  });
+
   it("shows no ID for a new Assistant", () => {
     const result = editor({});
     expect(result.getByRole("heading", { name: "New Assistant" })).toBeTruthy();

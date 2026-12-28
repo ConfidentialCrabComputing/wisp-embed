@@ -1,5 +1,6 @@
 import { retryAtFrom } from "@usewisp/embed-protocol/channelRetryAfter";
 import { streamFailureReasons } from "@usewisp/embed-protocol/turn";
+import type { LimitScope } from "@usewisp/embed-protocol/turn";
 import type { Answer } from "./transport.js";
 import type { TurnEnd } from "./turnStream.js";
 
@@ -8,6 +9,7 @@ export type ClientState = "ok" | "limit" | "unavailable" | "attestationFailed";
 export interface ClientStatus {
   state: ClientState;
   retryAt?: string;
+  limitScope?: LimitScope;
 }
 
 export type Observer = "turn" | "request";
@@ -76,7 +78,7 @@ export function turnStatus(end: TurnEnd): ClientStatus | undefined {
     return { state: "ok" };
   }
   if (end.status === "limit") {
-    return { state: "limit", retryAt: end.retryAt };
+    return { state: "limit", retryAt: end.retryAt, limitScope: end.scope };
   }
   if (end.reason === "attestationFailed") {
     return { state: "attestationFailed" };
@@ -130,7 +132,7 @@ export function createStatusFeed(): StatusFeed {
       if (!final && current.state === "limit" && observer === "request") {
         return;
       }
-      if (next.state === current.state && next.retryAt === current.retryAt) {
+      if (next.state === current.state && next.retryAt === current.retryAt && next.limitScope === current.limitScope) {
         return;
       }
       current = next;

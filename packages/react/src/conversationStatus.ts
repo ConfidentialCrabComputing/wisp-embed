@@ -1,3 +1,4 @@
+import type { LimitScope } from "@usewisp/embed-protocol/turn";
 import type { ClientStatus } from "@usewisp/embed-sdk/clientStatus";
 
 export type ConversationStatus = "disconnected" | "connecting" | "connected" | "error" | "limit" | "unavailable" | "attestation_failed";
@@ -6,6 +7,7 @@ export interface StatusValue {
   status: ConversationStatus;
   message?: string;
   retryAt?: string;
+  limitScope?: LimitScope;
 }
 
 export interface StatusInputs {
@@ -27,6 +29,9 @@ const fromClient: Partial<Record<ClientStatus["state"], ConversationStatus>> = {
 export function statusOf(inputs: StatusInputs): StatusValue {
   const client = inputs.client ?? { state: "ok" };
   const shown = fromClient[client.state];
+  if (shown === "limit") {
+    return { status: shown, retryAt: client.retryAt, limitScope: client.limitScope };
+  }
   if (shown) {
     return { status: shown, retryAt: client.retryAt };
   }
@@ -43,5 +48,5 @@ export function statusOf(inputs: StatusInputs): StatusValue {
 }
 
 export function sameStatus(first: StatusValue, second: StatusValue): boolean {
-  return first.status === second.status && first.message === second.message && first.retryAt === second.retryAt;
+  return first.status === second.status && first.message === second.message && first.retryAt === second.retryAt && first.limitScope === second.limitScope;
 }

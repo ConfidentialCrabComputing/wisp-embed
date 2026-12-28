@@ -3,7 +3,7 @@ import type pg from "pg";
 import { z } from "zod";
 import type { Principal } from "./apiKeys.js";
 import { storedDocumentSchema } from "./assistantDocument.js";
-import type { AssistantDocument } from "./assistantDocument.js";
+import type { AssistantDocument, AssistantLimits } from "./assistantDocument.js";
 import type { Catalogue } from "./catalogue.js";
 import { insertedRow, inTransaction } from "./database.js";
 import type { Queryable } from "./database.js";
@@ -85,6 +85,25 @@ export async function createAssistant(db: Queryable, keyring: Keyring, organizat
 export async function listAssistants(db: Queryable, keyring: Keyring, scope: Scope): Promise<StoredAssistant[]> {
   const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE ${inScope} ORDER BY created_at, assistant_id`, [scope.organizationID, scope.assistantIDs]);
   return rows.map((row) => toAssistant(keyring, row));
+}
+
+export type AssistantLimitsRead = { assistantID: string; limits: AssistantLimits } | { assistantID: string; unreadable: true };
+
+/*
+ * Reads the limits of every Assistant in scope. A document that fails its
+ * integrity check is named unreadable, so one damaged Assistant does not hide
+ * the others; any other failure is thrown.
+ */
+export async function listAssistantLimits(db: Queryable, keyring: Keyring, scope: Scope): Promise<AssistantLimitsRead[]> {
+  const { rows } = await db.query<AssistantRow>(`SELECT ${columns} FROM assistants WHERE ${inScope} ORDER BY created_at, assistant_id`, [scope.organizationID, scope.assistantIDs]);
+  return rows.map((row) => {
+    try {
+      return { assistantID: row.assistant_id, limits: openAssistant(keyring, row).document.limits };
+    } catch (error) {
+      rethrowUnlessDamaged(error);
+      return { assistantID: row.assistant_id, unreadable: true };
+    }
+  });
 }
 
 export async function readAssistant(db: Queryable, keyring: Keyring, scope: Scope, assistantID: string): Promise<StoredAssistant | undefined> {

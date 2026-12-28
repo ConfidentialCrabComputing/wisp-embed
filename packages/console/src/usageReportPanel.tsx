@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import { useAssistantLookup } from "./assistantLookup.js";
+import type { AssistantLookup } from "./assistantLookup.js";
 import type { Model } from "./assistantForm.js";
 import type { ManagementAPI, Outcome, UsagePeriod } from "./managementAPI.js";
 import { currentMonth } from "./operatorUsageScreen.js";
@@ -232,16 +232,17 @@ function PeriodPicker({
  */
 export function UsageReportPanel({
   api,
+  lookup,
   latest,
   subject,
   load,
 }: {
   api: ManagementAPI;
+  lookup: AssistantLookup;
   latest: string | undefined;
   subject: string;
   load: (period: UsagePeriod) => Promise<Outcome<PeriodRows>>;
 }) {
-  const lookup = useAssistantLookup(api);
   const [models, setModels] = useState<Model[]>([]);
   const [granularity, setGranularity] = useState<Granularity>("day");
   const [chosenMonth, setChosenMonth] = useState<string>();

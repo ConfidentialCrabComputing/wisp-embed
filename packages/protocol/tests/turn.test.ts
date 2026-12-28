@@ -71,6 +71,9 @@ describe("turn events", () => {
     const call = { seq: 2, kind: "tool.call", callID: "c", name: "getBalance", arguments: {} };
     expect(turnEventSchema.parse({ seq: 3, kind: "turn.failed", failure: { reason: "brandNew" } })).toMatchObject({ failure: { reason: "modelFailed" } });
     expect(turnEventSchema.parse({ seq: 1, kind: "turn.limit", scope: "brandNew", retryAt: "2026-12-01T00:00:00.000Z" })).toMatchObject({ scope: "endUserDay" });
+    for (const scope of ["assistantDay", "assistantMonth", "assistantConcurrentTurns"]) {
+      expect(turnEventSchema.parse({ seq: 1, kind: "turn.limit", scope, retryAt: "2026-12-01T00:00:00.000Z" })).toMatchObject({ scope });
+    }
     expect(turnEventSchema.parse({ ...call, problem: "brandNew" })).toMatchObject({ problem: "invalidArguments" });
     expect(turnEventSchema.parse(call)).not.toHaveProperty("problem");
   });

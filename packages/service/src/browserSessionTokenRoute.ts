@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { browserEndUserID, browserKeyHeader, verifyProof } from "@usewisp/embed-protocol/browserKey";
 import { toB64u } from "@usewisp/embed-protocol/channelBytes";
 import type { Hono } from "hono";
@@ -10,20 +9,12 @@ import type { AppContext, Environment, Http } from "./http.js";
 import { channelOf } from "./browserAccess.js";
 import { createIssuanceGate } from "./issuanceGate.js";
 import type { BrowserTokenIssuance, IssuanceGate } from "./issuanceGate.js";
-import type { Outcome } from "./log.js";
-import { createRecentMap } from "./recentMap.js";
+import type { MintRefusal, MintRefusals } from "./mintRefusals.js";
 import type { Keyring } from "./rootKey.js";
 import { sealSessionToken } from "./sessionTokens.js";
 
 const route = "/v1/assistants/:assistantID/browser-session-tokens";
 const bodyBytes = 1024;
-const trackedRefusals = 10_000;
-const refusalLifetimeMs = 60_000;
-
-interface Refusal {
-  status: 403 | 404 | 409;
-  outcome: Outcome;
-}
 
 /*
  * Issues a Session Token to a Browser Key, through the channel and without
@@ -37,25 +28,18 @@ interface Refusal {
  * so it spends no channel or route token and no verification. A refusal read
  * from the stored Assistant (missing, with a backend, Organization pending
  * approval, public access off, or this origin not allowed) is given again for
- * a minute before any of that, so callers that retry cannot spend the buckets
- * other Organizations share, and keep getting the same answer.
+ * a minute before any of that, unless the Assistant changed since, so callers
+ * that retry cannot spend the buckets other Organizations share, and keep
+ * getting the same answer.
  */
-export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring; browserTokenIssuance: BrowserTokenIssuance }): void {
+export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring; browserTokenIssuance: BrowserTokenIssuance; mintRefusals: MintRefusals }): void {
   const limits = dependencies.browserTokenIssuance;
   const perChannel = createIssuanceGate(limits.perChannel);
   const allChannels = createIssuanceGate(limits.global);
   const perAssistant = createIssuanceGate(limits.perAssistant);
-  const refusals = createRecentMap<Refusal>(trackedRefusals, refusalLifetimeMs);
-  const originKey = (assistantID: string, origin: string) => `${assistantID} ${createHash("sha256").update(origin).digest("base64url")}`;
-  const recentRefusal = (assistantID: string, origin: string | undefined) => {
-    const refusal = refusals.get(assistantID);
-    if (refusal || origin === undefined) {
-      return refusal;
-    }
-    return refusals.get(originKey(assistantID, origin));
-  };
-  const remember = (context: AppContext, key: string, refusal: Refusal) => {
-    refusals.set(key, refusal);
+  const refusals = dependencies.mintRefusals;
+  const remember = (context: AppContext, assistantID: string, refusal: MintRefusal, origin?: string) => {
+    refusals.remember(assistantID, refusal, origin);
     return http.fail(context, refusal.status, refusal.outcome);
   };
   const refuse = (context: AppContext, refusal: { retryAfter: string } | undefined) => {
@@ -80,7 +64,7 @@ export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: H
       return http.fail(context, 401, "unauthenticated");
     }
     const origin = context.req.header("origin");
-    const known = recentRefusal(assistantID, origin);
+    const known = refusals.find(assistantID, origin);
     if (known) {
       return http.fail(context, known.status, known.outcome);
     }
@@ -117,7 +101,7 @@ export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: H
       return remember(context, assistantID, { status: 403, outcome: "publicAccessOff" });
     }
     if (origin !== undefined && !document.allowedOrigins.includes(origin)) {
-      return remember(context, originKey(assistantID, origin), { status: 403, outcome: "originNotAllowed" });
+      return remember(context, assistantID, { status: 403, outcome: "originNotAllowed" }, origin);
     }
     const refused = busy(context, perAssistant, assistantID);
     if (refused) {

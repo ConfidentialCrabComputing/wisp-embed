@@ -26,9 +26,9 @@ const bodyBytes = 1024;
  * each Assistant then issues from its own bucket, renewals included. A
  * request for an Assistant whose bucket is already empty is refused first,
  * so it spends no channel or route token and no verification. A refusal read
- * from the stored Assistant (missing, with a backend, Organization pending
- * approval, public access off, or this origin not allowed) is given again for
- * a minute before any of that, unless the Assistant changed since, so callers
+ * from the stored Assistant (missing, with a backend, public access off, or
+ * this origin not allowed) is given again for a minute before any of that,
+ * unless the Assistant changed since, so callers
  * that retry cannot spend the buckets other Organizations share, and keep
  * getting the same answer.
  */
@@ -38,8 +38,8 @@ export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: H
   const allChannels = createIssuanceGate(limits.global);
   const perAssistant = createIssuanceGate(limits.perAssistant);
   const refusals = dependencies.mintRefusals;
-  const remember = (context: AppContext, assistantID: string, refusal: MintRefusal, origin?: string) => {
-    refusals.remember(assistantID, refusal, origin);
+  const remember = (context: AppContext, read: number, assistantID: string, refusal: MintRefusal, origin?: string) => {
+    refusals.remember(read, assistantID, refusal, origin);
     return http.fail(context, refusal.status, refusal.outcome);
   };
   const refuse = (context: AppContext, refusal: { retryAfter: string } | undefined) => {
@@ -86,22 +86,23 @@ export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: H
     if (!proven) {
       return http.fail(context, 401, "unauthenticated");
     }
+    const read = refusals.startRead();
     const found = await readPublicAssistant(dependencies.pool, dependencies.keyring, assistantID);
     if (!found) {
-      return remember(context, assistantID, { status: 404, outcome: "assistantNotFound" });
+      return remember(context, read, assistantID, { status: 404, outcome: "assistantNotFound" });
     }
     const { document } = found.assistant;
     if (document.access !== "noBackend") {
-      return remember(context, assistantID, { status: 409, outcome: "sessionTokenRequired" });
+      return remember(context, read, assistantID, { status: 409, outcome: "sessionTokenRequired" });
     }
     if (!found.organizationApproved) {
-      return remember(context, assistantID, { status: 403, outcome: "organizationPendingApproval" });
+      return http.fail(context, 403, "organizationPendingApproval");
     }
     if (!document.publicAccess) {
-      return remember(context, assistantID, { status: 403, outcome: "publicAccessOff" });
+      return remember(context, read, assistantID, { status: 403, outcome: "publicAccessOff" });
     }
     if (origin !== undefined && !document.allowedOrigins.includes(origin)) {
-      return remember(context, assistantID, { status: 403, outcome: "originNotAllowed" }, origin);
+      return remember(context, read, assistantID, { status: 403, outcome: "originNotAllowed" }, origin);
     }
     const refused = busy(context, perAssistant, assistantID);
     if (refused) {

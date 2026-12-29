@@ -11,6 +11,7 @@ export interface UsageMeter {
   started: boolean;
   outputBytes: number;
   reasoningBytes: number;
+  outputBudget?: number;
   minimumOutputTokens?: number;
   reported?: ReportedUsage;
   providerID?: string;
@@ -64,5 +65,6 @@ export function meteredUsage(meter: UsageMeter, estimatedInputTokens: number): M
   if (meter.reported) {
     return { ...meter.reported, estimated: false };
   }
-  return { inputTokens: estimatedInputTokens, cachedInputTokens: 0, outputTokens: Math.max(estimatedTokens(meter.outputBytes + meter.reasoningBytes), meter.minimumOutputTokens ?? 0), estimated: true };
+  const outputTokens = Math.max(estimatedTokens(meter.outputBytes + meter.reasoningBytes), meter.minimumOutputTokens ?? 0);
+  return { inputTokens: estimatedInputTokens, cachedInputTokens: 0, outputTokens: Math.min(outputTokens, meter.outputBudget ?? outputTokens), estimated: true };
 }

@@ -170,6 +170,7 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
         return http.fail(context, 404, "assistantNotFound");
       }
       dependencies.realtime.assistantChanged(principal.organizationID, assistant.assistantID, assistant);
+      dependencies.mintRefusals.forget(assistant.assistantID);
       return http.reply(context, 200, assistant);
     }
     return http.fail(context, 409, "assistantChanged");

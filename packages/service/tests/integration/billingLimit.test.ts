@@ -166,6 +166,30 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
     expect(again.map((frame) => frame.event.kind).at(-1)).toBe("turn.completed");
   });
 
+  it("answers a Stop that waits behind the undo as finished", async () => {
+    expect(await stack.conversation.sendMessage("First")).toMatchObject({ status: "completed" });
+    const { conversationID } = stack.conversation;
+    const messageID = randomUUID();
+    const release = refuseOnRelease();
+    const sending = postTurn(stack.service.url, turnPath(stack.assistant.assistantID, conversationID), JSON.stringify({ messageID, message: { text: "Refused" } }), await stack.token());
+    await waitFor(async () => (await stack.conversation.read()).runningMessageID !== null);
+    const holder = await database.connect();
+    try {
+      await holder.query("BEGIN");
+      await holder.query("SELECT 1 FROM conversations WHERE conversation_id = $1 FOR UPDATE", [conversationID]);
+      const pid = (await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]?.pid;
+      release();
+      await waitFor(async () => (await database.query("SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid])).rowCount === 1);
+      const stop = call(stack.service.url, "POST", turnCancelPath(stack.assistant.assistantID, conversationID), { key: await stack.token(), body: { messageID } });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await holder.query("ROLLBACK");
+      expect(rawFrames(await (await sending).text()).map((frame) => frame.event.kind)).toEqual(["turn.limit"]);
+      expect(await stop).toMatchObject({ status: 200, body: { state: "finished" } });
+    } finally {
+      holder.release();
+    }
+  });
+
   it("ends as conversationDeleted, not as a limit, when the Conversation is deleted while the refused Turn runs", async () => {
     expect(await stack.conversation.sendMessage("First")).toMatchObject({ status: "completed" });
     const release = refuseOnRelease();

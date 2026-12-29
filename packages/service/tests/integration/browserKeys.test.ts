@@ -594,4 +594,21 @@ describe("the access mode of an Assistant", () => {
     const unsafe = await call(stack.service.url, "PUT", path, { key: stack.key, body: { ...withoutAccess, limits: { tokensPerEndUserPerDay: 10, concurrentTurnsPerEndUser: 1 } } });
     expect(unsafe).toMatchObject({ status: 400, body: { error: "invalidRequest" } });
   });
+
+  it("keeps the switch through a replacement without it only while the row is the one it read", async () => {
+    const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
+    const other = await database.connect();
+    const { access: _access, publicAccess: _publicAccess, ...withoutAccess } = publicDocument({ name: "late rename" });
+    try {
+      await other.query("BEGIN");
+      await other.query("UPDATE assistants SET updated_at = updated_at + interval '1 second' WHERE assistant_id = $1", [assistant.assistantID]);
+      const replace = call(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}`, { key: stack.key, body: withoutAccess });
+      await waitFor(async () => (await database.query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'UPDATE assistants SET document%'")).rows.length > 0);
+      await other.query("COMMIT");
+      expect(await replace).toMatchObject({ status: 409, body: { error: "assistantChanged" } });
+    } finally {
+      other.release();
+      await database.end();
+    }
+  });
 });

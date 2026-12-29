@@ -570,9 +570,10 @@ describe("the access mode of an Assistant", () => {
     try {
       await database.query("UPDATE assistants SET document = $2 WHERE assistant_id = $1", [stack.assistant.assistantID, Buffer.from([1, 2, 3])]);
       await other.query("BEGIN");
+      const blocker = await other.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
       await other.query("UPDATE assistants SET updated_at = updated_at + interval '1 second' WHERE assistant_id = $1", [stack.assistant.assistantID]);
       const repair = call(stack.service.url, "PUT", path, { key: stack.key, body: testDocument({ name: "late repair", access: "endUser" }) });
-      await waitFor(async () => (await database.query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'UPDATE assistants SET document%'")).rows.length > 0);
+      await waitFor(async () => (await database.query("SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE 'UPDATE assistants SET document%'", [blocker.rows[0]?.pid])).rows.length > 0);
       await other.query("COMMIT");
       expect(await repair).toMatchObject({ status: 409, body: { error: "assistantChanged" } });
       const { rows } = await database.query<{ document: Buffer }>("SELECT document FROM assistants WHERE assistant_id = $1", [stack.assistant.assistantID]);

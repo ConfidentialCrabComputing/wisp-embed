@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { imageFixtures } from "../../protocol/tests/fixtures/images.js";
 import { json, record, scripted, sse, started, toolCall } from "./helpers/scripted.js";
 
 const completed = (text: string) => [{ kind: "text.delta", text }, { kind: "turn.completed" }];
@@ -124,6 +125,51 @@ describe("a Conversation started in the SDK", () => {
     expect(await conversation.sendMessage("Again")).toMatchObject({ status: "failed", httpStatus: 404 });
     expect(await client.openConversation("00000000-0000-4000-8000-000000000000").sendMessage("Elsewhere")).toMatchObject({ status: "failed", httpStatus: 404 });
     expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([true, undefined, undefined]);
+  });
+
+  it("deletes itself after its creating Turn, and resolves for a started Conversation that nothing stored", async () => {
+    const { client, bodies, urls } = scripted([() => sse([started("t1"), ...completed("One")]), noContent, refused(404, "conversationNotFound")]);
+    const stored = client.startConversation();
+    await stored.sendMessage("One");
+    await stored.delete();
+    const unstored = client.startConversation();
+    await unstored.delete();
+    expect(await unstored.sendMessage("Later")).toEqual({ status: "failed", reason: "aborted" });
+    expect(urls.filter((url) => url.startsWith("DELETE")).map((url) => url.split("/").at(-1))).toEqual([stored.conversationID, unstored.conversationID]);
+    expect(sent(bodies.filter((body) => body !== "")).map((body) => body.createsConversation)).toEqual([true]);
+  });
+
+  it("lets a send with an image asked for before its deletion create the Conversation with its Contextual Updates", async () => {
+    const capabilities = () => json({ maxMessageBytes: 16_384, images: { readable: true, mediaTypes: ["image/png"], maxImageBytes: 2_097_152, maxImagesPerMessage: 5 }, dictation: false });
+    const { client, bodies, urls } = scripted([capabilities, () => sse([started("t1"), ...completed("One")]), noContent]);
+    const conversation = client.startConversation({ contextualUpdates: ["Opened the form"] });
+    const sending = conversation.sendMessage("One", { images: [new Blob([Uint8Array.from(imageFixtures.png)], { type: "image/png" })] });
+    await conversation.delete();
+    expect(await sending).toMatchObject({ status: "completed" });
+    expect(sent(bodies.filter((body) => body !== ""))).toMatchObject([{ createsConversation: true, contextualUpdates: ["Opened the form"] }]);
+    expect(urls.at(-1)).toMatch(/^DELETE /);
+  });
+
+  it("ends the handle even when its deletion fails, and deletes on a second call", async () => {
+    const { client, urls } = scripted([refused(503, "unavailable"), noContent]);
+    const conversation = client.startConversation();
+    await expect(conversation.delete()).rejects.toMatchObject({ httpStatus: 503 });
+    expect(await conversation.sendMessage("One")).toEqual({ status: "failed", reason: "aborted" });
+    await conversation.delete();
+    expect(urls.map((url) => url.split(" ")[0])).toEqual(["DELETE", "DELETE"]);
+  });
+
+  it("drops the Contextual Updates a started Conversation kept, so a handle opened later stores one at once", async () => {
+    const { client, urls } = scripted([refused(503, "unavailable"), noContent]);
+    const conversation = client.startConversation({ contextualUpdates: ["Opened the form"] });
+    await expect(conversation.delete()).rejects.toMatchObject({ httpStatus: 503 });
+    await client.openConversation(conversation.conversationID).addContextualUpdate("Filled the amount");
+    expect(urls.at(-1)).toMatch(/^POST .*\/contextual-updates$/);
+  });
+
+  it("rejects a deletion that fails for another reason than a missing Conversation", async () => {
+    const { client } = scripted([refused(503, "unavailable")]);
+    await expect(client.startConversation().delete()).rejects.toMatchObject({ httpStatus: 503, code: "unavailable" });
   });
 
   it("sends the results Turn of a round without the creation claim its started message Turn already used", async () => {

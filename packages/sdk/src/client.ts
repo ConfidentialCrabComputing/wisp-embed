@@ -4,6 +4,7 @@ import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
 import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
 import { readCapabilities } from "./capabilities.js";
 import { createConversationContext, createConversationHandle } from "./conversation.js";
+import { heldDocuments } from "./messageDocuments.js";
 import { creationSettled, startedState } from "./conversationState.js";
 import { createDictation } from "./dictation.js";
 import type { Dictation } from "./dictation.js";
@@ -74,6 +75,9 @@ export function createAssistantClient(options: ClientOptions): AssistantClient {
         await creationSettled(state);
       }
       await expectOK(await transport.send(conversationPath(options.assistantID, conversationID), { method: "DELETE" }), 204);
+      if (state) {
+        state.documents = heldDocuments();
+      }
     },
     registerTool: (name, handler) => {
       handlers.set(name, handler);

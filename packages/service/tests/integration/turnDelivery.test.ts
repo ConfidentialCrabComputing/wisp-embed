@@ -151,4 +151,13 @@ describe("delivering a Turn through a faulty channel", () => {
     expect([modelRequests(stack.fake).length, await messagesOf(conversation.conversationID)]).toEqual([1, 2]);
     client.close();
   });
+
+  it("recovers the detail and partial text of a Turn that stalled after its stream broke, without a second send", async () => {
+    stack.fake.set({ scenario: "stall" });
+    const { client } = faultyClient(["cut"]);
+    const conversation = client.startConversation();
+    expect(await conversation.sendMessage("Hi")).toStrictEqual({ status: "failed", reason: "modelFailed", detail: "stalled", partialText: "Hello world" });
+    expect([modelRequests(stack.fake).length, await messagesOf(conversation.conversationID)]).toEqual([1, 2]);
+    client.close();
+  });
 });

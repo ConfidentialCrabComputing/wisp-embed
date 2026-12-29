@@ -57,7 +57,8 @@ export function copilotDocument(
     },
     retentionMinutes: 60 * 24,
     allowedOrigins: consoleOrigins,
-    dictation: false,
+    dictation: true,
+    realtimeDictation: true,
     clientTools: copilotToolDefinitions,
   };
 }

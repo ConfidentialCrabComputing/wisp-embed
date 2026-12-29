@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { ConversationScope } from "./entryCodec.js";
 
+export type TurnDecision = "cancelled" | "finished" | "failed";
+
 export interface RunningNote {
   noteID: string;
   messageID: string;
@@ -9,6 +11,17 @@ export interface RunningNote {
   reservedAt: number;
   order: number;
   endUser: string;
+  assistant: string;
+  admittedTurnID: string | undefined;
+  cancel: AbortController;
+  decided: Promise<TurnDecision>;
+  decide: (decision: TurnDecision) => void;
+  leaseUntil?: number;
+}
+
+export interface LiveTurns {
+  endUser: number;
+  assistantTurnIDs: string[];
 }
 
 interface KeyLock {
@@ -24,15 +37,37 @@ export interface RunningTurns {
   note: (key: string) => RunningNote | undefined;
   reserve: (key: string, scope: ConversationScope, turn: { messageID: string; creates: boolean }) => RunningNote;
   drop: (key: string, noteID: string) => void;
-  runningBefore: (note: RunningNote) => number;
+  runningBefore: (note: RunningNote) => LiveTurns;
+  runningOn: (organizationID: string, assistantID: string) => number;
+  forbid: (key: string, messageID: string) => void;
+  forbidden: (key: string, messageID: string) => boolean;
 }
+
+const forbiddenMs = 15 * 60 * 1000;
+
+const maxForbiddenPerEndUser = 100;
+
+interface Forbidden {
+  until: number;
+  messageIDs: Map<string, number>;
+}
+
+export const disconnectGraceMs = 5_000;
 
 export function runningKey(scope: ConversationScope, conversationID: string): string {
   return `${endUserKey(scope)}/${conversationID}`;
 }
 
+function endUserOfKey(key: string): string {
+  return key.slice(0, key.lastIndexOf("/"));
+}
+
+function assistantKey(organizationID: string, assistantID: string): string {
+  return `${organizationID}/${assistantID}`;
+}
+
 function endUserKey(scope: ConversationScope): string {
-  return `${scope.organizationID}/${scope.assistantID}/${scope.endUserHash.toString("hex")}`;
+  return `${assistantKey(scope.organizationID, scope.assistantID)}/${scope.endUserHash.toString("hex")}`;
 }
 
 /*
@@ -41,11 +76,16 @@ function endUserKey(scope: ConversationScope): string {
  * writer-preferring read/write lock per key: reads share it, while setting
  * or dropping a note and storing what a Turn writes take it alone, and a
  * waiting writer goes before readers that arrive after it. A key's lock and
- * entry are forgotten once nothing holds, waits on or runs under it.
+ * entry are forgotten once nothing holds, waits on or runs under it. A note
+ * that is dropped undecided is decided failed. A message id cancelled before
+ * its Turn arrived stays forbidden on its key for 15 minutes, the life of a
+ * Session Token, in this process only. Each End User keeps at most 100 such
+ * ids, the oldest going first, so one End User cannot push out another's.
  */
 export function createRunningTurns(): RunningTurns {
   const notes = new Map<string, RunningNote>();
   const locks = new Map<string, KeyLock>();
+  const forbiddenByEndUser = new Map<string, Forbidden>();
   let reserved = 0;
   const lockOf = (key: string): KeyLock => {
     let lock = locks.get(key);
@@ -112,15 +152,53 @@ export function createRunningTurns(): RunningTurns {
     note: (key) => notes.get(key),
     reserve: (key, scope, turn) => {
       reserved += 1;
-      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope) };
+      let decide: (decision: TurnDecision) => void = () => undefined;
+      const decided = new Promise<TurnDecision>((resolve) => {
+        decide = resolve;
+      });
+      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), assistant: assistantKey(scope.organizationID, scope.assistantID), admittedTurnID: undefined, cancel: new AbortController(), decided, decide };
       notes.set(key, note);
       return note;
     },
     drop: (key, noteID) => {
-      if (notes.get(key)?.noteID === noteID) {
+      const note = notes.get(key);
+      if (note?.noteID === noteID) {
         notes.delete(key);
+        note.decide("failed");
       }
     },
-    runningBefore: (note) => [...notes.values()].filter((other) => other.endUser === note.endUser && other.order < note.order).length,
+    forbid: (key, messageID) => {
+      const now = performance.now();
+      for (const [endUser, held] of forbiddenByEndUser) {
+        if (held.until > now) {
+          break;
+        }
+        forbiddenByEndUser.delete(endUser);
+      }
+      const endUser = endUserOfKey(key);
+      const held = forbiddenByEndUser.get(endUser) ?? { until: 0, messageIDs: new Map<string, number>() };
+      forbiddenByEndUser.delete(endUser);
+      held.until = now + forbiddenMs;
+      forbiddenByEndUser.set(endUser, held);
+      const entry = `${key}/${messageID}`;
+      held.messageIDs.delete(entry);
+      for (const [oldest, until] of held.messageIDs) {
+        if (until > now && held.messageIDs.size < maxForbiddenPerEndUser) {
+          break;
+        }
+        held.messageIDs.delete(oldest);
+      }
+      held.messageIDs.set(entry, held.until);
+    },
+    forbidden: (key, messageID) => (forbiddenByEndUser.get(endUserOfKey(key))?.messageIDs.get(`${key}/${messageID}`) ?? 0) > performance.now(),
+    runningBefore: (note) => {
+      const others = [...notes.values()].filter((other) => other.assistant === note.assistant && other !== note);
+      const assistantTurnIDs = others.map((other) => other.admittedTurnID).filter((turnID) => turnID !== undefined);
+      return { endUser: others.filter((other) => other.endUser === note.endUser && other.order < note.order).length, assistantTurnIDs };
+    },
+    runningOn: (organizationID, assistantID) => {
+      const assistant = assistantKey(organizationID, assistantID);
+      return [...notes.values()].filter((note) => note.assistant === assistant && note.admittedTurnID !== undefined).length;
+    },
   };
 }

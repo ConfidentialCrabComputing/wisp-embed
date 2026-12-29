@@ -10,6 +10,16 @@ describe("a Turn refused by a limit", () => {
     expect(bodies).toHaveLength(1);
   });
 
+  it("ends the send with each scope of an Assistant's caps, and with endUserDay for a scope it does not know", async () => {
+    const scopes = ["assistantDay", "assistantMonth", "assistantConcurrentTurns", "weekly"];
+    const { conversation } = scripted(scopes.map((scope) => () => sse([{ ...limit, scope }])));
+    const outcomes = [];
+    for (const scope of scopes) {
+      outcomes.push(await conversation.sendMessage(scope));
+    }
+    expect(outcomes.map((outcome) => outcome.status === "limit" && outcome.scope)).toEqual(["assistantDay", "assistantMonth", "assistantConcurrentTurns", "endUserDay"]);
+  });
+
   it("is a protocol error once the Turn has started, or after any other event", async () => {
     const { conversation } = scripted([() => sse([started("t1"), limit]), () => sse([{ kind: "future.event" }, limit])]);
     expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "protocolError" });

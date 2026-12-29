@@ -10,7 +10,12 @@ export interface ReportedUsage {
 export interface UsageMeter {
   started: boolean;
   outputBytes: number;
+  minimumOutputTokens?: number;
   reported?: ReportedUsage;
+  providerID?: string;
+  requestedAt?: number;
+  firstTokenAt?: number;
+  lastTokenAt?: number;
 }
 
 type MeteredUsage = Pick<UsageRecord, "inputTokens" | "cachedInputTokens" | "outputTokens" | "estimated">;
@@ -58,5 +63,5 @@ export function meteredUsage(meter: UsageMeter, estimatedInputTokens: number): M
   if (meter.reported) {
     return { ...meter.reported, estimated: false };
   }
-  return { inputTokens: estimatedInputTokens, cachedInputTokens: 0, outputTokens: estimatedTokens(meter.outputBytes), estimated: true };
+  return { inputTokens: estimatedInputTokens, cachedInputTokens: 0, outputTokens: Math.max(estimatedTokens(meter.outputBytes), meter.minimumOutputTokens ?? 0), estimated: true };
 }

@@ -7,6 +7,10 @@ import {
   maxImageBytesCeiling,
   maxImagesPerMessageCeiling,
 } from "@usewisp/embed-protocol/image";
+import {
+  maximumAssistantTokens,
+  maximumAssistantTurns,
+} from "./assistantForm.js";
 
 export const navigateTool = "navigate";
 export const listAssistantsTool = "listAssistants";
@@ -36,6 +40,13 @@ const count = (minimum: number, maximum: number) => ({
   type: "integer",
   minimum,
   maximum,
+});
+
+const cap = (maximum: number, description: string) => ({
+  type: ["integer", "null"],
+  minimum: 1,
+  maximum,
+  description: `${description} null removes the cap.`,
 });
 
 const assistantFields = {
@@ -77,6 +88,18 @@ const assistantFields = {
   imagesPerMessage: count(0, maxImagesPerMessageCeiling),
   documentBytes: count(1, maxDocumentBytesCeiling),
   documentsPerMessage: count(0, maxDocumentsPerMessageCeiling),
+  tokensPerDay: cap(
+    maximumAssistantTokens,
+    "The tokens the whole Assistant may use each UTC day, all End Users together.",
+  ),
+  tokensPerMonth: cap(
+    maximumAssistantTokens,
+    "The tokens the whole Assistant may use each UTC month, all End Users together.",
+  ),
+  concurrentTurns: cap(
+    maximumAssistantTurns,
+    "The Turns that may run at once on the whole Assistant.",
+  ),
   retentionMinutes: count(15, 5_256_000),
   allowedOrigins: {
     type: "array",
@@ -89,6 +112,11 @@ const assistantFields = {
   realtimeDictation: {
     type: "boolean",
     description: `Shows the text while the End User speaks, only in the measured languages: ${realtimeLanguages.join(", ")}. It needs dictation on: turning dictation off turns it off, and turning it on for an Assistant whose dictation stays off is refused.`,
+  },
+  cancelOnDisconnect: {
+    type: "boolean",
+    description:
+      "Stops a reply 5 seconds after the End User's page stops following it (the page closes, reloads or leaves the Conversation), unless the page picks it up again within that time. Off keeps the reply running so the page can recover it.",
   },
 };
 
@@ -134,7 +162,7 @@ export const copilotToolDefinitions = [
   {
     name: readUsageTool,
     description:
-      'Reads the token usage of this month. Returns {"month", "monthlyTokenLimit", "usedTokens", "remainingTokens", "assistants": [{"name", "inputTokens", "outputTokens"}]}.',
+      'Reads the token usage of this month. Returns {"month", "monthlyTokenLimit", "usedTokens", "remainingTokens", "assistants": [{"name", "inputTokens", "outputTokens"}], "assistantBudgets": [{"name", "day", "month", "concurrentTurns", "organizationBindsFirst"}], "unavailableAssistantBudgets": ["name"]}. A budget is set only on an Assistant that caps its tokens or Turns; "organizationBindsFirst" is true when the Organization has no more tokens left this month than the Assistant\'s tightest token cap. "unavailableAssistantBudgets" names the Assistants whose caps could not be read.',
     parameters: noArguments,
     timeoutSeconds: 15,
   },

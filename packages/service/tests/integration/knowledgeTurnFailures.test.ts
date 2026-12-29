@@ -122,7 +122,7 @@ describe("Knowledge Base retrieval failures", () => {
   it("calls no model when retrieval uses up the Turn's deadline", { timeout: 120_000 }, async () => {
     stack = await startStack({ turnMaxMs: 1 });
     await uploadKnowledge(stack, "help-center.md", helpCenter);
-    expect(await stack.conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "modelFailed", detail: "turnDeadline" });
     expect(modelRequests(stack.fake)).toHaveLength(0);
   });
 
@@ -139,7 +139,7 @@ describe("Knowledge Base retrieval failures", () => {
       },
     });
     try {
-      expect(await stack.conversation.sendMessage("How do I create an API key?")).toEqual({ status: "failed", reason: "modelFailed" });
+      expect(await stack.conversation.sendMessage("How do I create an API key?")).toEqual({ status: "failed", reason: "modelFailed", detail: "turnDeadline" });
     } finally {
       vi.restoreAllMocks();
     }

@@ -78,6 +78,7 @@ describe("rows sealed by this storage format", () => {
           allowedOrigins: ["https://app.example.com"],
           dictation: false,
           realtimeDictation: false,
+          cancelOnDisconnect: false,
           clientTools: [],
         },
         { previousModelID: "retired", movedAt: "2026-11-18T00:00:00.000Z" },

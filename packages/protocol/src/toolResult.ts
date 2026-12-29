@@ -2,6 +2,8 @@ import { z } from "zod";
 
 export const maxToolResultBytes = 32 * 1024;
 
+export const maxRoundResultBytes = 512 * 1024;
+
 export const maxJSONDepth = 64;
 
 export const toolResultCutNote = "This result was longer than 32 KB and was cut. Ask for a narrower query.";
@@ -50,11 +52,11 @@ function byteLength(text: string): number {
 
 /*
  * Keeps the longest prefix of text, whole code points only, whose JSON
- * escaping fits beside the status and the cut note in 32 KB of UTF-8.
+ * escaping fits beside the status and the cut note in maxBytes of UTF-8.
  */
-function cut(status: ToolOutcome["status"], field: "result" | "message", text: string): string {
+function cut(status: ToolOutcome["status"], field: "result" | "message", text: string, maxBytes: number): string {
   const envelope = (kept: string) => JSON.stringify({ status, [field]: kept, note: toolResultCutNote });
-  let budget = maxToolResultBytes - byteLength(envelope(""));
+  let budget = maxBytes - byteLength(envelope(""));
   let end = 0;
   for (const character of text) {
     const size = byteLength(JSON.stringify(character)) - 2;
@@ -67,23 +69,36 @@ function cut(status: ToolOutcome["status"], field: "result" | "message", text: s
   return envelope(text.slice(0, end));
 }
 
+export function cutNote(maxBytes: number): string {
+  return `This result was longer than ${Math.floor(maxBytes / 1024)} KB and was cut. Ask for a narrower query.`;
+}
+
 /*
- * Serializes a tool outcome as the JSON the model reads, at most 32 KB of
- * UTF-8. A longer one keeps a prefix of its serialized result, or of its
- * message, as a string, with the note asking for a narrower query. Its own
- * output serializes back unchanged.
+ * Answers the share of one result in a round of callCount calls: 32 KB, or
+ * 512 KB divided by the calls when the round has more than 16, so that the
+ * results of one round never pass 512 KB.
  */
-export function serializeToolOutcome(outcome: ToolOutcome): string {
+export function resultBytesPerCall(callCount: number): number {
+  return Math.min(maxToolResultBytes, Math.floor(maxRoundResultBytes / Math.max(1, callCount)));
+}
+
+/*
+ * Serializes a tool outcome as the JSON the model reads, at most maxBytes
+ * (32 KB by default) of UTF-8. A longer one keeps a prefix of its serialized
+ * result, or of its message, as a string, with the note asking for a
+ * narrower query. Its own output serializes back unchanged.
+ */
+export function serializeToolOutcome(outcome: ToolOutcome, maxBytes = maxToolResultBytes): string {
   const whole = JSON.stringify(outcome);
-  if (byteLength(whole) <= maxToolResultBytes) {
+  if (byteLength(whole) <= maxBytes) {
     return whole;
   }
   if (outcome.status === "ok") {
-    return cut("ok", "result", JSON.stringify(outcome.result));
+    return cut("ok", "result", JSON.stringify(outcome.result), maxBytes);
   }
-  return cut(outcome.status, "message", outcome.message);
+  return cut(outcome.status, "message", outcome.message, maxBytes);
 }
 
-export function boundedToolOutcome(outcome: ToolOutcome): ToolOutcome {
-  return toolOutcomeSchema.parse(JSON.parse(serializeToolOutcome(outcome)));
+export function boundedToolOutcome(outcome: ToolOutcome, maxBytes = maxToolResultBytes): ToolOutcome {
+  return toolOutcomeSchema.parse(JSON.parse(serializeToolOutcome(outcome, maxBytes)));
 }

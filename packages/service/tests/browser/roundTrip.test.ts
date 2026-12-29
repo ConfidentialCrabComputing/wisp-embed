@@ -126,4 +126,31 @@ describe("the SDK in Chromium", () => {
     expect(sent).toEqual(["/v1/handshake"]);
     client.close();
   });
+
+  it("cancels a reply 5 s after Chromium abandons its stream, on an Assistant that cancels on disconnect", async () => {
+    const { serviceURL, assistantID } = await backend<{ serviceURL: string; assistantID: string }>("/setupCancelling", { origin: location.origin });
+    const getSessionToken = () => backend<SessionToken>("/stallingToken", { assistantID });
+    const leaving = createAssistantClient({ serviceURL, assistantID, getSessionToken, verification: "off" });
+    const conversation = leaving.startConversation();
+    let streamed: () => void = () => undefined;
+    const partial = new Promise<void>((resolve) => {
+      streamed = resolve;
+    });
+    const sent = conversation.sendMessage(`${markers.message} stop later`, {
+      onEvent: (event) => {
+        if (event.kind === "text.delta") {
+          streamed();
+        }
+      },
+    });
+    await partial;
+    leaving.close();
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted" });
+    await new Promise((resolve) => setTimeout(resolve, 7_000));
+    const reading = createAssistantClient({ serviceURL, assistantID, getSessionToken, verification: "off" });
+    const record = await reading.openConversation(conversation.conversationID).read();
+    reading.close();
+    expect(record.runningMessageID).toBeNull();
+    expect(record.entries.at(-1)).toMatchObject({ kind: "turnFailed", reason: "cancelled", partialText: markers.partial });
+  });
 });

@@ -1,4 +1,4 @@
-import { maxToolResultBytes, serializeToolOutcome } from "@usewisp/embed-protocol/toolResult";
+import { cutNote, resultBytesPerCall, serializeToolOutcome } from "@usewisp/embed-protocol/toolResult";
 import type { ToolOutcome } from "@usewisp/embed-protocol/toolResult";
 import type { AssistantDocument } from "./assistantDocument.js";
 import { estimatedTokens, fittingHistoryStart, imageWeight, nextHistoryStart } from "./contextWindow.js";
@@ -43,6 +43,7 @@ const bytesPerToken = 3;
 
 const requestFramingBytes = 512;
 const cutSlackBytes = 16;
+const chainTimeMaxMs = 5 * 60_000;
 const encoder = new TextEncoder();
 
 function serializedBytes(value: unknown): number {
@@ -99,25 +100,28 @@ function sanitizedCutResult(serialized: string): string {
 }
 
 /*
- * The outcome as the model reads it, without its note and sanitized. A result
- * counts as cut only when it carries the cut note and fills the 32 KB within
- * a few bytes, as every cut does, so a note a browser adds to a short result
- * does not make its text read as escapes.
+ * Answers whether a result was cut: it carries the cut note and fills its
+ * share of the round (maxBytes) within a few bytes, as every cut does, so a
+ * note a browser adds to a short result neither makes its text read as
+ * escapes nor reaches the model.
  */
-function modelVisibleOutcome(outcome: ToolOutcome): ToolOutcome {
-  const { note, ...rest } = outcome;
-  const cut = note !== undefined && encoder.encode(JSON.stringify(outcome)).byteLength > maxToolResultBytes - cutSlackBytes;
+function wasCut(outcome: ToolOutcome, maxBytes: number): boolean {
+  return outcome.note !== undefined && encoder.encode(JSON.stringify(outcome)).byteLength > maxBytes - cutSlackBytes;
+}
+
+function modelVisibleOutcome(outcome: ToolOutcome, cut: boolean): ToolOutcome {
+  const { note: _note, ...rest } = outcome;
   if (cut && rest.status === "ok" && typeof rest.result === "string") {
     return { ...rest, result: sanitizedCutResult(rest.result) };
   }
   return sanitizedJSON(rest) as ToolOutcome;
 }
 
-function toolContent(time: string, outcome: ToolOutcome): string {
-  const { note } = outcome;
-  const parts = [timeMarker(time), frameThirdParty(serializeToolOutcome(modelVisibleOutcome(outcome)))];
-  if (note) {
-    parts.push(note);
+function toolContent(time: string, outcome: ToolOutcome, maxBytes: number): string {
+  const cut = wasCut(outcome, maxBytes);
+  const parts = [timeMarker(time), frameThirdParty(serializeToolOutcome(modelVisibleOutcome(outcome, cut)))];
+  if (cut) {
+    parts.push(cutNote(maxBytes));
   }
   return parts.join("\n");
 }
@@ -193,15 +197,18 @@ function contextualUpdateBlock(update: StoredContextualUpdate): string {
 }
 
 /*
- * The per-request block, never stored: the current time, the Prompt Variable
+ * The per-request block, never stored: the current time, which a tool chain
+ * takes from the End User message that opens it, so that a provider can
+ * cache the chain's earlier rounds, while that message is less than five
+ * minutes old and no Contextual Update is newer, the Prompt Variable
  * values of the Session Token this Turn was sent with, the Knowledge Base
  * passages retrieved for it, labelled with their file and heading path, in
  * one third-party frame, and the latest Contextual Updates as third-party
  * data. Every value is sanitized so none can close the block or forge a
  * frame.
  */
-function tailBlock(contextualUpdates: StoredContextualUpdate[], document: AssistantDocument, promptVariables: Record<string, string>, now: Date, passages: KnowledgePassage[]): ModelMessage {
-  const parts = [`Current time: ${utcSecond(now.toISOString())}`];
+function tailBlock(contextualUpdates: StoredContextualUpdate[], document: AssistantDocument, promptVariables: Record<string, string>, currentTime: string, passages: KnowledgePassage[]): ModelMessage {
+  const parts = [`Current time: ${utcSecond(currentTime)}`];
   if (document.prompt.variables.length > 0) {
     const resolved = Object.fromEntries(document.prompt.variables.map((name) => [name, sanitizeUntrustedText(variableValue(promptVariables, name))]));
     parts.push(`Prompt Variables of this conversation, as JSON: ${JSON.stringify(resolved)}`);
@@ -243,8 +250,9 @@ function replay(entries: StoredEntry[], currentTurnID: string, images: Map<numbe
       push(sequence, false, { role: "assistant", content: sanitizeUntrustedText(content.text) || null, tool_calls: calls });
     }
     if (content.kind === "toolResults" && entries[index - 1]?.content.kind === "toolCalls") {
+      const share = resultBytesPerCall(content.results.length);
       for (const result of content.results) {
-        push(sequence, false, { role: "tool", tool_call_id: result.callID, content: toolContent(createdAt, result.outcome) });
+        push(sequence, false, { role: "tool", tool_call_id: result.callID, content: toolContent(createdAt, result.outcome, share) });
       }
     }
   }
@@ -281,9 +289,16 @@ export function assembleRequest(
   const system: ModelMessage = { role: "system", content: `${servicePrompt}\n\n${document.prompt.template}` };
   const prefixBytes = serializedBytes(system) + serializedBytes(wireTools(document.clientTools)) + requestFramingBytes;
   const bare = replay(snapshot.entries, snapshot.turnID, snapshot.images, { records: new Map(), bytes: new Map() });
-  const currentIndex = Math.max(0, bare.findLastIndex((replayed) => replayed.fromEndUser));
+  const openingIndex = bare.findLastIndex((replayed) => replayed.fromEndUser);
+  const currentIndex = Math.max(0, openingIndex);
   const current = bare.slice(currentIndex);
-  const fullTail = tailBlock(snapshot.contextualUpdates, document, promptVariables, now, passages);
+  const openingSequence = bare[openingIndex]?.sequence;
+  const openingTime = snapshot.entries.find((entry) => entry.sequence === openingSequence)?.createdAt;
+  let currentTime = now.toISOString();
+  if (openingTime && now.getTime() - Date.parse(openingTime) < chainTimeMaxMs && snapshot.contextualUpdates.every((update) => update.createdAt <= openingTime)) {
+    currentTime = openingTime;
+  }
+  const fullTail = tailBlock(snapshot.contextualUpdates, document, promptVariables, currentTime, passages);
   const usedBytes = prefixBytes + serializedBytes(fullTail) + current.reduce((total, replayed) => total + replayed.weight, 0);
   const historyBytes = bare
     .slice(0, currentIndex)
@@ -297,7 +312,7 @@ export function assembleRequest(
   const units = transcript.map((replayed) => ({ sequence: replayed.sequence, bytes: replayed.weight, boundary: replayed.fromEndUser }));
   const carriesDocuments = currentSequence !== undefined && (snapshot.documents.get(currentSequence)?.length ?? 0) > 0;
   for (let passageCount = passages.length; passageCount >= 0; passageCount -= 1) {
-    const tail = tailBlock(snapshot.contextualUpdates, document, promptVariables, now, passages.slice(0, passageCount));
+    const tail = tailBlock(snapshot.contextualUpdates, document, promptVariables, currentTime, passages.slice(0, passageCount));
     const fixedBytes = prefixBytes + serializedBytes(tail);
     const historyStart = fittingHistoryStart(units, fixedBytes, budget, snapshot.historyStart);
     if (historyStart !== undefined) {

@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { readSSE } from "@usewisp/embed-protocol/sse";
+import { legacyCallsPerRound } from "@usewisp/embed-protocol/turn";
 import type { ToolCall } from "@usewisp/embed-protocol/turn";
 import { z } from "zod";
 import type { CatalogueModel } from "./catalogue.js";
@@ -29,8 +30,11 @@ export interface ModelCall {
 export const cacheKeyPurpose = "wisp-embed/proxy-cache-key/v1";
 
 const maxAnswerBytes = 1024 * 1024;
+const lengthUsageWaitMs = 5_000;
 
 const metadataSchema = z.looseObject({ resolved_provider: z.string(), resolved_model: z.string() });
+
+const deltaSchema = z.looseObject({ content: z.string().nullish(), tool_calls: z.array(toolCallDeltaSchema).nullish() });
 
 const chunkSchema = z.looseObject({
   error: z.never().optional(),
@@ -38,7 +42,7 @@ const chunkSchema = z.looseObject({
   choices: z
     .array(
       z.looseObject({
-        delta: z.looseObject({ content: z.string().nullish(), tool_calls: z.array(toolCallDeltaSchema).nullish() }).nullish(),
+        delta: deltaSchema.nullish(),
         finish_reason: z.string().nullish(),
       }),
     )
@@ -51,6 +55,14 @@ function parseJSON(text: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+function carriesOutput(delta: z.infer<typeof deltaSchema> | null | undefined): boolean {
+  if (!delta) {
+    return false;
+  }
+  const reasoning = [delta.reasoning_content, delta.reasoning].some((value) => typeof value === "string" && value !== "");
+  return Boolean(delta.content) || (delta.tool_calls?.length ?? 0) > 0 || reasoning;
 }
 
 function isEventStream(response: Response): boolean {
@@ -135,8 +147,12 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
  * reason and [DONE], after which the stream is read to its end so the proxy
  * does not see a disconnect; a break or stall after both no longer fails the
  * reply. Calls count only with the finish reason tool_calls or stop, and only
- * when tools were offered; a reply without calls needs stop. Text and calls
- * together stay within 1 MB, and the provider must report its usage. Every
+ * when tools were offered; a reply without calls needs stop. A reply that
+ * stops on length fails outputTokenLimit whatever follows, but only once the
+ * usage or [DONE] arrives, at most 5 s after the finish, so the usage chunk
+ * sent after the finish is metered and nothing after the finish counts as
+ * text or calls. Only usage on the finish chunk or after it counts for such a
+ * reply; an earlier report is partial. Text and calls together stay within 1 MB, and the provider must report its usage. Every
  * failure before then, including a stall longer than stallTimeoutMs, becomes
  * a TurnFailure with a fixed outcome. The meter records, whatever happens,
  * whether the call started streaming for the pinned pair, its output size and
@@ -170,19 +186,27 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
   try {
     restartStallTimer();
     let opened: OpenedStream;
+    const onAttempt = () => {
+      meter.requestedAt = performance.now();
+      restartStallTimer();
+    };
     try {
-      opened = await openStream(call, request, controller.signal, restartStallTimer);
+      opened = await openStream(call, request, controller.signal, onAttempt);
     } catch (error) {
       throw attributeFailure(error as TurnFailure);
     }
     let metadataSeen = false;
     let finishReason: string | undefined;
+    let lengthSeen = false;
     let doneSeen = false;
     let answerBytes = 0;
-    const drafts = createCallDrafts();
+    let textBytes = 0;
+    const drafts = createCallDrafts(request.callsPerRound ?? legacyCallsPerRound);
     try {
       for await (const event of readSSE(opened.body)) {
-        restartStallTimer();
+        if (!lengthSeen) {
+          restartStallTimer();
+        }
         if (!metadataSeen) {
           const metadata = metadataSchema.safeParse(parseJSON(event.data));
           if (event.event !== "metadata" || !metadata.success) {
@@ -193,6 +217,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
           }
           metadataSeen = true;
           meter.started = true;
+          meter.providerID = opened.providerID;
           continue;
         }
         if (doneSeen) {
@@ -200,6 +225,9 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
         }
         if (event.data === "[DONE]") {
           doneSeen = true;
+          if (lengthSeen) {
+            break;
+          }
           continue;
         }
         const chunk = chunkSchema.safeParse(parseJSON(event.data));
@@ -207,8 +235,19 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
           throw new TurnFailure("modelFailed", "streamMalformed");
         }
         meter.reported = reportedUsage(chunk.data.usage) ?? meter.reported;
+        if (lengthSeen && meter.reported) {
+          break;
+        }
+        if (lengthSeen) {
+          continue;
+        }
         const choice = chunk.data.choices?.[0];
         const text = choice?.delta?.content ?? "";
+        if (carriesOutput(choice?.delta)) {
+          meter.lastTokenAt = performance.now();
+          meter.firstTokenAt ??= meter.lastTokenAt;
+        }
+        textBytes += Buffer.byteLength(text, "utf8");
         answerBytes += Buffer.byteLength(text, "utf8") + drafts.add(choice?.delta?.tool_calls ?? []);
         meter.outputBytes = answerBytes;
         if (answerBytes > maxAnswerBytes) {
@@ -220,13 +259,27 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
           restartStallTimer();
         }
         if (choice?.finish_reason) {
+          if (choice.finish_reason === "length") {
+            lengthSeen = true;
+            clearTimeout(timer);
+            timer = setTimeout(() => controller.abort(), Math.min(call.proxy.stallTimeoutMs, lengthUsageWaitMs));
+            meter.minimumOutputTokens = request.maxOutputTokens;
+            meter.reported = reportedUsage(chunk.data.usage);
+            if (meter.reported) {
+              break;
+            }
+            continue;
+          }
           if (choice.finish_reason !== "stop" && choice.finish_reason !== "tool_calls") {
-            throw new TurnFailure("modelFailed", "streamIncomplete");
+            throw new TurnFailure("modelFailed", "finishInvalid");
           }
           finishReason = choice.finish_reason;
         }
       }
     } catch (error) {
+      if (lengthSeen) {
+        throw new TurnFailure("modelFailed", "outputTokenLimit");
+      }
       if (error instanceof TurnFailure) {
         throw error;
       }
@@ -237,19 +290,29 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
     if (!metadataSeen) {
       throw new TurnFailure("modelFailed", "metadataInvalid");
     }
+    if (lengthSeen) {
+      throw new TurnFailure("modelFailed", "outputTokenLimit");
+    }
     if (!finishReason || !doneSeen) {
       throw attributeFailure(new TurnFailure("modelFailed", "streamIncomplete"));
     }
     if (drafts.count() === 0 && finishReason !== "stop") {
       throw new TurnFailure("modelFailed", "streamIncomplete");
     }
-    if (drafts.count() > 0 && (request.tools.length === 0 || request.toolsDisabled)) {
+    if (drafts.count() > 0 && request.tools.length === 0) {
       throw new TurnFailure("modelFailed", "toolCallsInvalid");
+    }
+    if (drafts.count() > 0 && request.toolsDisabled) {
+      throw new TurnFailure("modelFailed", "tooManyToolCalls");
     }
     if (!meter.reported) {
       throw new TurnFailure("modelFailed", "usageMissing");
     }
-    return drafts.finish(new Map(request.tools.map((tool) => [tool.name, tool])));
+    const calls = drafts.finish(new Map(request.tools.map((tool) => [tool.name, tool])));
+    if (calls.reduce((total, call) => total + Buffer.byteLength(call.callID + call.name + JSON.stringify(call.arguments), "utf8"), textBytes) > maxAnswerBytes) {
+      throw new TurnFailure("modelFailed", "answerTooLong");
+    }
+    return calls;
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", abort);

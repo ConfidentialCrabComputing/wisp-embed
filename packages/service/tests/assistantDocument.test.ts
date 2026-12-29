@@ -28,6 +28,7 @@ describe("the Assistant document", () => {
       limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2 * 1024 * 1024, imagesPerMessage: 5, documentBytes: 10 * 1024 * 1024, documentsPerMessage: 5 },
       clientTools: [],
       realtimeDictation: false,
+      cancelOnDisconnect: false,
     });
   });
 

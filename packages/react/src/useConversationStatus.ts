@@ -10,8 +10,8 @@ export function useConversationStatus(): StatusValue {
   const controller = useController();
   const cached = useRef(serverStatus);
   const getStatus = useCallback(() => {
-    const { status, message, retryAt } = controller.getSnapshot();
-    const next = { status, message, retryAt };
+    const { status, message, retryAt, limitScope } = controller.getSnapshot();
+    const next = { status, message, retryAt, limitScope };
     if (!sameStatus(cached.current, next)) {
       cached.current = next;
     }

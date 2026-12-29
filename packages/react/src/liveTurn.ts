@@ -1,6 +1,6 @@
 import type { ToolCall } from "@usewisp/embed-protocol/turn";
 import type { ConversationEvent, TurnOutcome } from "@usewisp/embed-sdk/turnStream";
-import { answerKey, callsKey, cardsOf, replaced, upserted, withResults } from "./conversationStore.js";
+import { answerKey, callsKey, cardsOf, failedAnswer, replaced, upserted, withResults } from "./conversationStore.js";
 import type { Message } from "./conversationStore.js";
 
 export interface Delivery {
@@ -102,7 +102,7 @@ export function withOutcome(messages: readonly Message[], live: LiveSend, outcom
     return upserted(messages, { key, role: "assistant", turnID: live.turnID, text: outcome.text });
   }
   if (outcome.status === "failed" && outcome.reason !== "aborted") {
-    return upserted(messages, { key, role: "assistant", turnID: live.turnID, text: outcome.partialText ?? "", failure: outcome.reason });
+    return upserted(messages, failedAnswer({ key, turnID: live.turnID }, outcome.partialText ?? "", outcome.reason, outcome.detail));
   }
   return messages;
 }

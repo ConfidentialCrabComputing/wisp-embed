@@ -16,6 +16,26 @@ function attachTo(controller: ReturnType<typeof createConversationController>, s
 }
 
 describe("recovering a session", () => {
+  it("gives onError what getSessionToken rejected with, as the cause in its context", async () => {
+    const service = fakeService();
+    const backendDown = new Error("token route answered 503");
+    const errors: unknown[] = [];
+    const controller = createConversationController();
+    controller.attach({
+      serviceURL: "http://127.0.0.1:8787",
+      assistantID: "a",
+      fetch: service.fetch,
+      verification: "off",
+      getSessionToken: async () => {
+        throw backendDown;
+      },
+    });
+    controller.setCallbacks({ onError: (_message, context) => errors.push(context) });
+    controller.controls.startSession();
+    await controller.controls.sendUserMessage("Hi").catch(() => undefined);
+    await waitFor(() => expect(errors).toContainEqual(expect.objectContaining({ reason: "unauthenticated", cause: backendDown })));
+  });
+
   it("reopens a Conversation through passing failures of its history read and of its stale round's closure", async () => {
     const service = fakeService();
     const stale = () => json(record([entry(1, "t0", { kind: "endUserMessage", text: "Pay" }), entry(2, "t0", { kind: "toolCalls", text: "", calls: [storedCall], outstanding: true })]));

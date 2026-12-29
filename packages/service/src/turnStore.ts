@@ -14,12 +14,14 @@ import type { CheckedImage } from "./imageCheck.js";
 import { loadedDocumentMessages } from "./documentSelection.js";
 import { shownImageMessages } from "./imageSelection.js";
 import type { AssembledRequest } from "./requestAssembly.js";
-import { reachedLimit } from "./turnLimits.js";
-import type { LimitHit, TurnLimits } from "./turnLimits.js";
+import type { LiveTurns } from "./runningTurns.js";
+import { titleHoldSeconds } from "./titles.js";
+import { exceedsAssistantBudget, reachedLimit } from "./turnLimits.js";
+import type { AdmissionRefusal, LimitHit, TurnLimits } from "./turnLimits.js";
 import { placeHold, recordUsage, releaseHold } from "./usageLedger.js";
 import type { UsageRecord, UsageScope } from "./usageLedger.js";
 
-export type TurnInput = ({ kind: "message"; text: string; images: CheckedImage[]; documentIDs: string[]; provisionalTitle: string } | { kind: "results"; roundTurnID: string; results: ToolResult[] }) & { messageID: string; contextualUpdates: string[]; createsConversation: boolean };
+export type TurnInput = ({ kind: "message"; text: string; images: CheckedImage[]; documentIDs: string[]; provisionalTitle: string } | { kind: "results"; roundTurnID: string; results: ToolResult[]; cancelled: boolean }) & { messageID: string; contextualUpdates: string[]; createsConversation: boolean };
 
 export interface ConversationSnapshot {
   turnID: string;
@@ -40,17 +42,24 @@ export interface PreparedRequest {
 export interface TurnSettings {
   limits: TurnLimits;
   holdSeconds: number;
-  liveTurns: number;
+  liveTurns: () => LiveTurns;
+  admit: (turnID: string) => void;
   readsImages: boolean;
   prepare: (snapshot: ConversationSnapshot) => PreparedRequest;
 }
 
-export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "notFound" | "busy" | "documentNotFound" | Refusal };
+export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "notFound" | "busy" | "documentNotFound" | typeof exceedsAssistantBudget | Refusal };
 
 export type Settlement = "stored" | "deleted";
-const titleHoldSeconds = 120;
 export const settleAttempts = 3;
 export const settleRetryMs = 100;
+
+function refusalOf(hit: AdmissionRefusal): Exclude<Acceptance, { state: "accepted" }> {
+  if (hit === exceedsAssistantBudget) {
+    return { state: exceedsAssistantBudget };
+  }
+  return { state: "limit", ...hit };
+}
 
 class Refused extends Error {
   constructor(readonly acceptance: Exclude<Acceptance, { state: "accepted" }>) {
@@ -130,7 +139,9 @@ async function lockOrInsert(client: Queryable, scope: ConversationScope, convers
  * request may use. A creating message Turn inserts a missing Conversation
  * first; every refusal of a Conversation it inserted rolls the insertion
  * back. An opening left without an outcome, by a Turn that stopped, does not
- * stop the next one.
+ * stop the next one. Results sent as cancelled close their round with a
+ * cancelled failure in the same transaction, before any limit, hold or model
+ * request.
  */
 export async function acceptTurn(pool: pg.Pool, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
   try {
@@ -181,6 +192,11 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
     await markSent(client, locked.conversationKey, opened.sequence, input.documentIDs);
   }
   await appendContextualUpdates(client, scope, conversationID, input.contextualUpdates);
+  if (input.kind === "results" && input.cancelled) {
+    await appendEntry(client, scope, conversationID, { turnID, messageID: input.messageID }, { kind: "turnFailed", reason: "cancelled" });
+    await stampLastMessage(client, scope, conversationID);
+    return { state: "cancelled", turnID };
+  }
   let historyStart = 0;
   if (locked.historyStart) {
     historyStart = openHistoryStart(titleContext, locked.historyStart);
@@ -192,16 +208,17 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
   const documents = await documentsOf(client, scope, conversationID, loadedDocumentMessages(entries, turnID, historyStart));
   const snapshot = { turnID, entries, contextualUpdates: await latestContextualUpdates(client, scope, conversationID), historyStart, images, documents };
   const prepared = settings.prepare(snapshot);
-  const hit = await reachedLimit(client, scope, settings.limits, settings.liveTurns);
-  if (hit && input.kind === "message") {
-    throw new Refused({ state: "limit", ...hit });
+  const hit = await reachedLimit(client, scope, settings.limits, { liveTurns: settings.liveTurns, proposedTokens: prepared.holdTokens });
+  if (hit !== undefined && input.kind === "message") {
+    throw new Refused(refusalOf(hit));
   }
-  if (hit) {
+  if (hit !== undefined) {
     await stampLastMessage(client, scope, conversationID);
-    return { state: "limit", ...hit };
+    return refusalOf(hit);
   }
   await stampAccepted(client, scope, conversationID, title);
   await placeHold(client, scope, turnID, prepared.holdTokens, settings.holdSeconds);
+  settings.admit(turnID);
   return { state: "accepted", prepared, conversationKey: locked.conversationKey, ...snapshot };
 }
 

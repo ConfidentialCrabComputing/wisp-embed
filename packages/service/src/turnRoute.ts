@@ -1,6 +1,6 @@
 import { maxContextualUpdatesJSONBytes } from "@usewisp/embed-protocol/contextualUpdate";
-import { boundedToolOutcome, maxToolResultBytes } from "@usewisp/embed-protocol/toolResult";
-import { maxCallsPerRound, turnRequestSchema } from "@usewisp/embed-protocol/turn";
+import { boundedToolOutcome, maxRoundResultBytes, resultBytesPerCall } from "@usewisp/embed-protocol/toolResult";
+import { legacyCallsPerRound, maxCallsPerRound, maxCallsPerRoundHeader, turnRequestSchema } from "@usewisp/embed-protocol/turn";
 import type { TurnRequest } from "@usewisp/embed-protocol/turn";
 import type { Hono, MiddlewareHandler } from "hono";
 import type pg from "pg";
@@ -28,25 +28,41 @@ import type { Keyring } from "./rootKey.js";
 import { withRetries } from "./database.js";
 import type { LogSink, Outcome } from "./log.js";
 import { provisionalTitle, titleConversation, titleHoldTokens } from "./titles.js";
+import { capsAssistantTokens } from "./turnLimits.js";
 import { answerWithinContext, turnEnding } from "./turnAnswer.js";
 import type { Answer, AssembleFrom } from "./turnAnswer.js";
 import { sseResponse } from "./turnEvents.js";
 import type { Send } from "./turnEvents.js";
 import { TurnFailure } from "./turnFailure.js";
-import { runningKey } from "./runningTurns.js";
-import type { RunningNote, RunningTurns } from "./runningTurns.js";
+import { disconnectGraceMs, runningKey } from "./runningTurns.js";
+import type { RunningNote, RunningTurns, TurnDecision } from "./runningTurns.js";
 import { acceptTurn, settleAttempts, settleRetryMs, settleTurn } from "./turnStore.js";
+import { turnTimings } from "./turnTimings.js";
 import { recordInPlaceOfHold, usageAttempts, usageRetryMs } from "./usageLedger.js";
-import type { Acceptance, ConversationSnapshot, PreparedRequest, TurnInput, TurnSettings } from "./turnStore.js";
+import type { Acceptance, ConversationSnapshot, PreparedRequest, Settlement, TurnInput, TurnSettings } from "./turnStore.js";
+import type { EntryContent } from "./entryCodec.js";
 
 const turnRoute = "/v1/assistants/:assistantID/conversations/:conversationID/turns";
 const settlementRoute = "turn settlement";
 const settlementMarginSeconds = 60;
-const resultFramingBytes = 1024;
-const maxTurnBodyBytes = maxCallsPerRound * (maxToolResultBytes + resultFramingBytes) + maxContextualUpdatesJSONBytes;
+const resultFramingBytes = 2048;
+const maxTurnBodyBytes = maxRoundResultBytes + maxCallsPerRound * resultFramingBytes + maxContextualUpdatesJSONBytes;
 const imageFramingBytes = 64;
 const knowledgeBaseUnavailable: Answer = { result: { content: { kind: "turnFailed", reason: "knowledgeBaseUnavailable" } }, usage: [] };
-const deadlinePassed: Answer = { result: { content: { kind: "turnFailed", reason: "modelFailed" } }, usage: [] };
+const deadlinePassed: Answer = { result: { content: { kind: "turnFailed", reason: "modelFailed", detail: "turnDeadline" } }, usage: [] };
+
+/*
+ * Answers how many calls one round may hold for the client that sent the
+ * Turn: the integer it declares in the header, at most 64, as an SDK that runs
+ * at most five handlers at once declares 64, and 16 when it declares nothing
+ * or less, as an older SDK that runs every handler of a round at once.
+ */
+function callsPerRound(declared: string | undefined): number {
+  if (declared === undefined || !/^[0-9]+$/.test(declared) || Number(declared) < legacyCallsPerRound) {
+    return legacyCallsPerRound;
+  }
+  return Math.min(Number(declared), maxCallsPerRound);
+}
 
 function turnBodyBytes(limits: AssistantLimits): number {
   return maxTurnBodyBytes + limits.imagesPerMessage * (base64Length(limits.imageBytes) + imageFramingBytes);
@@ -56,8 +72,9 @@ function turnInput(request: TurnRequest, images: CheckedImage[]): TurnInput {
   const contextualUpdates = request.contextualUpdates ?? [];
   const shared = { messageID: request.messageID, contextualUpdates, createsConversation: request.createsConversation ?? false };
   if (request.toolResults) {
-    const results = request.toolResults.results.map((result) => ({ callID: result.callID, outcome: boundedToolOutcome(result.outcome) }));
-    return { kind: "results", roundTurnID: request.toolResults.turnID, results, ...shared };
+    const share = resultBytesPerCall(request.toolResults.results.length);
+    const results = request.toolResults.results.map((result) => ({ callID: result.callID, outcome: boundedToolOutcome(result.outcome, share) }));
+    return { kind: "results", roundTurnID: request.toolResults.turnID, results, cancelled: request.toolResults.cancelled === true, ...shared };
   }
   const text = request.message?.text ?? "";
   return { kind: "message", text, images, documentIDs: (request.message?.documents ?? []).map((documentID) => documentID.toLowerCase()), provisionalTitle: provisionalTitle(text), ...shared };
@@ -100,10 +117,14 @@ function withDeadline(proxy: ProxySettings, deadline: number): ProxySettings {
  * Retrieves the passages for a Turn, giving up at its deadline even when the
  * embedder never answers: the Turn then ends at its deadline with no passage.
  */
-export async function retrievedPassages(retriever: KnowledgeRetriever, admission: Admission, entries: StoredEntry[], deadline: number): Promise<KnowledgePassage[] | undefined> {
+export async function retrievedPassages(retriever: KnowledgeRetriever, admission: Admission, entries: StoredEntry[], deadline: number, cancelled: AbortSignal): Promise<KnowledgePassage[] | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeUp = new Promise<KnowledgePassage[]>((resolve) => {
     timer = setTimeout(() => resolve([]), Math.max(0, deadline - performance.now()));
+    cancelled.addEventListener("abort", () => resolve([]), { once: true });
+    if (cancelled.aborted) {
+      resolve([]);
+    }
   });
   try {
     return await Promise.race([retriever.retrieve(admission.claims.organizationID, admission.assistant.assistantID, admission.assistant.knowledgeRevision, entries, deadline), timeUp]);
@@ -114,21 +135,83 @@ export async function retrievedPassages(retriever: KnowledgeRetriever, admission
   }
 }
 
-const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"] } as const;
+/*
+ * An abort of the model call fails the Turn on the deadline, or as
+ * unavailable when it lands while the call connects. Only such a failure is
+ * the cancellation's; any other failure is the Turn's own and is kept.
+ */
+export function failedByAbort(failure: Extract<EntryContent, { kind: "turnFailed" }>): boolean {
+  return failure.detail === "turnDeadline" || failure.reason === "modelUnavailable";
+}
 
-type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance, { state: "accepted" }> & { note: RunningNote });
+function cancelledOutcome(failure: Extract<EntryContent, { kind: "turnFailed" }>): EntryContent {
+  const outcome: Extract<EntryContent, { kind: "turnFailed" }> = { kind: "turnFailed", reason: "cancelled" };
+  if (failure.partialText) {
+    outcome.partialText = failure.partialText;
+  }
+  return outcome;
+}
+
+function decisionOf(stored: Settlement | undefined, cancelled: boolean): TurnDecision {
+  if (!stored) {
+    return "failed";
+  }
+  if (cancelled && stored === "stored") {
+    return "cancelled";
+  }
+  return "finished";
+}
+
+/*
+ * Gives a running note whose browser left a lease of disconnectGraceMs, then
+ * cancels it once the lease ran out without a recovery read renewing it. A
+ * timer that finds another note, or none, on the key does nothing.
+ */
+function leaseAfterLeaving(runningTurns: RunningTurns, key: string, note: RunningNote): void {
+  if (runningTurns.note(key)?.noteID !== note.noteID) {
+    return;
+  }
+  note.leaseUntil = performance.now() + disconnectGraceMs;
+  const check = () =>
+    void runningTurns.exclusive(key, async () => {
+      if (runningTurns.note(key)?.noteID !== note.noteID) {
+        return;
+      }
+      const left = (note.leaseUntil ?? 0) - performance.now();
+      if (left <= 0) {
+        note.cancel.abort();
+        return;
+      }
+      setTimeout(check, left).unref();
+    });
+  setTimeout(check, disconnectGraceMs).unref();
+}
+
+const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"], forbidden: [409, "turnCancelled"], exceedsAssistantBudget: [409, "turnExceedsAssistantBudget"] } as const;
+
+type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance, { state: "accepted" }> & { note: RunningNote }) | { state: "forbidden" };
 
 /*
  * Admits a Turn under its Conversation's running lock. A Conversation that
  * already runs a Turn refuses it as busy, unless the Conversation is missing
- * and the Turn could not create it, which is not found. Otherwise the Turn is
+ * and the Turn could not create it, which is not found. A message Turn
+ * whose id was cancelled before it arrived is forbidden; a results Turn
+ * with such an id closes its round as cancelled, so its results are kept.
+ * Otherwise the Turn is
  * noted running before anything is stored, then accepted; any refusal or
  * failure of the acceptance drops that note, and only that one.
  */
-async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScope, conversationID: string, input: TurnInput, settings: (note: RunningNote) => TurnSettings): Promise<Admitted> {
+async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScope, conversationID: string, sent: TurnInput, settings: (note: RunningNote) => TurnSettings): Promise<Admitted> {
   const key = runningKey(scope, conversationID);
-  const creates = input.createsConversation && input.kind === "message";
+  const creates = sent.createsConversation && sent.kind === "message";
   return runningTurns.exclusive(key, async (): Promise<Admitted> => {
+    let input = sent;
+    if (runningTurns.forbidden(key, input.messageID)) {
+      if (input.kind === "message") {
+        return { state: "forbidden" };
+      }
+      input = { ...input, cancelled: true };
+    }
     if (runningTurns.note(key)) {
       if (!creates && !(await conversationExists(pool, scope, conversationID))) {
         return { state: "notFound" };
@@ -194,7 +277,7 @@ export function registerTurnRoute(
     if (documentCount > document.limits.documentsPerMessage) {
       return http.invalid(context, [{ path: "message.documents", message: `A message carries at most ${document.limits.documentsPerMessage} documents` }]);
     }
-    const budget = { contextTokens: model.contextTokens, outputTokens: catalogue.outputTokens };
+    const budget = { contextTokens: model.contextTokens, outputTokens: model.outputTokens };
     const now = new Date();
     const assembleWith =
       (snapshot: ConversationSnapshot, passages: KnowledgePassage[]): AssembleFrom =>
@@ -213,10 +296,26 @@ export function registerTurnRoute(
       return { assembled, holdTokens };
     };
     const key = runningKey(scope, conversationID);
-    const settings = (note: RunningNote): TurnSettings => ({ limits: document.limits, holdSeconds, liveTurns: runningTurns.runningBefore(note), readsImages: model.images, prepare });
+    const settings = (note: RunningNote): TurnSettings => ({
+      limits: document.limits,
+      holdSeconds,
+      liveTurns: () => runningTurns.runningBefore(note),
+      admit: (turnID) => {
+        note.admittedTurnID = turnID;
+      },
+      readsImages: model.images,
+      prepare,
+    });
     const accepted = await admit(runningTurns, pool, scope, conversationID, turnInput(request, checked.images), settings);
     if (accepted.state === "limit") {
       return sseResponse(async (send) => send({ kind: "turn.limit", scope: accepted.scope, retryAt: accepted.retryAt }));
+    }
+    if (accepted.state === "cancelled") {
+      const { turnID } = accepted;
+      return sseResponse(async (send) => {
+        send({ kind: "turn.started", turnID });
+        send({ kind: "turn.failed", failure: { reason: "cancelled" } });
+      });
     }
     if (accepted.state !== "accepted") {
       const [status, outcome] = refusals[accepted.state];
@@ -226,18 +325,21 @@ export function registerTurnRoute(
     const conversation = { conversationID, conversationKey: accepted.conversationKey };
     const turn = { turnID: accepted.turnID, messageID: note.messageID };
     const drop = () => runningTurns.exclusive(key, async () => runningTurns.drop(key, note.noteID));
+    const cancelled = note.cancel.signal;
     const produce = async (send: Send): Promise<void> => {
       const call = { proxy: dependencies.proxy, model, assistantID: admission.assistant.assistantID, clerkOrganizationID };
       const remainingMs = Math.max(0, Math.floor(dependencies.turnMaxMs - (performance.now() - note.reservedAt)));
-      const signal = AbortSignal.timeout(remainingMs);
+      const turnDeadline = new AbortController();
+      const deadlineTimer = setTimeout(() => turnDeadline.abort(), remainingMs);
+      const signal = AbortSignal.any([turnDeadline.signal, cancelled]);
       const deadline = performance.now() + remainingMs;
       const since = sinceLastMessage(entries);
-      const modelRequest = { tools: document.clientTools, toolsDisabled: since.toolRounds >= maxToolRounds, maxOutputTokens: budget.outputTokens };
+      const modelRequest = { tools: document.clientTools, toolsDisabled: since.toolRounds >= maxToolRounds, maxOutputTokens: budget.outputTokens, callsPerRound: callsPerRound(context.req.header(maxCallsPerRoundHeader)) };
       const firstExchange = !entries.some((entry) => entry.content.kind === "assistantMessage");
       send({ kind: "turn.started", turnID: accepted.turnID });
       let passages: KnowledgePassage[] | undefined = [];
       if (accepted.prepared.assembled) {
-        passages = await retrievedPassages(dependencies.knowledgeRetriever, admission, entries, deadline);
+        passages = await retrievedPassages(dependencies.knowledgeRetriever, admission, entries, deadline, cancelled);
       }
       let answer = knowledgeBaseUnavailable;
       if (passages && (signal.aborted || performance.now() >= deadline)) {
@@ -247,17 +349,28 @@ export function registerTurnRoute(
         const turnCall = { ...call, proxy: withDeadline(call.proxy, deadline) };
         answer = await answerWithinContext(turnCall, assembleFrom(accepted.historyStart, passages.length, 1), assembleFrom, modelRequest, send, signal);
       }
-      const { result, historyStart } = answer;
+      clearTimeout(deadlineTimer);
+      const { historyStart } = answer;
       const usage = answer.usage.map((metered) => ({ turnID: accepted.turnID, kind: "turn" as const, modelID: model.modelID, ...metered }));
       const exchange = { question: since.question, answer: "" };
+      let result = answer.result;
+      const stoppedByCancel = cancelled.aborted;
+      let titled = false;
       let titleHold: number | undefined;
-      if (firstExchange && result.content.kind === "assistantMessage") {
-        exchange.answer = result.content.text;
-        titleHold = titleHoldTokens(exchange);
-      }
-      const settle = () => settleTurn(pool, scope, conversation, turn, { outcome: result.content, usage, movedStart: movedStart(accepted, historyStart), titleHold });
       const settlement = await runningTurns.exclusive(key, async () => {
+        if (stoppedByCancel && result.content.kind === "turnFailed" && failedByAbort(result.content)) {
+          result = { content: cancelledOutcome(result.content) };
+        }
+        if (firstExchange && result.content.kind === "assistantMessage") {
+          exchange.answer = result.content.text;
+          titled = true;
+          if (!capsAssistantTokens(document.limits)) {
+            titleHold = titleHoldTokens(exchange);
+          }
+        }
+        const settle = () => settleTurn(pool, scope, conversation, turn, { outcome: result.content, usage, movedStart: movedStart(accepted, historyStart), titleHold });
         const stored = await withRetries(settle, settleAttempts, settleRetryMs);
+        note.decide(decisionOf(stored, result.content.kind === "turnFailed" && result.content.reason === "cancelled"));
         runningTurns.drop(key, note.noteID);
         return stored;
       });
@@ -270,11 +383,16 @@ export function registerTurnRoute(
         dependencies.log({ route: settlementRoute, status: 500, durationMs: Math.round(performance.now() - note.reservedAt), outcome });
         return;
       }
-      for (const event of turnEnding(settlement, result)) {
+      for (const event of turnEnding(settlement, result, turnTimings(answer.answered, note.reservedAt))) {
         send(event);
       }
-      if (settlement === "stored" && titleHold !== undefined) {
-        void titleConversation(pool, scope, { ...conversation, turnID: accepted.turnID }, call, exchange, dependencies.log);
+      if (settlement === "stored" && titled) {
+        void titleConversation(pool, scope, { ...conversation, turnID: accepted.turnID }, call, exchange, document.limits, dependencies.log);
+      }
+    };
+    const browserLeft = () => {
+      if (document.cancelOnDisconnect) {
+        void runningTurns.exclusive(key, async () => leaseAfterLeaving(runningTurns, key, note));
       }
     };
     return sseResponse(async (send) => {
@@ -283,6 +401,6 @@ export function registerTurnRoute(
       } finally {
         await drop();
       }
-    });
+    }, browserLeft);
   });
 }

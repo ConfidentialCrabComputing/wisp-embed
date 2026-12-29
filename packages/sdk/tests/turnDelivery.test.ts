@@ -105,7 +105,9 @@ describe("a Turn whose answer was lost", () => {
   it("answers what a read shows it stored: its answer, its failure with the partial text, or interrupted when nothing followed its opening", async () => {
     expect(await scripted([dropped, stored("Stored")]).conversation.sendMessage("Hi")).toEqual({ status: "completed", text: "Stored" });
     const failed = () => json(record([entry(1, "t1", { kind: "endUserMessage", text: "Hi", messageID: sentMessageID(0) }), entry(2, "t1", { kind: "turnFailed", reason: "modelFailed", partialText: "Half", messageID: sentMessageID(0) })]));
-    expect(await scripted([dropped, failed]).conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelFailed", partialText: "Half" });
+    expect(await scripted([dropped, failed]).conversation.sendMessage("Hi")).toStrictEqual({ status: "failed", reason: "modelFailed", partialText: "Half" });
+    const detailed = () => json(record([entry(1, "t1", { kind: "endUserMessage", text: "Hi", messageID: sentMessageID(0) }), entry(2, "t1", { kind: "turnFailed", reason: "modelFailed", detail: "outputTokenLimit", messageID: sentMessageID(0) })]));
+    expect(await scripted([dropped, detailed]).conversation.sendMessage("Hi")).toStrictEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
     const opened = () => json(record([entry(1, "t1", { kind: "endUserMessage", text: "Hi", messageID: sentMessageID(0) })]));
     expect(await scripted([dropped, opened]).conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "interrupted" });
   });
@@ -182,9 +184,11 @@ describe("a Turn whose answer was lost", () => {
 });
 
 describe("a Turn's other answers", () => {
-  it("keeps the text streamed before a live failure as partial text", async () => {
+  it("keeps the text streamed before a live failure as partial text, with the failure's detail", async () => {
     const { conversation } = scripted([() => sse([started("t1"), { kind: "text.delta", text: "Par" }, { kind: "turn.failed", failure: { reason: "modelFailed" } }])]);
     expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelFailed", partialText: "Par" });
+    const stalled = scripted([() => sse([started("t1"), { kind: "text.delta", text: "Par" }, { kind: "turn.failed", failure: { reason: "modelFailed", detail: "stalled" } }])]);
+    expect(await stalled.conversation.sendMessage("Hi")).toStrictEqual({ status: "failed", reason: "modelFailed", detail: "stalled", partialText: "Par" });
   });
 
   it.each([

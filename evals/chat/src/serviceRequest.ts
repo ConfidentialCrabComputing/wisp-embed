@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { readImageHeader } from "@usewisp/embed-protocol/imageHeader";
-import { boundedToolOutcome, jsonObjectSchema, toolOutcomeSchema } from "@usewisp/embed-protocol/toolResult";
+import { boundedToolOutcome, jsonObjectSchema, resultBytesPerCall, toolOutcomeSchema } from "@usewisp/embed-protocol/toolResult";
 import { storedDocumentSchema } from "@wisp-embed/service/assistantDocument";
 import type { AssistantDocument } from "@wisp-embed/service/assistantDocument";
 import type { ContextBudget } from "@wisp-embed/service/contextWindow";
@@ -104,7 +104,7 @@ export function storeToolCalls(store: ServiceStore, text: string, calls: ToolCal
 
 export function storeResults(store: ServiceStore, results: ResultText[], createdAt: string): void {
   store.turnID = randomUUID();
-  const outcomes = results.map((result) => ({ callID: result.callID, outcome: boundedToolOutcome(toolOutcomeSchema.parse(JSON.parse(result.content))) }));
+  const outcomes = results.map((result) => ({ callID: result.callID, outcome: boundedToolOutcome(toolOutcomeSchema.parse(JSON.parse(result.content)), resultBytesPerCall(results.length)) }));
   append(store, createdAt, { kind: "toolResults", results: outcomes });
 }
 

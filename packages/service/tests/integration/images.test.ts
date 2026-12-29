@@ -145,8 +145,8 @@ describe("an image in a message", () => {
   it("limits a Turn's body by the Assistant's image limits", async () => {
     const { assistantID, conversation } = await assistantWith({ imagesPerMessage: 0 });
     const token = (await mintSessionToken({ serviceURL: stack.service.url, apiKey: stack.key, assistantID, endUserID })).token;
-    expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "x".repeat(800_000), await stack.token())).status).toBe(400);
-    expect((await postTurn(stack.service.url, turnPath(assistantID, conversation.conversationID), "x".repeat(800_000), token)).status).toBe(413);
+    expect((await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), "x".repeat(3_000_000), await stack.token())).status).toBe(400);
+    expect((await postTurn(stack.service.url, turnPath(assistantID, conversation.conversationID), "x".repeat(3_000_000), token)).status).toBe(413);
   });
 });
 
@@ -169,7 +169,7 @@ describe("images in the model request", () => {
     expect((await stack.client.capabilities()).images).toEqual({ readable: true, mediaTypes: ["image/jpeg", "image/png", "image/webp"], maxImageBytes: 2 * 1024 * 1024, maxImagesPerMessage: 5 });
     const replaced = await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ model: "fake-other" }) });
     expect(replaced.status).toBe(200);
-    expect(await stack.client.capabilities()).toEqual({ maxMessageBytes: 16_384, images: { readable: false, mediaTypes: ["image/jpeg", "image/png", "image/webp"], maxImageBytes: 2 * 1024 * 1024, maxImagesPerMessage: 0 }, documents: { mediaTypes: ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/plain"], maxDocumentBytes: 10 * 1024 * 1024, maxDocumentsPerMessage: 5 }, dictation: false });
+    expect(await stack.client.capabilities()).toEqual({ maxMessageBytes: 16_384, images: { readable: false, mediaTypes: ["image/jpeg", "image/png", "image/webp"], maxImageBytes: 2 * 1024 * 1024, maxImagesPerMessage: 0 }, documents: { mediaTypes: ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/plain"], maxDocumentBytes: 10 * 1024 * 1024, maxDocumentsPerMessage: 5 }, dictation: false, cancellation: true });
     stack.sdkRequests.length = 0;
     await expect(stack.conversation.sendMessage("Another", { images: [file(png, "image/png")] })).rejects.toMatchObject({ reason: "imagesNotReadable" });
     expect(stack.sdkRequests).toHaveLength(1);

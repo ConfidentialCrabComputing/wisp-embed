@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { legacyCallsPerRound, maxCallsPerRound } from "@usewisp/embed-protocol/turn";
 import { createCallDrafts } from "../src/toolCalls.js";
 import { TurnFailure } from "../src/turnFailure.js";
 
@@ -7,8 +8,8 @@ const defined = new Map([
   ["refund", { parameters: { type: "object", properties: { amount: { type: "number", minimum: 1 } }, required: ["amount"], additionalProperties: false }, timeoutSeconds: 120 }],
 ]);
 
-function finished(deltas: Parameters<ReturnType<typeof createCallDrafts>["add"]>[0][]) {
-  const drafts = createCallDrafts();
+function finished(deltas: Parameters<ReturnType<typeof createCallDrafts>["add"]>[0][], callsPerRound = maxCallsPerRound) {
+  const drafts = createCallDrafts(callsPerRound);
   for (const chunk of deltas) {
     drafts.add(chunk);
   }
@@ -75,12 +76,12 @@ describe("streamed tool calls", () => {
       { callID: "c2", name: "refund", timeoutSeconds: 120, arguments: {}, problem: "invalidArguments", violations: ["/ must have required property 'amount'"] },
       { callID: "c3", name: "refund", timeoutSeconds: 120, arguments: { amount: 3 } },
     ]);
-    const drafts = createCallDrafts();
+    const drafts = createCallDrafts(maxCallsPerRound);
     drafts.add(call(0, "broken", "{}"));
     expect(drafts.finish(new Map([["broken", { parameters: { type: "object", properties: { a: { $ref: "#/$defs/missing" } } }, timeoutSeconds: 5 }]]))).toEqual([{ callID: "c0", name: "broken", arguments: {}, problem: "invalidArguments", violations: [], timeoutSeconds: 5 }]);
   });
 
-  it("refuse the whole round for a missing, repeated or overlong id, a missing name, another type or more than 16 calls", () => {
+  it("refuse the whole round for a missing, repeated or overlong id, a missing name or another type, and apart for more calls than the round allows", () => {
     const invalid = "modelFailed:toolCallsInvalid";
     expect(failureOf(() => finished([[{ index: 0, function: { name: "refund", arguments: "{}" } }]]))).toBe(invalid);
     expect(failureOf(() => finished([[{ index: 0, id: "x", function: { arguments: "{}" } }]]))).toBe(invalid);
@@ -89,12 +90,18 @@ describe("streamed tool calls", () => {
     expect(failureOf(() => finished([[{ index: 0, id: "x", type: "custom", function: { name: "refund" } }]]))).toBe(invalid);
     expect(failureOf(() => finished([[{ index: 0, id: "x", type: "", function: { name: "refund" } }]]))).toBe(invalid);
     expect(failureOf(() => finished([[{ index: 0, id: "x", type: null, function: { name: "refund" } }]]))).toBeUndefined();
-    expect(failureOf(() => finished([[{ index: 16, id: "x", function: { name: "refund" } }]]))).toBe(invalid);
+    const calls = (count: number, first = 0) => Array.from({ length: count }, (_, index) => ({ index: index + first, id: `c${index}`, function: { name: "refund" } }));
+    expect(failureOf(() => finished([calls(64)]))).toBeUndefined();
+    expect(failureOf(() => finished([calls(65)]))).toBe("modelFailed:tooManyToolCalls");
+    expect(failureOf(() => finished([calls(65, 1)]))).toBe("modelFailed:tooManyToolCalls");
+    expect(failureOf(() => finished([calls(16)], legacyCallsPerRound))).toBeUndefined();
+    expect(failureOf(() => finished([calls(17)], legacyCallsPerRound))).toBe("modelFailed:tooManyToolCalls");
+    expect(finished([[{ index: 3, id: "b", function: { name: "refund", arguments: '{"amount":2}' } }, { index: 1, id: "a", function: { name: "refund", arguments: '{"amount":1}' } }]]).map((call) => call.callID)).toEqual(["a", "b"]);
     expect(failureOf(() => finished([[{ index: 15, id: "x".repeat(256), function: { name: "refund" } }]]))).toBeUndefined();
   });
 
   it("count the UTF-8 bytes of the ids, names and arguments they add", () => {
-    const drafts = createCallDrafts();
+    const drafts = createCallDrafts(maxCallsPerRound);
     expect(drafts.add([{ index: 0, id: "x", function: { name: "refund", arguments: "é" } }])).toBe(9);
     expect(drafts.add([])).toBe(0);
     expect(drafts.count()).toBe(1);

@@ -45,7 +45,7 @@ function stackProxy(env: NodeJS.ProcessEnv): StackProxy {
     throw new Error("Set CLERK_ORGANIZATION_ID to a Clerk organization ID: org_ followed by letters and digits");
   }
   const parsed = new URL(url);
-  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+  if (parsed.username || parsed.password || url.includes("?") || url.includes("#")) {
     throw new Error("Set PROXY_URL to a URL without a user name, password, query or fragment");
   }
   if (parsed.protocol === "http:" && parsed.hostname === "127.0.0.1") {

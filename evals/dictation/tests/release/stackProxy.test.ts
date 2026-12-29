@@ -39,9 +39,11 @@ describe("the full-stack CLI", () => {
     const disguised = context({ PROXY_URL: "http://127.0.0.1:4100@proxy.test", PROXY_SERVICE_CREDENTIAL: "credential", CLERK_ORGANIZATION_ID: "" }, opened);
     expect(await main(["smoke"], disguised)).toBe(2);
     expect(disguised.printed[0]).toContain("Set PROXY_URL to a URL without a user name, password, query or fragment");
-    const queried = context({ PROXY_URL: "http://127.0.0.1?debug=1", PROXY_SERVICE_CREDENTIAL: "credential" }, opened);
-    expect(await main(["smoke"], queried)).toBe(2);
-    expect(queried.printed[0]).toContain("query or fragment");
+    for (const proxyURL of ["http://127.0.0.1?debug=1", "http://127.0.0.1?", "http://127.0.0.1#"]) {
+      const queried = context({ PROXY_URL: proxyURL, PROXY_SERVICE_CREDENTIAL: "credential" }, opened);
+      expect(await main(["smoke"], queried)).toBe(2);
+      expect(queried.printed[0]).toContain("query or fragment");
+    }
     expect(opened).toEqual([]);
   });
 

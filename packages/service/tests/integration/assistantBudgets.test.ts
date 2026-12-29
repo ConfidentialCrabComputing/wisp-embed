@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import type { AssistantClient } from "@usewisp/embed-sdk/client";
 import pg from "pg";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usageWindows } from "../../src/usageLedger.js";
 import { isTitleRequest } from "../helpers/fakeProxy.js";
 import {
@@ -497,7 +497,7 @@ describe("an Assistant's daily and monthly tokens", () => {
     ).toMatchObject({ status: "completed" });
   });
 
-  it("count the tokens of the database's UTC day and month, from their first instant to before their end, and every live hold", async () => {
+  it("count the tokens of the database's UTC day and month, from their first instant to before their end, and every live hold, read with the holds in one statement", async () => {
     const { assistantID } = await assistantWith({ tokensPerDay: 1_000_000 });
     const bounds = await databaseBounds();
     const scope = {
@@ -521,7 +521,11 @@ describe("an Assistant's daily and monthly tokens", () => {
     }
     await insertHold(assistantID, 10_000_000, 60);
     const within = (start: Date, end: Date) => placed.filter(([, at]) => at >= start && at < end).reduce((sum, [tokens]) => sum + tokens, 10_000_000);
+    const query = vi.spyOn(database, "query");
     const windows = await usageWindows(database, scope, true);
+    expect(query).toHaveBeenCalledTimes(1);
+    query.mockRestore();
+    expect(windows.assistantHolds).toEqual([{ turnID: expect.any(String), tokens: 10_000_000, expiresAt: expect.stringMatching(/Z$/) }]);
     expect([windows.assistantDayUsed, windows.assistantMonthUsed, windows.dayEnd, windows.monthEnd]).toEqual([
       within(bounds.dayStart, bounds.dayEnd),
       within(bounds.monthStart, bounds.monthEnd),

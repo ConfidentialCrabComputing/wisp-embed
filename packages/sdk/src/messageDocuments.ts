@@ -227,7 +227,8 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
  * description once the service read it. While the service answers that its
  * readers are busy (this End User's places taken from another tab, or too
  * many documents waiting in the service), the SDK sends it again after
- * busyDelay, for at most two minutes from the first attempt. When the
+ * busyDelay, for at most two minutes from the first attempt, even when the
+ * wait ends late, as in a tab that slept. When the
  * Assistant's reads are all taken, it sends it again at most three times
  * within those two minutes. An abort stops the wait.
  */
@@ -258,6 +259,9 @@ export async function uploadDocument(target: DocumentTarget, file: Blob, name: s
         throw failure;
       }
       await pause(delay, signal);
+      if (Date.now() >= giveUpAt) {
+        throw failure;
+      }
     }
   });
 }

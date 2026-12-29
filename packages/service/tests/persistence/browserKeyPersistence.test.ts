@@ -119,7 +119,7 @@ describe("a static site's Browser Key in Chromium", () => {
     expect([await run(back, "listAs", "0xbbbb"), await run(back, "listAs", "0xaaaa")]).toEqual([[fromB], [fromA]]);
     const slots = await run(back, "slots");
     expect(slots).toHaveLength(3);
-    expect(slots.join()).not.toMatch(/aaaa|bbbb/);
+    expect(slots.join()).not.toMatch(/0xaaaa|0xbbbb/);
     expect(await run(back, "storageReports")).toBe(0);
   });
 

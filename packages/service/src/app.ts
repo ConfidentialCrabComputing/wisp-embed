@@ -82,7 +82,7 @@ export function createApp(dependencies: AppDependencies): Hono<Environment> {
   registerTurnRoute(app, http, { ...dependencies, runningTurns });
   registerTurnCancelRoute(app, http, { ...dependencies, runningTurns });
   registerCapabilitiesRoute(app, http, dependencies);
-  registerDocumentRoutes(app, http, { ...dependencies, readDocument: dependencies.readDocument ?? isolatedDocumentReader(), readingQueue: createReadingQueue(dependencies.readingConcurrency) });
+  registerDocumentRoutes(app, http, { ...dependencies, readDocument: dependencies.readDocument ?? isolatedDocumentReader(), readingQueue: createReadingQueue(dependencies.readingConcurrency), runningTurns });
   registerUsageRoutes(app, http, { ...dependencies, runningTurns });
   registerUsageGroupRoutes(app, http, dependencies);
   registerOrganizationRoute(app, http, dependencies);

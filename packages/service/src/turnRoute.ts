@@ -200,7 +200,9 @@ type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance
  * with such an id closes its round as cancelled, so its results are kept.
  * Otherwise the Turn is
  * noted running before anything is stored, then accepted; any refusal or
- * failure of the acceptance drops that note, and only that one.
+ * failure of the acceptance drops that note, and only that one. A Turn that
+ * stores its opening ends what a Stop knew of an earlier undone Turn with
+ * the same message id.
  */
 async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScope, conversationID: string, sent: TurnInput, settings: (note: RunningNote) => TurnSettings): Promise<Admitted> {
   const key = runningKey(scope, conversationID);
@@ -219,9 +221,16 @@ async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScop
       }
       return { state: "busy" };
     }
-    const note = runningTurns.reserve(key, scope, { messageID: input.messageID, creates });
+    let documents = 0;
+    if (input.kind === "message") {
+      documents = input.documentIDs.length;
+    }
+    const note = runningTurns.reserve(key, scope, { messageID: input.messageID, creates, documents });
     try {
       const acceptance = await acceptTurn(pool, scope, conversationID, input, settings(note));
+      if (acceptance.state === "accepted" || acceptance.state === "cancelled") {
+        runningTurns.forgetUndone(key, input.messageID);
+      }
       if (acceptance.state === "accepted") {
         return { ...acceptance, note };
       }

@@ -16,12 +16,12 @@ const cancelRoute = "/v1/assistants/:assistantID/conversations/:conversationID/t
 const cancelBodyBytes = 1024;
 
 /*
- * Answers what became of the Turn a message id opened, from the stored
- * entries: cancelled or finished once its outcome is stored, not running
+ * Answers what became of the latest Turn a message id opened, from the
+ * stored entries: cancelled or finished once its outcome is stored, not running
  * while it has no opening or no outcome.
  */
 function storedState(entries: StoredEntry[], messageID: string): TurnCancelResponse["state"] {
-  const opening = entries.find((entry) => entry.messageID === messageID && (entry.content.kind === "endUserMessage" || entry.content.kind === "toolResults"));
+  const opening = entries.findLast((entry) => entry.messageID === messageID && (entry.content.kind === "endUserMessage" || entry.content.kind === "toolResults"));
   const outcome = entries.find((entry) => entry.turnID === opening?.turnID && entry.content.kind !== "endUserMessage" && entry.content.kind !== "toolResults");
   if (!outcome) {
     return "notRunning";
@@ -61,10 +61,10 @@ export function registerTurnCancelRoute(app: Hono<Environment>, http: Http, depe
         note.cancel.abort();
         return { decided: note.decided };
       }
-      const state = storedState(await entriesOf(pool, scope, conversationID), request.messageID);
-      if (state === "notRunning" && runningTurns.wasUndone(key, request.messageID)) {
+      if (runningTurns.wasUndone(key, request.messageID)) {
         return { state: "finished" };
       }
+      const state = storedState(await entriesOf(pool, scope, conversationID), request.messageID);
       if (state === "notRunning") {
         runningTurns.forbid(key, request.messageID);
       }

@@ -16,10 +16,10 @@ describe("the running Turns of an instance", () => {
     const running = createRunningTurns();
     const key = runningKey(scope("u"), "c");
     expect([key, runningKey(scope("v"), "c") === key]).toEqual([`o/a/${Buffer.from("u").toString("hex")}/c`, false]);
-    const note = running.reserve(key, scope("u"), { messageID: "m", creates: true });
+    const note = running.reserve(key, scope("u"), { messageID: "m", creates: true, documents: 0 });
     running.drop(key, "another note");
     expect(running.note(key)).toBe(note);
-    const replacement = running.reserve(key, scope("u"), { messageID: "m", creates: false });
+    const replacement = running.reserve(key, scope("u"), { messageID: "m", creates: false, documents: 0 });
     running.drop(key, note.noteID);
     expect(running.note(key)).toBe(replacement);
     running.drop(key, replacement.noteID);
@@ -28,20 +28,30 @@ describe("the running Turns of an instance", () => {
 
   it("counts only the same End User's Turns noted before this one", () => {
     const running = createRunningTurns();
-    const first = running.reserve(runningKey(scope("u"), "c1"), scope("u"), { messageID: "m1", creates: false });
-    running.reserve(runningKey(scope("v"), "c1"), scope("v"), { messageID: "m2", creates: false });
-    const second = running.reserve(runningKey(scope("u"), "c2"), scope("u"), { messageID: "m3", creates: false });
+    const first = running.reserve(runningKey(scope("u"), "c1"), scope("u"), { messageID: "m1", creates: false, documents: 0 });
+    running.reserve(runningKey(scope("v"), "c1"), scope("v"), { messageID: "m2", creates: false, documents: 0 });
+    const second = running.reserve(runningKey(scope("u"), "c2"), scope("u"), { messageID: "m3", creates: false, documents: 0 });
     expect([running.runningBefore(first).endUser, running.runningBefore(second).endUser]).toEqual([0, 1]);
     running.drop(runningKey(scope("u"), "c1"), first.noteID);
     expect(running.runningBefore(second).endUser).toBe(0);
   });
 
+  it("counts the documents of an End User's running messages, until each is dropped", () => {
+    const running = createRunningTurns();
+    const first = running.reserve(runningKey(scope("u"), "c1"), scope("u"), { messageID: "m1", creates: false, documents: 3 });
+    running.reserve(runningKey(scope("u"), "c2"), scope("u"), { messageID: "m2", creates: false, documents: 2 });
+    running.reserve(runningKey(scope("v"), "c1"), scope("v"), { messageID: "m3", creates: false, documents: 4 });
+    expect([running.documentsRunning(scope("u")), running.documentsRunning(scope("v"))]).toEqual([5, 4]);
+    running.drop(runningKey(scope("u"), "c1"), first.noteID);
+    expect(running.documentsRunning(scope("u"))).toBe(2);
+  });
+
   it("counts on an Assistant only the Turns of every End User that were admitted, not the ones that wait for admission", () => {
     const running = createRunningTurns();
-    const first = running.reserve(runningKey(scope("u"), "c1"), scope("u"), { messageID: "m1", creates: false });
+    const first = running.reserve(runningKey(scope("u"), "c1"), scope("u"), { messageID: "m1", creates: false, documents: 0 });
     const other = { ...scope("v"), assistantID: "another" };
-    running.reserve(runningKey(other, "c1"), other, { messageID: "m2", creates: false }).admittedTurnID = "other-turn";
-    const second = running.reserve(runningKey(scope("v"), "c1"), scope("v"), { messageID: "m3", creates: false });
+    running.reserve(runningKey(other, "c1"), other, { messageID: "m2", creates: false, documents: 0 }).admittedTurnID = "other-turn";
+    const second = running.reserve(runningKey(scope("v"), "c1"), scope("v"), { messageID: "m3", creates: false, documents: 0 });
     expect([running.runningBefore(first), running.runningBefore(second), running.runningOn(scope("u").organizationID, scope("u").assistantID)]).toEqual([{ endUser: 0, assistantTurnIDs: [] }, { endUser: 0, assistantTurnIDs: [] }, 0]);
     first.admittedTurnID = "first-turn";
     second.admittedTurnID = "second-turn";

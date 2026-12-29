@@ -23,6 +23,7 @@ import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import type { DocumentReadLogSink } from "./log.js";
 import type { Keyring } from "./rootKey.js";
+import type { RunningTurns } from "./runningTurns.js";
 
 const documentRoute =
   "/v1/assistants/:assistantID/conversations/:conversationID/documents/:documentID";
@@ -33,6 +34,7 @@ export interface DocumentDependencies {
   keyring: Keyring;
   readDocument: DocumentReader;
   readingQueue: ReadingQueue;
+  runningTurns: RunningTurns;
   log: DocumentReadLogSink;
 }
 
@@ -173,7 +175,7 @@ export function registerDocumentRoutes(
         conversationID,
         documentID,
       };
-      const reservation = await reserveDocument(pool, documentContext);
+      const reservation = await reserveDocument(pool, documentContext, dependencies.runningTurns.documentsRunning(documentContext));
       if (reservation.kind === "existing") {
         return http.reply(context, 200, reservation.record.description);
       }

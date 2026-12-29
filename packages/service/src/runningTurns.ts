@@ -11,6 +11,7 @@ export interface RunningNote {
   reservedAt: number;
   order: number;
   endUser: string;
+  documents: number;
   opened: boolean;
   assistant: string;
   admittedTurnID: string | undefined;
@@ -36,14 +37,16 @@ export interface RunningTurns {
   shared: <T>(key: string, work: () => Promise<T>) => Promise<T>;
   exclusive: <T>(key: string, work: () => Promise<T>) => Promise<T>;
   note: (key: string) => RunningNote | undefined;
-  reserve: (key: string, scope: ConversationScope, turn: { messageID: string; creates: boolean }) => RunningNote;
+  reserve: (key: string, scope: ConversationScope, turn: { messageID: string; creates: boolean; documents: number }) => RunningNote;
   drop: (key: string, noteID: string) => void;
   runningBefore: (note: RunningNote) => LiveTurns;
   runningOn: (organizationID: string, assistantID: string) => number;
+  documentsRunning: (scope: ConversationScope) => number;
   forbid: (key: string, messageID: string) => void;
   forbidden: (key: string, messageID: string) => boolean;
   undone: (key: string, messageID: string) => void;
   wasUndone: (key: string, messageID: string) => boolean;
+  forgetUndone: (key: string, messageID: string) => void;
 }
 
 const heldMs = 15 * 60 * 1000;
@@ -84,8 +87,11 @@ function endUserKey(scope: ConversationScope): string {
  * its Turn arrived stays forbidden on its key for 15 minutes, the life of a
  * Session Token, in this process only; a message id whose Turn was taken
  * back after a billing refusal stays known as undone for as long, so a
- * later Stop finds it ended. Each End User keeps at most 100 ids of each
- * kind, the oldest going first, so one End User cannot push out another's.
+ * later Stop finds it ended, until a later Turn with that id is stored.
+ * Each End User keeps at most 100 ids of each kind, the oldest going first,
+ * so one End User cannot push out another's. The documents a running
+ * message carries count against the End User's unsent documents until that
+ * Turn ends, as billing may still give them back.
  */
 export function createRunningTurns(): RunningTurns {
   const notes = new Map<string, RunningNote>();
@@ -186,7 +192,7 @@ export function createRunningTurns(): RunningTurns {
       const decided = new Promise<TurnDecision>((resolve) => {
         decide = resolve;
       });
-      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), assistant: assistantKey(scope.organizationID, scope.assistantID), admittedTurnID: undefined, cancel: new AbortController(), decided, decide, opened: false };
+      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), documents: turn.documents, assistant: assistantKey(scope.organizationID, scope.assistantID), admittedTurnID: undefined, cancel: new AbortController(), decided, decide, opened: false };
       notes.set(key, note);
       return note;
     },
@@ -201,10 +207,17 @@ export function createRunningTurns(): RunningTurns {
     forbidden: (key, messageID) => isHeld(forbiddenByEndUser, key, messageID),
     undone: (key, messageID) => hold(undoneByEndUser, key, messageID),
     wasUndone: (key, messageID) => isHeld(undoneByEndUser, key, messageID),
+    forgetUndone: (key, messageID) => {
+      undoneByEndUser.get(endUserOfKey(key))?.messageIDs.delete(`${key}/${messageID}`);
+    },
     runningBefore: (note) => {
       const others = [...notes.values()].filter((other) => other.assistant === note.assistant && other !== note);
       const assistantTurnIDs = others.map((other) => other.admittedTurnID).filter((turnID) => turnID !== undefined);
       return { endUser: others.filter((other) => other.endUser === note.endUser && other.order < note.order).length, assistantTurnIDs };
+    },
+    documentsRunning: (scope) => {
+      const endUser = endUserKey(scope);
+      return [...notes.values()].filter((note) => note.endUser === endUser).reduce((total, note) => total + note.documents, 0);
     },
     runningOn: (organizationID, assistantID) => {
       const assistant = assistantKey(organizationID, assistantID);

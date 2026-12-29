@@ -123,13 +123,15 @@ export type Reservation =
  * waits for its lock is created again. A known ID answers what it holds, or that it is
  * still being read. An End User has at most 20 unsent documents for this
  * Assistant, counted with the reservation, so neither parallel uploads nor
- * many Conversations get past the limit.
+ * many Conversations get past the limit; runningDocuments counts the
+ * documents of the End User's running messages, which billing may still
+ * give back.
  */
 export async function lockEndUserDocuments(db: Queryable, scope: ConversationScope): Promise<void> {
   await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`conversation_documents:${endUserKey(scope)}`]);
 }
 
-export async function reserveDocument(pool: pg.Pool, context: DocumentContext): Promise<Reservation> {
+export async function reserveDocument(pool: pg.Pool, context: DocumentContext, runningDocuments: number): Promise<Reservation> {
   return inTransaction(pool, async (client): Promise<Reservation> => {
     await lockEndUserDocuments(client, context);
     const existing = await client.query<{ content: Buffer | null }>(
@@ -147,7 +149,7 @@ export async function reserveDocument(pool: pg.Pool, context: DocumentContext): 
       `SELECT count(*) FILTER (WHERE d.state <> 'sent')::int AS unsent ${endUserDocuments}`,
       scopeParameters(context),
     );
-    if ((counted.rows[0]?.unsent ?? 0) >= maxUnsentDocuments) {
+    if ((counted.rows[0]?.unsent ?? 0) + runningDocuments >= maxUnsentDocuments) {
       return { kind: "tooManyUnsentDocuments" };
     }
     let opened = await insertConversation(client, context, context.conversationID);

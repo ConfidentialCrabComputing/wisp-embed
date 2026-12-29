@@ -37,8 +37,9 @@ function storedState(entries: StoredEntry[], messageID: string): TurnCancelRespo
  * the Conversation's running lock. A running Turn with that message id is
  * aborted, and the answer waits for its settlement, which decides between
  * the cancellation and the outcome it already had. Otherwise the answer is
- * read from the stored entries, and a message id with no outcome is
- * forbidden, so the Turn it opens if it arrives later is refused cancelled.
+ * read from the stored entries: a message id whose Turn a billing refusal
+ * took back is finished, and another one with no outcome is forbidden, so
+ * the Turn it opens if it arrives later is refused cancelled.
  * A cancellation never touches a Turn with another message id.
  */
 export function registerTurnCancelRoute(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; runningTurns: RunningTurns }): void {
@@ -61,6 +62,9 @@ export function registerTurnCancelRoute(app: Hono<Environment>, http: Http, depe
         return { decided: note.decided };
       }
       const state = storedState(await entriesOf(pool, scope, conversationID), request.messageID);
+      if (state === "notRunning" && runningTurns.wasUndone(key, request.messageID)) {
+        return { state: "finished" };
+      }
       if (state === "notRunning") {
         runningTurns.forbid(key, request.messageID);
       }

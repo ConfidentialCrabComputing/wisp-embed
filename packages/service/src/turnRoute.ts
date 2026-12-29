@@ -377,19 +377,25 @@ export function registerTurnRoute(
       };
       const { billingRefusal } = answer.result;
       if (billingRefusal) {
-        const retryAt = await runningTurns.exclusive(key, async () => {
-          const retryAfterUndo = await withRetries(() => undoTurn(pool, scope, conversation, accepted.opening, billingRefusal.resetsAt), settleAttempts, settleRetryMs);
-          if (retryAfterUndo) {
+        const undone = await runningTurns.exclusive(key, async () => {
+          const result = await withRetries(() => undoTurn(pool, scope, conversation, accepted.opening, billingRefusal.resetsAt), settleAttempts, settleRetryMs);
+          if (result) {
             note.decide("finished");
+            runningTurns.undone(key, note.messageID);
           }
           runningTurns.drop(key, note.noteID);
-          return retryAfterUndo;
+          return result;
         });
-        if (!retryAt) {
+        if (!undone) {
           await settlementLost();
           return;
         }
-        send({ kind: "turn.limit", scope: "organizationMonth", retryAt });
+        if (undone.kind === "deleted") {
+          start();
+          send({ kind: "turn.failed", failure: { reason: "conversationDeleted" } });
+          return;
+        }
+        send({ kind: "turn.limit", scope: "organizationMonth", retryAt: undone.retryAt });
         return;
       }
       start();

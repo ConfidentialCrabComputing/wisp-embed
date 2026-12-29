@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { conversationPath } from "@usewisp/embed-protocol/conversation";
-import { turnPath } from "@usewisp/embed-protocol/turn";
+import { turnCancelPath, turnPath } from "@usewisp/embed-protocol/turn";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { acceptTurn } from "../../src/turnStore.js";
@@ -149,6 +149,39 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
     expect((await ledger()).holds).toEqual([]);
   });
 
+  it("answers a Stop of the refused message as finished, as after any ended Turn, and lets that message id run again", async () => {
+    expect(await stack.conversation.sendMessage("First")).toMatchObject({ status: "completed" });
+    const { conversationID } = stack.conversation;
+    const path = turnPath(stack.assistant.assistantID, conversationID);
+    const messageID = randomUUID();
+    const release = refuseOnRelease();
+    const sending = postTurn(stack.service.url, path, JSON.stringify({ messageID, message: { text: "Refused" } }), await stack.token());
+    await waitFor(async () => (await stack.conversation.read()).runningMessageID !== null);
+    release();
+    expect(rawFrames(await (await sending).text()).map((frame) => frame.event.kind)).toEqual(["turn.limit"]);
+    const stop = await call(stack.service.url, "POST", turnCancelPath(stack.assistant.assistantID, conversationID), { key: await stack.token(), body: { messageID } });
+    expect(stop).toMatchObject({ status: 200, body: { state: "finished" } });
+    answer();
+    const again = rawFrames(await (await postTurn(stack.service.url, path, JSON.stringify({ messageID, message: { text: "Refused" } }), await stack.token())).text());
+    expect(again.map((frame) => frame.event.kind).at(-1)).toBe("turn.completed");
+  });
+
+  it("ends as conversationDeleted, not as a limit, when the Conversation is deleted while the refused Turn runs", async () => {
+    expect(await stack.conversation.sendMessage("First")).toMatchObject({ status: "completed" });
+    const release = refuseOnRelease();
+    const path = turnPath(stack.assistant.assistantID, stack.conversation.conversationID);
+    const sending = postTurn(stack.service.url, path, JSON.stringify({ message: { text: "Refused" } }), await stack.token());
+    await waitFor(async () => (await stack.conversation.read()).runningMessageID !== null);
+    const erased = await call<{ deletedCount: number }>(stack.service.url, "POST", `/v1/assistants/${stack.assistant.assistantID}/end-user-conversations/delete`, { key: stack.key, body: { endUserID } });
+    expect(erased.body).toEqual({ deletedCount: 1 });
+    release();
+    expect(rawFrames(await (await sending).text()).map((frame) => frame.event)).toEqual([
+      { seq: 1, kind: "turn.started", turnID: expect.any(String) },
+      { seq: 2, kind: "turn.failed", failure: { reason: "conversationDeleted" } },
+    ]);
+    expect((await ledger()).holds).toEqual([]);
+  });
+
   it("hides only the running message when its message id was used before", async () => {
     expect(await stack.conversation.sendMessage("First")).toMatchObject({ status: "completed" });
     const [first] = (await stack.conversation.read()).entries;
@@ -202,12 +235,12 @@ describe("undoing an admitted Turn", () => {
     const documentID = randomUUID();
     await database.query("INSERT INTO conversation_documents (conversation_key, document_id, organization_id, state) VALUES ($1, $2, $3, 'processing')", [accepted.conversationKey, documentID, scope.organizationID]);
     const conversation = { conversationID, conversationKey: accepted.conversationKey };
-    expect(await undoTurn(database, scope, conversation, accepted.opening, resetsAt)).toBe(resetsAt);
+    expect(await undoTurn(database, scope, conversation, accepted.opening, resetsAt)).toEqual({ kind: "limit", retryAt: resetsAt });
     const after = await stored(conversationID);
     expect(after).toMatchObject({ conversation: [{ last_message_at: null, opened_by_upload: true }], entries: [], updates: [], documents: [{ document_id: documentID, state: "processing" }] });
     const earliest = await nextMonth();
-    const retryAt = await undoTurn(database, scope, conversation, accepted.opening, "2026-01-01T00:00:00.000Z");
-    expect([earliest, await nextMonth()]).toContain(retryAt);
+    const again = await undoTurn(database, scope, conversation, accepted.opening, "2026-01-01T00:00:00.000Z");
+    expect([earliest, await nextMonth()].map((retryAt) => ({ kind: "limit", retryAt }))).toContainEqual(again);
     expect(await stored(conversationID)).toEqual(after);
   });
 });

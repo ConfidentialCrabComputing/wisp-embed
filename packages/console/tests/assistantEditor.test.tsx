@@ -54,6 +54,17 @@ describe("the Assistant editor", () => {
     expect(result.getByRole("button", { name: "Copy b2" }).textContent).toBe("Copy");
   });
 
+  it("keeps a draft's model that the catalogue no longer lists visible and selected, marked as not in the catalogue", () => {
+    const result = editor({ draft: emptyDraft("gone-model") });
+    const select = result.getByLabelText("Model") as HTMLSelectElement;
+    expect(select.value).toBe("gone-model");
+    expect(select.selectedOptions[0]?.textContent).toBe("gone-model (not in the catalogue)");
+    result.rerender(<RefreshProvider><AssistantEditor assistant={undefined} draft={emptyDraft("fake-model")} models={models} errors={{}} saving={false} saveBlocked={false} onChange={() => undefined} onSave={() => undefined} /></RefreshProvider>);
+    expect(result.queryByText("gone-model (not in the catalogue)")).toBeNull();
+    result.rerender(<RefreshProvider><AssistantEditor assistant={undefined} draft={emptyDraft("fake-model")} models={[]} errors={{}} saving={false} saveBlocked={false} onChange={() => undefined} onSave={() => undefined} /></RefreshProvider>);
+    expect((result.getByLabelText("Model") as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("fake-model");
+  });
+
   it("warns under a token cap at or below the selected model's output budget, and not for a larger, invalid or unknown one", () => {
     const warning = "Each Turn of this model holds more than its 4,096 output tokens. With this cap, the Assistant refuses every Turn.";
     const draft = { ...emptyDraft("fake-model"), tokensPerDay: "4096", tokensPerMonth: "1000000" };

@@ -97,6 +97,13 @@ function pricedProvider(value: unknown): CatalogueProvider | undefined {
   return { providerID: id, rates: { inputPerMillion: inputCostPerMillion, cachedInputPerMillion: cachedInputCostPerMillion ?? null, outputPerMillion: outputCostPerMillion } };
 }
 
+function outputTokensFor(policy: CataloguePolicy, modelID: string): number {
+  if (Object.hasOwn(policy.outputTokensByModel, modelID)) {
+    return policy.outputTokensByModel[modelID] ?? policy.outputTokens;
+  }
+  return policy.outputTokens;
+}
+
 function usableModel(value: unknown, policy: CataloguePolicy): Omit<CatalogueModel, "default"> | undefined {
   const parsed = proxyModelSchema.safeParse(value);
   if (!parsed.success) {
@@ -104,7 +111,7 @@ function usableModel(value: unknown, policy: CataloguePolicy): Omit<CatalogueMod
   }
   const model = parsed.data;
   const contextTokens = model.context_length;
-  const outputTokens = policy.outputTokensByModel[model.id] ?? policy.outputTokens;
+  const outputTokens = outputTokensFor(policy, model.id);
   const providers = model.providers.map(pricedProvider).filter((provider) => provider !== undefined);
   if (contextTokens === undefined || contextTokens <= outputTokens || providers.length === 0) {
     return undefined;
@@ -168,7 +175,7 @@ export function createCatalogue(policy: CataloguePolicy, initial: CatalogueModel
       return defaultModel()?.modelID ?? policy.defaultModelID;
     },
     find: (modelID) => byID.get(modelID),
-    unlisted: (modelID) => ({ modelID, label: modelDisplayName(modelID), default: false, images: false, contextTokens: Number.MAX_SAFE_INTEGER, outputTokens: policy.outputTokens, providers: [] }),
+    unlisted: (modelID) => ({ modelID, label: modelDisplayName(modelID), default: false, images: false, contextTokens: Number.MAX_SAFE_INTEGER, outputTokens: outputTokensFor(policy, modelID), providers: [] }),
     replace: (next) => {
       const changed = !sameModelIDs(models, next);
       models = next;

@@ -92,6 +92,8 @@ describe("the model catalogue", () => {
     const catalogue = createCatalogue(policy);
     expect([catalogue.models, catalogue.defaultModel, catalogue.defaultModelID, catalogue.find("fake-model")]).toEqual([[], undefined, "fake-model", undefined]);
     expect(catalogue.unlisted("qwen4-35b-a3b")).toMatchObject({ modelID: "qwen4-35b-a3b", label: "QWEN4 35B A3B", images: false, outputTokens: 4096, providers: [] });
+    expect(createCatalogue({ ...policy, outputTokensByModel: { "kimi-k3-1-pro": 16_384 } }).unlisted("kimi-k3-1-pro").outputTokens).toBe(16_384);
+    expect([catalogue.unlisted("constructor").outputTokens, catalogue.unlisted("toString").outputTokens]).toEqual([4096, 4096]);
     const models = catalogueModelsFrom(fixtureProxyModels(), policy);
     expect(catalogue.replace(models)).toBe(true);
     expect(catalogue.find("fake-model")?.label).toBe("Fake Model");

@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -115,6 +116,40 @@ describe("reading the screens again", () => {
     answerFirst(json(200, { models: [] }));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.getByText(warning)).toBeTruthy();
+  });
+
+  it("still opens New Assistant when a refresh reads the models while New Assistant waits for them", async () => {
+    const answers: ((response: Response) => void)[] = [];
+    let modelReads = 0;
+    const client = fakeClient((request) => {
+      if (request.path === "/v1/models") {
+        modelReads += 1;
+        if (modelReads === 1) {
+          return json(503, { error: "memberAuthUnavailable" });
+        }
+        return new Promise<Response>((resolve) => {
+          answers.push(resolve);
+        });
+      }
+      if (request.path === "/v1/assistants") {
+        return json(200, { assistants: [] });
+      }
+      return json(200, { revision: 1, files: [] });
+    });
+    render(
+      <RefreshProvider>
+        <OrganizationConsole createClient={() => client} route={{ view: "assistants" }} navigate={() => undefined} />
+      </RefreshProvider>,
+    );
+    await screen.findByText("No Assistants yet.");
+    fireEvent.click(screen.getByRole("button", { name: "New Assistant" }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    fireEvent.focus(window);
+    await waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(json(200, { models }));
+    answers[0]?.(json(200, { models }));
+    expect(await screen.findByRole("heading", { name: "New Assistant" })).toBeTruthy();
+    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("fake-model");
   });
 
   it("keeps an unsaved edit when the open Assistant changed elsewhere", async () => {

@@ -112,11 +112,13 @@ export function OrganizationWorkspace({
     modelLoads.current += 1;
     const request = modelLoads.current;
     const catalogue = await target.listModels();
-    if (current.current !== target || modelLoads.current !== request) {
+    if (current.current !== target) {
       return [];
     }
     if (catalogue.kind === "ok") {
-      setModels(catalogue.value);
+      if (modelLoads.current === request) {
+        setModels(catalogue.value);
+      }
       return catalogue.value;
     }
     if (reportFailure) {

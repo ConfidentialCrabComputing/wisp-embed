@@ -156,7 +156,10 @@ export function AssistantEditor({
                 {modelOptionLabel(model)}
               </option>
             ))}
-            {draft.model !== "" && !models.some((model) => model.modelID === draft.model) && (
+            {draft.model !== "" && models.length === 0 && (
+              <option value={draft.model}>{draft.model}</option>
+            )}
+            {draft.model !== "" && models.length > 0 && !models.some((model) => model.modelID === draft.model) && (
               <option value={draft.model}>
                 {draft.model} (not in the catalogue)
               </option>

@@ -61,6 +61,8 @@ describe("the Assistant editor", () => {
     expect(select.selectedOptions[0]?.textContent).toBe("gone-model (not in the catalogue)");
     result.rerender(<RefreshProvider><AssistantEditor assistant={undefined} draft={emptyDraft("fake-model")} models={models} errors={{}} saving={false} saveBlocked={false} onChange={() => undefined} onSave={() => undefined} /></RefreshProvider>);
     expect(result.queryByText("gone-model (not in the catalogue)")).toBeNull();
+    result.rerender(<RefreshProvider><AssistantEditor assistant={undefined} draft={emptyDraft("fake-model")} models={[]} errors={{}} saving={false} saveBlocked={false} onChange={() => undefined} onSave={() => undefined} /></RefreshProvider>);
+    expect((result.getByLabelText("Model") as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("fake-model");
   });
 
   it("warns under a token cap at or below the selected model's output budget, and not for a larger, invalid or unknown one", () => {

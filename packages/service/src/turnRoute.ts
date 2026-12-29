@@ -210,8 +210,8 @@ type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance
  * a refusal into its acceptance. Otherwise the Turn is
  * noted running before anything is stored, then accepted; any refusal or
  * failure of the acceptance drops that note, and only that one. A Turn that
- * stores its opening ends what a Stop knew of an earlier undone Turn with
- * the same message id.
+ * stores its opening, or whose acceptance failed and may have stored it,
+ * ends what a Stop knew of an earlier undone Turn with the same message id.
  */
 async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScope, conversationID: string, sent: TurnInput, linkRefusalNow: () => Promise<LinkRefusal | undefined>, settings: (note: RunningNote, linkRefusal: LinkRefusal | undefined) => TurnSettings): Promise<Admitted> {
   const key = runningKey(scope, conversationID);
@@ -250,6 +250,7 @@ async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScop
       runningTurns.drop(key, note.noteID);
       return acceptance;
     } catch (error) {
+      runningTurns.forgetUndone(key, input.messageID);
       runningTurns.drop(key, note.noteID);
       throw error;
     }

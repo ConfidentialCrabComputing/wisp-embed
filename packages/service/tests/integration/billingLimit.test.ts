@@ -171,6 +171,8 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
       release();
       expect(await sending).toMatchObject({ status: "limit" });
     } finally {
+      release();
+      await holder.query("ROLLBACK").catch(() => undefined);
       holder.release();
     }
   });
@@ -405,8 +407,9 @@ describe("undoing an admitted Turn", () => {
       await database.query("INSERT INTO conversation_documents (conversation_key, document_id, organization_id, state) VALUES ($1, $2, $3, 'processing')", [accepted.conversationKey, randomUUID(), scope.organizationID]);
     }
     const context = { ...scope, conversationID };
-    expect(await reserveDocument(database, { ...context, documentID: randomUUID() }, () => [ready])).toMatchObject({ kind: "reserved" });
-    expect(await reserveDocument(database, { ...context, documentID: randomUUID() }, () => [ready])).toEqual({ kind: "tooManyUnsentDocuments" });
+    const running = () => [{ conversationID, documentID: ready }, { conversationID: randomUUID(), documentID: randomUUID() }];
+    expect(await reserveDocument(database, { ...context, documentID: randomUUID() }, running)).toMatchObject({ kind: "reserved" });
+    expect(await reserveDocument(database, { ...context, documentID: randomUUID() }, running)).toEqual({ kind: "tooManyUnsentDocuments" });
   });
 
   it("ends a retried undo as deleted when its earlier attempt deleted the new Conversation but did not commit", async () => {

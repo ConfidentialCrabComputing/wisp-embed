@@ -21,6 +21,11 @@ export interface RunningNote {
   leaseUntil?: number;
 }
 
+export interface RunningDocument {
+  conversationID: string;
+  documentID: string;
+}
+
 export interface LiveTurns {
   endUser: number;
   assistantTurnIDs: string[];
@@ -41,7 +46,7 @@ export interface RunningTurns {
   drop: (key: string, noteID: string) => void;
   runningBefore: (note: RunningNote) => LiveTurns;
   runningOn: (organizationID: string, assistantID: string) => number;
-  documentsRunning: (scope: ConversationScope) => string[];
+  documentsRunning: (scope: ConversationScope) => RunningDocument[];
   forbid: (key: string, messageID: string) => void;
   forbidden: (key: string, messageID: string) => boolean;
   undone: (key: string, messageID: string) => void;
@@ -89,9 +94,9 @@ function endUserKey(scope: ConversationScope): string {
  * back after a billing refusal stays known as undone for as long, so a
  * later Stop finds it ended, until a later Turn with that id is stored.
  * Each End User keeps at most 100 ids of each kind, the oldest going first,
- * so one End User cannot push out another's. The documents a running
- * message carries count against the End User's unsent documents until that
- * Turn ends, as billing may still give them back.
+ * so one End User cannot push out another's. The documents an admitted
+ * running message carries count against the End User's unsent documents
+ * until that Turn ends, as billing may still give them back.
  */
 export function createRunningTurns(): RunningTurns {
   const notes = new Map<string, RunningNote>();
@@ -217,7 +222,7 @@ export function createRunningTurns(): RunningTurns {
     },
     documentsRunning: (scope) => {
       const endUser = endUserKey(scope);
-      return [...notes.values()].filter((note) => note.endUser === endUser).flatMap((note) => note.documentIDs);
+      return [...notes].filter(([, note]) => note.endUser === endUser && note.admittedTurnID !== undefined).flatMap(([key, note]) => note.documentIDs.map((documentID) => ({ conversationID: key.slice(key.lastIndexOf("/") + 1), documentID })));
     },
     runningOn: (organizationID, assistantID) => {
       const assistant = assistantKey(organizationID, assistantID);

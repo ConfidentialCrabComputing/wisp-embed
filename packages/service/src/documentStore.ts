@@ -16,6 +16,7 @@ import { storedDocumentDescriptionSchema } from "./entryCodec.js";
 import type { ConversationScope } from "./entryCodec.js";
 import { conversationDocumentData } from "./recordData.js";
 import { openJSON, sealJSON, StoredDataIntegrityError } from "./sealedBox.js";
+import type { RunningDocument } from "./runningTurns.js";
 
 export interface DocumentContext extends ConversationScope {
   conversationID: string;
@@ -128,11 +129,11 @@ export async function lockEndUserDocuments(db: Queryable, scope: ConversationSco
  * still being read. An End User has at most 20 unsent documents for this
  * Assistant, counted with the reservation, so neither parallel uploads nor
  * many Conversations get past the limit. The documents of the End User's
- * running messages, which runningDocumentIDs names under the lock, count
- * as unsent once, since billing may still give them back; a message that
- * sends documents and its undo take the same lock.
+ * admitted running messages, which runningDocuments names under the lock,
+ * count as unsent once, since billing may still give them back; a message
+ * that sends documents and its undo take the same lock.
  */
-export async function reserveDocument(pool: pg.Pool, context: DocumentContext, runningDocumentIDs: () => string[]): Promise<Reservation> {
+export async function reserveDocument(pool: pg.Pool, context: DocumentContext, runningDocuments: () => RunningDocument[]): Promise<Reservation> {
   return inTransaction(pool, async (client): Promise<Reservation> => {
     await lockEndUserDocuments(client, context);
     const existing = await client.query<{ content: Buffer | null }>(
@@ -146,9 +147,10 @@ export async function reserveDocument(pool: pg.Pool, context: DocumentContext, r
     if (found) {
       return { kind: "documentProcessing" };
     }
+    const running = runningDocuments();
     const counted = await client.query<{ unsent: number }>(
-      `SELECT count(*) FILTER (WHERE d.state <> 'sent' OR d.document_id = ANY($4::uuid[]))::int AS unsent ${endUserDocuments}`,
-      [...scopeParameters(context), runningDocumentIDs()],
+      `SELECT count(*) FILTER (WHERE d.state <> 'sent' OR (c.conversation_id, d.document_id) IN (SELECT * FROM unnest($4::uuid[], $5::uuid[])))::int AS unsent ${endUserDocuments}`,
+      [...scopeParameters(context), running.map((document) => document.conversationID), running.map((document) => document.documentID)],
     );
     if ((counted.rows[0]?.unsent ?? 0) >= maxUnsentDocuments) {
       return { kind: "tooManyUnsentDocuments" };

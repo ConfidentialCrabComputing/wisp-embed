@@ -36,14 +36,21 @@ describe("the running Turns of an instance", () => {
     expect(running.runningBefore(second).endUser).toBe(0);
   });
 
-  it("names the documents of an End User's running messages, until each is dropped", () => {
+  it("names the documents of an End User's admitted running messages with their Conversation, until each is dropped", () => {
     const running = createRunningTurns();
     const first = running.reserve(runningKey(scope("u"), "c1"), scope("u"), { messageID: "m1", creates: false, documentIDs: ["d1", "d2"] });
-    running.reserve(runningKey(scope("u"), "c2"), scope("u"), { messageID: "m2", creates: false, documentIDs: ["d3"] });
-    running.reserve(runningKey(scope("v"), "c1"), scope("v"), { messageID: "m3", creates: false, documentIDs: ["d4"] });
-    expect([running.documentsRunning(scope("u")), running.documentsRunning(scope("v"))]).toEqual([["d1", "d2", "d3"], ["d4"]]);
+    first.admittedTurnID = "t1";
+    running.reserve(runningKey(scope("u"), "c2"), scope("u"), { messageID: "m2", creates: false, documentIDs: ["d3"] }).admittedTurnID = "t2";
+    running.reserve(runningKey(scope("u"), "c3"), scope("u"), { messageID: "m3", creates: false, documentIDs: ["d5"] });
+    running.reserve(runningKey(scope("v"), "c1"), scope("v"), { messageID: "m4", creates: false, documentIDs: ["d4"] }).admittedTurnID = "t4";
+    expect(running.documentsRunning(scope("u"))).toEqual([
+      { conversationID: "c1", documentID: "d1" },
+      { conversationID: "c1", documentID: "d2" },
+      { conversationID: "c2", documentID: "d3" },
+    ]);
+    expect(running.documentsRunning(scope("v"))).toEqual([{ conversationID: "c1", documentID: "d4" }]);
     running.drop(runningKey(scope("u"), "c1"), first.noteID);
-    expect(running.documentsRunning(scope("u"))).toEqual(["d3"]);
+    expect(running.documentsRunning(scope("u"))).toEqual([{ conversationID: "c2", documentID: "d3" }]);
   });
 
   it("counts on an Assistant only the Turns of every End User that were admitted, not the ones that wait for admission", () => {

@@ -170,6 +170,14 @@ describe("the realtime dictations of the process", () => {
     expect((await dictations.start(request(randomUUID()))).kind).toBe("accepted");
   });
 
+  it("gives up an opening whose Console link lookup throws, and frees the End User", async () => {
+    const { registry: dictations, fake } = await setup();
+    const throwing = { ...request(randomUUID()), organizationLink: () => Promise.reject(new Error("database down")) };
+    expect(await dictations.start(throwing)).toEqual({ kind: "refused", refusal: "dictationUnavailable" });
+    expect(fake.calls).toEqual([]);
+    expect((await dictations.start(request(randomUUID()))).kind).toBe("accepted");
+  });
+
   it("charges a start refused for want of memory once, whatever PUT and DELETE calls follow for its ID, and still charges an unseen DELETE", async () => {
     let taken = 0;
     const { registry: dictations } = await setup(undefined, {

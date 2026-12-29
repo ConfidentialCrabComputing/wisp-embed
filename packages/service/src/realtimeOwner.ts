@@ -1,9 +1,10 @@
 import type { RealtimeRefusal } from "@usewisp/embed-protocol/realtimeDictation";
 import type { RealtimeEvents } from "./realtimeEvents.js";
 import type { RealtimeStream } from "./realtimeStream.js";
+import type { LinkRefusal } from "./turnStore.js";
 import type { UsageScope } from "./usageLedger.js";
 
-export type OrganizationLink = { kind: "linked"; clerkOrganizationID: string } | { kind: "refused"; refusal: "organizationNotLinked" | "organizationUnavailable" };
+export type OrganizationLink = { kind: "linked"; clerkOrganizationID: string } | { kind: "refused"; refusal: LinkRefusal };
 
 export type StartAnswer = { kind: "accepted"; acceptanceID: string } | { kind: "refused"; refusal: RealtimeRefusal; retryAfterSeconds?: number };
 

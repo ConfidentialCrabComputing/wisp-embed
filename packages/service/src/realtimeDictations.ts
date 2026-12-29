@@ -122,6 +122,9 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
       if (isOwnOpening(owner, acceptanceID)) {
         applyAssistant(owner.key, owner.organizationID, current);
       }
+      if (!isOwnOpening(owner, acceptanceID)) {
+        return stoppedOpening(owner, acceptanceID);
+      }
       link = await request.organizationLink();
     } catch {
       return giveUp(owner, acceptanceID);

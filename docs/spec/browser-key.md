@@ -41,7 +41,7 @@ x-wisp-browser-key: <proof, purpose sessionToken>
 | Body other than `{}` | 400 `invalidRequest` |
 | Assistant ID that is not a UUID | 404 `assistantNotFound` |
 | No channel | 401 `unauthenticated` |
-| An Assistant read in `endUser` mode within the last minute, among at most 10,000 kept in memory | 409 `sessionTokenRequired` |
+| A refusal of the rows "Unknown Assistant", "Assistant in `endUser` mode", "`publicAccess` off" or, for this `Origin` only, "`Origin` present and not in `allowedOrigins`" below, given within the last minute and not forgotten since by a replace or delete of the Assistant on this instance | The same answer |
 | The Assistant's issuance bucket is already empty, checked without taking a token | 429 `sessionTokensBusy`, `Retry-After` in seconds |
 | The channel's bucket (1 a second, burst 5) or the route's bucket (100 a second, burst 200) is empty | 429 `sessionTokensBusy`, `Retry-After` in seconds |
 | No proof or a proof that fails section 2 | 401 `unauthenticated` |

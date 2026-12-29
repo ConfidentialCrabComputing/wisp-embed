@@ -22,21 +22,23 @@ const bodyBytes = 1024;
  * End User ID is derived from the key, so the caller names no identity,
  * Prompt Variable or usage group. A bucket per channel and one for the whole
  * route refuse a request before its proof is verified or the database read;
- * each Assistant then issues from its own bucket, renewals included.
+ * each Assistant then issues from its own bucket, renewals included. A
+ * request for an Assistant whose bucket is already empty is refused first,
+ * so it spends no channel or route token and no verification.
  */
 export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring; browserTokenIssuance: BrowserTokenIssuance }): void {
   const limits = dependencies.browserTokenIssuance;
   const perChannel = createIssuanceGate(limits.perChannel);
   const allChannels = createIssuanceGate(limits.global);
   const perAssistant = createIssuanceGate(limits.perAssistant);
-  const busy = (context: AppContext, gate: IssuanceGate, key: string) => {
-    const refusal = gate.admit(key);
+  const refuse = (context: AppContext, refusal: { retryAfter: string } | undefined) => {
     if (!refusal) {
       return undefined;
     }
     context.header("retry-after", refusal.retryAfter);
     return http.fail(context, 429, "sessionTokensBusy");
   };
+  const busy = (context: AppContext, gate: IssuanceGate, key: string) => refuse(context, gate.admit(key));
   app.post(route, http.limitBody(bodyBytes), async (context) => {
     const request = await http.readBody(context, z.strictObject({}));
     if (request instanceof Response) {
@@ -49,6 +51,10 @@ export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: H
     const channelID = channelOf(context);
     if (!channelID) {
       return http.fail(context, 401, "unauthenticated");
+    }
+    const assistantBusy = refuse(context, perAssistant.peek(assistantID));
+    if (assistantBusy) {
+      return assistantBusy;
     }
     const channelKey = toB64u(channelID);
     const channelBusy = busy(context, perChannel, channelKey);

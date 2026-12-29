@@ -54,7 +54,7 @@ export interface Stack {
   client: AssistantClient;
   conversation: Conversation;
   sdkRequests: { url: string; headers: string; body: string; responseHeaders: string }[];
-  innerRequests: { method: string; path: string }[];
+  innerRequests: { method: string; path: string; headers: Record<string, string> }[];
   promptVariables: Record<string, string>;
   token: () => Promise<string>;
   close: () => Promise<void>;
@@ -152,7 +152,7 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: S
   };
   const innerRequests: Stack["innerRequests"] = [];
   const service = await startTestService(serviceConfig(fake, overrides), log ?? collect, (request) => {
-    innerRequests.push({ method: request.method, path: new URL(request.url).pathname });
+    innerRequests.push({ method: request.method, path: new URL(request.url).pathname, headers: Object.fromEntries(request.headers) });
   }, options.readDocument);
   const organization = await createTestOrganization(service.url);
   const key = organization.apiKey.key;

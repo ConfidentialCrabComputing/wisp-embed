@@ -116,6 +116,10 @@ export type Reservation =
         "documentProcessing" | "tooManyUnsentDocuments";
     };
 
+export async function lockEndUserDocuments(db: Queryable, scope: ConversationScope): Promise<void> {
+  await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`conversation_documents:${endUserKey(scope)}`]);
+}
+
 /*
  * Reserves a document ID in the End User's Conversation, creating the
  * Conversation without a message when it does not exist, under its row lock
@@ -123,15 +127,12 @@ export type Reservation =
  * waits for its lock is created again. A known ID answers what it holds, or that it is
  * still being read. An End User has at most 20 unsent documents for this
  * Assistant, counted with the reservation, so neither parallel uploads nor
- * many Conversations get past the limit; runningDocuments counts the
- * documents of the End User's running messages, which billing may still
- * give back.
+ * many Conversations get past the limit. The documents of the End User's
+ * running messages, which runningDocumentIDs names under the lock, count
+ * as unsent once, since billing may still give them back; a message that
+ * sends documents and its undo take the same lock.
  */
-export async function lockEndUserDocuments(db: Queryable, scope: ConversationScope): Promise<void> {
-  await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`conversation_documents:${endUserKey(scope)}`]);
-}
-
-export async function reserveDocument(pool: pg.Pool, context: DocumentContext, runningDocuments: number): Promise<Reservation> {
+export async function reserveDocument(pool: pg.Pool, context: DocumentContext, runningDocumentIDs: () => string[]): Promise<Reservation> {
   return inTransaction(pool, async (client): Promise<Reservation> => {
     await lockEndUserDocuments(client, context);
     const existing = await client.query<{ content: Buffer | null }>(
@@ -146,10 +147,10 @@ export async function reserveDocument(pool: pg.Pool, context: DocumentContext, r
       return { kind: "documentProcessing" };
     }
     const counted = await client.query<{ unsent: number }>(
-      `SELECT count(*) FILTER (WHERE d.state <> 'sent')::int AS unsent ${endUserDocuments}`,
-      scopeParameters(context),
+      `SELECT count(*) FILTER (WHERE d.state <> 'sent' OR d.document_id = ANY($4::uuid[]))::int AS unsent ${endUserDocuments}`,
+      [...scopeParameters(context), runningDocumentIDs()],
     );
-    if ((counted.rows[0]?.unsent ?? 0) + runningDocuments >= maxUnsentDocuments) {
+    if ((counted.rows[0]?.unsent ?? 0) >= maxUnsentDocuments) {
       return { kind: "tooManyUnsentDocuments" };
     }
     let opened = await insertConversation(client, context, context.conversationID);

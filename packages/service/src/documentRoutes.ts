@@ -175,7 +175,7 @@ export function registerDocumentRoutes(
         conversationID,
         documentID,
       };
-      const reservation = await reserveDocument(pool, documentContext, dependencies.runningTurns.documentsRunning(documentContext));
+      const reservation = await reserveDocument(pool, documentContext, () => dependencies.runningTurns.documentsRunning(documentContext));
       if (reservation.kind === "existing") {
         return http.reply(context, 200, reservation.record.description);
       }

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ToolResult } from "@usewisp/embed-protocol/turn";
 import type pg from "pg";
 import { appendImages, imagesOf } from "./conversationImages.js";
-import { documentsOf, markSent, readyDocuments } from "./documentStore.js";
+import { documentsOf, lockEndUserDocuments, markSent, readyDocuments } from "./documentStore.js";
 import type { StoredDocumentRecord } from "./documentStore.js";
 import { appendContextualUpdates, appendEntry, entriesOf, insertConversation, latestContextualUpdates, lockConversation, setHistoryStart, stampAccepted, stampLastMessage } from "./conversations.js";
 import type { EntryTurn, LockedConversation, StoredContextualUpdate, StoredConversation, StoredEntry } from "./conversations.js";
@@ -161,6 +161,9 @@ export async function acceptTurn(pool: pg.Pool, scope: UsageScope, conversationI
 }
 
 async function openTurn(client: Queryable, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
+  if (input.kind === "message" && input.documentIDs.length > 0) {
+    await lockEndUserDocuments(client, scope);
+  }
   const locked = await lockOrInsert(client, scope, conversationID, input);
   if (!locked) {
     return { state: "notFound" };

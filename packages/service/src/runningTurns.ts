@@ -11,7 +11,7 @@ export interface RunningNote {
   reservedAt: number;
   order: number;
   endUser: string;
-  documents: number;
+  documentIDs: string[];
   opened: boolean;
   assistant: string;
   admittedTurnID: string | undefined;
@@ -37,11 +37,11 @@ export interface RunningTurns {
   shared: <T>(key: string, work: () => Promise<T>) => Promise<T>;
   exclusive: <T>(key: string, work: () => Promise<T>) => Promise<T>;
   note: (key: string) => RunningNote | undefined;
-  reserve: (key: string, scope: ConversationScope, turn: { messageID: string; creates: boolean; documents: number }) => RunningNote;
+  reserve: (key: string, scope: ConversationScope, turn: { messageID: string; creates: boolean; documentIDs: string[] }) => RunningNote;
   drop: (key: string, noteID: string) => void;
   runningBefore: (note: RunningNote) => LiveTurns;
   runningOn: (organizationID: string, assistantID: string) => number;
-  documentsRunning: (scope: ConversationScope) => number;
+  documentsRunning: (scope: ConversationScope) => string[];
   forbid: (key: string, messageID: string) => void;
   forbidden: (key: string, messageID: string) => boolean;
   undone: (key: string, messageID: string) => void;
@@ -192,7 +192,7 @@ export function createRunningTurns(): RunningTurns {
       const decided = new Promise<TurnDecision>((resolve) => {
         decide = resolve;
       });
-      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), documents: turn.documents, assistant: assistantKey(scope.organizationID, scope.assistantID), admittedTurnID: undefined, cancel: new AbortController(), decided, decide, opened: false };
+      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), documentIDs: turn.documentIDs, assistant: assistantKey(scope.organizationID, scope.assistantID), admittedTurnID: undefined, cancel: new AbortController(), decided, decide, opened: false };
       notes.set(key, note);
       return note;
     },
@@ -217,7 +217,7 @@ export function createRunningTurns(): RunningTurns {
     },
     documentsRunning: (scope) => {
       const endUser = endUserKey(scope);
-      return [...notes.values()].filter((note) => note.endUser === endUser).reduce((total, note) => total + note.documents, 0);
+      return [...notes.values()].filter((note) => note.endUser === endUser).flatMap((note) => note.documentIDs);
     },
     runningOn: (organizationID, assistantID) => {
       const assistant = assistantKey(organizationID, assistantID);

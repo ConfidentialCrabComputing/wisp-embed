@@ -2,6 +2,7 @@ import type pg from "pg";
 import { entriesOf, lockConversation } from "./conversations.js";
 import type { StoredConversation } from "./conversations.js";
 import { insertedRow, inTransaction } from "./database.js";
+import { lockEndUserDocuments } from "./documentStore.js";
 import type { ConversationScope } from "./entryCodec.js";
 import { releaseHold, utcBounds } from "./usageLedger.js";
 
@@ -52,6 +53,9 @@ export async function undoTurn(pool: Pick<pg.Pool, "connect">, scope: Conversati
   return inTransaction(pool, async (client): Promise<Undone> => {
     const retryRow = await client.query<{ retry: Date }>(`SELECT CASE WHEN $1::timestamptz > now() THEN $1::timestamptz ELSE b.month_end END AS retry FROM (${utcBounds}) b`, [resetsAt ?? null]);
     const limit: Undone = { kind: "limit", retryAt: insertedRow(retryRow).retry.toISOString() };
+    if (opening.kind === "message") {
+      await lockEndUserDocuments(client, scope);
+    }
     await releaseHold(client, opening.turnID);
     const locked = await lockConversation(client, scope, conversation.conversationID);
     if (locked?.conversationKey !== conversation.conversationKey && (!opening.inserted || !(await anyCommitted(client, deletions)))) {

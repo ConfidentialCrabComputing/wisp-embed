@@ -4,6 +4,7 @@ import { documentPath } from "@usewisp/embed-protocol/document";
 import { turnCancelPath, turnPath } from "@usewisp/embed-protocol/turn";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { reserveDocument } from "../../src/documentStore.js";
 import { acceptTurn } from "../../src/turnStore.js";
 import { undoTurn } from "../../src/turnUndo.js";
 import { usageScope, utcBounds } from "../../src/usageLedger.js";
@@ -142,6 +143,38 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
     expect(counted.rows[0]?.unsent).toBe(20);
   });
 
+  it("counts a running message's document once while its admission waits, so the End User's twentieth upload still goes through", async () => {
+    const { conversation } = stack;
+    expect(await conversation.sendMessage("Hello")).toMatchObject({ status: "completed" });
+    const notes = await conversation.prepareDocument(new Blob([Buffer.from("Kestrel owes 120 EUR")]), "notes.txt");
+    const { rows } = await database.query<{ conversationKey: string }>('SELECT conversation_key AS "conversationKey" FROM conversations WHERE conversation_id = $1', [conversation.conversationID]);
+    for (let index = 1; index < 19; index += 1) {
+      await database.query("INSERT INTO conversation_documents (conversation_key, document_id, organization_id, state) VALUES ($1, $2, $3, 'processing')", [rows[0]?.conversationKey, randomUUID(), stack.organization.organizationID]);
+    }
+    const release = refuseOnRelease();
+    const holder = await database.connect();
+    try {
+      await holder.query("BEGIN");
+      await holder.query("SELECT 1 FROM conversations WHERE conversation_id = $1 FOR UPDATE", [conversation.conversationID]);
+      const pid = (await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]?.pid;
+      const sending = conversation.sendMessage("Read my notes", { documents: [notes] });
+      await waitFor(async () => (await database.query("SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid])).rowCount === 1);
+      const elsewhere = randomUUID();
+      const upload = serviceFetch(`${stack.service.url}${documentPath(stack.assistant.assistantID, elsewhere, randomUUID())}`, {
+        method: "PUT",
+        headers: { authorization: `Bearer ${await stack.token()}`, "content-type": "application/octet-stream", "x-document-name": "twentieth.txt" },
+        body: Uint8Array.from(Buffer.from("twentieth")),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await holder.query("ROLLBACK");
+      expect((await upload).status).toBe(201);
+      release();
+      expect(await sending).toMatchObject({ status: "limit" });
+    } finally {
+      holder.release();
+    }
+  });
+
   it("leaves a Conversation a document upload opened absent until its first message is answered", async () => {
     const conversation = stack.client.startConversation();
     const notes = await conversation.prepareDocument(new Blob([Buffer.from("Draft")]), "draft.txt");
@@ -172,6 +205,27 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
     expect(frames.map((frame) => frame.event)).toEqual([{ seq: 1, kind: "turn.limit", scope: "organizationMonth", retryAt: resetsAt }]);
     expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults"]);
     expect((await ledger()).holds).toEqual([]);
+  });
+
+  it("forgets that a message id was undone once a later results Turn with that id stores its results, even when a limit refuses it", async () => {
+    await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ clientTools }) });
+    const { conversationID } = stack.conversation;
+    const path = turnPath(stack.assistant.assistantID, conversationID);
+    const round = async (text: string, createsConversation: boolean) => {
+      stack.fake.set({ responder: () => toolCallReply([{ callID: "a", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
+      const frames = rawFrames(await (await postTurn(stack.service.url, path, JSON.stringify({ message: { text }, createsConversation }), await stack.token())).text());
+      return (frames[0]?.event as unknown as { turnID: string }).turnID;
+    };
+    const messageID = randomUUID();
+    const results = (turnID: string) => JSON.stringify({ messageID, toolResults: { turnID, results: [{ callID: "a", outcome: { status: "ok", result: "12 EUR" } }] } });
+    const first = await round("Balance?", true);
+    refuse("quota_exhausted");
+    expect(rawFrames(await (await postTurn(stack.service.url, path, results(first), await stack.token())).text()).map((frame) => frame.event.kind)).toEqual(["turn.limit"]);
+    const second = await round("Again?", false);
+    await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ clientTools, limits: { tokensPerEndUserPerDay: 1, concurrentTurnsPerEndUser: 1 } }) });
+    expect(rawFrames(await (await postTurn(stack.service.url, path, results(second), await stack.token())).text()).map((frame) => frame.event.kind)).toEqual(["turn.limit"]);
+    const stop = await call(stack.service.url, "POST", turnCancelPath(stack.assistant.assistantID, conversationID), { key: await stack.token(), body: { messageID } });
+    expect(stop.body).toEqual({ state: "notRunning" });
   });
 
   it("charges nothing when billing refuses the shorter retry of a request the provider found too long, since neither call streamed", async () => {
@@ -342,6 +396,18 @@ describe("undoing an admitted Turn", () => {
     }
     return { scope, conversationID, accepted };
   }
+
+  it("counts a running message's document once when the reservation sees it still unsent", async () => {
+    const { scope, conversationID, accepted } = await acceptedCreation();
+    const ready = randomUUID();
+    await database.query("INSERT INTO conversation_documents (conversation_key, document_id, organization_id, state) VALUES ($1, $2, $3, 'processing')", [accepted.conversationKey, ready, scope.organizationID]);
+    for (let index = 1; index < 19; index += 1) {
+      await database.query("INSERT INTO conversation_documents (conversation_key, document_id, organization_id, state) VALUES ($1, $2, $3, 'processing')", [accepted.conversationKey, randomUUID(), scope.organizationID]);
+    }
+    const context = { ...scope, conversationID };
+    expect(await reserveDocument(database, { ...context, documentID: randomUUID() }, () => [ready])).toMatchObject({ kind: "reserved" });
+    expect(await reserveDocument(database, { ...context, documentID: randomUUID() }, () => [ready])).toEqual({ kind: "tooManyUnsentDocuments" });
+  });
 
   it("ends a retried undo as deleted when its earlier attempt deleted the new Conversation but did not commit", async () => {
     const { scope, conversationID, accepted } = await acceptedCreation();

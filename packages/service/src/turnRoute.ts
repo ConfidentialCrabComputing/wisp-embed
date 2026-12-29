@@ -190,6 +190,13 @@ function leaseAfterLeaving(runningTurns: RunningTurns, key: string, note: Runnin
 
 const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"], forbidden: [409, "turnCancelled"], exceedsAssistantBudget: [409, "turnExceedsAssistantBudget"], organizationNotLinked: [403, "organizationNotLinked"], organizationUnavailable: [503, "organizationUnavailable"] } as const;
 
+function storedOpening(input: TurnInput, acceptance: Acceptance): boolean {
+  if (acceptance.state === "accepted") {
+    return true;
+  }
+  return input.kind === "results" && acceptance.state !== "notFound" && acceptance.state !== "toolResultsRequired" && acceptance.state !== "toolResultsMismatch";
+}
+
 type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance, { state: "accepted" }> & { note: RunningNote }) | { state: "forbidden" };
 
 /*
@@ -228,14 +235,14 @@ async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScop
     if (linkRefusal !== undefined && input.kind === "message") {
       return { state: linkRefusal };
     }
-    let documents = 0;
+    let documentIDs: string[] = [];
     if (input.kind === "message") {
-      documents = input.documentIDs.length;
+      documentIDs = input.documentIDs;
     }
-    const note = runningTurns.reserve(key, scope, { messageID: input.messageID, creates, documents });
+    const note = runningTurns.reserve(key, scope, { messageID: input.messageID, creates, documentIDs });
     try {
       const acceptance = await acceptTurn(pool, scope, conversationID, input, settings(note, linkRefusal));
-      if (acceptance.state === "accepted" || acceptance.state === "cancelled") {
+      if (storedOpening(input, acceptance)) {
         runningTurns.forgetUndone(key, input.messageID);
       }
       if (acceptance.state === "accepted") {

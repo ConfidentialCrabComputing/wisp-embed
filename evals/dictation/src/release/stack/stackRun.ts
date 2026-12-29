@@ -101,9 +101,10 @@ export async function openStack(proxy: StackProxy): Promise<OpenedStack> {
       if (organizationID) {
         await linker.unlink(organizationID);
       }
-      await linker.close();
     } catch (error) {
       console.error(`Organization ${organizationID} could not be unlinked from CLERK_ORGANIZATION_ID ${proxy.clerkOrganizationID}: ${String(error)}. Unlink it before the next measure that names this Clerk organization.`);
+    } finally {
+      await linker.close().catch(() => undefined);
     }
   };
   try {

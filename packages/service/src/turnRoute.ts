@@ -198,13 +198,16 @@ type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance
  * and the Turn could not create it, which is not found. A message Turn
  * whose id was cancelled before it arrived is forbidden; a results Turn
  * with such an id closes its round as cancelled, so its results are kept.
- * Otherwise the Turn is
+ * The Organization's link is then checked under the lock, so a reader cannot
+ * close the round of a results Turn that waits on that check: a message Turn
+ * of an Organization whose link does not verify is refused, a results Turn
+ * carries the refusal into its acceptance. Otherwise the Turn is
  * noted running before anything is stored, then accepted; any refusal or
  * failure of the acceptance drops that note, and only that one. A Turn that
  * stores its opening ends what a Stop knew of an earlier undone Turn with
  * the same message id.
  */
-async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScope, conversationID: string, sent: TurnInput, settings: (note: RunningNote) => TurnSettings): Promise<Admitted> {
+async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScope, conversationID: string, sent: TurnInput, linkRefusalNow: () => Promise<LinkRefusal | undefined>, settings: (note: RunningNote, linkRefusal: LinkRefusal | undefined) => TurnSettings): Promise<Admitted> {
   const key = runningKey(scope, conversationID);
   const creates = sent.createsConversation && sent.kind === "message";
   return runningTurns.exclusive(key, async (): Promise<Admitted> => {
@@ -221,13 +224,17 @@ async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScop
       }
       return { state: "busy" };
     }
+    const linkRefusal = await linkRefusalNow();
+    if (linkRefusal !== undefined && input.kind === "message") {
+      return { state: linkRefusal };
+    }
     let documents = 0;
     if (input.kind === "message") {
       documents = input.documentIDs.length;
     }
     const note = runningTurns.reserve(key, scope, { messageID: input.messageID, creates, documents });
     try {
-      const acceptance = await acceptTurn(pool, scope, conversationID, input, settings(note));
+      const acceptance = await acceptTurn(pool, scope, conversationID, input, settings(note, linkRefusal));
       if (acceptance.state === "accepted" || acceptance.state === "cancelled") {
         runningTurns.forgetUndone(key, input.messageID);
       }
@@ -265,18 +272,18 @@ export function registerTurnRoute(
     if (!conversationID) {
       return http.fail(context, 404, "conversationNotFound");
     }
-    const clerk = await withRetries(() => clerkOrganizationOf(pool, scope.organizationID, dependencies.memberAuth).then((clerkOrganizationID) => ({ clerkOrganizationID })), settleAttempts, settleRetryMs);
-    const clerkOrganizationID = clerk?.clerkOrganizationID;
-    let linkRefusal: LinkRefusal | undefined;
-    if (clerk === undefined) {
-      linkRefusal = "organizationUnavailable";
-    } else if (clerkOrganizationID === undefined) {
-      linkRefusal = "organizationNotLinked";
-    }
-    if (linkRefusal !== undefined && !request.toolResults) {
-      const [status, outcome] = refusals[linkRefusal];
-      return http.fail(context, status, outcome);
-    }
+    let clerkOrganizationID: string | undefined;
+    const linkRefusalNow = async (): Promise<LinkRefusal | undefined> => {
+      const clerk = await withRetries(() => clerkOrganizationOf(pool, scope.organizationID, dependencies.memberAuth).then((found) => ({ found })), settleAttempts, settleRetryMs);
+      if (clerk === undefined) {
+        return "organizationUnavailable";
+      }
+      clerkOrganizationID = clerk.found;
+      if (clerkOrganizationID === undefined) {
+        return "organizationNotLinked";
+      }
+      return undefined;
+    };
     const document = admission.assistant.document;
     let model = catalogue.find(document.model);
     if (!model) {
@@ -310,7 +317,7 @@ export function registerTurnRoute(
       return { assembled, holdTokens };
     };
     const key = runningKey(scope, conversationID);
-    const settings = (note: RunningNote): TurnSettings => ({
+    const settings = (note: RunningNote, linkRefusal: LinkRefusal | undefined): TurnSettings => ({
       limits: document.limits,
       holdSeconds,
       liveTurns: () => runningTurns.runningBefore(note),
@@ -321,7 +328,7 @@ export function registerTurnRoute(
       prepare,
       linkRefusal,
     });
-    const accepted = await admit(runningTurns, pool, scope, conversationID, turnInput(request, checked.images), settings);
+    const accepted = await admit(runningTurns, pool, scope, conversationID, turnInput(request, checked.images), linkRefusalNow, settings);
     if (accepted.state === "limit") {
       return sseResponse(async (send) => send({ kind: "turn.limit", scope: accepted.scope, retryAt: accepted.retryAt }));
     }

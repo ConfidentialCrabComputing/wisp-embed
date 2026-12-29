@@ -36,6 +36,9 @@ describe("the full-stack CLI", () => {
     const malformed = context({ PROXY_URL: "http://127.0.0.1:4100", PROXY_SERVICE_CREDENTIAL: "credential", CLERK_ORGANIZATION_ID: "org-abc" }, opened);
     expect(await main(["smoke"], malformed)).toBe(2);
     expect(malformed.printed[0]).toContain("org_ followed by letters and digits");
+    const disguised = context({ PROXY_URL: "http://127.0.0.1:4100@proxy.test", PROXY_SERVICE_CREDENTIAL: "credential", CLERK_ORGANIZATION_ID: "" }, opened);
+    expect(await main(["smoke"], disguised)).toBe(2);
+    expect(disguised.printed[0]).toContain("Set PROXY_URL to a URL without a user name or password");
     expect(opened).toEqual([]);
   });
 
@@ -43,9 +46,11 @@ describe("the full-stack CLI", () => {
     const opened: StackProxy[] = [];
     expect(await main(["smoke"], context({ PROXY_URL: "https://proxy.test/", PROXY_SERVICE_CREDENTIAL: "credential", CLERK_ORGANIZATION_ID: "org_eval1" }, opened))).toBe(2);
     expect(await main(["smoke"], context({ PROXY_URL: "http://127.0.0.1:4100", PROXY_SERVICE_CREDENTIAL: "credential", CLERK_ORGANIZATION_ID: "" }, opened))).toBe(2);
+    expect(await main(["smoke"], context({ PROXY_URL: "http://127.0.0.1", PROXY_SERVICE_CREDENTIAL: "credential" }, opened))).toBe(2);
     expect(opened).toEqual([
       { url: "https://proxy.test", credential: "credential", attestation: "on", clerkOrganizationID: "org_eval1" },
       { url: "http://127.0.0.1:4100", credential: "credential", attestation: "off", clerkOrganizationID: expect.stringMatching(/^org_[0-9a-f]{24}$/) },
+      { url: "http://127.0.0.1", credential: "credential", attestation: "off", clerkOrganizationID: expect.stringMatching(/^org_[0-9a-f]{24}$/) },
     ]);
   });
 });

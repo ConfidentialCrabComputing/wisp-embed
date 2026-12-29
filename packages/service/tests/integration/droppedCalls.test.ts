@@ -1,6 +1,7 @@
 import type { ConversationEvent } from "@usewisp/embed-sdk/turnStream";
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import type { AssistantClient } from "@usewisp/embed-sdk/client";
+import pg from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { call, testDocument } from "../helpers/api.js";
 import { startStack, tokenSource } from "../helpers/stack.js";
@@ -23,6 +24,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const page of pages.splice(0)) {
     page.close();
   }
@@ -122,6 +124,35 @@ describe("a Client Tool call that ends without its normal result", () => {
     release({ balance: 42 });
     expect(await first).toEqual({ status: "failed", reason: "refused", httpStatus: 409, code: "toolResultsMismatch" });
     expect(requestBodies(stack.fake)).toHaveLength(2);
+  });
+
+  it("keeps its results when a new page opens the Conversation while the results Turn waits on the Organization's link lookup", async () => {
+    stack.fake.set({ responder: scriptedModel("getBalance") });
+    const query = pg.Pool.prototype.query;
+    let releaseLookup: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (releaseLookup = resolve));
+    let lookups = 0;
+    stack.client.registerTool("getBalance", async () => {
+      vi.spyOn(pg.Pool.prototype, "query").mockImplementation(function (this: pg.Pool, ...args: Parameters<pg.Pool["query"]>) {
+        if (typeof args[0] === "string" && args[0].startsWith("SELECT clerk_organization_id")) {
+          lookups += 1;
+          if (lookups === 1) {
+            return held.then(() => Reflect.apply(query, this, args));
+          }
+        }
+        return Reflect.apply(query, this, args);
+      } as pg.Pool["query"]);
+      return { balance: 42 };
+    });
+    const first = stack.conversation.sendMessage("Do it");
+    await vi.waitFor(() => expect(lookups).toBe(1));
+    const reopened = anotherPage().openConversation(stack.conversation.conversationID).read();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    releaseLookup();
+    expect(await first).toEqual({ status: "completed", text: 'Read: {"status":"ok","result":{"balance":42}}' });
+    await reopened;
+    const { entries } = await stack.conversation.read();
+    expect(entries[2]).toMatchObject({ results: [{ callID: "c1", outcome: { status: "ok", result: { balance: 42 } } }] });
   });
 
   it("survives a reload: history keeps the call and its interrupted result, and the Conversation goes on", async () => {

@@ -164,8 +164,9 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
  * reply; an earlier report is partial. Text and calls together stay within 1 MB, and the provider must report its usage. Every
  * failure before then, including a stall longer than stallTimeoutMs, becomes
  * a TurnFailure with a fixed outcome. The meter records, whatever happens,
- * whether the call started streaming for the pinned pair, its output size and
- * its usage.
+ * whether the call started streaming for the pinned pair, its output size,
+ * its reasoning size, which the 1 MB does not cover, its output budget and its
+ * usage.
  */
 export async function* streamModel(call: ModelCall, request: ModelRequest, signal: AbortSignal, meter: UsageMeter): AsyncGenerator<string, ToolCall[]> {
   const controller = new AbortController();
@@ -197,6 +198,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
     let opened: OpenedStream;
     const onAttempt = () => {
       meter.requestedAt = performance.now();
+      meter.outputBudget = request.maxOutputTokens;
       restartStallTimer();
     };
     try {

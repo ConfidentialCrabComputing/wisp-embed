@@ -27,6 +27,8 @@ describe("what a model call used", () => {
     expect(meteredUsage(meter, 500)).toEqual({ inputTokens: 500, cachedInputTokens: 0, outputTokens: 11, estimated: true });
     meter.reasoningBytes = 30;
     expect(meteredUsage(meter, 500)).toMatchObject({ outputTokens: 21, estimated: true });
+    meter.outputBudget = 16;
+    expect(meteredUsage(meter, 500)).toMatchObject({ outputTokens: 16, estimated: true });
     meter.reported = { inputTokens: 480, cachedInputTokens: 100, outputTokens: 9 };
     expect(meteredUsage(meter, 500)).toEqual({ inputTokens: 480, cachedInputTokens: 100, outputTokens: 9, estimated: false });
   });

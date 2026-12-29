@@ -197,10 +197,9 @@ type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance
  * and the Turn could not create it, which is not found. A message Turn
  * whose id was cancelled before it arrived is forbidden; a results Turn
  * with such an id closes its round as cancelled, so its results are kept.
- * The Organization's link is then checked under the lock, so a reader cannot
- * close the round of a results Turn that waits on that check: a message Turn
- * of an Organization whose link does not verify is refused, a results Turn
- * carries the refusal into its acceptance. Otherwise the Turn is
+ * A results Turn then checks the Organization's link under the lock, so a
+ * reader cannot close its round while it waits on that check, and carries
+ * a refusal into its acceptance. Otherwise the Turn is
  * noted running before anything is stored, then accepted; any refusal or
  * failure of the acceptance drops that note, and only that one.
  */
@@ -221,9 +220,9 @@ async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScop
       }
       return { state: "busy" };
     }
-    const linkRefusal = await linkRefusalNow();
-    if (linkRefusal !== undefined && input.kind === "message") {
-      return { state: linkRefusal };
+    let linkRefusal: LinkRefusal | undefined;
+    if (input.kind === "results") {
+      linkRefusal = await linkRefusalNow();
     }
     const note = runningTurns.reserve(key, scope, { messageID: input.messageID, creates });
     try {
@@ -274,6 +273,13 @@ export function registerTurnRoute(
       }
       return undefined;
     };
+    if (!request.toolResults) {
+      const linkRefusal = await linkRefusalNow();
+      if (linkRefusal !== undefined) {
+        const [status, outcome] = refusals[linkRefusal];
+        return http.fail(context, status, outcome);
+      }
+    }
     const document = admission.assistant.document;
     let model = catalogue.find(document.model);
     if (!model) {

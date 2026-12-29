@@ -184,6 +184,18 @@ describe("an Assistant's model", () => {
     expect(pinnedModels()).toEqual(["fake-a:fixed:fake-model"]);
     expect((await read(service, key, assistantID)).modelWithdrawal?.previousModelID).toBe("retired");
   });
+
+  it("refuses a message of an Organization without a verified link before it reconciles the Assistant's model", async () => {
+    const service = await startOn(fixtureCataloguePath);
+    const other = await startOn(catalogueOf(["fake-model", "retired"], "fake-model"));
+    const { key } = (await createTestOrganization(service.url, "Example")).apiKey;
+    const { assistantID } = await createTestAssistant(other.url, key, testDocument({ model: "retired" }));
+    const opened = await createConversationFor(service.url, key, assistantID);
+    expect(await opened.conversation.sendMessage("Hi")).toMatchObject({ status: "failed", httpStatus: 403, code: "organizationNotLinked" });
+    opened.client.close();
+    const stored = await read(service, key, assistantID);
+    expect([stored.modelWithdrawal ?? null, stored.document.model]).toEqual([null, "retired"]);
+  });
 });
 
 describe("pinned providers", () => {

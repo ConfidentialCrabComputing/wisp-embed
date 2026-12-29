@@ -7,7 +7,9 @@ export function declaredTooLarge(contentLength: string | undefined, limit: numbe
   return contentLength !== undefined && /^[0-9]+$/.test(contentLength) && Number(contentLength) > limit;
 }
 
-function readWithin(reader: ReadableStreamDefaultReader<Uint8Array>, idleMs: number | undefined): Promise<ReadableStreamReadResult<Uint8Array> | "idle"> {
+type ReadResult = Awaited<ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>>;
+
+function readWithin(reader: ReadableStreamDefaultReader<Uint8Array>, idleMs: number | undefined): Promise<ReadResult | "idle"> {
   if (idleMs === undefined) {
     return reader.read();
   }

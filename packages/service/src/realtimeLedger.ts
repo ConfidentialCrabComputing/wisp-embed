@@ -35,8 +35,8 @@ interface HourRow {
 }
 
 const hourMs = 3_600_000;
-const reserveRetryMs = 3_000;
-const retryPauseMs = 200;
+export const reserveRetryMs = 3_000;
+export const retryPauseMs = 200;
 const correctionPauseMs = 5_000;
 const maxCorrectionPauseMs = 60_000;
 
@@ -61,7 +61,7 @@ function rowIDOf(hashKey: Buffer, identity: LedgerIdentity, hour: number): strin
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-function pause(ms: number): Promise<void> {
+export function pause(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms).unref());
 }
 

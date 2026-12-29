@@ -15,6 +15,7 @@ export const defaultBrowserTokenIssuance: BrowserTokenIssuance = { perChannel: {
 
 export interface IssuanceGate {
   admit: (key: string) => { retryAfter: string } | undefined;
+  peek: (key: string) => { retryAfter: string } | undefined;
   refund: (key: string) => void;
 }
 
@@ -29,6 +30,7 @@ const maxTrackedKeys = 10_000;
 export function createIssuanceGate(limits: IssuanceLimits, now: () => number = () => performance.now()): IssuanceGate {
   const buckets = new Map<string, { tokens: number; updatedAt: number }>();
   const refilled = (bucket: { tokens: number; updatedAt: number }, at: number) => Math.min(limits.burst, bucket.tokens + ((at - bucket.updatedAt) / 1000) * limits.perSecond);
+  const wait = (tokens: number, at: number) => ({ retryAfter: retryAfterSeconds(at + ((1 - tokens) / limits.perSecond) * 1000, at) });
   return {
     admit: (key) => {
       const at = now();
@@ -41,9 +43,21 @@ export function createIssuanceGate(limits: IssuanceLimits, now: () => number = (
         buckets.delete(buckets.keys().next().value ?? key);
       }
       if (bucket.tokens < 1) {
-        return { retryAfter: retryAfterSeconds(at + ((1 - bucket.tokens) / limits.perSecond) * 1000, at) };
+        return wait(bucket.tokens, at);
       }
       bucket.tokens -= 1;
+      return undefined;
+    },
+    peek: (key) => {
+      const bucket = buckets.get(key);
+      if (!bucket) {
+        return undefined;
+      }
+      const at = now();
+      const tokens = refilled(bucket, at);
+      if (tokens < 1) {
+        return wait(tokens, at);
+      }
       return undefined;
     },
     refund: (key) => {

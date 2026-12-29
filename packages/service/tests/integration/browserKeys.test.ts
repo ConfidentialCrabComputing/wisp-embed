@@ -278,6 +278,43 @@ describe("a mint for an Assistant with a backend", () => {
   });
 });
 
+describe("a mint refused for good", () => {
+  beforeEach(() => start({ browserTokenIssuance: { perChannel: { perSecond: 0.001, burst: 2 }, global: { perSecond: 0.001, burst: 2 }, perAssistant: { perSecond: 0.001, burst: 2 } } }));
+
+  async function refusedEachTime(assistantID: string, refusal: { status: number; error: string }, origin?: string): Promise<void> {
+    const channel = await openChannel(stack.service.url);
+    const pair = await generateBrowserKey();
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      expect(await mint(channel, pair, assistantID, { origin })).toMatchObject({ status: refusal.status, body: { error: refusal.error } });
+    }
+  }
+
+  it("keeps answering assistantNotFound for an unknown Assistant, before the buckets", async () => {
+    await refusedEachTime(crypto.randomUUID(), { status: 404, error: "assistantNotFound" });
+  });
+
+  it("keeps answering publicAccessOff, before the buckets", async () => {
+    const off = await createTestAssistant(stack.service.url, stack.key, publicDocument({ name: "off", publicAccess: false }));
+    await refusedEachTime(off.assistantID, { status: 403, error: "publicAccessOff" });
+  });
+
+  it("keeps answering organizationPendingApproval, before the buckets", async () => {
+    const database = new pg.Pool({ connectionString: databaseURL });
+    try {
+      await database.query("UPDATE organizations SET approved_at = NULL WHERE organization_id = $1", [stack.organization.organizationID]);
+      await refusedEachTime(assistant.assistantID, { status: 403, error: "organizationPendingApproval" });
+    } finally {
+      await database.query("UPDATE organizations SET approved_at = now() WHERE organization_id = $1", [stack.organization.organizationID]);
+      await database.end();
+    }
+  });
+
+  it("keeps answering originNotAllowed to that origin only, so an allowed origin still mints", async () => {
+    await refusedEachTime(assistant.assistantID, { status: 403, error: "originNotAllowed" }, "https://evil.example");
+    expect((await mint(await openChannel(stack.service.url), await generateBrowserKey(), assistant.assistantID, { origin: allowed })).status).toBe(201);
+  });
+});
+
 describe("a request with a public Session Token", () => {
   beforeEach(() => start());
 

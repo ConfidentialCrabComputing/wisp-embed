@@ -7,6 +7,7 @@ import { databaseURL, postTurn, rawFrames, startStack } from "../helpers/stack.j
 import type { Stack } from "../helpers/stack.js";
 
 const undo = vi.hoisted(() => ({ mode: "pass" as "pass" | "losing" | "lostReply" | "deletedMeanwhile", attempts: 0, conversationID: "" }));
+const database = new pg.Pool({ connectionString: databaseURL, max: 2 });
 
 vi.mock("../../src/turnUndo.js", async (importOriginal) => {
   const actual = await importOriginal<typeof turnUndo>();
@@ -29,9 +30,6 @@ vi.mock("../../src/turnUndo.js", async (importOriginal) => {
   };
 });
 
-const database = vi.hoisted(() => ({ query: (_sql: string, _values: unknown[]): Promise<unknown> => Promise.reject(new Error("not ready")) }));
-const pool = new pg.Pool({ connectionString: databaseURL, max: 2 });
-database.query = (sql, values) => pool.query(sql, values);
 let stack: Stack;
 
 beforeEach(async () => {
@@ -45,7 +43,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  await pool.end();
+  await database.end();
 });
 
 function refuse(): void {
@@ -53,7 +51,7 @@ function refuse(): void {
 }
 
 async function holds(): Promise<number> {
-  return (await pool.query("SELECT 1 FROM usage_holds WHERE organization_id = $1", [stack.organization.organizationID])).rowCount ?? 0;
+  return (await database.query("SELECT 1 FROM usage_holds WHERE organization_id = $1", [stack.organization.organizationID])).rowCount ?? 0;
 }
 
 describe("a billing limit whose undo commits but whose reply is lost", () => {
@@ -80,17 +78,19 @@ describe("a billing limit whose undo commits but whose reply is lost", () => {
     const path = turnPath(stack.assistant.assistantID, conversationID);
     const frames = rawFrames(await (await postTurn(stack.service.url, path, JSON.stringify({ message: { text: "Refused" }, createsConversation: true }), await stack.token())).text());
     expect(frames).toEqual([]);
-    expect((await pool.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [conversationID])).rowCount).toBe(0);
+    expect((await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [conversationID])).rowCount).toBe(0);
   });
 
   it("ends as a limit when a retry finds gone the new Conversation its own lost attempt removed", async () => {
     refuse();
     undo.mode = "lostReply";
-    const path = turnPath(stack.assistant.assistantID, randomUUID());
+    const conversationID = randomUUID();
+    const path = turnPath(stack.assistant.assistantID, conversationID);
     const frames = rawFrames(await (await postTurn(stack.service.url, path, JSON.stringify({ message: { text: "Refused" }, createsConversation: true }), await stack.token())).text());
     expect(frames.map((frame) => frame.event)).toEqual([{ seq: 1, kind: "turn.limit", scope: "organizationMonth", retryAt: expect.any(String) }]);
     expect(undo.attempts).toBe(2);
     expect(await holds()).toBe(0);
+    expect((await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [conversationID])).rowCount).toBe(0);
   });
 
   it("ends as conversationDeleted when a retry finds gone the new Conversation a deletion removed after a failed attempt", async () => {

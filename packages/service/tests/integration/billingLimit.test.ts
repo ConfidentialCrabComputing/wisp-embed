@@ -282,7 +282,7 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
 });
 
 describe("undoing an admitted Turn", () => {
-  it("keeps a Conversation it inserted as an upload leaves it when a document reached it meanwhile, and changes nothing when run again", async () => {
+  async function acceptedCreation(): Promise<{ scope: ReturnType<typeof usageScope>; conversationID: string; accepted: Extract<Awaited<ReturnType<typeof acceptTurn>>, { state: "accepted" }> }> {
     const keyring = createKeyring(rootKey);
     const scope = usageScope(keyring, { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserID });
     const conversationID = randomUUID();
@@ -292,15 +292,53 @@ describe("undoing an admitted Turn", () => {
     if (accepted.state !== "accepted") {
       throw new Error(accepted.state);
     }
+    return { scope, conversationID, accepted };
+  }
+
+  it("ends a retried undo as deleted when its earlier attempt deleted the new Conversation but did not commit", async () => {
+    const { scope, conversationID, accepted } = await acceptedCreation();
+    const conversation = { conversationID, conversationKey: accepted.conversationKey };
+    const failingCommit = {
+      connect: async () => {
+        const client = await database.connect();
+        const query = async (sql: string, values?: unknown[]) => {
+          if (sql === "COMMIT") {
+            throw new Error("Connection terminated");
+          }
+          return client.query(sql, values);
+        };
+        return Object.assign(Object.create(client) as pg.PoolClient, { query, release: (error?: Error) => client.release(error) });
+      },
+    };
+    const deletions: string[] = [];
+    await expect(undoTurn(failingCommit, scope, conversation, accepted.opening, resetsAt, deletions)).rejects.toThrow("Connection terminated");
+    expect(deletions).toHaveLength(1);
+    expect((await stored(conversationID)).conversation).toHaveLength(1);
+    await database.query("DELETE FROM conversations WHERE conversation_id = $1", [conversationID]);
+    expect(await undoTurn(database, scope, conversation, accepted.opening, resetsAt, deletions)).toEqual({ kind: "deleted" });
+  });
+
+  it("ends a retried undo as deleted when its committed attempt kept the new Conversation and a deletion removed it after", async () => {
+    const { scope, conversationID, accepted } = await acceptedCreation();
+    await database.query("INSERT INTO conversation_documents (conversation_key, document_id, organization_id, state) VALUES ($1, $2, $3, 'processing')", [accepted.conversationKey, randomUUID(), scope.organizationID]);
+    const conversation = { conversationID, conversationKey: accepted.conversationKey };
+    const deletions: string[] = [];
+    expect(await undoTurn(database, scope, conversation, accepted.opening, resetsAt, deletions)).toEqual({ kind: "limit", retryAt: resetsAt });
+    await database.query("DELETE FROM conversations WHERE conversation_id = $1", [conversationID]);
+    expect(await undoTurn(database, scope, conversation, accepted.opening, resetsAt, deletions)).toEqual({ kind: "deleted" });
+  });
+
+  it("keeps a Conversation it inserted as an upload leaves it when a document reached it meanwhile, and changes nothing when run again", async () => {
+    const { scope, conversationID, accepted } = await acceptedCreation();
     const documentID = randomUUID();
     await database.query("INSERT INTO conversation_documents (conversation_key, document_id, organization_id, state) VALUES ($1, $2, $3, 'processing')", [accepted.conversationKey, documentID, scope.organizationID]);
     const conversation = { conversationID, conversationKey: accepted.conversationKey };
-    const attempts: string[] = [];
-    expect(await undoTurn(database, scope, conversation, accepted.opening, resetsAt, attempts)).toEqual({ kind: "limit", retryAt: resetsAt });
+    const deletions: string[] = [];
+    expect(await undoTurn(database, scope, conversation, accepted.opening, resetsAt, deletions)).toEqual({ kind: "limit", retryAt: resetsAt });
     const after = await stored(conversationID);
     expect(after).toMatchObject({ conversation: [{ last_message_at: null, opened_by_upload: true }], entries: [], updates: [], documents: [{ document_id: documentID, state: "processing" }] });
     const earliest = await nextMonth();
-    const again = await undoTurn(database, scope, conversation, accepted.opening, "2026-01-01T00:00:00.000Z", attempts);
+    const again = await undoTurn(database, scope, conversation, accepted.opening, "2026-01-01T00:00:00.000Z", deletions);
     expect([earliest, await nextMonth()].map((retryAt) => ({ kind: "limit", retryAt }))).toContainEqual(again);
     expect(await stored(conversationID)).toEqual(after);
   });

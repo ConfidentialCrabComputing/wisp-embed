@@ -6,7 +6,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Assistant } from "../src/assistantForm.js";
+import type { Assistant, Model } from "../src/assistantForm.js";
 import { OrganizationConsole } from "../src/organizationConsole.js";
 import { RefreshProvider } from "../src/refresh.js";
 import { assistant, document, fakeClient, json, models } from "./fixtures.js";
@@ -15,10 +15,10 @@ afterEach(() => {
   cleanup();
 });
 
-function changingService(listed: { assistants: Assistant[] }) {
+function changingService(listed: { assistants: Assistant[]; models?: Model[] }) {
   return fakeClient((request) => {
     if (request.path === "/v1/models") {
-      return json(200, { models });
+      return json(200, { models: listed.models ?? models });
     }
     if (request.path === "/v1/assistants") {
       return json(200, { assistants: listed.assistants });
@@ -27,7 +27,7 @@ function changingService(listed: { assistants: Assistant[] }) {
   });
 }
 
-function renderConsole(listed: { assistants: Assistant[] }) {
+function renderConsole(listed: { assistants: Assistant[]; models?: Model[] }) {
   const client = changingService(listed);
   render(
     <RefreshProvider>
@@ -70,6 +70,18 @@ describe("reading the screens again", () => {
     ];
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(await screen.findByDisplayValue("Support desk")).toBeTruthy();
+  });
+
+  it("reads the models again on Refresh, so a cap warning shows once the catalogue is back", async () => {
+    const warning = "Each Turn of this model holds more than its 4,096 output tokens. With this cap, the Assistant refuses every Turn.";
+    const capped = assistant({ document: { ...document, limits: { ...document.limits, tokensPerDay: 1000 } } });
+    const listed: { assistants: Assistant[]; models: Model[] } = { assistants: [capped], models: [] };
+    renderConsole(listed);
+    expect(await screen.findByDisplayValue("Support")).toBeTruthy();
+    expect(screen.queryByText(warning)).toBeNull();
+    listed.models = models;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText(warning)).toBeTruthy();
   });
 
   it("keeps an unsaved edit when the open Assistant changed elsewhere", async () => {

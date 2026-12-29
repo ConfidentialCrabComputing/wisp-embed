@@ -11,6 +11,7 @@ import type { KeyAccess } from "./authentication.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
+import type { MintRefusals } from "./mintRefusals.js";
 import type { RealtimeDictations } from "./realtimeDictations.js";
 import type { Keyring } from "./rootKey.js";
 
@@ -23,7 +24,7 @@ const publicAccessSchema = z.object({ publicAccess: z.boolean() }).strict();
 const publicAccessAttempts = 3;
 const maxDocumentBytes = 256 * 1024;
 
-export function registerAssistantRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; catalogue: Catalogue; memberAuth: MemberAuthSettings | undefined; realtime: Pick<RealtimeDictations, "assistantChanged"> }): void {
+export function registerAssistantRoutes(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; verifierKey: Buffer; keyring: Keyring; catalogue: Catalogue; memberAuth: MemberAuthSettings | undefined; realtime: Pick<RealtimeDictations, "assistantChanged">; mintRefusals: Pick<MintRefusals, "forget"> }): void {
   const { pool, verifierKey, keyring } = dependencies;
   const createSchema = documentSchemaFor(dependencies.catalogue, "create");
   const replaceSchema = documentSchemaFor(dependencies.catalogue, "replace");
@@ -120,6 +121,7 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
       return http.fail(context, 404, "assistantNotFound");
     }
     dependencies.realtime.assistantChanged(context.get("principal").organizationID, assistant.assistantID, assistant);
+    dependencies.mintRefusals.forget(assistant.assistantID);
     return http.reply(context, 200, assistant);
   });
   app.put(publicAccessRoute, requireAccess("anyKey"), http.limitBody(1024), async (context) => {
@@ -177,6 +179,7 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
       const found = await deleteAssistant(pool, context.get("principal"), assistantID);
       if (found) {
         dependencies.realtime.assistantChanged(context.get("principal").organizationID, assistantID, undefined);
+        dependencies.mintRefusals.forget(assistantID);
       }
       return found;
     });

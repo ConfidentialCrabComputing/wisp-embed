@@ -327,6 +327,15 @@ describe("a mint refused for good", () => {
     await refusedEachTime(assistant.assistantID, { status: 403, error: "originNotAllowed" }, "https://evil.example");
     expect((await mint(await openChannel(stack.service.url), await generateBrowserKey(), assistant.assistantID, { origin: allowed })).status).toBe(201);
   });
+
+  it("answers from the stored Assistant again as soon as it is replaced", async () => {
+    const origin = "https://other.example";
+    await refusedEachTime(assistant.assistantID, { status: 403, error: "originNotAllowed" }, origin);
+    const { access, ...document } = publicDocument({ allowedOrigins: [allowed, origin] });
+    expect(access).toBe("noBackend");
+    expect((await call(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}`, { key: stack.key, body: document })).status).toBe(200);
+    expect((await mint(await openChannel(stack.service.url), await generateBrowserKey(), assistant.assistantID, { origin })).status).toBe(201);
+  });
 });
 
 describe("a request with a public Session Token", () => {

@@ -181,5 +181,10 @@ describe("a Turn stopped while the model reasons, before the provider reports us
     const rows = await stopAfterReasoning({ reasoning_content: thought, reasoning: thought });
     expect(rows).toHaveLength(2);
     expect(rows[1]?.outputTokens).toBe(once?.outputTokens);
+    const long = "x".repeat(60_000);
+    const capped = await stopAfterReasoning({ reasoning_content: long });
+    const budget = Number((JSON.parse(modelRequests(stack.fake).at(-1)?.body ?? "{}") as { max_tokens?: number }).max_tokens);
+    expect(estimatedTokens(long.length)).toBeGreaterThan(budget);
+    expect(capped[2]?.outputTokens).toBe(budget);
   });
 });

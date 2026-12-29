@@ -263,6 +263,21 @@ describe("a mint the Assistant's bucket refuses", () => {
   });
 });
 
+describe("a mint for an Assistant with a backend", () => {
+  beforeEach(() => start({ browserTokenIssuance: { perChannel: { perSecond: 0.001, burst: 2 }, global: { perSecond: 0.001, burst: 2 }, perAssistant: { perSecond: 0.001, burst: 2 } } }));
+
+  it("keeps answering sessionTokenRequired, before the buckets and the proof, once the Assistant is known", async () => {
+    const channel = await openChannel(stack.service.url);
+    const other = await openChannel(stack.service.url);
+    const pair = await generateBrowserKey();
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      expect(await mint(channel, pair, stack.assistant.assistantID)).toMatchObject({ status: 409, body: { error: "sessionTokenRequired" } });
+    }
+    expect(await mint(channel, pair, stack.assistant.assistantID, { channel: other })).toMatchObject({ status: 409, body: { error: "sessionTokenRequired" } });
+    expect((await mint(channel, pair, assistant.assistantID)).status).toBe(201);
+  });
+});
+
 describe("a request with a public Session Token", () => {
   beforeEach(() => start());
 

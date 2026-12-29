@@ -9,11 +9,14 @@ import type { AppContext, Environment, Http } from "./http.js";
 import { channelOf } from "./browserAccess.js";
 import { createIssuanceGate } from "./issuanceGate.js";
 import type { BrowserTokenIssuance, IssuanceGate } from "./issuanceGate.js";
+import { createRecentKeys } from "./recentKeys.js";
 import type { Keyring } from "./rootKey.js";
 import { sealSessionToken } from "./sessionTokens.js";
 
 const route = "/v1/assistants/:assistantID/browser-session-tokens";
 const bodyBytes = 1024;
+const trackedAssistantsWithBackend = 10_000;
+const assistantWithBackendMs = 60_000;
 
 /*
  * Issues a Session Token to a Browser Key, through the channel and without
@@ -24,13 +27,17 @@ const bodyBytes = 1024;
  * route refuse a request before its proof is verified or the database read;
  * each Assistant then issues from its own bucket, renewals included. A
  * request for an Assistant whose bucket is already empty is refused first,
- * so it spends no channel or route token and no verification.
+ * so it spends no channel or route token and no verification. So is a request
+ * for an Assistant read as one with a backend within the last minute, so
+ * callers that retry cannot spend the buckets other Organizations share, and
+ * keep getting sessionTokenRequired.
  */
 export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring; browserTokenIssuance: BrowserTokenIssuance }): void {
   const limits = dependencies.browserTokenIssuance;
   const perChannel = createIssuanceGate(limits.perChannel);
   const allChannels = createIssuanceGate(limits.global);
   const perAssistant = createIssuanceGate(limits.perAssistant);
+  const assistantsWithBackend = createRecentKeys(trackedAssistantsWithBackend, assistantWithBackendMs);
   const refuse = (context: AppContext, refusal: { retryAfter: string } | undefined) => {
     if (!refusal) {
       return undefined;
@@ -51,6 +58,9 @@ export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: H
     const channelID = channelOf(context);
     if (!channelID) {
       return http.fail(context, 401, "unauthenticated");
+    }
+    if (assistantsWithBackend.has(assistantID)) {
+      return http.fail(context, 409, "sessionTokenRequired");
     }
     const assistantBusy = refuse(context, perAssistant.peek(assistantID));
     if (assistantBusy) {
@@ -76,6 +86,7 @@ export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: H
     }
     const { document } = found.assistant;
     if (document.access !== "noBackend") {
+      assistantsWithBackend.add(assistantID);
       return http.fail(context, 409, "sessionTokenRequired");
     }
     if (!found.organizationApproved) {

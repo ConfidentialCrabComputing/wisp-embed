@@ -6,7 +6,7 @@ import type pg from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRealtimeDictations } from "../src/realtimeDictations.js";
 import { ownerOf } from "../src/realtimeOwner.js";
-import type { AssistantSwitches, AssistantVersion } from "../src/realtimeOwner.js";
+import type { AssistantSwitches, AssistantVersion, OrganizationLink } from "../src/realtimeOwner.js";
 import type { RealtimeDependencies, RealtimeDictations } from "../src/realtimeDictations.js";
 import { createRealtimeMemory } from "../src/realtimeMemory.js";
 import { createFakeRealtime } from "./helpers/fakeRealtime.js";
@@ -62,7 +62,7 @@ function version(document: AssistantSwitches = realtimeOn, updatedAt = firstVers
 }
 
 function request(dictationID: string, current: AssistantVersion = version(), assistant: AssistantVersion = version()) {
-  return { scope, dictationID, language: "fr", roomBytes: 4_096, assistant, currentAssistant: () => Promise.resolve<AssistantVersion | undefined>(current), clerkOrganizationID: undefined };
+  return { scope, dictationID, language: "fr", roomBytes: 4_096, assistant, currentAssistant: () => Promise.resolve<AssistantVersion | undefined>(current), organizationLink: () => Promise.resolve<OrganizationLink>({ kind: "linked", clerkOrganizationID: "org_test" }) };
 }
 
 async function accepted(dictations: RealtimeDictations, dictationID: string, assistant: AssistantVersion = version()) {
@@ -147,8 +147,26 @@ describe("the realtime dictations of the process", () => {
   it("gives up an opening that throws, and frees the End User for the next dictation", async () => {
     const { registry: dictations } = await setup();
     const dictationID = randomUUID();
-    const throwing = { ...request(dictationID), clerkOrganizationID: "org\nbroken" };
+    const throwing = { ...request(dictationID), organizationLink: () => Promise.resolve<OrganizationLink>({ kind: "linked", clerkOrganizationID: "org\nbroken" }) };
     expect(await dictations.start(throwing)).toEqual({ kind: "refused", refusal: "dictationUnavailable" });
+    expect((await dictations.start(request(randomUUID()))).kind).toBe("accepted");
+  });
+
+  it("ends an opening whose Console link is refused before any socket, gives a start repeated meanwhile the same refusal, and frees the End User", async () => {
+    const { registry: dictations, fake } = await setup();
+    const dictationID = randomUUID();
+    let answer: (link: OrganizationLink) => void = () => undefined;
+    const pending = new Promise<OrganizationLink>((resolve) => (answer = resolve));
+    const refusing = { ...request(dictationID), organizationLink: () => pending };
+    const first = dictations.start(refusing);
+    const repeated = dictations.start(request(dictationID));
+    answer({ kind: "refused", refusal: "organizationNotLinked" });
+    expect(await Promise.all([first, repeated])).toEqual([
+      { kind: "refused", refusal: "organizationNotLinked" },
+      { kind: "refused", refusal: "organizationNotLinked" },
+    ]);
+    expect(fake.calls).toEqual([]);
+    expect(await dictations.start(request(dictationID))).toEqual({ kind: "refused", refusal: "dictationEnded" });
     expect((await dictations.start(request(randomUUID()))).kind).toBe("accepted");
   });
 
@@ -180,7 +198,7 @@ describe("the realtime dictations of the process", () => {
       },
     });
     const failed = randomUUID();
-    const throwing = { ...request(failed), clerkOrganizationID: "org\nbroken" };
+    const throwing = { ...request(failed), organizationLink: () => Promise.resolve<OrganizationLink>({ kind: "linked", clerkOrganizationID: "org\nbroken" }) };
     expect(await dictations.start(throwing)).toEqual({ kind: "refused", refusal: "dictationUnavailable" });
     expect(await dictations.start(request(failed))).toEqual({ kind: "refused", refusal: "dictationEnded" });
     expect(dictations.end(ownerOf(scope, failed), true)).toBeUndefined();

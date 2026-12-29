@@ -3,6 +3,8 @@ import type { RealtimeEvents } from "./realtimeEvents.js";
 import type { RealtimeStream } from "./realtimeStream.js";
 import type { UsageScope } from "./usageLedger.js";
 
+export type OrganizationLink = { kind: "linked"; clerkOrganizationID: string } | { kind: "refused"; refusal: "organizationNotLinked" | "organizationUnavailable" };
+
 export type StartAnswer = { kind: "accepted"; acceptanceID: string } | { kind: "refused"; refusal: RealtimeRefusal; retryAfterSeconds?: number };
 
 export interface AssistantSwitches {
@@ -28,7 +30,7 @@ export interface RealtimeStartRequest {
   roomBytes: number;
   assistant: AssistantVersion;
   currentAssistant: () => Promise<AssistantVersion | undefined>;
-  clerkOrganizationID: string | undefined;
+  organizationLink: () => Promise<OrganizationLink>;
 }
 
 export interface RealtimeOwner {

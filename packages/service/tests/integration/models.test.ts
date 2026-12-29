@@ -196,8 +196,15 @@ describe("pinned providers", () => {
 
   it("moves on to the next evaluated provider when one fails before its stream starts", async () => {
     fake.set({ failingProviders: ["fake-a"] });
-    expect(await (await conversation()).sendMessage("Hi")).toMatchObject({ status: "completed" });
+    const ends: unknown[] = [];
+    const onEvent = (event: { kind: string }) => {
+      if (event.kind === "turn.completed") {
+        ends.push(event);
+      }
+    };
+    expect(await (await conversation()).sendMessage("Hi", { onEvent })).toMatchObject({ status: "completed" });
     expect(pinnedModels()).toEqual(["fake-a:fixed:fake-model", "fake-b:fixed:fake-model"]);
+    expect(ends).toMatchObject([{ timings: { providerID: "fake-b" } }]);
   });
 
   it("moves on to the next evaluated provider when the connection for one fails", async () => {

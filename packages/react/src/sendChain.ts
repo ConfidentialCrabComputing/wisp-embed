@@ -63,7 +63,7 @@ function report(host: SendHost, current: () => boolean, outcome: TurnOutcome, li
     host.notifyError("limit", outcome);
     return;
   }
-  if (outcome.reason === "aborted") {
+  if (outcome.reason === "aborted" || outcome.reason === "cancelled") {
     return;
   }
   if (shownByClientStatus.includes(outcome.reason) || (outcome.httpStatus ?? 0) >= 500) {

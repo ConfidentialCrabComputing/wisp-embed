@@ -194,7 +194,7 @@ describe("undoing an admitted Turn", () => {
     const scope = usageScope(keyring, { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserID });
     const conversationID = randomUUID();
     const input = { kind: "message" as const, text: "Hi", images: [], documentIDs: [], provisionalTitle: "Hi", messageID: randomUUID(), contextualUpdates: ["Opened"], createsConversation: true };
-    const settings = { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2 }, holdSeconds: 60, liveTurns: 0, readsImages: true, prepare: () => ({ assembled: undefined, holdTokens: 50 }) };
+    const settings = { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2 }, holdSeconds: 60, liveTurns: () => ({ endUser: 0, assistantTurnIDs: [] }), admit: () => undefined, readsImages: true, prepare: () => ({ assembled: undefined, holdTokens: 50 }) };
     const accepted = await acceptTurn(database, scope, conversationID, input, settings);
     if (accepted.state !== "accepted") {
       throw new Error(accepted.state);

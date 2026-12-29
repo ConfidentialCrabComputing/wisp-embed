@@ -215,7 +215,7 @@ export function helpAssistant(name: string, origin: string) {
   return {
     name,
     prompt: { template: "You help {{firstName}} use the Acme project tracker. Decline anything unrelated to it.", variables: ["firstName"] },
-    model: "qwen3-8-27b",
+    model: "deepseek-v4-1-flash",
     limits: { tokensPerEndUserPerDay: 100000, concurrentTurnsPerEndUser: 1 },
     retentionMinutes: 60,
     allowedOrigins: [origin],
@@ -505,7 +505,7 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 | `@usewisp/embed-server/enrollment` | `generateEnrollmentKeyPair()`, `enroll({ serviceURL, organizationID, privateKey, name? })`, `EnrollmentFailed` |
 | `@usewisp/embed-server/serverClient` | `createServerClient({ serviceURL, apiKey })` → `{ mintSessionToken({ assistantID, endUserID, usageGroupID?, promptVariables? }), request({ method, path, body? }), close() }`; `MintFailed` |
 | `@usewisp/embed-react/conversationProvider` | `ConversationProvider` props: `serviceURL`, `assistantID`, `getSessionToken`, `onMessage?`, `onStatusChange?`, `onError?` |
-| `@usewisp/embed-react/useConversation` | `status`, `message`, `retryAt`, `messages`, `reply`, `isReplying`, `capabilities`, `conversationID`, `startSession({ conversationID? })`, `sendUserMessage(text, { images?, documents? })`, `prepareDocument(file, name)`, `removeDocument(document)`, `sendContextualUpdate(text)`, `listConversations({ cursor? })`, `deleteConversation(id)`, `readImage(sequence, position)`, `getID()`, `endSession()` |
+| `@usewisp/embed-react/useConversation` | `status`, `message`, `retryAt`, `messages`, `reply`, `isReplying`, `capabilities`, `conversationID`, `startSession({ conversationID? })`, `sendUserMessage(text, { images?, documents? })`, `prepareDocument(file, name)`, `removeDocument(document)`, `sendContextualUpdate(text)`, `listConversations({ cursor? })`, `deleteConversation(id)`, `readImage(sequence, position)`, `getID()`, `endSession()`, `startSideConversation({ contextualUpdates? })` |
 | `@usewisp/embed-react/useConversationStatus` | `useConversationStatus()` → `{ status, message?, retryAt? }` |
 | `@usewisp/embed-react/useConversationControls` | `useConversationControls()` → the actions of `useConversation()` only |
 | `@usewisp/embed-react/useConversationClientTool` | `useConversationClientTool(name, async (args, { signal }) => result)` |
@@ -526,7 +526,7 @@ Service URL: `https://api.embed.usewisp.io`.
 {
   "name": "help-staging",
   "prompt": { "template": "You help {{firstName}} use the Acme project tracker.", "variables": ["firstName"] },
-  "model": "qwen3-8-27b",
+  "model": "deepseek-v4-1-flash",
   "limits": { "tokensPerEndUserPerDay": 100000, "concurrentTurnsPerEndUser": 1, "imageBytes": 2097152, "imagesPerMessage": 5 },
   "retentionMinutes": 60,
   "allowedOrigins": ["https://staging.example.com"],
@@ -597,7 +597,7 @@ Organization requests, the Console link, Member decisions, key approval and enro
 
 - A message is at most 16 KB of text.
 - A Turn lasts at most 5 minutes.
-- One message gets at most 8 rounds of Client Tool calls, with at most 16 calls in a round. A tool result over 32 KB is cut.
+- One message gets at most 8 rounds of Client Tool calls, with at most 64 calls in a round (16 with an older SDK, which runs every handler of a round at once). The page runs at most five handlers of one round at the same time, in call order, so a handler must not wait for another call of the same round. A tool result over 32 KB is cut, and the results of one round share 512 KB: past 16 calls, each one is cut at 512 KB divided by the number of calls.
 - An image is at most 10 MB (2 MB by default), and a message holds at most 20 (5 by default).
 - A document is at most 25 MB (10 MB by default), and a message holds at most 10 (5 by default). An End User has at most 20 documents that no message took per Assistant, and each one is deleted after 15 minutes. The model reads at most 2 MB of documents in one request, the newest messages first.
 - A Contextual Update is at most 4 KB, and the model sees the latest 10.

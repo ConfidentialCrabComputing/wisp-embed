@@ -49,6 +49,10 @@ vi.mock("@usewisp/embed-react/useConversation", () => ({
   }),
 }));
 
+vi.mock("@usewisp/embed-react/useDictation", () => ({
+  useDictation: () => ({ status: "idle" }),
+}));
+
 vi.mock("@usewisp/embed-react/useConversationClientTool", () => ({
   useConversationClientTool: (
     name: string,

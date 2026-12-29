@@ -53,6 +53,7 @@ export function closeSession(target: Session | undefined): void {
 }
 
 export async function readyConversation(target: Session, current: () => boolean): Promise<{ target: Session; conversation: Conversation }> {
+  await target.barrier;
   for (;;) {
     const ready = target.ready;
     await ready;
@@ -96,6 +97,7 @@ export function createSessionLoader(host: LoaderHost): { openOn: (on: AssistantC
     const revision = target.revision;
     try {
       while (record.runningMessageID !== null && host.current(target, on)) {
+        target.runningMessageID = record.runningMessageID;
         await pause(waitMs, target.abort.signal);
         if (!host.current(target, on)) {
           return;
@@ -118,6 +120,7 @@ export function createSessionLoader(host: LoaderHost): { openOn: (on: AssistantC
         host.show({ messages: shownWith(record, target, host) });
       }
     } finally {
+      target.runningMessageID = undefined;
       if (host.current(target, on)) {
         host.running(-1);
       }
@@ -130,6 +133,7 @@ export function createSessionLoader(host: LoaderHost): { openOn: (on: AssistantC
     }
   };
   const refresh = async (target: Session, on: AssistantClient, conversation: Conversation) => {
+    await target.barrier;
     const revision = target.revision;
     let waitMs = pollMs;
     while (host.current(target, on)) {

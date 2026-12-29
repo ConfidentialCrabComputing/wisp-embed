@@ -50,6 +50,12 @@ describe("the entry codec", () => {
     }
   });
 
+  it("opens a cancelled failure that the release with Turn cancellation seals, with its partial text", () => {
+    const content: EntryContent = { kind: "turnFailed", reason: "cancelled", partialText: "Half an" };
+    const sealed = sealJSON(context.endUserKey, { turnID, content }, entryData(context));
+    expect(openEntry(context, sealed)).toEqual({ turnID, content });
+  });
+
   it("reads frozen entry and title vectors, so their key, associated data and payload stay compatible", () => {
     expect(openEntry(context, Buffer.from(vectorSealedEntry, "hex"))).toEqual({ turnID, content: { kind: "endUserMessage", text: "Hi" } });
     expect(openTitle(context, Buffer.from(vectorSealedTitle, "hex"))).toEqual({ state: "generated", title: "Payment links" });
@@ -78,6 +84,22 @@ describe("the entry codec", () => {
     expect(openEntry(context, sealJSON(scope.endUserKey, valid, entryData(context)))).toEqual(valid);
     for (const invalid of [{ turnID, content: { kind: "toolCall", text: "x" } }, { content: { kind: "endUserMessage", text: "x" } }, { turnID: "t", content: { kind: "turnFailed", reason: "other" } }]) {
       expect(() => openEntry(context, sealJSON(scope.endUserKey, invalid, entryData(context)))).toThrow(StoredDataIntegrityError);
+    }
+  });
+
+  it("reads a round and its results of 16 or 64 calls, and refuses 65", () => {
+    const entries = (count: number) => {
+      const callIDs = Array.from({ length: count }, (_, index) => `c${index}`);
+      return [
+        { turnID, content: { kind: "toolCalls", text: "", calls: callIDs.map((callID) => ({ callID, name: "getBalance", arguments: {} })) } },
+        { turnID, content: { kind: "toolResults", results: callIDs.map((callID) => ({ callID, outcome: { status: "ok", result: callID } })) } },
+      ];
+    };
+    for (const entry of [...entries(16), ...entries(64)]) {
+      expect(openEntry(context, sealJSON(scope.endUserKey, entry, entryData(context)))).toEqual(entry);
+    }
+    for (const entry of entries(65)) {
+      expect(() => openEntry(context, sealJSON(scope.endUserKey, entry, entryData(context)))).toThrow(StoredDataIntegrityError);
     }
   });
 });

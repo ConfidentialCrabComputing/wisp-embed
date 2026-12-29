@@ -13,6 +13,9 @@ export interface AssistantDocument {
   limits: {
     tokensPerEndUserPerDay: number;
     concurrentTurnsPerEndUser: number;
+    tokensPerDay?: number;
+    tokensPerMonth?: number;
+    concurrentTurns?: number;
     imageBytes: number;
     imagesPerMessage: number;
     documentBytes?: number;
@@ -22,6 +25,7 @@ export interface AssistantDocument {
   allowedOrigins: string[];
   dictation: boolean;
   realtimeDictation?: boolean;
+  cancelOnDisconnect?: boolean;
 }
 
 export interface Assistant {
@@ -42,6 +46,7 @@ export interface Model {
     usdPerMillionOutputTokens: number;
   };
   regions: { providerID: string; region: string }[];
+  outputTokens?: number;
 }
 
 export interface Issue {
@@ -63,6 +68,9 @@ export interface Draft {
   clientTools: ToolDraft[];
   tokensPerEndUserPerDay: string;
   concurrentTurnsPerEndUser: string;
+  tokensPerDay: string;
+  tokensPerMonth: string;
+  concurrentTurns: string;
   imageBytes: string;
   imagesPerMessage: string;
   documentBytes: string;
@@ -71,6 +79,7 @@ export interface Draft {
   allowedOrigins: string;
   dictation: boolean;
   realtimeDictation: boolean;
+  cancelOnDisconnect: boolean;
 }
 
 export type FieldErrors = Record<string, string>;
@@ -80,6 +89,8 @@ export const minimumToolTimeoutSeconds = 1;
 export const maximumToolTimeoutSeconds = 120;
 const defaultDocumentBytes = 10 * 1024 * 1024;
 const defaultDocumentsPerMessage = 5;
+export const maximumAssistantTokens = 1_000_000_000_000;
+export const maximumAssistantTurns = 10_000;
 
 const slotPattern = /(?<!\{)\{\{([a-z][A-Za-z0-9]{0,63})\}\}(?!\})/g;
 
@@ -99,6 +110,9 @@ export function emptyDraft(model: string): Draft {
     clientTools: [],
     tokensPerEndUserPerDay: "100000",
     concurrentTurnsPerEndUser: "2",
+    tokensPerDay: "",
+    tokensPerMonth: "",
+    concurrentTurns: "",
     imageBytes: String(2 * 1024 * 1024),
     imagesPerMessage: "5",
     documentBytes: String(defaultDocumentBytes),
@@ -107,6 +121,7 @@ export function emptyDraft(model: string): Draft {
     allowedOrigins: "",
     dictation: false,
     realtimeDictation: false,
+    cancelOnDisconnect: false,
   };
 }
 
@@ -117,6 +132,13 @@ export function emptyTool(): ToolDraft {
     parameters: '{\n  "type": "object",\n  "properties": {}\n}',
     timeoutSeconds: "30",
   };
+}
+
+function optionalText(value: number | undefined): string {
+  if (value === undefined) {
+    return "";
+  }
+  return String(value);
 }
 
 export function toDraft(document: AssistantDocument): Draft {
@@ -134,6 +156,9 @@ export function toDraft(document: AssistantDocument): Draft {
     concurrentTurnsPerEndUser: String(
       document.limits.concurrentTurnsPerEndUser,
     ),
+    tokensPerDay: optionalText(document.limits.tokensPerDay),
+    tokensPerMonth: optionalText(document.limits.tokensPerMonth),
+    concurrentTurns: optionalText(document.limits.concurrentTurns),
     imageBytes: String(document.limits.imageBytes),
     imagesPerMessage: String(document.limits.imagesPerMessage),
     documentBytes: String(document.limits.documentBytes ?? defaultDocumentBytes),
@@ -144,6 +169,7 @@ export function toDraft(document: AssistantDocument): Draft {
     allowedOrigins: document.allowedOrigins.join("\n"),
     dictation: document.dictation,
     realtimeDictation: document.realtimeDictation ?? false,
+    cancelOnDisconnect: document.cancelOnDisconnect ?? false,
   };
 }
 
@@ -168,6 +194,34 @@ function integer(
     errors[field] = `Enter a whole number, ${range}.`;
   }
   return parsed;
+}
+
+const tokenCount = new Intl.NumberFormat("en");
+
+/*
+ * Warns about a token cap that one Turn's hold always passes: the hold is
+ * the model's output budget plus the request, so a cap at or below that
+ * budget refuses every Turn. Nothing to say without a valid cap or a known
+ * budget.
+ */
+export function capWarning(value: string, outputTokens: number | undefined): string | undefined {
+  const cap = Number(value);
+  if (outputTokens === undefined || value.trim() === "" || !Number.isInteger(cap) || cap < 1 || cap > outputTokens) {
+    return undefined;
+  }
+  return `Each Turn of this model holds more than its ${tokenCount.format(outputTokens)} output tokens. With this cap, the Assistant refuses every Turn.`;
+}
+
+function optionalInteger(
+  value: string,
+  field: string,
+  errors: FieldErrors,
+  maximum: number,
+): number | undefined {
+  if (value.trim() === "") {
+    return undefined;
+  }
+  return integer(value, field, errors, 1, maximum);
 }
 
 function parameters(
@@ -285,8 +339,36 @@ export function toDocument(draft: Draft): {
       .filter(Boolean),
     dictation: draft.dictation,
   };
+  const caps = {
+    tokensPerDay: optionalInteger(
+      draft.tokensPerDay,
+      "tokensPerDay",
+      errors,
+      maximumAssistantTokens,
+    ),
+    tokensPerMonth: optionalInteger(
+      draft.tokensPerMonth,
+      "tokensPerMonth",
+      errors,
+      maximumAssistantTokens,
+    ),
+    concurrentTurns: optionalInteger(
+      draft.concurrentTurns,
+      "concurrentTurns",
+      errors,
+      maximumAssistantTurns,
+    ),
+  };
+  for (const [name, value] of Object.entries(caps)) {
+    if (value !== undefined) {
+      document.limits[name as keyof typeof caps] = value;
+    }
+  }
   if (draft.dictation && draft.realtimeDictation) {
     document.realtimeDictation = true;
+  }
+  if (draft.cancelOnDisconnect) {
+    document.cancelOnDisconnect = true;
   }
   if (document.limits.documentBytes === defaultDocumentBytes) {
     delete document.limits.documentBytes;

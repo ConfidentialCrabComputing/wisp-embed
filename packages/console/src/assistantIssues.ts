@@ -8,6 +8,9 @@ const draftFields: Record<string, string> = {
   model: "model",
   "limits.tokensPerEndUserPerDay": "tokensPerEndUserPerDay",
   "limits.concurrentTurnsPerEndUser": "concurrentTurnsPerEndUser",
+  "limits.tokensPerDay": "tokensPerDay",
+  "limits.tokensPerMonth": "tokensPerMonth",
+  "limits.concurrentTurns": "concurrentTurns",
   "limits.imageBytes": "imageBytes",
   "limits.imagesPerMessage": "imagesPerMessage",
   "limits.documentBytes": "documentBytes",
@@ -15,6 +18,7 @@ const draftFields: Record<string, string> = {
   retentionMinutes: "retentionMinutes",
   dictation: "dictation",
   realtimeDictation: "realtimeDictation",
+  cancelOnDisconnect: "cancelOnDisconnect",
 };
 
 export function fieldOf(path: string): string {

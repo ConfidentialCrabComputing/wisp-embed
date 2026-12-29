@@ -15,6 +15,7 @@ export const models: Model[] = [
     modelID: "fake-model",
     label: "Fake Model",
     default: true,
+    outputTokens: 4096,
     price: {
       usdPerMillionInputTokens: 1,
       usdPerMillionCachedInputTokens: 0.5,

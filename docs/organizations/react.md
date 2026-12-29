@@ -101,8 +101,42 @@ From `@usewisp/embed-react/useConversation`, inside the provider.
 | `readImage(sequence, position)` | Reads one stored image |
 | `endSession()` | Closes the open Conversation in the page. It stays stored |
 | `getID()` | The open Conversation's ID, or an empty string |
+| `startSideConversation({ contextualUpdates? })` | Starts another Conversation on the same connection and resolves with it. The open Conversation, `messages`, `onMessage` and `onError` do not see it. See [Side Conversations](#side-conversations) |
 
 Start a session before the first send: `sendUserMessage`, `sendContextualUpdate` and `prepareDocument` throw without one.
+
+## Side Conversations
+
+Use a side Conversation for work that the open Conversation must not carry, such as reading a long document once. `startSideConversation()` starts it on the provider's connection: there is no second client, so no second handshake and no second check of the service.
+
+It resolves with the [JavaScript SDK](javascript-sdk.md#the-client)'s `Conversation`: send with `sendMessage`, attach documents with `prepareDocument`. It waits for the provider's connection, and rejects with `aborted` after the provider unmounts.
+
+- Its messages and replies are not in `messages`, and its outcomes and failures do not call `onMessage` or `onError`.
+- `status` and `onStatusChange` follow the shared connection, so a side Turn that meets a [limit](usage-and-limits.md) or an unavailable service changes them too.
+- Its Turns count toward the End User's usage and concurrent-Turn limits like any other Turn.
+- It runs the provider's [Client Tools](client-tools.md). A handler cannot tell a side Turn from a Turn of the open Conversation.
+- When the provider opens a new connection (remount, or a different `serviceURL`, `assistantID`, `fetch` or `verification`), the side Conversation stops: `sendMessage` and `delete()` end with `aborted`. Start a new one. A side Conversation stored before the change stays until the Assistant's retention removes it, or until you delete it with `deleteConversation(side.conversationID)`.
+
+The first upload or message stores the side Conversation like any other. When you no longer need it and its own calls have settled, call `side.delete()`. It waits for the send and the uploads that run, deletes the side Conversation from the service, and drops its documents from the page. It resolves when nothing stored the side Conversation. A failed deletion rejects, sets no `error` status and calls no `onError`; call `side.delete()` again to retry. From the call of `delete()`, even when it fails, the side Conversation refuses messages, new documents and Contextual Updates with `aborted`. A message or upload that you cancel with its signal ends at once, but its request can still reach the service after the deletion and store the side Conversation again: to be sure that it is gone, let them end without cancelling them. The example below ignores a failed deletion, so that it does not hide the outcome of the Turn. A side Conversation that you do not delete stays in the End User's history until the Assistant's retention removes it.
+
+```tsx
+export function useSideReading() {
+  const { startSideConversation } = useConversationControls();
+  return async (file: File): Promise<string> => {
+    const side = await startSideConversation();
+    try {
+      const document = await side.prepareDocument(file, file.name);
+      const outcome = await side.sendMessage("List the amounts in this document.", { documents: [document] });
+      if (outcome.status !== "completed") {
+        throw new Error(`The Turn ended ${outcome.status}`);
+      }
+      return outcome.text;
+    } finally {
+      await side.delete().catch(() => undefined);
+    }
+  };
+}
+```
 
 ## Messages
 
@@ -111,7 +145,7 @@ Each item of `messages` has a stable `key` and a `role`:
 | `role` | Fields | What it is |
 |---|---|---|
 | `"user"` | `text`, `images`, `documents` | A message of the End User. `documents` holds the description of each attached document |
-| `"assistant"` | `text`, `failure?` | An answer. A failed Turn keeps the text streamed before the failure, with `failure` set to its reason |
+| `"assistant"` | `text`, `failure?`, `failureDetail?` | An answer. A failed Turn keeps the text streamed before the failure, with `failure` set to its reason and, for `modelFailed`, `failureDetail` set to [its detail](statuses-and-errors.md#why-the-model-failed) |
 | `"tools"` | `text`, `calls`, `outstanding` | A round of Client Tool calls, with each call's name, arguments and outcome. See [Client Tools](client-tools.md#show-the-calls) |
 
 While an answer streams, show `reply` after the messages. When it ends, the answer is in `messages` and `reply` is empty.
@@ -121,7 +155,7 @@ While an answer streams, show `reply` after the messages. When it ends, the answ
 | Outcome | Meaning |
 |---|---|
 | `{ status: "completed", text }` | The answer |
-| `{ status: "failed", reason, partialText? }` | The Turn failed. See [the reasons](statuses-and-errors.md#when-a-turn-fails) |
+| `{ status: "failed", reason, detail?, partialText?, cause? }` | The Turn failed. See [the reasons](statuses-and-errors.md#when-a-turn-fails) and [the details](statuses-and-errors.md#why-the-model-failed). `cause` is set on an `unauthenticated` that `getSessionToken` caused |
 | `{ status: "limit", scope, retryAt }` | A [limit](usage-and-limits.md) was reached |
 
 ## Render replies safely

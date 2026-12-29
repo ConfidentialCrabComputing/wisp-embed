@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maxCallsPerRound, maxMessageBytes, turnEventSchema, turnPath, turnRequestSchema } from "../src/turn.js";
+import { maxCallsPerRound, maxMessageBytes, turnCancelResponseSchema, turnEventSchema, turnPath, turnRequestSchema } from "../src/turn.js";
 
 const messageID = "00000000-0000-4000-8000-000000000001";
 
@@ -43,6 +43,14 @@ describe("turn events", () => {
     expect(turnEventSchema.safeParse({ seq: 0, kind: "turn.completed" }).success).toBe(false);
   });
 
+  it("parses the timings of a Turn's end, and drops them when they are malformed", () => {
+    const timings = { providerID: "tinfoil", waitMs: 120, firstTokenMs: 640, outputTokensPerSecond: 85.5 };
+    expect(turnEventSchema.parse({ seq: 2, kind: "turn.completed", timings })).toEqual({ seq: 2, kind: "turn.completed", timings });
+    expect(turnEventSchema.parse({ seq: 2, kind: "turn.toolResultsRequired", timings: { providerID: "redpill", waitMs: 0 } })).toEqual({ seq: 2, kind: "turn.toolResultsRequired", timings: { providerID: "redpill", waitMs: 0 } });
+    expect(turnEventSchema.parse({ seq: 2, kind: "turn.completed", timings: { ...timings, waitMs: -1 } })).toEqual({ seq: 2, kind: "turn.completed" });
+    expect(turnEventSchema.parse({ seq: 2, kind: "turn.completed", timings: "fast" })).toEqual({ seq: 2, kind: "turn.completed" });
+  });
+
   it("parses a tool call, with its problem when it must not run, and the end of a round", () => {
     const call = { seq: 2, kind: "tool.call", callID: "c", name: "getBalance", arguments: { currency: "EUR" } };
     expect(turnEventSchema.parse(call)).toEqual(call);
@@ -63,11 +71,34 @@ describe("turn events", () => {
     const call = { seq: 2, kind: "tool.call", callID: "c", name: "getBalance", arguments: {} };
     expect(turnEventSchema.parse({ seq: 3, kind: "turn.failed", failure: { reason: "brandNew" } })).toMatchObject({ failure: { reason: "modelFailed" } });
     expect(turnEventSchema.parse({ seq: 1, kind: "turn.limit", scope: "brandNew", retryAt: "2026-12-01T00:00:00.000Z" })).toMatchObject({ scope: "endUserDay" });
+    for (const scope of ["assistantDay", "assistantMonth", "assistantConcurrentTurns"]) {
+      expect(turnEventSchema.parse({ seq: 1, kind: "turn.limit", scope, retryAt: "2026-12-01T00:00:00.000Z" })).toMatchObject({ scope });
+    }
     expect(turnEventSchema.parse({ ...call, problem: "brandNew" })).toMatchObject({ problem: "invalidArguments" });
     expect(turnEventSchema.parse(call)).not.toHaveProperty("problem");
   });
 
+  it("keeps a known failure detail, and drops an unknown or missing one without failing the event", () => {
+    const failed = (failure: object) => turnEventSchema.parse({ seq: 3, kind: "turn.failed", failure });
+    expect(failed({ reason: "modelFailed", detail: "outputTokenLimit" })).toEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelFailed", detail: "outputTokenLimit" } });
+    expect(failed({ reason: "modelFailed", detail: "brandNew" })).toEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelFailed" } });
+    expect(failed({ reason: "modelFailed", detail: 7 })).toEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelFailed" } });
+    expect(failed({ reason: "modelFailed" })).toEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelFailed" } });
+  });
+
+  it("drops a detail sent with another reason, a reason a newer service added included", () => {
+    const failed = (failure: object) => turnEventSchema.parse({ seq: 3, kind: "turn.failed", failure });
+    expect(failed({ reason: "modelUnavailable", detail: "stalled" })).toStrictEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelUnavailable" } });
+    expect(failed({ reason: "brandNew", detail: "stalled" })).toStrictEqual({ seq: 3, kind: "turn.failed", failure: { reason: "modelFailed" } });
+  });
+
   it("keeps the Assistant id a single path segment", () => {
     expect(turnPath("a/b c", "d/e")).toBe("/v1/assistants/a%2Fb%20c/conversations/d%2Fe/turns");
+  });
+});
+
+describe("turn cancel response", () => {
+  it("reads a state it does not know as finished", () => {
+    expect([turnCancelResponseSchema.parse({ state: "cancelled" }).state, turnCancelResponseSchema.parse({ state: "later" }).state]).toEqual(["cancelled", "finished"]);
   });
 });

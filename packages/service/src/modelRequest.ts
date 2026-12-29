@@ -21,6 +21,7 @@ export interface ModelRequest {
   tools: ClientTool[];
   toolsDisabled: boolean;
   maxOutputTokens?: number;
+  callsPerRound?: number;
 }
 
 export function wireTools(tools: ClientTool[]): object[] {

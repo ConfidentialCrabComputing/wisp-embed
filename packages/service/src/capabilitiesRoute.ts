@@ -23,7 +23,7 @@ export function registerCapabilitiesRoute(app: Hono<Environment>, http: Http, de
       maxImagesPerMessage = Math.min(limits.imagesPerMessage, imagesWithinBudget(limits.imageBytes));
     }
     const documents = { mediaTypes: [...documentMediaTypes], maxDocumentBytes: limits.documentBytes, maxDocumentsPerMessage: limits.documentsPerMessage };
-    const body: Capabilities = { maxMessageBytes, images: { readable, mediaTypes: [...imageMediaTypes], maxImageBytes: limits.imageBytes, maxImagesPerMessage }, documents, dictation };
+    const body: Capabilities = { maxMessageBytes, images: { readable, mediaTypes: [...imageMediaTypes], maxImageBytes: limits.imageBytes, maxImagesPerMessage }, documents, dictation, cancellation: true };
     if (dictation && realtimeDictation) {
       body.realtimeDictation = true;
       body.realtimeLanguages = [...realtimeLanguages];

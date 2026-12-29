@@ -59,7 +59,7 @@ export function useAttachedDocuments() {
 }
 ```
 
-`PreparedDocument` and `InvalidDocument` come from `@usewisp/embed-sdk/messageDocuments`. Start a session before the first document: `prepareDocument` throws without one. The first upload creates the Conversation, but the Conversation is not in the history list until its first message.
+`PreparedDocument` and `InvalidDocument` come from `@usewisp/embed-sdk/messageDocuments`. Start a session before the first document: `prepareDocument` throws without one. To read a document apart from the open Conversation, use a [side Conversation](react.md#side-conversations). The first upload creates the Conversation, but the Conversation is not in the history list until its first message.
 
 A prepared document has a `description`:
 

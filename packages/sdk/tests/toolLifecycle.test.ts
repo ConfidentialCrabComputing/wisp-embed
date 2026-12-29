@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { graceMs } from "../src/toolRound.js";
-import { cancelled, hanging } from "./helpers/handlers.js";
+import { cancelled, hanging, skipped } from "./helpers/handlers.js";
 import { entry, json, record, scripted, sse, started, storedCall, toolCall } from "./helpers/scripted.js";
 import { advance } from "./helpers/realTime.js";
 
@@ -37,7 +37,7 @@ describe("a new message while a round runs", () => {
     expect(bodies.map((body) => JSON.parse(body) as unknown)).toEqual([{ message: { text: "A" } }, { toolResults: { turnID: "t1", results: [{ callID: "c1", outcome: cancelled }] } }, { message: { text: "B" } }]);
   });
 
-  it("answers any later round of the superseded chain cancelled at once, without running a handler", async () => {
+  it("answers any later round of the superseded chain not run at once, without running a handler", async () => {
     vi.useFakeTimers();
     const { client, bodies, conversation } = scripted([
       () => sse([started("t1"), toolCall, roundEnd]),
@@ -56,7 +56,7 @@ describe("a new message while a round runs", () => {
       { status: "completed", text: "Answer to B" },
     ]);
     expect(signals).toHaveLength(1);
-    expect(JSON.parse(bodies[2] ?? "")).toEqual({ toolResults: { turnID: "t2", results: [{ callID: "c2", outcome: cancelled }] } });
+    expect(JSON.parse(bodies[2] ?? "")).toEqual({ toolResults: { turnID: "t2", results: [{ callID: "c2", outcome: skipped }] } });
   });
 
   it("sends nothing more when a handler returns after its grace", async () => {

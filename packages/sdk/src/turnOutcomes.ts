@@ -16,6 +16,9 @@ export function storedOutcome(record: ConversationRecord | undefined, messageID:
   }
   if (terminal?.kind === "turnFailed") {
     const failed: TurnOutcome = { status: "failed", reason: terminal.reason };
+    if (terminal.detail) {
+      failed.detail = terminal.detail;
+    }
     if (terminal.partialText !== undefined) {
       failed.partialText = terminal.partialText;
     }

@@ -44,6 +44,9 @@ const limitLabels: Record<Limit, string> = {
   imagesPerMessage: "Images per message",
   documentBytes: "Document size (bytes)",
   documentsPerMessage: "Documents per message",
+  tokensPerDay: "Assistant tokens per day",
+  tokensPerMonth: "Assistant tokens per month",
+  concurrentTurns: "Concurrent Turns on the Assistant",
 };
 
 const limitNames = Object.keys(limitLabels).filter(
@@ -123,6 +126,15 @@ export function proposedDocument(
       limits[name] = value;
     }
   }
+  if (args.tokensPerDay === null) {
+    delete limits.tokensPerDay;
+  }
+  if (args.tokensPerMonth === null) {
+    delete limits.tokensPerMonth;
+  }
+  if (args.concurrentTurns === null) {
+    delete limits.concurrentTurns;
+  }
   const template = text(args, "promptTemplate") ?? base.prompt.template;
   let dictation = base.dictation;
   if (typeof args.dictation === "boolean") {
@@ -147,6 +159,13 @@ export function proposedDocument(
   }
   if (realtimeDictation) {
     document.realtimeDictation = true;
+  }
+  let cancelOnDisconnect = base.cancelOnDisconnect === true;
+  if (typeof args.cancelOnDisconnect === "boolean") {
+    cancelOnDisconnect = args.cancelOnDisconnect;
+  }
+  if (cancelOnDisconnect) {
+    document.cancelOnDisconnect = true;
   }
   return document;
 }
@@ -216,6 +235,13 @@ function onOff(value: boolean): string {
   return "Off";
 }
 
+function limitText(value: string): string {
+  if (value === "") {
+    return "No limit";
+  }
+  return count.format(Number(value));
+}
+
 function fieldsOf(
   document: AssistantDocument,
   models: Model[],
@@ -227,10 +253,11 @@ function fieldsOf(
     "Client Tools": visibleText(toolsSummary(document.clientTools)),
     Dictation: onOff(document.dictation),
     "Realtime dictation": onOff(document.realtimeDictation === true),
+    "Cancel on disconnect": onOff(document.cancelOnDisconnect === true),
   };
   const draft = toDraft(document);
   for (const name of limitNames) {
-    fields[limitLabels[name]] = count.format(Number(draft[name]));
+    fields[limitLabels[name]] = limitText(draft[name]);
   }
   fields["Retention (minutes)"] = count.format(document.retentionMinutes);
   fields.Prompt = visibleText(document.prompt.template);

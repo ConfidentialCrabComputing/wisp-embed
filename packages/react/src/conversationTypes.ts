@@ -1,6 +1,6 @@
 import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
 import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
-import type { Conversation } from "@usewisp/embed-sdk/conversation";
+import type { Conversation, StopResult } from "@usewisp/embed-sdk/conversation";
 import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
 import type { TurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import type { Message } from "./conversationStore.js";
@@ -27,8 +27,9 @@ export interface ConversationCallbacks {
 }
 
 export interface ConversationControls {
-  startSession: (options?: { conversationID?: string }) => string;
-  endSession: () => void;
+  startSession: (options?: { conversationID?: string; cancelRunning?: boolean }) => string;
+  endSession: (options?: { cancelRunning?: boolean }) => void;
+  stop: () => Promise<StopResult>;
   sendUserMessage: (text: string, options?: { images?: Blob[]; documents?: PreparedDocument[] }) => Promise<TurnOutcome>;
   prepareDocument: (file: Blob, name: string) => Promise<PreparedDocument>;
   removeDocument: (document: PreparedDocument) => Promise<void>;
@@ -37,6 +38,7 @@ export interface ConversationControls {
   deleteConversation: (conversationID: string) => Promise<void>;
   readImage: (sequence: number, position: number) => Promise<Blob>;
   getID: () => string;
+  startSideConversation: (options?: { contextualUpdates?: string[] }) => Promise<Conversation>;
 }
 
 export type SessionKind = "started" | "creating" | "reopened" | "stored";
@@ -46,8 +48,10 @@ export interface Session {
   kind: SessionKind;
   abort: AbortController;
   conversation?: Conversation;
+  runningMessageID?: string;
   ready: Promise<void>;
   markReady: () => void;
+  barrier?: Promise<unknown>;
   aliases: Map<string, string>;
   pending: Set<string>;
   revision: number;

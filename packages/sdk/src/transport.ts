@@ -8,7 +8,7 @@ import type { ChannelStatus } from "./channel.js";
 import type { ChannelFailure } from "./channelFailure.js";
 import { parseJSON } from "./channelService.js";
 import { createTokenKeeper } from "./sessionTokens.js";
-import type { GetSessionToken } from "./sessionTokens.js";
+import type { GetSessionToken, TokenResult } from "./sessionTokens.js";
 
 export interface TransportOptions {
   serviceURL: string;
@@ -19,7 +19,7 @@ export interface TransportOptions {
 
 export type LocalFailureReason = ChannelFailure["failure"] | "refused" | "protocolError" | "unauthenticated" | "aborted" | "interrupted";
 
-export type Failure = ChannelFailure | { failure: "unauthenticated" } | { failure: "aborted" };
+export type Failure = ChannelFailure | { failure: "unauthenticated"; cause?: unknown } | { failure: "aborted" };
 
 export type Answer = Response | Failure;
 
@@ -59,9 +59,17 @@ export class RequestFailed extends Error {
     readonly httpStatus?: number,
     readonly code?: string,
     readonly retryAt?: string,
+    cause?: unknown,
   ) {
-    super(reason);
+    super(reason, errorOptions(cause));
   }
+}
+
+function errorOptions(cause: unknown): ErrorOptions | undefined {
+  if (cause === undefined) {
+    return undefined;
+  }
+  return { cause };
 }
 
 function errorCodeOf(text: string): string | undefined {
@@ -172,8 +180,8 @@ export function createTransport(options: TransportOptions): Transport & { close:
       if (failedForGood()) {
         return { failure: "attestationFailed" };
       }
-      if (!token) {
-        return { failure: "unauthenticated" };
+      if (typeof token !== "string") {
+        return withoutToken(token);
       }
       let answer = await attempt(token, path, init, body, signal);
       if (!isResponse(answer)) {
@@ -192,8 +200,8 @@ export function createTransport(options: TransportOptions): Transport & { close:
         if (failedForGood()) {
           return { failure: "attestationFailed" };
         }
-        if (!token) {
-          return { failure: "unauthenticated" };
+        if (typeof token !== "string") {
+          return withoutToken(token);
         }
         answer = await attempt(token, path, init, body, signal);
         if (!isResponse(answer)) {
@@ -246,6 +254,20 @@ export function createTransport(options: TransportOptions): Transport & { close:
   };
 }
 
+function withoutToken(result: TokenResult): Failure {
+  if (typeof result === "object") {
+    return { failure: "unauthenticated", cause: result.cause };
+  }
+  return { failure: "unauthenticated" };
+}
+
+function causeOf(failure: Failure): unknown {
+  if ("cause" in failure) {
+    return failure.cause;
+  }
+  return undefined;
+}
+
 function retryTime(failure: Failure): string | undefined {
   if ("retryAt" in failure && failure.retryAt !== undefined) {
     return new Date(failure.retryAt).toISOString();
@@ -255,7 +277,7 @@ function retryTime(failure: Failure): string | undefined {
 
 export async function failureOf(answer: Answer): Promise<RequestFailed> {
   if (!isResponse(answer)) {
-    return new RequestFailed(answer.failure, undefined, undefined, retryTime(answer));
+    return new RequestFailed(answer.failure, undefined, undefined, retryTime(answer), causeOf(answer));
   }
   let text: string;
   try {

@@ -19,6 +19,7 @@ import pg from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceConfig } from "../../src/config.js";
 import { defaultBrowserTokenIssuance } from "../../src/issuanceGate.js";
+import { defaultStartRates } from "../../src/realtimeStartLimits.js";
 import { call, createTestAssistant, createTestOrganization, publicDocument, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
 import { exchange, openChannel } from "../helpers/fakeEnclave.js";
@@ -819,6 +820,9 @@ describe("the clips of an Assistant without a backend", () => {
   }
 
   it("takes each clip from a bucket of the Assistant apart from its realtime starts, 30 in a row, then answers busy with a retry time", { timeout: 60_000 }, async () => {
+    await stack.close();
+    const slow = { burst: 30, perSecond: 0.001 };
+    await start({ transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 5_000 }, dictationStartRates: { ...defaultStartRates, publicAssistant: { burst: 12, perSecond: 0.001 }, publicClip: slow } });
     const assistantID = await dictating();
     for (let key = 0; key < 2; key += 1) {
       const { channel, headers } = await visitor(assistantID);
@@ -832,7 +836,8 @@ describe("the clips of an Assistant without a backend", () => {
       expect((await clip(assistantID, new Uint8Array(0), caller)).body.error).toBe("invalidClip");
     }
     const refused = await clip(assistantID, webmClip, caller);
-    expect([refused.status, refused.headers["retry-after"], refused.body.error]).toEqual([503, "1", "busy"]);
+    expect([refused.status, refused.body.error]).toEqual([503, "busy"]);
+    expect(Number(refused.headers["retry-after"])).toBeGreaterThan(1 / slow.perSecond - 60);
     expect(stack.fake.transcriptions).toHaveLength(0);
   });
 

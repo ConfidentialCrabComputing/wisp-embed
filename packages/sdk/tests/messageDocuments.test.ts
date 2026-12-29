@@ -282,14 +282,40 @@ describe("documents in the SDK", () => {
     }
   });
 
-  it("sends a busy upload again at most three times, after an exponential backoff with jitter", async () => {
+  it("keeps sending an upload the service's readers refuse until a place frees, with a backoff of at most eight seconds", async () => {
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, "random").mockReturnValue(1);
+    try {
+      const times: number[] = [];
+      const start = Date.now();
+      const send = vi.fn(async () => {
+        times.push(Date.now() - start);
+        if (Date.now() - start < 30_000) {
+          return new Response(JSON.stringify({ error: "documentReaderBusy" }), { status: 503 });
+        }
+        return new Response(JSON.stringify({ documentID: "00000000-0000-4000-8000-0000000000f9", name: "a.txt", mediaType: "text/plain", byteLength: 1, characters: 1, readable: true }), { status: 201 });
+      });
+      const target = { transport: { send } as unknown as Transport, assistantID: "a", conversationID, uploads: uploadSlots() };
+      const uploaded = uploadDocument(target, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000f9");
+      await vi.advanceTimersByTimeAsync(40_000);
+      await expect(uploaded).resolves.toMatchObject({ name: "a.txt" });
+      expect(times).toEqual([0, 1_000, 3_000, 7_000, 15_000, 23_000, 31_000]);
+      random.mockReturnValue(0);
+      expect([busyDelay(3, undefined, 0), busyDelay(4, undefined, 0), busyDelay(10, undefined, 0)]).toEqual([4_000, 4_000, 4_000]);
+    } finally {
+      random.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends an upload the Assistant's reads refuse again at most three times, after an exponential backoff with jitter", async () => {
     vi.useFakeTimers();
     const random = vi.spyOn(Math, "random").mockReturnValue(1);
     try {
       const times: number[] = [];
       const send = vi.fn(async () => {
         times.push(Date.now());
-        return new Response(JSON.stringify({ error: "documentReaderBusy" }), { status: 503 });
+        return new Response(JSON.stringify({ error: "assistantDocumentReaderBusy" }), { status: 429 });
       });
       const target = { transport: { send } as unknown as Transport, assistantID: "a", conversationID, uploads: uploadSlots() };
       let settled: unknown;
@@ -297,7 +323,7 @@ describe("documents in the SDK", () => {
         settled = error;
       });
       await vi.advanceTimersByTimeAsync(60_000);
-      expect(settled).toMatchObject({ code: "documentReaderBusy" });
+      expect(settled).toMatchObject({ code: "assistantDocumentReaderBusy" });
       expect(times.slice(1).map((time, index) => time - (times[index] ?? 0))).toEqual([1_000, 2_000, 4_000]);
       random.mockReturnValue(0);
       expect([busyDelay(0, undefined, 0), busyDelay(1, undefined, 0), busyDelay(2, undefined, 0)]).toEqual([500, 1_000, 2_000]);

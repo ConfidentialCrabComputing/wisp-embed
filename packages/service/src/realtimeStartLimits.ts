@@ -6,6 +6,7 @@ export interface StartRate {
 export interface StartRates {
   endUser: StartRate;
   publicAssistant: StartRate;
+  publicClip: StartRate;
   organization: StartRate;
   provider: StartRate;
 }
@@ -13,6 +14,7 @@ export interface StartRates {
 export const defaultStartRates: StartRates = {
   endUser: { burst: 6, perSecond: 0.1 },
   publicAssistant: { burst: 12, perSecond: 0.2 },
+  publicClip: { burst: 30, perSecond: 1 },
   organization: { burst: 120, perSecond: 2 },
   provider: { burst: 600, perSecond: 10 },
 };
@@ -30,8 +32,10 @@ const sweepSize = 10_000;
  * how many seconds until each has one again. An Assistant without a backend,
  * whose every Browser Key is a new End User, also has a bucket of its own,
  * taken apart and first, so its visitors draw on the shared buckets at its
- * rate at most. A bucket back to full is the same as no bucket, so full ones
- * are dropped once the map grows.
+ * rate at most. Its clips have one more bucket, apart from its starts, so a
+ * start refused for want of tokens can still fall back to a clip. A bucket
+ * back to full is the same as no bucket, so full ones are dropped once the
+ * map grows.
  */
 export function createStartLimits(rates: StartRates, now: () => number = Date.now) {
   const buckets = new Map<string, Bucket>();
@@ -56,6 +60,9 @@ export function createStartLimits(rates: StartRates, now: () => number = Date.no
     }
     if (key.startsWith("a/")) {
       return rates.publicAssistant;
+    }
+    if (key.startsWith("c/")) {
+      return rates.publicClip;
     }
     if (key.startsWith("o/")) {
       return rates.organization;
@@ -83,5 +90,6 @@ export function createStartLimits(rates: StartRates, now: () => number = Date.no
   return {
     take: (organizationID: string, endUser: string): number | undefined => takeAll([`u/${organizationID}/${endUser}`, `o/${organizationID}`, "p/"]),
     takePublic: (organizationID: string, assistantID: string): number | undefined => takeAll([`a/${organizationID}/${assistantID}`]),
+    takePublicClip: (organizationID: string, assistantID: string): number | undefined => takeAll([`c/${organizationID}/${assistantID}`]),
   };
 }

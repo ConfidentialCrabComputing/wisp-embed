@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { LedgerConnections } from "../src/ledgerConnections.js";
 import { withAllowance } from "../src/realtimeAllowance.js";
 import type { DictationLedger } from "../src/realtimeLedger.js";
@@ -125,14 +125,33 @@ describe("a realtime dictation under the daily allowance", () => {
     expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 2 }]);
   });
 
-  it("tries a take again after a lost connection and counts it once", async () => {
-    const state = journal();
-    state.failNext = 2;
-    const { ledger } = allowance(state, { value: 10 });
-    expect(await ledger.reserve(2_000)).toEqual({ throughMs: 2_000 });
-    expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 2 }]);
-    state.failNext = 3;
-    await expect(ledger.reserve(4_000)).rejects.toThrow("ledger connection lost");
+  it("tries a take again after a lost connection, pausing between tries for up to 3 seconds, and counts it once", async () => {
+    vi.useFakeTimers();
+    try {
+      const state = journal();
+      state.failNext = 5;
+      const { ledger } = allowance(state, { value: 10 });
+      const first = ledger.reserve(2_000);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await first).toEqual({ throughMs: 2_000 });
+      expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 2 }]);
+      state.failNext = 1_000;
+      const startedAt = Date.now();
+      const second = ledger.reserve(4_000);
+      const failure = expect(second).rejects.toThrow("ledger connection lost");
+      const failedAt = second.then(
+        () => 0,
+        () => Date.now(),
+      );
+      await vi.advanceTimersByTimeAsync(2_500);
+      expect(state.failNext).toBeGreaterThan(985);
+      expect(state.failNext).toBeLessThan(990);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await failure;
+      expect((await failedAt) - startedAt).toBeLessThanOrEqual(3_000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("counts each hold on the UTC day it was taken, across midnight, and gives back the unforwarded seconds from the last hold", async () => {
@@ -226,8 +245,16 @@ describe("a realtime dictation under the daily allowance", () => {
   it("gives back a take whose every answer was lost, on the days it never learned", async () => {
     const state = journal();
     const ledger = withAllowance(inner().ledger, { connections: connections(state), scope, acceptanceID: "acc", limit: 10 });
-    state.loseNext = 3;
-    await expect(ledger.reserve(6_000)).rejects.toThrow("answer lost");
+    state.loseNext = 1_000;
+    vi.useFakeTimers();
+    try {
+      const reserving = expect(ledger.reserve(6_000)).rejects.toThrow("answer lost");
+      await vi.advanceTimersByTimeAsync(3_000);
+      await reserving;
+    } finally {
+      vi.useRealTimers();
+    }
+    state.loseNext = 0;
     expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 6 }]);
     await ledger.close(0);
     expect(state.rows).toEqual([{ operationID: "acc", day: "2026-12-21", seconds: 0 }]);
@@ -240,11 +267,10 @@ describe("a realtime dictation under the daily allowance", () => {
     const ended = new Promise<void>((resolve) => {
       endBackend = resolve;
     });
-    let givenUp = 0;
+    let timingOutNow = true;
     const timingOut: LedgerConnections = {
       run: async (work, timeoutMs, onGivenUp) => {
-        if (givenUp < 3) {
-          givenUp += 1;
+        if (timingOutNow) {
           onGivenUp(ended);
           throw new Error("statement timeout");
         }
@@ -253,7 +279,15 @@ describe("a realtime dictation under the daily allowance", () => {
       close: base.close,
     };
     const ledger = withAllowance(inner().ledger, { connections: timingOut, scope, acceptanceID: "acc", limit: 10 });
-    await expect(ledger.reserve(6_000)).rejects.toThrow("statement timeout");
+    vi.useFakeTimers();
+    try {
+      const reserving = expect(ledger.reserve(6_000)).rejects.toThrow("statement timeout");
+      await vi.advanceTimersByTimeAsync(3_000);
+      await reserving;
+    } finally {
+      vi.useRealTimers();
+    }
+    timingOutNow = false;
     const closing = ledger.close(0);
     await new Promise((resolve) => setImmediate(resolve));
     state.rows.push({ operationID: "acc", day: "2026-12-21", seconds: 6 });

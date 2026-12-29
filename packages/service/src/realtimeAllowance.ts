@@ -3,6 +3,7 @@ import type { LedgerConnections } from "./ledgerConnections.js";
 import { ledgerStatementMs } from "./ledgerConnections.js";
 import { dropOtherDays, settleSeconds, takeSecondsOn } from "./dictationUsage.js";
 import type { SecondsGrant } from "./dictationUsage.js";
+import { pause, reserveRetryMs, retryPauseMs } from "./realtimeLedger.js";
 import type { DictationLedger } from "./realtimeLedger.js";
 import type { UsageScope } from "./usageLedger.js";
 
@@ -29,8 +30,6 @@ interface Segment {
   seconds: number;
 }
 
-const takeAttempts = 3;
-
 /*
  * The ledger of a realtime dictation under its Assistant's daily allowance
  * of seconds, as the allowance was set when the dictation was accepted; a
@@ -39,7 +38,8 @@ const takeAttempts = 3;
  * reserves audio, the dictation takes the whole seconds it needs from the
  * allowance, as one absolute total per UTC day, and reserves only the audio
  * granted, so the last seconds left are used and a reservation tried again
- * counts once. Each hold counts on the UTC day it was taken: a dictation
+ * counts once. A take that fails is tried again every 200 ms for up to 3
+ * seconds, like the ledger's reservation. Each hold counts on the UTC day it was taken: a dictation
  * that runs past midnight keeps one total per day, in the order of its
  * holds, and audio held before midnight but forwarded after it stays on the
  * day before. Its close closes the ledger at once and, beside it, stops a
@@ -68,20 +68,33 @@ export function withAllowance(inner: DictationLedger, options: AllowanceOptions)
 
   const heldOutside = (day: string) => segments.filter((segment) => segment.day !== day).reduce((total, segment) => total + segment.seconds, 0);
 
-  const run = <T>(work: (client: pg.PoolClient) => Promise<T>) => options.connections.run(work, ledgerStatementMs, (ended) => void backendsEnding.push(ended));
+  const run = <T>(work: (client: pg.PoolClient) => Promise<T>, timeoutMs = ledgerStatementMs) => options.connections.run(work, timeoutMs, (ended) => void backendsEnding.push(ended));
 
   const take = async (wanted: (day: string) => number): Promise<SecondsGrant> => {
     const request = { organizationID: options.scope.organizationID, assistantID: options.scope.assistantID, operationID: options.acceptanceID, wanted, least: 0, limit };
-    let failure: unknown;
-    for (let attempt = 0; attempt < takeAttempts && !closed; attempt += 1) {
+    if (closed) {
+      throw new Error("The dictation closed");
+    }
+    let deadline: number | undefined;
+    for (;;) {
+      let timeoutMs = ledgerStatementMs;
+      if (deadline !== undefined) {
+        timeoutMs = Math.min(ledgerStatementMs, deadline - Date.now());
+      }
       try {
-        return await run((client) => takeSecondsOn(client, request));
+        return await run((client) => takeSecondsOn(client, request), timeoutMs);
       } catch (error) {
         uncertain = true;
-        failure = error;
+        deadline ??= Date.now() + reserveRetryMs;
+        if (closed || deadline - Date.now() <= retryPauseMs) {
+          throw error;
+        }
+        await pause(retryPauseMs);
+        if (closed || deadline - Date.now() <= 0) {
+          throw error;
+        }
       }
     }
-    throw failure ?? new Error("The dictation closed");
   };
 
   const keep = (grant: SecondsGrant) => {

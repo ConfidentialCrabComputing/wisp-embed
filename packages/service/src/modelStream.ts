@@ -57,12 +57,21 @@ function parseJSON(text: string): unknown {
   }
 }
 
+function reasoningBytes(delta: z.infer<typeof deltaSchema> | null | undefined): number {
+  const sizes = [delta?.reasoning_content, delta?.reasoning].map((value) => {
+    if (typeof value === "string") {
+      return Buffer.byteLength(value, "utf8");
+    }
+    return 0;
+  });
+  return Math.max(...sizes);
+}
+
 function carriesOutput(delta: z.infer<typeof deltaSchema> | null | undefined): boolean {
   if (!delta) {
     return false;
   }
-  const reasoning = [delta.reasoning_content, delta.reasoning].some((value) => typeof value === "string" && value !== "");
-  return Boolean(delta.content) || (delta.tool_calls?.length ?? 0) > 0 || reasoning;
+  return Boolean(delta.content) || (delta.tool_calls?.length ?? 0) > 0 || reasoningBytes(delta) > 0;
 }
 
 function isEventStream(response: Response): boolean {
@@ -247,6 +256,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
           meter.lastTokenAt = performance.now();
           meter.firstTokenAt ??= meter.lastTokenAt;
         }
+        meter.reasoningBytes += reasoningBytes(choice?.delta);
         textBytes += Buffer.byteLength(text, "utf8");
         answerBytes += Buffer.byteLength(text, "utf8") + drafts.add(choice?.delta?.tool_calls ?? []);
         meter.outputBytes = answerBytes;

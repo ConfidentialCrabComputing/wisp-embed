@@ -152,3 +152,33 @@ describe("a Turn of an Assistant with a backend, cancelled before the proxy's me
     expect([outcome, await recorded(assistantID)]).toEqual([{ status: "failed", reason: "cancelled" }, [{ inputTokens: expect.any(Number), outputTokens: 0, estimated: true }]]);
   });
 });
+
+describe("a Turn stopped while the model reasons, before the provider reports usage", () => {
+  const thought = "x".repeat(900);
+  const quiet = { data: { choices: [{ index: 0, delta: {}, finish_reason: null }] } };
+  const reasoningThenQuiet = (delta: Record<string, string>) => () => [{ data: { choices: [{ index: 0, delta, finish_reason: null }] } }, ...Array.from({ length: 400 }, () => quiet)];
+
+  async function stopAfterReasoning(delta: Record<string, string>): Promise<Recorded[]> {
+    stack.fake.set({ frameDelayMs: 50, responder: reasoningThenQuiet(delta) });
+    const calls = modelRequests(stack.fake).length;
+    const { outcome } = await sendAndStop(stack.conversation, stack.assistant.assistantID, async () => {
+      if (modelRequests(stack.fake).length === calls) {
+        return false;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      return true;
+    });
+    expect(outcome).toEqual({ status: "failed", reason: "cancelled" });
+    return recorded(stack.assistant.assistantID);
+  }
+
+  it("counts the reasoning as output, and a delta that carries it under both names once", { timeout: 60_000 }, async () => {
+    stack = await startStack();
+    const [once] = await stopAfterReasoning({ reasoning_content: thought });
+    expect(once).toEqual({ inputTokens: expect.any(Number), outputTokens: expect.any(Number), estimated: true });
+    expect(once?.outputTokens).toBeGreaterThan(0);
+    const rows = await stopAfterReasoning({ reasoning_content: thought, reasoning: thought });
+    expect(rows).toHaveLength(2);
+    expect(rows[1]?.outputTokens).toBe(once?.outputTokens);
+  });
+});

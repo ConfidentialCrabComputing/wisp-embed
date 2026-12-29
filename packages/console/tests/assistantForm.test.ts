@@ -35,6 +35,20 @@ describe("drafts", () => {
     expect(toDocument({ ...draft, documentsPerMessage: "0" }).document.limits).toEqual({ ...older, documentsPerMessage: 0 });
   });
 
+  it("leave the Assistant's caps out when empty, keep them through a save, and refuse them out of range", () => {
+    expect(toDraft(document)).toMatchObject({ tokensPerDay: "", tokensPerMonth: "", concurrentTurns: "" });
+    expect(toDocument(toDraft(document)).document.limits).not.toHaveProperty("tokensPerDay");
+    const capped = { ...document, limits: { ...document.limits, tokensPerDay: 50_000, tokensPerMonth: 1_000_000, concurrentTurns: 3 } };
+    expect(toDocument(toDraft(capped))).toEqual({ document: capped, errors: {} });
+    const { errors } = toDocument({ ...toDraft(document), tokensPerDay: "0", tokensPerMonth: "1000000000001", concurrentTurns: "2.5" });
+    expect(errors).toEqual({
+      tokensPerDay: "Enter a whole number, 1 to 1000000000000.",
+      tokensPerMonth: "Enter a whole number, 1 to 1000000000000.",
+      concurrentTurns: "Enter a whole number, 1 to 10000.",
+    });
+    expect(["limits.tokensPerDay", "limits.tokensPerMonth", "limits.concurrentTurns"].map(fieldOf)).toEqual(["tokensPerDay", "tokensPerMonth", "concurrentTurns"]);
+  });
+
   it("keep realtime dictation through a save, and drop it with dictation off, since the service refuses that pair", () => {
     const realtime = { ...document, dictation: true, realtimeDictation: true };
     expect(toDocument(toDraft(realtime)).document.realtimeDictation).toBe(true);

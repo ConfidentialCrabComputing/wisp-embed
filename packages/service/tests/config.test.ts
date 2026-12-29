@@ -15,7 +15,7 @@ describe("parseConfig", () => {
       port: 8787,
       databaseURL: "postgres://localhost/embed",
       proxyURL: "https://proxy.example",
-      cataloguePolicy: { defaultModelID: "qwen3-8-27b", outputTokens: 8192, outputTokensByModel: { "kimi-k3-1-pro": 16_384 } },
+      cataloguePolicy: { defaultModelID: "deepseek-v4-1-flash", outputTokens: 8192, outputTokensByModel: { "kimi-k3-1-pro": 16_384 } },
       proxyServiceCredential: "secret-service-credential-0123456789",
       stallTimeoutMs: 60000,
       turnMaxMs: 300000,

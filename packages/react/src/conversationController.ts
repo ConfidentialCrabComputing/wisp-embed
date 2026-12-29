@@ -97,7 +97,7 @@ export function createConversationController(): ConversationController {
   };
   const show = (change: Partial<ConversationSnapshot>) => {
     const status = statusOf({ client: client?.getStatus(), session: session !== undefined, loading, failure: sessionFailure ?? operationFailure });
-    const next = { ...snapshot, ...change, status: status.status, message: status.message, retryAt: status.retryAt };
+    const next = { ...snapshot, ...change, status: status.status, message: status.message, retryAt: status.retryAt, limitScope: status.limitScope };
     const changed = Object.keys(next).some((key) => next[key as keyof ConversationSnapshot] !== snapshot[key as keyof ConversationSnapshot]);
     if (!changed) {
       return;

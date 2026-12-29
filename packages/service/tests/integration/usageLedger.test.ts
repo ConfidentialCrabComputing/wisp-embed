@@ -3,7 +3,7 @@ import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { turnPath } from "@usewisp/embed-protocol/turn";
 import { createKeyring } from "../../src/rootKey.js";
-import { titleHoldTokens } from "../../src/titles.js";
+import { reserveTitle, titleHoldTokens } from "../../src/titles.js";
 import { acceptTurn, settleTurn } from "../../src/turnStore.js";
 import { recordUsage, usageScope } from "../../src/usageLedger.js";
 import type { Refusal } from "../helpers/fakeProxy.js";
@@ -128,10 +128,19 @@ describe("the usage ledger", () => {
     expect((await ledger())[1]).toMatchObject({ kind: "title", turn_id: turn?.turn_id, estimated: false });
   });
 
+  it("reserves a title once when an attempt that committed without an answer is retried, even when the caps leave no room for a second hold", async () => {
+    const turnID = randomUUID();
+    const limits = { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2, tokensPerDay: 100 };
+    expect(await reserveTitle(database, scope(), turnID, 90, limits)).toBe(true);
+    expect(await reserveTitle(database, scope(), turnID, 90, limits)).toBe(true);
+    expect(await reserveTitle(database, scope(), randomUUID(), 90, limits)).toBe(false);
+    expect((await database.query("SELECT turn_id, tokens FROM usage_holds WHERE organization_id = $1", [stack.organization.organizationID])).rows).toEqual([{ turn_id: turnID, tokens: 90 }]);
+  });
+
   it("settles a Turn whose earlier settlement committed without an answer as stored, not expired, and counts its usage once", async () => {
     const owner = scope();
     const input = { kind: "message" as const, text: "Twice", images: [], documentIDs: [], provisionalTitle: "Twice", messageID: randomUUID(), contextualUpdates: [], createsConversation: true };
-    const accepted = await acceptTurn(database, owner, stack.conversation.conversationID, input, { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2 }, holdSeconds: 60, liveTurns: 0, readsImages: true, prepare: () => ({ assembled: undefined, holdTokens: 50 }) });
+    const accepted = await acceptTurn(database, owner, stack.conversation.conversationID, input, { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2 }, holdSeconds: 60, liveTurns: () => ({ endUser: 0, assistantTurnIDs: [] }), admit: () => undefined, readsImages: true, prepare: () => ({ assembled: undefined, holdTokens: 50 }) });
     if (accepted.state !== "accepted") {
       throw new Error(accepted.state);
     }

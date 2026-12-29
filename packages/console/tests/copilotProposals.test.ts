@@ -203,9 +203,27 @@ describe("the field changes of a proposal", () => {
       "Images per message",
       "Document size (bytes)",
       "Documents per message",
+      "Assistant tokens per day",
+      "Assistant tokens per month",
+      "Concurrent Turns on the Assistant",
       "Retention (minutes)",
       "Prompt",
     ]);
+  });
+
+  it("sets and removes an Assistant's caps, shown as No limit when absent", () => {
+    const capped = proposedDocument(document, { tokensPerDay: 50_000, concurrentTurns: 3 });
+    expect(capped.limits).toMatchObject({ tokensPerDay: 50_000, concurrentTurns: 3 });
+    expect(changedFields(document, capped, models)).toEqual([
+      { label: "Assistant tokens per day", before: "No limit", after: "50,000" },
+      { label: "Concurrent Turns on the Assistant", before: "No limit", after: "3" },
+    ]);
+    const uncapped = proposedDocument(capped, { tokensPerDay: null, tokensPerMonth: null });
+    expect(uncapped.limits).not.toHaveProperty("tokensPerDay");
+    expect(uncapped.limits).not.toHaveProperty("tokensPerMonth");
+    expect(uncapped.limits.concurrentTurns).toBe(3);
+    expect(proposedDocument(capped, { concurrentTurns: null }).limits).not.toHaveProperty("concurrentTurns");
+    expect(proposedDocument(document, { tokensPerEndUserPerDay: null }).limits.tokensPerEndUserPerDay).toBe(document.limits.tokensPerEndUserPerDay);
   });
 
   it("lists only what changes, with the old and new values", () => {

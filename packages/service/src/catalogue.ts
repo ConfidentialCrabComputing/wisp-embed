@@ -24,7 +24,7 @@ export interface CataloguePolicy {
   outputTokensByModel: Record<string, number>;
 }
 
-export const productionCataloguePolicy: CataloguePolicy = { defaultModelID: "qwen3-8-27b", outputTokens: 8192, outputTokensByModel: { "kimi-k3-1-pro": 16_384 } };
+export const productionCataloguePolicy: CataloguePolicy = { defaultModelID: "deepseek-v4-1-flash", outputTokens: 8192, outputTokensByModel: { "kimi-k3-1-pro": 16_384 } };
 
 export interface CatalogueProvider {
   providerID: string;
@@ -58,6 +58,7 @@ interface PublicModel {
   label: string;
   default: boolean;
   images: boolean;
+  outputTokens: number;
   price: { usdPerMillionInputTokens: number; usdPerMillionCachedInputTokens: number; usdPerMillionOutputTokens: number };
   regions: { providerID: string; region: null }[];
 }
@@ -184,6 +185,7 @@ export function publicModel(model: CatalogueModel): PublicModel {
     label: model.label,
     default: model.default,
     images: model.images,
+    outputTokens: model.outputTokens,
     price: {
       usdPerMillionInputTokens: highest((rates) => rates.inputPerMillion),
       usdPerMillionCachedInputTokens: highest((rates) => rates.cachedInputPerMillion ?? rates.inputPerMillion),

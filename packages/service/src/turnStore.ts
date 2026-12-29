@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { ToolResult } from "@usewisp/embed-protocol/turn";
 import type pg from "pg";
-import { chargeAttachments } from "./attachmentUsage.js";
+import { attachmentsFit, chargeAttachments } from "./attachmentUsage.js";
+import type { AttachmentCharge, ChargeOutcome } from "./attachmentUsage.js";
 import { appendImages, imagesOf } from "./conversationImages.js";
 import { documentsOf, markSent, readyDocuments } from "./documentStore.js";
 import type { StoredDocumentRecord } from "./documentStore.js";
@@ -17,7 +18,7 @@ import { shownImageMessages } from "./imageSelection.js";
 import type { AssembledRequest } from "./requestAssembly.js";
 import type { LiveTurns } from "./runningTurns.js";
 import { titleHoldSeconds } from "./titles.js";
-import { exceedsAssistantBudget, reachedLimit } from "./turnLimits.js";
+import { exceedsAssistantBudget, limitNow, reachedLimit } from "./turnLimits.js";
 import type { AdmissionRefusal, LimitHit, TurnLimits } from "./turnLimits.js";
 import { placeHold, recordUsage, releaseHold } from "./usageLedger.js";
 import type { UsageRecord, UsageScope } from "./usageLedger.js";
@@ -128,15 +129,18 @@ async function lockOrInsert(client: Queryable, scope: ConversationScope, convers
  * Opens a Turn in one transaction, under a row lock, once the caller has
  * noted it running: authenticates the Conversation's sealed title and its
  * entries and decides what opens the Turn (refusals write nothing). It
- * appends the opening entry, carrying the Turn's message id, with its images
- * and the Contextual Updates sent with it, and prepares the model request
- * from the snapshot (the entries ending with the opening one, the latest
- * Contextual Updates, the stored history start and the images the model is
- * shown). Only then does it check the limits, so the Organization waits for
- * no image or request: a message over a limit is rolled back, results over a
- * limit stay stored, stamping the last message time, without a model call.
- * A message's images are charged to the Assistant's daily attachment budget
- * once the other limits pass, and a refused charge rolls the message back.
+ * appends the opening entry, carrying the Turn's message id, and the
+ * Contextual Updates sent with it, and prepares the model request from the
+ * snapshot (the entries ending with the opening one, the latest Contextual
+ * Updates, the stored history start and the images the model is shown, a
+ * message's own from the request). A message's images are written only once
+ * the limits and the daily attachment budget, read without the lock, let it
+ * through, so a refused message writes none. Only then does it check the
+ * limits under the lock, so the Organization waits for no image or request:
+ * a message over a limit is rolled back, results over a limit stay stored,
+ * stamping the last message time, without a model call. A message's images
+ * are charged to the Assistant's daily attachment budget once the other
+ * limits pass, and a refused charge rolls the message back.
  * An admitted Turn stamps the last message time, titles an untitled
  * Conversation with a message's provisional title and holds the tokens its
  * request may use. A creating message Turn inserts a missing Conversation
@@ -146,7 +150,7 @@ async function lockOrInsert(client: Queryable, scope: ConversationScope, convers
  * cancelled failure in the same transaction, before any limit, hold or model
  * request.
  */
-export async function acceptTurn(pool: pg.Pool, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
+export async function acceptTurn(pool: Pick<pg.Pool, "connect">, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
   try {
     return await inTransaction(pool, (client) => openTurn(client, scope, conversationID, input, settings));
   } catch (error) {
@@ -191,7 +195,6 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
   const opened = await appendEntry(client, scope, conversationID, { turnID, messageID: input.messageID }, opening);
   entries.push(opened);
   if (input.kind === "message") {
-    await appendImages(client, scope, conversationID, opened.sequence, input.images);
     await markSent(client, locked.conversationKey, opened.sequence, input.documentIDs);
   }
   await appendContextualUpdates(client, scope, conversationID, input.contextualUpdates);
@@ -206,12 +209,25 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
   }
   let images = new Map<number, StoredImage[]>();
   if (settings.readsImages) {
-    images = await imagesOf(client, scope, conversationID, shownImageMessages(entries, turnID));
+    const shown = shownImageMessages(entries, turnID);
+    images = await imagesOf(client, scope, conversationID, shown.filter((entry) => entry !== opened));
+    if (input.kind === "message" && shown.includes(opened)) {
+      images.set(opened.sequence, input.images);
+    }
   }
   const documents = await documentsOf(client, scope, conversationID, loadedDocumentMessages(entries, turnID, historyStart));
   const snapshot = { turnID, entries, contextualUpdates: await latestContextualUpdates(client, scope, conversationID), historyStart, images, documents };
   const prepared = settings.prepare(snapshot);
-  const hit = await reachedLimit(client, scope, settings.limits, { liveTurns: settings.liveTurns, proposedTokens: prepared.holdTokens });
+  const admission = { liveTurns: settings.liveTurns, proposedTokens: prepared.holdTokens };
+  if (input.kind === "message" && input.images.length > 0) {
+    const early = await limitNow(client, scope, settings.limits, admission);
+    if (early !== undefined) {
+      throw new Refused(refusalOf(early));
+    }
+    await chargeImages(client, scope, input, settings.limits.attachmentBytesPerDay, attachmentsFit);
+    await appendImages(client, scope, conversationID, opened.sequence, input.images);
+  }
+  const hit = await reachedLimit(client, scope, settings.limits, admission);
   if (hit !== undefined && input.kind === "message") {
     throw new Refused(refusalOf(hit));
   }
@@ -219,7 +235,7 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
     await stampLastMessage(client, scope, conversationID);
     return refusalOf(hit);
   }
-  await chargeImages(client, scope, input, settings.limits.attachmentBytesPerDay);
+  await chargeImages(client, scope, input, settings.limits.attachmentBytesPerDay, chargeAttachments);
   await stampAccepted(client, scope, conversationID, title);
   await placeHold(client, scope, turnID, prepared.holdTokens, settings.holdSeconds);
   settings.admit(turnID);
@@ -227,13 +243,14 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
 }
 
 /*
- * Charges a message's images to the Assistant's daily attachment budget,
- * inside the admission transaction, so a Turn that a limit refuses later
- * charges nothing. A message without images, or an Assistant without the
- * budget, charges nothing and is never refused by it. Images larger than the
- * whole budget can never fit, and are refused as such.
+ * Charges a message's images to the Assistant's daily attachment budget, or
+ * only checks that they fit, with the given count, inside the admission
+ * transaction, so a Turn that a limit refuses later charges nothing. A
+ * message without images, or an Assistant without the budget, charges
+ * nothing and is never refused by it. Images larger than the whole budget
+ * can never fit, and are refused as such.
  */
-async function chargeImages(client: Queryable, scope: UsageScope, input: TurnInput, limit: number | undefined): Promise<void> {
+async function chargeImages(client: Queryable, scope: UsageScope, input: TurnInput, limit: number | undefined, count: (db: Queryable, charge: AttachmentCharge) => Promise<ChargeOutcome>): Promise<void> {
   if (limit === undefined || input.kind !== "message") {
     return;
   }
@@ -241,7 +258,7 @@ async function chargeImages(client: Queryable, scope: UsageScope, input: TurnInp
   if (bytes === 0) {
     return;
   }
-  const outcome = await chargeAttachments(client, { organizationID: scope.organizationID, assistantID: scope.assistantID, bytes, limit });
+  const outcome = await count(client, { organizationID: scope.organizationID, assistantID: scope.assistantID, bytes, limit });
   if (outcome.state === "exhausted") {
     throw new Refused({ state: "attachmentBudgetExhausted", retryAt: outcome.retryAt });
   }

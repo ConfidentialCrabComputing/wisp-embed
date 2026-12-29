@@ -96,6 +96,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     memory: (onEvict) => createRealtimeMemory(machineMemory(), onEvict),
     takeStart: startLimits.take,
     takePublicStart: startLimits.takePublic,
+    takePublicClip: startLimits.takePublicClip,
   });
   const documentReaders = machineReadingConcurrency();
   const innerApp = createApp({

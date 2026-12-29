@@ -25,12 +25,12 @@ const bodyBytes = 1024;
  * route refuse a request before its proof is verified or the database read;
  * each Assistant then issues from its own bucket, renewals included. A
  * request for an Assistant whose bucket is already empty is refused first,
- * so it spends no channel or route token and no verification. A refusal read
- * from the stored Assistant (missing, with a backend, public access off, or
- * this origin not allowed) is given again for a minute before any of that,
- * unless the Assistant changed since, so callers
- * that retry cannot spend the buckets other Organizations share, and keep
- * getting the same answer.
+ * so it spends no channel or route token and no verification. A refusal of an
+ * unknown Assistant, or read from the stored one (with a backend, public
+ * access off, or this origin not allowed), is given again for a minute
+ * before any of that, unless the Assistant changed since on this instance,
+ * so callers that retry cannot spend the buckets other Organizations share,
+ * and keep getting the same answer.
  */
 export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring; browserTokenIssuance: BrowserTokenIssuance; mintRefusals: MintRefusals }): void {
   const limits = dependencies.browserTokenIssuance;

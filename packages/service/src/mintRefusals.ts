@@ -46,6 +46,7 @@ export function createMintRefusals(limit = trackedRefusals, now: () => number = 
   const stored = new Map<string, Entry>();
   const created = new Map<string, Entry>();
   const forgottenAt = new Map<string, number>();
+  let droppedForgetAt = -Infinity;
   const get = (entries: Map<string, Entry>, key: string) => {
     const entry = entries.get(key);
     if (entry === undefined) {
@@ -67,7 +68,7 @@ export function createMintRefusals(limit = trackedRefusals, now: () => number = 
     },
     startRead: now,
     remember: (read, assistantID, refusal, origin) => {
-      if ((forgottenAt.get(assistantID) ?? -Infinity) >= read) {
+      if ((forgottenAt.get(assistantID) ?? droppedForgetAt) >= read) {
         return;
       }
       const entry = { assistantID, refusal, setAt: now() };
@@ -82,7 +83,13 @@ export function createMintRefusals(limit = trackedRefusals, now: () => number = 
       setBounded(stored, assistantID, entry, limit);
     },
     forget: (assistantID) => {
-      setBounded(forgottenAt, assistantID, now(), limit);
+      forgottenAt.delete(assistantID);
+      forgottenAt.set(assistantID, now());
+      const [oldest] = forgottenAt;
+      if (forgottenAt.size > limit && oldest) {
+        forgottenAt.delete(oldest[0]);
+        droppedForgetAt = oldest[1];
+      }
       for (const entries of [stored, created]) {
         for (const [key, entry] of entries) {
           if (entry.assistantID === assistantID) {

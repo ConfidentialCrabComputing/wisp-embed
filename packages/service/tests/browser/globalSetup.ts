@@ -100,7 +100,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const stallingFake = await startFakeProxy();
   stallingFake.set({ scenario: "stall", deltas: [markers.partial] });
   const stallingService = await startTestService(serviceConfig(stallingFake, { stallTimeoutMs: 30_000, turnMaxMs: 30_000 }));
-  const stallingServer = createServerClient({ serviceURL: stallingService.url, apiKey: (await createTestOrganization(stallingService.url, "Stalling")).apiKey.key, verification: "off" });
+  const stallingServer = createServerClient({ serviceURL: stallingService.url, apiKey: (await createTestOrganization(stallingService.url, "Stalling", newClerkOrganizationID())).apiKey.key, verification: "off" });
   const exchanges: WireExchange[] = [];
   const forwarder = recordingForwarder(service.url, exchanges);
   const serviceURL = `http://localhost:${await listen(forwarder)}`;

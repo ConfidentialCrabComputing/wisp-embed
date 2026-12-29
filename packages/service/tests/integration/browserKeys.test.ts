@@ -2,6 +2,7 @@ import { browserKeyHeader, browserSessionTokenPath, generateBrowserKey, signProo
 import type { ProofPurpose } from "@usewisp/embed-protocol/browserKey";
 import { fromB64u } from "@usewisp/embed-protocol/channelBytes";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { capabilitiesPath } from "@usewisp/embed-protocol/capabilities";
 import { contextualUpdatesPath } from "@usewisp/embed-protocol/contextualUpdate";
 import { conversationPath, conversationsPath } from "@usewisp/embed-protocol/conversation";
@@ -9,7 +10,7 @@ import { dictationPath } from "@usewisp/embed-protocol/dictation";
 import { documentPath } from "@usewisp/embed-protocol/document";
 import { imagePath } from "@usewisp/embed-protocol/image";
 import { turnCancelPath, turnPath } from "@usewisp/embed-protocol/turn";
-import { realtimeChunkPath, realtimeDictationPath } from "@usewisp/embed-protocol/realtimeDictation";
+import { chunkBytes, realtimeChunkPath, realtimeDictationPath, realtimeEventsPath, realtimeStopPath } from "@usewisp/embed-protocol/realtimeDictation";
 import { sessionTokenPath } from "@usewisp/embed-protocol/sessionToken";
 import { createMemoryKeyStore } from "@usewisp/embed-sdk/browserKeyStore";
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
@@ -56,11 +57,13 @@ interface Sealed {
   body: Record<string, unknown>;
 }
 
-async function sealed(channel: TestChannel, method: string, path: string, headers: Record<string, string>, body?: string, origin?: string): Promise<Sealed> {
+async function sealed(channel: TestChannel, method: string, path: string, headers: Record<string, string>, body?: string | Uint8Array, origin?: string): Promise<Sealed> {
   counter += 1;
   let bytes: Uint8Array | undefined;
-  if (body !== undefined) {
+  if (typeof body === "string") {
     bytes = new TextEncoder().encode(body);
+  } else {
+    bytes = body;
   }
   const reply = await exchange(channel, counter, { method, path, headers }, bytes, { origin });
   let parsed: Record<string, unknown> = {};
@@ -449,6 +452,29 @@ describe("a request with a public Session Token", () => {
     expect(await sealed(elsewhere, "PUT", chunk, { authorization: `Bearer ${token}`, [browserKeyHeader]: proven }, "")).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
   });
 
+  it("needs the proof of its key to stop a live realtime dictation and to read its events", { timeout: 60_000 }, async () => {
+    const limits = { ...(publicDocument().limits as object), dictationSecondsPerDay: 600 };
+    const { assistantID } = await createTestAssistant(stack.service.url, stack.key, publicDocument({ name: "live", dictation: true, realtimeDictation: true, limits }));
+    const pair = await generateBrowserKey();
+    const other = await generateBrowserKey();
+    const channel = await openChannel(stack.service.url);
+    const token = String((await mint(channel, pair, assistantID)).body.token);
+    const proven = { authorization: `Bearer ${token}`, [browserKeyHeader]: await proof(pair, channel, assistantID, { purpose: "request" }) };
+    const unproven: Record<string, string>[] = [{ authorization: `Bearer ${token}` }, { authorization: `Bearer ${token}`, [browserKeyHeader]: await proof(other, channel, assistantID, { purpose: "request" }) }];
+    const dictationID = randomUUID();
+    const started = await sealed(channel, "PUT", realtimeDictationPath(assistantID, dictationID), { ...proven, "content-type": "application/json" }, JSON.stringify({ language: "fr", roomBytes: 16_384 }));
+    const acceptanceID = String(started.body.acceptanceID);
+    expect((await sealed(channel, "PUT", realtimeChunkPath(assistantID, dictationID, acceptanceID, 0), { ...proven, "content-type": "application/octet-stream" }, new Uint8Array(chunkBytes))).status).toBe(204);
+    for (const headers of unproven) {
+      expect(await sealed(channel, "GET", realtimeEventsPath(assistantID, dictationID, acceptanceID, 0), headers)).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
+      expect(await sealed(channel, "PUT", realtimeStopPath(assistantID, dictationID, acceptanceID), { ...headers, "content-type": "application/json" }, JSON.stringify({ lastIndex: 0 }))).toMatchObject({ status: 401, body: { error: "unauthenticated" } });
+    }
+    expect((await sealed(channel, "PUT", realtimeStopPath(assistantID, dictationID, acceptanceID), { ...proven, "content-type": "application/json" }, JSON.stringify({ lastIndex: 0 }))).status).toBe(204);
+    counter += 1;
+    const events = await exchange(channel, counter, { method: "GET", path: realtimeEventsPath(assistantID, dictationID, acceptanceID, 0), headers: proven });
+    expect([events.head.status, events.text]).toEqual([200, expect.stringContaining('"type":"final"')]);
+  });
+
   it("is admitted without a usage group when the Organization requires one", async () => {
     expect((await call(stack.service.url, "PUT", "/v1/usage-groups/policy", { key: stack.key, body: { defaultMonthlyTokenLimit: null, required: true } })).status).toBe(200);
     const client = createAssistantClient({ serviceURL: stack.service.url, assistantID: assistant.assistantID, verification: "off" });
@@ -658,5 +684,76 @@ describe("the realtime starts of an Assistant without a backend", () => {
     }
     const { channel, headers } = await visitor(open.assistantID);
     expect((await startRealtime(channel, open.assistantID, headers)).body.error).toBe("tooManyStarts");
+  });
+});
+
+describe("the clips of an Assistant without a backend", () => {
+  const webmClip = new Uint8Array(readFileSync(new URL("../../../../evals/dictation/data/clips/en-1-sarah.webm", import.meta.url)));
+
+  beforeEach(() => start({ transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 5_000 } }));
+
+  async function dictating(): Promise<string> {
+    const limits = { ...(publicDocument().limits as object), dictationSecondsPerDay: 600 };
+    return (await createTestAssistant(stack.service.url, stack.key, publicDocument({ name: "public clips", dictation: true, realtimeDictation: true, limits }))).assistantID;
+  }
+
+  async function visitor(assistantID: string): Promise<{ channel: TestChannel; headers: Record<string, string> }> {
+    const channel = await openChannel(stack.service.url);
+    const pair = await generateBrowserKey();
+    const token = String((await mint(channel, pair, assistantID)).body.token);
+    return { channel, headers: { authorization: `Bearer ${token}`, [browserKeyHeader]: await proof(pair, channel, assistantID, { purpose: "request" }) } };
+  }
+
+  async function clip(assistantID: string, bytes: Uint8Array, caller?: { channel: TestChannel; headers: Record<string, string> }): Promise<Sealed> {
+    const { channel, headers } = caller ?? (await visitor(assistantID));
+    return sealed(channel, "POST", dictationPath(assistantID), { ...headers, "content-type": "audio/webm" }, bytes);
+  }
+
+  async function usage(assistantID: string): Promise<number[]> {
+    const database = new pg.Pool({ connectionString: databaseURL, max: 1 });
+    try {
+      const { rows } = await database.query<{ seconds: number }>("SELECT seconds FROM dictation_usage WHERE assistant_id = $1 ORDER BY seconds", [assistantID]);
+      return rows.map((row) => row.seconds);
+    } finally {
+      await database.end();
+    }
+  }
+
+  it("takes each clip from a bucket of the Assistant apart from its realtime starts, 30 in a row, then answers busy with a retry time", { timeout: 60_000 }, async () => {
+    const assistantID = await dictating();
+    for (let key = 0; key < 2; key += 1) {
+      const { channel, headers } = await visitor(assistantID);
+      for (let count = 0; count < 6; count += 1) {
+        expect((await sealed(channel, "DELETE", realtimeDictationPath(assistantID, randomUUID()), headers)).status).toBe(204);
+      }
+    }
+    const caller = await visitor(assistantID);
+    expect((await sealed(caller.channel, "DELETE", realtimeDictationPath(assistantID, randomUUID()), caller.headers)).body.error).toBe("tooManyStarts");
+    for (let count = 0; count < 30; count += 1) {
+      expect((await clip(assistantID, new Uint8Array(0), caller)).body.error).toBe("invalidClip");
+    }
+    const refused = await clip(assistantID, webmClip, caller);
+    expect([refused.status, refused.headers["retry-after"], refused.body.error]).toEqual([503, "1", "busy"]);
+    expect(stack.fake.transcriptions).toHaveLength(0);
+  });
+
+  it("holds at most 4 clips in flight for the whole Assistant, and refuses the next one as busy before it holds any seconds", { timeout: 60_000 }, async () => {
+    const assistantID = await dictating();
+    stack.fake.set({ transcriber: () => ({ status: 200, body: { text: "Hello there", model: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", usage: { seconds: 3, cost: 0 } }, delayMs: 1_500 }) });
+    const callers = await Promise.all(Array.from({ length: 5 }, () => visitor(assistantID)));
+    const running = callers.slice(0, 4).map((caller) => clip(assistantID, webmClip, caller));
+    await waitFor(() => stack.fake.transcriptions.length === 4);
+    const refused = await clip(assistantID, webmClip, callers[4]);
+    expect([refused.status, refused.headers["retry-after"], refused.body.error]).toEqual([503, "1", "busy"]);
+    expect((await Promise.all(running)).map((answer) => answer.status)).toEqual([200, 200, 200, 200]);
+    expect(await usage(assistantID)).toEqual([3, 3, 3, 3]);
+    expect((await clip(assistantID, webmClip, callers[4])).status).toBe(200);
+  });
+
+  it("charges a clip whose answer is unknown an estimate from its size, at least 1 second for every 750 bytes", { timeout: 60_000 }, async () => {
+    const assistantID = await dictating();
+    stack.fake.set({ transcriber: () => ({ status: 200, body: { unreadable: true } }) });
+    expect(await clip(assistantID, webmClip)).toMatchObject({ status: 502, body: { error: "dictationUnavailable" } });
+    expect(await usage(assistantID)).toEqual([Math.ceil(webmClip.length / 750)]);
   });
 });

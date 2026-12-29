@@ -48,6 +48,15 @@ describe("the journal of dictation seconds", () => {
     expect(grants.reduce((total, grant) => total + grant.granted, 0)).toBe(10);
   });
 
+  it("starts each UTC day with the whole limit, whatever the Assistant and the same operation held the day before", async () => {
+    const operationID = randomUUID();
+    await database.query("INSERT INTO dictation_usage (organization_id, assistant_id, day, operation_id, seconds) VALUES ($1, $2, (now() AT TIME ZONE 'UTC')::date - 1, $3, 10), ($1, $2, (now() AT TIME ZONE 'UTC')::date - 1, $4, 10)", [stack.organization.organizationID, stack.assistant.assistantID, randomUUID(), operationID]);
+    expect(await secondsLeft(database, stack.assistant.assistantID, 10)).toMatchObject({ left: 10 });
+    expect(await take(operationID, 6, 1, 10)).toMatchObject({ granted: 6 });
+    expect(await take(randomUUID(), 4, 4, 10)).toMatchObject({ granted: 4 });
+    expect(await secondsLeft(database, stack.assistant.assistantID, 10)).toMatchObject({ left: 0 });
+  });
+
   it("sets an operation's total down to what it used, and drops the days before yesterday", async () => {
     const operationID = randomUUID();
     const { day } = await take(operationID, 120, 3, 200);

@@ -9,7 +9,7 @@ import { clipSeconds, hasClipSignature } from "./clipDuration.js";
 import { retryAfterSeconds } from "./attachmentUsage.js";
 import { inTransaction, withRetries } from "./database.js";
 import { dictationBudgetExhausted, dictationExceedsAssistantBudget, dropOtherDays, settleSeconds, takeSeconds } from "./dictationUsage.js";
-import type { Environment, Http } from "./http.js";
+import type { AppContext, Environment, Http } from "./http.js";
 import type { ProxySettings } from "./modelStream.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
@@ -24,6 +24,9 @@ import { recordDictation } from "./usageLedger.js";
 const dictationRoute = "/v1/assistants/:assistantID/dictations";
 const recordAttempts = 3;
 const recordRetryMs = 100;
+const maxPublicClipsInFlight = 4;
+const publicClipsInFlightRetrySeconds = 1;
+const minimumAudioBytesPerSecond = 750;
 
 function clipMediaType(header: string | undefined): ClipMediaType | undefined {
   const base = (header ?? "").split(";", 1)[0]?.trim().toLowerCase() ?? "";
@@ -42,8 +45,13 @@ function clipMediaType(header: string | undefined): ClipMediaType | undefined {
  * in whole seconds; past the allowance it is refused with the next UTC
  * midnight. The hold becomes the billed seconds, which may pass it since
  * the timestamps are the client's word, and nothing when the provider
- * answered busy, refused the clip or answered an error, or when the clip was
- * not sent; it stays when the answer is unknown.
+ * answered busy or refused the clip, when wisp-proxy refused it with a 4xx
+ * answer, or when the clip was not sent. When the answer is unknown, the
+ * hold stays; on an Assistant without a backend it becomes at least one
+ * second for every 750 bytes of the clip, as wisp-proxy holds. Before its
+ * body is read, a clip of an Assistant without a backend takes from the
+ * Assistant's own clip bucket and from its 4 places in flight, and is
+ * refused as busy with a retry time when either is empty.
  * Billed seconds are recorded in the ledger before any text is returned;
  * audio and text stay in this request's memory.
  */
@@ -52,24 +60,22 @@ export function registerDictationRoute(
   http: Http,
   dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; proxy: ProxySettings; transcription: TranscriptionSettings; memberAuth: MemberAuthSettings | undefined; realtime: RealtimeDictations },
 ): void {
-  const { places } = dependencies.realtime;
-  app.post(dictationRoute, requireSessionToken(http, dependencies), async (context) => {
+  const { places, takePublicClip } = dependencies.realtime;
+  const clipsInFlight = new Map<string, number>();
+  const busy = (context: AppContext, retryAfterSeconds: number) => {
+    context.header("retry-after", String(retryAfterSeconds));
+    return http.fail(context, 503, "busy");
+  };
+  const leaveFlight = (assistantID: string) => {
+    const count = (clipsInFlight.get(assistantID) ?? 1) - 1;
+    if (count === 0) {
+      clipsInFlight.delete(assistantID);
+      return;
+    }
+    clipsInFlight.set(assistantID, count);
+  };
+  const transcribeClip = async (context: AppContext, mediaType: ClipMediaType, replacedID: string | undefined) => {
     const { assistant, scope } = context.get("admission");
-    if (!assistant.document.dictation) {
-      return http.fail(context, 403, "dictationOff");
-    }
-    const replaces = context.req.query("replaces");
-    const replacedID = parseUUID(replaces ?? "");
-    if (replaces !== undefined && !replacedID) {
-      return http.invalid(context, [{ path: "replaces", message: "replaces is the ID of a realtime dictation" }]);
-    }
-    const mediaType = clipMediaType(context.req.header("content-type"));
-    if (!mediaType) {
-      return http.fail(context, 415, "unsupportedMediaType");
-    }
-    if (declaredTooLarge(context.req.header("content-length"), maxClipBytes)) {
-      return http.fail(context, 413, "clipTooLong");
-    }
     const bytes = await readBounded(context.req.raw.body, maxClipBytes);
     if (bytes === "tooLarge") {
       return http.fail(context, 413, "clipTooLong");
@@ -137,8 +143,7 @@ export function registerDictationRoute(
       const result = await transcribe(dependencies.proxy, dependencies.transcription, { mediaType, bytes: new Uint8Array(bytes) }, context.req.raw.signal, organization.clerkOrganizationID);
       if (result.kind === "busy") {
         await settle(0);
-        context.header("retry-after", String(result.retryAfterSeconds));
-        return http.fail(context, 503, "busy");
+        return busy(context, result.retryAfterSeconds);
       }
       if (result.kind === "invalidClip") {
         await settle(0);
@@ -149,6 +154,9 @@ export function registerDictationRoute(
         return http.fail(context, 502, "dictationUnavailable");
       }
       if (result.kind === "unavailable") {
+        if (assistant.document.access === "noBackend") {
+          await settle(Math.max(declared, Math.ceil(bytes.length / minimumAudioBytesPerSecond)));
+        }
         return http.fail(context, 502, "dictationUnavailable");
       }
       await settle(Math.ceil(result.seconds));
@@ -165,6 +173,42 @@ export function registerDictationRoute(
       return http.reply(context, 200, { text: result.text });
     } finally {
       places.release(key);
+    }
+  };
+
+  app.post(dictationRoute, requireSessionToken(http, dependencies), async (context) => {
+    const { assistant, scope } = context.get("admission");
+    if (!assistant.document.dictation) {
+      return http.fail(context, 403, "dictationOff");
+    }
+    const replaces = context.req.query("replaces");
+    const replacedID = parseUUID(replaces ?? "");
+    if (replaces !== undefined && !replacedID) {
+      return http.invalid(context, [{ path: "replaces", message: "replaces is the ID of a realtime dictation" }]);
+    }
+    const mediaType = clipMediaType(context.req.header("content-type"));
+    if (!mediaType) {
+      return http.fail(context, 415, "unsupportedMediaType");
+    }
+    if (declaredTooLarge(context.req.header("content-length"), maxClipBytes)) {
+      return http.fail(context, 413, "clipTooLong");
+    }
+    if (assistant.document.access !== "noBackend") {
+      return transcribeClip(context, mediaType, replacedID);
+    }
+    const wait = takePublicClip(scope.organizationID, scope.assistantID);
+    if (wait !== undefined) {
+      return busy(context, wait);
+    }
+    const inFlight = clipsInFlight.get(scope.assistantID) ?? 0;
+    if (inFlight >= maxPublicClipsInFlight) {
+      return busy(context, publicClipsInFlightRetrySeconds);
+    }
+    clipsInFlight.set(scope.assistantID, inFlight + 1);
+    try {
+      return await transcribeClip(context, mediaType, replacedID);
+    } finally {
+      leaveFlight(scope.assistantID);
     }
   });
 }

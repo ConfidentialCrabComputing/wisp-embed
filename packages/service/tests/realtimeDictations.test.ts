@@ -47,6 +47,7 @@ async function setup(openingMs?: number, overrides: Partial<RealtimeDependencies
     memory: (onEvict) => createRealtimeMemory(1024 ** 3, onEvict),
     takeStart: () => undefined,
     takePublicStart: () => undefined,
+    takePublicClip: () => undefined,
     openingMs,
     ...overrides,
   });
@@ -484,7 +485,7 @@ describe("the starts of an Assistant without a backend", () => {
   });
 
   it("keeps a busy public Assistant from emptying the Organization's bucket, so another Assistant of the Organization still starts", async () => {
-    const limits = createStartLimits({ endUser: { burst: 6, perSecond: 0.1 }, publicAssistant: { burst: 2, perSecond: 0.001 }, organization: { burst: 3, perSecond: 0.001 }, provider: { burst: 100, perSecond: 10 } });
+    const limits = createStartLimits({ endUser: { burst: 6, perSecond: 0.1 }, publicAssistant: { burst: 2, perSecond: 0.001 }, publicClip: { burst: 30, perSecond: 1 }, organization: { burst: 3, perSecond: 0.001 }, provider: { burst: 100, perSecond: 10 } });
     const { registry: dictations } = await setup(undefined, { takeStart: limits.take, takePublicStart: limits.takePublic });
     const reads = { reads: 0 };
     const visitor = (dictationID: string) => ({ ...publicRequest(dictationID, reads), scope: { ...scope, endUserHash: randomBytes(32) } });

@@ -92,7 +92,7 @@ function refusal(response: Response, text: string, arrivedAt: number): Transcrip
  * whole seconds, and billed seconds over the clip limit withhold the text.
  * Unbilled means that the clip was not sent, as the caller had already gone
  * or wisp-proxy was not attested, or that wisp-proxy refused it with a 4xx
- * answer, which bills nothing;
+ * answer, which bills nothing, even when the body of that answer never ends;
  * unavailable means that the provider may have billed it.
  */
 export async function transcribe(proxy: ProxySettings, settings: TranscriptionSettings, clip: { mediaType: ClipMediaType; bytes: Uint8Array<ArrayBuffer> }, signal: AbortSignal, clerkOrganizationID: string | undefined): Promise<Transcription> {
@@ -115,10 +115,11 @@ export async function transcribe(proxy: ProxySettings, settings: TranscriptionSe
   try {
     const response = await Promise.race([sending, aborted]);
     const arrivedAt = Date.now();
-    const text = await Promise.race([bodyText(response), aborted]);
     if (!response.ok) {
-      return refusal(response, text, arrivedAt);
+      const reason = await Promise.race([bodyText(response), aborted]).catch(() => "");
+      return refusal(response, reason, arrivedAt);
     }
+    const text = await Promise.race([bodyText(response), aborted]);
     const body: unknown = JSON.parse(text);
     const billed = billedSchema.safeParse(body);
     if (!billed.success) {

@@ -39,6 +39,7 @@ x-wisp-browser-key: <proof, purpose sessionToken>
 | Body other than `{}` | 400 `invalidRequest` |
 | Assistant ID that is not a UUID | 404 `assistantNotFound` |
 | No channel | 401 `unauthenticated` |
+| The Assistant's issuance bucket is already empty, checked without taking a token | 429 `sessionTokensBusy`, `Retry-After` in seconds |
 | The channel's bucket (1 a second, burst 5) or the route's bucket (100 a second, burst 200) is empty | 429 `sessionTokensBusy`, `Retry-After` in seconds |
 | No proof or a proof that fails section 2 | 401 `unauthenticated` |
 | Unknown Assistant | 404 `assistantNotFound` |
@@ -46,7 +47,7 @@ x-wisp-browser-key: <proof, purpose sessionToken>
 | Organization pending approval | 403 `organizationPendingApproval` |
 | `publicAccess` off | 403 `publicAccessOff` |
 | `Origin` present and not in `allowedOrigins` | 403 `originNotAllowed` |
-| The Assistant's issuance bucket is empty | 429 `sessionTokensBusy`, `Retry-After` in seconds |
+| The Assistant's issuance bucket is empty when the mint takes its token | 429 `sessionTokensBusy`, `Retry-After` in seconds |
 
 Otherwise 201 `{token, expiresAt, expiresIn}`: a Session Token of 15 minutes whose claims are the Organization, the Assistant, the End User ID of section 4, `browserKey` (the public key in base64url) and no Prompt Variables. A mint is safe to repeat; the SDK sends it once more after `requestRejected`.
 

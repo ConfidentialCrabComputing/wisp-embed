@@ -29,13 +29,6 @@ const maxPublicClipsInFlight = 4;
 const publicClipsInFlightRetrySeconds = 1;
 const minimumAudioBytesPerSecond = 750;
 
-function estimateOn(today: string, heldDay: string, estimate: number): number {
-  if (today !== heldDay) {
-    return 0;
-  }
-  return estimate;
-}
-
 function clipMediaType(header: string | undefined): ClipMediaType | undefined {
   const base = (header ?? "").split(";", 1)[0]?.trim().toLowerCase() ?? "";
   return clipMediaTypes.find((mediaType) => mediaType === base);
@@ -56,8 +49,8 @@ function clipMediaType(header: string | undefined): ClipMediaType | undefined {
  * answered busy or refused the clip, when wisp-proxy refused it with a 4xx
  * answer, or when the clip was not sent. When the answer is unknown, the
  * hold stays; on an Assistant without a backend it grows to one second for
- * every 750 bytes of the clip, as wisp-proxy holds, at most the clip limit
- * and what the allowance leaves that day. Before its body is read, a clip
+ * every 750 bytes of the clip, as wisp-proxy holds, at most what the
+ * allowance leaves on the day of the hold. Before its body is read, a clip
  * of an Assistant without a backend takes one of the Assistant's 4 places
  * in flight, then a token of its own clip bucket, and is refused as busy
  * with a retry time when either is empty.
@@ -164,9 +157,8 @@ export function registerDictationRoute(
       }
       if (result.kind === "unavailable") {
         if (charged && assistant.document.access === "noBackend") {
-          const { day, take } = charged;
-          const estimate = Math.min(maxClipSeconds, Math.ceil(bytes.length / minimumAudioBytesPerSecond));
-          const raise = { ...take, wanted: (today: string) => estimateOn(today, day, estimate), least: 0 };
+          const estimate = Math.ceil(bytes.length / minimumAudioBytesPerSecond);
+          const raise = { ...charged.take, day: charged.day, wanted: () => estimate, least: 0 };
           await withRetries(() => inTransaction(dependencies.pool, (client) => takeSeconds(client, raise)), recordAttempts, recordRetryMs);
         }
         return http.fail(context, 502, "dictationUnavailable");

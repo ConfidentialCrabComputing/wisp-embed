@@ -8,6 +8,7 @@ export interface SecondsTake {
   wanted: (day: string) => number;
   least: number;
   limit: number;
+  day?: string;
 }
 
 export interface SecondsGrant {
@@ -30,13 +31,13 @@ const nextUTCMidnight = `(${utcDay} + 1)::timestamp AT TIME ZONE 'UTC'`;
  * write that is tried again after an unknown result never counts twice.
  * Under a lock on the Assistant and the day, it grants the total wanted for
  * that day, or what the other operations leave of the limit, and keeps the
- * total it had when that is less than the least it accepts. The day and the
- * next UTC midnight come from the database's clock. The caller holds a
- * transaction.
+ * total it had when that is less than the least it accepts. The day, unless
+ * the take names one, and the next UTC midnight come from the database's
+ * clock. The caller holds a transaction.
  */
 export async function takeSeconds(db: Queryable, take: SecondsTake): Promise<SecondsGrant> {
   const { rows: clock } = await db.query<{ day: string; retryAt: Date }>(`SELECT ${utcDay}::text AS day, ${nextUTCMidnight} AS "retryAt"`);
-  const day = clock[0]?.day ?? "";
+  const day = take.day ?? clock[0]?.day ?? "";
   const retryAt = (clock[0]?.retryAt ?? new Date()).toISOString();
   await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text || $2::text, 0))", [take.assistantID, day]);
   const { rows } = await db.query<{ others: number; mine: number }>(

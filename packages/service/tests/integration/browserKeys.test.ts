@@ -737,15 +737,20 @@ describe("the clips of an Assistant without a backend", () => {
     expect(stack.fake.transcriptions).toHaveLength(0);
   });
 
-  it("holds at most 4 clips in flight for the whole Assistant, and refuses the next one as busy before it holds any seconds", { timeout: 60_000 }, async () => {
+  it("holds at most 4 clips in flight for the whole Assistant, and refuses the next ones as busy before they hold seconds or take from the bucket", { timeout: 60_000 }, async () => {
     const assistantID = await dictating();
-    stack.fake.set({ transcriber: () => ({ status: 200, body: { text: "Hello there", model: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", usage: { seconds: 3, cost: 0 } }, delayMs: 1_500 }) });
+    stack.fake.set({ transcriber: () => ({ status: 200, body: { text: "Hello there", model: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", usage: { seconds: 3, cost: 0 } }, delayMs: 3_000 }) });
     const callers = await Promise.all(Array.from({ length: 5 }, () => visitor(assistantID)));
     const running = callers.slice(0, 4).map((caller) => clip(assistantID, webmClip, caller));
     await waitFor(() => stack.fake.transcriptions.length === 4);
-    const refused = await clip(assistantID, webmClip, callers[4]);
-    expect([refused.status, refused.headers["retry-after"], refused.body.error]).toEqual([503, "1", "busy"]);
+    for (let count = 0; count < 40; count += 1) {
+      const refused = await clip(assistantID, new Uint8Array(0), callers[4]);
+      expect([refused.status, refused.headers["retry-after"], refused.body.error]).toEqual([503, "1", "busy"]);
+    }
     expect((await Promise.all(running)).map((answer) => answer.status)).toEqual([200, 200, 200, 200]);
+    for (let count = 0; count < 15; count += 1) {
+      expect((await clip(assistantID, new Uint8Array(0), callers[4])).body.error).toBe("invalidClip");
+    }
     expect(await usage(assistantID)).toEqual([3, 3, 3, 3]);
     expect((await clip(assistantID, webmClip, callers[4])).status).toBe(200);
   });

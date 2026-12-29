@@ -156,11 +156,17 @@ describe("a realtime dictation under the daily allowance", () => {
   });
 
   it("fails a take at once when the ledger pool has closed", async () => {
-    const state = journal();
-    const ledger = withAllowance(inner().ledger, { connections: { run: () => Promise.reject(new LedgerClosed("closed")), close: () => Promise.resolve() }, scope, acceptanceID: "acc", limit: 10 });
-    const startedAt = Date.now();
+    let runs = 0;
+    const closed: LedgerConnections = {
+      run: () => {
+        runs += 1;
+        return Promise.reject(new LedgerClosed("closed"));
+      },
+      close: () => Promise.resolve(),
+    };
+    const ledger = withAllowance(inner().ledger, { connections: closed, scope, acceptanceID: "acc", limit: 10 });
     await expect(ledger.reserve(2_000)).rejects.toBeInstanceOf(LedgerClosed);
-    expect([Date.now() - startedAt < 150, state.takes]).toEqual([true, 0]);
+    expect(runs).toBe(1);
   });
 
   it("counts each hold on the UTC day it was taken, across midnight, and gives back the unforwarded seconds from the last hold", async () => {

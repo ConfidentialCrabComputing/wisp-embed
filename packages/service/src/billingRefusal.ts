@@ -26,8 +26,9 @@ export interface BillingRefusal {
  * Reads wisp-proxy's 402 body as a refusal of the Organization's Wisp
  * billing: the type insufficient_quota with the code quota_exhausted,
  * not_entitled or balance_required is the Organization's monthly limit,
- * with the time billing says the allowance renews, when it says one. Any
- * other body, billing_unavailable included, is no limit.
+ * with the time billing says the allowance renews, when it says one in the
+ * years 1 to 9999 once in UTC, which PostgreSQL can store. Any other body,
+ * billing_unavailable included, is no limit.
  */
 export function billingRefusal(text: string): BillingRefusal | undefined {
   const refusal = refusalSchema.safeParse(parseJSON(text));
@@ -38,7 +39,12 @@ export function billingRefusal(text: string): BillingRefusal | undefined {
   if (resetsAt === undefined) {
     return { resetsAt };
   }
-  return { resetsAt: new Date(resetsAt).toISOString() };
+  const renewal = new Date(resetsAt);
+  const year = renewal.getUTCFullYear();
+  if (year < 1 || year > 9999) {
+    return { resetsAt: undefined };
+  }
+  return { resetsAt: renewal.toISOString() };
 }
 
 export async function billingRefusalOf(response: Response): Promise<BillingRefusal | undefined> {

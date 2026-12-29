@@ -16,6 +16,12 @@ describe("a billing refusal from wisp-proxy", () => {
     expect(billingRefusal(refusal({ code: "quota_exhausted", resetsAt: "soon" }))).toEqual({ resetsAt: undefined });
   });
 
+  it("has no renewal time when the time falls outside the years 1 to 9999 once in UTC, which PostgreSQL could not store", () => {
+    expect(billingRefusal(refusal({ code: "quota_exhausted", resetsAt: "0001-01-01T00:00:00+01:00" }))).toEqual({ resetsAt: undefined });
+    expect(billingRefusal(refusal({ code: "quota_exhausted", resetsAt: "9999-12-31T23:00:00-05:00" }))).toEqual({ resetsAt: undefined });
+    expect(billingRefusal(refusal({ code: "quota_exhausted", resetsAt: "0001-01-01T00:00:00Z" }))).toEqual({ resetsAt: "0001-01-01T00:00:00.000Z" });
+  });
+
   it("is no limit when billing could not answer, or when the body is not wisp-proxy's billing refusal", () => {
     const another = JSON.stringify({ error: { type: "billing_error", code: "quota_exhausted", message: "Out of credits" } });
     const untyped = JSON.stringify({ error: { code: "balance_required" } });

@@ -683,9 +683,10 @@ describe("the access mode of an Assistant", () => {
     const { access: _access, publicAccess: _publicAccess, ...withoutAccess } = publicDocument({ name: "late rename" });
     try {
       await other.query("BEGIN");
+      const { rows } = await other.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
       await other.query("UPDATE assistants SET updated_at = updated_at + interval '1 second' WHERE assistant_id = $1", [assistant.assistantID]);
       const replace = call(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}`, { key: stack.key, body: withoutAccess });
-      await waitFor(async () => (await database.query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'UPDATE assistants SET document%'")).rows.length > 0);
+      await waitFor(async () => (await database.query("SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE 'UPDATE assistants SET document%'", [rows[0]?.pid])).rows.length > 0);
       await other.query("COMMIT");
       expect(await replace).toMatchObject({ status: 409, body: { error: "assistantChanged" } });
     } finally {

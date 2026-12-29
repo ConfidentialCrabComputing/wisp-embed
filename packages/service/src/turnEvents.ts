@@ -54,7 +54,7 @@ export function sseResponse(produce: (send: Send) => Promise<void>, onBrowserLef
       detach();
     }
   };
-  void writer.write(encoder.encode(":\n\n")).catch(detach);
+  void writer.write(encoder.encode(":\n\n")).catch(browserLeft);
   void produce(send)
     .catch(() => undefined)
     .finally(() => {

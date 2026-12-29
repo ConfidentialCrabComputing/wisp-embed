@@ -2,6 +2,7 @@ import { defaultOrganizationRequestAttempts } from "./organizationRequests.js";
 import { defaultBrowserTokenIssuance } from "./issuanceGate.js";
 import type { BrowserTokenIssuance } from "./issuanceGate.js";
 import type { OrganizationRequestAttempts } from "./organizationRequests.js";
+import type { StartRates } from "./realtimeStartLimits.js";
 import { fileURLToPath } from "node:url";
 import { toEd25519PublicKeyPem } from "@usewisp/attestation-schema";
 import { z } from "zod";
@@ -237,6 +238,7 @@ export interface ServiceConfig {
   memberAuth?: { issuer: string; jwksURL: string; audience: string; origins: ReadonlySet<string>; operatorOrganizationID?: string };
   organizationRequestAttempts: OrganizationRequestAttempts;
   browserTokenIssuance: BrowserTokenIssuance;
+  dictationStartRates?: StartRates;
   passkeys?: { rpID: string; origins: string[] };
   copilot?: { organizationID: string; assistantID: string };
 }

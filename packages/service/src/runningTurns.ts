@@ -50,11 +50,9 @@ const forbiddenMs = 15 * 60 * 1000;
 
 const maxForbiddenPerEndUser = 100;
 
-type HeldState = "forbidden" | "undone";
-
 interface Held {
   until: number;
-  messageIDs: Map<string, { until: number; state: HeldState }>;
+  messageIDs: Map<string, number>;
 }
 
 export const disconnectGraceMs = 5_000;
@@ -86,13 +84,14 @@ function endUserKey(scope: ConversationScope): string {
  * its Turn arrived stays forbidden on its key for 15 minutes, the life of a
  * Session Token, in this process only; a message id whose Turn was taken
  * back after a billing refusal stays known as undone for as long, so a
- * later Stop finds it ended. Each End User keeps at most 100 such ids, the
- * oldest going first, so one End User cannot push out another's.
+ * later Stop finds it ended. Each End User keeps at most 100 ids of each
+ * kind, the oldest going first, so one End User cannot push out another's.
  */
 export function createRunningTurns(): RunningTurns {
   const notes = new Map<string, RunningNote>();
   const locks = new Map<string, KeyLock>();
-  const heldByEndUser = new Map<string, Held>();
+  const forbiddenByEndUser = new Map<string, Held>();
+  const undoneByEndUser = new Map<string, Held>();
   let reserved = 0;
   const lockOf = (key: string): KeyLock => {
     let lock = locks.get(key);
@@ -153,36 +152,30 @@ export function createRunningTurns(): RunningTurns {
       handOver(key, lock);
     }
   };
-  const hold = (key: string, messageID: string, state: HeldState) => {
+  const hold = (byEndUser: Map<string, Held>, key: string, messageID: string) => {
     const now = performance.now();
-    for (const [endUser, held] of heldByEndUser) {
+    for (const [endUser, held] of byEndUser) {
       if (held.until > now) {
         break;
       }
-      heldByEndUser.delete(endUser);
+      byEndUser.delete(endUser);
     }
     const endUser = endUserOfKey(key);
-    const held = heldByEndUser.get(endUser) ?? { until: 0, messageIDs: new Map<string, { until: number; state: HeldState }>() };
-    heldByEndUser.delete(endUser);
+    const held = byEndUser.get(endUser) ?? { until: 0, messageIDs: new Map<string, number>() };
+    byEndUser.delete(endUser);
     held.until = now + forbiddenMs;
-    heldByEndUser.set(endUser, held);
+    byEndUser.set(endUser, held);
     const entry = `${key}/${messageID}`;
     held.messageIDs.delete(entry);
-    for (const [oldest, kept] of held.messageIDs) {
-      if (kept.until > now && held.messageIDs.size < maxForbiddenPerEndUser) {
+    for (const [oldest, until] of held.messageIDs) {
+      if (until > now && held.messageIDs.size < maxForbiddenPerEndUser) {
         break;
       }
       held.messageIDs.delete(oldest);
     }
-    held.messageIDs.set(entry, { until: held.until, state });
+    held.messageIDs.set(entry, held.until);
   };
-  const heldState = (key: string, messageID: string): HeldState | undefined => {
-    const kept = heldByEndUser.get(endUserOfKey(key))?.messageIDs.get(`${key}/${messageID}`);
-    if (kept === undefined || kept.until <= performance.now()) {
-      return undefined;
-    }
-    return kept.state;
-  };
+  const isHeld = (byEndUser: Map<string, Held>, key: string, messageID: string) => (byEndUser.get(endUserOfKey(key))?.messageIDs.get(`${key}/${messageID}`) ?? 0) > performance.now();
   return {
     shared,
     exclusive,
@@ -204,10 +197,10 @@ export function createRunningTurns(): RunningTurns {
         note.decide("failed");
       }
     },
-    forbid: (key, messageID) => hold(key, messageID, "forbidden"),
-    forbidden: (key, messageID) => heldState(key, messageID) === "forbidden",
-    undone: (key, messageID) => hold(key, messageID, "undone"),
-    wasUndone: (key, messageID) => heldState(key, messageID) === "undone",
+    forbid: (key, messageID) => hold(forbiddenByEndUser, key, messageID),
+    forbidden: (key, messageID) => isHeld(forbiddenByEndUser, key, messageID),
+    undone: (key, messageID) => hold(undoneByEndUser, key, messageID),
+    wasUndone: (key, messageID) => isHeld(undoneByEndUser, key, messageID),
     runningBefore: (note) => {
       const others = [...notes.values()].filter((other) => other.assistant === note.assistant && other !== note);
       const assistantTurnIDs = others.map((other) => other.admittedTurnID).filter((turnID) => turnID !== undefined);

@@ -15,6 +15,8 @@ export interface Opening {
   updates: { first: number; count: number };
 }
 
+export type Undone = { kind: "limit"; retryAt: string } | { kind: "deleted" };
+
 const holdsNothingElse = `NOT EXISTS (SELECT 1 FROM conversation_entries e WHERE e.conversation_key = $1)
   AND NOT EXISTS (SELECT 1 FROM conversation_documents d WHERE d.conversation_key = $1)
   AND NOT EXISTS (SELECT 1 FROM contextual_updates u WHERE u.conversation_key = $1)`;
@@ -30,18 +32,17 @@ const holdsNothingElse = `NOT EXISTS (SELECT 1 FROM conversation_entries e WHERE
  * limit. Undoing again, or a Turn whose entry is gone, changes nothing more.
  * Returns when to retry, by the database clock the ledger uses: resetsAt
  * when it is in the future, else the start of the next UTC month; or
- * deleted when the Conversation is gone and the Turn did not insert it, so
- * only a deletion can have removed it.
+ * deleted when the Conversation is gone and only a deletion can have
+ * removed it: the Turn did not insert it, or this is the first attempt, so
+ * no earlier attempt of this undo deleted it.
  */
-export type Undone = { kind: "limit"; retryAt: string } | { kind: "deleted" };
-
-export async function undoTurn(pool: pg.Pool, scope: ConversationScope, conversation: StoredConversation, opening: Opening, resetsAt: string | undefined): Promise<Undone> {
+export async function undoTurn(pool: pg.Pool, scope: ConversationScope, conversation: StoredConversation, opening: Opening, resetsAt: string | undefined, firstAttempt: boolean): Promise<Undone> {
   return inTransaction(pool, async (client): Promise<Undone> => {
     const retryRow = await client.query<{ retry: Date }>(`SELECT CASE WHEN $1::timestamptz > now() THEN $1::timestamptz ELSE b.month_end END AS retry FROM (${utcBounds}) b`, [resetsAt ?? null]);
     const limit: Undone = { kind: "limit", retryAt: insertedRow(retryRow).retry.toISOString() };
     await releaseHold(client, opening.turnID);
     const locked = await lockConversation(client, scope, conversation.conversationID);
-    if (locked?.conversationKey !== conversation.conversationKey && !opening.inserted) {
+    if (locked?.conversationKey !== conversation.conversationKey && (!opening.inserted || firstAttempt)) {
       return { kind: "deleted" };
     }
     if (opening.kind === "results" || locked?.conversationKey !== conversation.conversationKey) {

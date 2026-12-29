@@ -378,7 +378,12 @@ export function registerTurnRoute(
       const { billingRefusal } = answer.result;
       if (billingRefusal) {
         const undone = await runningTurns.exclusive(key, async () => {
-          const result = await withRetries(() => undoTurn(pool, scope, conversation, accepted.opening, billingRefusal.resetsAt), settleAttempts, settleRetryMs);
+          let attempts = 0;
+          const undo = () => {
+            attempts += 1;
+            return undoTurn(pool, scope, conversation, accepted.opening, billingRefusal.resetsAt, attempts === 1);
+          };
+          const result = await withRetries(undo, settleAttempts, settleRetryMs);
           if (result) {
             note.decide("finished");
             runningTurns.undone(key, note.messageID);

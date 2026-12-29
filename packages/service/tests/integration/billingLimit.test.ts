@@ -157,10 +157,14 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
     const release = refuseOnRelease();
     const sending = postTurn(stack.service.url, path, JSON.stringify({ messageID, message: { text: "Refused" } }), await stack.token());
     await waitFor(async () => (await stack.conversation.read()).runningMessageID !== null);
+    const token = await stack.token();
+    const stopPath = turnCancelPath(stack.assistant.assistantID, conversationID);
     release();
+    const during = call(stack.service.url, "POST", stopPath, { key: token, body: { messageID } });
     expect(rawFrames(await (await sending).text()).map((frame) => frame.event.kind)).toEqual(["turn.limit"]);
-    const stop = await call(stack.service.url, "POST", turnCancelPath(stack.assistant.assistantID, conversationID), { key: await stack.token(), body: { messageID } });
-    expect(stop).toMatchObject({ status: 200, body: { state: "finished" } });
+    expect(await during).toMatchObject({ status: 200, body: { state: "finished" } });
+    const after = await call(stack.service.url, "POST", stopPath, { key: token, body: { messageID } });
+    expect(after).toMatchObject({ status: 200, body: { state: "finished" } });
     answer();
     const again = rawFrames(await (await postTurn(stack.service.url, path, JSON.stringify({ messageID, message: { text: "Refused" } }), await stack.token())).text());
     expect(again.map((frame) => frame.event.kind).at(-1)).toBe("turn.completed");
@@ -179,6 +183,19 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
       { seq: 1, kind: "turn.started", turnID: expect.any(String) },
       { seq: 2, kind: "turn.failed", failure: { reason: "conversationDeleted" } },
     ]);
+    expect((await ledger()).holds).toEqual([]);
+  });
+
+  it("ends a refused first message as conversationDeleted when its new Conversation is deleted while it runs", async () => {
+    const release = refuseOnRelease();
+    const conversationID = randomUUID();
+    const path = turnPath(stack.assistant.assistantID, conversationID);
+    const sending = postTurn(stack.service.url, path, JSON.stringify({ message: { text: "Refused" }, createsConversation: true }), await stack.token());
+    await waitFor(async () => (await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [conversationID])).rowCount === 1);
+    const erased = await call<{ deletedCount: number }>(stack.service.url, "POST", `/v1/assistants/${stack.assistant.assistantID}/end-user-conversations/delete`, { key: stack.key, body: { endUserID, conversationIDs: [conversationID] } });
+    expect(erased.body).toEqual({ deletedCount: 1 });
+    release();
+    expect(rawFrames(await (await sending).text()).map((frame) => frame.event.kind)).toEqual(["turn.started", "turn.failed"]);
     expect((await ledger()).holds).toEqual([]);
   });
 
@@ -235,11 +252,11 @@ describe("undoing an admitted Turn", () => {
     const documentID = randomUUID();
     await database.query("INSERT INTO conversation_documents (conversation_key, document_id, organization_id, state) VALUES ($1, $2, $3, 'processing')", [accepted.conversationKey, documentID, scope.organizationID]);
     const conversation = { conversationID, conversationKey: accepted.conversationKey };
-    expect(await undoTurn(database, scope, conversation, accepted.opening, resetsAt)).toEqual({ kind: "limit", retryAt: resetsAt });
+    expect(await undoTurn(database, scope, conversation, accepted.opening, resetsAt, true)).toEqual({ kind: "limit", retryAt: resetsAt });
     const after = await stored(conversationID);
     expect(after).toMatchObject({ conversation: [{ last_message_at: null, opened_by_upload: true }], entries: [], updates: [], documents: [{ document_id: documentID, state: "processing" }] });
     const earliest = await nextMonth();
-    const again = await undoTurn(database, scope, conversation, accepted.opening, "2026-01-01T00:00:00.000Z");
+    const again = await undoTurn(database, scope, conversation, accepted.opening, "2026-01-01T00:00:00.000Z", false);
     expect([earliest, await nextMonth()].map((retryAt) => ({ kind: "limit", retryAt }))).toContainEqual(again);
     expect(await stored(conversationID)).toEqual(after);
   });

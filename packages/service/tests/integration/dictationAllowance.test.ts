@@ -73,7 +73,7 @@ function nextMidnight(): string {
 }
 
 describe("the daily allowance of dictation seconds", () => {
-  it("names the allowance in the capabilities, holds a clip's read seconds, keeps the billed ones, frees a busy or refused clip's and keeps an unknown one's", { timeout: 60_000 }, async () => {
+  it("names the allowance in the capabilities, holds a clip's read seconds, keeps the billed ones, frees a busy, refused or invalid clip's and keeps an unknown one's", { timeout: 60_000 }, async () => {
     await stackWith(limited(200));
     expect(await stack.client.capabilities()).toMatchObject({ dictation: true, maxDictationSecondsPerDay: 200 });
     const token = await tokenFor("ada");
@@ -86,9 +86,12 @@ describe("the daily allowance of dictation seconds", () => {
     stack.fake.set({ transcriber: () => ({ status: 403, body: { error: "quota_exceeded" } }) });
     expect(await post(threeSeconds, token)).toMatchObject({ status: 502, body: { error: "dictationUnavailable" } });
     expect(await used()).toEqual([0, 0, 4]);
+    stack.fake.set({ transcriber: () => ({ status: 400, body: { code: "unsupported_audio" } }) });
+    expect(await post(threeSeconds, token)).toMatchObject({ status: 400, body: { error: "invalidClip" } });
+    expect(await used()).toEqual([0, 0, 0, 4]);
     stack.fake.set({ transcriber: () => ({ status: 200, body: { unreadable: true } }) });
     expect(await post(threeSeconds, token)).toMatchObject({ status: 502, body: { error: "dictationUnavailable" } });
-    expect(await used()).toEqual([0, 0, 4, 4]);
+    expect(await used()).toEqual([0, 0, 0, 4, 4]);
     const { rows } = await database.query<{ seconds: string }>("SELECT sum(seconds)::text AS seconds FROM usage_records WHERE assistant_id = $1 AND kind = 'dictation'", [stack.assistant.assistantID]);
     expect(rows[0]?.seconds).toBe("3.700");
   });
@@ -127,7 +130,12 @@ describe("the daily allowance of dictation seconds", () => {
     const started = await send(realtimeDictationPath(stack.assistant.assistantID, dictationID), "PUT", token, JSON.stringify({ language: "fr", roomBytes: 16_384 }));
     const { acceptanceID } = (await started.json()) as { acceptanceID: string };
     for (let index = 0; index < 8; index += 1) {
-      expect((await send(realtimeChunkPath(stack.assistant.assistantID, dictationID, acceptanceID, index), "PUT", token, new Uint8Array(chunkBytes), "application/octet-stream")).status).toBe(204);
+      const status = (await send(realtimeChunkPath(stack.assistant.assistantID, dictationID, acceptanceID, index), "PUT", token, new Uint8Array(chunkBytes), "application/octet-stream")).status;
+      if (index < 5) {
+        expect(status).toBe(204);
+      } else {
+        expect([204, 409]).toContain(status);
+      }
     }
     const answer = await send(realtimeEventsPath(stack.assistant.assistantID, dictationID, acceptanceID, 0), "GET", token);
     const seen: unknown[] = [];

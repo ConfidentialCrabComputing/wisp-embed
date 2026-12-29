@@ -23,6 +23,7 @@ export interface RealtimeDependencies {
   memory: (onEvict: (key: string) => void) => RealtimeMemory;
   takeStart: (organizationID: string, place: string) => number | undefined;
   takePublicStart: (organizationID: string, assistantID: string) => number | undefined;
+  takePublicClip: (organizationID: string, assistantID: string) => number | undefined;
   now?: () => number;
   openingMs?: number;
 }
@@ -368,6 +369,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     tick,
     close,
     places,
+    takePublicClip: dependencies.takePublicClip,
   };
 }
 

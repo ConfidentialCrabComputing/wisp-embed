@@ -28,7 +28,7 @@ export interface RealtimeStartRequest {
   roomBytes: number;
   assistant: AssistantVersion;
   currentAssistant: () => Promise<AssistantVersion | undefined>;
-  clerkOrganizationID: () => Promise<string | undefined>;
+  clerkOrganizationID: string | undefined;
 }
 
 export interface RealtimeOwner {

@@ -160,6 +160,21 @@ describe("realtime dictation through the encrypted channel", () => {
     expect(stack.fake.realtime.calls).toEqual([]);
   });
 
+  it("answers a repeated start of an accepted dictation with its acceptance, even when the link lookup would fail", { timeout: 60_000 }, async () => {
+    await stackWith({ dictation: true, realtimeDictation: true });
+    const dictationID = randomUUID();
+    const acceptanceID = await accept(dictationID);
+    const query = pg.Pool.prototype.query;
+    vi.spyOn(pg.Pool.prototype, "query").mockImplementation(function (this: pg.Pool, ...args: Parameters<pg.Pool["query"]>) {
+      if (typeof args[0] === "string" && args[0].startsWith("SELECT clerk_organization_id")) {
+        return Promise.reject(new Error("database down"));
+      }
+      return Reflect.apply(query, this, args);
+    } as pg.Pool["query"]);
+    const repeated = await start(dictationID);
+    expect([repeated.status, await repeated.json()]).toEqual([200, { acceptanceID }]);
+  });
+
   it("frees the End User's place when wisp-proxy refuses the start, and a clip naming an abandoned ID ends it and marks it", { timeout: 60_000 }, async () => {
     await stackWith({ dictation: true, realtimeDictation: true });
     stack.fake.realtime.script = { ...stack.fake.realtime.script, refusal: { status: 503, code: "unverified" } };

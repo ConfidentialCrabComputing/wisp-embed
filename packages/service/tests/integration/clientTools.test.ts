@@ -20,6 +20,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await stack.close();
 });
 
@@ -274,7 +275,7 @@ describe("Client Tool definitions", () => {
 });
 
 describe("Client Tool results of an Organization whose Console link stops verifying", () => {
-  async function heldTokens(): Promise<number> {
+  async function holdCount(): Promise<number> {
     const { rows } = await database.query<{ count: string }>("SELECT count(*) FROM usage_holds WHERE assistant_id = $1", [stack.assistant.assistantID]);
     return Number(rows[0]?.count);
   }
@@ -290,15 +291,17 @@ describe("Client Tool results of an Organization whose Console link stops verify
     expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults"]);
     expect(entries[2]).toMatchObject({ results: [{ callID: "call_1", outcome: { status: "ok", result: { balance: 42 } } }] });
     expect(requestBodies(stack.fake)).toHaveLength(1);
-    expect(await heldTokens()).toBe(0);
+    expect(await holdCount()).toBe(0);
   });
 
   it("stores the results, then refuses with 503 organizationUnavailable when the lookup fails on every attempt", async () => {
     stack.fake.set({ responder: answering([{ callID: "call_1", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
     const query = pg.Pool.prototype.query;
+    let lookups = 0;
     stack.client.registerTool("getBalance", async () => {
       vi.spyOn(pg.Pool.prototype, "query").mockImplementation(function (this: pg.Pool, ...args: Parameters<pg.Pool["query"]>) {
         if (typeof args[0] === "string" && args[0].startsWith("SELECT clerk_organization_id")) {
+          lookups += 1;
           return Promise.reject(new Error("database down"));
         }
         return Reflect.apply(query, this, args);
@@ -307,9 +310,11 @@ describe("Client Tool results of an Organization whose Console link stops verify
     });
     expect(await stack.conversation.sendMessage("What is my balance?")).toMatchObject({ status: "failed", reason: "refused", httpStatus: 503, code: "organizationUnavailable" });
     vi.restoreAllMocks();
+    expect(lookups).toBe(3);
     const { entries } = await stack.conversation.read();
     expect(entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults"]);
+    expect(entries[2]).toMatchObject({ results: [{ callID: "call_1", outcome: { status: "ok", result: { balance: 42 } } }] });
     expect(requestBodies(stack.fake)).toHaveLength(1);
-    expect(await heldTokens()).toBe(0);
+    expect(await holdCount()).toBe(0);
   });
 });

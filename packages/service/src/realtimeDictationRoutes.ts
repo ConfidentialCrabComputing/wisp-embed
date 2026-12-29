@@ -58,7 +58,9 @@ function liveCall(http: Http, context: AppContext, dependencies: { sessionTokenK
  * the stop and the event stream, five or more requests a second, are
  * admitted by their Session Token and the dictation they name. The start
  * answers once wisp-proxy has opened the provider's socket, with the same
- * acceptance for a repeated start; any refusal sends the SDK to a clip.
+ * acceptance for a repeated start; any refusal sends the SDK to a clip. A
+ * new dictation ID first needs the Organization's verified Console link; a
+ * repeated start skips that lookup, so it keeps its acceptance.
  */
 export function registerRealtimeDictationRoutes(
   app: Hono<Environment>,
@@ -86,15 +88,17 @@ export function registerRealtimeDictationRoutes(
     if (!language || !realtimeLanguages.includes(language)) {
       return http.fail(context, 400, "languageNotRealtime");
     }
-    const organization = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((value) => ({ value })), lookupAttempts, lookupRetryMs);
-    if (!organization) {
-      return http.fail(context, 503, "organizationUnavailable");
+    let clerkOrganizationID: string | undefined;
+    if (!realtime.known(scope, dictationID)) {
+      const organization = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((value) => ({ value })), lookupAttempts, lookupRetryMs);
+      if (!organization) {
+        return http.fail(context, 503, "organizationUnavailable");
+      }
+      if (organization.value === undefined) {
+        return http.fail(context, 403, "organizationNotLinked");
+      }
+      clerkOrganizationID = organization.value;
     }
-    const linked = organization.value;
-    if (linked === undefined) {
-      return http.fail(context, 403, "organizationNotLinked");
-    }
-    const clerkOrganizationID = () => Promise.resolve(linked);
     const currentAssistant = () => readAssistant(dependencies.pool, dependencies.keyring, { organizationID: scope.organizationID, assistantIDs: null }, assistant.assistantID);
     const answer = await realtime.start({ scope, dictationID, language, roomBytes: body.roomBytes, assistant, currentAssistant, clerkOrganizationID });
     if (answer.kind === "accepted") {

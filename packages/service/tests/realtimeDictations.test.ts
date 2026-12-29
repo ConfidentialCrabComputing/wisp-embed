@@ -62,7 +62,7 @@ function version(document: AssistantSwitches = realtimeOn, updatedAt = firstVers
 }
 
 function request(dictationID: string, current: AssistantVersion = version(), assistant: AssistantVersion = version()) {
-  return { scope, dictationID, language: "fr", roomBytes: 4_096, assistant, currentAssistant: () => Promise.resolve<AssistantVersion | undefined>(current), clerkOrganizationID: () => Promise.resolve(undefined) };
+  return { scope, dictationID, language: "fr", roomBytes: 4_096, assistant, currentAssistant: () => Promise.resolve<AssistantVersion | undefined>(current), clerkOrganizationID: undefined };
 }
 
 async function accepted(dictations: RealtimeDictations, dictationID: string, assistant: AssistantVersion = version()) {
@@ -147,7 +147,7 @@ describe("the realtime dictations of the process", () => {
   it("gives up an opening that throws, and frees the End User for the next dictation", async () => {
     const { registry: dictations } = await setup();
     const dictationID = randomUUID();
-    const throwing = { ...request(dictationID), clerkOrganizationID: () => Promise.resolve("org\nbroken") };
+    const throwing = { ...request(dictationID), clerkOrganizationID: "org\nbroken" };
     expect(await dictations.start(throwing)).toEqual({ kind: "refused", refusal: "dictationUnavailable" });
     expect((await dictations.start(request(randomUUID()))).kind).toBe("accepted");
   });
@@ -180,7 +180,7 @@ describe("the realtime dictations of the process", () => {
       },
     });
     const failed = randomUUID();
-    const throwing = { ...request(failed), clerkOrganizationID: () => Promise.resolve("org\nbroken") };
+    const throwing = { ...request(failed), clerkOrganizationID: "org\nbroken" };
     expect(await dictations.start(throwing)).toEqual({ kind: "refused", refusal: "dictationUnavailable" });
     expect(await dictations.start(request(failed))).toEqual({ kind: "refused", refusal: "dictationEnded" });
     expect(dictations.end(ownerOf(scope, failed), true)).toBeUndefined();

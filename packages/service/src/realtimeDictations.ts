@@ -8,6 +8,7 @@ import type { LedgerCorrections } from "./realtimeLedger.js";
 import type { RealtimeMemory } from "./realtimeMemory.js";
 import { createPlaces, ownerOf } from "./realtimeOwner.js";
 import type { AssistantVersion, RealtimeAccess, RealtimeEntry, RealtimeOwner, RealtimeStartRequest, StartAnswer } from "./realtimeOwner.js";
+import type { UsageScope } from "./usageLedger.js";
 import { createCallAccess } from "./realtimeCalls.js";
 import { createMarks } from "./realtimeMarks.js";
 import { openRealtime } from "./realtimeProxy.js";
@@ -116,13 +117,11 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
 
   const open = async (owner: RealtimeOwner, request: RealtimeStartRequest, acceptanceID: string, abort: AbortController): Promise<StartAnswer> => {
     const started: { stream?: RealtimeStream } = {};
-    let clerkOrganizationID: string | undefined;
     try {
       const current = await request.currentAssistant();
       if (isOwnOpening(owner, acceptanceID)) {
         applyAssistant(owner.key, owner.organizationID, current);
       }
-      clerkOrganizationID = await request.clerkOrganizationID();
     } catch {
       return giveUp(owner, acceptanceID);
     }
@@ -134,7 +133,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     const opening = await openRealtime({
       proxy: dependencies.proxy,
       model: dependencies.model,
-      clerkOrganizationID,
+      clerkOrganizationID: request.clerkOrganizationID,
       onDelta: (delta) => started.stream?.delta(delta),
       signal: AbortSignal.any([abort.signal, deadline.signal]),
     }).finally(() => clearTimeout(deadlineTimer));
@@ -312,6 +311,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
 
   return {
     start,
+    known: (scope: UsageScope, dictationID: string) => entries.has(ownerOf(scope, dictationID).key),
     end,
     live,
     events,

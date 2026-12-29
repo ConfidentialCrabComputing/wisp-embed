@@ -24,6 +24,7 @@ export interface Answer {
   historyStart?: number;
   usage: CallUsage[];
   answered?: UsageMeter;
+  unreported?: CallUsage;
 }
 
 const contextTooLong: ModelResult = { content: { kind: "turnFailed", reason: "contextTooLong" } };
@@ -77,12 +78,20 @@ async function runModel(call: ModelCall, request: ModelRequest, send: Send, sign
   }
 }
 
-async function meteredRun(call: ModelCall, assembled: AssembledRequest, request: Omit<ModelRequest, "messages">, send: Send, signal: AbortSignal, attempt: number, usage: CallUsage[]): Promise<{ result: ModelResult; meter: UsageMeter }> {
+function estimatedInput(attempt: number, inputTokens: number): CallUsage {
+  return { attempt, inputTokens, cachedInputTokens: 0, outputTokens: 0, estimated: true };
+}
+
+async function meteredRun(call: ModelCall, assembled: AssembledRequest, request: Omit<ModelRequest, "messages">, send: Send, signal: AbortSignal, attempt: number, usage: CallUsage[]): Promise<{ result: ModelResult; meter: UsageMeter; unreported?: CallUsage }> {
   const meter = createMeter();
   const result = await runModel(call, { ...request, messages: assembled.messages }, send, signal, meter);
   const metered = meteredUsage(meter, assembled.estimatedTokens);
   if (metered) {
     usage.push({ attempt, ...metered });
+    return { result, meter };
+  }
+  if (meter.requestedAt !== undefined) {
+    return { result, meter, unreported: estimatedInput(attempt, assembled.estimatedTokens) };
   }
   return { result, meter };
 }
@@ -103,17 +112,40 @@ export async function answerWithinContext(call: ModelCall, first: AssembledReque
   if (!first) {
     return { result: contextTooLong, usage };
   }
-  const { result, meter } = await meteredRun(call, first, request, send, signal, 0, usage);
+  const { result, meter, unreported } = await meteredRun(call, first, request, send, signal, 0, usage);
   const retry = overflowRetry(first);
   if (result.content.kind !== "turnFailed" || result.content.reason !== "contextTooLong" || !retry) {
-    return { result, historyStart: first.historyStart, usage, answered: meter };
+    return { result, historyStart: first.historyStart, usage, answered: meter, unreported };
   }
   const shorter = assembleFrom(retry.historyStart, retry.passageCount, retry.documentScale);
   if (!shorter) {
-    return { result: contextTooLong, historyStart: first.historyStart, usage };
+    return { result: contextTooLong, historyStart: first.historyStart, usage, unreported };
   }
   const second = await meteredRun(call, shorter, request, send, signal, 1, usage);
-  return { result: second.result, historyStart: shorter.historyStart, usage, answered: second.meter };
+  return { result: second.result, historyStart: shorter.historyStart, usage, answered: second.meter, unreported: second.unreported };
+}
+
+/*
+ * The usage of a Turn. When the cancellation ended it, its last call, if it
+ * left without reporting usage, is also charged its estimated input,
+ * whatever its Assistant; when no call left at all, an Assistant without a
+ * backend is still charged the estimated input of the prepared request,
+ * since its budgets are the only bound on a caller no backend vouches for.
+ */
+export function turnUsage(answer: Answer, cancelled: boolean, prepared: AssembledRequest | undefined, noBackend: boolean): CallUsage[] {
+  if (!cancelled) {
+    return answer.usage;
+  }
+  if (answer.unreported) {
+    return [...answer.usage, answer.unreported];
+  }
+  if (answer.usage.length > 0) {
+    return answer.usage;
+  }
+  if (noBackend && prepared) {
+    return [estimatedInput(0, prepared.estimatedTokens)];
+  }
+  return [];
 }
 
 export function turnEnding(settlement: Settlement, result: ModelResult, timings: TurnTimings | undefined): UnsequencedEvent[] {

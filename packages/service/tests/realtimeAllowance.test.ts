@@ -1,5 +1,6 @@
 import type pg from "pg";
 import { describe, expect, it, vi } from "vitest";
+import { LedgerClosed } from "../src/ledgerConnections.js";
 import type { LedgerConnections } from "../src/ledgerConnections.js";
 import { withAllowance } from "../src/realtimeAllowance.js";
 import type { DictationLedger } from "../src/realtimeLedger.js";
@@ -152,6 +153,14 @@ describe("a realtime dictation under the daily allowance", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("fails a take at once when the ledger pool has closed", async () => {
+    const state = journal();
+    const ledger = withAllowance(inner().ledger, { connections: { run: () => Promise.reject(new LedgerClosed("closed")), close: () => Promise.resolve() }, scope, acceptanceID: "acc", limit: 10 });
+    const startedAt = Date.now();
+    await expect(ledger.reserve(2_000)).rejects.toBeInstanceOf(LedgerClosed);
+    expect([Date.now() - startedAt < 150, state.takes]).toEqual([true, 0]);
   });
 
   it("counts each hold on the UTC day it was taken, across midnight, and gives back the unforwarded seconds from the last hold", async () => {

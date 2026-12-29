@@ -9,6 +9,7 @@ import { clipSeconds, hasClipSignature } from "./clipDuration.js";
 import { retryAfterSeconds } from "./attachmentUsage.js";
 import { inTransaction, withRetries } from "./database.js";
 import { dictationBudgetExhausted, dictationExceedsAssistantBudget, dropOtherDays, settleSeconds, takeSeconds } from "./dictationUsage.js";
+import type { SecondsTake } from "./dictationUsage.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import type { ProxySettings } from "./modelStream.js";
 import { parseUUID } from "./fieldSchemas.js";
@@ -27,6 +28,13 @@ const recordRetryMs = 100;
 const maxPublicClipsInFlight = 4;
 const publicClipsInFlightRetrySeconds = 1;
 const minimumAudioBytesPerSecond = 750;
+
+function estimateOn(today: string, heldDay: string, estimate: number): number {
+  if (today !== heldDay) {
+    return 0;
+  }
+  return estimate;
+}
 
 function clipMediaType(header: string | undefined): ClipMediaType | undefined {
   const base = (header ?? "").split(";", 1)[0]?.trim().toLowerCase() ?? "";
@@ -47,11 +55,12 @@ function clipMediaType(header: string | undefined): ClipMediaType | undefined {
  * the timestamps are the client's word, and nothing when the provider
  * answered busy or refused the clip, when wisp-proxy refused it with a 4xx
  * answer, or when the clip was not sent. When the answer is unknown, the
- * hold stays; on an Assistant without a backend it becomes at least one
- * second for every 750 bytes of the clip, as wisp-proxy holds. Before its
- * body is read, a clip of an Assistant without a backend takes from the
- * Assistant's own clip bucket and from its 4 places in flight, and is
- * refused as busy with a retry time when either is empty.
+ * hold stays; on an Assistant without a backend it grows to one second for
+ * every 750 bytes of the clip, as wisp-proxy holds, at most the clip limit
+ * and what the allowance leaves that day. Before its body is read, a clip
+ * of an Assistant without a backend takes one of the Assistant's 4 places
+ * in flight, then a token of its own clip bucket, and is refused as busy
+ * with a retry time when either is empty.
  * Billed seconds are recorded in the ledger before any text is returned;
  * audio and text stay in this request's memory.
  */
@@ -104,9 +113,9 @@ export function registerDictationRoute(
     }
     try {
       const dictationID = randomUUID();
-      let charged: { day: string } | undefined;
+      let charged: { day: string; take: SecondsTake } | undefined;
       if (limit !== undefined) {
-        const take = { organizationID: scope.organizationID, assistantID: scope.assistantID, operationID: dictationID, wanted: () => declared, least: declared, limit };
+        const take: SecondsTake = { organizationID: scope.organizationID, assistantID: scope.assistantID, operationID: dictationID, wanted: () => declared, least: declared, limit };
         let tries = 0;
         const grant = await withRetries(
           () => {
@@ -127,7 +136,7 @@ export function registerDictationRoute(
           context.header("retry-after", retryAfterSeconds(grant.retryAt));
           return http.reply(context, 429, { error: dictationBudgetExhausted, retryAt: grant.retryAt });
         }
-        charged = { day: grant.day };
+        charged = { day: grant.day, take };
       }
       const settle = async (billed: number) => {
         if (charged) {
@@ -154,8 +163,11 @@ export function registerDictationRoute(
         return http.fail(context, 502, "dictationUnavailable");
       }
       if (result.kind === "unavailable") {
-        if (assistant.document.access === "noBackend") {
-          await settle(Math.max(declared, Math.ceil(bytes.length / minimumAudioBytesPerSecond)));
+        if (charged && assistant.document.access === "noBackend") {
+          const { day, take } = charged;
+          const estimate = Math.min(maxClipSeconds, Math.ceil(bytes.length / minimumAudioBytesPerSecond));
+          const raise = { ...take, wanted: (today: string) => estimateOn(today, day, estimate), least: 0 };
+          await withRetries(() => inTransaction(dependencies.pool, (client) => takeSeconds(client, raise)), recordAttempts, recordRetryMs);
         }
         return http.fail(context, 502, "dictationUnavailable");
       }
@@ -196,13 +208,13 @@ export function registerDictationRoute(
     if (assistant.document.access !== "noBackend") {
       return transcribeClip(context, mediaType, replacedID);
     }
-    const wait = takePublicClip(scope.organizationID, scope.assistantID);
-    if (wait !== undefined) {
-      return busy(context, wait);
-    }
     const inFlight = clipsInFlight.get(scope.assistantID) ?? 0;
     if (inFlight >= maxPublicClipsInFlight) {
       return busy(context, publicClipsInFlightRetrySeconds);
+    }
+    const wait = takePublicClip(scope.organizationID, scope.assistantID);
+    if (wait !== undefined) {
+      return busy(context, wait);
     }
     clipsInFlight.set(scope.assistantID, inFlight + 1);
     try {

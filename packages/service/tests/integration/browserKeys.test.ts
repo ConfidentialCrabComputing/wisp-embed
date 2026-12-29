@@ -692,8 +692,8 @@ describe("the clips of an Assistant without a backend", () => {
 
   beforeEach(() => start({ transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 5_000 } }));
 
-  async function dictating(): Promise<string> {
-    const limits = { ...(publicDocument().limits as object), dictationSecondsPerDay: 600 };
+  async function dictating(dictationSecondsPerDay = 600): Promise<string> {
+    const limits = { ...(publicDocument().limits as object), dictationSecondsPerDay };
     return (await createTestAssistant(stack.service.url, stack.key, publicDocument({ name: "public clips", dictation: true, realtimeDictation: true, limits }))).assistantID;
   }
 
@@ -750,10 +750,13 @@ describe("the clips of an Assistant without a backend", () => {
     expect((await clip(assistantID, webmClip, callers[4])).status).toBe(200);
   });
 
-  it("charges a clip whose answer is unknown an estimate from its size, at least 1 second for every 750 bytes", { timeout: 60_000 }, async () => {
+  it("charges a clip whose answer is unknown an estimate from its size, 1 second for every 750 bytes, within what the allowance leaves", { timeout: 60_000 }, async () => {
     const assistantID = await dictating();
     stack.fake.set({ transcriber: () => ({ status: 200, body: { unreadable: true } }) });
     expect(await clip(assistantID, webmClip)).toMatchObject({ status: 502, body: { error: "dictationUnavailable" } });
     expect(await usage(assistantID)).toEqual([Math.ceil(webmClip.length / 750)]);
+    const small = await dictating(50);
+    expect(await clip(small, webmClip)).toMatchObject({ status: 502, body: { error: "dictationUnavailable" } });
+    expect(await usage(small)).toEqual([50]);
   });
 });

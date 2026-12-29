@@ -15,7 +15,7 @@ import { smallUploadBytes } from "../../../../packages/service/src/tunnel.js";
 import { createTestAssistant, createTestOrganization, testDocument } from "../../../../packages/service/tests/helpers/api.js";
 import { startFakeProxy } from "../../../../packages/service/tests/helpers/fakeProxy.js";
 import { mintSessionToken, serviceFetch } from "../../../../packages/service/tests/helpers/sealed.js";
-import { serviceConfig } from "../../../../packages/service/tests/helpers/stack.js";
+import { linkClerkOrganization, serviceConfig } from "../../../../packages/service/tests/helpers/stack.js";
 import { createHoldingRealtime } from "./holdingRealtime.js";
 import type { HoldingRealtime } from "./holdingRealtime.js";
 import type { ChildMemory } from "./memoryChild.js";
@@ -185,6 +185,7 @@ function send(unit: Unit, path: string, method: string, body?: Uint8Array<ArrayB
 
 async function createAssistant(serviceURL: string, name: string): Promise<Assistant> {
   const organization = await createTestOrganization(serviceURL, name);
+  await linkClerkOrganization(organization.organizationID);
   const assistant = await createTestAssistant(serviceURL, organization.apiKey.key, testDocument({ dictation: true, realtimeDictation: true }));
   return { serviceURL, assistantID: assistant.assistantID, apiKey: organization.apiKey.key };
 }

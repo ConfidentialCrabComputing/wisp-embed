@@ -13,7 +13,7 @@ import type { RunningService } from "../../../../../packages/service/src/service
 import { createTestAssistant, createTestOrganization, operatorToken, testDocument } from "../../../../../packages/service/tests/helpers/api.js";
 import type { FakeProxy } from "../../../../../packages/service/tests/helpers/fakeProxy.js";
 import { mintSessionToken } from "../../../../../packages/service/tests/helpers/sealed.js";
-import { databaseURL, serviceConfig, startTestService } from "../../../../../packages/service/tests/helpers/stack.js";
+import { databaseURL, linkClerkOrganization, serviceConfig, startTestService } from "../../../../../packages/service/tests/helpers/stack.js";
 import type { PageOutcome, PageRun } from "./page.js";
 
 export interface StackProxy {
@@ -64,7 +64,7 @@ async function servePage(script: string): Promise<{ server: Server; origin: stri
 
 /*
  * Starts the stack's own Embed service against the given wisp-proxy, with a
- * new Organization and an Assistant that has dictation and realtime on and
+ * new Organization linked to the Console and an Assistant that has dictation and realtime on and
  * allows the measuring page's origin, and serves that page, which bundles
  * the real SDK from source. Each run opens a new browser context, so it
  * starts on a new encrypted channel, and mints Session Tokens on demand for
@@ -81,6 +81,7 @@ export async function openStack(proxy: StackProxy): Promise<OpenedStack> {
   try {
     page = await servePage(await pageBundle());
     const organization = await createTestOrganization(service.url, "Realtime measures");
+    await linkClerkOrganization(organization.organizationID);
     key = organization.apiKey.key;
     assistant = await createTestAssistant(service.url, key, testDocument({ dictation: true, realtimeDictation: true, allowedOrigins: [page.origin] }));
   } catch (error) {

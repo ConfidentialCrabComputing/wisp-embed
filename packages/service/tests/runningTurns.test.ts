@@ -110,6 +110,16 @@ describe("the running Turns of an instance", () => {
     expect([running.forbidden(key, "m0"), running.forbidden(key, "m1"), running.forbidden(key, "last")]).toEqual([true, false, true]);
   });
 
+  it("keeps undone message ids apart from forbidden ones, so 100 undone ids push out no forbidden id", () => {
+    const running = createRunningTurns();
+    const key = runningKey(scope("u"), "c");
+    running.forbid(key, "stopped");
+    for (let index = 0; index < 101; index += 1) {
+      running.undone(key, `u${index}`);
+    }
+    expect([running.forbidden(key, "stopped"), running.wasUndone(key, "stopped"), running.wasUndone(key, "u0"), running.wasUndone(key, "u100"), running.forbidden(key, "u100")]).toEqual([true, false, false, true, false]);
+  });
+
   it("keeps the oldest forbidden message id when a forbidden one comes again on a full End User", () => {
     const running = createRunningTurns();
     const key = runningKey(scope("u"), "c");

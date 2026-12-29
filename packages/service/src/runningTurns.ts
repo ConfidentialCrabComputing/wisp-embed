@@ -46,9 +46,9 @@ export interface RunningTurns {
   wasUndone: (key: string, messageID: string) => boolean;
 }
 
-const forbiddenMs = 15 * 60 * 1000;
+const heldMs = 15 * 60 * 1000;
 
-const maxForbiddenPerEndUser = 100;
+const maxHeldPerEndUser = 100;
 
 interface Held {
   until: number;
@@ -163,12 +163,12 @@ export function createRunningTurns(): RunningTurns {
     const endUser = endUserOfKey(key);
     const held = byEndUser.get(endUser) ?? { until: 0, messageIDs: new Map<string, number>() };
     byEndUser.delete(endUser);
-    held.until = now + forbiddenMs;
+    held.until = now + heldMs;
     byEndUser.set(endUser, held);
     const entry = `${key}/${messageID}`;
     held.messageIDs.delete(entry);
     for (const [oldest, until] of held.messageIDs) {
-      if (until > now && held.messageIDs.size < maxForbiddenPerEndUser) {
+      if (until > now && held.messageIDs.size < maxHeldPerEndUser) {
         break;
       }
       held.messageIDs.delete(oldest);

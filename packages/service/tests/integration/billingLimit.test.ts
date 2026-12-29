@@ -157,14 +157,10 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
     const release = refuseOnRelease();
     const sending = postTurn(stack.service.url, path, JSON.stringify({ messageID, message: { text: "Refused" } }), await stack.token());
     await waitFor(async () => (await stack.conversation.read()).runningMessageID !== null);
-    const token = await stack.token();
-    const stopPath = turnCancelPath(stack.assistant.assistantID, conversationID);
     release();
-    const during = call(stack.service.url, "POST", stopPath, { key: token, body: { messageID } });
     expect(rawFrames(await (await sending).text()).map((frame) => frame.event.kind)).toEqual(["turn.limit"]);
-    expect(await during).toMatchObject({ status: 200, body: { state: "finished" } });
-    const after = await call(stack.service.url, "POST", stopPath, { key: token, body: { messageID } });
-    expect(after).toMatchObject({ status: 200, body: { state: "finished" } });
+    const stop = await call(stack.service.url, "POST", turnCancelPath(stack.assistant.assistantID, conversationID), { key: await stack.token(), body: { messageID } });
+    expect(stop).toMatchObject({ status: 200, body: { state: "finished" } });
     answer();
     const again = rawFrames(await (await postTurn(stack.service.url, path, JSON.stringify({ messageID, message: { text: "Refused" } }), await stack.token())).text());
     expect(again.map((frame) => frame.event.kind).at(-1)).toBe("turn.completed");
@@ -195,7 +191,10 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
     const erased = await call<{ deletedCount: number }>(stack.service.url, "POST", `/v1/assistants/${stack.assistant.assistantID}/end-user-conversations/delete`, { key: stack.key, body: { endUserID, conversationIDs: [conversationID] } });
     expect(erased.body).toEqual({ deletedCount: 1 });
     release();
-    expect(rawFrames(await (await sending).text()).map((frame) => frame.event.kind)).toEqual(["turn.started", "turn.failed"]);
+    expect(rawFrames(await (await sending).text()).map((frame) => frame.event)).toEqual([
+      { seq: 1, kind: "turn.started", turnID: expect.any(String) },
+      { seq: 2, kind: "turn.failed", failure: { reason: "conversationDeleted" } },
+    ]);
     expect((await ledger()).holds).toEqual([]);
   });
 

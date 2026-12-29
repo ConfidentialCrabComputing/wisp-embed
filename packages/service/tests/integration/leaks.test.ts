@@ -95,6 +95,7 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     const turn = await exchange(channel, 2, { method: "POST", path: turnPath(assistantID, randomUUID()), headers: { "content-type": "application/json", authorization: `Bearer ${token}`, [browserKeyHeader]: requestProof } }, turnBody);
     expect(turn.text).toContain("turn.completed");
     const outer: string[] = [];
+    const innerBefore = stack.innerRequests.length;
     const client = createAssistantClient({
       serviceURL: stack.service.url,
       assistantID,
@@ -107,10 +108,20 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     });
     await client.startConversation().sendMessage("Hi");
     client.close();
+    const sdkInner = stack.innerRequests.slice(innerBefore);
+    const sdkProofs = sdkInner.map((request) => request.headers[browserKeyHeader]).filter((proof) => proof !== undefined);
+    const sdkTokens = sdkInner.map((request) => request.headers.authorization?.replace(/^Bearer /, "")).filter((sdkToken) => sdkToken !== undefined);
+    const sdkKeys = new Set(sdkProofs.map((proof) => proof.split(".")[0] ?? ""));
+    expect(sdkKeys.size).toBe(1);
+    const [sdkKey] = sdkKeys;
+    expect(sdkKey).toHaveLength(87);
+    expect([sdkProofs.length >= 2, sdkTokens.length > 0]).toEqual([true, true]);
+    const sdkSecrets = [sdkKey ?? "", ...sdkProofs.map((proof) => proof.split(".")[1] ?? ""), await browserEndUserID(stack.organization.organizationID, assistantID, fromB64u(sdkKey ?? "") ?? new Uint8Array(0)), ...sdkTokens];
     const secrets = [toB64u(publicKey), ...[mintProof, requestProof].map((proof) => proof.split(".")[1] ?? ""), await browserEndUserID(stack.organization.organizationID, assistantID, publicKey), token];
     const output = captured.join("\n");
     expect(output).toContain('"route":"tunnel"');
-    for (const secret of secrets) {
+    expect(sdkSecrets.every((secret) => secret !== "")).toBe(true);
+    for (const secret of [...secrets, ...sdkSecrets]) {
       expect(output).not.toContain(secret);
       expect(outer.join("\n")).not.toContain(secret);
       expect(JSON.stringify(stack.fake.requests)).not.toContain(secret);

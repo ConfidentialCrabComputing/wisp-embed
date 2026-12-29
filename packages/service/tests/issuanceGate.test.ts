@@ -22,6 +22,18 @@ describe("the issuance gate", () => {
     expect([gate.admit("a"), gate.admit("a"), gate.admit("unknown")]).toEqual([undefined, { retryAfter: "1000" }, undefined]);
   });
 
+  it("tells whether a key has a token without taking it, and tracks no key it peeks", () => {
+    let now = 0;
+    const gate = createIssuanceGate({ perSecond: 0.5, burst: 1 }, () => now);
+    expect([gate.peek("a"), gate.admit("a"), gate.peek("a"), gate.peek("a")]).toEqual([undefined, undefined, { retryAfter: "2" }, { retryAfter: "2" }]);
+    now = 2_000;
+    expect([gate.peek("a"), gate.admit("a"), gate.admit("a")]).toEqual([undefined, undefined, { retryAfter: "2" }]);
+    for (let index = 0; index < 10_000; index += 1) {
+      gate.peek(`peeked-${index}`);
+    }
+    expect(gate.admit("a")).toEqual({ retryAfter: "2" });
+  });
+
   it("forgets the least recently used Assistant once it tracks too many, and keeps limiting the others", () => {
     const gate = createIssuanceGate({ perSecond: 0.001, burst: 1 }, () => 0);
     expect(gate.admit("busy")).toBeUndefined();

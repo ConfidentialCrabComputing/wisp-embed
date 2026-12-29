@@ -69,4 +69,16 @@ describe("the public mint's refusals", () => {
     }
     expect(refusals.find("real", undefined)).toEqual(off);
   });
+
+  it("store nothing for a read older than a change it no longer tracks", () => {
+    let clock = 1;
+    const refusals = createMintRefusals(1, () => clock);
+    const read = refusals.startRead();
+    clock = 2;
+    refusals.forget("a");
+    clock = 3;
+    refusals.forget("b");
+    refusals.remember(read, "a", off);
+    expect(refusals.find("a", undefined)).toBeUndefined();
+  });
 });

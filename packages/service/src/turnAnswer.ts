@@ -122,22 +122,25 @@ export async function answerWithinContext(call: ModelCall, first: AssembledReque
     return { result: contextTooLong, historyStart: first.historyStart, usage, unreported };
   }
   const second = await meteredRun(call, shorter, request, send, signal, 1, usage);
-  return { result: second.result, historyStart: shorter.historyStart, usage, answered: second.meter, unreported: second.unreported ?? unreported };
+  return { result: second.result, historyStart: shorter.historyStart, usage, answered: second.meter, unreported: second.unreported };
 }
 
 /*
- * The usage of a Turn. A cancelled Turn whose calls recorded none is charged
- * the estimated input of its last call that left, whatever its Assistant;
- * when no call left, an Assistant without a backend is still charged the
- * estimated input of the prepared request, since its budgets are the only
- * bound on a caller no backend vouches for.
+ * The usage of a Turn. When the cancellation ended it, its last call, if it
+ * left without reporting usage, is also charged its estimated input,
+ * whatever its Assistant; when no call left at all, an Assistant without a
+ * backend is still charged the estimated input of the prepared request,
+ * since its budgets are the only bound on a caller no backend vouches for.
  */
 export function turnUsage(answer: Answer, cancelled: boolean, prepared: AssembledRequest | undefined, noBackend: boolean): CallUsage[] {
-  if (!cancelled || answer.usage.length > 0) {
+  if (!cancelled) {
     return answer.usage;
   }
   if (answer.unreported) {
-    return [answer.unreported];
+    return [...answer.usage, answer.unreported];
+  }
+  if (answer.usage.length > 0) {
+    return answer.usage;
   }
   if (noBackend && prepared) {
     return [estimatedInput(0, prepared.estimatedTokens)];

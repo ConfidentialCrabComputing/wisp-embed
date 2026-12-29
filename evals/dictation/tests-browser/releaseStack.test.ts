@@ -28,10 +28,12 @@ function tone(seconds: number): Buffer {
   return pcm;
 }
 
+const clerkOrganizationID = `org_releasestack${Date.now()}`;
+
 function context(): StackContext & { printed: string[] } {
   const printed: string[] = [];
   return {
-    env: { PROXY_URL: fake.url, PROXY_SERVICE_CREDENTIAL: "service-credential-for-tests" },
+    env: { PROXY_URL: fake.url, PROXY_SERVICE_CREDENTIAL: "service-credential-for-tests", CLERK_ORGANIZATION_ID: clerkOrganizationID },
     print: (text) => printed.push(text),
     packageRoot: path.join(import.meta.dirname, ".."),
     resultsRoot: mkdtempSync(path.join(tmpdir(), "release-stack-")),
@@ -54,6 +56,7 @@ describe("the full-stack measures, against the service's fake wisp-proxy", () =>
     expect(await main(["smoke", "--label", "smoke"], cli), cli.printed.join("\n")).toBe(0);
     expect(summary(cli, "smoke")).toMatchObject({ times: { fellBack: false, resultKind: "text", confirmed: true, putSentAt: expect.any(Number), putToAcceptMs: expect.any(Number) } });
     expect(fake.realtime.calls.length).toBeGreaterThan(0);
+    expect(fake.realtime.calls.map((call) => call.headers["x-wisp-org"])).toEqual(fake.realtime.calls.map(() => clerkOrganizationID));
   }, 120_000);
 
   it("measures starts, one per new page, and a short long run", async () => {

@@ -53,7 +53,7 @@ interface WindowRow {
   end_user_used: string;
   assistant_day_used: string;
   assistant_month_used: string;
-  assistant_holds: { turnID: string; tokens: string; expiresAt: string }[];
+  assistantHolds: { turnID: string; tokens: string; expiresAt: string }[];
   day_end: Date;
   concurrency_retry_at: Date;
 }
@@ -161,7 +161,7 @@ export async function usageWindows(db: Queryable, scope: UsageScope, assistantCa
               + (SELECT coalesce(sum(tokens), 0) FROM usage_holds WHERE ${inScope} AND expires_at > now()))::text AS end_user_used,
             (CASE WHEN $5::boolean THEN ${assistantUsed("b.day_start", "b.day_end")} ELSE 0 END)::text AS assistant_day_used,
             (CASE WHEN $5::boolean THEN ${assistantUsed("b.month_start", "b.month_end")} ELSE 0 END)::text AS assistant_month_used,
-            CASE WHEN $5::boolean THEN ${assistantHoldsJSON} ELSE '[]'::json END AS assistant_holds,
+            CASE WHEN $5::boolean THEN ${assistantHoldsJSON} ELSE '[]'::json END AS "assistantHolds",
             b.month_end, b.day_end, now() + interval '5 seconds' AS concurrency_retry_at
        FROM organizations o, bounds b WHERE o.organization_id = $1`,
     [scope.organizationID, scope.assistantID, scope.endUserHash, scope.usageGroupHash, assistantCapped],
@@ -179,7 +179,7 @@ export async function usageWindows(db: Queryable, scope: UsageScope, assistantCa
     endUserUsed: Number(row.end_user_used),
     assistantDayUsed: Number(row.assistant_day_used),
     assistantMonthUsed: Number(row.assistant_month_used),
-    assistantHolds: row.assistant_holds.map((hold) => ({ turnID: hold.turnID, tokens: Number(hold.tokens), expiresAt: new Date(hold.expiresAt).toISOString() })),
+    assistantHolds: row.assistantHolds.map((hold) => ({ turnID: hold.turnID, tokens: Number(hold.tokens), expiresAt: new Date(hold.expiresAt).toISOString() })),
     dayEnd: row.day_end.toISOString(),
     concurrencyRetryAt: row.concurrency_retry_at.toISOString(),
   };

@@ -86,9 +86,13 @@ export function registerAssistantRoutes(app: Hono<Environment>, http: Http, depe
     if (!assistantID || !stored) {
       return http.fail(context, 404, "assistantNotFound");
     }
-    let merged: AssistantDocument = { ...document, access: document.access ?? "endUser" };
+    let merged: AssistantDocument;
     let guard = ifUpdatedAt.data;
     if ("unreadableAt" in stored) {
+      if (document.access === undefined) {
+        return invalidAccess(context, [{ path: ["access"], message: "The stored document no longer opens, so its access mode is unknown: name access to repair it" }]);
+      }
+      merged = { ...document, access: document.access };
       guard ??= stored.unreadableAt;
     } else {
       if (document.access !== undefined && document.access !== stored.document.access) {

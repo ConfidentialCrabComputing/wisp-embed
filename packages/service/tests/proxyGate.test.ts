@@ -112,7 +112,7 @@ describe("the attestation gate before each proxy POST", () => {
     });
     await new Promise<void>((resolve) => stalling.listen(0, "127.0.0.1", resolve));
     const { port } = stalling.address() as AddressInfo;
-    const settings = { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 300 };
+    const settings = { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 2_000 };
     const clip = { mediaType: "audio/webm" as const, bytes: new Uint8Array(8) };
     const stalled = { ...proxy(() => undefined), proxyURL: `http://127.0.0.1:${port}` };
     try {

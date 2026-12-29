@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { chunkBytes, realtimeChunkPath, realtimeDictationPath, realtimeEventsPath, realtimeStopPath } from "@usewisp/embed-protocol/realtimeDictation";
 import { readSSE } from "@usewisp/embed-protocol/sse";
 import pg from "pg";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { installFakeMicrophone } from "../../../sdk/tests/helpers/fakeMicrophone.js";
 import type { FakeMicrophone } from "../../../sdk/tests/helpers/fakeMicrophone.js";
 import { call, testDocument } from "../helpers/api.js";
 import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
-import { databaseURL, startStack, waitFor } from "../helpers/stack.js";
+import { databaseURL, linkClerkOrganization, startStack, unlinkClerkOrganization, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 const webmClip = new Uint8Array(readFileSync(new URL("../../../../evals/dictation/data/clips/en-1-sarah.webm", import.meta.url)));
@@ -26,6 +26,7 @@ afterAll(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   microphone?.uninstall();
   microphone = undefined;
   await stack.close();
@@ -132,6 +133,31 @@ describe("realtime dictation through the encrypted channel", () => {
     expect((await start(randomUUID())).status).toBe(200);
     expect((await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ dictation: true }) })).status).toBe(200);
     expect(await errorOf(start(randomUUID()))).toEqual([403, "realtimeOff"]);
+  });
+
+  it("refuses a start of an Organization whose Console link does not verify with 403 organizationNotLinked, opening no socket", { timeout: 60_000 }, async () => {
+    await stackWith({ dictation: true, realtimeDictation: true });
+    await unlinkClerkOrganization(stack.organization.organizationID);
+    expect(await errorOf(start(randomUUID()))).toEqual([403, "organizationNotLinked"]);
+    expect(stack.fake.realtime.calls).toEqual([]);
+    await linkClerkOrganization(stack.organization.organizationID);
+    expect((await start(randomUUID())).status).toBe(200);
+  });
+
+  it("refuses a start with 503 organizationUnavailable when the Clerk organization lookup fails on every attempt, opening no socket", { timeout: 60_000 }, async () => {
+    await stackWith({ dictation: true, realtimeDictation: true });
+    const query = pg.Pool.prototype.query;
+    let lookups = 0;
+    vi.spyOn(pg.Pool.prototype, "query").mockImplementation(function (this: pg.Pool, ...args: Parameters<pg.Pool["query"]>) {
+      if (typeof args[0] === "string" && args[0].startsWith("SELECT clerk_organization_id")) {
+        lookups += 1;
+        return Promise.reject(new Error("database down"));
+      }
+      return Reflect.apply(query, this, args);
+    } as pg.Pool["query"]);
+    expect(await errorOf(start(randomUUID()))).toEqual([503, "organizationUnavailable"]);
+    expect(lookups).toBe(3);
+    expect(stack.fake.realtime.calls).toEqual([]);
   });
 
   it("frees the End User's place when wisp-proxy refuses the start, and a clip naming an abandoned ID ends it and marks it", { timeout: 60_000 }, async () => {

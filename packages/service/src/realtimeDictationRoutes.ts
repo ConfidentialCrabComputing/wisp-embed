@@ -86,13 +86,15 @@ export function registerRealtimeDictationRoutes(
     if (!language || !realtimeLanguages.includes(language)) {
       return http.fail(context, 400, "languageNotRealtime");
     }
-    const clerkOrganizationID = async () => {
-      const found = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((value) => ({ value })), lookupAttempts, lookupRetryMs);
-      if (!found) {
-        throw new Error("The Organization's Clerk organization could not be read");
-      }
-      return found.value;
-    };
+    const organization = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((value) => ({ value })), lookupAttempts, lookupRetryMs);
+    if (!organization) {
+      return http.fail(context, 503, "organizationUnavailable");
+    }
+    const linked = organization.value;
+    if (linked === undefined) {
+      return http.fail(context, 403, "organizationNotLinked");
+    }
+    const clerkOrganizationID = () => Promise.resolve(linked);
     const currentAssistant = () => readAssistant(dependencies.pool, dependencies.keyring, { organizationID: scope.organizationID, assistantIDs: null }, assistant.assistantID);
     const answer = await realtime.start({ scope, dictationID, language, roomBytes: body.roomBytes, assistant, currentAssistant, clerkOrganizationID });
     if (answer.kind === "accepted") {

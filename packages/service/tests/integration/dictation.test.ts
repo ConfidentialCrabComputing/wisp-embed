@@ -74,7 +74,7 @@ describe("dictation end to end", () => {
     expect(sentHeaders).toEqual([[true, clerkOrganizationID]]);
   });
 
-  it("answers dictationUnavailable without calling the proxy when the Clerk organization lookup fails on every attempt", { timeout: 60_000 }, async () => {
+  it("answers 503 organizationUnavailable without calling the proxy when the Clerk organization lookup fails on every attempt", { timeout: 60_000 }, async () => {
     stack = await startStack({ memberAuth: memberAuthConfig("http://127.0.0.1:1/jwks") });
     await withDictation(true);
     const query = pg.Pool.prototype.query;
@@ -87,7 +87,7 @@ describe("dictation end to end", () => {
       return Reflect.apply(query, this, args);
     } as pg.Pool["query"]);
     const response = await postClip(webmClip, "audio/webm", await stack.token());
-    expect([response.status, await response.json()]).toEqual([502, { error: "dictationUnavailable" }]);
+    expect([response.status, await response.json()]).toEqual([503, { error: "organizationUnavailable" }]);
     expect(lookups).toBe(3);
     expect(stack.fake.requests.filter((request) => request.path === "/v1/audio/transcriptions")).toEqual([]);
   });

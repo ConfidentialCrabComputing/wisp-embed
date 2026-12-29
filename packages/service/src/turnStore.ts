@@ -35,6 +35,8 @@ export interface ConversationSnapshot {
 
 type Refusal = "toolResultsRequired" | "toolResultsMismatch";
 
+export type LinkRefusal = "organizationNotLinked" | "organizationUnavailable";
+
 export interface PreparedRequest {
   assembled: AssembledRequest | undefined;
   holdTokens: number;
@@ -47,9 +49,10 @@ export interface TurnSettings {
   admit: (turnID: string) => void;
   readsImages: boolean;
   prepare: (snapshot: ConversationSnapshot) => PreparedRequest;
+  linkRefusal: LinkRefusal | undefined;
 }
 
-export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string; opening: Opening } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "notFound" | "busy" | "documentNotFound" | typeof exceedsAssistantBudget | Refusal };
+export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string; opening: Opening } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "notFound" | "busy" | "documentNotFound" | typeof exceedsAssistantBudget | Refusal | LinkRefusal };
 
 export type Settlement = "stored" | "deleted";
 export const settleAttempts = 3;
@@ -142,7 +145,9 @@ async function lockOrInsert(client: Queryable, scope: ConversationScope, convers
  * back. An opening left without an outcome, by a Turn that stopped, does not
  * stop the next one. Results sent as cancelled close their round with a
  * cancelled failure in the same transaction, before any limit, hold or model
- * request.
+ * request. Results of an Organization whose Console link the route could
+ * not verify stay stored the same way, then the Turn is refused with that
+ * link refusal.
  */
 export async function acceptTurn(pool: pg.Pool, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
   try {
@@ -197,6 +202,10 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
     await appendEntry(client, scope, conversationID, { turnID, messageID: input.messageID }, { kind: "turnFailed", reason: "cancelled" });
     await stampLastMessage(client, scope, conversationID);
     return { state: "cancelled", turnID };
+  }
+  if (settings.linkRefusal !== undefined) {
+    await stampLastMessage(client, scope, conversationID);
+    return { state: settings.linkRefusal };
   }
   let historyStart = 0;
   if (locked.historyStart) {

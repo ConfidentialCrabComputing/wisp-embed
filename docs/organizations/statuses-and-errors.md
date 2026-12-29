@@ -86,8 +86,8 @@ The service answers a refused request with an HTTP status and a code. In the pag
 |---|---|---|
 | `originNotAllowed` | 403 | The page's origin is not in the Assistant's allowed origins |
 | `organizationPendingApproval` | 403 | Wisp has not approved the Organization yet |
-| `organizationNotLinked` | 403 | The Organization is not linked to the Console, so no Turn can run. Link it: see [Members and passkeys](members.md#link-the-console-to-an-organization-made-with-the-command-line) |
-| `organizationUnavailable` | 503 | The service could not check the Organization's Console link. Try again in a moment |
+| `organizationNotLinked` | 403 | The Organization is not linked to the Console, so no Turn and no dictation, clip or realtime, can run. Link it: see [Members and passkeys](members.md#link-the-console-to-an-organization-made-with-the-command-line) |
+| `organizationUnavailable` | 503 | The service could not check the Organization's Console link, for a Turn or a dictation. Try again in a moment |
 | `unauthenticated` | 401 | A wrong, revoked or missing credential, or a token for another Assistant |
 | `tokenExpired` | 401 | The Session Token expired, or it has no usage group and the Organization now requires one. The SDK renews it and sends again by itself |
 | `forbidden` | 403 | The credential may not do this, for example a restricted key that creates an Assistant |
@@ -106,7 +106,7 @@ The codes of dictation are on the [Dictation](dictation.md#refusals) page, and t
 
 **The token route answers 403.** The Organization still waits for Wisp's approval. See [Get Wisp's approval](organization.md#get-wisps-approval).
 
-**Every send answers `refused` with `organizationNotLinked`.** The Organization was created with the command line and is not linked to the Console yet. See [Members and passkeys](members.md#link-the-console-to-an-organization-made-with-the-command-line).
+**Every send and every dictation answers `refused` with `organizationNotLinked`.** The Organization was created with the command line and is not linked to the Console yet. See [Members and passkeys](members.md#link-the-console-to-an-organization-made-with-the-command-line).
 
 **The status is `error` or the outcome is `unauthenticated`.** `getSessionToken` threw, returned something else than the whole token object, or returned a token that expires in 120 s or less. Then the failed outcome, or the rejected request, has a `cause` that holds what it threw, the schema error of what it returned, or an error that gives the expiry. In React, `onError` gets it in `context.cause`. An `unauthenticated` with an `httpStatus` of 401 and no `cause` comes from the service: see [the codes](#refusal-codes). Open your token route in the browser's network tab.
 

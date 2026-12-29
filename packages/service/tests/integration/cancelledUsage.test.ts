@@ -3,6 +3,7 @@ import type { AssistantClient } from "@usewisp/embed-sdk/client";
 import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { estimatedTokens } from "../../src/contextWindow.js";
 import { call, createTestAssistant, publicDocument } from "../helpers/api.js";
 import { databaseURL, modelRequests, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
@@ -176,7 +177,7 @@ describe("a Turn stopped while the model reasons, before the provider reports us
     stack = await startStack();
     const [once] = await stopAfterReasoning({ reasoning_content: thought });
     expect(once).toEqual({ inputTokens: expect.any(Number), outputTokens: expect.any(Number), estimated: true });
-    expect(once?.outputTokens).toBeGreaterThan(0);
+    expect(once?.outputTokens).toBe(estimatedTokens(thought.length));
     const rows = await stopAfterReasoning({ reasoning_content: thought, reasoning: thought });
     expect(rows).toHaveLength(2);
     expect(rows[1]?.outputTokens).toBe(once?.outputTokens);

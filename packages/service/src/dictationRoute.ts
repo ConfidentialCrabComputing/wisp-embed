@@ -80,7 +80,7 @@ export function registerDictationRoute(
     }
     const organization = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((clerkOrganizationID) => ({ clerkOrganizationID })), recordAttempts, recordRetryMs);
     if (!organization) {
-      return http.fail(context, 502, "dictationUnavailable");
+      return http.fail(context, 503, "organizationUnavailable");
     }
     if (organization.clerkOrganizationID === undefined) {
       return http.fail(context, 403, "organizationNotLinked");

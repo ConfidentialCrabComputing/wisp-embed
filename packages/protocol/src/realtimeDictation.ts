@@ -54,6 +54,8 @@ export const realtimeRefusals = [
   "tooManyStarts",
   "realtimeFull",
   "dictationUnavailable",
+  "organizationNotLinked",
+  "organizationUnavailable",
 ] as const;
 
 export type RealtimeRefusal = (typeof realtimeRefusals)[number];

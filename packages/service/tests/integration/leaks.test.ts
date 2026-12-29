@@ -120,7 +120,8 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     const secrets = [toB64u(publicKey), ...[mintProof, requestProof].map((proof) => proof.split(".")[1] ?? ""), await browserEndUserID(stack.organization.organizationID, assistantID, publicKey), token];
     const output = captured.join("\n");
     expect(output).toContain('"route":"tunnel"');
-    expect(sdkSecrets.every((secret) => secret !== "")).toBe(true);
+    expect(fromB64u(sdkKey ?? "")).toHaveLength(65);
+    expect([...secrets, ...sdkSecrets].every((secret) => secret !== "")).toBe(true);
     for (const secret of [...secrets, ...sdkSecrets]) {
       expect(output).not.toContain(secret);
       expect(outer.join("\n")).not.toContain(secret);

@@ -65,6 +65,7 @@ export function meteredUsage(meter: UsageMeter, estimatedInputTokens: number): M
   if (meter.reported) {
     return { ...meter.reported, estimated: false };
   }
-  const outputTokens = Math.max(estimatedTokens(meter.outputBytes + meter.reasoningBytes), meter.minimumOutputTokens ?? 0);
-  return { inputTokens: estimatedInputTokens, cachedInputTokens: 0, outputTokens: Math.min(outputTokens, meter.outputBudget ?? outputTokens), estimated: true };
+  const withReasoning = estimatedTokens(meter.outputBytes + meter.reasoningBytes);
+  const reasoningCapped = Math.min(withReasoning, meter.outputBudget ?? withReasoning);
+  return { inputTokens: estimatedInputTokens, cachedInputTokens: 0, outputTokens: Math.max(estimatedTokens(meter.outputBytes), reasoningCapped, meter.minimumOutputTokens ?? 0), estimated: true };
 }

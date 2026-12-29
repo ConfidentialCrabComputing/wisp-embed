@@ -168,7 +168,7 @@ export function createCatalogue(policy: CataloguePolicy, initial: CatalogueModel
       return defaultModel()?.modelID ?? policy.defaultModelID;
     },
     find: (modelID) => byID.get(modelID),
-    unlisted: (modelID) => ({ modelID, label: modelDisplayName(modelID), default: false, images: false, contextTokens: Number.MAX_SAFE_INTEGER, outputTokens: policy.outputTokens, providers: [] }),
+    unlisted: (modelID) => ({ modelID, label: modelDisplayName(modelID), default: false, images: false, contextTokens: Number.MAX_SAFE_INTEGER, outputTokens: policy.outputTokensByModel[modelID] ?? policy.outputTokens, providers: [] }),
     replace: (next) => {
       const changed = !sameModelIDs(models, next);
       models = next;

@@ -1,11 +1,14 @@
 import { z } from "zod";
 import type { Principal } from "./apiKeys.js";
+import { readAssistantBudgets } from "./assistantBudgets.js";
+import type { AssistantBudget } from "./assistantBudgets.js";
 import { publicModel } from "./catalogue.js";
 import type { Catalogue, CatalogueModel } from "./catalogue.js";
 import { insertedRow } from "./database.js";
 import type { Queryable } from "./database.js";
 import { endUserIDSchema, isUnique, usageGroupIDSchema } from "./fieldSchemas.js";
 import type { Keyring } from "./rootKey.js";
+import type { RunningTurns } from "./runningTurns.js";
 import { organizationHeld, utcBounds } from "./usageLedger.js";
 
 const dayMilliseconds = 86_400_000;
@@ -84,6 +87,8 @@ export interface CurrentUsage {
   month: string;
   organization: { monthlyTokenLimit: number; usedTokens: number; remainingTokens: number };
   assistants: (UsageTotals & { assistantID: string })[];
+  assistantBudgets: AssistantBudget[];
+  unavailableAssistantBudgets: string[];
 }
 
 export interface MonthlyReport {
@@ -108,7 +113,7 @@ function usageTotals(row: TotalsRow): UsageTotals {
   return { inputTokens: Number(row.input_tokens), cachedInputTokens: Number(row.cached_input_tokens), outputTokens: Number(row.output_tokens), dictatedSeconds: Number(row.seconds) };
 }
 
-export async function currentUsage(db: Queryable, principal: Principal): Promise<CurrentUsage> {
+export async function currentUsage(db: Queryable, keyring: Keyring, runningTurns: RunningTurns, principal: Principal): Promise<CurrentUsage> {
   const organization = insertedRow(
     await db.query<{ month: string; monthly_token_limit: string; used: string; held: string }>(
       `WITH bounds AS (${utcBounds})
@@ -128,10 +133,14 @@ export async function currentUsage(db: Queryable, principal: Principal): Promise
   );
   const limit = Number(organization.monthly_token_limit);
   const used = Number(organization.used);
+  const remainingTokens = Math.max(0, limit - used - Number(organization.held));
+  const { budgets, unavailable } = await readAssistantBudgets(db, keyring, runningTurns, principal, remainingTokens);
   return {
     month: organization.month,
-    organization: { monthlyTokenLimit: limit, usedTokens: used, remainingTokens: Math.max(0, limit - used - Number(organization.held)) },
+    organization: { monthlyTokenLimit: limit, usedTokens: used, remainingTokens },
     assistants: assistants.rows.map((assistant) => ({ assistantID: assistant.assistant_id, ...usageTotals(assistant) })),
+    assistantBudgets: budgets,
+    unavailableAssistantBudgets: unavailable,
   };
 }
 

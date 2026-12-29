@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useAssistantLookup } from "./assistantLookup.js";
 import type { ManagementAPI, Outcome, UsagePeriod } from "./managementAPI.js";
 import { currentMonth } from "./operatorUsageScreen.js";
 import { useRefreshEpoch } from "./refresh.js";
@@ -103,6 +104,7 @@ export function GroupUsage({
 }) {
   const [state, setState] = useState<Outcome<UsageGroupMonth>>();
   const epoch = useRefreshEpoch();
+  const lookup = useAssistantLookup(api);
   const load = useCallback(
     (period: UsagePeriod) => api.readUsageGroupReport(usageGroupID, period),
     [api, usageGroupID],
@@ -153,6 +155,7 @@ export function GroupUsage({
       )}
       <UsageReportPanel
         api={api}
+        lookup={lookup}
         latest={latest}
         subject={`group ${usageGroupID}`}
         load={load}

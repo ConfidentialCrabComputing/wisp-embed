@@ -1,7 +1,13 @@
 import type { ReactNode } from "react";
 import { CopyID } from "./copyID.js";
 import { RefreshButton } from "./refresh.js";
-import { emptyTool, promptVariables } from "./assistantForm.js";
+import {
+  capWarning,
+  emptyTool,
+  maximumAssistantTokens,
+  maximumAssistantTurns,
+  promptVariables,
+} from "./assistantForm.js";
 import type {
   Assistant,
   Draft,
@@ -82,6 +88,9 @@ export function AssistantEditor({
       }),
     );
   const variables = promptVariables(draft.template);
+  const outputTokens = models.find(
+    (model) => model.modelID === draft.model,
+  )?.outputTokens;
   let heading = "New Assistant";
   if (assistant) {
     heading = `Edit ${assistant.document.name}`;
@@ -222,6 +231,44 @@ export function AssistantEditor({
               onChange={(event) =>
                 set("concurrentTurnsPerEndUser", event.target.value)
               }
+            />
+          </Field>
+          <Field
+            label="Assistant tokens per day"
+            error={errors.tokensPerDay}
+            warning={capWarning(draft.tokensPerDay, outputTokens)}
+          >
+            <input
+              type="number"
+              min="1"
+              max={maximumAssistantTokens}
+              placeholder="No limit"
+              value={draft.tokensPerDay}
+              onChange={(event) => set("tokensPerDay", event.target.value)}
+            />
+          </Field>
+          <Field
+            label="Assistant tokens per month"
+            error={errors.tokensPerMonth}
+            warning={capWarning(draft.tokensPerMonth, outputTokens)}
+          >
+            <input
+              type="number"
+              min="1"
+              max={maximumAssistantTokens}
+              placeholder="No limit"
+              value={draft.tokensPerMonth}
+              onChange={(event) => set("tokensPerMonth", event.target.value)}
+            />
+          </Field>
+          <Field label="Concurrent Turns on the Assistant" error={errors.concurrentTurns}>
+            <input
+              type="number"
+              min="1"
+              max={maximumAssistantTurns}
+              placeholder="No limit"
+              value={draft.concurrentTurns}
+              onChange={(event) => set("concurrentTurns", event.target.value)}
             />
           </Field>
           <Field label="Image bytes" error={errors.imageBytes}>

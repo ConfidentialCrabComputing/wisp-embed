@@ -32,10 +32,10 @@ describe("the model catalogue", () => {
     expect(names).toEqual(["Kimi K2.6", "Kimi K3.1 PRO", "QWEN3.8 27B", "QWEN4 35B A3B", "QWEN4 Uncensored", "GLM 5.3 Flash", "Deepseek V4.1 Flash"]);
   });
 
-  it("gives each model the policy's outputTokens for it, else the policy's default, and keeps it out of the public listing", () => {
+  it("gives each model the policy's outputTokens for it, else the policy's default, and lists it publicly", () => {
     const models = catalogueModelsFrom(fixtureProxyModels(), { ...policy, outputTokensByModel: { "fake-other": 16_384 } });
     expect(models.map((model) => model.outputTokens)).toEqual([4096, 16_384]);
-    expect(models.map((model) => Object.keys(publicModel(model)))).not.toContainEqual(expect.arrayContaining(["outputTokens"]));
+    expect(models.map((model) => publicModel(model).outputTokens)).toEqual([4096, 16_384]);
   });
 
   it("publishes one price per model, the highest of its providers, and every provider with no published region", () => {
@@ -45,6 +45,7 @@ describe("the model catalogue", () => {
         label: "Fake Model",
         default: true,
         images: true,
+        outputTokens: 4096,
         price: { usdPerMillionInputTokens: 0.2, usdPerMillionCachedInputTokens: 0.2, usdPerMillionOutputTokens: 2 },
         regions: [
           { providerID: "fake-a", region: null },
@@ -56,6 +57,7 @@ describe("the model catalogue", () => {
         label: "Fake Other",
         default: false,
         images: false,
+        outputTokens: 4096,
         price: { usdPerMillionInputTokens: 0.5, usdPerMillionCachedInputTokens: 0.25, usdPerMillionOutputTokens: 3 },
         regions: [{ providerID: "fake-a", region: null }],
       },

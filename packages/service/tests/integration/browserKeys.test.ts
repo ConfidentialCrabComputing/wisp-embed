@@ -739,7 +739,11 @@ describe("the clips of an Assistant without a backend", () => {
 
   it("holds at most 4 clips in flight for the whole Assistant, and refuses the next ones as busy before they hold seconds or take from the bucket", { timeout: 60_000 }, async () => {
     const assistantID = await dictating();
-    stack.fake.set({ transcriber: () => ({ status: 200, body: { text: "Hello there", model: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", usage: { seconds: 3, cost: 0 } }, delayMs: 3_000 }) });
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    stack.fake.set({ transcriber: () => held.then(() => ({ status: 200, body: { text: "Hello there", model: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", usage: { seconds: 3, cost: 0 } } })) });
     const callers = await Promise.all(Array.from({ length: 5 }, () => visitor(assistantID)));
     const running = callers.slice(0, 4).map((caller) => clip(assistantID, webmClip, caller));
     await waitFor(() => stack.fake.transcriptions.length === 4);
@@ -747,6 +751,7 @@ describe("the clips of an Assistant without a backend", () => {
       const refused = await clip(assistantID, new Uint8Array(0), callers[4]);
       expect([refused.status, refused.headers["retry-after"], refused.body.error]).toEqual([503, "1", "busy"]);
     }
+    release();
     expect((await Promise.all(running)).map((answer) => answer.status)).toEqual([200, 200, 200, 200]);
     for (let count = 0; count < 15; count += 1) {
       expect((await clip(assistantID, new Uint8Array(0), callers[4])).body.error).toBe("invalidClip");

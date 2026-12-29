@@ -64,6 +64,8 @@ describe("the journal of dictation seconds", () => {
     await database.query("INSERT INTO dictation_usage (organization_id, assistant_id, day, operation_id, seconds) VALUES ($1, $2, $3::date, $4, 3), ($1, $2, $3::date, $5, 4)", [stack.organization.organizationID, stack.assistant.assistantID, yesterday, operationID, randomUUID()]);
     const raise = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, operationID, wanted: () => 81, least: 0, limit: 10, day: yesterday };
     expect(await inTransaction(database, (client) => takeSeconds(client, raise))).toMatchObject({ granted: 6, day: yesterday });
+    const { rows: held } = await database.query<{ day: string; seconds: number }>("SELECT day::text AS day, seconds FROM dictation_usage WHERE operation_id = $1", [operationID]);
+    expect(held).toEqual([{ day: yesterday, seconds: 6 }]);
     expect(await secondsLeft(database, stack.assistant.assistantID, 10)).toMatchObject({ left: 10 });
   });
 

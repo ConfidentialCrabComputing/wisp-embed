@@ -32,8 +32,8 @@ const nextUTCMidnight = `(${utcDay} + 1)::timestamp AT TIME ZONE 'UTC'`;
  * Under a lock on the Assistant and the day, it grants the total wanted for
  * that day, or what the other operations leave of the limit, and keeps the
  * total it had when that is less than the least it accepts. The day, unless
- * the take names one, and the next UTC midnight come from the database's
- * clock. The caller holds a transaction.
+ * the take names one, comes from the database's clock, and the retry time is
+ * always today's next UTC midnight. The caller holds a transaction.
  */
 export async function takeSeconds(db: Queryable, take: SecondsTake): Promise<SecondsGrant> {
   const { rows: clock } = await db.query<{ day: string; retryAt: Date }>(`SELECT ${utcDay}::text AS day, ${nextUTCMidnight} AS "retryAt"`);

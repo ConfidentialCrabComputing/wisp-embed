@@ -81,7 +81,7 @@ describe("realtime memory, when the largest holder only has live dictations", ()
 describe("realtime start limits", () => {
   it("takes a start from the End User's, the Organization's and the provider's buckets, and answers when one is empty", () => {
     let clock = 0;
-    const limits = createStartLimits({ endUser: { burst: 2, perSecond: 0.1 }, publicAssistant: { burst: 1, perSecond: 1 }, organization: { burst: 3, perSecond: 1 }, provider: { burst: 100, perSecond: 10 } }, () => clock);
+    const limits = createStartLimits({ endUser: { burst: 2, perSecond: 0.1 }, publicAssistant: { burst: 1, perSecond: 1 }, publicClip: { burst: 1, perSecond: 1 }, organization: { burst: 3, perSecond: 1 }, provider: { burst: 100, perSecond: 10 } }, () => clock);
     expect(limits.take("o", "u1")).toBeUndefined();
     expect(limits.take("o", "u1")).toBeUndefined();
     expect(limits.take("o", "u1")).toBe(10);
@@ -104,5 +104,22 @@ describe("realtime start limits", () => {
     clock = 5_000;
     expect(limits.takePublic("o", "a1")).toBeUndefined();
     expect(limits.takePublic("o", "a1")).toBe(5);
+  });
+
+  it("gives the clips of each Assistant without a backend a bucket apart from its starts, of 30 clips and one more every second by default", () => {
+    let clock = 0;
+    const limits = createStartLimits(defaultStartRates, () => clock);
+    for (let count = 0; count < 12; count += 1) {
+      expect(limits.takePublic("o", "a1")).toBeUndefined();
+    }
+    for (let count = 0; count < 30; count += 1) {
+      expect(limits.takePublicClip("o", "a1")).toBeUndefined();
+    }
+    expect(limits.takePublicClip("o", "a1")).toBe(1);
+    expect(limits.takePublicClip("o", "a2")).toBeUndefined();
+    expect(limits.takePublic("o", "a2")).toBeUndefined();
+    clock = 1_000;
+    expect(limits.takePublicClip("o", "a1")).toBeUndefined();
+    expect(limits.takePublicClip("o", "a1")).toBe(1);
   });
 });

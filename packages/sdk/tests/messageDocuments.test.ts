@@ -284,6 +284,26 @@ describe("documents in the SDK", () => {
     }
   });
 
+  it("sends nothing more when a wait for busy readers ends past the two minutes, as in a tab that slept", async () => {
+    vi.useFakeTimers();
+    try {
+      const send = vi.fn(async () => new Response(JSON.stringify({ error: "documentReaderBusy" }), { status: 503 }));
+      const target = { transport: { send } as unknown as Transport, assistantID: "a", conversationID, uploads: uploadSlots() };
+      let settled: unknown;
+      uploadDocument(target, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000fa").catch((error: unknown) => {
+        settled = error;
+      });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(send).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() + 180_000);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(settled).toMatchObject({ code: "documentReaderBusy" });
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps sending an upload the service's readers refuse until a place frees, with a backoff of at most eight seconds", async () => {
     vi.useFakeTimers();
     const random = vi.spyOn(Math, "random").mockReturnValue(1);

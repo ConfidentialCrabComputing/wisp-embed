@@ -30,7 +30,7 @@ import { withRetries } from "./database.js";
 import type { LogSink, Outcome } from "./log.js";
 import { provisionalTitle, titleConversation, titleHoldTokens } from "./titles.js";
 import { capsAssistantTokens } from "./turnLimits.js";
-import { answerWithinContext, turnEnding } from "./turnAnswer.js";
+import { answerWithinContext, turnEnding, turnUsage } from "./turnAnswer.js";
 import type { Answer, AssembleFrom } from "./turnAnswer.js";
 import { sseResponse } from "./turnEvents.js";
 import type { Send } from "./turnEvents.js";
@@ -353,14 +353,15 @@ export function registerTurnRoute(
       }
       clearTimeout(deadlineTimer);
       const { historyStart } = answer;
-      const usage = answer.usage.map((metered) => ({ turnID: accepted.turnID, kind: "turn" as const, modelID: model.modelID, ...metered }));
-      const exchange = { question: since.question, answer: "" };
       let result = answer.result;
-      const stoppedByCancel = cancelled.aborted;
+      const stoppedByCancel = cancelled.aborted && result.content.kind === "turnFailed" && failedByAbort(result.content);
+      const charged = turnUsage(answer, stoppedByCancel, accepted.prepared.assembled, document.access === "noBackend");
+      const usage = charged.map((metered) => ({ turnID: accepted.turnID, kind: "turn" as const, modelID: model.modelID, ...metered }));
+      const exchange = { question: since.question, answer: "" };
       let titled = false;
       let titleHold: number | undefined;
       const settlement = await runningTurns.exclusive(key, async () => {
-        if (stoppedByCancel && result.content.kind === "turnFailed" && failedByAbort(result.content)) {
+        if (stoppedByCancel && result.content.kind === "turnFailed") {
           result = { content: cancelledOutcome(result.content) };
         }
         if (firstExchange && result.content.kind === "assistantMessage") {

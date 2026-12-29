@@ -9,14 +9,12 @@ import type { AppContext, Environment, Http } from "./http.js";
 import { channelOf } from "./browserAccess.js";
 import { createIssuanceGate } from "./issuanceGate.js";
 import type { BrowserTokenIssuance, IssuanceGate } from "./issuanceGate.js";
-import { createRecentKeys } from "./recentKeys.js";
+import type { MintRefusal, MintRefusals } from "./mintRefusals.js";
 import type { Keyring } from "./rootKey.js";
 import { sealSessionToken } from "./sessionTokens.js";
 
 const route = "/v1/assistants/:assistantID/browser-session-tokens";
 const bodyBytes = 1024;
-const trackedAssistantsWithBackend = 10_000;
-const assistantWithBackendMs = 60_000;
 
 /*
  * Issues a Session Token to a Browser Key, through the channel and without
@@ -27,17 +25,23 @@ const assistantWithBackendMs = 60_000;
  * route refuse a request before its proof is verified or the database read;
  * each Assistant then issues from its own bucket, renewals included. A
  * request for an Assistant whose bucket is already empty is refused first,
- * so it spends no channel or route token and no verification. So is a request
- * for an Assistant read as one with a backend within the last minute, so
- * callers that retry cannot spend the buckets other Organizations share, and
- * keep getting sessionTokenRequired.
+ * so it spends no channel or route token and no verification. A refusal of an
+ * unknown Assistant, or read from the stored one (with a backend, public
+ * access off, or this origin not allowed), is given again for a minute
+ * before any of that, unless the Assistant changed since on this instance,
+ * so callers that retry cannot spend the buckets other Organizations share,
+ * and keep getting the same answer.
  */
-export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring; browserTokenIssuance: BrowserTokenIssuance }): void {
+export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: Http, dependencies: { pool: Queryable; sessionTokenKey: Buffer; keyring: Keyring; browserTokenIssuance: BrowserTokenIssuance; mintRefusals: MintRefusals }): void {
   const limits = dependencies.browserTokenIssuance;
   const perChannel = createIssuanceGate(limits.perChannel);
   const allChannels = createIssuanceGate(limits.global);
   const perAssistant = createIssuanceGate(limits.perAssistant);
-  const assistantsWithBackend = createRecentKeys(trackedAssistantsWithBackend, assistantWithBackendMs);
+  const refusals = dependencies.mintRefusals;
+  const remember = (context: AppContext, read: number, assistantID: string, refusal: MintRefusal, origin?: string) => {
+    refusals.remember(read, assistantID, refusal, origin);
+    return http.fail(context, refusal.status, refusal.outcome);
+  };
   const refuse = (context: AppContext, refusal: { retryAfter: string } | undefined) => {
     if (!refusal) {
       return undefined;
@@ -59,8 +63,10 @@ export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: H
     if (!channelID) {
       return http.fail(context, 401, "unauthenticated");
     }
-    if (assistantsWithBackend.has(assistantID)) {
-      return http.fail(context, 409, "sessionTokenRequired");
+    const origin = context.req.header("origin");
+    const known = refusals.find(assistantID, origin);
+    if (known) {
+      return http.fail(context, known.status, known.outcome);
     }
     const assistantBusy = refuse(context, perAssistant.peek(assistantID));
     if (assistantBusy) {
@@ -80,24 +86,23 @@ export function registerBrowserSessionTokenRoute(app: Hono<Environment>, http: H
     if (!proven) {
       return http.fail(context, 401, "unauthenticated");
     }
+    const read = refusals.startRead();
     const found = await readPublicAssistant(dependencies.pool, dependencies.keyring, assistantID);
     if (!found) {
-      return http.fail(context, 404, "assistantNotFound");
+      return remember(context, read, assistantID, { status: 404, outcome: "assistantNotFound" });
     }
     const { document } = found.assistant;
     if (document.access !== "noBackend") {
-      assistantsWithBackend.add(assistantID);
-      return http.fail(context, 409, "sessionTokenRequired");
+      return remember(context, read, assistantID, { status: 409, outcome: "sessionTokenRequired" });
     }
     if (!found.organizationApproved) {
       return http.fail(context, 403, "organizationPendingApproval");
     }
     if (!document.publicAccess) {
-      return http.fail(context, 403, "publicAccessOff");
+      return remember(context, read, assistantID, { status: 403, outcome: "publicAccessOff" });
     }
-    const origin = context.req.header("origin");
     if (origin !== undefined && !document.allowedOrigins.includes(origin)) {
-      return http.fail(context, 403, "originNotAllowed");
+      return remember(context, read, assistantID, { status: 403, outcome: "originNotAllowed" }, origin);
     }
     const refused = busy(context, perAssistant, assistantID);
     if (refused) {

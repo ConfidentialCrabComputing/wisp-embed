@@ -140,10 +140,10 @@ To change a prompt: change the staging Assistant, try it, then make the same cha
 | What changed | When it applies |
 |---|---|
 | Prompt, model, Client Tools | From the next Turn, in running Conversations too |
-| Allowed origins, dictation, realtime dictation | From the next request of the browser. Turning dictation or realtime dictation off also ends the running realtime dictations of the Assistant |
+| Allowed origins, dictation, realtime dictation | From the next request of the browser. Turning dictation or realtime dictation off also ends the running realtime dictations of the Assistant. On a `noBackend` Assistant, a page refused a Session Token for its origin just before can get the same refusal for up to a minute after you add the origin |
 | Retention | Within about a minute, for existing Conversations too |
 | Limits | From the next Turn |
-| Public access | From the next request. Suspending it refuses new Session Tokens and new Turns at once, and ends the running realtime dictations. See [Suspend public access](static-sites.md#suspend-public-access) |
+| Public access | From the next request. Suspending it refuses new Session Tokens and new Turns at once, and ends the running realtime dictations. Turning it on can take up to a minute to reach a page refused a Session Token just before. See [Suspend public access](static-sites.md#suspend-public-access) |
 
 ## Delete an Assistant
 

@@ -20,6 +20,7 @@ export function unusedRealtime(): RealtimeDictations {
     memory: (onEvict) => createRealtimeMemory(0, onEvict),
     takeStart: () => undefined,
     takePublicStart: () => undefined,
+    takePublicClip: () => undefined,
   });
 }
 

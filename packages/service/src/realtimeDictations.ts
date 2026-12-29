@@ -7,7 +7,7 @@ import { createDictationLedger } from "./realtimeLedger.js";
 import type { LedgerCorrections } from "./realtimeLedger.js";
 import type { RealtimeMemory } from "./realtimeMemory.js";
 import { createPlaces, ownerOf } from "./realtimeOwner.js";
-import type { AssistantVersion, RealtimeAccess, RealtimeEntry, RealtimeOwner, RealtimeStartRequest, StartAnswer } from "./realtimeOwner.js";
+import type { AssistantVersion, OrganizationLink, RealtimeAccess, RealtimeEntry, RealtimeOwner, RealtimeStartRequest, StartAnswer } from "./realtimeOwner.js";
 import { createCallAccess } from "./realtimeCalls.js";
 import { createMarks } from "./realtimeMarks.js";
 import { openRealtime } from "./realtimeProxy.js";
@@ -98,13 +98,13 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     return entry?.state === "opening" && entry.acceptanceID === acceptanceID;
   };
 
-  const giveUp = (owner: RealtimeOwner, acceptanceID: string): StartAnswer => {
+  const giveUp = (owner: RealtimeOwner, acceptanceID: string, refusal: RealtimeRefusal = "dictationUnavailable"): StartAnswer => {
     if (isOwnOpening(owner, acceptanceID)) {
       places.release(owner.place);
       memory.release(owner.key);
       markEnded(owner.key, owner.place, acceptanceID, undefined, noAccess);
     }
-    return { kind: "refused", refusal: "dictationUnavailable" };
+    return { kind: "refused", refusal };
   };
 
   const stoppedOpening = (owner: RealtimeOwner, acceptanceID: string): StartAnswer => {
@@ -116,15 +116,21 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
 
   const open = async (owner: RealtimeOwner, request: RealtimeStartRequest, acceptanceID: string, abort: AbortController): Promise<StartAnswer> => {
     const started: { stream?: RealtimeStream } = {};
-    let clerkOrganizationID: string | undefined;
+    let link: OrganizationLink;
     try {
       const current = await request.currentAssistant();
       if (isOwnOpening(owner, acceptanceID)) {
         applyAssistant(owner.key, owner.organizationID, current);
       }
-      clerkOrganizationID = await request.clerkOrganizationID();
+      if (!isOwnOpening(owner, acceptanceID)) {
+        return stoppedOpening(owner, acceptanceID);
+      }
+      link = await request.organizationLink();
     } catch {
       return giveUp(owner, acceptanceID);
+    }
+    if (link.kind === "refused") {
+      return giveUp(owner, acceptanceID, link.refusal);
     }
     if (abort.signal.aborted) {
       return stoppedOpening(owner, acceptanceID);
@@ -134,7 +140,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     const opening = await openRealtime({
       proxy: dependencies.proxy,
       model: dependencies.model,
-      clerkOrganizationID,
+      clerkOrganizationID: link.clerkOrganizationID,
       onDelta: (delta) => started.stream?.delta(delta),
       signal: AbortSignal.any([abort.signal, deadline.signal]),
     }).finally(() => clearTimeout(deadlineTimer));

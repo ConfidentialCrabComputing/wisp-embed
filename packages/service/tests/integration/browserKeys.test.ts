@@ -298,11 +298,15 @@ describe("a mint refused for good", () => {
     await refusedEachTime(off.assistantID, { status: 403, error: "publicAccessOff" });
   });
 
-  it("keeps answering organizationPendingApproval, before the buckets", async () => {
+  it("does not keep organizationPendingApproval, so a mint right after the approval succeeds", async () => {
     const database = new pg.Pool({ connectionString: databaseURL });
+    const channel = await openChannel(stack.service.url);
+    const pair = await generateBrowserKey();
     try {
       await database.query("UPDATE organizations SET approved_at = NULL WHERE organization_id = $1", [stack.organization.organizationID]);
-      await refusedEachTime(assistant.assistantID, { status: 403, error: "organizationPendingApproval" });
+      expect(await mint(channel, pair, assistant.assistantID)).toMatchObject({ status: 403, body: { error: "organizationPendingApproval" } });
+      await database.query("UPDATE organizations SET approved_at = now() WHERE organization_id = $1", [stack.organization.organizationID]);
+      expect((await mint(channel, pair, assistant.assistantID)).status).toBe(201);
     } finally {
       await database.query("UPDATE organizations SET approved_at = now() WHERE organization_id = $1", [stack.organization.organizationID]);
       await database.end();

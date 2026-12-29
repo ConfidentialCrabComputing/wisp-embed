@@ -220,7 +220,7 @@ describe("a Client Tool round stopped in the browser", () => {
     expect(rows).toEqual([]);
   });
 
-  it("keeps the round closed as cancelled, then refuses with 403 organizationNotLinked when the Organization's link stopped verifying", async () => {
+  it("answers cancelled results with their cancellation and no model call even when the Organization's link stopped verifying", async () => {
     stack.fake.set({ responder: () => toolCallReply([{ callID: "c1", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
     await useDocument({ clientTools });
     const conversationID = randomUUID();
@@ -229,8 +229,8 @@ describe("a Client Tool round stopped in the browser", () => {
     await unlinkClerkOrganization(stack.organization.organizationID);
     const calls = modelRequests(stack.fake).length;
     const results = { messageID: randomUUID(), toolResults: { turnID: roundTurnID, results: [{ callID: "c1", outcome: { status: "cancelled", message: "Stopped by the End User" } }], cancelled: true } };
-    const refused = await turn(conversationID, results);
-    expect([refused.status, await refused.json()]).toEqual([403, { error: "organizationNotLinked" }]);
+    const text = await (await turn(conversationID, results)).text();
+    expect([text.includes("turn.started"), text.includes('"reason":"cancelled"')]).toEqual([true, true]);
     expect(modelRequests(stack.fake).length).toBe(calls);
     expect(kinds((await read(conversationID)).body.entries)).toEqual(["endUserMessage", "toolCalls", "toolResults", ["turnFailed", "cancelled", null]]);
   });

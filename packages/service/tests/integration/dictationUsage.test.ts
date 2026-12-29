@@ -48,6 +48,27 @@ describe("the journal of dictation seconds", () => {
     expect(grants.reduce((total, grant) => total + grant.granted, 0)).toBe(10);
   });
 
+  it("starts each UTC day with the whole limit, whatever the Assistant and the same operation held the day before", async () => {
+    const operationID = randomUUID();
+    await database.query("INSERT INTO dictation_usage (organization_id, assistant_id, day, operation_id, seconds) VALUES ($1, $2, (now() AT TIME ZONE 'UTC')::date - 1, $3, 10), ($1, $2, (now() AT TIME ZONE 'UTC')::date - 1, $4, 10)", [stack.organization.organizationID, stack.assistant.assistantID, randomUUID(), operationID]);
+    expect(await secondsLeft(database, stack.assistant.assistantID, 10)).toMatchObject({ left: 10 });
+    expect(await take(operationID, 6, 1, 10)).toMatchObject({ granted: 6 });
+    expect(await take(randomUUID(), 4, 4, 10)).toMatchObject({ granted: 4 });
+    expect(await secondsLeft(database, stack.assistant.assistantID, 10)).toMatchObject({ left: 0 });
+  });
+
+  it("raises an operation's total on the day the take names, within what that day leaves", async () => {
+    const operationID = randomUUID();
+    const { rows } = await database.query<{ day: string }>("SELECT ((now() AT TIME ZONE 'UTC')::date - 1)::text AS day");
+    const yesterday = rows[0]?.day ?? "";
+    await database.query("INSERT INTO dictation_usage (organization_id, assistant_id, day, operation_id, seconds) VALUES ($1, $2, $3::date, $4, 3), ($1, $2, $3::date, $5, 4)", [stack.organization.organizationID, stack.assistant.assistantID, yesterday, operationID, randomUUID()]);
+    const raise = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, operationID, wanted: () => 81, least: 0, limit: 10, day: yesterday };
+    expect(await inTransaction(database, (client) => takeSeconds(client, raise))).toMatchObject({ granted: 6, day: yesterday });
+    const { rows: held } = await database.query<{ day: string; seconds: number }>("SELECT day::text AS day, seconds FROM dictation_usage WHERE operation_id = $1", [operationID]);
+    expect(held).toEqual([{ day: yesterday, seconds: 6 }]);
+    expect(await secondsLeft(database, stack.assistant.assistantID, 10)).toMatchObject({ left: 10 });
+  });
+
   it("sets an operation's total down to what it used, and drops the days before yesterday", async () => {
     const operationID = randomUUID();
     const { day } = await take(operationID, 120, 3, 200);

@@ -262,6 +262,21 @@ describe("the issuance of public Session Tokens", () => {
   });
 });
 
+describe("a mint the Assistant's bucket refuses", () => {
+  beforeEach(() => start({ browserTokenIssuance: { perChannel: { perSecond: 0.001, burst: 2 }, global: { perSecond: 0.001, burst: 2 }, perAssistant: { perSecond: 0.001, burst: 1 } } }));
+
+  it("spends neither its channel's token nor the route's", async () => {
+    const channel = await openChannel(stack.service.url);
+    const pair = await generateBrowserKey();
+    expect((await mint(channel, pair, assistant.assistantID)).status).toBe(201);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect(await mint(channel, pair, assistant.assistantID)).toMatchObject({ status: 429, body: { error: "sessionTokensBusy" } });
+    }
+    const other = await createTestAssistant(stack.service.url, stack.key, publicDocument({ name: "other" }));
+    expect((await mint(channel, pair, other.assistantID)).status).toBe(201);
+  });
+});
+
 describe("a request with a public Session Token", () => {
   beforeEach(() => start());
 
@@ -491,7 +506,7 @@ describe("the access mode of an Assistant", () => {
       await database.query("UPDATE assistants SET document = $2 WHERE assistant_id = $1", [stack.assistant.assistantID, Buffer.from([1, 2, 3])]);
       await other.query("BEGIN");
       await other.query("UPDATE assistants SET updated_at = updated_at + interval '1 second' WHERE assistant_id = $1", [stack.assistant.assistantID]);
-      const repair = call(stack.service.url, "PUT", path, { key: stack.key, body: testDocument({ name: "late repair" }) });
+      const repair = call(stack.service.url, "PUT", path, { key: stack.key, body: testDocument({ name: "late repair", access: "endUser" }) });
       await waitFor(async () => (await database.query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'UPDATE assistants SET document%'")).rows.length > 0);
       await other.query("COMMIT");
       expect(await repair).toMatchObject({ status: 409, body: { error: "assistantChanged" } });
@@ -508,11 +523,13 @@ describe("the access mode of an Assistant", () => {
     const corrupt = (assistantID: string) => database.query("UPDATE assistants SET document = $2 WHERE assistant_id = $1", [assistantID, Buffer.from([1, 2, 3])]);
     try {
       await corrupt(stack.assistant.assistantID);
-      const repaired = await call<TestAssistant>(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ name: "repaired" }) });
+      const repaired = await call<TestAssistant>(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ name: "repaired", access: "endUser" }) });
       expect(repaired).toMatchObject({ status: 200, body: { document: { name: "repaired", access: "endUser" } } });
       await corrupt(assistant.assistantID);
       const unreadable = await call(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}/public-access`, { key: stack.key, body: { publicAccess: false } });
       expect([unreadable.status, unreadable.body]).toEqual([500, { error: "storedDataIntegrity" }]);
+      const unnamed = await call<{ issues?: { path: string }[] }>(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}`, { key: stack.key, body: testDocument({ name: "guessed" }) });
+      expect([unnamed.status, unnamed.body.issues?.map((issue) => issue.path)]).toEqual([400, ["access"]]);
       const { publicAccess: _publicAccess, ...withoutSwitch } = publicDocument();
       const incomplete = await call<{ issues?: { path: string }[] }>(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}`, { key: stack.key, body: withoutSwitch });
       expect([incomplete.status, incomplete.body.issues?.map((issue) => issue.path)]).toEqual([400, ["publicAccess"]]);

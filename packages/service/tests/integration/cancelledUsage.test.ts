@@ -169,7 +169,7 @@ describe("a Turn stopped while the model reasons, before the provider reports us
       await new Promise((resolve) => setTimeout(resolve, 1_500));
       return true;
     });
-    expect(outcome).toEqual({ status: "failed", reason: "cancelled" });
+    expect(outcome).toEqual({ status: "failed", reason: "cancelled", endedBy: "endUser" });
     return recorded(stack.assistant.assistantID);
   }
 

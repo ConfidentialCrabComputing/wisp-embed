@@ -21,6 +21,11 @@ const holdsNothingElse = `NOT EXISTS (SELECT 1 FROM conversation_entries e WHERE
   AND NOT EXISTS (SELECT 1 FROM conversation_documents d WHERE d.conversation_key = $1)
   AND NOT EXISTS (SELECT 1 FROM contextual_updates u WHERE u.conversation_key = $1)`;
 
+async function anyCommitted(client: pg.PoolClient, transactionIDs: string[]): Promise<boolean> {
+  const row = await client.query<{ committed: boolean }>("SELECT coalesce(bool_or(pg_xact_status(earlier::xid8) = 'committed'), false) AS committed FROM unnest($1::text[]) earlier", [transactionIDs]);
+  return insertedRow(row).committed;
+}
+
 /*
  * Takes back, in one transaction under the Conversation's row lock, what
  * admitting a message Turn stored, so the Turn ends as a limit that stored
@@ -33,16 +38,21 @@ const holdsNothingElse = `NOT EXISTS (SELECT 1 FROM conversation_entries e WHERE
  * Returns when to retry, by the database clock the ledger uses: resetsAt
  * when it is in the future, else the start of the next UTC month; or
  * deleted when the Conversation is gone and only a deletion can have
- * removed it: the Turn did not insert it, or this is the first attempt, so
- * no earlier attempt of this undo deleted it.
+ * removed it: the Turn did not insert it, or no earlier attempt of this undo
+ * committed. Each attempt adds its transaction ID to attempts before it
+ * commits, so a retry after a lost reply asks the database, once it holds
+ * the Conversation's lock, whether that attempt committed.
  */
-export async function undoTurn(pool: pg.Pool, scope: ConversationScope, conversation: StoredConversation, opening: Opening, resetsAt: string | undefined, firstAttempt: boolean): Promise<Undone> {
+export async function undoTurn(pool: pg.Pool, scope: ConversationScope, conversation: StoredConversation, opening: Opening, resetsAt: string | undefined, attempts: string[]): Promise<Undone> {
   return inTransaction(pool, async (client): Promise<Undone> => {
+    const transaction = await client.query<{ xid: string }>("SELECT pg_current_xact_id()::text AS xid");
+    const earlier = [...attempts];
+    attempts.push(insertedRow(transaction).xid);
     const retryRow = await client.query<{ retry: Date }>(`SELECT CASE WHEN $1::timestamptz > now() THEN $1::timestamptz ELSE b.month_end END AS retry FROM (${utcBounds}) b`, [resetsAt ?? null]);
     const limit: Undone = { kind: "limit", retryAt: insertedRow(retryRow).retry.toISOString() };
     await releaseHold(client, opening.turnID);
     const locked = await lockConversation(client, scope, conversation.conversationID);
-    if (locked?.conversationKey !== conversation.conversationKey && (!opening.inserted || firstAttempt)) {
+    if (locked?.conversationKey !== conversation.conversationKey && (!opening.inserted || !(await anyCommitted(client, earlier)))) {
       return { kind: "deleted" };
     }
     if (opening.kind === "results" || locked?.conversationKey !== conversation.conversationKey) {

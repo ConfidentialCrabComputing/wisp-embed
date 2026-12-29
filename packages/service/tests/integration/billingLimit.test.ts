@@ -149,6 +149,26 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
     expect((await ledger()).holds).toEqual([]);
   });
 
+  it("charges nothing when billing refuses the shorter retry of a request the provider found too long, since neither call streamed", async () => {
+    const { conversation } = stack;
+    expect(await conversation.sendMessage("Hello")).toMatchObject({ status: "completed" });
+    expect(await conversation.sendMessage("Hello again")).toMatchObject({ status: "completed" });
+    const before = await ledger();
+    let calls = 0;
+    stack.fake.set({
+      responder: () => {
+        calls += 1;
+        if (calls === 1) {
+          return { status: 400, body: `{"error":{"message":"This model's maximum context length is 16384 tokens. However, your prompt contains at least 16385 input tokens."}}` };
+        }
+        return { status: 402, body: JSON.stringify({ error: { type: "insufficient_quota", code: "quota_exhausted", resetsAt } }) };
+      },
+    });
+    expect(await conversation.sendMessage("Too long")).toEqual({ status: "limit", scope: "organizationMonth", retryAt: resetsAt });
+    expect(calls).toBe(2);
+    expect(await ledger()).toEqual(before);
+  });
+
   it("answers a Stop of the refused message as finished, as after any ended Turn, and lets that message id run again", async () => {
     expect(await stack.conversation.sendMessage("First")).toMatchObject({ status: "completed" });
     const { conversationID } = stack.conversation;
@@ -275,11 +295,12 @@ describe("undoing an admitted Turn", () => {
     const documentID = randomUUID();
     await database.query("INSERT INTO conversation_documents (conversation_key, document_id, organization_id, state) VALUES ($1, $2, $3, 'processing')", [accepted.conversationKey, documentID, scope.organizationID]);
     const conversation = { conversationID, conversationKey: accepted.conversationKey };
-    expect(await undoTurn(database, scope, conversation, accepted.opening, resetsAt, true)).toEqual({ kind: "limit", retryAt: resetsAt });
+    const attempts: string[] = [];
+    expect(await undoTurn(database, scope, conversation, accepted.opening, resetsAt, attempts)).toEqual({ kind: "limit", retryAt: resetsAt });
     const after = await stored(conversationID);
     expect(after).toMatchObject({ conversation: [{ last_message_at: null, opened_by_upload: true }], entries: [], updates: [], documents: [{ document_id: documentID, state: "processing" }] });
     const earliest = await nextMonth();
-    const again = await undoTurn(database, scope, conversation, accepted.opening, "2026-01-01T00:00:00.000Z", false);
+    const again = await undoTurn(database, scope, conversation, accepted.opening, "2026-01-01T00:00:00.000Z", attempts);
     expect([earliest, await nextMonth()].map((retryAt) => ({ kind: "limit", retryAt }))).toContainEqual(again);
     expect(await stored(conversationID)).toEqual(after);
   });

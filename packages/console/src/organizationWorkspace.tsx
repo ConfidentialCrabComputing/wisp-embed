@@ -50,6 +50,7 @@ export function OrganizationWorkspace({
   const [saveBlocked, setSaveBlocked] = useState(false);
   const current = useRef<ManagementAPI>(undefined);
   const reloads = useRef(0);
+  const modelLoads = useRef(0);
   const latest = useRef({ route, selection });
   latest.current = { route, selection };
 
@@ -108,8 +109,10 @@ export function OrganizationWorkspace({
     target: ManagementAPI,
     reportFailure = true,
   ): Promise<Model[]> {
+    modelLoads.current += 1;
+    const request = modelLoads.current;
     const catalogue = await target.listModels();
-    if (current.current !== target) {
+    if (current.current !== target || modelLoads.current !== request) {
       return [];
     }
     if (catalogue.kind === "ok") {

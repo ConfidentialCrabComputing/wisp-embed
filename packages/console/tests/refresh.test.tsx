@@ -84,6 +84,39 @@ describe("reading the screens again", () => {
     expect(await screen.findByText(warning)).toBeTruthy();
   });
 
+  it("keeps the models of Refresh when the first read of the models answers after it", async () => {
+    const warning = "Each Turn of this model holds more than its 4,096 output tokens. With this cap, the Assistant refuses every Turn.";
+    const capped = assistant({ document: { ...document, limits: { ...document.limits, tokensPerDay: 1000 } } });
+    let answerFirst: (response: Response) => void = () => undefined;
+    let modelReads = 0;
+    const client = fakeClient((request) => {
+      if (request.path === "/v1/models") {
+        modelReads += 1;
+        if (modelReads === 1) {
+          return new Promise<Response>((resolve) => {
+            answerFirst = resolve;
+          });
+        }
+        return json(200, { models });
+      }
+      if (request.path === "/v1/assistants") {
+        return json(200, { assistants: [capped] });
+      }
+      return json(200, { revision: 1, files: [] });
+    });
+    render(
+      <RefreshProvider>
+        <OrganizationConsole createClient={() => client} route={{ view: "assistants" }} navigate={() => undefined} />
+      </RefreshProvider>,
+    );
+    expect(await screen.findByDisplayValue("Support")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText(warning)).toBeTruthy();
+    answerFirst(json(200, { models: [] }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByText(warning)).toBeTruthy();
+  });
+
   it("keeps an unsaved edit when the open Assistant changed elsewhere", async () => {
     const listed = { assistants: [assistant()] };
     renderConsole(listed);

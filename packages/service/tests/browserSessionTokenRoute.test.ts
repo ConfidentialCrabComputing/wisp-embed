@@ -14,7 +14,6 @@ import { databaseURL } from "./helpers/stack.js";
 
 const pool = new pg.Pool({ connectionString: databaseURL, max: 1 });
 const pair = await generateBrowserKey();
-const assistantID = randomUUID();
 const exhausted = { perSecond: 0.001, burst: 1 };
 
 afterEach(() => {
@@ -28,7 +27,7 @@ afterAll(async () => {
 function mintRoute(issuance: BrowserTokenIssuance) {
   const app = new Hono<Environment>();
   registerBrowserSessionTokenRoute(app, createHttp(), { pool, sessionTokenKey: randomBytes(32), keyring: createKeyring(randomBytes(32)), browserTokenIssuance: issuance });
-  return async (channelID: Uint8Array | undefined) => {
+  return async (channelID: Uint8Array | undefined, assistantID = randomUUID()) => {
     const headers: Record<string, string> = { "content-type": "application/json" };
     let binding: { channelID: string } | undefined;
     if (channelID) {
@@ -36,7 +35,11 @@ function mintRoute(issuance: BrowserTokenIssuance) {
       binding = { channelID: toB64u(channelID) };
     }
     const response = await app.request(browserSessionTokenPath(assistantID), { method: "POST", headers, body: "{}" }, binding);
-    return { status: response.status, retryAfter: response.headers.get("retry-after"), body: await response.json() };
+    let body: unknown = await response.text();
+    if (response.headers.get("content-type")?.includes("json")) {
+      body = JSON.parse(String(body));
+    }
+    return { status: response.status, retryAfter: response.headers.get("retry-after"), body };
   };
 }
 
@@ -75,6 +78,24 @@ describe("the public mint route", () => {
     }
     now = 1_000;
     expect([(await mint(channel)).status, (await mint(channel)).status]).toEqual([404, 429]);
+  });
+
+  it("answers an Assistant it found missing within the last minute before the buckets, the proof and the database", async () => {
+    const mint = mintRoute({ ...defaultBrowserTokenIssuance, perChannel: exhausted, global: exhausted });
+    const assistantID = randomUUID();
+    expect((await mint(randomBytes(16), assistantID)).status).toBe(404);
+    const costs = watchCosts();
+    expect(await mint(randomBytes(16), assistantID)).toEqual({ status: 404, retryAfter: null, body: { error: "assistantNotFound" } });
+    expect([costs.verify.mock.calls.length, costs.query.mock.calls.length]).toEqual([0, 0]);
+  });
+
+  it("does not remember a read that failed", async () => {
+    const mint = mintRoute(defaultBrowserTokenIssuance);
+    const assistantID = randomUUID();
+    const query = vi.spyOn(pool, "query").mockRejectedValueOnce(new Error("connection lost"));
+    expect((await mint(randomBytes(16), assistantID)).status).toBe(500);
+    expect((await mint(randomBytes(16), assistantID)).status).toBe(404);
+    expect(query.mock.calls.length).toBe(2);
   });
 
   it("refuses a request that came through no channel without spending a bucket", async () => {

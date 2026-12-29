@@ -145,8 +145,8 @@ async function lockOrInsert(client: Queryable, scope: ConversationScope, convers
  * stop the next one. Results sent as cancelled close their round with a
  * cancelled failure in the same transaction, before any limit, hold or model
  * request. Results of an Organization whose Console link the route could
- * not verify stay stored the same way, then the Turn is refused with that
- * link refusal.
+ * not verify stay stored the same way, cancelled or not, then the Turn is
+ * refused with that link refusal.
  */
 export async function acceptTurn(pool: pg.Pool, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
   try {
@@ -200,6 +200,9 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
   if (input.kind === "results" && input.cancelled) {
     await appendEntry(client, scope, conversationID, { turnID, messageID: input.messageID }, { kind: "turnFailed", reason: "cancelled" });
     await stampLastMessage(client, scope, conversationID);
+    if (settings.linkRefusal !== undefined) {
+      return { state: settings.linkRefusal };
+    }
     return { state: "cancelled", turnID };
   }
   if (settings.linkRefusal !== undefined) {

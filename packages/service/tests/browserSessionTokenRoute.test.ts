@@ -9,6 +9,7 @@ import { createHttp } from "../src/http.js";
 import type { Environment } from "../src/http.js";
 import { defaultBrowserTokenIssuance } from "../src/issuanceGate.js";
 import type { BrowserTokenIssuance } from "../src/issuanceGate.js";
+import { createMintRefusals } from "../src/mintRefusals.js";
 import { createKeyring } from "../src/rootKey.js";
 import { databaseURL } from "./helpers/stack.js";
 
@@ -26,7 +27,7 @@ afterAll(async () => {
 
 function mintRoute(issuance: BrowserTokenIssuance) {
   const app = new Hono<Environment>();
-  registerBrowserSessionTokenRoute(app, createHttp(), { pool, sessionTokenKey: randomBytes(32), keyring: createKeyring(randomBytes(32)), browserTokenIssuance: issuance });
+  registerBrowserSessionTokenRoute(app, createHttp(), { pool, sessionTokenKey: randomBytes(32), keyring: createKeyring(randomBytes(32)), browserTokenIssuance: issuance, mintRefusals: createMintRefusals() });
   return async (channelID: Uint8Array | undefined, assistantID = randomUUID()) => {
     const headers: Record<string, string> = { "content-type": "application/json" };
     let binding: { channelID: string } | undefined;

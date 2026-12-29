@@ -19,6 +19,7 @@ import pg from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceConfig } from "../../src/config.js";
 import { defaultBrowserTokenIssuance } from "../../src/issuanceGate.js";
+import { defaultStartRates } from "../../src/realtimeStartLimits.js";
 import { call, createTestAssistant, createTestOrganization, publicDocument, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
 import { exchange, openChannel } from "../helpers/fakeEnclave.js";
@@ -663,9 +664,10 @@ describe("the access mode of an Assistant", () => {
     try {
       await database.query("UPDATE assistants SET document = $2 WHERE assistant_id = $1", [stack.assistant.assistantID, Buffer.from([1, 2, 3])]);
       await other.query("BEGIN");
+      const blocker = await other.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
       await other.query("UPDATE assistants SET updated_at = updated_at + interval '1 second' WHERE assistant_id = $1", [stack.assistant.assistantID]);
       const repair = call(stack.service.url, "PUT", path, { key: stack.key, body: testDocument({ name: "late repair", access: "endUser" }) });
-      await waitFor(async () => (await database.query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'UPDATE assistants SET document%'")).rows.length > 0);
+      await waitFor(async () => (await database.query("SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE 'UPDATE assistants SET document%'", [blocker.rows[0]?.pid])).rows.length > 0);
       await other.query("COMMIT");
       expect(await repair).toMatchObject({ status: 409, body: { error: "assistantChanged" } });
       const { rows } = await database.query<{ document: Buffer }>("SELECT document FROM assistants WHERE assistant_id = $1", [stack.assistant.assistantID]);
@@ -717,9 +719,10 @@ describe("the access mode of an Assistant", () => {
     const { access: _access, publicAccess: _publicAccess, ...withoutAccess } = publicDocument({ name: "late rename" });
     try {
       await other.query("BEGIN");
+      const { rows } = await other.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
       await other.query("UPDATE assistants SET updated_at = updated_at + interval '1 second' WHERE assistant_id = $1", [assistant.assistantID]);
       const replace = call(stack.service.url, "PUT", `/v1/assistants/${assistant.assistantID}`, { key: stack.key, body: withoutAccess });
-      await waitFor(async () => (await database.query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'UPDATE assistants SET document%'")).rows.length > 0);
+      await waitFor(async () => (await database.query("SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE 'UPDATE assistants SET document%'", [rows[0]?.pid])).rows.length > 0);
       await other.query("COMMIT");
       expect(await replace).toMatchObject({ status: 409, body: { error: "assistantChanged" } });
     } finally {
@@ -819,6 +822,9 @@ describe("the clips of an Assistant without a backend", () => {
   }
 
   it("takes each clip from a bucket of the Assistant apart from its realtime starts, 30 in a row, then answers busy with a retry time", { timeout: 60_000 }, async () => {
+    await stack.close();
+    const slow = { burst: 30, perSecond: 0.001 };
+    await start({ transcription: { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 5_000 }, dictationStartRates: { ...defaultStartRates, publicAssistant: { burst: 12, perSecond: 0.001 }, publicClip: slow } });
     const assistantID = await dictating();
     for (let key = 0; key < 2; key += 1) {
       const { channel, headers } = await visitor(assistantID);
@@ -832,7 +838,8 @@ describe("the clips of an Assistant without a backend", () => {
       expect((await clip(assistantID, new Uint8Array(0), caller)).body.error).toBe("invalidClip");
     }
     const refused = await clip(assistantID, webmClip, caller);
-    expect([refused.status, refused.headers["retry-after"], refused.body.error]).toEqual([503, "1", "busy"]);
+    expect([refused.status, refused.body.error]).toEqual([503, "busy"]);
+    expect(Number(refused.headers["retry-after"])).toBeGreaterThan(1 / slow.perSecond - 60);
     expect(stack.fake.transcriptions).toHaveLength(0);
   });
 

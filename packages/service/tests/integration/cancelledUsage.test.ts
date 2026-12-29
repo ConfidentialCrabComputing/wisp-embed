@@ -78,6 +78,7 @@ async function sendAndStop(conversation: Conversation, assistantID: string, read
   return { outcome: await sent, held };
 }
 
+const waitsForStop = { stallTimeoutMs: 15_000 };
 const requestLeft = (calls: number) => async () => modelRequests(stack.fake).length > calls;
 const stillPreparing = async () => true;
 
@@ -121,7 +122,7 @@ async function cancelsUntilLimited(assistantID: string, open: () => Conversation
 
 describe("a Turn of an Assistant without a backend, cancelled before the proxy's metadata", () => {
   it("after its model request left counts an estimate, so repeated sends and Stops end in turn.limit", { timeout: 60_000 }, async () => {
-    stack = await startStack();
+    stack = await startStack(waitsForStop);
     stack.fake.set({ scenario: "stall", deltas: [], frameDelayMs: 20_000 });
     const { assistantID, open } = await publicClient();
     const outcomes = await cancelsUntilLimited(assistantID, open, (conversation) => sendAndStop(conversation, assistantID, requestLeft(modelRequests(stack.fake).length)));
@@ -146,7 +147,7 @@ describe("a Turn of an Assistant with a backend, cancelled before the proxy's me
   });
 
   it("records an estimate once its model request left", { timeout: 60_000 }, async () => {
-    stack = await startStack();
+    stack = await startStack(waitsForStop);
     stack.fake.set({ scenario: "stall", deltas: [], frameDelayMs: 20_000 });
     const { assistantID } = stack.assistant;
     const { outcome } = await sendAndStop(stack.conversation, assistantID, requestLeft(0));

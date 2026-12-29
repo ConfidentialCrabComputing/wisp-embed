@@ -39,7 +39,7 @@ import type { RunningNote, RunningTurns, TurnDecision } from "./runningTurns.js"
 import { acceptTurn, settleAttempts, settleRetryMs, settleTurn } from "./turnStore.js";
 import { turnTimings } from "./turnTimings.js";
 import { recordInPlaceOfHold, usageAttempts, usageRetryMs } from "./usageLedger.js";
-import type { Acceptance, ConversationSnapshot, PreparedRequest, Settlement, TurnInput, TurnSettings } from "./turnStore.js";
+import type { Acceptance, ConversationSnapshot, LinkRefusal, PreparedRequest, Settlement, TurnInput, TurnSettings } from "./turnStore.js";
 import type { EntryContent } from "./entryCodec.js";
 
 const turnRoute = "/v1/assistants/:assistantID/conversations/:conversationID/turns";
@@ -187,7 +187,7 @@ function leaseAfterLeaving(runningTurns: RunningTurns, key: string, note: Runnin
   setTimeout(check, disconnectGraceMs).unref();
 }
 
-const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"], forbidden: [409, "turnCancelled"], exceedsAssistantBudget: [409, "turnExceedsAssistantBudget"] } as const;
+const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"], forbidden: [409, "turnCancelled"], exceedsAssistantBudget: [409, "turnExceedsAssistantBudget"], organizationNotLinked: [403, "organizationNotLinked"], organizationUnavailable: [503, "organizationUnavailable"] } as const;
 
 type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance, { state: "accepted" }> & { note: RunningNote }) | { state: "forbidden" };
 
@@ -256,13 +256,17 @@ export function registerTurnRoute(
       return http.fail(context, 404, "conversationNotFound");
     }
     const clerk = await withRetries(() => clerkOrganizationOf(pool, scope.organizationID, dependencies.memberAuth).then((clerkOrganizationID) => ({ clerkOrganizationID })), settleAttempts, settleRetryMs);
+    const clerkOrganizationID = clerk?.clerkOrganizationID;
+    let linkRefusal: LinkRefusal | undefined;
     if (clerk === undefined) {
-      return http.fail(context, 503, "organizationUnavailable");
+      linkRefusal = "organizationUnavailable";
+    } else if (clerkOrganizationID === undefined) {
+      linkRefusal = "organizationNotLinked";
     }
-    if (clerk.clerkOrganizationID === undefined) {
-      return http.fail(context, 403, "organizationNotLinked");
+    if (linkRefusal !== undefined && !request.toolResults) {
+      const [status, outcome] = refusals[linkRefusal];
+      return http.fail(context, status, outcome);
     }
-    const clerkOrganizationID = clerk.clerkOrganizationID;
     const document = admission.assistant.document;
     let model = catalogue.find(document.model);
     if (!model) {
@@ -305,6 +309,7 @@ export function registerTurnRoute(
       },
       readsImages: model.images,
       prepare,
+      linkRefusal,
     });
     const accepted = await admit(runningTurns, pool, scope, conversationID, turnInput(request, checked.images), settings);
     if (accepted.state === "limit") {

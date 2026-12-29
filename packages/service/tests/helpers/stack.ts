@@ -104,16 +104,43 @@ export async function unlinkClerkOrganization(organizationID: string, url = data
   }
 }
 
+async function linkOrganization(database: Pick<pg.Pool, "query">, organizationID: string, clerkOrganizationID: string, binding?: Buffer): Promise<void> {
+  const bindingKey = deriveKey(rootKey, organizationBindingPurpose);
+  await database.query("UPDATE organizations SET clerk_organization_id = $2, clerk_binding = $3 WHERE organization_id = $1", [
+    organizationID,
+    clerkOrganizationID,
+    binding ?? organizationBinding(bindingKey, memberIssuer, clerkOrganizationID, organizationID),
+  ]);
+}
+
+export interface OrganizationLinker {
+  link: (organizationID: string, clerkOrganizationID?: string) => Promise<void>;
+  unlink: (organizationID: string) => Promise<void>;
+  holder: (clerkOrganizationID: string) => Promise<string | undefined>;
+  close: () => Promise<void>;
+}
+
+export function createOrganizationLinker(url = databaseURL, connections = 4): OrganizationLinker {
+  const database = new pg.Pool({ connectionString: url, max: connections });
+  database.on("error", () => undefined);
+  return {
+    link: (organizationID, clerkOrganizationID = newClerkOrganizationID()) => linkOrganization(database, organizationID, clerkOrganizationID),
+    unlink: async (organizationID) => {
+      await database.query("UPDATE organizations SET clerk_organization_id = NULL, clerk_binding = NULL WHERE organization_id = $1", [organizationID]);
+    },
+    holder: async (clerkOrganizationID) => {
+      const rows = await database.query<{ organization_id: string }>("SELECT organization_id FROM organizations WHERE clerk_organization_id = $1", [clerkOrganizationID]);
+      return rows.rows[0]?.organization_id;
+    },
+    close: () => database.end(),
+  };
+}
+
 export async function linkClerkOrganization(organizationID: string, binding?: Buffer, url = databaseURL): Promise<string> {
   const clerkOrganizationID = newClerkOrganizationID();
-  const bindingKey = deriveKey(rootKey, organizationBindingPurpose);
   const database = new pg.Pool({ connectionString: url, max: 1 });
   try {
-    await database.query("UPDATE organizations SET clerk_organization_id = $2, clerk_binding = $3 WHERE organization_id = $1", [
-      organizationID,
-      clerkOrganizationID,
-      binding ?? organizationBinding(bindingKey, memberIssuer, clerkOrganizationID, organizationID),
-    ]);
+    await linkOrganization(database, organizationID, clerkOrganizationID, binding);
   } finally {
     await database.end();
   }

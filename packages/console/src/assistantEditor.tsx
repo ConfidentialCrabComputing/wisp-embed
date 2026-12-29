@@ -156,6 +156,11 @@ export function AssistantEditor({
                 {modelOptionLabel(model)}
               </option>
             ))}
+            {draft.model !== "" && !models.some((model) => model.modelID === draft.model) && (
+              <option value={draft.model}>
+                {draft.model} (not in the catalogue)
+              </option>
+            )}
           </select>
         </Field>
         <Field label="Prompt template" error={errors.template}>

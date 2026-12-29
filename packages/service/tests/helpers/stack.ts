@@ -129,8 +129,8 @@ export function createOrganizationLinker(url = databaseURL, connections = 4): Or
       await database.query("UPDATE organizations SET clerk_organization_id = NULL, clerk_binding = NULL WHERE organization_id = $1", [organizationID]);
     },
     holder: async (clerkOrganizationID) => {
-      const rows = await database.query<{ organization_id: string }>("SELECT organization_id FROM organizations WHERE clerk_organization_id = $1", [clerkOrganizationID]);
-      return rows.rows[0]?.organization_id;
+      const rows = await database.query<{ organizationID: string }>('SELECT organization_id AS "organizationID" FROM organizations WHERE clerk_organization_id = $1', [clerkOrganizationID]);
+      return rows.rows[0]?.organizationID;
     },
     close: () => database.end(),
   };

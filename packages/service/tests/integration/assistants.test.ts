@@ -45,7 +45,7 @@ describe("Assistant documents", () => {
       knowledgeRevision: 0,
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
-      document: { ...testDocument({ name: "dashboard-prod" }), limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2_097_152, imagesPerMessage: 5, documentBytes: 10_485_760, documentsPerMessage: 5 }, clientTools: [], realtimeDictation: false, cancelOnDisconnect: false },
+      document: { ...testDocument({ name: "dashboard-prod" }), access: "endUser", limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 2_097_152, imagesPerMessage: 5, documentBytes: 10_485_760, documentsPerMessage: 5 }, clientTools: [], realtimeDictation: false, cancelOnDisconnect: false },
       modelWithdrawal: null,
     });
     expect(await call(stack.service.url, "GET", itemPath(created.assistantID), { key: stack.key })).toMatchObject({ status: 200, body: created });
@@ -119,6 +119,20 @@ describe("Assistant documents", () => {
     const on = await createTestAssistant(stack.service.url, stack.key, testDocument({ cancelOnDisconnect: true }));
     expect(await readEarlier(on.assistantID)).toThrow(StoredDataIntegrityError);
     expect((await call<TestAssistant>(stack.service.url, "GET", itemPath(on.assistantID), { key: stack.key })).body.document.cancelOnDisconnect).toBe(true);
+  });
+
+  it("stores an Assistant with a backend in the form that the release before access modes reads", async () => {
+    const { access: _access, publicAccess: _publicAccess, ...earlierShape } = storedDocumentSchema.shape;
+    const earlierPayload = z.strictObject({ document: z.strictObject(earlierShape), modelWithdrawal: z.unknown() });
+    const keyring = createKeyring(rootKey);
+    const created = await createTestAssistant(stack.service.url, stack.key, testDocument({ access: "endUser" }));
+    const { rows } = await database.query<{ organization_id: string; document: Buffer }>("SELECT organization_id, document FROM assistants WHERE assistant_id = $1", [created.assistantID]);
+    const row = rows[0];
+    if (!row) {
+      throw new Error("The Assistant has no row");
+    }
+    const earlier = openJSON(keyring.organizationKey(row.organization_id), row.document, assistantDocumentData(row.organization_id, created.assistantID), earlierPayload);
+    expect([Object.hasOwn(earlier.document, "access"), created.document.access]).toEqual([false, "endUser"]);
   });
 
   it("accepts a 32 KB template even when the client escapes every character", async () => {

@@ -51,6 +51,9 @@ export function registerSessionTokenRoutes(
     if (!assistant) {
       return http.fail(context, 404, "assistantNotFound");
     }
+    if (assistant.document.access === "noBackend") {
+      return http.fail(context, 409, "noBackendAssistant");
+    }
     const declared = new Set(assistant.document.prompt.variables);
     if (Object.keys(request.promptVariables).some((name) => !declared.has(name))) {
       return http.invalid(context, [{ path: "promptVariables", message: "A variable is not declared by the Assistant's template" }]);

@@ -116,6 +116,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     proxy,
     realtime,
     organizationRequestAttempts: config.organizationRequestAttempts,
+    browserTokenIssuance: config.browserTokenIssuance,
     readDocument: options.readDocument,
     readingConcurrency: documentReaders,
   });

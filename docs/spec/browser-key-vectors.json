@@ -1,0 +1,122 @@
+{
+  "inputs": {
+    "privateScalar": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+    "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+    "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+    "organizationID": "3a7e5c1d-9b2f-4e8a-b6d4-0c1e2f3a4b5c"
+  },
+  "publicKey": "04261efbd3550cf068ef013ed7366ba32f5d6fe557b4b2abce8ade58cba168a55e1788a0b29a56a6abec4084c0c96bd3dcbca6b507f35dbea9e985708479d8bdc9",
+  "proofs": {
+    "sessionToken": {
+      "message": "0000001f776973702d656d6265642f62726f777365722d6b65792f76312f70726f6f660000000c73657373696f6e546f6b656e00000010c0c1c2c3c4c5c6c7c8c9cacbcccdcecf0000002436663163326239652d346137642d346533622d396335312d326438653766306131623334",
+      "signature": "05de6d32e47026a66a45a39f881b938fb8c8bc1f486e3af0f716e1f7a8336131ec2132a21d2cb694dbe042d5a6a594f854357269b6ac4c231f5e13f3117fc7a6",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.Bd5tMuRwJqZqRaOfiBuTj7jIvB9Ibjrw9xbh96gzYTHsITKiHSy2lNvgQtWmpZT4VDVyabasTCMfXhPzEX_Hpg"
+    },
+    "request": {
+      "message": "0000001f776973702d656d6265642f62726f777365722d6b65792f76312f70726f6f66000000077265717565737400000010c0c1c2c3c4c5c6c7c8c9cacbcccdcecf0000002436663163326239652d346137642d346533622d396335312d326438653766306131623334",
+      "signature": "76e522545857f8773f96124df89a885090f6ac2d7813720e7145c6d8f5a6a0e63e1c7efacc63dcc2668280bb662b4c6cd8335aff4c02d62e32d8249d6bd4c821",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    }
+  },
+  "endUserID": "bk_g2-1DZdXVQo1VHik5kxzCgQLq-0sZ5I0vFPAzbhcAeU",
+  "rejected": [
+    {
+      "note": "a request proof checked as a sessionToken proof",
+      "purpose": "sessionToken",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    },
+    {
+      "note": "the proof checked on another channel",
+      "purpose": "request",
+      "channelID": "d0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    },
+    {
+      "note": "the proof checked for another Assistant",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "0b5e9d2c-8f4a-4c61-a7e3-5d1f2b9c8e70",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    },
+    {
+      "note": "the compressed public key",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "AyYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVe.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    },
+    {
+      "note": "the signature in DER",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.MEQCIHblIlRYV_h3P5YSTfiaiFCQ9qwteBNyDnFFxtj1pqDmAiA-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    },
+    {
+      "note": "a signature one byte short",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TI"
+    },
+    {
+      "note": "a third part",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ.x"
+    },
+    {
+      "note": "padded base64",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck=.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    },
+    {
+      "note": "a channel id of 15 bytes",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdce",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    },
+    {
+      "note": "a 65-byte key that starts with 0x02",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "AiYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    },
+    {
+      "note": "a key off the curve",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvcg.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    },
+    {
+      "note": "the dot one place early",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvc.kduUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIQ"
+    },
+    {
+      "note": "a third part, at the length of a proof",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TI.x"
+    },
+    {
+      "note": "a signature whose last character is not canonical",
+      "purpose": "request",
+      "channelID": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "assistantID": "6f1c2b9e-4a7d-4e3b-9c51-2d8e7f0a1b34",
+      "header": "BCYe-9NVDPBo7wE-1zZroy9db-VXtLKrzoreWMuhaKVeF4igsppWpqvsQITAyWvT3LymtQfzXb6p6YVwhHnYvck.duUiVFhX-Hc_lhJN-JqIUJD2rC14E3IOcUXG2PWmoOY-HH76zGPcwmaCgLtmK0xs2DNa_0wC1i4y2CSda9TIIR"
+    }
+  ]
+}

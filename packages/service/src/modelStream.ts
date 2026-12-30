@@ -57,12 +57,21 @@ function parseJSON(text: string): unknown {
   }
 }
 
+function reasoningBytes(delta: z.infer<typeof deltaSchema> | null | undefined): number {
+  const sizes = [delta?.reasoning_content, delta?.reasoning].map((value) => {
+    if (typeof value === "string") {
+      return Buffer.byteLength(value, "utf8");
+    }
+    return 0;
+  });
+  return Math.max(...sizes);
+}
+
 function carriesOutput(delta: z.infer<typeof deltaSchema> | null | undefined): boolean {
   if (!delta) {
     return false;
   }
-  const reasoning = [delta.reasoning_content, delta.reasoning].some((value) => typeof value === "string" && value !== "");
-  return Boolean(delta.content) || (delta.tool_calls?.length ?? 0) > 0 || reasoning;
+  return Boolean(delta.content) || (delta.tool_calls?.length ?? 0) > 0 || reasoningBytes(delta) > 0;
 }
 
 function isEventStream(response: Response): boolean {
@@ -155,10 +164,12 @@ async function openStream(call: ModelCall, request: ModelRequest, signal: AbortS
  * reply; an earlier report is partial. Text and calls together stay within 1 MB, and the provider must report its usage. Every
  * failure before then, including a stall longer than stallTimeoutMs, becomes
  * a TurnFailure with a fixed outcome. The meter records, whatever happens,
- * whether the call started streaming for the pinned pair, its output size and
- * its usage.
+ * whether the call started streaming for the pinned pair, its output size,
+ * its reasoning size, which the 1 MB does not cover, its output budget, which
+ * caps the reasoning in an estimate, and its usage.
  */
 export async function* streamModel(call: ModelCall, request: ModelRequest, signal: AbortSignal, meter: UsageMeter): AsyncGenerator<string, ToolCall[]> {
+  meter.outputBudget = request.maxOutputTokens;
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal.addEventListener("abort", abort);
@@ -247,6 +258,7 @@ export async function* streamModel(call: ModelCall, request: ModelRequest, signa
           meter.lastTokenAt = performance.now();
           meter.firstTokenAt ??= meter.lastTokenAt;
         }
+        meter.reasoningBytes += reasoningBytes(choice?.delta);
         textBytes += Buffer.byteLength(text, "utf8");
         answerBytes += Buffer.byteLength(text, "utf8") + drafts.add(choice?.delta?.tool_calls ?? []);
         meter.outputBytes = answerBytes;

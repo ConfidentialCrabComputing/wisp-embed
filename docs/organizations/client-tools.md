@@ -115,18 +115,21 @@ export function MessageRow({ message }: { message: Message }) {
     return <p>{message.text}</p>;
   }
   return (
-    <ul>
-      {message.calls.map((call) => (
-        <li key={call.callID}>
-          {call.name}: {call.outcome?.status ?? "running"}
-        </li>
-      ))}
-    </ul>
+    <div>
+      {message.text !== "" && <p>{message.text}</p>}
+      <ul>
+        {message.calls.map((call) => (
+          <li key={call.callID}>
+            {call.name}: {call.outcome?.status ?? "running"}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 ```
 
-Each call carries its `name`, its `arguments` and, once it ended, its `outcome`. `Message` comes from `@usewisp/embed-react/conversationStore`.
+`text` is what the model wrote before it asked for the calls: show it above them. Each call carries its `name`, its `arguments` and, once it ended, its `outcome`. `Message` comes from `@usewisp/embed-react/conversationStore`. For every field and a complete transcript, see [Render the transcript](transcript.md).
 
 ## Bounds
 

@@ -19,6 +19,7 @@ const readingOrder = [
   "session-tokens",
   "static-sites",
   "react",
+  "transcript",
   "client-tools",
   "knowledge-base",
   "page-context",

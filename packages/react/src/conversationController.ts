@@ -1,6 +1,7 @@
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import type { AssistantClient, ClientOptions } from "@usewisp/embed-sdk/client";
 import type { Conversation } from "@usewisp/embed-sdk/conversation";
+import { keptIdentity } from "./messageIdentity.js";
 import { statusOf } from "./conversationStatus.js";
 import type { ConversationStatus } from "./conversationStatus.js";
 import { createDictationBinding } from "./dictationBinding.js";
@@ -100,8 +101,12 @@ export function createConversationController(): ConversationController {
     message: (payload) => safely(() => callbacks.onMessage?.(payload)),
   };
   const show = (change: Partial<ConversationSnapshot>) => {
+    let messages = snapshot.messages;
+    if (change.messages) {
+      messages = keptIdentity(snapshot.messages, change.messages);
+    }
     const status = statusOf({ client: client?.getStatus(), session: session !== undefined, loading: loading || resuming !== undefined, failure: sessionFailure ?? operationFailure });
-    const next = { ...snapshot, ...change, status: status.status, message: status.message, retryAt: status.retryAt, limitScope: status.limitScope };
+    const next = { ...snapshot, ...change, messages, status: status.status, message: status.message, retryAt: status.retryAt, limitScope: status.limitScope };
     const changed = Object.keys(next).some((key) => next[key as keyof ConversationSnapshot] !== snapshot[key as keyof ConversationSnapshot]);
     if (!changed) {
       return;

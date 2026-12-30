@@ -124,7 +124,7 @@ export function StaticSitePanel(props: { wallet: ConnectedWallet | undefined }) 
 ```
 
 - **The mode follows `getSessionToken`.** A client created without it is in this mode, and so is a provider rendered without it, even for one render. On a site with a backend, render no provider until the token source is ready: the service refuses the public mint of an Assistant with a backend with 409 `sessionTokenRequired`.
-- **Find the history again.** After a reload, list the Conversations of the key and open one: with the SDK, `client.listConversations()` and `client.openConversation(conversationID)`; with React, `listConversations()` and `startSession({ conversationID })`, as `ConversationPanel` does with the latest one.
+- **Find the history again.** After a reload, list the Conversations of the key and open one: with the SDK, `client.listConversations()` and `client.openConversation(conversationID)`; with React, `resumeLatestConversation()` reopens the latest one, as `ConversationPanel` does.
 - **Minting.** The client mints its Session Token through the public route when a request needs one, and renews it before it expires. A refused mint is the outcome of the request that needed it: 403 `publicAccessOff`, `originNotAllowed` or `organizationPendingApproval`, or 429 `sessionTokensBusy` with `retryAt`.
 - **Supported versions.** The Browser Key modes need `@usewisp/embed-protocol`, `@usewisp/embed-sdk`, `@usewisp/embed-react` and `@usewisp/embed-server` 0.5.0 or later. An older SDK on a `browserKey` Assistant gets 401 `browserKeyRequired`.
 

@@ -62,7 +62,7 @@ function errorNotice(error: unknown): string {
 }
 
 function ConversationPanel() {
-  const { status, messages, reply, isReplying, retryAt, limitScope, startSession, sendUserMessage, getID, listConversations } = useConversation();
+  const { status, messages, reply, isReplying, isInitializing, retryAt, limitScope, startSession, sendUserMessage, getID, resumeLatestConversation } = useConversation();
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string>();
   const [clock, setClock] = useState(0);
@@ -77,25 +77,24 @@ function ConversationPanel() {
   }, [retryAt, clock]);
 
   useEffect(() => {
-    void listConversations()
-      .then((page) => {
-        const latest = page.conversations[0];
-        if (latest && !getID()) {
-          startSession({ conversationID: latest.conversationID });
-        }
-      })
-      .catch((error: unknown) => setNotice(loadNotice(error)));
-  }, [listConversations, getID, startSession]);
+    resumeLatestConversation().catch((error: unknown) => setNotice(loadNotice(error)));
+  }, [resumeLatestConversation]);
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
-    if (!getID()) {
-      startSession();
-    }
     const text = draft;
     setDraft("");
     setNotice(undefined);
     try {
+      const resumed = await resumeLatestConversation().catch((error: unknown) => {
+        if (error instanceof RequestFailed && error.reason === "aborted") {
+          throw error;
+        }
+        return "failed";
+      });
+      if (resumed !== "resumed" && !getID()) {
+        startSession();
+      }
       const outcome = await sendUserMessage(text);
       if (outcome.status === "failed") {
         setNotice(failureNotice(outcome.code ?? outcome.reason, outcome.retryAt));
@@ -115,6 +114,7 @@ function ConversationPanel() {
       {messages.map((message) => (
         <p key={message.key}>{message.text}</p>
       ))}
+      {isInitializing && <p role="status">Opening your latest Conversation…</p>}
       {isReplying && <p>{reply}</p>}
       {notice && <p role="alert">{notice}</p>}
       {limited && isSharedLimit(limitScope) && <p>The shared budget is used up for every visitor. Ask again after {new Date(retryAt ?? "").toLocaleString()}.</p>}

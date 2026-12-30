@@ -12,7 +12,7 @@ sidebar_label: "Statuses and errors"
 | Status | Meaning | What your interface does |
 |---|---|---|
 | `disconnected` | No session is open | Show the input |
-| `connecting` | A reopened Conversation is loading | Show a loader |
+| `connecting` | A reopened Conversation is loading, or `resumeLatestConversation()` lists the Conversations | Show a loader |
 | `connected` | Normal | Nothing |
 | `error` | The last operation failed. `message` holds the code | Show it, and let the user try again |
 | `limit` | A usage limit was reached. `limitScope` says which: see [Limit scopes](#limit-scopes) | Say so, and disable Send until `retryAt` |

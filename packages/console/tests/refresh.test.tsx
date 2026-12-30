@@ -33,6 +33,7 @@ function renderConsole(listed: { assistants: Assistant[]; models?: Model[] }) {
   render(
     <RefreshProvider>
       <OrganizationConsole
+        serviceURL="https://embed.example.com"
         createClient={() => client}
         route={{ view: "assistants" }}
         navigate={() => undefined}
@@ -107,7 +108,7 @@ describe("reading the screens again", () => {
     });
     render(
       <RefreshProvider>
-        <OrganizationConsole createClient={() => client} route={{ view: "assistants" }} navigate={() => undefined} />
+        <OrganizationConsole serviceURL="https://embed.example.com" createClient={() => client} route={{ view: "assistants" }} navigate={() => undefined} />
       </RefreshProvider>,
     );
     expect(await screen.findByDisplayValue("Support")).toBeTruthy();
@@ -138,7 +139,7 @@ describe("reading the screens again", () => {
     });
     render(
       <RefreshProvider>
-        <OrganizationConsole createClient={() => client} route={{ view: "assistants" }} navigate={() => undefined} />
+        <OrganizationConsole serviceURL="https://embed.example.com" createClient={() => client} route={{ view: "assistants" }} navigate={() => undefined} />
       </RefreshProvider>,
     );
     await screen.findByText("No Assistants yet.");

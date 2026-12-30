@@ -25,6 +25,7 @@ Use the terms of [CONTEXT.md](CONTEXT.md) in code, tests, docs and commit messag
 - `packages/service`: the enclave service, backed by PostgreSQL.
 - `packages/console`: the web app of Members.
 - `packages/demo`: the demo.
+- `packages/dapp`: a static Web3 example with a public Assistant and a read-only Client Tool, no backend.
 - `packages/docs`: the docs site, built from `docs/organizations/*.md`.
 
 ## Set up
@@ -69,7 +70,7 @@ Service tests need the database and the model from Set up.
 ## Docs
 
 - `docs/organizations/*.md` goes live on merge to `main`.
-- A code block in a guide equals its example file under `packages/*/examples/`. The two code blocks of `docs/organizations/agent-guide.md` equal `packages/server/examples/quickStartBackend.ts` and `packages/react/examples/quickStartPanel.tsx`.
+- A TypeScript code block in a guide is a verbatim excerpt of a file under `packages/*/examples/`, which `pnpm typecheck` covers. The first two TypeScript code blocks of `docs/organizations/agent-guide.md` equal `packages/server/examples/quickStartBackend.ts` and `packages/react/examples/quickStartPanel.tsx`. `packages/docs/tests/examples.test.mjs` checks both, and lists the shortened blocks that are not excerpts.
 - Run `docs/release-checklist.md` before publishing `guarantee.md`, `integration-requirements.md`, `quick-start.md` or `agent-guide.md`, and after every deploy that changes the catalogue, the transcription setting, the Compose file or the database schema.
 - A new migration is a new file in `packages/service/migrations/`. It triggers checklist row 9, which compares every column of the migrations with the stored-in-the-clear table of the guarantee.
 

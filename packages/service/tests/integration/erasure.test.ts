@@ -96,7 +96,7 @@ describe("deleting a named End User's Conversations with an API key", () => {
     const deleted = await erase({ endUserID, conversationIDs: [stack.conversation.conversationID, stack.conversation.conversationID, other] });
     expect(deleted).toMatchObject({ status: 200, body: { deletedCount: 1 } });
     await expect(stack.conversation.read()).rejects.toMatchObject({ httpStatus: 404 });
-    expect(await stack.conversation.sendMessage("continue")).toEqual({ status: "failed", reason: "refused", httpStatus: 404, code: "conversationNotFound" });
+    expect(await stack.conversation.sendMessage("continue")).toEqual({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 404, code: "conversationNotFound" });
     expect((await stack.client.listConversations()).conversations.map((entry) => entry.conversationID)).toEqual([kept]);
     expect((await database.query("SELECT 1 FROM conversations WHERE conversation_id = $1", [other])).rows).toHaveLength(1);
     expect((await erase({ endUserID })).body).toEqual({ deletedCount: 1 });
@@ -109,7 +109,7 @@ describe("deleting a named End User's Conversations with an API key", () => {
     const pending = stack.conversation.sendMessage("still running");
     await waitFor(async () => (await database.query("SELECT 1 FROM conversation_entries JOIN conversations USING (conversation_key) WHERE conversation_id = $1", [stack.conversation.conversationID])).rows.length === 1);
     expect((await erase({ endUserID })).body).toEqual({ deletedCount: 1 });
-    expect(await pending).toMatchObject({ status: "failed", reason: "conversationDeleted" });
+    expect(await pending).toMatchObject({ status: "failed", reason: "conversationDeleted", endedBy: "service" });
   });
 });
 

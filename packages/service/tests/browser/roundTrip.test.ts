@@ -6,8 +6,7 @@ import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import { describe, expect, inject, it } from "vitest";
 import type { WireExchange } from "./globalSetup.js";
 import { markers } from "./markers.js";
-
-const outerHeaders = ["access-control-allow-origin", "access-control-expose-headers", "access-control-allow-methods", "access-control-allow-headers", "access-control-max-age", "cache-control", "content-type", "content-length", "date", "connection", "keep-alive", "transfer-encoding"];
+import { ambientState, fromChromium, outerHeaders } from "./wire.js";
 
 async function backend<T>(path: string, body: Record<string, string> = {}): Promise<T> {
   const response = await fetch(`${inject("backendURL")}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -24,18 +23,6 @@ async function recordedSince(start: number): Promise<{ exchanges: WireExchange[]
 
 async function recordedCount(): Promise<number> {
   return (await backend<{ exchanges: WireExchange[] }>("/recorded")).exchanges.length;
-}
-
-function fromChromium(exchange: WireExchange): boolean {
-  return String(exchange.requestHeaders["user-agent"]).includes("Chrome");
-}
-
-function ambientState(): void {
-  document.cookie = `wispSession=${markers.cookie}; path=/`;
-  const policy = document.createElement("meta");
-  policy.name = "referrer";
-  policy.content = "unsafe-url";
-  document.head.append(policy);
 }
 
 function sessionTokens(assistantID: string, tokens: string[] = []): () => Promise<SessionToken> {
@@ -73,6 +60,24 @@ describe("the SDK in Chromium", () => {
     expect(node.map((exchange) => exchange.requestHeaders.origin).filter((origin) => origin !== undefined)).toEqual([]);
     const wire = JSON.stringify(exchanges);
     for (const secret of [...Object.values(markers), ...tokens, ...secrets, assistantID, conversation.conversationID]) {
+      expect(wire).not.toContain(secret);
+    }
+  });
+
+  it("runs a Turn from a page with only the service URL and the Assistant ID, through one handshake, with nothing readable on the wire", async () => {
+    const start = await recordedCount();
+    const { serviceURL, assistantID } = await backend<{ serviceURL: string; assistantID: string }>("/setupPublic", { origin: location.origin });
+    const client = createAssistantClient({ serviceURL, assistantID, verification: "off" });
+    const conversation = client.startConversation();
+    expect(await conversation.sendMessage(`${markers.message} hello`)).toEqual({ status: "completed", text: markers.reply });
+    expect((await client.listConversations()).conversations.map((listed) => listed.conversationID)).toEqual([conversation.conversationID]);
+    client.close();
+    const { exchanges } = await recordedSince(start);
+    const browser = exchanges.filter(fromChromium);
+    expect(browser.filter((exchange) => exchange.path === "/v1/handshake" && exchange.method === "POST")).toHaveLength(1);
+    expect([...new Set(browser.map((exchange) => exchange.requestHeaders.origin))]).toEqual([location.origin]);
+    const wire = JSON.stringify(exchanges);
+    for (const secret of [markers.message, markers.reply, markers.prompt, assistantID, conversation.conversationID, "x-wisp-browser-key", "wst_"]) {
       expect(wire).not.toContain(secret);
     }
   });
@@ -119,7 +124,7 @@ describe("the SDK in Chromium", () => {
     const conversation = client.openConversation(unused);
     const before = Date.now();
     const first = await conversation.sendMessage("Hi");
-    expect(first).toMatchObject({ status: "failed", reason: "channelFailed", retryAt: expect.any(String) });
+    expect(first).toMatchObject({ status: "failed", reason: "channelFailed", endedBy: "transport", retryAt: expect.any(String) });
     const wait = Date.parse((first as { retryAt: string }).retryAt) - before;
     expect([wait >= 59_000, wait <= 61_000]).toEqual([true, true]);
     expect(await conversation.sendMessage("Again")).toEqual(first);
@@ -145,7 +150,7 @@ describe("the SDK in Chromium", () => {
     });
     await partial;
     leaving.close();
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
     await new Promise((resolve) => setTimeout(resolve, 7_000));
     const reading = createAssistantClient({ serviceURL, assistantID, getSessionToken, verification: "off" });
     const record = await reading.openConversation(conversation.conversationID).read();

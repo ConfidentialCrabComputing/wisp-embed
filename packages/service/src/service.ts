@@ -90,7 +90,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
   const catalogueRefresh = startCatalogueRefresh(catalogue, { proxy, policy: config.cataloguePolicy, intervalMs: catalogueIntervalMs, retryMs: catalogueRetryMs, onChange: () => reconcileWithdrawnModels(pool, keyring, catalogue) }, log);
   await catalogueRefresh.firstRead;
   const ledgerConnections = createLedgerConnections(config.databaseURL, ledgerPoolSize);
-  const startLimits = createStartLimits(defaultStartRates);
+  const startLimits = createStartLimits(config.dictationStartRates ?? defaultStartRates);
   const realtime = createRealtimeDictations({
     proxy: { ...proxy, liveStreamTrusted: proxyAttestation.liveStreamTrusted },
     model: config.realtimeTranscription,
@@ -98,6 +98,8 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     corrections: createLedgerCorrections(ledgerConnections, log),
     memory: (onEvict) => createRealtimeMemory(machineMemory(), onEvict),
     takeStart: startLimits.take,
+    takePublicStart: startLimits.takePublic,
+    takePublicClip: startLimits.takePublicClip,
   });
   const documentReaders = machineReadingConcurrency();
   const innerApp = createApp({
@@ -119,6 +121,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     proxy,
     realtime,
     organizationRequestAttempts: config.organizationRequestAttempts,
+    browserTokenIssuance: config.browserTokenIssuance,
     readDocument: options.readDocument,
     readingConcurrency: documentReaders,
   });

@@ -90,6 +90,16 @@ export function testDocument(overrides: Record<string, unknown> = {}): Record<st
   };
 }
 
+export function publicDocument(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return testDocument({
+    access: "noBackend",
+    publicAccess: true,
+    prompt: { template: "You help the visitors of the site.", variables: [] },
+    limits: { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, tokensPerDay: 50_000_000, tokensPerMonth: 500_000_000, concurrentTurns: 20, imagesPerMessage: 0, documentsPerMessage: 0 },
+    ...overrides,
+  });
+}
+
 export async function createTestOrganization(serviceURL: string, name = "Example", clerkOrganizationID?: string): Promise<TestOrganization> {
   const pair = generateEnrollmentKeyPair();
   const response = await call<CreatedOrganization>(serviceURL, "POST", "/v1/operator/organizations", {

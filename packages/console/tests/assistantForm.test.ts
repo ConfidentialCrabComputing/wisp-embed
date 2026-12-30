@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  creation,
   emptyDraft,
   emptyTool,
   promptVariables,
@@ -205,5 +206,66 @@ describe("model labels", () => {
     expect([regionLabel(unpublished), modelOptionLabel(unpublished)]).toEqual(["", "Fake Model — $1 in / $2 out per million tokens"]);
     expect(modelLabel(models, "fake-model")).toBe("Fake Model");
     expect(modelLabel(models, "withdrawn-model")).toBe("withdrawn-model");
+  });
+});
+
+describe("an Assistant without a backend", () => {
+  const capped = { ...document, prompt: { template: "You help.", variables: [] }, limits: { ...document.limits, tokensPerDay: 50_000, tokensPerMonth: 1_000_000, concurrentTurns: 3 } };
+
+  it("reads a document without an access mode as one with a backend, and sends no mode for it", () => {
+    expect(toDraft(document).access).toBe("endUser");
+    expect(toDocument(toDraft({ ...document, access: "endUser" })).document).not.toHaveProperty("access");
+  });
+
+  it("keeps uploads and dictation off, sends the mode, and starts suspended only when created", () => {
+    const draft = { ...toDraft({ ...capped, dictation: true, realtimeDictation: true }), access: "noBackend" as const };
+    const { document: sent, errors } = toDocument(draft);
+    expect(errors).toEqual({});
+    expect(sent).toMatchObject({ access: "noBackend", dictation: false, limits: { imagesPerMessage: 0, documentsPerMessage: 0 } });
+    expect(sent).not.toHaveProperty("realtimeDictation");
+    expect(sent).not.toHaveProperty("publicAccess");
+    expect(creation(sent).publicAccess).toBe(false);
+    expect(creation(document)).toBe(document);
+  });
+
+  it("keeps dictation, realtime included, once the daily allowance of dictation seconds is set, and refuses one out of range", () => {
+    const draft = { ...toDraft({ ...capped, dictation: true, realtimeDictation: true }), access: "noBackend" as const, dictationSecondsPerDay: "600" };
+    const { document: sent, errors } = toDocument(draft);
+    expect(errors).toEqual({});
+    expect(sent).toMatchObject({ dictation: true, realtimeDictation: true, limits: { dictationSecondsPerDay: 600 } });
+    expect(toDraft(sent).dictationSecondsPerDay).toBe("600");
+    expect(toDocument({ ...draft, dictationSecondsPerDay: "86401" }).errors).toHaveProperty("dictationSecondsPerDay");
+    expect(fieldOf("limits.dictationSecondsPerDay")).toBe("dictationSecondsPerDay");
+  });
+
+  it("ignores upload counts the editor no longer shows, and keeps them for a switch back", () => {
+    const draft = { ...toDraft(capped), imagesPerMessage: "", documentsPerMessage: "x", access: "noBackend" as const };
+    const { document: sent, errors } = toDocument(draft);
+    expect(errors).toEqual({});
+    expect(sent.limits).toMatchObject({ imagesPerMessage: 0, documentsPerMessage: 0 });
+    expect(Object.keys(toDocument({ ...draft, access: "endUser" }).errors).sort()).toEqual(["documentsPerMessage", "imagesPerMessage"]);
+  });
+
+  it("turns images and documents on without a backend once the daily attachment budget is set, and needs the read cap for documents", () => {
+    const draft = { ...toDraft(capped), imagesPerMessage: "2", documentsPerMessage: "3", attachmentBytesPerDay: "100000000", access: "noBackend" as const };
+    expect(toDocument(draft).errors).toEqual({ concurrentDocumentReads: "An Assistant without a backend needs this cap to take documents." });
+    expect(toDocument({ ...draft, documentsPerMessage: "0" })).toMatchObject({ errors: {}, document: { limits: { imagesPerMessage: 2, documentsPerMessage: 0, attachmentBytesPerDay: 100_000_000 } } });
+    const sent = toDocument({ ...draft, concurrentDocumentReads: "2" });
+    expect(sent).toMatchObject({ errors: {}, document: { limits: { imagesPerMessage: 2, documentsPerMessage: 3, attachmentBytesPerDay: 100_000_000, concurrentDocumentReads: 2 } } });
+    expect(toDraft(sent.document)).toMatchObject({ attachmentBytesPerDay: "100000000", concurrentDocumentReads: "2" });
+    expect(Object.keys(toDocument({ ...draft, attachmentBytesPerDay: String(10 * 1024 ** 3 + 1), concurrentDocumentReads: "6", access: "endUser" }).errors).sort()).toEqual(["attachmentBytesPerDay", "concurrentDocumentReads"]);
+    expect(["limits.attachmentBytesPerDay", "limits.concurrentDocumentReads"].map(fieldOf)).toEqual(["attachmentBytesPerDay", "concurrentDocumentReads"]);
+  });
+
+  it("needs the three budgets, an allowed origin and no Prompt Variable", () => {
+    const { errors } = toDocument({ ...toDraft({ ...document, allowedOrigins: [] }), access: "noBackend" });
+    expect(errors).toEqual({
+      tokensPerDay: "An Assistant without a backend needs this budget.",
+      tokensPerMonth: "An Assistant without a backend needs this budget.",
+      concurrentTurns: "An Assistant without a backend needs this budget.",
+      allowedOrigins: "An Assistant without a backend needs at least one allowed origin.",
+      template: "An Assistant without a backend has no Prompt Variables, since no backend fills them: remove {{plan}}.",
+    });
+    expect(["access", "publicAccess"].map(fieldOf)).toEqual(["access", "access"]);
   });
 });

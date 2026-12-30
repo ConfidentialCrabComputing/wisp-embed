@@ -1,11 +1,13 @@
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
-import type { AssistantClient, ClientOptions } from "@usewisp/embed-sdk/client";
-import type { Conversation } from "@usewisp/embed-sdk/conversation";
+import type { AssistantClient, ClientOptions, SessionTokenSourceError } from "@usewisp/embed-sdk/client";
+import type { BusyOutcome, Conversation } from "@usewisp/embed-sdk/conversation";
+import type { TurnOutcome } from "@usewisp/embed-sdk/turnStream";
+import { keptIdentity } from "./messageIdentity.js";
 import { statusOf } from "./conversationStatus.js";
 import type { ConversationStatus } from "./conversationStatus.js";
 import { createDictationBinding } from "./dictationBinding.js";
 import type { DictationBinding } from "./dictationBinding.js";
-import { describeFailure, isAborted, safely, sendMessage } from "./sendChain.js";
+import { describeFailure, isAborted, safely, sendMessage, tokenSourceErrorOf } from "./sendChain.js";
 import { closeSession, createSessionLoader, isAbsent, newSession, readyConversation, rememberUpdate } from "./sessionLoader.js";
 import { createCapabilityReader } from "./capabilityReader.js";
 import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
@@ -13,7 +15,7 @@ import { RequestFailed } from "@usewisp/embed-sdk/transport";
 import type { SendHost } from "./sendChain.js";
 import { createToolRegistry } from "./toolRegistry.js";
 import { initialSnapshot } from "./conversationTypes.js";
-import type { ConversationCallbacks, ConversationControls, ConversationSnapshot, Session, SessionKind } from "./conversationTypes.js";
+import type { ConversationCallbacks, ConversationControls, ConversationSnapshot, ResumeOutcome, SendOptions, Session, SessionKind } from "./conversationTypes.js";
 import type { ToolRegistry } from "./toolRegistry.js";
 
 export interface ConversationController {
@@ -22,6 +24,8 @@ export interface ConversationController {
   attach: (options: ClientOptions) => () => void;
   setCallbacks: (callbacks: ConversationCallbacks) => void;
   loadCapabilities: () => void;
+  tokenSourceFailed: (error: SessionTokenSourceError) => void;
+  tokenSourceSucceeded: () => void;
   controls: ConversationControls;
   tools: ToolRegistry;
   dictation: DictationBinding;
@@ -46,6 +50,10 @@ export function createConversationController(): ConversationController {
   });
   let session: Session | undefined;
   let loading = false;
+  let resuming: Promise<ResumeOutcome> | undefined;
+  let resumes = 0;
+  let cancelResume: () => void = () => undefined;
+  let resumedOn: number | undefined;
   let sessionFailure: string | undefined;
   let operationFailure: string | undefined;
   let attachment = 0;
@@ -55,8 +63,15 @@ export function createConversationController(): ConversationController {
   let keys = 0;
   let running = 0;
   let operations = 0;
+  let waitingSends = 0;
+  const reportedSources = new WeakSet<SessionTokenSourceError>();
+  let sourceFailure: string | undefined;
   const notifyError = (message: string, context?: unknown) => {
     show({});
+    const source = tokenSourceErrorOf(context);
+    if (source && reportedSources.has(source)) {
+      return;
+    }
     safely(() => callbacks.onError?.(message, context));
   };
   const setSessionError = (message: string, context?: unknown) => {
@@ -96,8 +111,16 @@ export function createConversationController(): ConversationController {
     message: (payload) => safely(() => callbacks.onMessage?.(payload)),
   };
   const show = (change: Partial<ConversationSnapshot>) => {
-    const status = statusOf({ client: client?.getStatus(), session: session !== undefined, loading, failure: sessionFailure ?? operationFailure });
-    const next = { ...snapshot, ...change, status: status.status, message: status.message, retryAt: status.retryAt, limitScope: status.limitScope };
+    let messages = snapshot.messages;
+    if (change.messages) {
+      messages = keptIdentity(snapshot.messages, change.messages);
+    }
+    let tokenSourceFailure: string | undefined;
+    if (operationFailure !== undefined && operationFailure === sourceFailure) {
+      tokenSourceFailure = operationFailure;
+    }
+    const status = statusOf({ client: client?.getStatus(), session: session !== undefined, loading: loading || resuming !== undefined, failure: sessionFailure ?? operationFailure, tokenSourceFailure });
+    const next = { ...snapshot, ...change, messages, status: status.status, message: status.message, retryAt: status.retryAt, limitScope: status.limitScope };
     const changed = Object.keys(next).some((key) => next[key as keyof ConversationSnapshot] !== snapshot[key as keyof ConversationSnapshot]);
     if (!changed) {
       return;
@@ -126,6 +149,9 @@ export function createConversationController(): ConversationController {
     running: (change) => host.running(change),
   });
   const ended = (stopping?: Promise<unknown>) => {
+    resumes += 1;
+    resuming = undefined;
+    cancelResume();
     const closing = session;
     if (stopping) {
       void stopping.then(() => closeSession(closing));
@@ -156,11 +182,11 @@ export function createConversationController(): ConversationController {
       await whenAttached;
     }
   };
-  const guarded = async <T>(work: (on: AssistantClient) => Promise<T>, within?: Session, internal = false): Promise<T> => {
+  const guarded = async <T>(work: (on: AssistantClient) => Promise<T>, within?: Session, internal = false, wanted: () => boolean = () => true): Promise<T> => {
     operations += Number(!internal);
     const mine = operations;
     const { on, from } = await attachedClient();
-    const latest = () => mine === operations && from === attachment && (within === undefined || within === session);
+    const latest = () => mine === operations && from === attachment && (within === undefined || within === session) && wanted();
     try {
       const result = await work(on);
       capabilities.read();
@@ -176,7 +202,7 @@ export function createConversationController(): ConversationController {
       if (latest() && !isAborted(error)) {
         operationFailure = describeFailure(error);
       }
-      if (from === attachment && (within === undefined || within === session) && !isAborted(error)) {
+      if (from === attachment && (within === undefined || within === session) && wanted() && !isAborted(error)) {
         notifyError(describeFailure(error), error);
       }
       throw error;
@@ -202,6 +228,107 @@ export function createConversationController(): ConversationController {
     });
     return stopping;
   };
+  const resumeLatest = async (mark: number): Promise<ResumeOutcome> => {
+    const cancelled = new Promise<never>((_resolve, reject) => {
+      cancelResume = () => reject(new RequestFailed("aborted"));
+    });
+    cancelled.catch(() => undefined);
+    try {
+      while (mark === resumes) {
+        let listedOn: AssistantClient | undefined;
+        try {
+          const page = await Promise.race([
+            guarded(
+              (on) => {
+                if (mark !== resumes) {
+                  throw new RequestFailed("aborted");
+                }
+                listedOn = on;
+                return on.listConversations();
+              },
+              undefined,
+              false,
+              () => mark === resumes,
+            ),
+            cancelled,
+          ]);
+          if (mark === resumes && listedOn === client) {
+            resumedOn = attachment;
+            const latest = page.conversations[0];
+            if (!latest) {
+              return "empty";
+            }
+            controls.startSession({ conversationID: latest.conversationID });
+            return "resumed";
+          }
+        } catch (error) {
+          if (!client || listedOn === undefined || listedOn === client || mark !== resumes) {
+            throw error;
+          }
+        }
+      }
+      throw new RequestFailed("aborted");
+    } finally {
+      if (mark === resumes) {
+        resuming = undefined;
+        show({ isInitializing: false });
+      }
+    }
+  };
+  const afterResume = async (pending: Promise<ResumeOutcome>) => {
+    const mark = resumes;
+    let outcome: ResumeOutcome | undefined;
+    try {
+      outcome = await pending;
+    } catch (error) {
+      if (!session) {
+        throw error;
+      }
+    }
+    if (!session && outcome === "empty" && mark === resumes) {
+      controls.startSession();
+    }
+  };
+  const busy = () => {
+    if (resuming !== undefined) {
+      return true;
+    }
+    if (!session) {
+      return false;
+    }
+    return waitingSends > 0 || loading || session.sendsInFlight > 0 || session.unsettledSend === sends;
+  };
+  const deliver = async (text: string, options: SendOptions): Promise<TurnOutcome> => {
+    if (!session && resuming) {
+      waitingSends += 1;
+      try {
+        await afterResume(resuming);
+      } finally {
+        waitingSends -= 1;
+      }
+      if (!session) {
+        throw new RequestFailed("aborted");
+      }
+    }
+    const sending = session;
+    let counted = false;
+    if (sending) {
+      sending.sendsInFlight += 1;
+      counted = true;
+    }
+    const settled = () => {
+      if (sending && counted) {
+        counted = false;
+        sending.sendsInFlight -= 1;
+      }
+    };
+    try {
+      const { target, conversation } = await activeConversation();
+      return await sendMessage(host, target, conversation, text, options.images ?? [], options.documents ?? [], settled);
+    } finally {
+      settled();
+    }
+  };
   const controls: ConversationControls = {
     startSession: (options = {}) => {
       ended(stopRunning(options.cancelRunning));
@@ -215,7 +342,7 @@ export function createConversationController(): ConversationController {
       next.barrier = leaving;
       session = next;
       loading = kind !== "started";
-      show({ conversationID, messages: [], reply: "", isReplying: false });
+      show({ conversationID, messages: [], reply: "", isReplying: false, isInitializing: false });
       if (client && session === next) {
         loader.openOn(client, next);
       }
@@ -223,7 +350,20 @@ export function createConversationController(): ConversationController {
     },
     endSession: (options = {}) => {
       ended(stopRunning(options.cancelRunning));
-      show({ conversationID: undefined, messages: [], reply: "", isReplying: false });
+      resumedOn = undefined;
+      show({ conversationID: undefined, messages: [], reply: "", isReplying: false, isInitializing: false });
+    },
+    resumeLatestConversation: () => {
+      if (session) {
+        return Promise.resolve("resumed");
+      }
+      if (!resuming && resumedOn === attachment) {
+        return Promise.resolve("empty");
+      }
+      const pending = resuming ?? resumeLatest(resumes);
+      resuming = pending;
+      show({ isInitializing: true });
+      return pending;
     },
     stop: async () => {
       if (!session?.conversation) {
@@ -231,9 +371,13 @@ export function createConversationController(): ConversationController {
       }
       return session.conversation.stop(session.runningMessageID);
     },
-    sendUserMessage: async (text, options = {}) => {
-      const { target, conversation } = await activeConversation();
-      return sendMessage(host, target, conversation, text, options.images ?? [], options.documents ?? []);
+    sendUserMessage: (text, options = {}) => deliver(text, options),
+    trySendUserMessage: (text, options = {}) => {
+      if (busy()) {
+        const refused: BusyOutcome = { status: "busy" };
+        return Promise.resolve(refused);
+      }
+      return deliver(text, options);
     },
     prepareDocument: async (file, name) => {
       const { target, conversation } = await activeConversation();
@@ -311,6 +455,9 @@ export function createConversationController(): ConversationController {
       running = 0;
       capabilities.forget();
       loading = session !== undefined && session.kind !== "started";
+      if (session) {
+        session.unsettledSend = undefined;
+      }
       show({ capabilities: undefined, isReplying: false, reply: "" });
       tools.attach(next);
       dictation.attach(next);
@@ -339,6 +486,25 @@ export function createConversationController(): ConversationController {
         }
         next.close();
       };
+    },
+    tokenSourceFailed: (error) => {
+      reportedSources.add(error);
+      operations += 1;
+      operationFailure = error.kind;
+      sourceFailure = error.kind;
+      controls.endSession();
+      dictation.cancel();
+      safely(() => callbacks.onError?.(error.kind, error));
+    },
+    tokenSourceSucceeded: () => {
+      if (sourceFailure === undefined) {
+        return;
+      }
+      if (operationFailure === sourceFailure) {
+        operationFailure = undefined;
+      }
+      sourceFailure = undefined;
+      show({});
     },
     controls,
     tools,

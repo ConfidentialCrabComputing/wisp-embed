@@ -22,8 +22,8 @@ describe("a Turn refused by a limit", () => {
 
   it("is a protocol error once the Turn has started, or after any other event", async () => {
     const { conversation } = scripted([() => sse([started("t1"), limit]), () => sse([{ kind: "future.event" }, limit])]);
-    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "protocolError" });
-    expect(await conversation.sendMessage("Again")).toEqual({ status: "failed", reason: "protocolError" });
+    expect(await conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "protocolError", endedBy: "service" });
+    expect(await conversation.sendMessage("Again")).toEqual({ status: "failed", reason: "protocolError", endedBy: "service" });
   });
 
   it("ends the chain when it answers a round's results", async () => {

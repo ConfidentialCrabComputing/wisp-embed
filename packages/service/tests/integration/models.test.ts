@@ -2,7 +2,7 @@ import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { publicModel } from "../../src/catalogue.js";
 import type { RunningService } from "../../src/service.js";
-import { call, createTestAssistant, createTestKey, createTestOrganization, testDocument } from "../helpers/api.js";
+import { call, createTestAssistant, createTestKey, createTestOrganization, publicDocument, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
 import { fixtureCatalogue, fixtureCataloguePolicy, fixtureProxyModels } from "../helpers/catalogueFixture.js";
 import type { ProxyModels } from "../helpers/catalogueFixture.js";
@@ -82,7 +82,7 @@ describe("the model catalogue at startup", () => {
     expect((await createTestAssistant(service.url, key, withoutModel)).document.model).toBe("fake-model");
     const { assistantID } = await createTestAssistant(service.url, key, testDocument({ model: "not-listed-yet" }));
     const opened = await createConversationFor(service.url, key, assistantID);
-    expect(await opened.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(await opened.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     opened.client.close();
     expect(pinnedModels()).toEqual([]);
     expect((await read(service, key, assistantID)).document.model).toBe("not-listed-yet");
@@ -157,6 +157,18 @@ describe("an Assistant's model", () => {
     expect((await read(again, key, assistantID)).modelWithdrawal).toBeNull();
   });
 
+  it("keeps the withdrawal notice when only public access changes", async () => {
+    const before = await startOn(fixture);
+    const { key } = (await createTestOrganization(before.url)).apiKey;
+    const { assistantID } = await createTestAssistant(before.url, key, publicDocument({ model: "fake-other" }));
+    await stop(before);
+    const after = await startOn(catalogueOf(["fake-model"], "fake-model"));
+    expect((await read(after, key, assistantID)).modelWithdrawal?.previousModelID).toBe("fake-other");
+    const suspended = await call<TestAssistant>(after.url, "PUT", `/v1/assistants/${assistantID}/public-access`, { key, body: { publicAccess: false } });
+    expect([suspended.status, suspended.body.document.publicAccess, suspended.body.modelWithdrawal?.previousModelID]).toEqual([200, false, "fake-other"]);
+    await stop(after);
+  });
+
   it("gives a moved Assistant a new version, so a save built on the version before the move is refused", async () => {
     const before = await startOn(fixture);
     const { key } = (await createTestOrganization(before.url)).apiKey;
@@ -229,20 +241,20 @@ describe("pinned providers", () => {
   it("fails when every evaluated provider fails, and never moves on after a client error", async () => {
     const opened = await conversation();
     fake.set({ failingProviders: ["fake-a", "fake-b"] });
-    expect(await opened.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(await opened.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     expect(pinnedModels()).toHaveLength(2);
     fake.set({ failingProviders: [], scenario: "badRequest" });
-    expect(await opened.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(await opened.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     expect(pinnedModels()).toHaveLength(3);
   });
 
   it("never moves on once a stream has started, after a metadata mismatch or after a redirect", async () => {
     const opened = await conversation();
     const expected: [Scenario, object][] = [
-      ["dropMidStream", { status: "failed", reason: "modelFailed" }],
-      ["noFinish", { status: "failed", reason: "modelFailed" }],
-      ["otherModel", { status: "failed", reason: "modelMismatch" }],
-      ["redirect", { status: "failed", reason: "modelUnavailable" }],
+      ["dropMidStream", { status: "failed", reason: "modelFailed", endedBy: "service" }],
+      ["noFinish", { status: "failed", reason: "modelFailed", endedBy: "service" }],
+      ["otherModel", { status: "failed", reason: "modelMismatch", endedBy: "service" }],
+      ["redirect", { status: "failed", reason: "modelUnavailable", endedBy: "service" }],
     ];
     for (const [index, [scenario, outcome]] of expected.entries()) {
       fake.set({ scenario });
@@ -253,6 +265,6 @@ describe("pinned providers", () => {
 
   it("fails a stream that the proxy says another provider served", async () => {
     fake.set({ scenario: "otherProvider" });
-    expect(await (await conversation()).sendMessage("Hi")).toEqual({ status: "failed", reason: "modelMismatch" });
+    expect(await (await conversation()).sendMessage("Hi")).toEqual({ status: "failed", reason: "modelMismatch", endedBy: "service" });
   });
 });

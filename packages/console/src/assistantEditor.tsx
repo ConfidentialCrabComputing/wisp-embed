@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { AccessField } from "./assistantAccess.js";
 import { ConfirmModal } from "./confirmModal.js";
 import { CopyID } from "./copyID.js";
 import { RefreshButton } from "./refresh.js";
@@ -8,7 +9,11 @@ import {
   emptyTool,
   maximumAssistantTokens,
   maximumAssistantTurns,
+  maximumAttachmentBytesPerDay,
+  maximumDictationSecondsPerDay,
+  maximumConcurrentDocumentReads,
   promptVariables,
+  withAccess,
 } from "./assistantForm.js";
 import type {
   Assistant,
@@ -35,6 +40,7 @@ export interface AssistantEditorProps {
   onSave: () => void;
   onDelete?: () => Promise<void>;
   knowledgeBase?: ReactNode;
+  publicAccess?: ReactNode;
 }
 
 function DeleteSection({
@@ -117,6 +123,7 @@ export function AssistantEditor({
   onSave,
   onDelete,
   knowledgeBase,
+  publicAccess,
 }: AssistantEditorProps) {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     onChange({ ...draft, [key]: value });
@@ -141,6 +148,30 @@ export function AssistantEditor({
   let variableText = "none";
   if (variables.length > 0) {
     variableText = variables.join(", ");
+  }
+  const withoutBackend = draft.access === "noBackend";
+  let budgetPlaceholder = "No limit";
+  let attachmentPlaceholder = "No limit";
+  let readsPlaceholder = "No limit";
+  let dictationPlaceholder = "No limit";
+  if (withoutBackend) {
+    budgetPlaceholder = "Required";
+    attachmentPlaceholder = "Needed for attachments";
+    readsPlaceholder = "Needed for documents";
+    dictationPlaceholder = "Needed for dictation";
+  }
+  const attachmentsOff = withoutBackend && draft.attachmentBytesPerDay.trim() === "";
+  let shownImages = draft.imagesPerMessage;
+  let shownDocuments = draft.documentsPerMessage;
+  const dictationOff =
+    withoutBackend && draft.dictationSecondsPerDay.trim() === "";
+  let shownDictation = draft.dictation;
+  if (dictationOff) {
+    shownDictation = false;
+  }
+  if (attachmentsOff) {
+    shownImages = "0";
+    shownDocuments = "0";
   }
   let saveLabel = "Save Assistant";
   if (saving) {
@@ -183,6 +214,14 @@ export function AssistantEditor({
             {errors.form}
           </p>
         )}
+        <AccessField
+          saved={assistant !== undefined}
+          access={draft.access}
+          error={errors.access}
+          onChange={(access) => onChange(withAccess(draft, access))}
+        >
+          {publicAccess}
+        </AccessField>
         <Field label="Name" error={errors.name}>
           <input
             value={draft.name}
@@ -293,7 +332,7 @@ export function AssistantEditor({
               type="number"
               min="1"
               max={maximumAssistantTokens}
-              placeholder="No limit"
+              placeholder={budgetPlaceholder}
               value={draft.tokensPerDay}
               onChange={(event) => set("tokensPerDay", event.target.value)}
             />
@@ -307,7 +346,7 @@ export function AssistantEditor({
               type="number"
               min="1"
               max={maximumAssistantTokens}
-              placeholder="No limit"
+              placeholder={budgetPlaceholder}
               value={draft.tokensPerMonth}
               onChange={(event) => set("tokensPerMonth", event.target.value)}
             />
@@ -317,7 +356,7 @@ export function AssistantEditor({
               type="number"
               min="1"
               max={maximumAssistantTurns}
-              placeholder="No limit"
+              placeholder={budgetPlaceholder}
               value={draft.concurrentTurns}
               onChange={(event) => set("concurrentTurns", event.target.value)}
             />
@@ -334,7 +373,8 @@ export function AssistantEditor({
             <input
               type="number"
               min="0"
-              value={draft.imagesPerMessage}
+              disabled={attachmentsOff}
+              value={shownImages}
               onChange={(event) => set("imagesPerMessage", event.target.value)}
             />
           </Field>
@@ -353,9 +393,55 @@ export function AssistantEditor({
             <input
               type="number"
               min="0"
-              value={draft.documentsPerMessage}
+              disabled={attachmentsOff}
+              value={shownDocuments}
               onChange={(event) =>
                 set("documentsPerMessage", event.target.value)
+              }
+            />
+          </Field>
+          <Field
+            label="Attachment bytes per day"
+            error={errors.attachmentBytesPerDay}
+          >
+            <input
+              type="number"
+              min="1"
+              max={maximumAttachmentBytesPerDay}
+              placeholder={attachmentPlaceholder}
+              value={draft.attachmentBytesPerDay}
+              onChange={(event) =>
+                set("attachmentBytesPerDay", event.target.value)
+              }
+            />
+          </Field>
+          <Field
+            label="Concurrent document reads"
+            error={errors.concurrentDocumentReads}
+          >
+            <input
+              type="number"
+              min="1"
+              max={maximumConcurrentDocumentReads}
+              placeholder={readsPlaceholder}
+              value={draft.concurrentDocumentReads}
+              onChange={(event) =>
+                set("concurrentDocumentReads", event.target.value)
+              }
+            />
+          </Field>
+          <Field
+            label="Dictation seconds per day"
+            error={errors.dictationSecondsPerDay}
+          >
+            <input
+              type="number"
+              min="1"
+              max={maximumDictationSecondsPerDay}
+              placeholder={dictationPlaceholder}
+              value={draft.dictationSecondsPerDay}
+              onChange={(event) =>
+                set("dictationSecondsPerDay", event.target.value)
               }
             />
           </Field>
@@ -380,7 +466,8 @@ export function AssistantEditor({
         <Field label="Enable dictation" error={errors.dictation}>
           <input
             type="checkbox"
-            checked={draft.dictation}
+            disabled={dictationOff}
+            checked={shownDictation}
             onChange={(event) =>
               onChange({
                 ...draft,
@@ -392,7 +479,7 @@ export function AssistantEditor({
             }
           />
         </Field>
-        {draft.dictation && (
+        {shownDictation && (
           <RealtimeDictationField
             checked={draft.realtimeDictation}
             error={errors.realtimeDictation}

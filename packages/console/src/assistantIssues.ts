@@ -15,10 +15,15 @@ const draftFields: Record<string, string> = {
   "limits.imagesPerMessage": "imagesPerMessage",
   "limits.documentBytes": "documentBytes",
   "limits.documentsPerMessage": "documentsPerMessage",
+  "limits.attachmentBytesPerDay": "attachmentBytesPerDay",
+  "limits.concurrentDocumentReads": "concurrentDocumentReads",
+  "limits.dictationSecondsPerDay": "dictationSecondsPerDay",
   retentionMinutes: "retentionMinutes",
   dictation: "dictation",
   realtimeDictation: "realtimeDictation",
   cancelOnDisconnect: "cancelOnDisconnect",
+  access: "access",
+  publicAccess: "access",
 };
 
 export function fieldOf(path: string): string {

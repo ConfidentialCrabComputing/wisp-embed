@@ -158,7 +158,7 @@ describe("stored Conversations through the SDK", () => {
       expect((await client.listConversations()).conversations).toEqual([]);
       const foreign = client.openConversation(conversationID);
       expect(await failure(foreign.read())).toMatchObject({ reason: "refused", httpStatus: 404 });
-      expect(await foreign.sendMessage("Theirs")).toEqual({ status: "failed", reason: "refused", httpStatus: 404, code: "conversationNotFound" });
+      expect(await foreign.sendMessage("Theirs")).toEqual({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 404, code: "conversationNotFound" });
       expect(await failure(client.deleteConversation(conversationID))).toMatchObject({ reason: "refused", httpStatus: 404 });
     }
     expect((await stack.conversation.read()).entries).toHaveLength(2);

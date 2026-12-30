@@ -14,7 +14,12 @@ export const exceedsAssistantBudget = "exceedsAssistantBudget";
 
 export type AdmissionRefusal = LimitHit | typeof exceedsAssistantBudget;
 
-export type TurnLimits = Pick<AssistantLimits, "tokensPerEndUserPerDay" | "concurrentTurnsPerEndUser" | "tokensPerDay" | "tokensPerMonth" | "concurrentTurns">;
+interface Admission {
+  liveTurns: () => LiveTurns;
+  proposedTokens: number;
+}
+
+export type TurnLimits = Pick<AssistantLimits, "tokensPerEndUserPerDay" | "concurrentTurnsPerEndUser" | "tokensPerDay" | "tokensPerMonth" | "concurrentTurns" | "attachmentBytesPerDay">;
 
 /*
  * Says when the holds on the Assistant free at least the tokens asked: the
@@ -120,8 +125,17 @@ export async function lockAdmissions(db: Queryable, organizationID: string): Pro
  * for the lock blocks no other End User. Holds left by Turns that never
  * settled are dropped once expired.
  */
-export async function reachedLimit(db: Queryable, scope: UsageScope, limits: TurnLimits, admission: { liveTurns: () => LiveTurns; proposedTokens: number }): Promise<AdmissionRefusal | undefined> {
+export async function reachedLimit(db: Queryable, scope: UsageScope, limits: TurnLimits, admission: Admission): Promise<AdmissionRefusal | undefined> {
   await lockAdmissions(db, scope.organizationID);
   await dropExpiredHolds(db, scope.organizationID);
+  return limitNow(db, scope, limits, admission);
+}
+
+/*
+ * Reads the limits without the admission lock, so a Turn that would be
+ * refused anyway is refused before it writes anything large. Expired holds
+ * are not counted. Only the locked check admits a Turn.
+ */
+export async function limitNow(db: Queryable, scope: UsageScope, limits: TurnLimits, admission: Admission): Promise<AdmissionRefusal | undefined> {
   return limitHit({ ...(await usageWindows(db, scope, capsAssistantTokens(limits))), liveTurns: admission.liveTurns() }, limits, admission.proposedTokens);
 }

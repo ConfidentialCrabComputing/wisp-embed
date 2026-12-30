@@ -1,5 +1,8 @@
 import { randomBytes } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { transcribe } from "../src/transcription.js";
 import type { CatalogueModel } from "../src/catalogue.js";
 import { streamModel } from "../src/modelStream.js";
 import type { ProxySettings } from "../src/modelStream.js";
@@ -83,5 +86,41 @@ describe("the attestation gate before each proxy POST", () => {
     let asked = 0;
     expect(await drain(proxy(refuseWhen(() => (asked += 1) > 1)))).toMatchObject({ reason: "modelUnavailable", outcome: "proxyUnattested" });
     expect(chatModels()).toEqual([`fake-a:fixed:${model().modelID}`]);
+  });
+
+  it("tells a clip that was not sent, or that wisp-proxy refused, from one the provider may have billed", async () => {
+    const settings = { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 5_000 };
+    const clip = { mediaType: "audio/webm" as const, bytes: new Uint8Array(8) };
+    const signal = AbortSignal.timeout(10_000);
+    expect(await transcribe(proxy(refuseWhen(() => true)), settings, clip, signal, undefined)).toEqual({ kind: "unbilled" });
+    expect(await transcribe(proxy(() => undefined), settings, clip, AbortSignal.abort(), undefined)).toEqual({ kind: "unbilled" });
+    expect(fake.transcriptions).toHaveLength(0);
+    fake.set({ transcriber: () => ({ status: 403, body: { error: "quota_exceeded" } }) });
+    expect(await transcribe(proxy(() => undefined), settings, clip, signal, undefined)).toEqual({ kind: "unbilled" });
+    fake.set({ transcriber: () => ({ status: 504, body: { error: "upstream_timeout" } }) });
+    expect(await transcribe(proxy(() => undefined), settings, clip, signal, undefined)).toEqual({ kind: "unavailable" });
+    fake.set({ transcriber: () => ({ status: 200, body: { unreadable: true } }) });
+    expect(await transcribe(proxy(() => undefined), settings, clip, signal, undefined)).toEqual({ kind: "unavailable" });
+  });
+
+  it("keeps a refusal unbilled when its body never ends, and an error the provider may have billed unavailable", async () => {
+    let status = 403;
+    const stalling = createServer((_request, response) => {
+      response.writeHead(status, { "content-type": "application/json" });
+      response.write("{");
+    });
+    await new Promise<void>((resolve) => stalling.listen(0, "127.0.0.1", resolve));
+    const { port } = stalling.address() as AddressInfo;
+    const settings = { modelID: "whisper-large-v3", provider: "redpill", upstreamModel: "openai/whisper-large-v3", timeoutMs: 2_000 };
+    const clip = { mediaType: "audio/webm" as const, bytes: new Uint8Array(8) };
+    const stalled = { ...proxy(() => undefined), proxyURL: `http://127.0.0.1:${port}` };
+    try {
+      expect(await transcribe(stalled, settings, clip, AbortSignal.timeout(10_000), undefined)).toEqual({ kind: "unbilled" });
+      status = 502;
+      expect(await transcribe(stalled, settings, clip, AbortSignal.timeout(10_000), undefined)).toEqual({ kind: "unavailable" });
+    } finally {
+      stalling.closeAllConnections();
+      stalling.close();
+    }
   });
 });

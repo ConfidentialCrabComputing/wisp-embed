@@ -115,7 +115,7 @@ describe("a Conversation", () => {
     const notes = await conversation.prepareDocument(new Blob(["notes"]), "notes.txt");
     await conversation.delete();
     await expect(conversation.prepareDocument(new Blob(["notes"]), "more.txt")).rejects.toEqual(new RequestFailed("aborted"));
-    expect(await conversation.sendMessage("Read", { documents: [notes] })).toEqual({ status: "failed", reason: "aborted" });
+    expect(await conversation.sendMessage("Read", { documents: [notes] })).toEqual({ status: "failed", reason: "aborted", endedBy: "client" });
     expect(fetcher.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(1);
     const chosen = "0f8fad5b-d9cb-469f-a165-70867728950e";
     client.startConversation({ conversationID: chosen });
@@ -187,7 +187,7 @@ describe("a Conversation", () => {
     await turnSeen.opened;
     const deleting = conversation.delete();
     const callsBefore = fetcher.mock.calls.length;
-    expect(await conversation.sendMessage("Later")).toEqual({ status: "failed", reason: "aborted" });
+    expect(await conversation.sendMessage("Later")).toEqual({ status: "failed", reason: "aborted", endedBy: "client" });
     await expect(conversation.addContextualUpdate("Later")).rejects.toEqual(new RequestFailed("aborted"));
     await expect(conversation.prepareDocument(new Blob(["notes"]), "notes.txt")).rejects.toEqual(new RequestFailed("aborted"));
     expect(fetcher.mock.calls.length).toBe(callsBefore);
@@ -281,14 +281,14 @@ describe("a Conversation", () => {
     const { conversation } = conversationAnswering(() =>
       sse([started, event(2, { kind: "tool.progress", name: "x" }), event(3, { kind: "turn.failed", failure: { reason: "modelFailed" } })]),
     );
-    expect(await conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "modelFailed" });
+    expect(await conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service" });
   });
 
   it("reports a failed Turn whose reason a newer service added as a model failure", async () => {
     const { conversation } = conversationAnswering(() => sse([started, event(2, { kind: "turn.failed", failure: { reason: "brandNew", detail: "brandNew" } })]));
-    expect(await conversation.sendMessage("Hello")).toStrictEqual({ status: "failed", reason: "modelFailed" });
+    expect(await conversation.sendMessage("Hello")).toStrictEqual({ status: "failed", reason: "modelFailed", endedBy: "service" });
     const other = conversationAnswering(() => sse([started, event(2, { kind: "turn.failed", failure: { reason: "modelUnavailable", detail: "stalled" } })]));
-    expect(await other.conversation.sendMessage("Hello")).toStrictEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(await other.conversation.sendMessage("Hello")).toStrictEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
   });
 
   it("treats broken numbering, a mismatched id, bad JSON or a malformed known event as a protocol error", async () => {
@@ -303,13 +303,13 @@ describe("a Conversation", () => {
     ];
     for (const frames of streams) {
       const { conversation } = conversationAnswering(() => sse(frames));
-      expect(await conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "protocolError" });
+      expect(await conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "protocolError", endedBy: "service" });
     }
   });
 
   it("reports a broken stream when it ends early or breaks, and a lost response when it never starts", async () => {
     const ended = conversationAnswering(() => sse([]));
-    expect(await ended.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "streamBroken" });
+    expect(await ended.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "streamBroken", endedBy: "transport" });
     const broken = conversationAnswering(
       () =>
         new Response(
@@ -320,9 +320,9 @@ describe("a Conversation", () => {
           }),
         ),
     );
-    expect(await broken.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "streamBroken" });
+    expect(await broken.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "streamBroken", endedBy: "transport" });
     const offline = conversationAnswering(() => Promise.reject(new TypeError("offline")));
-    expect(await offline.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "responseLost" });
+    expect(await offline.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "responseLost", endedBy: "transport" });
     const refusedThenBroken = conversationAnswering(
       () =>
         new Response(
@@ -337,12 +337,12 @@ describe("a Conversation", () => {
           { status: 500, headers: { "content-type": "text/event-stream" } },
         ),
     );
-    expect(await refusedThenBroken.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "streamBroken" });
+    expect(await refusedThenBroken.conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "streamBroken", endedBy: "transport" });
   });
 
   it("reports a refused request with its status and code", async () => {
     const { conversation } = conversationAnswering(() => new Response(JSON.stringify({ error: "assistantNotFound" }), { status: 404 }));
-    expect(await conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "refused", httpStatus: 404, code: "assistantNotFound" });
+    expect(await conversation.sendMessage("Hello")).toEqual({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 404, code: "assistantNotFound" });
   });
 
   it("lets an error thrown by onEvent reach the caller", async () => {

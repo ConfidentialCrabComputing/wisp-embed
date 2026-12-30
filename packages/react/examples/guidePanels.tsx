@@ -1,13 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { ConversationPage } from "@usewisp/embed-protocol/conversation";
 import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
 import { maxMessageBytes } from "@usewisp/embed-protocol/turn";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
-import { createAssistantClient } from "@usewisp/embed-sdk/client";
+import { createAssistantClient, SessionTokenSourceError } from "@usewisp/embed-sdk/client";
+import type { AssistantClient } from "@usewisp/embed-sdk/client";
 import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
 import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
 import { InvalidMessage } from "@usewisp/embed-sdk/messageImages";
+import { RequestFailed } from "@usewisp/embed-sdk/transport";
+import { classifyTurnOutcome } from "@usewisp/embed-sdk/turnStream";
+import type { TurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
 import type { Message, MessageImage } from "@usewisp/embed-react/conversationStore";
 import { useConversation } from "@usewisp/embed-react/useConversation";
@@ -19,9 +23,9 @@ import { useDictation } from "@usewisp/embed-react/useDictation";
  * The frontend snippets of the guides in docs/organizations, type-checked
  * with this package.
  */
-const serviceURL = "https://api.embed.usewisp.io";
+export const serviceURL = "https://api.embed.usewisp.io";
 
-async function getSessionToken(): Promise<SessionToken> {
+export async function getSessionToken(): Promise<SessionToken> {
   const response = await fetch("/api/wisp/session-token", { method: "POST", credentials: "same-origin" });
   if (!response.ok) {
     throw new Error(`Session Token request failed with HTTP ${response.status}`);
@@ -139,18 +143,66 @@ export function History() {
   );
 }
 
+export function useLatestConversation(): (text: string) => Promise<TurnOutcome> {
+  const { resumeLatestConversation, getID, startSession, sendUserMessage } = useConversation();
+  useEffect(() => {
+    resumeLatestConversation().catch(() => undefined);
+  }, [resumeLatestConversation]);
+  return async (text) => {
+    const outcome = await resumeLatestConversation().catch((error: unknown) => {
+      if (error instanceof RequestFailed && error.reason === "aborted") {
+        throw error;
+      }
+      return "failed";
+    });
+    if (outcome !== "resumed" && !getID()) {
+      startSession();
+    }
+    return sendUserMessage(text);
+  };
+}
+
+export function useSendKeepingDraft(setDraft: (update: (current: string) => string) => void): (text: string) => Promise<void> {
+  const { sendUserMessage } = useConversationControls();
+  const putBack = (text: string) => setDraft((current) => current || text);
+  return async (text) => {
+    setDraft(() => "");
+    let outcome: TurnOutcome;
+    try {
+      outcome = await sendUserMessage(text);
+    } catch (error) {
+      putBack(text);
+      throw error;
+    }
+    if (outcome.status === "completed") {
+      return;
+    }
+    if (outcome.status === "limit") {
+      putBack(text);
+      return;
+    }
+    const { intended, sendAgainHelps } = classifyTurnOutcome(outcome);
+    if (!intended && sendAgainHelps) {
+      putBack(text);
+    }
+  };
+}
+
 export function MessageRow({ message }: { message: Message }) {
   if (message.role !== "tools") {
     return <p>{message.text}</p>;
   }
   return (
-    <ul>
-      {message.calls.map((call) => (
-        <li key={call.callID}>
-          {call.name}: {call.outcome?.status ?? "running"}
-        </li>
-      ))}
-    </ul>
+    <div>
+      {message.text !== "" && <p>{message.text}</p>}
+      <ul>
+        {message.calls.map((call) => (
+          <li key={call.callID}>
+            {call.name}: {call.outcome?.status ?? "running"}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -233,6 +285,69 @@ export function useSideReading() {
       await side.delete().catch(() => undefined);
     }
   };
+}
+
+type Auth = { ready: false } | { ready: true; endUserID: string; fetchToken: () => Promise<SessionToken> };
+
+export function SignedInPanel({ auth, assistantID }: { auth: Auth; assistantID: string }) {
+  if (!auth.ready) {
+    return <p>Loading the assistant…</p>;
+  }
+  return (
+    <ConversationProvider key={auth.endUserID} serviceURL={serviceURL} assistantID={assistantID} getSessionToken={auth.fetchToken}>
+      <Chat />
+    </ConversationProvider>
+  );
+}
+
+export function HeaderAssistant(props: { endUserID: string; assistantID: string }) {
+  return <AssistantLauncher key={props.endUserID} assistantID={props.assistantID} />;
+}
+
+function AssistantLauncher(props: { assistantID: string }) {
+  const panelID = useId();
+  const [opened, setOpened] = useState(false);
+  const [shown, setShown] = useState(false);
+  const toggle = () => {
+    setOpened(true);
+    setShown((current) => !current);
+  };
+  return (
+    <>
+      <button type="button" aria-expanded={shown} aria-controls={panelID} onClick={toggle}>
+        Ask the assistant
+      </button>
+      {opened && (
+        <div id={panelID} hidden={!shown}>
+          <ConversationProvider serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={getSessionToken}>
+            <Chat />
+          </ConversationProvider>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function WalletPanel({ assistantID, wallet }: { assistantID: string; wallet: { chainID: number; address: string } | undefined }) {
+  const [lostScope, setLostScope] = useState<string>();
+  if (!wallet) {
+    return <p>Connect a wallet to see its Conversations.</p>;
+  }
+  const scope = `eip155:${wallet.chainID}:${wallet.address.toLowerCase()}`;
+  return (
+    <ConversationProvider serviceURL={serviceURL} assistantID={assistantID} browserKeyScope={scope} onBrowserKeyStorageUnavailable={() => setLostScope(scope)}>
+      {lostScope === scope && <p>This browser does not keep your Conversations now. They may not come back after a reload.</p>}
+      <Chat />
+    </ConversationProvider>
+  );
+}
+
+export function createPublicClient(assistantID: string, onStorageUnavailable: () => void): AssistantClient {
+  return createAssistantClient({ serviceURL, assistantID, onBrowserKeyStorageUnavailable: onStorageUnavailable });
+}
+
+export function createBrowserBoundClient(assistantID: string): AssistantClient {
+  return createAssistantClient({ serviceURL, assistantID, getSessionToken, browserKey: true });
 }
 
 const encoder = new TextEncoder();
@@ -406,5 +521,34 @@ export function DictationComposer(props: { language: string; send: (text: string
         Send
       </button>
     </form>
+  );
+}
+
+export function sessionTokenSourceFor(endUserID: string): () => Promise<SessionToken> {
+  return async () => {
+    const response = await fetch("/api/wisp/session-token", { method: "POST", credentials: "same-origin", headers: { "x-expected-end-user-id": encodeURIComponent(endUserID) } });
+    if (response.status === 401) {
+      throw new SessionTokenSourceError("signedOut");
+    }
+    if (response.status === 409) {
+      throw new SessionTokenSourceError("endUserChanged");
+    }
+    if (!response.ok) {
+      throw new Error(`Session Token request failed with HTTP ${response.status}`);
+    }
+    return sessionTokenSchema.parse(await response.json());
+  };
+}
+
+export function FollowedPanel(props: { endUserID: string; assistantID: string; onSignInChanged: () => void }) {
+  const followSignIn = (_message: string, context?: unknown) => {
+    if (context instanceof SessionTokenSourceError) {
+      props.onSignInChanged();
+    }
+  };
+  return (
+    <ConversationProvider endUserKey={props.endUserID} serviceURL={serviceURL} assistantID={props.assistantID} getSessionToken={sessionTokenSourceFor(props.endUserID)} onError={followSignIn}>
+      <Chat />
+    </ConversationProvider>
   );
 }

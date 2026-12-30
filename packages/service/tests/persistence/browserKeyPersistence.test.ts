@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 import type { Browser, BrowserContext, Page } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { RunningService } from "../../src/service.js";
-import { createTestAssistant, createTestOrganization, publicDocument } from "../helpers/api.js";
+import { createTestAssistant, createTestOrganization, newClerkOrganizationID, publicDocument } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
 import type { FakeProxy } from "../helpers/fakeProxy.js";
 import { serviceConfig, startTestService } from "../helpers/stack.js";
@@ -28,7 +28,7 @@ beforeAll(async () => {
   fake = await startFakeProxy();
   fake.set({ deltas: ["Hello from the site"] });
   service = await startTestService(serviceConfig(fake));
-  const organization = await createTestOrganization(service.url);
+  const organization = await createTestOrganization(service.url, "Example", newClerkOrganizationID());
   ({ assistantID } = await createTestAssistant(service.url, organization.apiKey.key, publicDocument({ allowedOrigins: [site.origin, otherSite.origin] })));
   browser = await chromium.launch();
 });

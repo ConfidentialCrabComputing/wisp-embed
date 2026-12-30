@@ -10,6 +10,7 @@ const conversation = client.startConversation({ contextualUpdates: ["On the invo
 await conversation.addContextualUpdate("Selected invoice INV-42");   // no model call; queued until the Conversation is stored
 await conversation.sendMessage("Hi", { onEvent, contextualUpdates }); // { status: "completed", text }, { status: "failed", reason, endedBy, detail? } or { status: "limit", scope, retryAt }
 await conversation.sendMessage("This invoice", { images: [file] });  // JPEG, PNG or WEBP Blobs
+await conversation.trySendMessage("Hi");                             // { status: "busy" } while a message of this client runs here, else as sendMessage
 await conversation.readImage(sequence, position);                   // a Blob of the image's type
 const document = await conversation.prepareDocument(file, file.name); // uploads before the message; { conversationID, file, documentID, description, sent }
 await conversation.sendMessage("Summarize this", { documents: [document] }); // document.sent becomes true

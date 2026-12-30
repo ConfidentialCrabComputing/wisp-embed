@@ -103,7 +103,14 @@ async function storedHistory(host: SendHost, current: () => boolean, target: Ses
  * that history does not hold yet.
  */
 async function reconcile(host: SendHost, current: () => boolean, target: Session, conversation: Conversation, send: number, live: LiveSend): Promise<void> {
-  const record = await storedHistory(host, current, target, conversation, send, live);
+  let record: ConversationRecord | undefined;
+  try {
+    record = await storedHistory(host, current, target, conversation, send, live);
+  } finally {
+    if (target.unsettledSend === send) {
+      target.unsettledSend = undefined;
+    }
+  }
   if (!record || !current() || !host.newest(send)) {
     return;
   }
@@ -122,7 +129,7 @@ async function reconcile(host: SendHost, current: () => boolean, target: Session
  * before it goes out leaves the others as they were. Nothing of a send
  * changes what is shown once its session ended or its client was replaced.
  */
-export async function sendMessage(host: SendHost, target: Session, conversation: Conversation, text: string, images: Blob[], documents: PreparedDocument[]): Promise<TurnOutcome> {
+export async function sendMessage(host: SendHost, target: Session, conversation: Conversation, text: string, images: Blob[], documents: PreparedDocument[], settled: () => void): Promise<TurnOutcome> {
   const attachment = host.attachment();
   const current = () => host.current(target, attachment);
   const sameSession = () => host.current(target, host.attachment());
@@ -170,11 +177,16 @@ export async function sendMessage(host: SendHost, target: Session, conversation:
     try {
       outcome = await conversation.sendMessage(text, { images, documents, onEvent, signal: target.abort.signal });
     } catch (error) {
+      settled();
       if (sameSession()) {
         host.show({ messages: host.snapshot().messages.filter((message) => message.key !== user.key) });
       }
       throw error;
     }
+    if (outcome.status === "failed" && current() && host.newest(send)) {
+      target.unsettledSend = send;
+    }
+    settled();
     if (send === 0 && sameSession()) {
       host.show({ messages: host.snapshot().messages.filter((message) => message.key !== user.key) });
     }
@@ -191,6 +203,7 @@ export async function sendMessage(host: SendHost, target: Session, conversation:
     }
     return outcome;
   } finally {
+    settled();
     target.pending.delete(user.key);
     if (current()) {
       host.running(-1);

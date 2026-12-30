@@ -46,6 +46,7 @@ export async function askOnce(assistantID: string, question: string, lookUpOrder
 | `client.startConversation({ contextualUpdates? })` | A new Conversation. It sends nothing | `startSession()`, or `startSideConversation()` for a [side Conversation](react.md#side-conversations) on the provider's client |
 | `client.openConversation(id)` | A stored Conversation | `startSession({ conversationID })` |
 | `conversation.sendMessage(text, { images?, documents?, onEvent?, signal? })` | Sends a message and resolves with the outcome. `onEvent` gets `text.delta` events while the answer streams, then the end of the Turn with its [timings](#timings-of-a-turn) | `sendUserMessage` |
+| `conversation.trySendMessage(text, options?)` | Sends like `sendMessage`, or resolves `{ status: "busy" }` at once and sends nothing while a message of this client for this Conversation is on its way or `read()` closes a stale round, from the moment the close starts. See [Refuse a send while a reply runs](client-tools.md#refuse-a-send-while-a-reply-runs) | `trySendUserMessage` |
 | `conversation.prepareDocument(file, name, signal?)` | Checks one document, uploads it before the message and resolves with a prepared document. See [Documents](documents.md) | `prepareDocument` |
 | `conversation.removeDocument(document, signal?)` | Deletes a prepared document that no message took | `removeDocument` |
 | `conversation.addContextualUpdate(text)` | [Page context](page-context.md) | `sendContextualUpdate` |
@@ -167,7 +168,7 @@ The React package keeps the list of messages, the streaming reply and the status
 
 - Build your message list from `onEvent` while a Turn runs, and from `conversation.read()` when you reopen a Conversation.
 - Create a new client when the signed-in user changes, and close the old one.
-- Send one message at a time per Conversation. A second one waits for the first answer.
+- Send one message at a time per Conversation. A second one waits for the first answer, and stops its Client Tool round. `trySendMessage` refuses it instead.
 
 The outcomes, the failure reasons and the statuses are the same as in [Statuses and errors](statuses-and-errors.md). The connection status of the client is `ok`, `limit`, `unavailable` or `attestationFailed`.
 

@@ -377,3 +377,35 @@ describe("an Assistant without a backend in the Console", () => {
     expect(refusalMessage({ status: 409, error: "accessModeImmutable" })).toContain("cannot change");
   });
 });
+
+describe("an Assistant with a backend and a Browser Key in the Console", () => {
+  it("is chosen at creation with its trust boundary, keeps Prompt Variables, and shows its mode read-only once saved", async () => {
+    const stored: ReturnType<typeof assistant>[] = [];
+    const client = service(stored);
+    renderWith(client);
+    await screen.findByText("No Assistants yet.");
+    await waitFor(() => expect(client.requests.some((request) => request.path === "/v1/models")).toBe(true));
+    const button = screen.getByRole("button", { name: "New Assistant" }) as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    expect(screen.queryByLabelText("With a Browser Key")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: startingWith("Your backend, and one history per browser") }));
+    const notes = screen.getByLabelText("With a Browser Key");
+    expect(notes.textContent).toContain("browserKeyRequired");
+    expect(notes.textContent).toContain("proves a browser, not a person");
+    expect(field("Images per message").disabled).toBe(false);
+    change("Name", "Billing helper");
+    change("Model", "fake-model");
+    change("Prompt template", "You help on the {{plan}} plan.");
+    fireEvent.click(screen.getByRole("button", { name: "Save Assistant" }));
+    await screen.findByText("Saved Billing helper. The next Turn uses this configuration.");
+    const [created] = writes(client, "POST").map((request) => request.body);
+    expect(created).toMatchObject({ access: "browserKey", prompt: { variables: ["plan"] } });
+    expect(created).not.toHaveProperty("publicAccess");
+    expect(screen.queryByRole("radiogroup", { name: "Access" })).toBeNull();
+    expect(screen.getByText("Your backend, and one history per browser")).toBeTruthy();
+    expect(screen.getByText("Set when the Assistant was created. It cannot change.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Turn on public access" })).toBeNull();
+  });
+});
+

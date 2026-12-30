@@ -8,6 +8,7 @@ export type Outcome =
   | "accessModeImmutable"
   | "noBackendAssistant"
   | "sessionTokenRequired"
+  | "browserKeyRequired"
   | "publicAccessOff"
   | "sessionTokensBusy"
   | "copilotUnavailable"

@@ -19,7 +19,8 @@ beforeAll(async () => {
   connections = createLedgerConnections(databaseURL, 2);
   const organizationID = randomUUID();
   await database.query("INSERT INTO organizations (organization_id, name, monthly_token_limit) VALUES ($1, 'Realtime ledger', 1000)", [organizationID]);
-  scope = { organizationID, assistantID: randomUUID(), endUserHash: randomBytes(32), endUserKey: randomBytes(32), usageGroupHash: null };
+  const endUserHash = randomBytes(32);
+  scope = { organizationID, assistantID: randomUUID(), endUserHash, endUserKey: randomBytes(32), browserKeyDigest: null, holderHash: endUserHash, usageGroupHash: null };
 });
 
 afterAll(async () => {

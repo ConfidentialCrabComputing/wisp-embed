@@ -13,7 +13,8 @@ import { createStartLimits } from "../src/realtimeStartLimits.js";
 import { createFakeRealtime } from "./helpers/fakeRealtime.js";
 import type { FakeRealtime } from "./helpers/fakeRealtime.js";
 
-const scope = { organizationID: "o", assistantID: "a", endUserHash: randomBytes(32), endUserKey: randomBytes(32), usageGroupHash: null };
+const endUserHash = randomBytes(32);
+const scope = { organizationID: "o", assistantID: "a", endUserHash, endUserKey: randomBytes(32), browserKeyDigest: null, holderHash: endUserHash, usageGroupHash: null };
 const model = { modelID: "voxtral-mini-4b-realtime", provider: "tinfoil", upstreamModel: "voxtral-mini-4b-realtime" };
 
 let server: Server | undefined;

@@ -49,7 +49,7 @@ const inScope = "organization_id = $1 AND ($2::uuid[] IS NULL OR assistant_id = 
 function sealAssistant(keyring: Keyring, organizationID: string, assistantID: string, payload: AssistantPayload): Buffer {
   const { realtimeDictation, cancelOnDisconnect, access, ...rest } = payload.document;
   const document: Partial<AssistantDocument> = rest;
-  if (access === "noBackend") {
+  if (access !== "endUser") {
     document.access = access;
   }
   if (realtimeDictation) {

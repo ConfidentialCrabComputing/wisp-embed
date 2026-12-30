@@ -25,6 +25,7 @@ let service: Awaited<ReturnType<typeof startTestService>>;
 let unconfigured: Awaited<ReturnType<typeof startTestService>>;
 let missing: Awaited<ReturnType<typeof startTestService>>;
 let withoutBackend: Awaited<ReturnType<typeof startTestService>>;
+let keyBound: Awaited<ReturnType<typeof startTestService>>;
 const logged: ServiceLogRecord[] = [];
 
 beforeAll(async () => {
@@ -40,6 +41,8 @@ beforeAll(async () => {
   missing = await startTestService(serviceConfig(wisp.fake, { memberAuth, copilot: { ...settings, assistantID: randomUUID() } }));
   const publicAssistant = await createTestAssistant(wisp.service.url, wisp.key, publicDocument({ name: "Public" }));
   withoutBackend = await startTestService(serviceConfig(wisp.fake, { memberAuth, copilot: { ...settings, assistantID: publicAssistant.assistantID } }));
+  const keyBoundAssistant = await createTestAssistant(wisp.service.url, wisp.key, testDocument({ name: "Key bound", access: "browserKey" }));
+  keyBound = await startTestService(serviceConfig(wisp.fake, { memberAuth, copilot: { ...settings, assistantID: keyBoundAssistant.assistantID } }));
   member = await createTestOrganization(service.url, "Member", memberClerk);
   await linkTestConsole(service.url, member, memberClerk, ["user_member", "user_other"]);
   second = await createTestOrganization(service.url, "Second", secondClerk);
@@ -51,6 +54,7 @@ afterAll(async () => {
   await unconfigured.close();
   await missing.close();
   await withoutBackend.close();
+  await keyBound.close();
   await wisp.close();
   await issuer.close();
 });
@@ -134,8 +138,8 @@ describe("the Copilot Session Token route", () => {
     }
   });
 
-  it("answers copilotUnavailable when no Copilot is configured, the configured one is gone or it has no backend", async () => {
-    for (const target of [unconfigured, missing, withoutBackend]) {
+  it("answers copilotUnavailable when no Copilot is configured, the configured one is gone, it has no backend or it binds history to a Browser Key", async () => {
+    for (const target of [unconfigured, missing, withoutBackend, keyBound]) {
       const answer = await mint(target.url);
       expect([answer.status, answer.body]).toEqual([404, { error: "copilotUnavailable" }]);
     }

@@ -11,6 +11,7 @@ export interface ConversationProviderProps extends ConversationCallbacks {
   serviceURL: string;
   assistantID: string;
   getSessionToken?: GetSessionToken;
+  browserKey?: true;
   browserKeyScope?: string;
   browserKeyStore?: ClientOptions["browserKeyStore"];
   onBrowserKeyStorageUnavailable?: () => void;
@@ -43,7 +44,7 @@ function storeName(store: BrowserKeyStore): number {
 }
 
 function usedStore(props: ConversationProviderProps): BrowserKeyStore | undefined {
-  if (props.getSessionToken) {
+  if (props.getSessionToken && !props.browserKey) {
     return undefined;
   }
   return props.browserKeyStore ?? defaultKeyStore();
@@ -62,7 +63,11 @@ function endUserOf(props: ConversationProviderProps): string {
   if (!store) {
     return "sessionToken";
   }
-  return JSON.stringify([originOf(props.serviceURL), props.assistantID.toLowerCase(), props.browserKeyScope ?? null, storeName(store)]);
+  let mode = "browserKey";
+  if (props.getSessionToken) {
+    mode = "sessionTokenAndBrowserKey";
+  }
+  return JSON.stringify([mode, originOf(props.serviceURL), props.assistantID.toLowerCase(), props.browserKeyScope ?? null, storeName(store)]);
 }
 
 /*
@@ -82,7 +87,7 @@ function EndUserProvider(props: ConversationProviderProps) {
   storageAlert.current = props.onBrowserKeyStorageUnavailable;
   const { onMessage, onStatusChange, onError } = props;
   controller.setCallbacks({ onMessage, onStatusChange, onError });
-  const { serviceURL, assistantID, fetch, verification, browserKeyScope } = props;
+  const { serviceURL, assistantID, fetch, verification, browserKeyScope, browserKey } = props;
   const browserKeyStore = usedStore(props);
   useEffect(() => {
     let live = true;
@@ -92,6 +97,7 @@ function EndUserProvider(props: ConversationProviderProps) {
       fetch,
       verification,
       browserKeyScope,
+      browserKey,
       browserKeyStore,
       getSessionToken: tokenSource(tokens),
       onBrowserKeyStorageUnavailable: () => {
@@ -104,16 +110,17 @@ function EndUserProvider(props: ConversationProviderProps) {
       live = false;
       detach();
     };
-  }, [controller, serviceURL, assistantID, fetch, verification, browserKeyScope, browserKeyStore]);
+  }, [controller, serviceURL, assistantID, fetch, verification, browserKeyScope, browserKey, browserKeyStore]);
   return <ConversationContext.Provider value={controller}>{props.children}</ConversationContext.Provider>;
 }
 
 /*
  * The provider of one End User at a time. Without getSessionToken the client
  * uses the Browser Key of browserKeyScope in browserKeyStore, for the service
- * and the Assistant. Another scope, store, service or Assistant without
- * getSessionToken, or adding or removing getSessionToken, is another End
- * User: the provider and its children mount again, with a new controller
+ * and the Assistant; with getSessionToken and browserKey, the Browser Key of
+ * browserKeyStore proves itself beside the backend's token. Another scope,
+ * store, service or Assistant with a Browser Key, or adding or removing
+ * getSessionToken or browserKey, is another End User: the provider and its children mount again, with a new controller
  * whose view starts empty, and the previous one's client, open Conversation,
  * dictation and Client Tools end with it.
  */

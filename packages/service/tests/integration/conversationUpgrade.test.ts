@@ -111,3 +111,16 @@ describe("upgrading a populated database to scoped Conversation ids", () => {
     await expect(database.query("INSERT INTO conversation_entries (conversation_key, sequence, organization_id, content) SELECT conversation_key, 1, $1, '\\x00' FROM conversations", [other])).rejects.toMatchObject({ code: "23503" });
   });
 });
+
+describe("the holder columns of migration 026", () => {
+  it("give a row written without a Browser Key, by this or the previous version, its End User as holder, and keep one ID per End User across keys", async () => {
+    const conversationID = "00000000-0000-4000-8000-0000000000c1";
+    const insert = "INSERT INTO conversations (conversation_id, organization_id, assistant_id, end_user_hash, browser_key_digest, title) VALUES ($1, $2, $3, $4, $5, '\\x00')";
+    const old = "INSERT INTO conversations (conversation_id, organization_id, assistant_id, end_user_hash, title) VALUES ($1, $2, $3, $4, '\\x00') RETURNING holder_hash, browser_key_digest";
+    const { rows: written } = await database.query<{ holder_hash: Buffer; browser_key_digest: Buffer | null }>(old, [conversationID, vectorOrganizationID, vectorAssistantID, hex(vectorEndUserHash)]);
+    expect(written).toEqual([{ holder_hash: hex(vectorEndUserHash), browser_key_digest: null }]);
+    await expect(database.query(insert, [conversationID, vectorOrganizationID, vectorAssistantID, hex(vectorEndUserHash), Buffer.alloc(32, 5)])).rejects.toMatchObject({ code: "23505" });
+    await expect(database.query(insert, ["00000000-0000-4000-8000-0000000000c2", vectorOrganizationID, vectorAssistantID, hex(vectorEndUserHash), Buffer.alloc(31, 5)])).rejects.toMatchObject({ code: "23514" });
+  });
+});
+

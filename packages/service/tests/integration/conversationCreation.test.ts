@@ -250,7 +250,7 @@ describe("a Conversation created by its first Turn", () => {
     await turn(conversationID, { ...message("New question"), createsConversation: true });
     const replacement = await keyOf();
     expect(replacement?.conversation_key).not.toBe(old?.conversation_key);
-    const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: old?.end_user_hash ?? Buffer.alloc(32), endUserKey: randomBytes(32), usageGroupHash: null };
+    const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: old?.end_user_hash ?? Buffer.alloc(32), endUserKey: randomBytes(32), browserKeyDigest: null, holderHash: old?.end_user_hash ?? Buffer.alloc(32), usageGroupHash: null };
     const stale = { conversationID, conversationKey: old?.conversation_key ?? "" };
     await setGeneratedTitle(database, scope, stale, "Stale title");
     expect(await settleTurn(database, scope, stale, { turnID: randomUUID(), messageID: randomUUID() }, { outcome: { kind: "assistantMessage", text: "Late" }, usage: [] })).toBe("deleted");
@@ -301,7 +301,7 @@ describe("a Conversation created by its first Turn", () => {
     const conversationID = randomUUID();
     await turn(randomUUID(), { ...message("Hi"), createsConversation: true });
     const { rows } = await database.query<{ end_user_hash: Buffer }>("SELECT end_user_hash FROM conversations WHERE assistant_id = $1 LIMIT 1", [stack.assistant.assistantID]);
-    const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: rows[0]?.end_user_hash ?? Buffer.alloc(32), endUserKey: randomBytes(32), usageGroupHash: null };
+    const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: rows[0]?.end_user_hash ?? Buffer.alloc(32), endUserKey: randomBytes(32), browserKeyDigest: null, holderHash: rows[0]?.end_user_hash ?? Buffer.alloc(32), usageGroupHash: null };
     const input = { kind: "message" as const, text: "Hi", images: [], documentIDs: [], provisionalTitle: "Hi", messageID: randomUUID(), contextualUpdates: ["x"], createsConversation: true };
     const failing = { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 1, imagesPerMessage: 1 }, holdSeconds: 60, liveTurns: () => ({ endUser: 0, assistantTurnIDs: [] }), admit: () => undefined, readsImages: false, prepare: () => {
       throw new Error("assembly failed");

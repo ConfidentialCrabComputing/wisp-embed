@@ -6,8 +6,7 @@ import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import { describe, expect, inject, it } from "vitest";
 import type { WireExchange } from "./globalSetup.js";
 import { markers } from "./markers.js";
-
-const outerHeaders = ["access-control-allow-origin", "access-control-expose-headers", "access-control-allow-methods", "access-control-allow-headers", "access-control-max-age", "cache-control", "content-type", "content-length", "date", "connection", "keep-alive", "transfer-encoding"];
+import { ambientState, fromChromium, outerHeaders } from "./wire.js";
 
 async function backend<T>(path: string, body: Record<string, string> = {}): Promise<T> {
   const response = await fetch(`${inject("backendURL")}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -24,18 +23,6 @@ async function recordedSince(start: number): Promise<{ exchanges: WireExchange[]
 
 async function recordedCount(): Promise<number> {
   return (await backend<{ exchanges: WireExchange[] }>("/recorded")).exchanges.length;
-}
-
-function fromChromium(exchange: WireExchange): boolean {
-  return String(exchange.requestHeaders["user-agent"]).includes("Chrome");
-}
-
-function ambientState(): void {
-  document.cookie = `wispSession=${markers.cookie}; path=/`;
-  const policy = document.createElement("meta");
-  policy.name = "referrer";
-  policy.content = "unsafe-url";
-  document.head.append(policy);
 }
 
 function sessionTokens(assistantID: string, tokens: string[] = []): () => Promise<SessionToken> {

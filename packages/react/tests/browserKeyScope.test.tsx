@@ -40,7 +40,7 @@ function walletPage(service: FakeService, props: Partial<ConversationProviderPro
   );
 }
 
-type Choice = Pick<ConversationProviderProps, "browserKeyScope" | "getSessionToken" | "browserKeyStore" | "fetch">;
+type Choice = Pick<ConversationProviderProps, "browserKeyScope" | "getSessionToken" | "browserKey" | "browserKeyStore" | "fetch">;
 
 function scoped(service: FakeService, first: Choice, options: Partial<ConversationProviderProps> & { strict?: boolean } = {}) {
   const { strict, ...rest } = options;
@@ -228,6 +228,27 @@ describe("a switch of Browser Key scope", () => {
       result.current.startSession();
     });
     switchTo({});
+    expect(result.current.conversationID).toBeUndefined();
+  });
+
+  it("ends the open Conversation when browserKey is added beside getSessionToken, or removed, and never mints with it", async () => {
+    const service = fakeService();
+    service.turns.push(() => heldStream(frames([started("t1"), ...completed("Proven")]), Promise.resolve()));
+    service.reads.push(() => json(record([])));
+    const { result, switchTo } = scoped(service, { getSessionToken });
+    act(() => {
+      result.current.startSession();
+    });
+    switchTo({ getSessionToken, browserKey: true });
+    expect(result.current.conversationID).toBeUndefined();
+    act(() => {
+      result.current.startSession();
+    });
+    await act(async () => {
+      expect(await result.current.sendUserMessage("Hi")).toEqual({ status: "completed", text: "Proven" });
+    });
+    expect(service.requests.some((request) => request.path.endsWith("/browser-session-tokens"))).toBe(false);
+    switchTo({ getSessionToken });
     expect(result.current.conversationID).toBeUndefined();
   });
 

@@ -131,6 +131,7 @@ export async function sendMessage(host: SendHost, target: Session, conversation:
   const live: LiveSend = { key: host.localKey(), calls: [], reply: "", deliveries: [], turns: [], owning: true };
   const user: Message = {
     key: live.key,
+    source: "currentClient",
     role: "user",
     text,
     images: images.map((image, position) => ({ mediaType: image.type, byteLength: image.size, position })),
